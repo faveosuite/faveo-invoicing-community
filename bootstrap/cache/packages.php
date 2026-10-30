@@ -35,17 +35,6 @@
       0 => 'Creativeorange\\Gravatar\\GravatarServiceProvider',
     ),
   ),
-  'darryldecode/cart' => 
-  array (
-    'aliases' => 
-    array (
-      'Cart' => 'Darryldecode\\Cart\\Facades\\CartFacade',
-    ),
-    'providers' => 
-    array (
-      0 => 'Darryldecode\\Cart\\CartServiceProvider',
-    ),
-  ),
   'itsgoingd/clockwork' => 
   array (
     'providers' => 

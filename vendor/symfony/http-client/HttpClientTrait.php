@@ -363,12 +363,22 @@ trait HttpClientTrait
             static $cookie;
 
             $streams = [];
-            $body = ArrayBodyCaster::cast($body, static function ($stream) use (&$streams, &$cookie) {
-                $cookie = hash('xxh128', $cookie ??= random_bytes(8), true);
-                $k = substr(strtr(base64_encode($cookie), '+/', '-_'), 0, -2);
-                $streams[$k] = $stream;
-
-                return $k;
+            array_walk_recursive($body, $caster = static function (&$v) use (&$caster, &$streams, &$cookie) {
+                if (\is_resource($v) || $v instanceof StreamableInterface) {
+                    $cookie = hash('xxh128', $cookie ??= random_bytes(8), true);
+                    $k = substr(strtr(base64_encode($cookie), '+/', '-_'), 0, -2);
+                    $streams[$k] = $v instanceof StreamableInterface ? $v->toStream(false) : $v;
+                    $v = $k;
+                } elseif (\is_object($v)) {
+                    if ($vars = get_object_vars($v)) {
+                        array_walk_recursive($vars, $caster);
+                        $v = $vars;
+                    } elseif ($v instanceof \Stringable) {
+                        $v = (string) $v;
+                    } else {
+                        $v = [];
+                    }
+                }
             });
 
             if ('' === $body = http_build_query($body, '', '&')) {

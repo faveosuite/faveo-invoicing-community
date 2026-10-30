@@ -234,7 +234,14 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
                         return redis.call('SSCAN', KEYS[2], '0', 'COUNT', 5000)
             EOLUA;
 
-        $isRelay = $this->redis instanceof Relay || $this->redis instanceof \Relay\Cluster;
+        $results = $this->pipeline(function () use ($tagIds, $lua) {
+            $isRelay = $this->redis instanceof Relay || $this->redis instanceof \Relay\Cluster;
+
+            if ($this->redis instanceof \Predis\ClientInterface) {
+                $prefix = $this->redis->getOptions()->prefix ? $this->redis->getOptions()->prefix->getPrefix() : '';
+            } elseif (\is_array($prefix = $this->redis->getOption($isRelay ? Relay::OPT_PREFIX : \Redis::OPT_PREFIX) ?? '')) {
+                $prefix = current($prefix);
+            }
 
         if ($this->redis instanceof \Predis\ClientInterface) {
             $prefix = $this->redis->getOptions()->prefix ? $this->redis->getOptions()->prefix->getPrefix() : '';
@@ -244,9 +251,7 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
 
         $results = $this->pipeline(function () use ($tagIds, $lua, $prefix, $isRelay) {
             foreach ($tagIds as $id) {
-                // declared so that servers enforcing KEYS (e.g. Dragonfly) accept the script; same hash slot as $id
-                $tmpId = '{'.$prefix.$id.'}'.$id;
-                yield 'eval' => $this->redis instanceof \Predis\ClientInterface ? [$lua, 2, $id, $tmpId, $prefix, '1'] : [$lua, [$id, $tmpId, $prefix, $isRelay ? '0' : '1'], 2];
+                yield 'eval' => $this->redis instanceof \Predis\ClientInterface ? [$lua, 1, $id, $prefix, '1'] : [$lua, [$id, $prefix, $isRelay ? '0' : '1'], 1];
             }
         });
 

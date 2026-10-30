@@ -31,8 +31,14 @@ final class SafeAnalysisNodeVisitor implements NodeVisitorInterface
      * @var \WeakMap<Node, array>
      */
     private \WeakMap $data;
+    private $safeVars = [];
 
     public function __construct()
+    {
+        $this->data = new \WeakMap();
+    }
+
+    public function setSafeVars(array $safeVars): void
     {
         $this->data = new \WeakMap();
     }

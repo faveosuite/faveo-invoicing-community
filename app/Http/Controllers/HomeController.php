@@ -26,6 +26,7 @@ use App\Model\Product\Subscription;
 use App\User;
 use DB;
 use Exception;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -81,7 +82,7 @@ class HomeController extends BaseHomeController
 
             return self::encryptByPublicKey($jsonResult !== false ? $jsonResult : '');
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
             $result = ['status' => 'error', 'message' => __('message.sorry_something_wrong')];
 
             $jsonResult = json_encode($result);
@@ -124,6 +125,7 @@ class HomeController extends BaseHomeController
             if ($key_content === false) {
                 dd('Failed to read key file');
             }
+
             if (! $privateKey = openssl_pkey_get_private($key_content)) {
                 dd('Private Key failed');
             }
@@ -211,10 +213,12 @@ class HomeController extends BaseHomeController
         if ($key_content === false) {
             throw new Exception('Failed to read public key file');
         }
+
         $public_key = openssl_get_publickey($key_content);
         if ($public_key === false) {
             throw new Exception('Invalid public key');
         }
+
         $encrypted = null;
         $e = null;
         openssl_seal($data, $encrypted, $e, [$public_key], 'RC4');
@@ -356,7 +360,7 @@ class HomeController extends BaseHomeController
                 }
             }
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
             $message = ['error' => __('message.sorry_something_wrong')];
         }
 
@@ -443,10 +447,12 @@ class HomeController extends BaseHomeController
             if (! $order instanceof Order) {
                 throw new Exception('Order not found');
             }
+
             $oldinvoice = $basecron->getInvoiceByOrderId($subscription->order_id);
             if (! $oldinvoice instanceof Invoice) {
                 throw new Exception('Invoice not found');
             }
+
             $item = $basecron->getInvoiceItemByInvoiceId($oldinvoice->id);
             if (! $item instanceof InvoiceItem) {
                 throw new Exception('Invoice item not found');
@@ -456,6 +462,7 @@ class HomeController extends BaseHomeController
             if (! $product_details instanceof Product) {
                 throw new Exception('Product details not found');
             }
+
             $oldcurrency = (string) $oldinvoice->currency;
 
             // The order's own plan, priced the same way as every other renewal.
@@ -520,19 +527,53 @@ class HomeController extends BaseHomeController
                 throw new Exception('Pricing feed: no default currency is set.');
             }
 
-            // Same rule as getCurrencyForClient(): the country's own currency when it is active, else the default.
-            $countryCurrency = Country::whereHas('currency', fn ($query) => $query->where('status', 1))->with('currency')->get()
-                ->mapWithKeys(fn (Country $country): array => [$country->country_code_char2 => $country->currency->code])
-                ->filter();
-            $currencies = collect([$default])->merge($countryCurrency->values())->unique()->values();
+            $products = Product::query()
+                ->join('plans', 'products.id', '=', 'plans.product')
+                ->join('plan_prices', 'plans.id', '=', 'plan_prices.plan_id')
+                ->where('products.group', $request->query('group'))
+                ->where('products.hidden', '!=', 1)
+                ->where('plans.status', 1)
+                ->where('plan_prices.currency', $currency)
+                // A cloud (status 1) product is listed only when it has both a monthly and a yearly price in this currency.
+                ->where(function (Builder $query) use ($currency): void {
+                    $query->where('products.status', '!=', 1)
+                        ->orWhere(function (Builder $active) use ($currency): void {
+                            $active->where('products.status', 1)
+                                ->whereExists(fn ($m) => $m->select(DB::raw(1))
+                                    ->from('plans as p1')
+                                    ->join('plan_prices as pp1', 'pp1.plan_id', '=', 'p1.id')
+                                    ->whereColumn('p1.product', 'products.id')
+                                    ->where('p1.status', 1)
+                                    ->whereIn('p1.days', [30, 31])
+                                    ->where('pp1.currency', $currency))
+                                ->whereExists(fn ($y) => $y->select(DB::raw(1))
+                                    ->from('plans as p2')
+                                    ->join('plan_prices as pp2', 'pp2.plan_id', '=', 'p2.id')
+                                    ->whereColumn('p2.product', 'products.id')
+                                    ->where('p2.status', 1)
+                                    ->whereIn('p2.days', [365, 366])
+                                    ->where('pp2.currency', $currency));
+                        });
+                })
+                ->orderByRaw('CAST(plan_prices.add_price AS DECIMAL(10,2)) ASC')
+                ->oldest('products.created_at')
+                // Public, unauthenticated feed: list only what a pricing card shows. Never `products.*`,
+                // which would leak product_key, apl_salt, file and server paths.
+                ->select(
+                    'products.id', 'products.name', 'products.description', 'products.short_description', 'products.product_description',
+                    'products.category', 'products.image', 'products.shoping_cart_link', 'products.highlight', 'products.status',
+                    'products.show_agent', 'products.can_modify_agent', 'products.can_modify_quantity', 'products.show_product_quantity',
+                    'plan_prices.add_price', 'plans.days', 'plan_prices.offer_price', 'plan_prices.price_description')
+                ->get();
 
-            $priced = collect([$default]);
-            $groups = [];
-            foreach (ProductGroup::orderBy('id')->get(['id', 'name', 'headline', 'tagline', 'status']) as $group) {
-                $entry = $this->pricingGroup($group, $currencies, $store);
-                if ($entry !== null) {
-                    $groups[] = $entry;
-                    $priced = $priced->merge(array_keys($entry['prices']));
+            $page = resolve(PageController::class);
+
+            // `days` and `price_description` come from the joined plan tables, not from products.
+            $products->transform(function (Product $product) use ($page): Product {
+                $days = (int) $product->getAttribute('days');
+
+                if ((int) $product->status === 1 && in_array($days, [30, 31, 365, 366], strict: true)) {
+                    $product->setAttribute('price_description', $page->getPriceDescription($product->id, in_array($days, [30, 31], strict: true) ? [30, 31] : [365, 366]));
                 }
             }
             $priced = $priced->unique()->values();
@@ -584,20 +625,9 @@ class HomeController extends BaseHomeController
             $prices[$currency] = $cards->map(fn (array $card): array => Arr::only($card, ['id', 'display_price', 'display_label', 'plans']))->all();
         }
 
-        if ($prices === []) {
-            return null;
-        }
-
-        return [
-            'id' => $group->id,
-            'name' => $group->name,
-            'heading' => $group->headline ?: $group->name,
-            'tagline' => $group->tagline,
-            // The store's Monthly/Yearly switch is on for this group.
-            'switcher' => (bool) $group->status,
-            'products' => array_values($products),
-            'prices' => $prices,
-        ];
+        return $locale === 'en'
+            ? $currency
+            : new \NumberFormatter($locale, \NumberFormatter::CURRENCY)->getSymbol(\NumberFormatter::CURRENCY_SYMBOL);
     }
 
     public function getDetailedBillingInfo(Request $request): JsonResponse

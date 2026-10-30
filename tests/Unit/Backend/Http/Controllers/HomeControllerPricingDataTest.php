@@ -50,7 +50,7 @@ class HomeControllerPricingDataTest extends TestCase
         ]);
     }
 
-    private function feed(): TestResponse
+    private function pricing(array $query): TestResponse
     {
         return $this->getJson('/pricing/data')->assertOk();
     }

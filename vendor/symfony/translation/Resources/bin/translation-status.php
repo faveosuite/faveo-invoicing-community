@@ -145,7 +145,7 @@ function calculateTranslationStatus($originalFilePath, $translationFilePaths): a
 
 function isTranslationCompleted(array $translationStatus): bool
 {
-    return $translationStatus['total'] === $translationStatus['translated'] && !$translationStatus['mismatches'] && !$translationStatus['mixedAlphabetWords'];
+    return $translationStatus['total'] === $translationStatus['translated'] && !$translationStatus['mismatches'];
 }
 
 function printTranslationStatus($originalFilePath, $translationStatus, $verboseOutput, $includeCompletedLanguages): void
@@ -243,7 +243,7 @@ function printTable($translations, $verboseOutput, bool $includeCompletedLanguag
 
         if ($translation['translated'] > $translation['total']) {
             textColorRed();
-        } elseif ($translation['mismatches'] || $translation['mixedAlphabetWords']) {
+        } elseif ($translation['mismatches']) {
             textColorRed();
         } elseif ($translation['is_completed']) {
             textColorGreen();

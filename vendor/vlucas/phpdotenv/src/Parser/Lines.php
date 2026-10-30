@@ -66,6 +66,31 @@ final class Lines
     }
 
     /**
+     * Used to make all multiline variable process.
+     *
+     * @param bool     $multiline
+     * @param string   $line
+     * @param string[] $buffer
+     *
+     * @return array{bool,string, string[]}
+     */
+    private static function multilineProcess(bool $multiline, string $line, array $buffer)
+    {
+        $startsOnCurrentLine = $multiline ? false : self::looksLikeMultilineStart($line);
+
+        // check if $line can be multiline variable
+        if ($startsOnCurrentLine) {
+            $multiline = true;
+        }
+
+        if ($multiline) {
+            $output[] = \implode("\n", $multilineBuffer);
+        }
+
+        return $output;
+    }
+
+    /**
      * Determine if the given line can be the start of a multiline variable.
      *
      * @param string $line

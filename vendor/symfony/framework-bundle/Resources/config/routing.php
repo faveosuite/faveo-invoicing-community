@@ -167,8 +167,8 @@ return static function (ContainerConfigurator $container) {
             ->factory([RequestContext::class, 'fromUri'])
             ->args([
                 param('router.request_context.base_url'),
-                param('router.request_context.host'),
-                param('router.request_context.scheme'),
+                abstract_arg('Set in FrameworkExtension from the "router.request_context.host" parameter'),
+                abstract_arg('Set in FrameworkExtension from the "router.request_context.scheme" parameter'),
                 param('request_listener.http_port'),
                 param('request_listener.https_port'),
             ])

@@ -72,7 +72,15 @@ final class ArrayShapeGenerator
         $arrayShape = \sprintf("array{%s\n", self::generateInlinePhpDocForNode($node));
         $arrayShape .= self::generateArrayShapeChildren($node, $children, $nestingLevel, $resolveAlias);
 
-        if ($node->shouldIgnoreExtraKeys() || (!$elementsAtParentLevel && \in_array(ExprBuilder::TYPE_ANY, $node->getNormalizedTypes(), true))) {
+        foreach ($children as $child) {
+            $arrayShape .= str_repeat('    ', $nestingLevel).self::dumpNodeKey($child, $node).': ';
+
+            $arrayShape .= self::doGeneratePhpDoc($child, 1 + $nestingLevel);
+
+            $arrayShape .= \sprintf(",%s\n", !$child instanceof ArrayNode ? self::generateInlinePhpDocForNode($child) : '');
+        }
+
+        if ($node->shouldIgnoreExtraKeys() || \in_array(ExprBuilder::TYPE_ANY, $node->getNormalizedTypes(), true)) {
             $arrayShape .= str_repeat('    ', $nestingLevel)."...<string, mixed>\n";
         }
 

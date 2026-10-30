@@ -181,6 +181,9 @@ class Promise implements PromiseInterface
                     self::callHandler($id, $value, $handler);
                 }
             });
+        } elseif ($value instanceof Promise && State::isPending($value)) {
+            // We can just merge our handlers onto the next promise.
+            $value->handlers = array_merge($value->handlers, $handlers);
         } else {
             // Resolve the handlers when the forwarded promise is resolved.
             try {
