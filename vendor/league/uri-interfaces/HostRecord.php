@@ -166,19 +166,12 @@ final class HostRecord implements JsonSerializable
     {
         if (!$this->unicodeIsLoaded) {
             $this->unicodeIsLoaded = true;
-            if (null ===  $this->value || '' === $this->value || HostType::RegisteredName !== $this->type) {
-                return $this->hostAsUnicode = $this->value;
-            }
-
-            $this->hostAsUnicode = self::normalized($this->value);
-            $normalizedValue = str_contains($this->hostAsUnicode, '%') ? rawurldecode($this->hostAsUnicode) : $this->hostAsUnicode;
-            if (!self::isValidRegisteredName($normalizedValue)) {
-                return $this->hostAsUnicode;
-            }
-
-            $result = IdnConverter::toUnicode($normalizedValue);
-            if (!$result->hasErrors()) {
-                return $this->hostAsUnicode = $result->domain();
+            $this->hostAsUnicode = $this->value;
+            if ($this->isDomainType() && null !== $this->value) {
+                $result = IdnConverter::toUnicode($this->value);
+                if (!$result->hasErrors()) {
+                    $this->hostAsUnicode = $result->domain();
+                }
             }
         }
 

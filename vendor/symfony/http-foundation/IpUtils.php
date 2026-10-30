@@ -41,7 +41,6 @@ class IpUtils
         '::1/128',         // Loopback
         'fc00::/7',        // Unique Local Address
         'fe80::/10',       // Link Local Address
-        'fec0::/10',       // Site-Local Addresses, deprecated by RFC 3879
         '::ffff:0:0/96',   // IPv4-mapped IPv6 addresses (RFC 4291 section 2.5.5.2)
         '::/128',          // Unspecified address
         '::/96',           // IPv4-compatible IPv6 addresses (RFC 4291 section 2.5.5.1)
@@ -51,25 +50,6 @@ class IpUtils
         '2001:0002::/48',  // IPv6 Benchmarking (RFC 5180 and corrections)
         '64:ff9b::/96',    // NAT64 well-known prefix (RFC 6052)
         '64:ff9b:1::/48',  // NAT64 local-use prefix (RFC 8215)
-    ];
-
-    /**
-     * Ranges reserved for private networks, which a reverse proxy in front of the application can live in.
-     *
-     * Unlike PRIVATE_SUBNETS, this list holds no prefix that a remote client can present as its own address,
-     * so it can serve as an allow list, as Request::setTrustedProxies() does for "private_ranges".
-     * An IPv4-mapped IPv6 address is matched as the IPv4 host it embeds.
-     */
-    public const PRIVATE_RANGES = [
-        '127.0.0.0/8',    // RFC1700 (Loopback)
-        '10.0.0.0/8',     // RFC1918
-        '172.16.0.0/12',  // RFC1918
-        '192.168.0.0/16', // RFC1918
-        '169.254.0.0/16', // RFC3927
-        '100.64.0.0/10',  // RFC6598
-        '::1/128',        // Loopback
-        'fc00::/7',       // Unique Local Address
-        'fe80::/10',      // Link Local Address
     ];
 
     private static array $checkedIps = [];
@@ -236,11 +216,8 @@ class IpUtils
      * @param int<0, 4>  $v4Bytes
      * @param int<0, 16> $v6Bytes
      */
-    public static function anonymize(string $ip/* , int $v4Bytes = 1, int $v6Bytes = 8 */): string
+    public static function anonymize(string $ip, int $v4Bytes = 1, int $v6Bytes = 8): string
     {
-        $v4Bytes = 1 < \func_num_args() ? func_get_arg(1) : 1;
-        $v6Bytes = 2 < \func_num_args() ? func_get_arg(2) : 8;
-
         if ($v4Bytes < 0 || $v6Bytes < 0) {
             throw new \InvalidArgumentException('Cannot anonymize less than 0 bytes.');
         }

@@ -124,10 +124,6 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
         });
 
         EventLoop::queue(static function () use ($request, $multi, $id, &$info, &$headers, $canceller, &$options, $onProgress, &$handle, $logger, &$pauseExpiry) {
-            if (!isset($multi->openHandles[$id])) {
-                return;
-            }
-
             self::generateResponse($request, $multi, $id, $info, $headers, $canceller, $options, $onProgress, $handle, $logger, $pauseExpiry);
         });
     }
@@ -267,7 +263,14 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
                     return;
                 }
 
-                if (null === $data) {
+                $multi->openHandles[$id]->complete();
+                $multi->openHandles[$id] = new DeferredFuture();
+
+                if (0 < $pause = $pauseExpiry - hrtime(true) / 1E9) {
+                    delay($pause, true, $canceller->getCancellation());
+                }
+
+                if (null === $data = $body->read()) {
                     break;
                 }
 

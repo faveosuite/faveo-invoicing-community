@@ -35,7 +35,6 @@ final class NativeResponse implements ResponseInterface, StreamableInterface
     private ?int $remaining = null;
 
     private ?Dechunker $dechunker;
-    private Canary $countCanary;
 
     /**
      * @internal

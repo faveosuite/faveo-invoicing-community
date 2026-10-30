@@ -153,7 +153,7 @@ class StreamHandler extends AbstractProcessingHandler
             // forwarding to $this->customErrorHandler using a closure to make the
             // private method accessible, see https://github.com/Seldaek/monolog/issues/1866
             set_error_handler(function (int $code, string $msg) {
-                return $this->customErrorHandler($msg);
+                return $this->customErrorHandler($code, $msg);
             });
 
             try {
@@ -184,7 +184,7 @@ class StreamHandler extends AbstractProcessingHandler
         // forwarding to $this->customErrorHandler using a closure to make the
         // private method accessible, see https://github.com/Seldaek/monolog/issues/1866
         set_error_handler(function (int $code, string $msg) {
-            return $this->customErrorHandler($msg);
+            return $this->customErrorHandler($code, $msg);
         });
         try {
             $this->streamWrite($stream, $record);
@@ -276,7 +276,7 @@ class StreamHandler extends AbstractProcessingHandler
             // forwarding to $this->customErrorHandler using a closure to make the
             // private method accessible, see https://github.com/Seldaek/monolog/issues/1866
             set_error_handler(function (int $code, string $msg) {
-                return $this->customErrorHandler($msg);
+                return $this->customErrorHandler($code, $msg);
             });
             $status = mkdir($dir, 0777, true);
             restore_error_handler();

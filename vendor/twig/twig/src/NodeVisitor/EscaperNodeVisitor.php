@@ -39,6 +39,7 @@ final class EscaperNodeVisitor implements NodeVisitorInterface
     private $safeAnalysis;
     private $traverser;
     private $defaultStrategy = false;
+    private $safeVars = [];
     private bool $usesEscaper = false;
 
     public function __construct()
@@ -54,8 +55,8 @@ final class EscaperNodeVisitor implements NodeVisitorInterface
                 $this->defaultStrategy = $defaultStrategy;
             }
             $node->setAttribute('strategy', \is_string($this->defaultStrategy) ? $this->defaultStrategy : false);
+            $this->safeVars = [];
             $this->blocks = [];
-            $this->statusStack = [];
             $this->usesEscaper = false;
         } elseif ($node instanceof AutoEscapeNode) {
             $this->statusStack[] = $node->getAttribute('value');

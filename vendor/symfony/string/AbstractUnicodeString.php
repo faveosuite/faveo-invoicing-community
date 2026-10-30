@@ -45,6 +45,9 @@ abstract class AbstractUnicodeString extends AbstractString
     // \p{ExtPict} requires PCRE2 10.40; U+1F1E6-1F1FF are regional indicators, #*0-9 keycap bases
     private const EMOJI_REGEX = \PCRE_VERSION_MAJOR < 10 || \PCRE_VERSION_MAJOR === 10 && \PCRE_VERSION_MINOR < 40 ? '/[\p{So}#*0-9]/u' : '/[\p{ExtPict}\x{1F1E6}-\x{1F1FF}#*0-9]/u';
 
+    // \p{ExtPict} requires PCRE2 10.40; U+1F1E6-1F1FF are regional indicators, #*0-9 keycap bases
+    private const EMOJI_REGEX = \PCRE_VERSION_MAJOR < 10 || \PCRE_VERSION_MAJOR === 10 && \PCRE_VERSION_MINOR < 40 ? '/[\p{So}#*0-9]/u' : '/[\p{ExtPict}\x{1F1E6}-\x{1F1FF}#*0-9]/u';
+
     private static array $transliterators = [];
     private static array $tableZero;
     private static array $tableWide;
@@ -695,9 +698,7 @@ abstract class AbstractUnicodeString extends AbstractString
         $lastWidth = null;
         $joined = false;
 
-        preg_match_all('/(?<!\x{200D})[\x20-\x7E]+|./us', $string, $matches);
-
-        foreach ($matches[0] as $c) {
+        foreach (preg_split('//u', $string, -1, \PREG_SPLIT_NO_EMPTY) as $c) {
             if ($joined) {
                 $joined = false;
 
@@ -709,8 +710,8 @@ abstract class AbstractUnicodeString extends AbstractString
             $codePoint = mb_ord($c, 'UTF-8');
 
             if (0x7F > $codePoint && 0x20 <= $codePoint) { // printable ASCII
-                $width += \strlen($c);
-                $lastChar = $c[-1];
+                ++$width;
+                $lastChar = $c;
                 $lastWidth = 1;
 
                 continue;
@@ -767,19 +768,6 @@ abstract class AbstractUnicodeString extends AbstractString
 
                     continue;
                 }
-            }
-
-            if (isset(self::$widths[$c])) {
-                if ($charWidth = self::$widths[$c]) {
-                    $width += $lastWidth = $charWidth;
-                    $lastChar = $c;
-                }
-
-                continue;
-            }
-
-            if (5000 <= \count(self::$widths)) {
-                self::$widths = \array_slice(self::$widths, -4000, null, true);
             }
 
             self::$tableZero ??= require __DIR__.'/Resources/data/wcswidth_table_zero.php';

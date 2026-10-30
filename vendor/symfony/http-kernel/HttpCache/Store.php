@@ -80,7 +80,7 @@ class Store implements StoreInterface
         $key = $this->getCacheKey($request);
 
         if (!isset($this->locks[$key])) {
-            $path = $this->getPath($key).'.lck';
+            $path = $this->getPath($key);
             if (!is_dir(\dirname($path)) && !@mkdir(\dirname($path), 0o777, true) && !is_dir(\dirname($path))) {
                 return $path;
             }
@@ -376,6 +376,8 @@ class Store implements StoreInterface
      */
     private function save(string $key, string $data, bool $overwrite = true): bool
     {
+        $this->resetLocksAfterFork();
+
         $path = $this->getPath($key);
 
         if (!$overwrite && file_exists($path)) {
@@ -386,9 +388,12 @@ class Store implements StoreInterface
             return false;
         }
 
-        $tmpFile = tempnam(\dirname($path), basename($path));
-        if (false === $fp = @fopen($tmpFile, 'w')) {
-            @unlink($tmpFile);
+                return false;
+            }
+        } else {
+            if (!is_dir(\dirname($path)) && !@mkdir(\dirname($path), 0o777, true) && !is_dir(\dirname($path))) {
+                return false;
+            }
 
             return false;
         }
@@ -404,7 +409,11 @@ class Store implements StoreInterface
         if (!@rename($tmpFile, $path)) {
             @unlink($tmpFile);
 
-            return false;
+            if (!@rename($tmpFile, $path)) {
+                @unlink($tmpFile);
+
+                return false;
+            }
         }
 
         @chmod($path, 0o666 & ~umask());

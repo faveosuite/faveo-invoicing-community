@@ -141,7 +141,6 @@ return static function (ContainerConfigurator $container) {
         ->set('notifier.notification_logger_listener', NotificationLoggerListener::class)
             ->tag('kernel.event_subscriber')
             ->tag('kernel.reset', ['method' => 'reset'])
-    ;
 
     if (class_exists(DesktopMessage::class)) {
         $container->services()
