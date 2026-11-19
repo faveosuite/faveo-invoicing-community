@@ -13,7 +13,6 @@ use App\License\Services\LicenseService;
 use App\Model\Common\Country;
 use App\Model\Common\Setting;
 use App\Model\Configure\PluginCompatibleWithProducts;
-use App\Model\Configure\ProductPluginGroup;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
@@ -24,6 +23,7 @@ use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\User;
+use App\Services\EntitlementService;
 use DB;
 use Exception;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -709,7 +709,7 @@ class HomeController extends BaseHomeController
 
         $product = array_intersect($products, $productComp);
 
-        $productsLinked = ProductPluginGroup::where('product_id', $product_id)->pluck('plugin_id')->toArray();
+        $productsLinked = EntitlementService::productPluginIds((int) $product_id);
 
         $uniqueElements = array_merge(array_diff($product, $productsLinked), array_diff($productsLinked, $product));
 
