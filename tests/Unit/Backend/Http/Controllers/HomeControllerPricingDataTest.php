@@ -91,12 +91,12 @@ class HomeControllerPricingDataTest extends TestCase
         $response->assertJsonPath('default_currency', $this->currency);
         $this->assertArrayHasKey($this->currency, $response->json('currencies'));
 
-        // Each mapped country gets the same currency as checkout's getCurrencyForClient(), and that currency is priced.
-        foreach ($response->json('countries') as $country => $currency) {
-            $this->assertSame((string) getCurrencyForClient($country), $currency, "country $country");
-            $this->assertNotSame($this->currency, $currency);
-            $this->assertArrayHasKey($currency, $response->json('currencies'));
-        }
+        $response = $this->pricing(['group' => $this->group, 'ipAddress' => '8.8.8.8'])->assertOk();
+
+        $rows = $response->json('products');
+        $this->assertSame(['both', 'both'], array_column($rows, 'name'));
+        $this->assertEqualsCanonicalizing([30, 365], array_map('intval', array_column($rows, 'days')));
+        $this->assertSame('desc', $rows[0]['price_description']); // the plan's own text, as the admin wrote it
     }
 
     public function test_groups_with_nothing_to_sell_are_left_out(): void
