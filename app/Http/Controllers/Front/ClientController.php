@@ -16,6 +16,7 @@ use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
+use App\Model\Product\Entitlement;
 use App\Model\Product\Subscription;
 use App\Payment_log;
 use App\Services\EntitlementSalesService;
@@ -205,6 +206,35 @@ class ClientController extends BaseClientController
     }
 
     /**
+     * The order's date features with their labels, in the catalog's order: code, label, ends_at
+     * (Y-m-d, null = never). From the license when there is one, else the subscription. Dates that
+     * end with the subscription are left out: the subscription's end already says it.
+     *
+     * @return list<array{code: string, label: string, ends_at: string|null}>
+     */
+    private function orderDates(?License $license, ?Subscription $subscription): array
+    {
+        $service = resolve(EntitlementService::class);
+        $ends = match (true) {
+            $license !== null => $service->dates($license),
+            $subscription !== null => $service->currentDates($subscription),
+            default => [],
+        };
+
+        $termEnd = $subscription?->termEndsAt();
+        $dates = [];
+        foreach (Entitlement::where('type', 'date')->whereIn('code', array_keys($ends))->orderBy('sort')->orderBy('id')->get(['code', 'label']) as $item) {
+            $end = $ends[$item->code];
+            if ($end === null ? $termEnd === null : $termEnd?->isSameDay($end)) {
+                continue;
+            }
+            $dates[] = ['code' => $item->code, 'label' => $item->label, 'ends_at' => $end];
+        }
+
+        return $dates;
+    }
+
+    /**
      * Single order's full detail (license, autorenew, WhatsApp, deploy info,
      * etc.) — split out from getClientOrder() below, which is list-only.
      */
@@ -242,7 +272,8 @@ class ClientController extends BaseClientController
             'status' => $order->order_status,
             'order_date' => $order->created_at,
             'update_ends_at' => $order->subscription?->update_ends_at,
-            'license_ends_at' => $order->subscription?->ends_at,
+            // When the subscription ends (null = never), with the same fallback renewals use.
+            'license_ends_at' => $order->subscription?->termEndsAt(),
             'support_ends_at' => $order->subscription?->support_ends_at,
             'serial_key' => $order->serial_key,
             'license_mode' => $order->license_mode,
@@ -250,6 +281,12 @@ class ClientController extends BaseClientController
             'license_ip' => $license?->license_ip,
             'license_machine_id' => $license?->license_machine_id,
             'entitlements' => $license ? resolve(EntitlementService::class)->forDisplay($license) : [],
+            // The plan's date features (Updates, Support…) and when each ends (null = never).
+            'dates' => $this->orderDates($license, $order->subscription),
+            // Where the product runs (domains/IPs that checked in), for the menu count.
+            'installations_count' => $order->installedDomains()->count(),
+            // The order's invoices (original + renewals), for the Billing menu count.
+            'invoices_count' => $order->invoices()->count(),
             'has_extras' => $order->order_status !== 'Terminated' && resolve(EntitlementSalesService::class)->forOrder($order) !== [],
             'invoice_id' => $latestInvoice?->id,
             'invoice_number' => $latestInvoice?->number,
@@ -279,17 +316,6 @@ class ClientController extends BaseClientController
             'whatsapp_signup_enabled' => (bool) StatusSetting::value('whatsapp_status'),
             'whatsapp_app_id' => WhatsappIntegration::first()?->app_id,
             'whatsapp_config_id' => WhatsappIntegration::first()?->config_id,
-            'user' => [
-                'name' => ucfirst($user->first_name ?? '').' '.ucfirst($user->last_name ?? ''),
-                'email' => $user->email,
-                'mobile' => ($user->mobile_code ? '(+'.$user->mobile_code.') ' : '').($user->mobile ?? ''),
-                'address' => $user->address ?? '',
-                'town' => $user->town ?? '',
-                // Stored as codes, shown as names — same lookups the invoice uses.
-                'state' => getStateByCode((string) $user->country, (string) $user->state)['name'] ?: (string) $user->state,
-                'country' => getCountryByCode((string) $user->country) ?: (string) $user->country,
-                'zip' => $user->zip ?? '',
-            ],
             'has_deployable_uploads' => ProductUpload::where('product_id', $order->productRelation?->id)
                 ->where('is_private', 0)
                 ->whereNotNull('file')
