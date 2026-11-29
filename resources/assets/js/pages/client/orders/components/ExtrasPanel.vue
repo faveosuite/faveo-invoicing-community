@@ -227,9 +227,11 @@ async function saveRenewal() {
 </script>
 
 <style scoped>
-.extras-heading { font-size: .75rem; color: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: .5rem; }
-.extras-list li + li { border-top: 1px solid rgba(0, 0, 0, .06); }
+.extras-heading { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-muted, #64748b); }
+.extras-list { border: 1px solid var(--ui-border, #e2e8f0); border-radius: 12px; }
+.extras-list li { padding: .75rem 1rem !important; }
+.extras-list li + li { border-top: 1px solid var(--ui-divider, #f1f5f9); }
 .extras-status { font-weight: 600; vertical-align: middle; }
-.extras-offer { padding: .6rem .8rem; border: 1px solid rgba(0, 0, 0, .09); }
+.extras-offer { padding: .85rem 1rem; border: 1px solid var(--ui-border, #e2e8f0); border-radius: 12px; background: var(--ui-subtle, #f8fafc); }
 .min-w-0 { min-width: 0; }
 </style>

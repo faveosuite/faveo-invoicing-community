@@ -562,3 +562,96 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 /* Credit balance opt-in */
 #app-client .co-credit { display: flex; align-items: flex-start; gap: .625rem; margin-bottom: 1rem; padding: .75rem; background: var(--primary-rgba-10, #f0f7fc); cursor: pointer; font-size: .875rem; color: var(--dark); }
 #app-client .co-credit .form-check-input { flex: none; margin: .15rem 0 0; }
+
+/* ── Shared look for redesigned client pages ────────────────────────────────
+ * A page opts in with .client-ui on its root. The brand colour comes from the
+ * Porto skin (--primary); the rest is set once here so every redesigned page
+ * looks the same. Nothing here touches pages without .client-ui.
+ * ─────────────────────────────────────────────────────────────────────────── */
+#app-client .client-ui {
+    --ui-text: #0f172a;
+    --ui-muted: #64748b;
+    --ui-border: #e2e8f0;
+    --ui-divider: #f1f5f9;
+    --ui-subtle: #f8fafc;
+    --ui-radius: 14px;
+    --ui-radius-sm: 8px;
+    --ui-brand: var(--primary, #0088cc);
+    --ui-brand-soft: var(--primary-rgba-10, rgba(0, 136, 204, .1));
+    --ui-brand-ring: var(--primary-rgba-20, rgba(0, 136, 204, .2));
+    color: var(--ui-text);
+}
+/* A white box with a soft border and rounded corners */
+#app-client .client-ui .ui-panel { background: #fff; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
+#app-client .client-ui .ui-panel-body { padding: 1.25rem; }
+/* Small uppercase heading at the top of a box or section */
+#app-client .client-ui .ui-title { display: flex; align-items: center; gap: .5rem; margin: 0 0 .75rem; font-size: .75rem; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-muted); }
+#app-client .client-ui .ui-title i { color: var(--ui-brand); }
+/* Chips: small coloured labels */
+#app-client .client-ui .ui-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border: 0; border-radius: 6px; font-size: .75rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+#app-client .client-ui .ui-chip-sm { padding: .05rem .4rem; font-size: .65rem; }
+#app-client .client-ui .ui-chip-brand { background: var(--ui-brand-soft); color: var(--ui-brand); box-shadow: inset 0 0 0 1px var(--ui-brand-ring); }
+#app-client .client-ui .ui-chip-indigo { background: #eef2ff; color: #4338ca; box-shadow: inset 0 0 0 1px rgba(79, 70, 229, .2); }
+#app-client .client-ui .ui-chip-success { background: #ecfdf5; color: #047857; box-shadow: inset 0 0 0 1px rgba(5, 150, 105, .2); }
+#app-client .client-ui .ui-chip-danger { background: #fff1f2; color: #be123c; box-shadow: inset 0 0 0 1px rgba(225, 29, 72, .2); }
+#app-client .client-ui .ui-chip-muted { background: var(--ui-divider); color: #475569; }
+/* Count bubble next to a tab or heading */
+#app-client .client-ui .ui-count { padding: .1rem .45rem; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: .7rem; font-weight: 600; line-height: 1.4; }
+/* Buttons: white outline, brand-tinted, and full-width soft grey */
+#app-client .client-ui .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .35rem .75rem; border: 1px solid #cbd5e1; border-radius: var(--ui-radius-sm); background: #fff; color: #334155; font-size: .75rem; font-weight: 600; line-height: 1.5; text-decoration: none; transition: background-color .15s, border-color .15s, color .15s; }
+#app-client .client-ui .ui-btn:hover { background: var(--ui-divider); color: var(--ui-text); }
+#app-client .client-ui .ui-btn:disabled { opacity: .6; pointer-events: none; }
+#app-client .client-ui .ui-btn-brand { background: var(--ui-brand-soft); border-color: var(--ui-brand-ring); color: var(--ui-brand); }
+#app-client .client-ui .ui-btn-brand:hover { background: var(--primary-rgba-20, rgba(0, 136, 204, .2)); color: var(--ui-brand); }
+#app-client .client-ui .ui-btn-soft { padding: .5rem .75rem; border-color: transparent; border-radius: 12px; background: var(--ui-divider); color: #1e293b; }
+#app-client .client-ui .ui-btn-soft:hover { background: #e2e8f0; }
+#app-client .client-ui .ui-btn-primary { padding: .6rem 1rem; border: 0; border-radius: 12px; background: var(--ui-brand); color: #fff; font-size: .875rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .08); }
+#app-client .client-ui .ui-btn-primary:hover { background: var(--primary-100, #0077b3); color: #fff; }
+#app-client .client-ui .ui-link { display: inline-flex; align-items: center; gap: .25rem; padding: 0; border: 0; background: none; color: var(--ui-brand); font-size: .75rem; font-weight: 600; }
+#app-client .client-ui .ui-link:hover { color: var(--primary-100, #0077b3); }
+/* A grey note box */
+#app-client .client-ui .ui-note { padding: .75rem; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle); color: #475569; font-size: .75rem; }
+/* Side menu: a vertical list on desktop, a scrolling pill bar on phones */
+#app-client .client-ui .ui-sidenav { display: flex; gap: .25rem; padding: .5rem; overflow-x: auto; scrollbar-width: none; }
+#app-client .client-ui .ui-sidenav-item { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem .75rem; border: 0; border-radius: 12px; background: none; color: #475569; font-size: .875rem; text-align: left; white-space: nowrap; transition: background-color .15s, color .15s; }
+#app-client .client-ui .ui-sidenav-item i { color: #94a3b8; }
+#app-client .client-ui .ui-sidenav-item:hover { background: var(--ui-subtle); color: var(--ui-text); }
+#app-client .client-ui .ui-sidenav-item.active { background: var(--ui-brand-soft); color: var(--ui-brand); font-weight: 600; }
+#app-client .client-ui .ui-sidenav-item.active i { color: var(--ui-brand); }
+#app-client .client-ui .ui-sidenav-item.active .ui-count { background: var(--primary-rgba-20, rgba(0, 136, 204, .2)); color: var(--ui-brand); }
+@media (min-width: 992px) {
+    #app-client .client-ui .ui-sidenav { flex-direction: column; }
+    #app-client .client-ui .ui-sidenav-item { width: 100%; }
+}
+/* A small search box with the icon inside */
+#app-client .client-ui .ui-search { position: relative; }
+#app-client .client-ui .ui-search i { position: absolute; top: 50%; left: .75rem; transform: translateY(-50%); color: #94a3b8; font-size: .75rem; pointer-events: none; }
+#app-client .client-ui .ui-search .form-control { padding: .35rem .75rem .35rem 2rem; border-color: #cbd5e1; border-radius: var(--ui-radius-sm); font-size: .75rem; }
+/* Inside a redesigned page, the shared parts (tables, buttons, badges, cards) take the same look,
+   so the components themselves stay unchanged everywhere else. */
+#app-client .client-ui .datatable .table-responsive { border: 1px solid var(--ui-border); border-radius: 12px; }
+#app-client .client-ui .VueTables__table { --bs-table-striped-bg: transparent; --bs-table-hover-bg: var(--ui-subtle); margin: 0; border: 0; font-size: .8125rem !important; }
+#app-client .client-ui .VueTables__table > :not(caption) > * { border-width: 0; }
+#app-client .client-ui .VueTables__table > :not(caption) > * > * { border-width: 0; border-top: 1px solid var(--ui-divider); }
+#app-client .client-ui .VueTables__table > thead > tr > th { border-top: 0; border-bottom: 1px solid var(--ui-border); background: var(--ui-subtle); color: var(--ui-muted); font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+#app-client .client-ui .VueTables__table th, #app-client .client-ui .VueTables__table td { padding: .7rem .9rem; }
+#app-client .client-ui .VueTables__table td { color: var(--ui-text); }
+#app-client .client-ui .datatable .form-control { padding: .4rem .75rem; border-color: #cbd5e1; border-radius: var(--ui-radius-sm); font-size: .8125rem; }
+#app-client .client-ui .datatable .globe-search { width: 16rem; max-width: 100%; }
+#app-client .client-ui .pagination { gap: .25rem; }
+#app-client .client-ui .pagination .page-link { min-width: 2rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm) !important; color: #334155; font-size: .8125rem; font-weight: 600; text-align: center; }
+#app-client .client-ui .pagination .page-item.active .page-link { border-color: var(--ui-brand); background: var(--ui-brand); color: #fff; }
+/* Small grey buttons (table actions, add-on actions) look like .ui-btn */
+#app-client .client-ui .btn-light { display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .75rem; border: 1px solid #cbd5e1; border-radius: var(--ui-radius-sm); background: #fff !important; color: #334155; font-size: .75rem; font-weight: 600; box-shadow: none; }
+#app-client .client-ui .btn-light:hover { background: var(--ui-divider) !important; color: var(--ui-text); } /* !important: common.scss paints .table_btn grey with !important */
+#app-client .client-ui .btn-light .me-1 { margin-right: 0 !important; }
+/* Porto's big uppercase buttons, made plain and rounded */
+#app-client .client-ui .btn-primary, #app-client .client-ui .btn-outline-primary { border-radius: 10px; font-weight: 600; }
+#app-client .client-ui .btn-modern { padding: .55rem 1.1rem; font-size: .875rem; letter-spacing: normal; text-transform: none; }
+#app-client .client-ui .badge { border-radius: 6px; font-weight: 600; }
+/* Cards inside a panel (deploy choices): soft boxes, the chosen one tinted */
+#app-client .client-ui .ui-panel .card { border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle) !important; box-shadow: none !important; transition: border-color .15s, background-color .15s; }
+#app-client .client-ui .ui-panel .card:hover { border-color: var(--primary-rgba-40, rgba(0, 136, 204, .4)); }
+#app-client .client-ui .ui-panel .card.border-primary { border-color: var(--ui-brand) !important; background: var(--ui-brand-soft) !important; }
+#app-client .client-ui .ui-panel .card h4 { color: var(--ui-text) !important; font-weight: 600; }
+.client-ui .font-monospace, .client-ui code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

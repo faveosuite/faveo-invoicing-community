@@ -97,10 +97,17 @@ describe('OrderShow.vue', () => {
             { code: 'chat', label: 'Live Chat', type: 'boolean', category: null, value: true, bought: true },
         ] }
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.switchGroups.map(g => [g.name, g.items.length])).toEqual([['Plugins', 2], ['message.features', 1]])
-        expect(wrapper.findAll('.feature-list li')).toHaveLength(3) // same names, both shown
-        await wrapper.find('.feature-list button').trigger('click')
+        wrapper.vm.openTab('features')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.featureGroups.map(g => [g.name, g.items.length])).toEqual([['Plugins', 2], ['message.features', 1]])
+        expect(wrapper.findAll('.order-feature')).toHaveLength(3) // same names, both shown
+        await wrapper.find('.order-feature button').trigger('click')
         expect(wrapper.vm.activeTab).toBe('extras')
+
+        wrapper.vm.openTab('features')
+        wrapper.vm.featureSearch = 'chat' // the filter narrows the list
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.order-feature').map(f => f.text())).toEqual(['Live Chatmessage.order_feature_addon'])
     })
 
     it('shows an unlimited limit (null) instead of hiding it', async () => {
@@ -110,8 +117,9 @@ describe('OrderShow.vue', () => {
             { code: 'mailboxes', label: 'Mailboxes', type: 'number', value: 3 },
             { code: 'region', label: 'Region', type: 'text', value: null },
         ] }
+        wrapper.vm.openTab('overview')
         await wrapper.vm.$nextTick()
-        expect(wrapper.findAll('.feature-limit').map(c => c.text())).toEqual(['Storage message.unlimited', 'Mailboxes 3'])
+        expect(wrapper.findAll('.order-limit').map(c => c.text())).toEqual(['Storagemessage.unlimited', 'Mailboxes3'])
     })
 
     it('sets loading to false when API returns 500', async () => {
@@ -152,9 +160,35 @@ describe('OrderShow.vue', () => {
         w.unmount()
     })
 
-    it('defaults to the license tab', async () => {
+    it('opens the Overview first, and old links land where their content is now', async () => {
         await flushPromises()
-        expect(wrapper.vm.activeTab).toBe('license')
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'installations', 'billing'])
+        expect(wrapper.vm.activeTab).toBe('overview')
+        expect(wrapper.vm.pickTab('invoice')).toBe('billing')
+        expect(wrapper.vm.pickTab('license')).toBe('overview')
+        expect(wrapper.vm.pickTab('cloud')).toBe('overview') // not a cloud order
+    })
+
+    it('cloud and WhatsApp orders get their own sections, and the Overview links to the others', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, can_manage_cloud: true, whatsapp_enabled: true, installations_count: 2, invoices_count: 3 }
+        wrapper.vm.cloud = { installation_path: 'acme.faveocloud.com' }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'installations', 'billing', 'cloud', 'whatsapp'])
+        expect(wrapper.vm.tabs.find(t => t.id === 'billing').count).toBe(3)
+        expect(wrapper.vm.shortcuts.map(s => [s.id, s.value])).toEqual([['installations', 2], ['billing', 3], ['cloud', 'acme.faveocloud.com']])
+        await wrapper.findAll('.order-shortcut')[1].trigger('click')
+        expect(wrapper.vm.activeTab).toBe('billing')
+    })
+
+    it('the overview shows every end date once ("Never" when none) and why renewing isn\'t offered', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, can_renew: false, license_ends_at: null,
+            dates: [{ code: 'updates', label: 'Updates', ends_at: '2027-11-20' }, { code: 'support', label: 'Support', ends_at: null }] }
+        await wrapper.vm.$nextTick()
+        const rows = wrapper.findAll('.order-dates > div').map(d => d.text())
+        expect(rows).toEqual(['message.order_subscription_endsmessage.order_date_never', 'message.order_date_until2027-11-20', 'message.order_date_untilmessage.order_date_never'])
+        expect(wrapper.text()).toContain('message.order_perpetual_no_renewal')
     })
 
     it('showCloudTab is false when order.is_cloud is false', async () => {
@@ -348,29 +382,6 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(wrapper.vm.planBusy).toBe(false)
     })
 
-    // ── Cloud tab (lazy load) ────────────────────────────────────────
-    it('openCloudTab sets activeTab and fetches cloud settings', async () => {
-        axiosMock.onGet('/get-cloud-settings/1').reply(200, { data: { installation_path: 'cloud.com' } })
-        await wrapper.vm.openCloudTab()
-        await flushPromises()
-        expect(wrapper.vm.activeTab).toBe('cloud')
-        expect(wrapper.vm.cloud).toEqual({ installation_path: 'cloud.com' })
-        expect(wrapper.vm.cloudLoading).toBe(false)
-    })
-
-    it('openCloudTab skips fetch if already loaded', async () => {
-        wrapper.vm.cloudLoaded = true
-        await wrapper.vm.openCloudTab()
-        expect(axiosMock.history.get.filter(r => r.url.includes('/get-cloud-settings')).length).toBe(0)
-    })
-
-    it('openCloudTab calls errorHandler on fetch failure', async () => {
-        axiosMock.onGet('/get-cloud-settings/1').reply(500)
-        await wrapper.vm.openCloudTab()
-        await flushPromises()
-        expect(errorHandler).toHaveBeenCalled()
-    })
-
     // ── Copy license ─────────────────────────────────────────────────
     it('copyLicense returns early when serial_key is absent', async () => {
         wrapper.vm.order = { ...orderFixture, serial_key: '' }
@@ -547,30 +558,30 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(wrapper.vm.paymentBadge('unknown')).toBe('badge bg-secondary')
     })
 
-    // ── openCloudTab ─────────────────────────────────────────────────────────
-    it('openCloudTab loads cloud data on success', async () => {
+    // ── loadCloud ─────────────────────────────────────────────────────────
+    it('loadCloud loads cloud data on success', async () => {
         const cloudData = { plan: 'starter', order_id: 1 }
         axiosMock.onGet('/get-cloud-settings/1').reply(200, { data: cloudData })
         await flushPromises()
-        await wrapper.vm.openCloudTab()
+        await wrapper.vm.loadCloud()
         await flushPromises()
         expect(wrapper.vm.cloud).toEqual(cloudData)
         expect(wrapper.vm.cloudLoading).toBe(false)
         expect(wrapper.vm.cloudLoaded).toBe(true)
     })
 
-    it('openCloudTab does not re-fetch when cloudLoaded is already true', async () => {
+    it('loadCloud does not re-fetch when cloudLoaded is already true', async () => {
         axiosMock.resetHistory()
         wrapper.vm.cloudLoaded = true
-        await wrapper.vm.openCloudTab()
+        await wrapper.vm.loadCloud()
         await flushPromises()
         expect(axiosMock.history.get.filter(r => r.url && r.url.includes('cloud-settings')).length).toBe(0)
     })
 
-    it('openCloudTab sets cloudLoading to false on error', async () => {
+    it('loadCloud sets cloudLoading to false on error', async () => {
         wrapper.vm.cloudLoaded = false
         axiosMock.onGet('/get-cloud-settings/1').reply(500)
-        await wrapper.vm.openCloudTab()
+        await wrapper.vm.loadCloud()
         await flushPromises()
         expect(wrapper.vm.cloudLoading).toBe(false)
     })
