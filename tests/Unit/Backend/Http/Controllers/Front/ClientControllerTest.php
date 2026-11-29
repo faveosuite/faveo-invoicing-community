@@ -271,6 +271,34 @@ class ClientControllerTest extends DBTestCase
         $this->assertSame('MACHINE-99', $response->json('data.license_machine_id'));
     }
 
+    public function test_get_client_order_detail_lists_the_plans_date_features_and_counts_installations_and_invoices(): void
+    {
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
+        $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
+            'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
+        $license = License::create(['product_id' => $product->id, 'user_id' => $this->user->id, 'license_code' => 'LIC'.uniqid(),
+            'license_order_number' => $order->number, 'license_status' => 1]);
+        $code = 'training_'.uniqid();
+        \App\Model\Product\Entitlement::create(['code' => $code, 'label' => 'Training', 'type' => 'date', 'category' => 'Dates']);
+        Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id,
+            'ends_at' => null, 'update_ends_at' => '2027-11-20 00:00:00']); // no end date: the updates date is the term's end
+        resolve(\App\Services\EntitlementService::class)->setDate($license, $code, null); // never ends
+        $sameDay = 'support_'.uniqid();
+        \App\Model\Product\Entitlement::create(['code' => $sameDay, 'label' => 'Support', 'type' => 'date', 'category' => 'Dates']);
+        resolve(\App\Services\EntitlementService::class)->setDate($license, $sameDay, '2027-11-20'); // ends with the subscription
+        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $this->user->id]);
+        \Illuminate\Support\Facades\DB::table('order_invoice_relations')->insert(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
+
+        $data = $this->getJson('/get-my-order/'.$order->id)->assertOk()->json('data');
+
+        $this->assertSame(['code' => $code, 'label' => 'Training', 'ends_at' => null], collect($data['dates'])->firstWhere('code', $code));
+        $this->assertNull(collect($data['dates'])->firstWhere('code', $sameDay)); // the subscription's end already says it
+        $this->assertStringStartsWith('2027-11-20', (string) $data['license_ends_at']);
+        $this->assertSame(0, $data['installations_count']);
+        $this->assertSame(1, $data['invoices_count']);
+        $this->assertArrayNotHasKey('user', $data); // the profile lives on the profile page
+    }
+
     // -------------------------------------------------------------------------
     // profile — GET /get-my-profile
     // -------------------------------------------------------------------------
