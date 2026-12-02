@@ -37,7 +37,7 @@ class Entitlement extends Model
 {
     public const array TYPES = ['boolean', 'number', 'select', 'text', 'date'];
 
-    protected $fillable = ['code', 'category', 'label', 'type', 'options', 'default_value', 'is_active', 'sort'];
+    protected $fillable = ['code', 'category', 'label', 'description', 'type', 'options', 'default_value', 'is_active', 'sort'];
 
     /**
      * @return HasMany<EntitlementPrice, $this>

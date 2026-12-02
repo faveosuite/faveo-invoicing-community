@@ -19,8 +19,11 @@ class SendCloudEvents extends Command
 
     public function handle(CloudEvents $events): int
     {
+        // Reconcile only queues: the every-minute run sends, so two senders never overlap.
         if ($this->option('reconcile')) {
             $this->info('Queued: '.$events->reconcile());
+
+            return self::SUCCESS;
         }
         $this->info('Accepted by the cloud: '.$events->sendDue());
 

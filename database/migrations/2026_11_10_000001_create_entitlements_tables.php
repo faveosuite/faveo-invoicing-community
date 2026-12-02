@@ -53,6 +53,7 @@ return new class extends Migration
             $table->string('code', 50)->unique(); // permanent name products check (sla, agents, api_daily_limit); never renamed
             $table->string('category', 50)->nullable(); // admin grouping only (Channels, Security)
             $table->string('label', 100);
+            $table->string('description', 150)->nullable(); // one line the customer sees under the name
             $table->string('type', 20); // boolean | number | select | text | date
             $table->json('options')->nullable(); // choices for a select item
             $table->string('default_value', 255)->nullable();

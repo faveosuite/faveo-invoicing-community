@@ -457,6 +457,7 @@ import { __ } from '@/plugins/i18n'
 import GlobalLoader from '@/components/Reusable/GlobalLoader.vue'
 import { useLoaderStore } from '@/core/stores/loader'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import { useStripeCard, loadScript } from '@/core/composables/useStripeCard'
 
 const baseUrl = useBaseUrl()
 const API     = `/pay`
@@ -493,11 +494,8 @@ const result       = reactive({ success: false, message: '', transactionId: '', 
 const showStripeModal  = ref(false)
 const stripeLoading    = ref(false)
 const stripeSubmitting = ref(false)
-const cardErrors       = reactive({ number: '', expiry: '', cvc: '' })
-const cardComplete     = reactive({ number: false, expiry: false, cvc: false })
-let   stripeInstance   = null
-let   cardNumberEl     = null
-let   cardFields       = {}
+const card             = useStripeCard()
+const { errors: cardErrors, focus: focusCard } = card
 let   clientSecret     = null
 
 const blankForm = () => ({
@@ -566,21 +564,13 @@ const onStateChange = (val) => {
   setFieldError('state', undefined)
 }
 
-const loadScript = (src) => new Promise((resolve, reject) => {
-  if (document.querySelector(`script[src="${src}"]`)) { resolve(); return }
-  const s = document.createElement('script')
-  s.src = src; s.onload = resolve; s.onerror = reject
-  document.head.appendChild(s)
-})
-
 const reset = () => {
   step.value = 'form'
   order.value = null
   showPayBtn.value = true
   showBackBtn.value = true
   showStripeModal.value = false
-  stripeInstance = null
-  cardNumberEl   = null
+  card.clear()
   clientSecret   = null
   selectedCountryObj.value = null
   selectedStateObj.value = null
@@ -741,43 +731,17 @@ const initStripe = async () => {
       return
     }
 
-    await loadScript('https://js.stripe.com/v3/')
-    stripeInstance = globalThis.Stripe(cfg.publishable_key)
+    await card.load(cfg.publishable_key)
     clientSecret  = cfg.client_secret
-
-    Object.assign(cardErrors,   { number: '', expiry: '', cvc: '' })
-    Object.assign(cardComplete, { number: false, expiry: false, cvc: false })
 
     showStripeModal.value = true
     stripeLoading.value   = true
     await nextTick()
 
-    const elements = stripeInstance.elements()
-    const style = {
-      base: { fontSize: '15px', color: '#32325d', fontFamily: 'inherit', '::placeholder': { color: '#aab7c4' } },
-      invalid: { color: '#dc3545' },
-    }
-
-    cardNumberEl = elements.create('cardNumber', { showIcon: true, style })
-    const cardExpiry = elements.create('cardExpiry', { style })
-    const cardCvc    = elements.create('cardCvc', { style })
-
-    const bind = (el, key) => el.on('change', (e) => {
-      cardErrors[key]   = e.error?.message ?? ''
-      cardComplete[key] = e.complete
-    })
-    cardFields = { number: cardNumberEl, expiry: cardExpiry, cvc: cardCvc }
-    bind(cardNumberEl, 'number')
-    bind(cardExpiry,   'expiry')
-    bind(cardCvc,      'cvc')
-
     // Hide spinner first so the card divs render in the DOM, then mount
     stripeLoading.value = false
     await nextTick()
-
-    cardNumberEl.mount('#card-number')
-    cardExpiry.mount('#card-expiry')
-    cardCvc.mount('#card-cvc')
+    card.mount('card')
   } catch (err) {
     alertStore.setAlert({ message: err.response?.data?.message || __('message.op_init_payment_failed'), type: 'danger', component_name: 'open-payment-stripe' })
     showStripeModal.value = true
@@ -790,18 +754,13 @@ const initStripe = async () => {
 const payStripe = async () => {
   if (stripeSubmitting.value) return
 
-  if (!cardComplete.number) cardErrors.number = cardErrors.number || __('message.card_number_required')
-  if (!cardComplete.expiry) cardErrors.expiry = cardErrors.expiry || __('message.expiry_required')
-  if (!cardComplete.cvc)    cardErrors.cvc    = cardErrors.cvc    || __('message.cvc_required')
-  const firstInvalid = ['number', 'expiry', 'cvc'].find(k => !cardComplete[k])
+  const firstInvalid = card.validate()
   if (firstInvalid) { focusCard(firstInvalid); return }
 
   stripeSubmitting.value = true
   alertStore.unsetAlert()
   try {
-    const { paymentIntent, error: confirmError } = await stripeInstance.confirmCardPayment(clientSecret, {
-      payment_method: { card: cardNumberEl },
-    })
+    const { paymentIntent, error: confirmError } = await card.confirm(clientSecret)
 
     if (confirmError) {
       if (confirmError.code === 'payment_intent_unexpected_state' || confirmError.payment_intent?.status === 'succeeded') {
@@ -825,16 +784,12 @@ const payStripe = async () => {
   }
 }
 
-// Stripe fields are iframes, so a <label for> can't target them — focus the element instead.
-const focusCard = (key) => cardFields[key]?.focus()
-
 const onStripeModalClose = () => {
   showStripeModal.value  = false
   stripeLoading.value    = false
   stripeSubmitting.value = false
   alertStore.unsetAlert()
-  stripeInstance = null
-  cardNumberEl   = null
+  card.clear()
   clientSecret   = null
   showPayBtn.value  = true
   showBackBtn.value = true

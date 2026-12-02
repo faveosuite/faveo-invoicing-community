@@ -79,3 +79,23 @@ export const passwordChecks = (pwd = '') => ({
     number:  /\p{N}/u.test(pwd),
     special: /[\p{Z}\p{S}\p{P}]/u.test(pwd),
 })
+
+// Billing details after login. Mirrors AccountSetupController::store(); the lists are what the form offers.
+const maxChars = max => () => __('message.max_chars', { max })
+export const accountSetupSchema = ({ countries = [], states = [] } = {}) => yup.object({
+    company: yup.string().trim()
+        .required(() => __('message.login_validation.company_required'))
+        .max(50, maxChars(50)),
+    address: yup.string().trim()
+        .required(() => __('message.login_validation.address_required'))
+        .max(255, maxChars(255))
+        .matches(/^[^<>]*$/, () => __('message.address_no_angle_brackets')),
+    town: yup.string().nullable().max(100, maxChars(100)),
+    zip:  yup.string().nullable().max(20, maxChars(20)),
+    country: yup.string()
+        .required(() => __('message.login_validation.country_required'))
+        .oneOf(['', ...countries.map(c => c.code)], () => __('message.country_not_in_list')), // '' is left to required
+    state: states.length
+        ? yup.string().required(() => __('validation.profile_form.state.required_if'))
+        : yup.string().nullable(),
+})

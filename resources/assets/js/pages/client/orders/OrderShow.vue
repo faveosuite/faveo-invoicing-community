@@ -135,8 +135,8 @@
                         <section v-if="featureLimits.length" class="ui-panel ui-panel-body" aria-labelledby="limits-title">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                                 <h3 id="limits-title" class="ui-title mb-0">{{ __('message.order_plan_limits') }}</h3>
-                                <button v-if="featureSwitches.length" type="button" class="ui-link" @click="openTab('features')">
-                                    {{ __('message.order_view_all_features', { count: featureSwitches.length }) }}<i class="fas fa-arrow-right" aria-hidden="true"></i>
+                                <button v-if="orderFeatures.length" type="button" class="ui-link" @click="openTab('features')">
+                                    {{ __('message.order_view_all_features', { count: orderFeatures.length }) }}<i class="fas fa-arrow-right" aria-hidden="true"></i>
                                 </button>
                             </div>
                             <div class="order-limits">
@@ -164,16 +164,17 @@
                         </div>
                     </div>
 
-                    <!-- Features & plugins: a filter, and each category folded to its first few -->
+                    <!-- Features & plugins: everything the order has, by category, each with what it is and where it comes from -->
                     <section v-if="activeTab === 'features'" id="panel-features" class="ui-panel ui-panel-body" role="tabpanel" aria-labelledby="tab-features">
-                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-1">
                             <h3 class="order-section-title mb-0">{{ __('message.order_features_plugins') }}</h3>
-                            <div v-if="featureSwitches.length" class="ui-search order-feature-search">
+                            <div v-if="orderFeatures.length" class="ui-search order-feature-search">
                                 <i class="fas fa-search" aria-hidden="true"></i>
                                 <input v-model="featureSearch" type="search" class="form-control" name="feature_search"
                                        :placeholder="__('message.order_filter_features')" :aria-label="__('message.order_filter_features')" autocomplete="off" spellcheck="false" />
                             </div>
                         </div>
+                        <p v-if="orderFeatures.length" class="ui-note mb-3">{{ featureSummary }}</p>
                         <div v-for="group in featureGroups" :key="group.name" class="order-feature-group mb-3">
                             <div class="d-flex align-items-center gap-2 mb-2">
                                 <h4 class="order-group-name mb-0">{{ group.name }}</h4>
@@ -181,13 +182,19 @@
                             </div>
                             <ul class="row g-2 list-unstyled mb-0">
                                 <li v-for="item in groupShown(group)" :key="item.code" class="col-sm-6 col-xl-4">
-                                    <span class="order-feature d-flex align-items-center justify-content-between gap-2">
-                                        <span class="min-w-0 text-truncate"><i class="fas fa-check order-yes me-2" aria-hidden="true"></i>{{ item.label }}</span>
-                                        <button v-if="item.bought && order.has_extras" type="button" class="ui-chip ui-chip-indigo ui-chip-sm btn-reset"
-                                                :aria-label="`${__('message.order_feature_addon')}: ${item.label}. ${__('message.order_feature_addon_manage')}`"
-                                                @click="openTab('extras')">{{ __('message.order_feature_addon') }}</button>
-                                        <span v-else-if="item.bought" class="ui-chip ui-chip-indigo ui-chip-sm">{{ __('message.order_feature_addon') }}</span>
-                                    </span>
+                                    <div class="order-feature-card h-100">
+                                        <div class="d-flex align-items-start justify-content-between gap-2">
+                                            <span class="order-feature-name min-w-0">
+                                                <i :class="featureIcon(item)" class="order-feature-icon me-2" aria-hidden="true"></i>{{ item.label }}
+                                            </span>
+                                            <button v-if="item.source === 'addon' && order.has_extras" type="button" class="ui-chip ui-chip-indigo ui-chip-sm btn-reset flex-shrink-0"
+                                                    :aria-label="`${__('message.order_feature_addon')}: ${item.label}. ${__('message.order_feature_addon_manage')}`"
+                                                    @click="openTab('extras')">{{ __('message.order_feature_addon') }}</button>
+                                            <span v-else class="ui-chip ui-chip-sm flex-shrink-0" :class="sourceChip(item).cls">{{ sourceChip(item).text }}</span>
+                                        </div>
+                                        <div v-if="featureValue(item) !== null" class="order-feature-value">{{ featureValue(item) }}</div>
+                                        <p v-if="item.description" class="order-feature-desc mb-0">{{ item.description }}</p>
+                                    </div>
                                 </li>
                             </ul>
                             <div v-if="group.items.length > FEATURES_SHOWN && !featureSearch" class="order-group-more">
@@ -198,7 +205,7 @@
                             </div>
                         </div>
                         <p v-if="featureSearch && !featureGroups.length" class="ui-note text-center mb-0">{{ __('message.entitlement_no_match') }}</p>
-                        <p v-if="!featureSwitches.length" class="text-muted mb-0">{{ __('message.order_no_features') }}</p>
+                        <p v-if="!orderFeatures.length" class="text-muted mb-0">{{ __('message.order_no_features') }}</p>
                     </section>
 
                     <section v-if="activeTab === 'extras' && order.has_extras" id="panel-extras" class="ui-panel ui-panel-body" role="tabpanel" aria-labelledby="tab-extras">
@@ -424,19 +431,19 @@
                     <AppAlert componentName="stripe-renewal-modal" />
 
                     <div class="mb-4">
-                        <label for="renewal-card-number" class="form-label mb-1" @click="renewalCardNumber?.focus()">{{ __('message.card_number') }}</label>
+                        <label for="renewal-card-number" class="form-label mb-1" @click="renewalCard.focus('number')">{{ __('message.card_number') }}</label>
                         <div id="renewal-card-number" class="form-control h-auto py-3" :class="{ 'is-invalid': renewalCardErrors.number }"></div>
                         <div v-if="renewalCardErrors.number" class="invalid-feedback d-block">{{ renewalCardErrors.number }}</div>
                     </div>
 
                     <div class="row g-3 mb-4">
                         <div class="col-6">
-                            <label for="renewal-card-expiry" class="form-label mb-1" @click="renewalCardExpiry?.focus()">{{ __('message.expiry_date') }}</label>
+                            <label for="renewal-card-expiry" class="form-label mb-1" @click="renewalCard.focus('expiry')">{{ __('message.expiry_date') }}</label>
                             <div id="renewal-card-expiry" class="form-control h-auto py-3" :class="{ 'is-invalid': renewalCardErrors.expiry }"></div>
                             <div v-if="renewalCardErrors.expiry" class="invalid-feedback d-block">{{ renewalCardErrors.expiry }}</div>
                         </div>
                         <div class="col-6">
-                            <label for="renewal-card-cvc" class="form-label mb-1" @click="renewalCardCvc?.focus()">{{ __('message.cvc') }}</label>
+                            <label for="renewal-card-cvc" class="form-label mb-1" @click="renewalCard.focus('cvc')">{{ __('message.cvc') }}</label>
                             <div id="renewal-card-cvc" class="form-control h-auto py-3" :class="{ 'is-invalid': renewalCardErrors.cvc }"></div>
                             <div v-if="renewalCardErrors.cvc" class="invalid-feedback d-block">{{ renewalCardErrors.cvc }}</div>
                         </div>
@@ -573,6 +580,7 @@ import ExtrasPanel from './components/ExtrasPanel.vue'
 import DeployWizard from './components/DeployWizard.vue'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import { useStripeCard, loadScript } from '@/core/composables/useStripeCard'
 
 const { formatDate } = useDateTime()
 const baseUrl = useBaseUrl()
@@ -599,7 +607,7 @@ const tabs = computed(() => {
     const live = o.status !== 'Terminated'
     return [
         { id: 'overview', icon: 'fas fa-th-large', label: __('message.order_overview'), count: null },
-        live && { id: 'features', icon: 'fas fa-sliders-h', label: __('message.order_features_plugins'), count: featureSwitches.value.length || null },
+        live && { id: 'features', icon: 'fas fa-sliders-h', label: __('message.order_features_plugins'), count: orderFeatures.value.length || null },
         live && o.has_extras && { id: 'extras', icon: 'fas fa-puzzle-piece', label: __('message.addons'), count: addonCount.value || null },
         live && { id: 'installations', icon: 'fas fa-server', label: __('message.order_installations'), count: o.installations_count ?? null },
         { id: 'billing', icon: 'fas fa-receipt', label: __('message.order_invoices_receipts'), count: o.invoices_count || null },
@@ -659,17 +667,37 @@ const featureSearch = ref('')
 const openGroups    = reactive({})
 const featureGroups = computed(() => {
     const q = featureSearch.value.trim().toLowerCase()
-    return groupByCategory(featureSwitches.value.filter(i => !q || i.label.toLowerCase().includes(q) || String(i.category ?? '').toLowerCase().includes(q)))
+    return groupByCategory(orderFeatures.value.filter(i => !q || [i.label, i.category, i.description].some(t => String(t ?? '').toLowerCase().includes(q))))
 })
+// Every feature the order has (on/off ones and limits), for the Features tab.
+const orderFeatures = computed(() => includedEntitlements.value)
+const featureSummary = computed(() => {
+    const count = source => orderFeatures.value.filter(i => i.source === source).length
+    return [
+        __('message.order_features_count', { count: orderFeatures.value.length }),
+        count('addon') && __('message.order_addons_count', { count: count('addon') }),
+        count('trial') && __('message.order_trials_count', { count: count('trial') }),
+    ].filter(Boolean).join(' · ')
+})
+const PLUGINS = 'Plugins'
+const featureIcon = item => (item.category === PLUGINS ? 'fas fa-puzzle-piece' : item.type === 'boolean' ? 'fas fa-check order-yes' : 'fas fa-sliders-h')
+// A limit or choice reads as its value; an empty number is unlimited. On/off features have none.
+const featureValue = item => (item.type === 'boolean' ? null
+    : item.type === 'number' && item.value === null ? __('message.unlimited')
+    : String(item.value))
+const sourceChip = item => ({
+    addon: { text: __('message.order_feature_addon'), cls: 'ui-chip-indigo' },
+    trial: { text: __('message.order_feature_trial_until', { date: formatDate(item.until) }), cls: 'ui-chip-brand' },
+    gift:  { text: __('message.order_feature_given'), cls: 'ui-chip-success' },
+}[item.source] ?? { text: __('message.order_feature_in_plan'), cls: 'ui-chip-muted' })
 const groupShown = group => (featureSearch.value || openGroups[group.name] ? group.items : group.items.slice(0, FEATURES_SHOWN))
 
 // Only what the customer has: features that are on, and every limit/choice with a value.
 const includedEntitlements = computed(() => (order.value?.entitlements ?? [])
     .filter(e => (e.type === 'boolean' ? e.value : e.type === 'number' || (e.value !== null && e.value !== '')))) // a number's null is unlimited
-// Limits (agents, storage…) read as chips; on/off features as a checklist, folded after a few.
+// Limits (agents, storage…) read as chips on the overview; the Features tab folds each category after a few.
 const FEATURES_SHOWN = 8
 const featureLimits   = computed(() => includedEntitlements.value.filter(e => e.type !== 'boolean'))
-const featureSwitches = computed(() => includedEntitlements.value.filter(e => e.type === 'boolean'))
 // The on/off features grouped by category (no category = Features), in the order they come.
 const groupByCategory = list => [...list.reduce((m, i) => {
     const name = i.category || __('message.features')
@@ -809,23 +837,8 @@ const gatewayOptions = computed(() => {
 // Stripe card renewal state
 const showStripeRenewalModal = ref(false)
 const stripeRenewalBusy      = ref(false)
-const renewalCardErrors      = reactive({ number: '', expiry: '', cvc: '' })
-const renewalCardComplete    = reactive({ number: false, expiry: false, cvc: false })
-let stripeRenewal    = null
-let renewalCardNumber = null
-let renewalCardExpiry = null
-let renewalCardCvc    = null
-
-function loadScript(src) {
-    return new Promise((resolve, reject) => {
-        if (document.querySelector(`script[src="${src}"]`)) return resolve()
-        const s = document.createElement('script')
-        s.src = src
-        s.onload = resolve
-        s.onerror = () => reject(new Error('Failed to load ' + src))
-        document.head.appendChild(s)
-    })
-}
+const renewalCard            = useStripeCard()
+const renewalCardErrors      = renewalCard.errors
 
 function closeRenewalModal() {
     alertStore.unsetAlert()
@@ -934,51 +947,21 @@ async function openRenewalStripeModal() {
         return
     }
 
-    await loadScript('https://js.stripe.com/v3/')
-    stripeRenewal = globalThis.Stripe(data.data.publishable_key)
-    const elements = stripeRenewal.elements()
-
-    Object.assign(renewalCardErrors,   { number: '', expiry: '', cvc: '' })
-    Object.assign(renewalCardComplete, { number: false, expiry: false, cvc: false })
+    await renewalCard.load(data.data.publishable_key)
     alertStore.unsetAlert()
     showStripeRenewalModal.value = true
 
     await new Promise(r => setTimeout(r, 100))
-
-    const style = {
-        base: { fontSize: '15px', color: '#32325d', fontFamily: 'inherit', '::placeholder': { color: '#aab7c4' } },
-        invalid: { color: '#dc3545' },
-    }
-    renewalCardNumber = elements.create('cardNumber', { showIcon: true, style })
-    const cardExpiry  = renewalCardExpiry = elements.create('cardExpiry', { style })
-    const cardCvc     = renewalCardCvc    = elements.create('cardCvc', { style })
-
-    renewalCardNumber.mount('#renewal-card-number')
-    cardExpiry.mount('#renewal-card-expiry')
-    cardCvc.mount('#renewal-card-cvc')
-
-    const bind = (el, key) => el.on('change', e => {
-        renewalCardErrors[key]   = e.error ? e.error.message : ''
-        renewalCardComplete[key] = e.complete
-    })
-    bind(renewalCardNumber, 'number')
-    bind(cardExpiry, 'expiry')
-    bind(cardCvc, 'cvc')
+    renewalCard.mount('renewal-card')
 }
 
 async function payRenewalStripe() {
-    if (!renewalCardComplete.number) renewalCardErrors.number = renewalCardErrors.number || __('message.card_number_required')
-    if (!renewalCardComplete.expiry) renewalCardErrors.expiry = renewalCardErrors.expiry || __('message.expiry_required')
-    if (!renewalCardComplete.cvc)    renewalCardErrors.cvc    = renewalCardErrors.cvc    || __('message.cvc_required')
-    if (!renewalCardComplete.number || !renewalCardComplete.expiry || !renewalCardComplete.cvc) return
+    if (renewalCard.validate()) return
 
     stripeRenewalBusy.value = true
     alertStore.unsetAlert()
     try {
-        const { paymentIntent, error: confirmError } = await stripeRenewal.confirmCardPayment(
-            renewalClientSecret,
-            { payment_method: { card: renewalCardNumber } },
-        )
+        const { paymentIntent, error: confirmError } = await renewalCard.confirm(renewalClientSecret)
 
         if (confirmError) {
             if (
@@ -1278,101 +1261,30 @@ async function submitPlan() {
 // page straight to another's (e.g. the termination notice's "replaces order
 // #X" link) — since Vue Router reuses this component instance rather than
 // remounting it for a same-route param change.
+// Switching orders quickly: only the newest load may fill the page.
+let loadSeq = 0
 watch(orderId, async () => {
     // Navigating away (e.g. back to /my-orders) clears the param before this page unmounts.
     if (!orderId.value) return
+    const seq = ++loadSeq
     loading.value = true
+    pluginLicenses.value = [] // the previous order's
     // Cloud tab data belongs to whichever order was open before — drop it so
     // openCloudTab() re-fetches for the new order instead of reusing it.
     cloud.value = null
     cloudLoaded.value = false
     try {
         const res = await http.get(`/get-my-order/${orderId.value}`)
+        if (seq !== loadSeq) return
         order.value = res.data?.data ?? null
         // Open the tab the link asks for (or the first one); the cloud card loads its settings.
         openTab(pickTab(route.query.tab))
         if (showCloudTab.value) loadCloud()
         await loadPluginLicenses()
     } catch (e) {
-        errorHandler(e, 'client-page')
+        if (seq === loadSeq) errorHandler(e, 'client-page')
     } finally {
-        loading.value = false
+        if (seq === loadSeq) loading.value = false
     }
 }, { immediate: true })
 </script>
-
-<style scoped>
-/* Page-only styles. The shared look (panels, chips, menu, buttons) is in client.css under .client-ui. */
-.order-head { padding: 1rem 1.25rem; }
-.order-name { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; color: var(--ui-text); }
-.order-meta { font-size: .75rem; color: var(--ui-muted); }
-.order-meta strong { color: #334155; }
-.order-dot { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
-.order-yes { color: #047857; }
-.order-brand-icon { color: var(--ui-brand); }
-.order-whatsapp-icon { color: #059669; }
-.order-section-title { margin-bottom: 1rem; font-size: 1rem; font-weight: 700; line-height: 1.5; letter-spacing: normal; text-transform: none; color: var(--ui-text); }
-/* The menu stays in view while the section scrolls (desktop) */
-@media (min-width: 992px) { .order-nav-col { position: sticky; top: 1rem; } }
-/* License key */
-.order-license-code { padding: .6rem .9rem; background: var(--ui-subtle); border: 1px solid var(--ui-border); border-radius: 12px; color: var(--ui-text); font-size: .875rem; font-weight: 600; letter-spacing: .03em; user-select: all; }
-.ui-btn.order-copied { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
-/* End dates and auto-renewal */
-.order-dates > div { padding: .4rem 0; border-bottom: 1px solid var(--ui-divider); font-size: .75rem; }
-.order-dates > div:last-child { border-bottom: 0; }
-.order-dates dt { font-weight: 400; color: var(--ui-muted); }
-.order-dates dd { margin: 0; font-weight: 600; color: var(--ui-text); }
-.order-dates dd.order-yes { color: #047857; }
-.order-autorenew { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--ui-divider); }
-.order-autorenew .form-check-label { font-size: .8rem; color: var(--ui-text); }
-.order-rail-note { font-size: .75rem; color: var(--ui-muted); }
-/* Plan limits: a card per limit */
-.order-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .65rem; }
-.order-limit { display: flex; flex-direction: column; justify-content: space-between; gap: .35rem; padding: .85rem; border: 1px solid var(--ui-border); border-radius: 12px; background: rgba(248, 250, 252, .8); }
-.order-limit-label { font-size: .75rem; font-weight: 500; color: var(--ui-muted); }
-.order-limit-value { font-size: 1.125rem; font-weight: 700; color: var(--ui-text); }
-.order-limit-value.order-yes { color: #047857; }
-/* Overview shortcuts */
-.order-shortcut { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem; transition: border-color .15s, background-color .15s; }
-.order-shortcut:hover { border-color: var(--primary-rgba-40, rgba(0, 136, 204, .4)); background: var(--ui-subtle); }
-.order-shortcut-value { margin-top: .15rem; font-size: 1rem; font-weight: 700; color: var(--ui-text); }
-.order-shortcut-value.font-monospace { font-size: .8rem; }
-.order-shortcut-arrow { color: #94a3b8; font-size: .75rem; }
-/* Features by category */
-.order-feature-search { width: 100%; max-width: 16rem; }
-.order-feature-group { padding: 1rem; border: 1px solid var(--ui-border); border-radius: 12px; }
-.order-group-name { font-size: .875rem; font-weight: 600; color: var(--ui-text); }
-.order-feature { padding: .45rem .75rem; border-radius: var(--ui-radius-sm); background: rgba(248, 250, 252, .8); color: #1e293b; font-size: .875rem; }
-.order-group-more { margin-top: .75rem; padding-top: .6rem; border-top: 1px solid var(--ui-divider); text-align: center; }
-/* Cloud: two boxes, domain and plan */
-.order-box { display: flex; flex-direction: column; align-items: flex-start; padding: 1rem; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle); }
-.order-box-value { font-size: .875rem; font-weight: 700; color: var(--ui-text); }
-.ui-btn-primary.order-box-btn { padding: .45rem .9rem; font-size: .75rem; }
-.min-w-0 { min-width: 0; }
-.form-switch .form-check-input {
-    width: 2.5em;
-    height: 1.4em;
-    cursor: pointer;
-}
-.download-section-label {
-    font-weight: 600;
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #6c757d;
-    margin-bottom: 0.5rem;
-}
-.cost-breakdown { background-color: #e7f4fb; }
-.future-credit-callout { background-color: #e6f9ef; border: 1px dashed #1a9d5c; }
-.btn-reset { cursor: pointer; }
-.tabular-nums { font-variant-numeric: tabular-nums; }
-</style>
-
-<!-- Modal.vue teleports to <body>, so scoped styles can't reach its internals -
-     this rule targets the unique classname passed to that one modal instance,
-     rather than being scoped (which teleport would silently defeat anyway). -->
-<style>
-.download-license-modal .modal-content {
-    max-height: 60vh;
-}
-</style>

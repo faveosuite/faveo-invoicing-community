@@ -59,9 +59,9 @@
 import { reactive, ref, onMounted } from 'vue'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
-import { __ } from '@/plugins/i18n'
 import { errorHandler } from '@/helpers/responseHandler.js'
-import { scrollToFirstError } from '@/helpers/formUtils.js'
+import { validateForm } from '@/helpers/formUtils.js'
+import { accountSetupSchema } from '@/validations/client/authSchemas'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 
 const COMPONENT = 'client-page'
@@ -108,16 +108,7 @@ async function onCountryChange(v) {
 
 async function submit() {
     // Mirrors the server rules; the server has the final say.
-    const errs = {}
-    if (!form.company.trim()) errs.company = __('message.login_validation.company_required')
-    if (!form.address.trim()) errs.address = __('message.login_validation.address_required')
-    if (!form.country) errs.country = __('message.login_validation.country_required')
-    if (states.value.length && !form.state) errs.state = __('validation.profile_form.state.required_if')
-    if (Object.keys(errs).length) {
-        setErrors(errs)
-        await scrollToFirstError()
-        return
-    }
+    if (!await validateForm(accountSetupSchema({ countries: countries.value, states: states.value }), form, setErrors)) return
 
     saving.value = true
     try {

@@ -208,51 +208,51 @@ describe('PlaceOrderPage.vue — computed and helpers', () => {
     })
 
     it('payStripe sets error on empty card number and returns', async () => {
-        wrapper.vm.cardComplete.number = false
-        wrapper.vm.cardComplete.expiry = false
-        wrapper.vm.cardComplete.cvc = false
+        wrapper.vm.card.complete.number = false
+        wrapper.vm.card.complete.expiry = false
+        wrapper.vm.card.complete.cvc = false
         await wrapper.vm.payStripe()
         expect(wrapper.vm.cardErrors.number).toBeTruthy()
     })
 
     it('payStripe sets error on empty expiry field', async () => {
-        wrapper.vm.cardComplete.number = false
-        wrapper.vm.cardComplete.expiry = false
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.complete.number = false
+        wrapper.vm.card.complete.expiry = false
+        wrapper.vm.card.complete.cvc = true
         await wrapper.vm.payStripe()
         expect(wrapper.vm.cardErrors.expiry).toBeTruthy()
     })
 
     it('payStripe sets error on empty CVC field', async () => {
-        wrapper.vm.cardComplete.number = false
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = false
+        wrapper.vm.card.complete.number = false
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = false
         await wrapper.vm.payStripe()
         expect(wrapper.vm.cardErrors.cvc).toBeTruthy()
     })
 
     it('payStripe does nothing when busy is true', async () => {
         wrapper.vm.busy = true
-        wrapper.vm.cardComplete.number = true
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.complete.number = true
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = true
         await wrapper.vm.payStripe()
         expect(axiosMock.history.post.length).toBe(0)
     })
 
-    it('bindStripeField updates cardErrors and cardComplete on change', () => {
+    it('card.bindField updates cardErrors and cardComplete on change', () => {
         const mockElement = { on: jest.fn() }
-        wrapper.vm.bindStripeField(mockElement, 'number')
+        wrapper.vm.card.bindField(mockElement, 'number')
         expect(mockElement.on).toHaveBeenCalledWith('change', expect.any(Function))
         const [, handler] = mockElement.on.mock.calls[0]
 
         handler({ error: { message: 'Invalid card' }, complete: false })
         expect(wrapper.vm.cardErrors.number).toBe('Invalid card')
-        expect(wrapper.vm.cardComplete.number).toBe(false)
+        expect(wrapper.vm.card.complete.number).toBe(false)
 
         handler({ error: null, complete: true })
         expect(wrapper.vm.cardErrors.number).toBe('')
-        expect(wrapper.vm.cardComplete.number).toBe(true)
+        expect(wrapper.vm.card.complete.number).toBe(true)
     })
 
     it('loadScript resolves immediately if script already in document', async () => {
@@ -401,10 +401,10 @@ describe('PlaceOrderPage.vue — openStripeModal and payStripe branches', () => 
             paymentIntent: { status: 'succeeded' },
             error: null,
         })
-        wrapper.vm.stripe = stripeMock
-        wrapper.vm.cardComplete.number = true
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.confirm = stripeMock.confirmCardPayment
+        wrapper.vm.card.complete.number = true
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = true
 
         axiosMock.onPost('/invoice/42/stripe/confirm').reply(200, { success: true })
 
@@ -420,10 +420,10 @@ describe('PlaceOrderPage.vue — openStripeModal and payStripe branches', () => 
             paymentIntent: { status: 'requires_action' },
             error: null,
         })
-        wrapper.vm.stripe = stripeMock
-        wrapper.vm.cardComplete.number = true
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.confirm = stripeMock.confirmCardPayment
+        wrapper.vm.card.complete.number = true
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = true
 
         await wrapper.vm.payStripe()
         await flushPromises()
@@ -437,10 +437,10 @@ describe('PlaceOrderPage.vue — openStripeModal and payStripe branches', () => 
             paymentIntent: null,
             error: { message: 'Your card was declined', code: 'card_declined' },
         })
-        wrapper.vm.stripe = stripeMock
-        wrapper.vm.cardComplete.number = true
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.confirm = stripeMock.confirmCardPayment
+        wrapper.vm.card.complete.number = true
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = true
 
         await wrapper.vm.payStripe()
         await flushPromises()
@@ -454,10 +454,10 @@ describe('PlaceOrderPage.vue — openStripeModal and payStripe branches', () => 
             paymentIntent: null,
             error: { code: 'payment_intent_unexpected_state', message: 'already succeeded' },
         })
-        wrapper.vm.stripe = stripeMock
-        wrapper.vm.cardComplete.number = true
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.confirm = stripeMock.confirmCardPayment
+        wrapper.vm.card.complete.number = true
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = true
 
         axiosMock.onPost('/invoice/42/stripe/confirm').reply(200, { success: true })
 
@@ -477,10 +477,10 @@ describe('PlaceOrderPage.vue — openStripeModal and payStripe branches', () => 
                 payment_intent: { status: 'succeeded' },
             },
         })
-        wrapper.vm.stripe = stripeMock
-        wrapper.vm.cardComplete.number = true
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.confirm = stripeMock.confirmCardPayment
+        wrapper.vm.card.complete.number = true
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = true
 
         axiosMock.onPost('/invoice/42/stripe/confirm').reply(200, { success: true })
 
@@ -493,10 +493,10 @@ describe('PlaceOrderPage.vue — openStripeModal and payStripe branches', () => 
     it('payStripe resets busy on confirmCardPayment exception', async () => {
         const stripeMock = makeStripeMock()
         stripeMock.confirmCardPayment.mockRejectedValue(new Error('network'))
-        wrapper.vm.stripe = stripeMock
-        wrapper.vm.cardComplete.number = true
-        wrapper.vm.cardComplete.expiry = true
-        wrapper.vm.cardComplete.cvc = true
+        wrapper.vm.card.confirm = stripeMock.confirmCardPayment
+        wrapper.vm.card.complete.number = true
+        wrapper.vm.card.complete.expiry = true
+        wrapper.vm.card.complete.cvc = true
 
         await wrapper.vm.payStripe()
         await flushPromises()

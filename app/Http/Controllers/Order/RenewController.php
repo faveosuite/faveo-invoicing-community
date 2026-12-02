@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Order;
 
 use App\Enums\OrderAbility;
-use App\License\Models\License;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
@@ -12,7 +11,6 @@ use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\AgentCountService;
-use App\Services\EntitlementService;
 use App\Services\Payment\PostPaymentService;
 use App\Services\SubscriptionRenewalService;
 use App\Traits\TaxCalculation;
@@ -116,6 +114,7 @@ class RenewController extends BaseRenewController
             // failed) would be extended again by a retry.
             return DB::transaction(function () use ($sub, $days, $id, $planid, $cost, $currency, $agents, $isAgentIncrease, $payment_method): Subscription|InvoiceItem {
                 if ($isAgentIncrease) {
+                    resolve(SubscriptionRenewalService::class)->changePlan($sub, $planid); // renewed onto another plan
                     resolve(SubscriptionRenewalService::class)->extendDates($sub, $days); // @phpstan-ignore argument.type
                 }
 
@@ -154,15 +153,8 @@ class RenewController extends BaseRenewController
 
             $sub = Subscription::where('order_id', $orderId)->firstOrFail();
 
-            if ($newPlanId && (int) $newPlanId !== (int) $sub->plan_id) {
-                $sub->plan_id = $newPlanId;
-                $sub->save();
-
-                // Renewed onto a different plan: the license now gets that plan's entitlements.
-                $license = License::where('license_order_number', Order::whereKey($orderId)->value('number'))->first();
-                if ($license) {
-                    resolve(EntitlementService::class)->grant($license, (int) $newPlanId);
-                }
+            if ($newPlanId) {
+                resolve(SubscriptionRenewalService::class)->changePlan($sub, (int) $newPlanId);
             }
 
             $days = Plan::findOrFail($sub->plan_id)->days;
@@ -283,7 +275,7 @@ class RenewController extends BaseRenewController
      */
     private function checkExistingUnpaidInvoice(Subscription $subscription, int $planId): ?InvoiceItem
     {
-        $invoiceId = OrderInvoiceRelation::where('order_id', $subscription->order_id)->latest()->value('invoice_id');
+        $invoiceId = Order::find($subscription->order_id)?->planInvoices()->latest('invoices.id')->value('invoices.id');
 
         return InvoiceItem::where('invoice_id', $invoiceId)
             ->where('plan_id', $planId)

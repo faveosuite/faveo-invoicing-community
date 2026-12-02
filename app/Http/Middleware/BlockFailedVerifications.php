@@ -137,7 +137,7 @@ class BlockFailedVerifications
     private function getIdentifier(string $context): ?string
     {
         return match ($context) {
-            'login' => (new LoginController)->getLoginRateLimitKey(request()->input('login')),
+            'login' => (new LoginController)->getLoginRateLimitKey((string) request()->input('login')), // missing login: the request's validation answers
             'verify', '2fa' => (string) (auth()->id() ?? Session::get('verification_user_id')) ?: null,
             default => request()->ip(),
         };

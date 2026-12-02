@@ -67,7 +67,7 @@ trait CoupCodeAndInvoiceSearch
             // An unpaid renewal / agent-change invoice is different — the order doesn't depend on
             // it, and while it's open it blocks renewing again — so that one can go.
             if ($invoices->contains(fn ($invoice) => $invoice->orders()->exists()
-                && ((int) $invoice->is_renewed !== 1 || $invoice->payments()->exists()))) {
+                && (((int) $invoice->is_renewed !== 1 && ! $invoice->isExtrasPurchase()) || $invoice->payments()->exists()))) {
                 return errorResponse(__('message.cannot_delete_invoice_with_order'));
             }
 

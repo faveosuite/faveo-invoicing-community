@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\License\Models\Installation;
 use App\License\Models\License;
 use App\License\Services\Ed25519SigningService;
 use App\Model\Order\Order;
@@ -272,7 +273,10 @@ class EntitlementService
      *
      * A number's null value is unlimited; `overridden` tells an override of unlimited (null) from none.
      *
-     * @return list<array{item: Entitlement, plan: bool|int|string|null, in_plan: bool, extra: int, overridden: bool, override: string|null, until: string|null, value: bool|int|string|null, locked: bool}>
+     * `plugin` = on because a plugin bought on its own order is installed on this license's website
+     * ({@see attachedPlugins()}); `plugin_until` = that plugin license's last day (null = never).
+     *
+     * @return list<array{item: Entitlement, plan: bool|int|string|null, in_plan: bool, extra: int, overridden: bool, override: string|null, until: string|null, value: bool|int|string|null, locked: bool, plugin: bool, plugin_until: string|null}>
      */
     public function rows(License|Subscription $owner): array
     {
@@ -285,15 +289,18 @@ class EntitlementService
             $g->code => ['value' => $g->value, 'until' => $g->ends_at?->toDateString()],
         ])->all();
         $agents = $owner instanceof License ? $this->agentDigits($owner->license_code) : null;
-        $codes = [...array_keys($base), ...array_keys($extras), ...array_keys($overrides), ...($agents !== null ? [self::AGENTS] : [])];
+        $attached = $owner instanceof License ? $this->attachedPlugins($owner) : [];
+        $codes = [...array_keys($base), ...array_keys($extras), ...array_keys($overrides), ...array_keys($attached), ...($agents !== null ? [self::AGENTS] : [])];
         $rows = [];
 
         foreach ($this->items($codes) as $item) {
             $code = $item->code;
             $inBase = array_key_exists($code, $base);
 
+            $fromPlugin = array_key_exists($code, $attached);
+
             // Archived items stay only for licenses that already have them.
-            if (! $item->is_active && ! $inBase && ! isset($overrides[$code])) {
+            if (! $item->is_active && ! $inBase && ! isset($overrides[$code]) && ! $fromPlugin) {
                 continue;
             }
 
@@ -312,6 +319,9 @@ class EntitlementService
                 $item->type === 'boolean' => true,
                 default => $plan,
             };
+            if ($fromPlugin && $item->type === 'boolean') {
+                $withExtra = true; // its own plugin order pays for it
+            }
 
             $rows[] = [
                 'item' => $item,
@@ -327,6 +337,8 @@ class EntitlementService
                     default => $withExtra,
                 },
                 'locked' => $locked,
+                'plugin' => $fromPlugin,
+                'plugin_until' => $attached[$code] ?? null,
             ];
         }
 
@@ -395,9 +407,10 @@ class EntitlementService
                 $values[$code] = (string) $value;
             }
 
-            // On only because of a dated override: tell the product when it ends.
-            if ($value === true && $row['until'] !== null && $row['plan'] !== true && $row['extra'] === 0) {
-                $ends[$code] = $row['until'];
+            // On only until a date (a dated override, or a separately bought plugin): tell the product when it ends.
+            $until = $row['overridden'] ? $row['until'] : $row['plugin_until'];
+            if ($value === true && $until !== null && $row['plan'] !== true && $row['extra'] === 0) {
+                $ends[$code] = $until;
             }
         }
 
@@ -435,21 +448,76 @@ class EntitlementService
     }
 
     /**
-     * The license's list with labels, for showing to the customer: the code (a unique key), the
-     * category it's grouped under, and whether the customer bought it (an add-on, or units on top).
+     * The order's list for showing to the customer: the code (a unique key), its name, one-line
+     * description and category, its value, and where it comes from — `plan` (the plan includes it),
+     * `addon` (bought on top), `trial` (given by us until `until`) or `gift` (given by us, no end).
+     * `bought` stays for the add-on chip and count. An order without a license reads its subscription.
      *
-     * @return list<array{code: string, label: string, type: string, category: string|null, value: bool|int|string|null, bought: bool}>
+     * @return list<array{code: string, label: string, description: string|null, type: string, category: string|null, value: bool|int|string|null, bought: bool, source: string, until: string|null}>
      */
-    public function forDisplay(License $license): array
+    public function forDisplay(License|Subscription $owner): array
     {
         return array_map(fn (array $row): array => [
             'code' => $row['item']->code,
             'label' => $row['item']->label,
+            'description' => $row['item']->description,
             'type' => $row['item']->type,
             'category' => $row['item']->category,
             'value' => $row['value'],
             'bought' => $row['extra'] > 0,
-        ], $this->rows($license));
+            'source' => match (true) {
+                $row['overridden'] && ! $row['locked'] => $row['until'] !== null ? 'trial' : 'gift',
+                $row['extra'] > 0, $row['plugin'] => 'addon',
+                default => 'plan',
+            },
+            'until' => $row['overridden'] ? $row['until'] : null,
+        ], $this->rows($owner));
+    }
+
+    /**
+     * Plugins bought on their own order and installed on this license's website: code => that
+     * plugin license's last day (Y-m-d, null = never). Worked out from the installations, not
+     * stored: installing a plugin's own license on the helpdesk is what attaches it, and deleting
+     * that installation (from any of the places that do) detaches it.
+     * Only the same customer's plugin licenses that are active and not past their end count.
+     *
+     * @return array<string, string|null>
+     */
+    public function attachedPlugins(License $license): array
+    {
+        if ($license->user_id === null) {
+            return [];
+        }
+        $domains = Installation::where('license_code', $license->license_code)->where('installation_status', 1)->pluck('installation_domain');
+        if ($domains->isEmpty()) {
+            return [];
+        }
+
+        $plugins = DB::table('installations as i')
+            ->join('licenses as l', fn ($join) => $join->on('l.license_code', '=', 'i.license_code')->on('l.product_id', '=', 'i.product_id'))
+            ->join('products as p', 'p.id', '=', 'l.product_id')
+            ->join('entitlements as e', 'e.id', '=', 'p.unlocks_entitlement_id')
+            ->whereIn('i.installation_domain', $domains)
+            ->where('i.installation_status', 1)
+            ->where('p.product_type', 'addon')
+            ->where('l.user_id', $license->user_id)
+            ->where('l.license_code', '!=', $license->license_code)
+            ->where('l.license_status', 1)
+            ->where(fn ($q) => $q->whereNull('l.license_expire_date')->orWhere('l.license_expire_date', '>=', today()->toDateString()))
+            ->get(['e.code', 'l.license_expire_date']);
+
+        $ends = [];
+        foreach ($plugins as $plugin) {
+            $end = self::day($plugin->license_expire_date);
+            if (! array_key_exists($plugin->code, $ends)) {
+                $ends[$plugin->code] = $end;
+            } elseif ($ends[$plugin->code] !== null) {
+                // The same plugin attached twice: never-ending wins, else the later end.
+                $ends[$plugin->code] = $end === null ? null : max($ends[$plugin->code], $end);
+            }
+        }
+
+        return $ends;
     }
 
     /** Sets one item to a value for this license only, optionally until a date (Y-m-d). A number's null is unlimited. */
@@ -494,7 +562,14 @@ class EntitlementService
         // ponytail: one write per license; batch per chunk if plans grow to tens of thousands of licenses.
         $this->liveLicenses($plan)
             ->each(function (License $license) use ($values, &$count): void {
-                $this->bumpIf($license, $this->writePlan($license, $values));
+                // Agents stay as bought: the license code carries them and the customer paid for that count.
+                $kept = $values;
+                unset($kept[self::AGENTS]);
+                $current = $this->current($license, Grant::PLAN);
+                if (array_key_exists(self::AGENTS, $current)) {
+                    $kept[self::AGENTS] = $current[self::AGENTS]['value'];
+                }
+                $this->bumpIf($license, $this->writePlan($license, $kept));
                 $count++;
             });
 
@@ -687,6 +762,12 @@ class EntitlementService
         }
 
         return $this->subscriptionIds[$key];
+    }
+
+    /** Something the record carries changed outside the grants (the license code, its end date). */
+    public function changed(License $license): void
+    {
+        $this->bumpIf($license, true);
     }
 
     /** A product compares versions to tell a newer record, so every change to a license counts one up. */

@@ -105,7 +105,8 @@ class PostPaymentService
             }
         }
 
-        $this->activateRazorpayAutoRenewalOptIn($invoice, $gateway);
+        // Razorpay calls and its email can't be rolled back: only once the payment is committed.
+        DB::afterCommit(fn () => $this->activateRazorpayAutoRenewalOptIn($invoice, $gateway));
 
         return ['status' => 'success'];
     }
@@ -181,6 +182,14 @@ class PostPaymentService
      */
     private function handleRenewal(Invoice $invoice): array
     {
+        // Paid after its order was replaced (a cloud plan change): extending the dead order would
+        // lose the money, so it goes to the customer's credit.
+        if ($invoice->orders()->where('order_status', 'Terminated')->exists()) {
+            resolve(EntitlementSalesService::class)->creditInstead($invoice, $invoice->metadata ?? [], 'message.renewal_order_terminated_credited');
+
+            return ['status' => 'success'];
+        }
+
         new RenewController()->successRenew($invoice);
 
         return ['status' => 'success'];
@@ -195,7 +204,14 @@ class PostPaymentService
     private function handleEntitlementPurchase(Invoice $invoice, array $metadata): array
     {
         resolve(EntitlementSalesService::class)->fulfil($invoice);
-        $this->updateSubscriptionPriceIfNeeded($metadata['order_id'], $invoice);
+        // A gateway price change can't be rolled back: only once the payment is committed.
+        DB::afterCommit(function () use ($metadata, $invoice): void {
+            try {
+                $this->updateSubscriptionPriceIfNeeded($metadata['order_id'], $invoice);
+            } catch (Throwable $throwable) {
+                Logger::exception($throwable); // the extra is paid and applied; the next renewal charge is the one to check
+            }
+        });
 
         return ['status' => 'success'];
     }

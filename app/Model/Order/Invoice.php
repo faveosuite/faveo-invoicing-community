@@ -4,6 +4,7 @@ namespace App\Model\Order;
 
 use App\BaseModel;
 use App\Model\Product\Subscription;
+use App\Services\EntitlementSalesService;
 use App\Traits\SystemActivityLogsTrait;
 use App\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -297,6 +298,12 @@ class Invoice extends BaseModel
         return Attribute::get(fn (): string => $this->metadata['type'] ?? ($this->is_renewed == 1 ? 'renewal' : 'purchase'));
     }
 
+    /** Bought extras for an existing order: linked to it for history, but never created or renewed it. */
+    public function isExtrasPurchase(): bool
+    {
+        return $this->type === EntitlementSalesService::INVOICE_TYPE;
+    }
+
     #[Override]
     public function delete()
     {
@@ -328,7 +335,7 @@ class Invoice extends BaseModel
      */
     public static function openRenewalFor(int $orderId, int $productId): ?self
     {
-        $latestInvoiceId = OrderInvoiceRelation::where('order_id', $orderId)->latest('id')->value('invoice_id');
+        $latestInvoiceId = Order::find($orderId)?->planInvoices()->latest('invoices.id')->value('invoices.id');
         if (! $latestInvoiceId || ! InvoiceItem::where('invoice_id', $latestInvoiceId)->where('product_id', $productId)->exists()) {
             return null;
         }

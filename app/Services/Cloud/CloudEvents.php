@@ -57,21 +57,34 @@ class CloudEvents
             return;
         }
 
-        $pending = CloudEvent::where('type', self::LICENSE_UPDATED)->whereNull('sent_at')->whereNull('failed_at')
-            ->where('payload->license_id', $license->id)->exists();
-        if (! $pending) {
+        if (! $this->pending([self::LICENSE_UPDATED], $license->id)) {
             $this->record(self::LICENSE_UPDATED, $tenant, ['license_id' => $license->id]);
         }
     }
 
-    /** A cloud license was suspended (status not 1) or made active again. */
+    /**
+     * A cloud license was suspended (status not 1) or made active again. Like license.updated, one
+     * pending event per license whose type and data are read when sent: a suspend still retrying
+     * can never land after a later unsuspend, and a resend never replays an old state.
+     */
     public function statusChanged(License $license): void
     {
         $tenant = $this->tenantOf($license);
-        if ($tenant !== null) {
-            $type = (int) $license->license_status === 1 ? self::LICENSE_UNSUSPENDED : self::LICENSE_SUSPENDED;
-            $this->record($type, $tenant, ['license_code' => $license->license_code]);
+        if ($tenant !== null && ! $this->pending([self::LICENSE_SUSPENDED, self::LICENSE_UNSUSPENDED], $license->id)) {
+            $this->record($this->statusType($license), $tenant, ['license_id' => $license->id, 'license_code' => $license->license_code]);
         }
+    }
+
+    /** @param  list<string>  $types */
+    private function pending(array $types, int $licenseId): bool
+    {
+        return CloudEvent::whereIn('type', $types)->whereNull('sent_at')->whereNull('failed_at')
+            ->where('payload->license_id', $licenseId)->exists();
+    }
+
+    private function statusType(License $license): string
+    {
+        return (int) $license->license_status === 1 ? self::LICENSE_UNSUSPENDED : self::LICENSE_SUSPENDED;
     }
 
     /** @param  array<string, mixed>  $payload */
@@ -80,8 +93,11 @@ class CloudEvents
         return CloudEvent::create(['type' => $type, 'tenant' => $tenant, 'payload' => $payload]);
     }
 
-    /** Sends every event that is due, oldest first. Returns how many the cloud accepted. */
-    public function sendDue(int $limit = 100): int
+    /**
+     * Sends every event that is due, oldest first. Returns how many the cloud accepted.
+     * ponytail: 50 × the 10 s timeout stays inside the scheduler's 10-minute overlap lock; claim rows if this ever runs on several workers.
+     */
+    public function sendDue(int $limit = 50): int
     {
         $accepted = 0;
         CloudEvent::whereNull('sent_at')->whereNull('failed_at')
@@ -99,16 +115,16 @@ class CloudEvents
     /** One try. Accepted = the cloud answered 2xx; anything else schedules the next try. */
     public function send(CloudEvent $event): bool
     {
+        $version = null;
         try {
-            $api = new CloudApi($this->client ?? new Client(['timeout' => 10]), FaveoCloud::first());
-            $secret = (string) $api->keys()->app_secret;
-            if ($secret === '') {
-                throw new RuntimeException('The faveo_app_key third-party app has no secret.');
-            }
+            [$api, $secret] = $this->api();
+            // Read before the record is built: a bump after this queues another send below.
+            $version = $event->type === self::LICENSE_UPDATED ? License::whereKey((int) ($event->payload['license_id'] ?? 0))->value('version') : null;
+            $data = $this->data($event);
 
             $body = json_encode([
                 'id' => $event->id, 'type' => $event->type, 'tenant' => $event->tenant,
-                'data' => $this->data($event), 'sent_at' => now()->toAtomString(),
+                'data' => $data, 'sent_at' => now()->toAtomString(),
             ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             $timestamp = (string) time();
 
@@ -126,7 +142,34 @@ class CloudEvents
 
         $event->update(['sent_at' => now(), 'attempts' => $event->attempts + 1, 'next_attempt_at' => null, 'last_error' => null]);
 
+        // A change that committed while this was being sent found it still pending and queued
+        // nothing: queue the newer record now.
+        if ($event->type === self::LICENSE_UPDATED && $version !== null) {
+            $license = License::find((int) $event->payload['license_id']);
+            if ($license instanceof License && (int) $license->version > (int) $version) {
+                $this->licenseChanged($license);
+            }
+        }
+
         return true;
+    }
+
+    /** @var array{0: CloudApi, 1: string}|null the cloud client and signing secret, loaded once per run */
+    private ?array $api = null;
+
+    /** @return array{0: CloudApi, 1: string} */
+    private function api(): array
+    {
+        if ($this->api === null) {
+            $api = new CloudApi($this->client ?? new Client(['timeout' => 10]), FaveoCloud::first());
+            $secret = (string) $api->keys()->app_secret;
+            if ($secret === '') {
+                throw new RuntimeException('The faveo_app_key third-party app has no secret.');
+            }
+            $this->api = [$api, $secret];
+        }
+
+        return $this->api;
     }
 
     /** Standard Webhooks signature: "v1," + base64(HMAC-SHA256 of "id.timestamp.body"). */
@@ -141,15 +184,35 @@ class CloudEvents
         $event->update(['failed_at' => null, 'sent_at' => null, 'next_attempt_at' => now()]);
     }
 
-    /** Daily safety net: a fresh license.updated for every active cloud license. Returns how many. */
+    /**
+     * Daily safety net: every cloud license gets its current status again, and every active one a
+     * fresh license.updated, so an event that failed for good is put right. Sent rows older than
+     * 30 days are deleted. Returns how many licenses were queued.
+     */
     public function reconcile(): int
     {
+        CloudEvent::whereNotNull('sent_at')->where('sent_at', '<', now()->subDays(30))->delete();
+
+        // Licenses with an event already waiting, read once instead of once per license.
+        $waiting = CloudEvent::whereNull('sent_at')->whereNull('failed_at')->get(['type', 'payload'])
+            ->groupBy(fn (CloudEvent $e): string => $e->type === self::LICENSE_UPDATED ? 'record' : 'status')
+            ->map(fn ($events) => $events->pluck('payload.license_id')->flip());
+
         $count = 0;
-        License::whereIn('product_id', cloudPopupProducts())->where('license_status', 1)
+        License::whereIn('product_id', cloudPopupProducts())
             ->whereNotNull('license_domain')->where('license_domain', '!=', '')
-            ->chunkById(500, function ($licenses) use (&$count): void {
+            ->chunkById(500, function ($licenses) use (&$count, $waiting): void {
                 foreach ($licenses as $license) {
-                    $this->licenseChanged($license);
+                    $tenant = $this->tenantOf($license);
+                    if ($tenant === null) {
+                        continue;
+                    }
+                    if (! isset($waiting['status'][$license->id])) {
+                        $this->record($this->statusType($license), $tenant, ['license_id' => $license->id, 'license_code' => $license->license_code]);
+                    }
+                    if ((int) $license->license_status === 1 && ! isset($waiting['record'][$license->id])) {
+                        $this->record(self::LICENSE_UPDATED, $tenant, ['license_id' => $license->id]);
+                    }
                     $count++;
                 }
             });
@@ -160,11 +223,17 @@ class CloudEvents
     /** @return array<string, mixed> */
     private function data(CloudEvent $event): array
     {
+        $license = License::find((int) ($event->payload['license_id'] ?? 0));
         if ($event->type !== self::LICENSE_UPDATED) {
-            return $event->payload;
+            if (! $license instanceof License) {
+                return $event->payload; // an event queued before status events named the license
+            }
+            // The status as it is now, whatever it was when queued.
+            $event->update(['type' => $this->statusType($license)]);
+
+            return ['license_code' => $license->license_code];
         }
 
-        $license = License::find((int) ($event->payload['license_id'] ?? 0));
         if (! $license instanceof License) {
             throw new RuntimeException('The license is gone.');
         }

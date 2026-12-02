@@ -129,7 +129,9 @@
             </div>
             <div v-if="!loading" class="card-footer d-flex align-items-center gap-2">
                 <action-button action="save" :label="__('message.plan_save')" :loading="saving" @click="submit" />
+                <!-- Apply sends what is saved, so unsaved edits must be saved first. -->
                 <action-button variant="secondary" icon="fas fa-users" :label="`${__('message.entitlement_apply_existing')} (${featuresRef?.liveLicenses ?? 0})`"
+                               :disabled="isDirty()" :title="isDirty() ? __('message.plan_save_before_apply') : undefined"
                                @click="showApply = true" />
             </div>
         </div>
@@ -155,7 +157,7 @@ import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
-import { planSchema } from '@/validations/admin/planValidations'
+import { planSchema, planPricesSchema } from '@/validations/admin/planValidations'
 import { validateForm, blockInvalidKey } from '@/helpers/formUtils.js'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import TreeSelect from '@/components/Reusable/FormField/TreeSelect.vue'
@@ -301,26 +303,9 @@ onMounted(async () => {
 async function submit() {
     const schemaValid = await validateForm(planSchema, form, setErrors)
 
-    const invalidRow = form.prices.find(p => !p.currency || p.add_price === '' || p.renew_price === '')
-    const currencyValues = form.prices.map(p => p.currency).filter(Boolean)
-    const hasDuplicateCurrency = new Set(currencyValues).size !== currencyValues.length
-    const hasNegative = form.prices.some(p =>
-        Number(p.add_price) < 0 || Number(p.renew_price) < 0 || (p.offer_price !== '' && Number(p.offer_price) < 0))
-    const offerOver100 = form.prices.some(p => p.offer_price !== '' && p.offer_price !== null && Number(p.offer_price) > 100)
+    const pricesValid = await validateForm(planPricesSchema, form, errs => { pricingError.value = errs.prices ?? '' })
 
-    if (invalidRow) {
-        pricingError.value = 'Each pricing row requires a currency, price, and renewal price.'
-    } else if (hasDuplicateCurrency) {
-        pricingError.value = __('validation.plan_request.currency_duplicate')
-    } else if (hasNegative) {
-        pricingError.value = __('validation.plan_request.non_negative')
-    } else if (offerOver100) {
-        pricingError.value = __('validation.plan_request.offer_price')
-    } else {
-        pricingError.value = ''
-    }
-
-    if (!schemaValid || invalidRow || hasDuplicateCurrency || hasNegative || offerOver100) return
+    if (!schemaValid || !pricesValid) return
 
     saving.value = true
     try {
@@ -336,9 +321,10 @@ async function submit() {
             offer_price:       form.prices.map(p => p.offer_price === '' ? null : p.offer_price),
         }
         const res = await http.patch(`/plan/${route.params.id}`, payload)
+        // The plan is saved: if its features fail next, only they stay unsaved (Save again retries them).
+        savedForm.value = formSnapshot()
         // Then the plan's features, now that its currencies are saved.
         successHandler(featuresRef.value ? await featuresRef.value.save() : res, COMPONENT)
-        savedForm.value = formSnapshot()
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
     } finally {

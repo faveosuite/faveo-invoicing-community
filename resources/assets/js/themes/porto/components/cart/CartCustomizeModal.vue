@@ -113,9 +113,3 @@ function setExtra(extra, quantity) {
 .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
 .form-check-label { cursor: pointer; }
 </style>
-
-<style>
-.modal-dialog.co-modal { max-width: 560px; }
-/* Scrolling the options stops at their end instead of scrolling the page behind */
-.modal-dialog.co-modal .modal-body { overscroll-behavior: contain; }
-</style>

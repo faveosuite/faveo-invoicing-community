@@ -267,8 +267,14 @@ class SubscriptionWebhookService
 
         $invoice = $this->findOrCreateRenewalInvoice($subscription, $order, $product, $user, $cost, $currency, $gateway);
 
-        $sub = $this->handler->successRenew($invoice, $subscription, $gateway, $currency);
-        $this->handler->recordPayment($invoice, $gateway);
+        // All or nothing: dates extended but the invoice left pending would be extended again when
+        // the gateway retries (openRenewalFor hands back the same pending invoice).
+        $sub = DB::transaction(function () use ($invoice, $subscription, $gateway, $currency): int {
+            $sub = $this->handler->successRenew($invoice, $subscription, $gateway, $currency);
+            $this->handler->recordPayment($invoice, $gateway);
+
+            return $sub;
+        });
 
         if ($gateway === 'razorpay' && ! $subscription->is_subscribed) {
             $this->reactivateAfterHaltRecovery($subscription, $order, $user);

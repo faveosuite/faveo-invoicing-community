@@ -322,7 +322,7 @@ class AutoRenewalActivationService
         $subscription = Subscription::where('order_id', $order->id)->first();
         $plan = $subscription ? Plan::find($subscription->plan_id) : null;
         $product = $subscription ? Product::find($subscription->product_id) : null;
-        $invoice = $order->invoices()->latest()->first();
+        $invoice = $order->planInvoices()->latest('invoices.id')->first();
 
         if (! $subscription || ! $plan || ! $product || ! $invoice) {
             return null;

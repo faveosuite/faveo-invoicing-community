@@ -151,4 +151,20 @@ class LicenseValidatorTest extends LicenseTestCase
         $this->assertTrue($this->check($license, rootUrl: 'http://localhost/app')['valid']);
         $this->assertSame(['valid' => false, 'error' => 'domain_required', 'data' => ['domain' => 'not a url']], $this->check($license, rootUrl: 'not a url'));
     }
+
+    #[Test]
+    public function the_domain_must_be_the_licensed_host_or_its_subdomain_under_its_path(): void
+    {
+        foreach ([
+            ['https://acme.com', 'acme.com', true],
+            ['https://www.acme.com/', 'acme.com', true],
+            ['https://acme.com/support/public', 'acme.com/support', true],
+            ['https://evil.com/acme.com', 'acme.com', false],
+            ['https://acme.com.evil.com', 'acme.com', false],
+            ['https://notacme.com', 'acme.com', false],
+            ['https://acme.com/supportx', 'acme.com/support', false],
+        ] as [$url, $domain, $expected]) {
+            $this->assertSame($expected, LicenseValidator::domainMatches($url, $domain), "$url ~ $domain");
+        }
+    }
 }

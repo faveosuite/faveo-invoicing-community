@@ -6,6 +6,7 @@ namespace App\Model\Order;
 
 use App\License\Models\License;
 use App\Model\Product\Entitlement;
+use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,12 +39,12 @@ class OrderEntitlement extends Model
     #[Override]
     protected static function booted(): void
     {
-        // The order's license grants follow what was bought.
+        // The order's grants follow what was bought: on its license, or on the subscription for a service.
         $sync = function (OrderEntitlement $extra): void {
             $number = Order::whereKey($extra->order_id)->value('number');
-            if ($number !== null) {
-                License::where('license_order_number', $number)->each(fn (License $license) => resolve(EntitlementService::class)->syncExtras($license));
-            }
+            $licenses = $number !== null ? License::where('license_order_number', $number)->get() : collect();
+            $owners = $licenses->isNotEmpty() ? $licenses : Subscription::where('order_id', $extra->order_id)->get();
+            $owners->each(fn (License|Subscription $owner) => resolve(EntitlementService::class)->syncExtras($owner));
         };
         static::saved($sync);
         static::deleted($sync);
