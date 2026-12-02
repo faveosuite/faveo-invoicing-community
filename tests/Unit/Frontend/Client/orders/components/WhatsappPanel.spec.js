@@ -3,7 +3,7 @@ jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), error
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
 jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
 
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
@@ -154,6 +154,31 @@ describe('WhatsappPanel.vue', () => {
         expect(addSpy).toHaveBeenCalledWith('message', expect.any(Function))
         w.unmount()
         expect(removeSpy).toHaveBeenCalledWith('message', expect.any(Function))
+    })
+
+    it.each([
+        ['https://evilfacebook.com', false],
+        ['https://facebook.com.evil.io', false],
+        ['https://www.facebook.com', true],
+    ])('signup message from %s saves WABA: %s', async (origin, saved) => {
+        axiosMock.onPost('/save-waba-id').reply(200, { message: 'Saved' })
+        const addSpy = jest.spyOn(window, 'addEventListener')
+        addSpy.mockClear()
+        const w = mount(WhatsappPanel, {
+            props: { order: defaultOrder, active: false },
+            global: { plugins: [createTestingPinia()], stubs: ['app-alert', 'data-table', 'client-field', 'action-button'] },
+        })
+        const onMessage = addSpy.mock.calls.find(([type]) => type === 'message')[1]
+        globalThis.FB = { login: jest.fn(cb => cb({ authResponse: { code: 'auth-code' } })) }
+
+        await w.vm.launchWhatsAppSignup()
+        await onMessage({ origin, data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', data: { waba_id: 'attacker' } }) })
+        await flushPromises()
+
+        expect(axiosMock.history.post.some(r => r.url.includes('/save-waba-id'))).toBe(saved)
+        delete globalThis.FB
+        addSpy.mockRestore()
+        w.unmount()
     })
 
     it('copyValue copies text to clipboard and sets copiedId', async () => {

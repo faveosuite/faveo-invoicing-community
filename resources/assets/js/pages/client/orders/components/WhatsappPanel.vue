@@ -218,8 +218,11 @@ function loadFbSdk(appId) {
     })
 }
 
+const FB_ORIGINS = new Set(['https://www.facebook.com', 'https://web.facebook.com'])
+
 function onFbMessage(event) {
-    if (!event.origin.endsWith('facebook.com')) return
+    // Exact match: endsWith('facebook.com') would also accept e.g. evilfacebook.com
+    if (!FB_ORIGINS.has(event.origin)) return
     try {
         const data = JSON.parse(event.data)
         if (data.type === 'WA_EMBEDDED_SIGNUP') {

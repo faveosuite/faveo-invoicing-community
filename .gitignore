@@ -61,3 +61,6 @@ coverage/
 /public/sitemap.xml
 /public/llms.txt
 /public/robots.txt
+package-lock.json
+.phpunit.result.cache
+/.phpunit.cache
