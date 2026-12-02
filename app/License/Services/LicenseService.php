@@ -7,8 +7,10 @@ use App\License\Models\License;
 use App\License\Models\LicenseOption;
 use App\Model\Configure\PluginCompatibleWithProducts;
 use App\Model\Order\Order;
+use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
+use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -153,36 +155,104 @@ class LicenseService
      */
     public function getLicensedPlugins(License $license): array
     {
-        $productId = (int) $license->product_id;
-        $clientId = $license->order?->client;
+        $rows = [];
+        foreach ($this->ownedPlugins($license) as $id => $code) {
+            $row = $this->licensedPluginRow($id, $code);
+            if ($row !== null) {
+                $rows[] = $row;
+            }
+        }
 
-        // Add-ons that work with this product: compatible ones plus those its plans include or sell.
-        $candidates = array_unique(array_merge(
+        return $rows;
+    }
+
+    /**
+     * Add-ons that work with this licence's product but its customer doesn't have yet, for the
+     * client's plugin list: each says where to buy it. Never a licence code or product key — the
+     * add-on is installed only after it's bought and shows up in getLicensedPlugins().
+     *
+     * Where to buy is decided here, so every client just opens the link: an add-on sold as an
+     * extra on the customer's plan is bought on their order page (it joins this licence, nothing
+     * to type in); anything else on the add-on's own cart link. No link, no row.
+     *
+     * @return list<array{product_id: int, product_name: string, product_description: string|null, version: string, buy_url: string}>
+     */
+    public function purchasablePlugins(License $license): array
+    {
+        $candidates = array_diff($this->candidatePluginIds((int) $license->product_id), array_keys($this->ownedPlugins($license)));
+        if ($candidates === []) {
+            return [];
+        }
+
+        $order = $license->order;
+        $planId = $order ? Subscription::where('order_id', $order->id)->value('plan_id') : null;
+        $plan = $planId ? Plan::find((int) $planId) : null;
+        $orderPage = $order ? url('my-order/'.$order->id).'?tab=extras' : null;
+        $versions = ProductUpload::whereIn('product_id', $candidates)->active()->orderByDesc('id')->get()->unique('product_id')->keyBy('product_id');
+
+        $rows = [];
+        foreach (Product::with('unlocksEntitlement.prices')->where('product_type', 'addon')->whereIn('id', $candidates)->orderBy('name')->get() as $product) {
+            $version = $versions->get($product->id);
+            $soldAsExtra = $orderPage !== null && $product->unlocksEntitlement?->canBeSoldOn($plan) === true;
+            $link = trim((string) $product->shoping_cart_link);
+            $buyUrl = $soldAsExtra ? $orderPage : ($link !== '' ? url($link) : null);
+
+            if ($version === null || $buyUrl === null) {
+                continue; // nothing to download yet, or nowhere to buy it
+            }
+
+            $rows[] = [
+                'product_id' => (int) $product->id,
+                'product_name' => (string) $product->name,
+                'product_description' => $product->product_description,
+                'version' => (string) $version->version,
+                'buy_url' => $buyUrl,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Add-ons that work with a product: compatible ones plus those its plans include or sell.
+     *
+     * @return list<int>
+     */
+    private function candidatePluginIds(int $productId): array
+    {
+        return array_values(array_unique(array_merge(
             Product::where('product_type', 'addon')
                 ->whereIn('id', PluginCompatibleWithProducts::where('product_id', $productId)->pluck('plugin_id'))
-                ->pluck('id')->all(),
+                ->pluck('id')->map(fn ($id): int => (int) $id)->all(),
             EntitlementService::productPluginIds($productId),
-        ));
+        )));
+    }
 
+    /**
+     * Every add-on this licence's customer has for it, with the licence code it's issued on: those
+     * the licence unlocks, and add-ons bought on the customer's own orders (unexpired). The
+     * customer comes from the licence's order, never from the request.
+     *
+     * @return array<int, string> add-on product id => licence code
+     */
+    private function ownedPlugins(License $license): array
+    {
+        $clientId = $license->order?->client;
+        $candidates = $this->candidatePluginIds((int) $license->product_id);
         $codes = $clientId === null ? [] : Order::where('client', $clientId)->whereIn('product', $candidates)->pluck('serial_key')->filter()->all();
 
         $licenses = License::whereIn('license_code', array_unique([$license->license_code, ...$codes]))
             ->where(fn (Builder $q) => $q->whereNull('license_expire_date')->orWhere('license_expire_date', '>', now()))
             ->get();
 
-        $rows = [];
-        foreach ($licenses as $owned) {
-            $ids = resolve(EntitlementService::class)->pluginIds($owned) ?: [$owned->product_id];
-
-            foreach (array_unique($ids) as $id) {
-                $row = $this->licensedPluginRow((int) $id, $owned->license_code);
-                if ($row !== null) {
-                    $rows[$row['product_id']] = $row; // one row per add-on
-                }
+        $owned = [];
+        foreach ($licenses as $held) {
+            foreach (resolve(EntitlementService::class)->pluginIds($held) ?: [(int) $held->product_id] as $id) {
+                $owned[(int) $id] ??= (string) $held->license_code; // one code per add-on
             }
         }
 
-        return array_values($rows);
+        return $owned;
     }
 
     /**
@@ -215,8 +285,14 @@ class LicenseService
      */
     public function updateLicenseCode(string $oldCode, string $newCode): int
     {
-        return License::where('license_code', $oldCode)
-            ->update(['license_code' => $newCode]);
+        // Through the model, so its saved hook counts the record's version up (the agents are in the code).
+        $count = 0;
+        License::where('license_code', $oldCode)->get()->each(function (License $license) use ($newCode, &$count): void {
+            $license->update(['license_code' => $newCode]);
+            $count++;
+        });
+
+        return $count;
     }
 
     /**

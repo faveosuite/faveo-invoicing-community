@@ -135,12 +135,21 @@ class RouteServiceProvider extends ServiceProvider
 
         // Forgot password: 3 requests per 6 minutes per email + IP (the broker also allows
         // only one new link per email per auth.passwords.users.throttle seconds).
-        RateLimiter::for('forgot-password', fn (Request $request) => Limit::perMinutes(6, 3)
-            ->by(strtolower((string) $request->input('email')).'|'.$request->ip())
-            ->response(fn (Request $request, array $headers) => errorResponse(
+        // Per email+IP, and per IP over the hour so one address can't mail-bomb many inboxes.
+        RateLimiter::for('forgot-password', function (Request $request): array {
+            $tooMany = fn (Request $request, array $headers) => errorResponse(
                 __('message.too_many_forgot_attempts', ['time' => formatDuration((int) ($headers['Retry-After'] ?? 0))]),
                 429
-            )));
+            );
+
+            return [
+                Limit::perMinutes(6, 3)->by(strtolower((string) $request->input('email')).'|'.$request->ip())->response($tooMany),
+                Limit::perHour(20)->by('forgot-ip|'.$request->ip())->response($tooMany),
+            ];
+        });
+
+        // Per IP across every account: stops one address trying a password or two on many accounts.
+        RateLimiter::for('login-ip', fn (Request $request) => Limit::perMinute(30)->by('login-ip|'.$request->ip()));
 
         // Web Rate Limiting
         RateLimiter::for('web', function (Request $request): array {

@@ -58,7 +58,7 @@ class BaseRenewController extends Controller
             if (! $item) {
                 // Older orders carry no invoice_item_id. orders.invoice_id was dropped, so take
                 // the first item of the order's original (oldest linked) invoice instead.
-                $item = $order->invoices()->oldest('invoices.id')->first()?->invoiceItem()->first();
+                $item = $order->planInvoices()->oldest('invoices.id')->first()?->invoiceItem()->first();
             }
 
             if (! $item instanceof InvoiceItem) {

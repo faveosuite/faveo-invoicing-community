@@ -421,7 +421,7 @@ class OrderController extends BaseOrderController
             $status = 'pending';
             $order = $this->order->find($orderid);
             if ($order) {
-                $invoice = $order->invoices()->latest()->first();
+                $invoice = $order->planInvoices()->latest('invoices.id')->first();
                 if ($invoice && $invoice->status == 'Success') {
                     $status = 'success';
                 }
@@ -500,12 +500,9 @@ class OrderController extends BaseOrderController
             $sortField = $request->input('sort-field', 'created_at');
             $limit = $request->input('limit', 10);
 
-            $order = Order::with([
-                'user:id,first_name,last_name,email',
-                'invoices',
-            ])->findOrFail($orderId);
+            $order = Order::with('user:id,first_name,last_name,email')->findOrFail($orderId);
 
-            $invoiceIds = $order->invoices->pluck('id')->toArray();
+            $invoiceIds = $order->invoices()->pluck('invoices.id')->toArray();
 
             $payments = Payment::whereHas('invoices', fn (Builder $q) => $q->whereIn('invoices.id', $invoiceIds))
                 ->with('invoices:id,number,currency')

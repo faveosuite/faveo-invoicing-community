@@ -32,34 +32,35 @@ class EntitlementControllerTest extends DBTestCase
         return ['code' => 'sla', 'label' => 'SLA', 'type' => 'boolean', 'default_value' => '0', 'is_active' => true, ...$overrides];
     }
 
-    public function test_sync_creates_items_and_rejects_duplicates(): void
+    public function test_store_creates_one_item_and_rejects_a_duplicate_code(): void
     {
-        $this->postJson('/entitlements', ['entitlements' => [$this->row(['category' => ' Support '])]])
-            ->assertOk();
+        $this->postJson('/entitlements', $this->row(['category' => ' Support ']))->assertOk();
         $this->assertDatabaseHas('entitlements', ['code' => 'sla', 'category' => 'Support']);
 
-        $this->postJson('/entitlements', ['entitlements' => [$this->row(), $this->row()]])
-            ->assertStatus(412);
+        $this->postJson('/entitlements', $this->row())->assertStatus(412)->assertJsonStructure(['message' => ['code']]);
+        $this->postJson('/entitlements', $this->row(['code' => 'license']))->assertStatus(412);
+        $this->postJson('/entitlements', $this->row(['code' => 'Bad code']))->assertStatus(412);
     }
 
     public function test_a_choice_or_text_needs_a_default_and_an_empty_number_default_is_unlimited(): void
     {
         $text = $this->row(['code' => 'region', 'type' => 'text', 'default_value' => null]);
-        $this->postJson('/entitlements', ['entitlements' => [$text]])
+        $this->postJson('/entitlements', $text)
             ->assertStatus(412)->assertJsonFragment([__('message.entitlement_default_required')]);
 
-        $this->postJson('/entitlements', ['entitlements' => [
-            [...$text, 'default_value' => 'US'],
-            $this->row(['code' => 'storage', 'type' => 'number', 'default_value' => null]),
-        ]])->assertOk();
+        $this->postJson('/entitlements', [...$text, 'default_value' => 'US'])->assertOk();
+        $this->postJson('/entitlements', $this->row(['code' => 'storage', 'type' => 'number', 'default_value' => null]))->assertOk();
         $this->assertNull(Entitlement::where('code', 'storage')->value('default_value'));
+
+        $this->postJson('/entitlements', $this->row(['code' => 'size', 'type' => 'number', 'default_value' => 'lots']))
+            ->assertStatus(412)->assertJsonStructure(['message' => ['default_value']]);
     }
 
     public function test_index_pages_and_searches_when_a_limit_is_given(): void
     {
-        $this->postJson('/entitlements', ['entitlements' => [
-            $this->row(), $this->row(['code' => 'chat', 'label' => 'Chat']), $this->row(['code' => 'kb', 'label' => 'Knowledge base']),
-        ]])->assertOk();
+        foreach ([$this->row(), $this->row(['code' => 'chat', 'label' => 'Chat']), $this->row(['code' => 'kb', 'label' => 'Knowledge base'])] as $row) {
+            $this->postJson('/entitlements', $row)->assertOk();
+        }
         $total = count($this->getJson('/entitlements')->json('data.entitlements'));
 
         $this->getJson('/entitlements?limit=2&page=1')->assertOk()
@@ -68,7 +69,24 @@ class EntitlementControllerTest extends DBTestCase
             ->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.code', 'kb');
     }
 
-    public function test_used_item_cannot_change_type_and_is_archived_when_removed(): void
+    public function test_update_saves_one_item_and_never_touches_the_others(): void
+    {
+        $mine = Entitlement::create([...$this->row()]);
+        $theirs = Entitlement::create([...$this->row(['code' => 'chat', 'label' => 'Chat'])]); // another admin's new feature
+
+        $this->patchJson("/entitlements/{$mine->id}", $this->row(['label' => 'Support SLA', 'code' => 'sla_v2']))
+            ->assertOk()->assertJsonPath('data.id', $mine->id);
+        $this->postJson('/entitlements', $this->row(['code' => 'kb']))->assertOk();
+
+        $this->assertSame('Support SLA', $mine->fresh()->label);
+        $this->assertSame('sla_v2', $mine->fresh()->code); // unused: the code can still change
+        $this->assertTrue($theirs->fresh()->is_active);
+
+        $this->patchJson("/entitlements/{$mine->id}", $this->row(['code' => 'chat']))->assertStatus(412);
+        $this->patchJson('/entitlements/999999999', $this->row())->assertNotFound();
+    }
+
+    public function test_used_item_cannot_change_code_or_type_but_can_be_archived_and_restored(): void
     {
         $item = Entitlement::create([...$this->row()]);
         $this->planGrants(License::create([
@@ -76,19 +94,24 @@ class EntitlementControllerTest extends DBTestCase
             'license_limit' => 1, 'license_status' => 1,
         ]), ['sla' => '0']);
 
-        $this->postJson('/entitlements', ['entitlements' => [$this->row(['id' => $item->id, 'type' => 'number'])]])
-            ->assertStatus(412);
+        $this->patchJson("/entitlements/{$item->id}", $this->row(['type' => 'number']))->assertStatus(412)->assertJsonStructure(['message' => ['type']]);
+        $this->patchJson("/entitlements/{$item->id}", $this->row(['code' => 'sla_new']))->assertStatus(412);
 
-        $this->postJson('/entitlements', ['entitlements' => []])->assertOk();
+        $this->patchJson("/entitlements/{$item->id}", $this->row(['is_active' => false]))->assertOk();
         $this->assertFalse($item->fresh()->is_active);
+        $this->patchJson("/entitlements/{$item->id}", $this->row(['is_active' => true]))->assertOk();
+        $this->assertTrue($item->fresh()->is_active);
     }
 
-    public function test_unused_item_is_deleted_when_removed(): void
+    public function test_agents_keep_their_code_type_and_stay_active(): void
     {
-        $item = Entitlement::create([...$this->row()]);
+        $agents = EntitlementService::agents();
 
-        $this->postJson('/entitlements', ['entitlements' => []])->assertOk();
-        $this->assertNull($item->fresh());
+        $this->patchJson("/entitlements/{$agents->id}", $this->row(['code' => 'agents', 'label' => 'Seats', 'type' => 'number', 'default_value' => '1', 'is_active' => false]))->assertOk();
+        $fresh = $agents->fresh();
+        $this->assertSame(['agents', 'number', true, 'Seats'], [$fresh->code, $fresh->type, $fresh->is_active, $fresh->label]);
+
+        $this->postJson('/entitlements', $this->row(['code' => 'agents']))->assertStatus(412); // already built in
     }
 
     public function test_destroy_deletes_unused_and_archives_used_items(): void
@@ -218,6 +241,7 @@ class EntitlementControllerTest extends DBTestCase
         $agents = EntitlementService::agents();
         $invoice = \App\Model\Order\Invoice::factory()->create(['status' => 'pending',
             'metadata' => ['type' => \App\Services\EntitlementSalesService::INVOICE_TYPE, 'order_id' => $order->id, 'entitlement_id' => $agents->id, 'quantity' => 2]]);
+        $order->invoices()->attach($invoice->id); // every invoice is linked to its order
 
         $this->putJson("/order/{$order->id}/entitlements/{$agents->id}", ['value' => '12'])
             ->assertStatus(400)->assertJsonPath('message', __('message.order_change_invoice_pending', ['number' => $invoice->number]));

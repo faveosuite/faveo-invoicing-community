@@ -39,8 +39,8 @@ class BaseCronController extends Controller
             return null;
         }
 
-        /** @var mixed $invoice */
-        $invoice = $order->invoice()->first();
+        // The order's original plan invoice: renewals and extras are linked too, so say which one.
+        $invoice = $order->planInvoices()->oldest('invoices.id')->first();
 
         return $invoice instanceof Invoice ? $invoice : null;
     }

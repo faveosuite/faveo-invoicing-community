@@ -562,6 +562,10 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 /* Credit balance opt-in */
 #app-client .co-credit { display: flex; align-items: flex-start; gap: .625rem; margin-bottom: 1rem; padding: .75rem; background: var(--primary-rgba-10, #f0f7fc); cursor: pointer; font-size: .875rem; color: var(--dark); }
 #app-client .co-credit .form-check-input { flex: none; margin: .15rem 0 0; }
+/* Cart "customize" popup (Modal.vue teleports to <body>, outside #app-client) */
+.modal-dialog.co-modal { max-width: 560px; }
+/* Scrolling the options stops at their end instead of scrolling the page behind */
+.modal-dialog.co-modal .modal-body { overscroll-behavior: contain; }
 
 /* ── Shared look for redesigned client pages ────────────────────────────────
  * A page opts in with .client-ui on its root. The brand colour comes from the
@@ -655,3 +659,68 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 #app-client .client-ui .ui-panel .card.border-primary { border-color: var(--ui-brand) !important; background: var(--ui-brand-soft) !important; }
 #app-client .client-ui .ui-panel .card h4 { color: var(--ui-text) !important; font-weight: 600; }
 .client-ui .font-monospace, .client-ui code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* ── Order page (pages/client/orders/OrderShow.vue + ExtrasPanel) ───────────── */
+#app-client .client-ui .min-w-0 { min-width: 0; }
+#app-client .client-ui .tabular-nums { font-variant-numeric: tabular-nums; }
+#app-client .client-ui .order-head { padding: 1rem 1.25rem; }
+#app-client .client-ui .order-name { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; color: var(--ui-text); }
+#app-client .client-ui .order-meta { font-size: .75rem; color: var(--ui-muted); }
+#app-client .client-ui .order-meta strong { color: #334155; }
+#app-client .client-ui .order-dot { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+#app-client .client-ui .order-yes { color: #047857; }
+#app-client .client-ui .order-brand-icon { color: var(--ui-brand); }
+#app-client .client-ui .order-whatsapp-icon { color: #059669; }
+#app-client .client-ui .order-section-title { margin-bottom: 1rem; font-size: 1rem; font-weight: 700; line-height: 1.5; letter-spacing: normal; text-transform: none; color: var(--ui-text); }
+/* The menu stays in view while the section scrolls (desktop) */
+@media (min-width: 992px) { #app-client .client-ui .order-nav-col { position: sticky; top: 1rem; } }
+/* License key */
+#app-client .client-ui .order-license-code { padding: .6rem .9rem; background: var(--ui-subtle); border: 1px solid var(--ui-border); border-radius: 12px; color: var(--ui-text); font-size: .875rem; font-weight: 600; letter-spacing: .03em; user-select: all; }
+/* End dates and auto-renewal */
+#app-client .client-ui .order-dates > div { padding: .4rem 0; border-bottom: 1px solid var(--ui-divider); font-size: .75rem; }
+#app-client .client-ui .order-dates > div:last-child { border-bottom: 0; }
+#app-client .client-ui .order-dates dt { font-weight: 400; color: var(--ui-muted); }
+#app-client .client-ui .order-dates dd { margin: 0; font-weight: 600; color: var(--ui-text); }
+#app-client .client-ui .order-dates dd.order-yes { color: #047857; }
+#app-client .client-ui .order-autorenew { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--ui-divider); }
+#app-client .client-ui .order-autorenew .form-check-label { font-size: .8rem; }
+#app-client .client-ui .order-autorenew .form-switch .form-check-input { width: 2.5em; height: 1.4em; cursor: pointer; }
+#app-client .client-ui .order-rail-note { font-size: .75rem; color: var(--ui-muted); }
+/* Plan limits: a card per limit */
+#app-client .client-ui .order-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .65rem; }
+#app-client .client-ui .order-limit { display: flex; flex-direction: column; justify-content: space-between; gap: .35rem; padding: .85rem; border: 1px solid var(--ui-border); border-radius: 12px; background: rgba(248, 250, 252, .8); }
+#app-client .client-ui .order-limit-label { font-size: .75rem; font-weight: 500; color: var(--ui-muted); }
+#app-client .client-ui .order-limit-value { font-size: 1.125rem; font-weight: 700; color: var(--ui-text); }
+#app-client .client-ui .order-limit-value.order-yes { color: #047857; }
+/* Overview shortcuts */
+#app-client .client-ui .order-shortcut { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem; transition: border-color .15s, background-color .15s; }
+#app-client .client-ui .order-shortcut-value { margin-top: .15rem; font-size: 1rem; font-weight: 700; color: var(--ui-text); }
+#app-client .client-ui .order-shortcut-value.font-monospace { font-size: .8rem; }
+#app-client .client-ui .order-shortcut-arrow { color: #94a3b8; font-size: .75rem; }
+/* Features by category */
+#app-client .client-ui .order-feature-search { width: 100%; max-width: 16rem; }
+#app-client .client-ui .order-feature-group { padding: 1rem; border: 1px solid var(--ui-border); border-radius: 12px; }
+#app-client .client-ui .order-group-name { font-size: .875rem; font-weight: 600; color: var(--ui-text); }
+#app-client .client-ui .order-feature-card { display: flex; flex-direction: column; gap: .35rem; padding: .75rem .85rem; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius-sm); background: rgba(248, 250, 252, .8); }
+#app-client .client-ui .order-feature-name { font-size: .875rem; font-weight: 600; color: var(--ui-text); overflow-wrap: anywhere; }
+#app-client .client-ui .order-feature-icon { color: var(--ui-brand); width: 1rem; text-align: center; }
+#app-client .client-ui .order-feature-icon.order-yes { color: #047857; }
+#app-client .client-ui .order-feature-value { font-size: 1rem; font-weight: 700; color: var(--ui-text); }
+#app-client .client-ui .order-feature-desc { font-size: .8125rem; line-height: 1.45; color: var(--ui-muted); }
+#app-client .client-ui .order-group-more { margin-top: .75rem; padding-top: .6rem; border-top: 1px solid var(--ui-divider); text-align: center; }
+#app-client .client-ui .btn-reset { cursor: pointer; }
+/* Cloud: two boxes, domain and plan */
+#app-client .client-ui .order-box { display: flex; flex-direction: column; align-items: flex-start; padding: 1rem; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle); }
+#app-client .client-ui .order-box-value { font-size: .875rem; font-weight: 700; color: var(--ui-text); }
+/* Add-ons panel */
+#app-client .client-ui .extras-heading { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-muted); }
+#app-client .client-ui .extras-list { border: 1px solid var(--ui-border); border-radius: 12px; }
+#app-client .client-ui .extras-list li { padding: .75rem 1rem !important; }
+#app-client .client-ui .extras-list li + li { border-top: 1px solid var(--ui-divider); }
+#app-client .client-ui .extras-status { font-weight: 600; vertical-align: middle; }
+#app-client .client-ui .extras-offer { padding: .85rem 1rem; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle); }
+/* Order page popups (Modal.vue teleports to <body>, so these sit outside .client-ui) */
+.modal .download-section-label { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; }
+.modal .cost-breakdown { background-color: #e7f4fb; }
+.modal .future-credit-callout { background-color: #e6f9ef; border: 1px dashed #1a9d5c; }
+.download-license-modal .modal-content { max-height: 60vh; }

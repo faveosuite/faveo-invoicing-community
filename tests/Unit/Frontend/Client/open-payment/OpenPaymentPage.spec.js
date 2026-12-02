@@ -331,9 +331,9 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
 
     // ── payStripe — card validation ───────────────────────────────────
     it('payStripe sets errors on incomplete card fields and returns', async () => {
-        wrapper.vm.cardComplete.number = false
-        wrapper.vm.cardComplete.expiry = false
-        wrapper.vm.cardComplete.cvc = false
+        wrapper.vm.card.complete.number = false
+        wrapper.vm.card.complete.expiry = false
+        wrapper.vm.card.complete.cvc = false
         await wrapper.vm.payStripe()
         expect(wrapper.vm.cardErrors.number).toBeTruthy()
     })

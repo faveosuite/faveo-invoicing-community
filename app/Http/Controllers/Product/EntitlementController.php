@@ -38,14 +38,21 @@ class EntitlementController extends Controller
     {
     }
 
-    /** The feature list: one page of it for the admin table (with `limit`), or all of it for saving. */
+    /** The feature list: one page of it for the admin table (with `limit`), or all of it. */
     public function index(Request $request): JsonResponse
     {
         EntitlementService::agents();
 
+        // What is in use, read once for the whole list instead of 4 queries per row.
+        $usedIds = DB::table('plan_entitlements')->distinct()->pluck('entitlement_id')
+            ->merge(DB::table('order_entitlements')->distinct()->pluck('entitlement_id'))
+            ->merge(Product::whereNotNull('unlocks_entitlement_id')->pluck('unlocks_entitlement_id'))
+            ->map(intval(...))->flip();
+        $usedCodes = Grant::query()->distinct()->pluck('code')->flip();
+
         $row = fn (Entitlement $item): array => [
-            ...$item->only(['id', 'code', 'category', 'label', 'type', 'options', 'default_value', 'is_active']),
-            'in_use' => $this->inUse($item),
+            ...$item->only(['id', 'code', 'category', 'label', 'description', 'type', 'options', 'default_value', 'is_active']),
+            'in_use' => $usedIds->has($item->id) || $usedCodes->has($item->code),
             'system' => EntitlementService::isAgents($item), // built in: agents, can't be removed
         ];
 
@@ -70,82 +77,16 @@ class EntitlementController extends Controller
         return successResponse('', $page);
     }
 
-    /**
-     * Saves the full feature list. A feature left out is deleted, or archived when plans or
-     * customers already use it. A used feature can't change its code or type (products check the code).
-     */
-    public function sync(Request $request): JsonResponse
+    /** Adds one feature. */
+    public function store(Request $request): JsonResponse
     {
-        $slug = ['required', 'string', 'max:50', 'regex:/^[a-z][a-z0-9_]*$/'];
+        return $this->saveFeature($request, new Entitlement(['sort' => (int) Entitlement::max('sort') + 1]));
+    }
 
-        $rows = $request->validate([
-            'entitlements' => ['present', 'array'],
-            'entitlements.*.id' => ['nullable', 'integer'],
-            'entitlements.*.code' => [...$slug, Rule::notIn(['license'])], // expires.license is the subscription end
-            'entitlements.*.category' => ['nullable', 'string', 'max:50'],
-            'entitlements.*.label' => ['required', 'string', 'max:100'],
-            'entitlements.*.type' => ['required', Rule::in(Entitlement::TYPES)],
-            'entitlements.*.options' => ['nullable', 'array', 'required_if:entitlements.*.type,select'],
-            'entitlements.*.options.*' => ['string', 'max:100'],
-            'entitlements.*.default_value' => ['nullable'],
-            'entitlements.*.is_active' => ['boolean'],
-        ])['entitlements'];
-
-        $existing = Entitlement::all()->keyBy('id');
-        $seen = [];
-
-        DB::transaction(function () use ($rows, $existing, &$seen): void {
-            foreach (array_values($rows) as $i => $row) {
-                $path = $row['code'];
-                if (isset($seen[$path])) {
-                    throw ValidationException::withMessages(["entitlements.$i.code" => __('message.entitlement_duplicate', ['key' => $path])]);
-                }
-
-                $item = isset($row['id'])
-                    ? $existing->get($row['id'])
-                    : $existing->first(fn (Entitlement $e): bool => $e->code === $row['code']);
-                if (isset($row['id']) && ! $item) {
-                    throw ValidationException::withMessages(["entitlements.$i.id" => __('message.record_not_found')]);
-                }
-
-                if ($item && $this->inUse($item) && ($item->code !== $row['code'] || $item->type !== $row['type'])) {
-                    throw ValidationException::withMessages(["entitlements.$i.type" => __('message.entitlement_locked', ['key' => $item->code])]);
-                }
-
-                if ($path === EntitlementService::AGENTS || ($item && EntitlementService::isAgents($item))) {
-                    $row = [...$row, 'code' => EntitlementService::AGENTS, 'type' => 'number', 'is_active' => true]; // built in
-                }
-
-                $item ??= new Entitlement;
-                $item->fill([
-                    'code' => $row['code'],
-                    'category' => filled($row['category'] ?? null) ? trim((string) $row['category']) : null,
-                    'label' => $row['label'],
-                    'type' => $row['type'],
-                    'options' => $row['type'] === 'select' ? array_values(array_unique($row['options'] ?? [])) : null,
-                    'is_active' => $row['is_active'] ?? true,
-                    'sort' => $i,
-                ]);
-
-                $default = $item->normalize($row['default_value'] ?? null);
-                if ($default === false) {
-                    throw ValidationException::withMessages(["entitlements.$i.default_value" => __('message.entitlement_invalid_value', ['key' => $path])]);
-                }
-                if ($default === null && in_array($item->type, ['select', 'text'], strict: true)) { // a number left empty is unlimited
-                    throw ValidationException::withMessages(["entitlements.$i.default_value" => __('message.entitlement_default_required')]);
-                }
-                $item->default_value = $default;
-                $item->save();
-
-                $seen[$item->code] = $item->id;
-            }
-
-            foreach ($existing->except(array_values($seen))->reject(fn (Entitlement $e): bool => EntitlementService::isAgents($e)) as $removed) {
-                $this->inUse($removed) ? $removed->update(['is_active' => false]) : $removed->delete();
-            }
-        });
-
-        return successResponse(__('message.updated-successfully'));
+    /** Saves one feature; also restores or archives it through is_active. Other features are untouched. */
+    public function update(Request $request, int $entitlementId): JsonResponse
+    {
+        return $this->saveFeature($request, Entitlement::findOrFail($entitlementId));
     }
 
     /** Deletes a feature, or archives it when plans or customers already use it. */
@@ -192,7 +133,7 @@ class EntitlementController extends Controller
                 };
 
                 return [
-                    ...$item->only(['id', 'code', 'category', 'label', 'type', 'options', 'default_value', 'is_active']),
+                    ...$item->only(['id', 'code', 'category', 'label', 'description', 'type', 'options', 'default_value', 'is_active']),
                     'mode' => $mode,
                     'value' => $item->type === 'date' ? DateRules::decode($included->get($item->id)) : $included->get($item->id), // a date: how the plan ends it
                     'sellable' => in_array($item->type, ['boolean', 'number'], strict: true),
@@ -514,6 +455,59 @@ class EntitlementController extends Controller
         }
 
         return [$owner, $subscription, $order];
+    }
+
+    /**
+     * The rules for one feature. The code is permanent once used and a used feature can't change
+     * type (products check the code); agents are built in: code, type and active are fixed.
+     */
+    private function saveFeature(Request $request, Entitlement $item): JsonResponse
+    {
+        $row = $request->validate([
+            'code' => ['required', 'string', 'max:50', 'regex:/^[a-z][a-z0-9_]*$/', Rule::notIn(['license'])], // expires.license is the subscription end
+            'category' => ['nullable', 'string', 'max:50'],
+            'label' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:150'],
+            'type' => ['required', Rule::in(Entitlement::TYPES)],
+            'options' => ['nullable', 'array', 'required_if:type,select'],
+            'options.*' => ['string', 'max:100'],
+            'default_value' => ['nullable'],
+            'is_active' => ['boolean'],
+        ]);
+
+        if ($item->exists && $this->inUse($item) && ($item->code !== $row['code'] || $item->type !== $row['type'])) {
+            throw ValidationException::withMessages(['type' => __('message.entitlement_locked', ['key' => $item->code])]);
+        }
+
+        if ($row['code'] === EntitlementService::AGENTS || ($item->exists && EntitlementService::isAgents($item))) {
+            $row = [...$row, 'code' => EntitlementService::AGENTS, 'type' => 'number', 'is_active' => true];
+        }
+
+        if (Entitlement::where('code', $row['code'])->when($item->exists, fn ($q) => $q->whereKeyNot($item->id))->exists()) {
+            throw ValidationException::withMessages(['code' => __('message.entitlement_duplicate', ['key' => $row['code']])]);
+        }
+
+        $item->fill([
+            'code' => $row['code'],
+            'category' => filled($row['category'] ?? null) ? trim((string) $row['category']) : null,
+            'label' => $row['label'],
+            'description' => filled($row['description'] ?? null) ? trim((string) $row['description']) : null,
+            'type' => $row['type'],
+            'options' => $row['type'] === 'select' ? array_values(array_unique($row['options'] ?? [])) : null,
+            'is_active' => $row['is_active'] ?? true,
+        ]);
+
+        $default = $item->normalize($row['default_value'] ?? null);
+        if ($default === false) {
+            throw ValidationException::withMessages(['default_value' => __('message.entitlement_invalid_value', ['key' => $row['code']])]);
+        }
+        if ($default === null && in_array($item->type, ['select', 'text'], strict: true)) { // a number left empty is unlimited
+            throw ValidationException::withMessages(['default_value' => __('message.entitlement_default_required')]);
+        }
+        $item->default_value = $default;
+        $item->save();
+
+        return successResponse(__('message.saved-successfully'), ['id' => $item->id]);
     }
 
     private function inUse(Entitlement $item): bool

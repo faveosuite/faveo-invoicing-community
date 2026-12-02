@@ -375,6 +375,23 @@ class ClientControllerTest extends DBTestCase
         $this->assertEmpty($response->json('data.data'));
     }
 
+    public function test_a_client_can_delete_an_unpaid_extras_invoice_linked_to_their_order(): void
+    {
+        $order = Order::create(['client' => $this->user->id, 'order_status' => 'executed', 'number' => 'ORD-EXT-'.uniqid()]);
+        $extras = Invoice::create([
+            'user_id' => $this->user->id, 'number' => (string) random_int(10000000, 99999999), 'date' => now(),
+            'grand_total' => 100, 'currency' => 'INR', 'status' => 'pending',
+            'metadata' => ['type' => 'entitlement_purchase', 'order_id' => $order->id],
+        ]);
+        $order->invoices()->attach($extras->id);
+
+        $listed = $this->getJson('/get-my-invoices/'.$order->id.'/'.$this->user->id)->assertOk();
+        $this->assertSame([$extras->number], array_column($listed->json('data.data'), 'number'));
+
+        $this->deleteJson('/my-invoice/'.$extras->id)->assertOk();
+        $this->assertNull(Invoice::find($extras->id));
+    }
+
     // -------------------------------------------------------------------------
     // getPaymentByOrderIdClient — GET /get-my-payment-client/{orderid}/{userid}
     // -------------------------------------------------------------------------

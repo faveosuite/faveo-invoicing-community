@@ -20,62 +20,34 @@
                            :label="c || __('message.entitlement_all')" :aria-pressed="category === c" @click="category = c" />
         </div>
 
-        <div class="table-responsive">
-            <table class="table table-hover table-striped table-bordered align-middle">
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('message.entitlement_name') }}</th>
-                        <th scope="col">{{ __('message.entitlement_category') }}</th>
-                        <th scope="col">{{ __('message.entitlement_final') }}</th>
-                        <th scope="col">{{ __('message.entitlement_from') }}</th>
-                        <th scope="col">{{ __('message.action') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <!-- Dates the plan gives (updates, support, …): when each right ends -->
-                    <template v-for="row in pageRows" :key="row.isDate ? `date-${row.code}` : row.id">
-                    <tr v-if="row.isDate">
-                        <td :title="row.code">{{ row.label }}</td>
-                        <td>{{ DATES }}</td>
-                        <td>
-                            {{ row.ends_at ? formatDate(row.ends_at) : __('message.order_date_never') }}
-                            <span v-if="row.hint" class="badge ms-1" :class="{ good: 'bg-success', warn: 'bg-warning text-dark', bad: 'bg-danger' }[row.tone]">{{ row.hint }}</span>
-                        </td>
-                        <td class="text-muted">—</td>
-                        <td class="text-nowrap">
-                            <action-button action="edit" :label="`${__('message.order_change_date')}: ${row.label}`" v-tooltip="__('message.order_change_date')" @click="emit('edit-date', row)" />
-                        </td>
-                    </tr>
-                    <tr v-else>
-                        <td :title="row.code">{{ row.label }}</td>
-                        <td>{{ categoryOf(row) }}</td>
-                        <td :class="{ 'text-muted': row.value === false }">{{ show(row, row.value) }}</td>
-                        <td>
-                            <span v-for="part in sources(row)" :key="part.text" class="badge me-1" :class="part.class">{{ part.text }}</span>
-                        </td>
-                        <td class="text-nowrap">
-                            <action-button action="edit" :label="`${__('message.edit')} ${row.label}`" v-tooltip="__('message.edit')" @click="openEditor(row)" />
-                            <action-button v-if="row.overridden" variant="light" class="table_btn ms-1" icon="fas fa-rotate-left" :iconOnly="true"
-                                           :label="`${__('message.entitlement_reset')} ${row.label}`" v-tooltip="__('message.entitlement_reset')" @click="resetting = row" />
-                        </td>
-                    </tr>
+        <v-client-table ref="tableRef" :data="tableData" :columns="COLUMNS" :options="tableOptions">
+            <template #label="{ row }"><span :title="row.code">{{ row.label }}</span></template>
+            <template #category="{ row }">{{ row.isDate ? DATES : categoryOf(row) }}</template>
+            <!-- Dates the plan gives (updates, support, …): when each right ends -->
+            <template #final="{ row }">
+                <template v-if="row.isDate">
+                    {{ row.ends_at ? formatDate(row.ends_at) : __('message.order_date_never') }}
+                    <span v-if="row.hint" class="badge ms-1" :class="{ good: 'bg-success', warn: 'bg-warning text-dark', bad: 'bg-danger' }[row.tone]">{{ row.hint }}</span>
+                </template>
+                <span v-else :class="{ 'text-muted': row.value === false }">{{ show(row, row.value) }}</span>
+            </template>
+            <template #from="{ row }">
+                <span v-if="row.isDate" class="text-muted">—</span>
+                <span v-for="part in (row.isDate ? [] : sources(row))" :key="part.text" class="badge me-1" :class="part.class">{{ part.text }}</span>
+            </template>
+            <!-- Cells get a copy of the row, so actions look the real one up by id/code -->
+            <template #action="{ row }">
+                <div class="text-nowrap">
+                    <action-button v-if="row.isDate" action="edit" :label="`${__('message.order_change_date')}: ${row.label}`" v-tooltip="__('message.order_change_date')"
+                                   @click="emit('edit-date', dates.find(d => d.code === row.code))" />
+                    <template v-else>
+                        <action-button action="edit" :label="`${__('message.edit')} ${row.label}`" v-tooltip="__('message.edit')" @click="openEditor(itemOf(row))" />
+                        <action-button v-if="row.overridden" variant="light" class="table_btn ms-1" icon="fas fa-rotate-left" :iconOnly="true"
+                                       :label="`${__('message.entitlement_reset')} ${row.label}`" v-tooltip="__('message.entitlement_reset')" @click="resetting = itemOf(row)" />
                     </template>
-                    <tr v-if="!total">
-                        <td colspan="5" class="text-center text-muted">
-                            {{ items.length || dates.length ? __('message.entitlement_no_match') : __('message.entitlement_none_for_order') }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <div v-if="total" class="pagination-container d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                <template v-if="total === 1">{{ __('message.one_record') }}</template>
-                <template v-else-if="total <= PER_PAGE">{{ __('message.x_records', { count: total }) }}</template>
-                <template v-else>{{ __('message.datatable_info').replace('_START_', from).replace('_END_', to).replace('_TOTAL_', total) }}</template>
-            </div>
-            <Pagination :currentPage="page" :totalPages="pages" @change="p => (page = p)" />
-        </div>
+                </div>
+            </template>
+        </v-client-table>
 
         <!-- Override editor (also for "Give a feature") -->
         <AppModal :showModal="!!editing" :onClose="closeEditor" classname="modal-md">
@@ -93,7 +65,7 @@
                         <RadioButton name="value_kind" :label="__('message.entitlement_override')" :value="editing.unlimited ? 'unlimited' : 'limited'"
                                      :options="LIMIT_KINDS" :onChange="(k) => setLimit(editing.value, k === 'unlimited')" classname="col-md-6 mb-3" />
                         <TextField v-if="!editing.unlimited" name="value" type="number" :label="__('message.entitlement_limit')" :required="true"
-                                   :value="String(editing.value ?? '')" :error="valueError" :onChange="set" classname="col-md-6" />
+                                   :value="String(editing.value ?? '')" :error="errors.value" :onChange="set" classname="col-md-6" />
                     </div>
                     <TextField v-else name="value" :label="__('message.entitlement_override')" :required="true"
                                :value="String(editing.value ?? '')" :onChange="set" />
@@ -125,15 +97,16 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { validateForm } from '@/helpers/formUtils.js'
+import { entitlementOverrideSchema } from '@/validations/admin/orderValidations'
 import TextField from '@/components/Reusable/FormField/TextField.vue'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import DatePicker from '@/components/Reusable/FormField/DatePicker.vue'
 import RadioButton from '@/components/Reusable/FormField/RadioButton.vue'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
-import Pagination from '@/components/Reusable/Pagination.vue'
 import { useDateTime } from '@/core/composables/useDateTime'
 
 // The order page loads the rights once (GET /order/{id}/entitlements) and passes them in.
@@ -146,21 +119,19 @@ const props = defineProps({
 })
 const emit = defineEmits(['changed', 'edit-date'])
 const { formatDate } = useDateTime()
+const { errors, setErrors } = useForm()
 
 const COMPONENT = 'orders-show'
 const EDITOR    = 'order-entitlement-editor'
 
 const today     = new Date(new Date().setHours(0, 0, 0, 0))
 const saving    = ref(false)
-// Search, category and page live in the URL (?fq=, ?fcat=, ?fpage=) so a reload keeps them.
-const route     = useRoute()
-const router    = useRouter()
-const search    = ref(route?.query?.fq ?? '')
-const searchInput = ref(search.value) // applied on Enter, like DataTable
+const search    = ref('')
+const searchInput = ref('') // applied on Enter, like DataTable
 const editing   = ref(null)
 const resetting = ref(null)
 const pickerKey = ref(0)
-const valueError = ref('')
+const tableRef  = ref(null)
 
 // A number with no value is unlimited.
 function show(item, value) {
@@ -198,7 +169,7 @@ function choices(item) {
 }
 
 // One table: the dates first, then the features in their own order. The search matches name or code.
-const category   = ref(route?.query?.fcat ?? '') // '' = all
+const category   = ref('') // '' = all
 const DATES      = __('message.order_dates')
 const categoryOf = row => row.category || __('message.order_features')
 const categories = computed(() => [...new Set([...(props.dates.length ? [DATES] : []), ...props.items.map(categoryOf)])])
@@ -207,21 +178,38 @@ const matches = row => {
     const q = search.value.trim().toLowerCase()
     return !q || row.label.toLowerCase().includes(q) || row.code.includes(q)
 }
-const dateRows = computed(() => (!category.value || category.value === DATES ? props.dates.filter(matches) : []))
-const rows     = computed(() => props.items.filter(r => (!category.value || categoryOf(r) === category.value) && matches(r)))
-const total    = computed(() => dateRows.value.length + rows.value.length)
+const dateRows  = computed(() => (!category.value || category.value === DATES ? props.dates.filter(matches) : []))
+const rows      = computed(() => props.items.filter(r => (!category.value || categoryOf(r) === category.value) && matches(r)))
+// Date rows have no id; v-client-table keys rows by id.
+const tableData = computed(() => [...dateRows.value.map(d => ({ ...d, id: `date-${d.code}`, isDate: true })), ...rows.value])
+const itemOf    = row => props.items.find(i => i.id === row.id)
+// A new search or category starts again at page 1.
+watch([search, category], () => tableRef.value?.setPage(1))
 
-// Paged like DataTable, 10 a page; a new search starts again at page 1.
-const PER_PAGE = 10
-const page     = ref(Math.max(1, Number(route?.query?.fpage) || 1))
-const pages    = computed(() => Math.max(1, Math.ceil(total.value / PER_PAGE)))
-const from     = computed(() => (page.value - 1) * PER_PAGE + 1)
-const to       = computed(() => Math.min(page.value * PER_PAGE, total.value))
-const pageRows = computed(() => [...dateRows.value.map(d => ({ ...d, isDate: true })), ...rows.value].slice(from.value - 1, to.value))
-watch([search, category], () => (page.value = 1))
-watch([search, category, page], ([q, cat, p]) => {
-    router?.replace({ query: { ...route.query, fq: q.trim() || undefined, fcat: cat || undefined, fpage: p > 1 ? p : undefined } })
-})
+const COLUMNS = ['label', 'category', 'final', 'from', 'action']
+const tableOptions = computed(() => ({
+    skin: 'table table-hover table-striped table-bordered align-middle',
+    headings: {
+        label:    __('message.entitlement_name'),
+        category: __('message.entitlement_category'),
+        final:    __('message.entitlement_final'),
+        from:     __('message.entitlement_from'),
+        action:   __('message.action'),
+    },
+    sortable:      [],
+    filterable:    false,
+    perPage:       10,
+    perPageValues: [],
+    resizableColumns: false,
+    texts: {
+        count: [
+            __('message.datatable_info').replace('_START_', '{from}').replace('_END_', '{to}').replace('_TOTAL_', '{count}'),
+            __('message.x_records', { count: '{count}' }),
+            __('message.one_record'),
+        ].join('|'),
+        noResults: props.items.length || props.dates.length ? __('message.entitlement_no_match') : __('message.entitlement_none_for_order'),
+    },
+}))
 
 const availableOptions = computed(() => props.available.map(i => ({
     id: String(i.id),
@@ -229,7 +217,7 @@ const availableOptions = computed(() => props.available.map(i => ({
 })))
 
 function openEditor(row) {
-    valueError.value = ''
+    setErrors({ value: undefined })
     const current = row.overridden ? row.override : (row.type === 'boolean' ? (row.plan_value ? '1' : '0') : row.plan_value)
     const unlimited = row.type === 'number' && (row.overridden || row.in_plan) && current === null
     editing.value = { ...row, value: current === null ? '' : String(current), unlimited, until: row.until }
@@ -240,7 +228,7 @@ function give(id) {
     const item = props.available.find(i => String(i.id) === String(id))
     pickerKey.value++ // reset the picker
     if (!item) return
-    valueError.value = ''
+    setErrors({ value: undefined })
     editing.value = { ...item, plan_value: null, in_plan: false, value: item.type === 'boolean' ? '1' : '', unlimited: false, until: null }
 }
 
@@ -262,8 +250,7 @@ function setLimit(value, unlimited) {
 
 async function save() {
     const e = editing.value
-    valueError.value = e.type === 'number' && !e.unlimited && String(e.value ?? '').trim() === '' ? __('message.entitlement_limit_required') : ''
-    if (valueError.value) return
+    if (!await validateForm(entitlementOverrideSchema, e, setErrors)) return
     saving.value = true
     try {
         const res = await http.put(`/order/${props.orderId}/entitlements/${e.id}`, {
@@ -280,5 +267,5 @@ async function save() {
     }
 }
 
-defineExpose({ searchInput, category, categories, rows, dateRows, total, page, pages, pageRows, availableOptions, give, editing, search, sources, save })
+defineExpose({ searchInput, category, categories, rows, dateRows, tableData, availableOptions, give, editing, search, sources, save })
 </script>

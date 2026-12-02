@@ -80,5 +80,8 @@ class LicenseNotification extends Model
         'notification_invalid_signature',
         'notification_host_banned',
         'notification_unknown_error',
+        'notification_plugin_code',
+        'notification_plugin_not_included',
+        'notification_plugin_other_account',
     ];
 }

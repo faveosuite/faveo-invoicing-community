@@ -125,7 +125,7 @@ class LoginRedirectTest extends DBTestCase
 
     public function test_opening_the_home_page_keeps_the_admin_landing_page(): void
     {
-        $this->openAsGuest('/');
+        $this->get('/')->assertRedirect(url('store')); // public: guests land on the store, nothing is saved
 
         $this->login($this->admin())->assertJsonPath('data.redirect', url('/admin'));
     }
@@ -133,7 +133,7 @@ class LoginRedirectTest extends DBTestCase
     public function test_user_default_page_still_wins_over_a_home_page_visit(): void
     {
         DefaultPage::create(['name' => 'Store', 'page_url' => url('/store')]);
-        $this->openAsGuest('/');
+        $this->get('/');
 
         $this->login($this->user())->assertJsonPath('data.redirect', url('/store'));
     }

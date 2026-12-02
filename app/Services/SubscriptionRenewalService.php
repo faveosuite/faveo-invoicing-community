@@ -17,6 +17,25 @@ class SubscriptionRenewalService
     }
 
     /**
+     * Renewing onto another plan of the product: the subscription takes it, the order gets that
+     * plan's grants (on its license, or on the subscription for a service), and the license code
+     * carries the new plan's agents after commit. Call before extendDates() so the dates follow
+     * the new plan. Does nothing when the plan is unchanged.
+     */
+    public function changePlan(Subscription $sub, int $planId): void
+    {
+        if ($planId === (int) $sub->plan_id) {
+            return;
+        }
+        $sub->plan_id = $planId;
+        $sub->save();
+
+        $license = License::where('license_order_number', Order::whereKey($sub->order_id)->value('number'))->first();
+        resolve(EntitlementService::class)->grant($license ?? $sub, $planId);
+        resolve(AgentCountService::class)->writeAfterCommit((int) $sub->order_id, allowUnlimited: true);
+    }
+
+    /**
      * Extend the subscription by the plan's days; each date feature (updates, support, …) then
      * renews as its plan sets it (DateRules). Then sync with the license server.
      *

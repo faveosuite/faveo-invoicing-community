@@ -108,7 +108,7 @@ class EntitlementSalesServiceTest extends DBTestCase
         $invoice = $this->sales->createPurchaseInvoice($this->order, $storage, 4);
 
         $this->assertSame(EntitlementSalesService::INVOICE_TYPE, $invoice->type);
-        $this->assertFalse(OrderInvoiceRelation::where('invoice_id', $invoice->id)->exists());
+        $this->assertTrue(OrderInvoiceRelation::where('order_id', $this->order->id)->where('invoice_id', $invoice->id)->exists());
         $ordersBefore = Order::count();
 
         resolve(PostPaymentService::class)->handle($invoice->fresh(), 'Credit Balance');
@@ -116,6 +116,48 @@ class EntitlementSalesServiceTest extends DBTestCase
 
         $this->assertSame($ordersBefore, Order::count());
         $this->assertSame(4, OrderEntitlement::where('order_id', $this->order->id)->value('quantity'));
+    }
+
+    public function test_an_unpaid_extras_invoice_is_never_taken_for_the_plan_invoice(): void
+    {
+        $extras = $this->sales->createPurchaseInvoice($this->order, $this->item('storage', 'number'), 4);
+        $renewal = Invoice::create(['user_id' => $this->customer->id, 'number' => (string) random_int(10000000, 99999999), 'date' => now(), 'grand_total' => 100, 'currency' => $this->currency, 'status' => 'pending', 'is_renewed' => 1]);
+        $renewal->invoiceItem()->create(['product_name' => 'Plan', 'product_id' => $this->product->id, 'regular_price' => 100, 'quantity' => 1, 'subtotal' => 100]);
+        $this->order->invoices()->attach($renewal->id);
+
+        $this->assertSame([$extras->id, $renewal->id], $this->order->invoices()->orderBy('invoices.id')->pluck('invoices.id')->all());
+        $this->assertSame([$renewal->id], $this->order->planInvoices()->pluck('invoices.id')->all());
+        $this->assertSame($renewal->id, $this->order->latestUnpaidInvoice()?->id);
+        $this->assertSame($renewal->id, Invoice::openRenewalFor($this->order->id, $this->product->id)?->id);
+
+        $renewal->update(['status' => 'success']);
+        $this->assertNull($this->order->latestUnpaidInvoice(), 'an unpaid extras invoice does not block renewing');
+    }
+
+    public function test_extras_cannot_be_bought_while_a_renewal_invoice_is_unpaid(): void
+    {
+        $renewal = Invoice::create(['user_id' => $this->customer->id, 'number' => (string) random_int(10000000, 99999999), 'date' => now(), 'grand_total' => 100, 'currency' => $this->currency, 'status' => 'pending', 'is_renewed' => 1]);
+        $this->order->invoices()->attach($renewal->id);
+
+        // The renewal was priced without the extra: paying it would renew the extra free.
+        $this->assertRefused(fn () => $this->sales->createPurchaseInvoice($this->order, $this->item('storage', 'number'), 4));
+    }
+
+    public function test_a_renewal_paid_after_its_order_was_replaced_goes_to_credit(): void
+    {
+        $endsAt = Subscription::where('order_id', $this->order->id)->value('ends_at');
+        $this->order->update(['order_status' => 'Terminated']);
+        $renewal = Invoice::create(['user_id' => $this->customer->id, 'number' => (string) random_int(10000000, 99999999), 'date' => now(), 'grand_total' => 100, 'currency' => $this->currency, 'status' => 'pending', 'is_renewed' => 1]);
+        $renewal->invoiceItem()->create(['product_name' => 'Plan', 'product_id' => $this->product->id, 'plan_id' => $this->plan->id, 'regular_price' => 100, 'quantity' => 1, 'subtotal' => 100]);
+        $this->order->invoices()->attach($renewal->id);
+        $credit = resolve(CreditBalanceService::class);
+        $before = $credit->balance($this->customer->id, $this->currency);
+
+        Mail::fake();
+        resolve(PostPaymentService::class)->handle($renewal->fresh(), 'Credit Balance');
+
+        $this->assertEquals($endsAt, Subscription::where('order_id', $this->order->id)->value('ends_at'), 'the replaced order is not extended');
+        $this->assertEqualsWithDelta($before + 100, $credit->balance($this->customer->id, $this->currency), 0.001);
     }
 
     public function test_an_extras_invoice_paid_after_the_term_changed_goes_to_credit_not_the_order(): void
@@ -446,6 +488,7 @@ class EntitlementSalesServiceTest extends DBTestCase
         $line = new BaseRenewController()->generateInvoice($this->product, $this->customer, $this->order->id, $this->plan->id, 60, '', 3, $this->currency);
         $this->assertEquals([['entitlement_id' => $agents->id, 'label' => 'Fewer Agents −2', 'quantity' => -2, 'unit_price' => 20]],
             $line->fresh()->extras); // listed under the renewal line, taking 2 × 20 off
+        $line->invoice->update(['status' => 'success']); // paid: extras can be bought again
 
         $this->assertSame(10.0, $this->sales->quote($this->order, $agents, 1)['amount']); // 1 × 20 × 15/30
         $invoice = $this->sales->createPurchaseInvoice($this->order, $agents, 1);

@@ -23,24 +23,10 @@ class BaseAuthController extends Controller
         }
 
         try {
-            $activate_model = new AccountActivate;
-
-            if ($method == 'GET') {
-                $response = $activate_model->where('email', $email)->first();
-
-                if ($response) {
-                    $token = random_int(100000, 999999);
-                    $response->update(['token' => $token]);
-                } else {
-                    // Create a new record if it doesn't exist
-                    $token = random_int(100000, 999999);
-                    $activate_model->create(['email' => $email, 'token' => $token]);
-                }
-            } else {
-                // For non-GET methods, always create a new record
-                $token = random_int(100000, 999999);
-                $activate_model->create(['email' => $email, 'token' => $token]);
-            }
+            // One code per email: every send replaces the last, so the code emailed is always the one checked.
+            $token = random_int(100000, 999999);
+            AccountActivate::where('email', $email)->delete();
+            AccountActivate::create(['email' => $email, 'token' => $token]);
 
             // Check the settings
             /** @var Setting $settings */

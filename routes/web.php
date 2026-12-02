@@ -201,8 +201,10 @@ Route::middleware('installAgora')->group(function (): void {
 
     Route::middleware('guest')->group(function (): void {
         Route::post('login', [LoginController::class, 'login'])->name('login')
-            ->middleware(['blockFailedVerifications:login', 'recaptcha:login']);
-        Route::post('api/login', [LoginController::class, 'postLoginAndGetToken']); // token login for integrations
+            ->middleware(['throttle:login-ip', 'blockFailedVerifications:login', 'recaptcha:login']);
+        // Token login for integrations: no reCAPTCHA (no browser), the same failure block and IP limit.
+        Route::post('api/login', [LoginController::class, 'postLoginAndGetToken'])
+            ->middleware(['throttle:login-ip', 'blockFailedVerifications:login']);
         Route::post('auth/register', [RegisterController::class, 'postRegister'])->name('auth/register')
             ->middleware('recaptcha:register');
 
@@ -404,7 +406,8 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('product/{productId}/plugins', [ProductPluginController::class, 'index']);
         Route::post('product/{productId}/plugins', [ProductPluginController::class, 'sync']);
         Route::get('entitlements', [EntitlementController::class, 'index']);
-        Route::post('entitlements', [EntitlementController::class, 'sync']);
+        Route::post('entitlements', [EntitlementController::class, 'store']);
+        Route::patch('entitlements/{entitlementId}', [EntitlementController::class, 'update'])->whereNumber('entitlementId');
         Route::delete('entitlements/{entitlementId}', [EntitlementController::class, 'destroy'])->whereNumber('entitlementId');
         Route::get('order/{orderId}/entitlements', [EntitlementController::class, 'orderIndex'])->whereNumber('orderId');
         Route::put('order/{orderId}/entitlements/{entitlementId}', [EntitlementController::class, 'orderOverride'])->whereNumber(['orderId', 'entitlementId']);

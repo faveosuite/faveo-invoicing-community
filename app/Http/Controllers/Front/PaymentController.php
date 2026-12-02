@@ -181,7 +181,8 @@ class PaymentController extends Controller
         // This invoice's own line price — the order's price_override is the original purchase
         // price, so a renewal at a different price showed the wrong amount.
         $linePrices = $model->invoiceItem()->pluck('subtotal', 'product_id');
-        $orderIds = OrderInvoiceRelation::where('invoice_id', $model->id)->pluck('order_id');
+        // An extras purchase adds to an order already bought; listing it would read as buying the product again.
+        $orderIds = $model->isExtrasPurchase() ? [] : OrderInvoiceRelation::where('invoice_id', $model->id)->pluck('order_id');
         $cloudProducts = cloudPopupProducts();
 
         $orders = Order::whereIn('id', $orderIds)->get()->map(function ($order) use ($cloudProducts, $model, $linePrices): array {

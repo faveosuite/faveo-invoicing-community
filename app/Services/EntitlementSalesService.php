@@ -8,6 +8,7 @@ use App\Http\Controllers\Order\InvoiceController;
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
+use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\OrderEntitlement;
 use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
@@ -29,9 +30,9 @@ use Logger;
  *  - Buying applies now; the customer pays for the days left in the current period.
  *  - Reducing or cancelling applies at the next renewal; nothing is refunded.
  *
- * The purchase invoice is deliberately NOT linked to the order through order_invoice_relations
- * (same as plan-change invoices): renewals and the order's invoice history read the newest
- * linked invoice line, and an extras line must not become that line.
+ * The purchase invoice is linked to its order like every other invoice, and its type
+ * (INVOICE_TYPE) says why it exists. Code that needs the plan's own invoice reads
+ * Order::planInvoices(), which skips these.
  */
 class EntitlementSalesService
 {
@@ -63,8 +64,14 @@ class EntitlementSalesService
         $periodId = $plan?->periodId();
         $unitPrice = $this->unitPrice($order, $item, $currency, $plan);
         $renewUnitPrice = $this->unitPrice($order, $item, $currency, $plan, 'renewal');
-        $planDays = max(1, (int) Plan::whereKey($subscription->plan_id)->value('days'));
-        $daysLeft = min($planDays, max(0, (int) Date::now()->diffInDays($subscription->termEndsAt(), absolute: false)));
+        $days = (int) $plan?->days;
+        $planDays = max(1, $days);
+        $daysLeft = max(0, (int) Date::now()->diffInDays($subscription->termEndsAt(), absolute: false));
+        // A renewal paid early leaves more than one period: the extra is charged for all of it, as
+        // that renewal didn't include it. A one-time plan (no days) keeps the one-period cap.
+        if ($days <= 0) {
+            $daysLeft = min($planDays, $daysLeft);
+        }
 
         return [
             'amount' => round($unitPrice * $quantity * $daysLeft / $planDays, 2),
@@ -137,6 +144,7 @@ class EntitlementSalesService
                 $invoice->id, (string) $order->product, $quote['amount'], $quote['currency'], 1, null,
                 null, $user->id, $tax['name'], (float) $tax['value'], $quote['amount'],
             );
+            OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
             // The line is named after the extra, not the product, so the invoice reads right.
             $invoice->invoiceItem()->update(['product_name' => $item->label.' × '.$quantity]);
 
@@ -192,32 +200,7 @@ class EntitlementSalesService
             $invoice->update(['metadata' => [...$meta, 'applied' => true]]);
 
             if (Entitlement::whereKey($extra->entitlement_id)->value('code') === EntitlementService::AGENTS) {
-                $this->writeAgentCount($extra->order_id);
-            }
-        });
-    }
-
-    /**
-     * After commit, puts the order's new agent count in its license (and cloud tenant). The extra
-     * is already saved and paid for: a failed write is logged for an admin to fix, not undone.
-     */
-    private function writeAgentCount(int $orderId): void
-    {
-        DB::afterCommit(function () use ($orderId): void {
-            $order = Order::find($orderId);
-            if (! $order || ! $order->serial_key) {
-                return; // no license to carry the count
-            }
-            $agents = resolve(AgentCountService::class);
-            $total = $agents->total($order);
-            try {
-                // 0 would be written as 0000, which means unlimited: never the result of a sale or reduction.
-                if ($total < 1) {
-                    throw new \RuntimeException('agent count would be 0 (unlimited)');
-                }
-                $agents->write($order, $total);
-            } catch (\Throwable $throwable) {
-                Logger::exception(new \Exception(sprintf('Agents changed on order %d but its license was not updated: %s', $orderId, $throwable->getMessage()), 0, $throwable));
+                resolve(AgentCountService::class)->writeAfterCommit($extra->order_id);
             }
         });
     }
@@ -248,11 +231,11 @@ class EntitlementSalesService
     /** The number of an unpaid invoice already raised for this extra on this order, or null. */
     public function openInvoiceNumber(Order $order, Entitlement $item): ?string
     {
-        $number = Invoice::where('status', '!=', 'success')
-            ->where('metadata->type', self::INVOICE_TYPE)
-            ->where('metadata->order_id', $order->id)
-            ->where('metadata->entitlement_id', $item->id)
-            ->value('number');
+        // Through the order's invoice links: a handful of rows, not a scan of every invoice.
+        $number = $order->invoices()->where('invoices.status', '!=', 'success')
+            ->where('invoices.metadata->type', self::INVOICE_TYPE)
+            ->where('invoices.metadata->entitlement_id', $item->id)
+            ->value('invoices.number');
 
         return $number === null ? null : (string) $number;
     }
@@ -310,7 +293,7 @@ class EntitlementSalesService
         }
 
         if ($agentsChanged) {
-            $this->writeAgentCount($orderId);
+            resolve(AgentCountService::class)->writeAfterCommit($orderId);
         }
     }
 
@@ -573,6 +556,8 @@ class EntitlementSalesService
             // An admin's count replaces the order's: bought agents would change nothing.
             EntitlementService::isAgents($item) && resolve(AgentCountService::class)->hasOverride($order) => 'extra_agents_overridden',
             ! $subscription->termEndsAt() || $subscription->termEndsAt()->isPast() => 'extra_order_expired',
+            // The open renewal invoice was priced without it: paying that would renew the extra free.
+            $order->latestUnpaidInvoice() !== null => 'extra_renewal_pending',
             CloudProducts::where('cloud_free_plan', $subscription->plan_id)->exists() => 'extra_free_trial',
             default => null,
         };

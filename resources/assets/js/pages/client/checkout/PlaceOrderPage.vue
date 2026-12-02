@@ -145,7 +145,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAlertStore } from '@/core/stores/alert'
 import { useLoaderStore } from '@/core/stores/loader'
@@ -153,6 +153,7 @@ import { useCartStore } from '@/core/stores/cart'
 import http, { parseErrorMessage } from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import { useStripeCard, loadScript } from '@/core/composables/useStripeCard'
 
 const route = useRoute()
 const baseUrl = useBaseUrl()
@@ -208,26 +209,11 @@ const payable = computed(() => selectedGatewayData.value?.payable ?? amountDue.v
 const GATEWAY_NOTES = { stripe: 'message.co_gateway_stripe', razorpay: 'message.co_gateway_razorpay' }
 const gatewayNote = name => (GATEWAY_NOTES[name.toLowerCase()] ? __(GATEWAY_NOTES[name.toLowerCase()]) : '')
 
-const cardErrors = reactive({ number: '', expiry: '', cvc: '' })
-const cardComplete = reactive({ number: false, expiry: false, cvc: false })
+const card = useStripeCard()
+const { errors: cardErrors, focus: focusCard } = card
 
-let stripe = null
-let cardNumber = null
-let cardFields = {}
 let clientSecret = null
 let paymentIntentId = null
-
-
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) return resolve()
-    const s = document.createElement('script')
-    s.src = src
-    s.onload = resolve
-    s.onerror = () => reject(new Error('Failed to load ' + src))
-    document.head.appendChild(s)
-  })
-}
 
 async function refreshPayInit() {
   const { data } = await http.get(`/invoice/${invoiceId.value}/pay-init`, {
@@ -291,13 +277,6 @@ async function continuePay() {
   }
 }
 
-function bindStripeField(element, key) {
-  element.on('change', (e) => {
-    cardErrors[key] = e.error ? e.error.message : ''
-    cardComplete[key] = e.complete
-  })
-}
-
 // Create a PaymentIntent for the invoice, then mount our own card fields. The
 // card data is confirmed straight to Stripe (confirmCardPayment) — never our server.
 async function openStripeModal() {
@@ -312,46 +291,12 @@ async function openStripeModal() {
     return
   }
 
-  await loadScript('https://js.stripe.com/v3/')
-  stripe = globalThis.Stripe(data.data.publishable_key)
-  const elements = stripe.elements()
-
-  // Reset state from any previous open
-  Object.assign(cardErrors, { number: '', expiry: '', cvc: '' })
-  Object.assign(cardComplete, { number: false, expiry: false, cvc: false })
-
+  await card.load(data.data.publishable_key)
   showStripeModal.value = true
 
   // Wait one tick for teleported DOM to render
   await new Promise(r => setTimeout(r, 100))
-
-  const stripeStyle = {
-    base: {
-      fontSize: '15px',
-      color: '#32325d',
-      fontFamily: 'inherit',
-      '::placeholder': { color: '#aab7c4' },
-    },
-    invalid: { color: '#dc3545' },
-  }
-
-  cardNumber = elements.create('cardNumber', { showIcon: true, style: stripeStyle })
-  const cardExpiry = elements.create('cardExpiry', { style: stripeStyle })
-  const cardCvc = elements.create('cardCvc', { style: stripeStyle })
-
-  cardNumber.mount('#card-number')
-  cardExpiry.mount('#card-expiry')
-  cardCvc.mount('#card-cvc')
-
-  cardFields = { number: cardNumber, expiry: cardExpiry, cvc: cardCvc }
-  bindStripeField(cardNumber, 'number')
-  bindStripeField(cardExpiry, 'expiry')
-  bindStripeField(cardCvc, 'cvc')
-}
-
-// Stripe fields are iframes, so a <label for> can't target them — focus the element instead.
-function focusCard(key) {
-  cardFields[key]?.focus()
+  card.mount('card')
 }
 
 function onStripeModalClose() {
@@ -364,19 +309,14 @@ async function payStripe() {
   if (busy.value) return
 
   // Trigger validation on any untouched empty fields
-  if (!cardComplete.number) cardErrors.number = cardErrors.number || __('message.card_number_required')
-  if (!cardComplete.expiry) cardErrors.expiry = cardErrors.expiry || __('message.expiry_required')
-  if (!cardComplete.cvc) cardErrors.cvc = cardErrors.cvc || __('message.cvc_required')
-  const firstInvalid = ['number', 'expiry', 'cvc'].find(k => !cardComplete[k])
+  const firstInvalid = card.validate()
   if (firstInvalid) { focusCard(firstInvalid); return }
 
   busy.value = true
   alertStore.unsetAlert()
   try {
     // Confirm the card against the PaymentIntent. Stripe handles 3D Secure here.
-    const { paymentIntent, error: confirmError } = await stripe.confirmCardPayment(clientSecret, {
-      payment_method: { card: cardNumber },
-    })
+    const { paymentIntent, error: confirmError } = await card.confirm(clientSecret)
 
     if (confirmError) {
       // The intent was already completed by a previous attempt — don't show an

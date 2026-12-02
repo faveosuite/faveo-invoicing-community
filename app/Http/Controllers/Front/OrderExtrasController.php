@@ -76,7 +76,7 @@ class OrderExtrasController extends Controller
         $this->sales->setRenewQuantity($order, $item, $quantity);
 
         // An active auto-renewal charges a stored amount; bring it in line with the new total.
-        $latest = $order->invoices()->latest('invoices.id')->first();
+        $latest = $order->planInvoices()->latest('invoices.id')->first();
         if ($latest) {
             resolve(PostPaymentService::class)->updateSubscriptionPriceIfNeeded($order->id, $latest);
         }

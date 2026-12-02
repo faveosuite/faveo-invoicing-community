@@ -200,10 +200,16 @@ class OrderPolicy
         }
 
         $pending = $order->pendingCloudChangeInvoice();
+        if ($pending !== null) {
+            return Response::deny(__('message.order_change_invoice_pending', ['number' => $pending]));
+        }
 
-        return $pending === null
+        // An unpaid renewal paid after the change would land on the replaced order.
+        $unpaid = $order->latestUnpaidInvoice();
+
+        return $unpaid === null
             ? Response::allow()
-            : Response::deny(__('message.order_change_invoice_pending', ['number' => $pending]));
+            : Response::deny(__('message.order_renewal_invoice_pending', ['number' => $unpaid->number]));
     }
 
     private function owns(User $user, Order $order): bool
@@ -221,10 +227,18 @@ class OrderPolicy
         return strcasecmp((string) $order->order_status, 'Terminated') === 0;
     }
 
+    /** @var \WeakMap<Order, string|null>|null downloads end per loaded order: a release list checks the same order once per row */
+    private static ?\WeakMap $updatesEnds = null;
+
     /** When downloads stop (the end of the date the product limits them by), or null for no limit. */
     private function updatesEnd(Order $order): ?string
     {
-        return resolve(EntitlementService::class)->downloadsEndAt($order)?->toDateTimeString();
+        self::$updatesEnds ??= new \WeakMap;
+        if (! self::$updatesEnds->offsetExists($order)) {
+            self::$updatesEnds[$order] = resolve(EntitlementService::class)->downloadsEndAt($order)?->toDateTimeString();
+        }
+
+        return self::$updatesEnds[$order];
     }
 
     private function updatesEnded(Order $order): bool

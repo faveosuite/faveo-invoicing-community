@@ -119,6 +119,25 @@
                             :required="true" :error="errors.notification_unknown_error">
                         </text-field>
                     </div>
+
+                    <div class="row">
+                        <text-field :label="lang('notification_plugin_code')" :value="notification_plugin_code"
+                            type="textarea" name="notification_plugin_code" :onChange="onChange" classname="col-sm-6"
+                            :required="true" :error="errors.notification_plugin_code">
+                        </text-field>
+
+                        <text-field :label="lang('notification_plugin_not_included')" :value="notification_plugin_not_included"
+                            type="textarea" name="notification_plugin_not_included" :onChange="onChange" classname="col-sm-6"
+                            :required="true" :error="errors.notification_plugin_not_included">
+                        </text-field>
+                    </div>
+
+                    <div class="row">
+                        <text-field :label="lang('notification_plugin_other_account')" :value="notification_plugin_other_account"
+                            type="textarea" name="notification_plugin_other_account" :onChange="onChange" classname="col-sm-6"
+                            :required="true" :error="errors.notification_plugin_other_account">
+                        </text-field>
+                    </div>
                 </div>
 
                 <div class="card-footer">
@@ -161,6 +180,9 @@ const notification_installation_not_found = ref('')
 const notification_invalid_signature = ref('')
 const notification_host_banned = ref('')
 const notification_unknown_error = ref('')
+const notification_plugin_code = ref('')
+const notification_plugin_not_included = ref('')
+const notification_plugin_other_account = ref('')
 
 const fieldRefs = {
     notification_product_not_found, notification_product_inactive, notification_license_ok,
@@ -169,6 +191,7 @@ const fieldRefs = {
     notification_license_expired, notification_updates_expired, notification_support_expired,
     notification_license_cancelled, notification_license_limit, notification_installation_not_found,
     notification_invalid_signature, notification_host_banned, notification_unknown_error,
+    notification_plugin_code, notification_plugin_not_included, notification_plugin_other_account,
 }
 
 function onChange(value, name) {
