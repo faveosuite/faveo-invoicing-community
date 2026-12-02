@@ -16,6 +16,7 @@ use App\Services\Cloud\CloudApi;
 use Exception;
 use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Logger;
 use RuntimeException;
 
@@ -37,11 +38,15 @@ class AgentCountService
         return $this->override($order) ?? $this->billed($order);
     }
 
-    /** Plan included + bought Agents; 0 for a flat or unlimited plan, or an order given unlimited agents. */
+    /**
+     * Plan included + bought Agents; 0 for a flat or unlimited plan, or an order given unlimited agents.
+     * "Included" is the order's copy of the plan (its plan grant, written at purchase and plan change),
+     * so an admin editing the plan's Agents row later doesn't change what existing orders bought.
+     */
     public function billed(Order $order): int
     {
-        $plan = Plan::find((int) Subscription::where('order_id', $order->id)->value('plan_id'));
-        $included = EntitlementService::includedAgents($plan);
+        $subscription = Subscription::where('order_id', $order->id)->first(['id', 'plan_id']);
+        $included = $this->includedFor($subscription);
         if ($included === null || $this->unlimited($order)) {
             return 0; // flat plan (no Agents row), unlimited plan, or unlimited by override
         }
@@ -49,6 +54,46 @@ class AgentCountService
         return $included + (int) OrderEntitlement::where('order_id', $order->id)
             ->where('entitlement_id', EntitlementService::agents()->id)
             ->value('quantity');
+    }
+
+    /** Agents the order's plan includes as bought: its plan grant, else (no grant yet) the plan's own row. */
+    private function includedFor(?Subscription $subscription): ?int
+    {
+        if ($subscription === null) {
+            return null;
+        }
+        $grant = Grant::where('subscription_id', $subscription->id)->where('code', EntitlementService::AGENTS)
+            ->where('source', Grant::PLAN)->first(['value']);
+        if ($grant !== null) {
+            return $grant->value === null ? null : (int) $grant->value;
+        }
+
+        return EntitlementService::includedAgents(Plan::find((int) $subscription->plan_id));
+    }
+
+    /**
+     * After commit, puts the order's agent count in its license (and cloud tenant). The change is
+     * already saved and paid for: a failed write is logged for an admin to fix, not undone.
+     * 0 writes 0000 (unlimited) only when $allowUnlimited: a plan change onto a flat or unlimited
+     * plan; a sale or reduction never ends at 0.
+     */
+    public function writeAfterCommit(int $orderId, bool $allowUnlimited = false): void
+    {
+        DB::afterCommit(function () use ($orderId, $allowUnlimited): void {
+            $order = Order::find($orderId);
+            if (! $order || ! $order->serial_key) {
+                return; // no license to carry the count
+            }
+            $total = $this->total($order);
+            try {
+                if ($total < 1 && ! $allowUnlimited) {
+                    throw new RuntimeException('agent count would be 0 (unlimited)');
+                }
+                $this->write($order, $total);
+            } catch (\Throwable $throwable) {
+                Logger::exception(new Exception(sprintf('Agents changed on order %d but its license was not updated: %s', $orderId, $throwable->getMessage()), 0, $throwable));
+            }
+        });
     }
 
     /**

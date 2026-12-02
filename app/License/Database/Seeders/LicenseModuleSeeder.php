@@ -42,6 +42,9 @@ class LicenseModuleSeeder extends Seeder
             'notification_invalid_signature' => 'License signature is invalid',
             'notification_host_banned' => 'Hostname %IP_ADDRESS% is banned',
             'notification_unknown_error' => 'An unknown error occurred (probably database failure or unauthorized modification of data)',
+            'notification_plugin_code' => 'This is a plugin license code. Please enter your %PRODUCT_TITLE% license code.',
+            'notification_plugin_not_included' => 'Your license does not include the %PRODUCT_TITLE% plugin.',
+            'notification_plugin_other_account' => 'This %PRODUCT_TITLE% license belongs to another account, so it can not be used on this helpdesk.',
         ]);
     }
 

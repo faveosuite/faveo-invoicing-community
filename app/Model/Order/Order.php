@@ -202,6 +202,20 @@ class Order extends BaseModel
         );
     }
 
+    /**
+     * The invoices that bought or renewed the plan (purchase, renewal, plan or agent change).
+     * Every invoice for the order is linked, Stripe-style, and labelled by its type; extras
+     * purchases only add a feature, so whatever reads "the plan's latest invoice" skips them.
+     *
+     * @return BelongsToMany<Invoice, $this, Pivot>
+     */
+    public function planInvoices(): BelongsToMany
+    {
+        return $this->invoices()->where(fn (Builder $q) => $q
+            ->whereNull('invoices.metadata->type')
+            ->orWhere('invoices.metadata->type', '!=', EntitlementSalesService::INVOICE_TYPE));
+    }
+
     public function invoice(): BelongsToMany // @phpstan-ignore missingType.generics
     {
         return $this->invoices();
@@ -213,7 +227,7 @@ class Order extends BaseModel
      */
     public function latestUnpaidInvoice(): ?Invoice
     {
-        $invoice = $this->invoices()->latest('invoices.id')->first();
+        $invoice = $this->planInvoices()->latest('invoices.id')->first();
 
         return $invoice && strcasecmp((string) $invoice->status, 'Success') !== 0 ? $invoice : null;
     }

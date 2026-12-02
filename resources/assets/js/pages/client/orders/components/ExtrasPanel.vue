@@ -52,7 +52,7 @@
         </template>
 
         <!-- Buy -->
-        <AppModal :showModal="!!buying" :onClose="() => (buying = null)" :showCloseBtn="false">
+        <AppModal :showModal="!!buying" :onClose="closeBuy" :showCloseBtn="false">
             <template #title><h2 class="modal-title h5 fw-bold mb-0">{{ buying?.label }}</h2></template>
             <template #fields>
                 <Alert :componentName="MODAL" />
@@ -71,7 +71,7 @@
                 </template>
             </template>
             <template #controls>
-                <action-button action="cancel" @click="buying = null" />
+                <action-button action="cancel" @click="closeBuy" />
                 <action-button action="confirm" :label="__('message.extra_pay')" :loading="submitting" :disabled="!quote || quote.amount <= 0" @click="buy" />
             </template>
         </AppModal>
@@ -160,12 +160,16 @@ onMounted(load)
 let quoteTimer = null
 let quoteSeq = 0
 function fetchQuote() {
+    // Counted on every change, so a reply already on its way for an older quantity is dropped.
+    const seq = ++quoteSeq
     quote.value = null
     clearTimeout(quoteTimer)
-    if (!buying.value || !(buyQty.value >= 1)) return
+    if (!buying.value || !(buyQty.value >= 1)) {
+        quoting.value = false
+        return
+    }
     quoting.value = true
     quoteTimer = setTimeout(async () => {
-        const seq = ++quoteSeq
         try {
             const res = await http.post(`/my-order/${props.orderId}/extras/quote`, { entitlement_id: buying.value.id, quantity: buyQty.value })
             if (seq === quoteSeq) quote.value = res.data?.data ?? null
@@ -175,6 +179,13 @@ function fetchQuote() {
             if (seq === quoteSeq) quoting.value = false
         }
     }, 300)
+}
+
+function closeBuy() {
+    clearTimeout(quoteTimer)
+    quoteSeq++ // ignore any reply still on its way
+    quoting.value = false
+    buying.value = null
 }
 
 function openBuy(item) {
@@ -225,13 +236,3 @@ async function saveRenewal() {
     }
 }
 </script>
-
-<style scoped>
-.extras-heading { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-muted, #64748b); }
-.extras-list { border: 1px solid var(--ui-border, #e2e8f0); border-radius: 12px; }
-.extras-list li { padding: .75rem 1rem !important; }
-.extras-list li + li { border-top: 1px solid var(--ui-divider, #f1f5f9); }
-.extras-status { font-weight: 600; vertical-align: middle; }
-.extras-offer { padding: .85rem 1rem; border: 1px solid var(--ui-border, #e2e8f0); border-radius: 12px; background: var(--ui-subtle, #f8fafc); }
-.min-w-0 { min-width: 0; }
-</style>

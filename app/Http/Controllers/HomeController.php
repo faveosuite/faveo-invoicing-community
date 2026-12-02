@@ -22,6 +22,7 @@ use App\Model\Product\Subscription;
 use App\Services\AgentCountService;
 use App\Services\EntitlementService;
 use App\User;
+use Illuminate\Support\Facades\Gate;
 use DB;
 use Exception;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -233,12 +234,14 @@ class HomeController extends BaseHomeController
             return errorResponse(__('message.invalid_credentials'));
         }
 
-        $subscription = $order->subscription;
-
-        if (! $subscription) {
-            return errorResponse(__('message.no_order_exists_invoice'));
+        // The same rules as every other download (cloud, terminated, not downloadable, no subscription).
+        $owner = User::find($order->client);
+        $allowed = $owner instanceof User ? Gate::forUser($owner)->inspect('download', $order) : null;
+        if (! $allowed?->allowed()) {
+            return errorResponse($allowed?->message() ?: __('message.no_permission_for_action'));
         }
 
+        // This always sends the newest release, so it also needs the updates period running.
         $downloadsEnd = resolve(EntitlementService::class)->downloadsEndAt($order);
         if ($downloadsEnd && now()->gt($downloadsEnd)) {
             return errorResponse(__('message.renew_subscription_download'));

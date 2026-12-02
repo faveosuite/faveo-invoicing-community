@@ -18,6 +18,7 @@ use App\License\Controllers\AflCallbacks\ConnectionTestController;
 use App\License\Controllers\AflCallbacks\LicenseInstallController;
 use App\License\Controllers\AflCallbacks\LicenseSchemeController;
 use App\License\Controllers\AflCallbacks\LicenseVerifyController;
+use App\License\Controllers\AflCallbacks\UpdatesController;
 use App\License\Controllers\AfuCallbacks\DownloadFileController;
 use App\License\Controllers\AfuCallbacks\GetAllVersionsController;
 use App\License\Controllers\AfuCallbacks\GetVersionsController;
@@ -57,6 +58,7 @@ Route::middleware('throttle:60,1')->group(function (): void {
     Route::post('/api/getVersions', [GetVersionsController::class, 'getVersions']);
     Route::post('/api/getAllVersions', [GetAllVersionsController::class, 'getAllVersions']);
     Route::post('/api/licensedPlugins', [LicensedPluginsController::class, 'licensedPlugins']);
+    Route::post('/api/updates', [UpdatesController::class, 'updates']); // one call: newer versions + installable add-ons
 });
 
 // File download routes — tighter limit to prevent bandwidth abuse

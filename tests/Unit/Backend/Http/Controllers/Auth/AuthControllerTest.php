@@ -112,17 +112,14 @@ class AuthControllerTest extends DBTestCase
     // POST /login — BUG documented: missing email crashes controller (500)
     // =========================================================================
 
-    public function test_missing_email_returns_500_due_to_known_controller_bug(): void
+    public function test_missing_email_is_a_validation_error_not_a_crash(): void
     {
-        // BUG: controller accesses $user before null-checking it.
-        // Expected: 422 with email_username error. Actual: 500.
-        // This test documents the bug so any accidental fix is caught.
         $response = $this->postJson('/login', [
             'password' => 'secret',
             'honeypot' => $this->honeypot(),
         ]);
 
-        $response->assertStatus(500); // BUG — should be 422
+        $response->assertStatus(412); // the app's validation status
     }
 
     // =========================================================================

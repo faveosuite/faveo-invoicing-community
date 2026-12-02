@@ -469,7 +469,8 @@ class CronController extends BaseCronController
             ! $invoice->orderRelation()->exists() &&
             $invoice->invoiceItem()->exists();
 
-        $condition2 = $invoice->is_renewed != 0 &&
+        // Linked but only adding to the order (renewal, extras): the order doesn't depend on it.
+        $condition2 = ($invoice->is_renewed != 0 || $invoice->isExtrasPurchase()) &&
             $invoice->orderRelation()->exists() &&
             $invoice->invoiceItem()->exists();
 

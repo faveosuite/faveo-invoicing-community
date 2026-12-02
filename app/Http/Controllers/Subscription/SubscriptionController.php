@@ -278,10 +278,7 @@ class SubscriptionController extends Controller
     public function checkSubscriptionStatus(\stdClass $subscription): void
     {
         try {
-            $invoiceId = DB::table('order_invoice_relations')
-                ->where('order_id', $subscription->order_id)
-                ->latest()
-                ->value('invoice_id');
+            $invoiceId = Order::find((int) $subscription->order_id)?->planInvoices()->latest('invoices.id')->value('invoices.id');
 
             $item = DB::table('invoice_items')->where('invoice_id', $invoiceId)->where('product_id', $subscription->product_id)->first();
             // Null for a checkout opt-in: its invoice was paid at checkout, so nothing is pending.

@@ -117,16 +117,34 @@ class CloudEventsTest extends DBTestCase
         Carbon::setTestNow();
     }
 
-    public function test_suspending_and_reactivating_a_cloud_license_queues_events(): void
+    public function test_a_suspend_still_waiting_is_sent_as_the_status_the_license_has_when_sent(): void
     {
         $license = $this->cloudLicense();
 
-        $license->update(['license_status' => 2]);
+        $license->update(['license_status' => 2]); // the cloud is down: this one keeps retrying
         $license->update(['license_status' => 1]);
 
-        $types = CloudEvent::whereIn('type', [CloudEvents::LICENSE_SUSPENDED, CloudEvents::LICENSE_UNSUSPENDED])
-            ->where('payload->license_code', $license->license_code)->orderBy('created_at')->pluck('type')->all();
-        $this->assertSame([CloudEvents::LICENSE_SUSPENDED, CloudEvents::LICENSE_UNSUSPENDED], $types);
+        $events = CloudEvent::whereIn('type', [CloudEvents::LICENSE_SUSPENDED, CloudEvents::LICENSE_UNSUSPENDED])->where('payload->license_id', $license->id)->get();
+        $this->assertCount(1, $events, 'one pending status event per license');
+
+        $this->assertTrue($this->events([new Response(200)])->send($events->first()));
+        $this->assertSame(CloudEvents::LICENSE_UNSUSPENDED, json_decode((string) $this->history[0]['request']->getBody(), true)['type']);
+    }
+
+    public function test_a_change_made_while_the_record_was_being_sent_is_sent_again(): void
+    {
+        $license = $this->cloudLicense();
+        CloudEvent::query()->delete();
+        $event = resolve(CloudEvents::class)->record(CloudEvents::LICENSE_UPDATED, 'acme.faveocloud.test', ['license_id' => $license->id]);
+        $stack = HandlerStack::create(new MockHandler([function () use ($license) {
+            \Illuminate\Support\Facades\DB::table('licenses')->where('id', $license->id)->increment('version'); // committed mid-send
+
+            return new Response(200);
+        }]));
+
+        $this->assertTrue((new CloudEvents(new Client(['handler' => $stack])))->send($event));
+
+        $this->assertSame(1, CloudEvent::where('type', CloudEvents::LICENSE_UPDATED)->whereNull('sent_at')->where('payload->license_id', $license->id)->count());
     }
 
     public function test_the_daily_reconcile_queues_every_active_cloud_license(): void
@@ -137,5 +155,17 @@ class CloudEventsTest extends DBTestCase
         resolve(CloudEvents::class)->reconcile();
 
         $this->assertSame(1, CloudEvent::where('type', CloudEvents::LICENSE_UPDATED)->where('payload->license_id', $active->id)->count());
+    }
+
+    public function test_the_daily_reconcile_resends_a_suspended_licenses_status(): void
+    {
+        $suspended = $this->cloudLicense('two.faveocloud.test');
+        $suspended->update(['license_status' => 2]);
+        CloudEvent::query()->update(['failed_at' => now()]); // the suspend gave up after 3 days
+
+        resolve(CloudEvents::class)->reconcile();
+
+        $this->assertSame(1, CloudEvent::where('type', CloudEvents::LICENSE_SUSPENDED)->whereNull('failed_at')->where('payload->license_id', $suspended->id)->count());
+        $this->assertSame(0, CloudEvent::where('type', CloudEvents::LICENSE_UPDATED)->whereNull('failed_at')->where('payload->license_id', $suspended->id)->count());
     }
 }

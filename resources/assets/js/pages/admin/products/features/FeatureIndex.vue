@@ -21,6 +21,8 @@
                     <div class="row">
                         <TextField name="label" :label="__('message.entitlement_name')" :required="true" :value="editing.label" autocomplete="off"
                                    :onChange="set" :error="errors.label" classname="col-md-6" />
+                        <TextField name="description" :label="__('message.entitlement_description')" :hint="__('message.entitlement_description_help')"
+                                   :value="editing.description ?? ''" autocomplete="off" :onChange="set" :error="errors.description" classname="col-12 order-last" />
                         <DynamicSelect name="type" :label="__('message.entitlement_type')" :required="true" :elements="typeOptions"
                                        :value="typeOptions.find(o => o.id === editing.type) ?? null" :clearable="false" :searchable="false"
                                        :disabled="!!(editing.in_use || editing.system)"
@@ -29,7 +31,7 @@
 
                         <TextField v-if="editing.type === 'select'" name="optionsText" :label="__('message.entitlement_options')" :required="true"
                                    :value="editing.optionsText" :placeholder="__('message.entitlement_options_hint')" autocomplete="off" :spellcheck="false"
-                                   :onChange="set" :error="errors.options" classname="col-md-12" />
+                                   :onChange="set" :error="errors.optionsText ?? errors.options" classname="col-md-12" />
 
                         <!-- Every feature has a default (dates are set per plan; Agents start at one on a plan) -->
                         <DynamicSelect v-if="editing.type === 'boolean'" :key="`d-${editing.type}`" name="default_value"
@@ -91,9 +93,11 @@
 
 <script setup>
 import { ref, reactive, computed, h } from 'vue'
+import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
-import { scrollToFirstError } from '@/helpers/formUtils.js'
+import { validateForm } from '@/helpers/formUtils.js'
+import { featureSchema, splitOptions } from '@/validations/admin/featureValidations.js'
 import TextField from '@/components/Reusable/FormField/TextField.vue'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
@@ -102,7 +106,6 @@ import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 
 const COMPONENT = 'features'
 const EDITOR    = 'entitlement-editor'
-const SLUG      = /^[a-z][a-z0-9_]*$/
 const TYPES     = ['boolean', 'number', 'select', 'text', 'date'] // date: each plan sets how it ends
 
 const typeOptions = TYPES.map(t => ({ id: t, name: __(`message.entitlement_type_${t}`) }))
@@ -112,10 +115,9 @@ const dtRef    = ref(null)
 const saving   = ref(false)
 const editing  = ref(null)
 const removing = ref(null)
-const errors   = reactive({})
+const { errors, setErrors, resetForm } = useForm()
 
 const slugify      = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 50)
-const splitOptions = s => [...new Set((s || '').split(',').map(o => o.trim()).filter(Boolean))]
 const showDefault  = i => {
     if (i.type === 'boolean') return i.default_value === '1' ? __('message.entitlement_on') : __('message.entitlement_off')
     if (i.type === 'number' && !i.system && i.default_value === null) return __('message.unlimited')
@@ -170,12 +172,16 @@ const reload = () => dtRef.value?.refresh()
 // A choice feature's options, for picking its default.
 const defaultChoices = computed(() => splitOptions(editing.value?.optionsText).map(o => ({ id: o, name: o })))
 
-// The categories already in use, offered in the Category box.
+// The categories already in use, offered in the Category box: loaded once, again only after a
+// save adds a new one.
 const categoryOptions = ref([])
+let categoriesLoaded = false
 
 async function loadCategories() {
+    categoriesLoaded = true
     try {
-        const names = (await fetchAll()).map(i => i.category?.trim()).filter(Boolean)
+        const items = (await http.get('/entitlements')).data?.data?.entitlements ?? []
+        const names = items.map(i => i.category?.trim()).filter(Boolean)
         categoryOptions.value = [...new Set(names)].sort((a, b) => a.localeCompare(b)).map(name => ({ name }))
     } catch {
         categoryOptions.value = [] // only suggestions: typing still works
@@ -192,12 +198,12 @@ function toCategory(text) {
 let opened = ''
 
 function openEditor(item = null) {
-    Object.keys(errors).forEach(k => delete errors[k])
+    resetForm()
     editing.value = item
         ? { ...item, optionsText: (item.options ?? []).join(', '), default_value: item.default_value ?? '', unlimited: item.type === 'number' && item.default_value === null }
-        : { id: null, label: '', code: '', category: '', type: 'boolean', optionsText: '', default_value: '0', unlimited: false, is_active: true, in_use: false }
+        : { id: null, label: '', description: '', code: '', category: '', type: 'boolean', optionsText: '', default_value: '0', unlimited: false, is_active: true, in_use: false }
     opened = JSON.stringify(editing.value)
-    loadCategories()
+    if (!categoriesLoaded) loadCategories()
 }
 
 function closeEditor() {
@@ -224,57 +230,35 @@ function setLimit(value, unlimited) {
     editing.value.default_value = unlimited ? '' : value
 }
 
-function validate(e, items) {
-    Object.keys(errors).forEach(k => delete errors[k])
-    if (!e.label.trim()) errors.label = __('message.entitlement_name_required')
-    if (!SLUG.test(e.code)) errors.code = __('message.entitlement_code_invalid')
-    else if (items.some(i => i.id !== e.id && i.code === e.code)) {
-        errors.code = __('message.entitlement_duplicate', { key: e.code })
-    }
-    if (e.type === 'select' && !splitOptions(e.optionsText).length) errors.options = __('message.entitlement_options_required')
-    const needsDefault = ['select', 'text'].includes(e.type) || (e.type === 'number' && !e.system && !e.unlimited)
-    if (needsDefault && (e.default_value === '' || e.default_value === null)) {
-        errors.default_value = e.type === 'number' ? __('message.entitlement_limit_required') : __('message.entitlement_default_required')
-    } else if (e.type === 'number' && e.default_value !== '' && !(Number.isInteger(Number(e.default_value)) && Number(e.default_value) >= 0)) {
-        errors.default_value = __('message.entitlement_number_invalid')
-    }
-    return !Object.keys(errors).length
-}
-
 const toPayload = i => ({
     id:            i.id,
     code:          i.code,
     category:      i.category?.trim() || null,
     label:         i.label.trim(),
+    description:   i.description?.trim() || null,
     type:          i.type,
     options:       i.type === 'select' ? (i.optionsText !== undefined ? splitOptions(i.optionsText) : i.options) : null,
     default_value: i.default_value === '' || i.default_value === null ? null : String(i.default_value),
     is_active:     !!i.is_active,
 })
 
-// The API saves the whole list (the table shows one page), so a change fetches the full
-// list and sends it back with that one item changed (or added).
-const fetchAll = async () => (await http.get('/entitlements')).data?.data?.entitlements ?? []
-const saveList = (items, e) => http.post('/entitlements', {
-    entitlements: (e.id ? items.map(i => (i.id === e.id ? e : i)) : [...items, e]).map(toPayload),
-})
+// Saves one feature; other features are never sent, so admins editing at once can't undo each other.
+const saveOne = (e) => (e.id ? http.patch(`/entitlements/${e.id}`, toPayload(e)) : http.post('/entitlements', toPayload(e)))
 
 async function saveEditor() {
     const e = editing.value
     e.code ||= slugify(e.label)
+    if (!await validateForm(featureSchema, e, setErrors)) return
 
     saving.value = true
     try {
-        const items = await fetchAll()
-        if (!validate(e, items)) {
-            await scrollToFirstError() // focus the first field to fix
-            return
-        }
-        successHandler(await saveList(items, e), COMPONENT)
+        successHandler(await saveOne(e), COMPONENT)
         editing.value = null
         reload()
+        const category = e.category?.trim()
+        if (category && !categoryOptions.value.some(c => c.name === category)) loadCategories()
     } catch (err) {
-        errorHandler(err, EDITOR)
+        errorHandler(err, EDITOR, { setErrors })
     } finally {
         saving.value = false
     }
@@ -286,7 +270,7 @@ async function restore(row) {
     if (restoring.value) return
     restoring.value = row.id
     try {
-        successHandler(await saveList(await fetchAll(), { ...row, is_active: true }), COMPONENT)
+        successHandler(await saveOne({ ...row, is_active: true }), COMPONENT)
         reload()
     } catch (err) {
         errorHandler(err, COMPONENT)

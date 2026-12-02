@@ -4,7 +4,27 @@ jest.mock('vue-router', () => ({ useRouter: () => ({ replace: mockReplace }), us
 
 import { mount } from '@vue/test-utils'
 import PlanEntitlements from '@/pages/admin/products/plans/PlanEntitlements.vue'
+import PlanFeatureEditor from '@/pages/admin/products/plans/PlanFeatureEditor.vue'
+import PlanFeaturePicker from '@/pages/admin/products/plans/PlanFeaturePicker.vue'
 import ActionButton from '@/components/Reusable/ActionButton.vue'
+
+// A stand-in for v-client-table (the real one doesn't mount in jsdom): pages the rows and, like the
+// real one, hands its cells a copy of each row.
+const VClientTable = {
+    props: ['data', 'columns', 'options'],
+    emits: ['pagination'],
+    data() { return { page: this.options.initialPage ?? 1 } },
+    computed: {
+        rows() {
+            const per = this.options.perPage
+            return JSON.parse(JSON.stringify(this.data.slice((this.page - 1) * per, this.page * per)))
+        },
+    },
+    watch: { data() { const last = Math.max(1, Math.ceil(this.data.length / this.options.perPage)); if (this.page > last) this.setPage(last) } },
+    methods: { setPage(p) { this.page = p; this.$emit('pagination', p) } },
+    template: `<table><thead><tr><th v-for="c in columns" :key="c"><slot :name="'h__' + c" /></th></tr></thead>
+        <tbody><tr v-for="row in rows" :key="row.id"><td v-for="c in columns" :key="c"><slot :name="c" :row="row" /></td></tr></tbody></table>`,
+}
 
 const item = (over) => ({ category: null, type: 'boolean', mode: 'included', value: '1', default_value: null, is_active: true, sellable: true, prices: {}, ...over })
 const ENTITLEMENTS = [
@@ -17,11 +37,16 @@ const ENTITLEMENTS = [
     ...Array.from({ length: 9 }, (_, i) => item({ id: 10 + i, code: `plugin_${i}`, label: `Plugin ${i}`, category: 'Plugins' })),
 ]
 
+// The open editor / picker (each a child component, mounted while open).
+const editorOf = async (wrapper) => { await wrapper.vm.$nextTick(); return wrapper.findComponent(PlanFeatureEditor).vm }
+const pickerOf = async (wrapper) => { await wrapper.vm.$nextTick(); return wrapper.findComponent(PlanFeaturePicker).vm }
+const open = async (wrapper, code) => { wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === code)); return editorOf(wrapper) }
+
 async function make() {
     globalThis.mockHttp.onGet('/plan/7/entitlements').reply(200, { data: { entitlements: ENTITLEMENTS, live_licenses: 3 } })
     const wrapper = mount(PlanEntitlements, {
         props: { planId: 7, currencies: ['USD'], period: '1 Year' },
-        global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton } },
+        global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton } },
     })
     await flushPromises()
     return wrapper
@@ -52,59 +77,79 @@ describe('PlanEntitlements.vue', () => {
         const wrapper = await make()
         for (const code of ['agents', 'storage']) {
             const row = wrapper.vm.rows.find(r => r.code === code)
-            wrapper.vm.openEditor(row)
-            wrapper.vm.editing.value = ''
-            wrapper.vm.applyEditor()
+            const ed = await open(wrapper, code)
+            ed.editing.value = ''
+            await ed.applyEditor()
             expect(wrapper.vm.editing).not.toBeNull() // a blank limit is refused
             expect(wrapper.vm.givesText(row)).not.toBe('message.unlimited')
 
-            wrapper.vm.editing.value = '-1'
-            wrapper.vm.applyEditor()
+            ed.editing.value = '-1'
+            await ed.applyEditor()
             expect(wrapper.vm.editing).not.toBeNull()
 
-            wrapper.vm.editing.unlimited = true
-            wrapper.vm.editing.value = null
-            wrapper.vm.applyEditor()
+            ed.editing.unlimited = true
+            ed.editing.value = null
+            await ed.applyEditor()
             expect(wrapper.vm.editing).toBeNull()
             expect(wrapper.vm.givesText(row)).toBe('message.unlimited')
             expect(wrapper.vm.priceText(row)).toBe('')
         }
-        wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === 'agents'))
-        wrapper.vm.editing.value = '0'
-        wrapper.vm.applyEditor()
+        const ed = await open(wrapper, 'agents')
+        ed.editing.value = '0'
+        ed.editing.prices.USD.unit_price = '9' // no agents included: every agent is sold
+        await ed.applyEditor()
         expect(wrapper.vm.givesText(wrapper.vm.rows.find(r => r.code === 'agents'))).toBe('0')
     })
 
     it('edits a copy: cancel changes nothing, apply writes it back', async () => {
         const wrapper = await make()
-        const agents = wrapper.vm.rows[0]
-        wrapper.vm.openEditor(agents)
-        wrapper.vm.editing.value = '8'
-        wrapper.vm.editing = null // cancel
+        let ed = await open(wrapper, 'agents')
+        ed.editing.value = '8'
+        wrapper.findComponent(PlanFeatureEditor).vm.$emit('close') // cancel
+        expect(wrapper.vm.editing).toBeNull()
         expect(wrapper.vm.rows[0].value).toBe('5')
 
-        wrapper.vm.openEditor(agents)
-        wrapper.vm.editing.value = '8'
-        wrapper.vm.applyEditor()
+        ed = await open(wrapper, 'agents')
+        ed.editing.value = '8'
+        await ed.applyEditor()
         expect(wrapper.vm.rows[0].value).toBe('8')
+    })
+
+    it('applying the editor untouched leaves the features saved', async () => {
+        const entitlements = ENTITLEMENTS.map(e => (e.code === 'storage' ? { ...e, prices: { USD: { unit_price: '2', renew_price: null, offer_percent: null } } } : e))
+        globalThis.mockHttp.onGet('/plan/7/entitlements').reply(200, { data: { entitlements, live_licenses: 3 } })
+        const wrapper = mount(PlanEntitlements, {
+            props: { planId: 7, currencies: ['USD', 'INR'], period: '1 Year' },
+            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton } },
+        })
+        await flushPromises()
+        for (const code of ['storage', 'chat', 'sla']) {
+            const ed = await open(wrapper, code)
+            if (code === 'chat') ed.editing.prices.USD.unit_price = '5' // an add-on needs a price…
+            await ed.applyEditor()
+            expect(wrapper.vm.editing).toBeNull()
+            if (code === 'chat') expect(wrapper.vm.dirty).toBe(true) // …which is a change
+            if (code === 'chat') wrapper.vm.rows.find(r => r.code === 'chat').prices = {} // put it back
+        }
+        expect(wrapper.vm.dirty).toBe(false)
     })
 
     it('refuses an offer over 100%', async () => {
         const wrapper = await make()
-        wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === 'storage'))
-        wrapper.vm.editing.prices.USD.offer_percent = '150'
-        wrapper.vm.applyEditor()
+        const ed = await open(wrapper, 'storage')
+        ed.editing.prices.USD.offer_percent = '150'
+        await ed.applyEditor()
         expect(wrapper.vm.editing).not.toBe(null)
     })
 
     it('an optional feature needs a price in at least one currency', async () => {
         const wrapper = await make()
-        wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === 'chat')) // optional, no price yet
-        wrapper.vm.applyEditor()
+        const ed = await open(wrapper, 'chat') // optional, no price yet
+        await ed.applyEditor()
         expect(wrapper.vm.editing).not.toBe(null)
 
-        wrapper.vm.editing.prices.USD.unit_price = '5'
-        wrapper.vm.applyEditor()
+        ed.editing.prices.USD.unit_price = '5'
+        await ed.applyEditor()
         expect(wrapper.vm.editing).toBe(null)
     })
 
@@ -135,8 +180,9 @@ describe('PlanEntitlements.vue', () => {
         await wrapper.vm.copyFeatures()
         expect(wrapper.vm.copyError).toBe('message.plan_copy_pick')
         wrapper.vm.openPicker()
-        wrapper.vm.addPicked()
-        expect(wrapper.vm.pickError).toBe('message.plan_add_pick_one')
+        const picker = await pickerOf(wrapper)
+        await picker.addPicked()
+        expect(picker.pickError).toBe('message.plan_add_pick_one')
     })
 
     it('adds ticked features at once: a whole category, as included or as add-ons with one price', async () => {
@@ -149,21 +195,24 @@ describe('PlanEntitlements.vue', () => {
         globalThis.mockHttp.onGet('/plan/7/entitlements').reply(200, { data: { entitlements, live_licenses: 3 } })
         const wrapper = mount(PlanEntitlements, {
             props: { planId: 7, currencies: ['USD'], period: '1 Year' },
-            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton } },
+            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton } },
         })
         await flushPromises()
 
         wrapper.vm.openPicker()
-        expect(wrapper.vm.pickGroups.map(g => g.name)).toEqual(['message.order_features', 'Plugins'])
-        wrapper.vm.pickAll(wrapper.vm.pickGroups[0], true) // SSO + Region
-        wrapper.vm.togglePick(7, true)                       // KB
-        wrapper.vm.addAs = 'optional'
-        wrapper.vm.addPicked()
-        expect(wrapper.vm.picking).toBe(true) // an add-on needs a price
+        const picker = await pickerOf(wrapper)
+        expect(picker.pickGroups.map(g => g.name)).toEqual(['message.order_features', 'Plugins'])
+        picker.pickAll(picker.pickGroups[0], true) // SSO + Region
+        picker.togglePick(7, true)                  // KB
+        picker.addAs = 'optional'
+        await picker.addPicked()
+        expect(picker.pickError).toBe('message.plan_price_needs_one_currency') // an add-on needs a price
+        expect(wrapper.findComponent(PlanFeaturePicker).exists()).toBe(true)
 
-        wrapper.vm.batchPrices = { USD: '4' }
-        wrapper.vm.addPicked()
-        expect(wrapper.vm.picking).toBe(false)
+        picker.batchPrices = { USD: '4' }
+        await picker.addPicked()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findComponent(PlanFeaturePicker).exists()).toBe(false)
         const byCode = code => wrapper.vm.rows.find(r => r.code === code)
         expect([byCode('sso').mode, byCode('sso').prices.USD.unit_price]).toEqual(['optional', '4'])
         expect(byCode('kb').mode).toBe('optional')
@@ -178,7 +227,7 @@ describe('PlanEntitlements.vue', () => {
         ] } })
         const wrapper = mount(PlanEntitlements, {
             props: { planId: 7, currencies: ['USD'], period: '1 Year' },
-            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton } },
+            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton } },
         })
         await flushPromises()
         expect(wrapper.vm.otherPlans).toEqual([{ id: 9, name: 'Pro' }])
@@ -198,11 +247,12 @@ describe('PlanEntitlements.vue', () => {
         wrapper.vm.toggleRow(2, true) // SLA (on/off)
         wrapper.vm.toggleRow(4, true) // Updates (date): can't be an add-on
         wrapper.vm.openBulkAddon()
-        wrapper.vm.bulkMakeAddon()
+        await wrapper.vm.bulkMakeAddon()
         expect(wrapper.vm.bulkAddon).toBe(true) // needs a price
+        expect(wrapper.vm.bulkError).toBe('message.plan_price_needs_one_currency')
 
         wrapper.vm.bulkPrices = { USD: '3' }
-        wrapper.vm.bulkMakeAddon()
+        await wrapper.vm.bulkMakeAddon()
         expect([byCode('sla').mode, byCode('sla').prices.USD.unit_price]).toEqual(['optional', '3'])
         expect(byCode('updates').mode).toBe('included')
         expect(wrapper.vm.selected).toEqual([])
@@ -225,24 +275,24 @@ describe('PlanEntitlements.vue', () => {
         const AppModal = { props: ['showModal'], template: '<div v-if="showModal" class="modal-stub"><slot name="fields" /></div>' }
         const wrapper = mount(PlanEntitlements, {
             props: { planId: 7, currencies: ['USD'], period: '1 Year' },
-            global: { stubs: ['loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton, AppModal } },
+            global: { stubs: ['loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton, AppModal } },
         })
         await flushPromises()
         wrapper.vm.openPicker()
-        await wrapper.vm.$nextTick()
+        const picker = await pickerOf(wrapper)
 
-        const plugGroup = wrapper.vm.pickGroups.find(g => g.name === 'Plugins')
-        expect(wrapper.vm.groupOpen(plugGroup)).toBe(false) // 30 plugins: folded
-        wrapper.vm.pickSearch = 'adhoc'
+        const plugGroup = picker.pickGroups.find(g => g.name === 'Plugins')
+        expect(picker.groupOpen(plugGroup)).toBe(false) // 30 plugins: folded
+        picker.pickSearch = 'adhoc'
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.groupOpen(wrapper.vm.pickGroups[0])).toBe(true) // a search opens what matches
-        expect(wrapper.vm.sameName(plugins[0])).toBe(true)
+        expect(picker.groupOpen(picker.pickGroups[0])).toBe(true) // a search opens what matches
+        expect(picker.sameName(plugins[0])).toBe(true)
 
-        wrapper.vm.togglePick(100, true)
+        picker.togglePick(100, true)
         await wrapper.vm.$nextTick()
         expect(wrapper.find('[role="status"]').text()).toContain('Adhoc Approval')
         await wrapper.find('[role="status"] .badge button').trigger('click')
-        expect(wrapper.vm.picked).toEqual([])
+        expect(picker.picked).toEqual([])
     })
 
     it('an empty plan says so, with nothing to select', async () => {
@@ -250,7 +300,7 @@ describe('PlanEntitlements.vue', () => {
         globalThis.mockHttp.onGet('/plan/7/entitlements').reply(200, { data: { entitlements, live_licenses: 0 } })
         const wrapper = mount(PlanEntitlements, {
             props: { planId: 7, currencies: ['USD'], period: '1 Year' },
-            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton } },
+            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton } },
         })
         await flushPromises()
         expect(wrapper.text()).toContain('message.plan_features_none_yet')
@@ -289,7 +339,7 @@ describe('PlanEntitlements.vue', () => {
         const AppModal = { props: ['showModal'], template: '<div v-if="showModal" class="modal-stub"><slot name="fields" /></div>' }
         const wrapper = mount(PlanEntitlements, {
             props: { planId: 7, currencies: ['USD'], period: '1 Year' },
-            global: { stubs: ['loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton, AppModal } },
+            global: { stubs: ['loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton, AppModal } },
         })
         await flushPromises()
         const fields = () => ({
@@ -299,18 +349,18 @@ describe('PlanEntitlements.vue', () => {
             optional: wrapper.find('input[name="mode"][value="optional"]').exists(),
         })
 
-        wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === 'storage'))
+        await open(wrapper, 'storage')
         await wrapper.vm.$nextTick()
         expect(fields()).toEqual({ value: true, unlimited: true, price: true, optional: true })
 
-        wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === 'agents'))
+        const ed = await open(wrapper, 'agents')
         await wrapper.vm.$nextTick()
         expect(fields()).toEqual({ value: true, unlimited: true, price: true, optional: false })
         expect(wrapper.find('input[name="agents_unlimited"]').exists()).toBe(false)
 
         await wrapper.find('input[name="value_kind"][value="unlimited"]').setValue(true)
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.editing.value).toBeNull()
+        expect(ed.editing.value).toBeNull()
         expect(wrapper.find('#text-field-value').exists()).toBe(false) // the box shows only for Limited
         expect(fields().price).toBe(false) // unlimited: nothing more to sell
         expect(wrapper.find('input[name="buy_more"]').exists()).toBe(false)
@@ -321,55 +371,54 @@ describe('PlanEntitlements.vue', () => {
         const AppModal = { props: ['showModal'], template: '<div v-if="showModal" class="modal-stub"><slot name="fields" /></div>' }
         const wrapper = mount(PlanEntitlements, {
             props: { planId: 7, currencies: ['USD', 'INR'], period: '1 Year' },
-            global: { stubs: ['loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton, AppModal } },
+            global: { stubs: ['loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton, AppModal } },
         })
         await flushPromises()
-        const open = async (code) => { wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === code)); await wrapper.vm.$nextTick() }
+        const show = async (code) => { const ed = await open(wrapper, code); await wrapper.vm.$nextTick(); return ed }
 
         // A number with no amount yet says what's missing instead of showing a gap
-        await open('storage')
-        wrapper.vm.editing.value = ''
-        expect(wrapper.vm.summaryLines[0]).toMatchObject({ text: 'message.plan_get_set_amount', cls: 'text-warning' })
+        let ed = await show('storage')
+        ed.editing.value = ''
+        expect(ed.summaryLines[0]).toMatchObject({ text: 'message.plan_get_set_amount', cls: 'text-warning' })
 
         // On/off, included: no amount, no price
-        await open('sla')
+        ed = await show('sla')
         expect([wrapper.find('#text-field-value').exists(), wrapper.find('#unit_USD').exists()]).toEqual([false, false])
-        expect(wrapper.vm.summaryLines.map(l => l.text)).toEqual(['SLA'])
+        expect(ed.summaryLines.map(l => l.text)).toEqual(['SLA'])
 
         // Add-on: price only, required
-        await open('chat')
+        await show('chat')
         expect([wrapper.find('#text-field-value').exists(), wrapper.find('#unit_USD').exists()]).toEqual([false, true])
 
         // A limited number with a price: "buy more" on, prices shown; untick it and the prices go on Apply
-        await open('storage')
-        expect(wrapper.vm.editing.buyMore).toBe(true)
+        ed = await show('storage')
+        expect(ed.editing.buyMore).toBe(true)
         expect(wrapper.find('#unit_USD').exists()).toBe(true)
-        expect(wrapper.vm.summaryLines.map(l => l.text)).toEqual(['10 Storage', 'message.plan_get_extra', 'message.plan_get_not_sold'])
-        wrapper.vm.editing.buyMore = false
+        expect(ed.summaryLines.map(l => l.text)).toEqual(['10 Storage', 'message.plan_get_extra', 'message.plan_get_not_sold'])
+        ed.editing.buyMore = false
         await wrapper.vm.$nextTick()
         expect(wrapper.find('#unit_USD').exists()).toBe(false)
-        wrapper.vm.applyEditor()
+        await ed.applyEditor()
         expect(wrapper.vm.rows.find(r => r.code === 'storage').prices.USD.unit_price).toBe('')
 
         // "Buy more" ticked with no price is refused
-        await open('storage')
-        wrapper.vm.editing.buyMore = true
-        wrapper.vm.applyEditor()
+        ed = await show('storage')
+        ed.editing.buyMore = true
+        await ed.applyEditor()
         expect(wrapper.vm.editing).not.toBeNull()
     })
 
     it('a plan including no agents needs an agent price in every currency', async () => {
         const wrapper = await make()
-        wrapper.vm.openEditor(wrapper.vm.rows.find(r => r.code === 'agents'))
-        wrapper.vm.editing.value = '0'
-        expect(wrapper.vm.summaryLines.map(l => l.text)).toEqual(['message.plan_get_agents_all'])
-        await wrapper.setProps({ currencies: ['USD', 'INR'] })
-        wrapper.vm.editing.prices.INR = { unit_price: '', renew_price: '', offer_percent: '' }
-        wrapper.vm.applyEditor()
+        const ed = await open(wrapper, 'agents')
+        ed.editing.value = '0'
+        expect(ed.summaryLines.map(l => l.text)).toEqual(['message.plan_get_agents_all'])
+        await wrapper.setProps({ currencies: ['USD', 'INR'] }) // the editor adds an INR row
+        await ed.applyEditor()
         expect(wrapper.vm.editing).not.toBeNull() // INR has no price
 
-        wrapper.vm.editing.prices.INR.unit_price = '700'
-        wrapper.vm.applyEditor()
+        ed.editing.prices.INR.unit_price = '700'
+        await ed.applyEditor()
         expect(wrapper.vm.editing).toBeNull()
     })
 
@@ -390,7 +439,7 @@ describe('PlanEntitlements.vue', () => {
         globalThis.mockHttp.onGet('/plan/7/entitlements').reply(200, { data: { entitlements, live_licenses: 3 } })
         const wrapper = mount(PlanEntitlements, {
             props: { planId: 7, currencies: ['USD'], period: '1 Year' },
-            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'action-button': ActionButton } },
+            global: { stubs: ['AppModal', 'loader', 'ToolTip', 'Tooltip'], components: { 'v-client-table': VClientTable, 'action-button': ActionButton } },
         })
         await flushPromises()
         wrapper.vm.addFeature('1')

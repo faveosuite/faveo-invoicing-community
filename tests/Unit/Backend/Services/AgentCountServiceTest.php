@@ -254,4 +254,50 @@ class AgentCountServiceTest extends DBTestCase
         $this->assertSame(3, $carry($this->plan('10', withPrice: true)));
         $this->assertNull($carry($this->plan(null, withPrice: true)));
     }
+
+    public function test_editing_the_plan_later_keeps_the_agents_the_order_bought(): void
+    {
+        $subscription = Subscription::where('order_id', $this->order->id)->firstOrFail();
+        resolve(EntitlementService::class)->grant($subscription, (int) $subscription->plan_id); // the purchase copies 5
+        DB::table('plan_entitlements')->where('plan_id', $subscription->plan_id)->where('entitlement_id', $this->agents->id)->update(['value' => '2']);
+        $this->extra(1);
+
+        $this->assertSame(6, $this->service(Mockery::mock(LicenseService::class))->total($this->order)); // 5 bought + 1, not 2 + 1
+    }
+
+    public function test_renewing_onto_another_plan_writes_its_agents_to_the_license(): void
+    {
+        $agentCount = Mockery::mock(AgentCountService::class)->makePartial();
+        $agentCount->shouldReceive('write')->once()->with(Mockery::type(Order::class), 10);
+        $this->app->instance(AgentCountService::class, $agentCount);
+        $subscription = Subscription::where('order_id', $this->order->id)->firstOrFail();
+        $bigger = $this->plan('10');
+
+        resolve(\App\Services\SubscriptionRenewalService::class)->changePlan($subscription, $bigger->id);
+
+        $this->assertSame($bigger->id, (int) $subscription->fresh()->plan_id);
+    }
+
+    public function test_renewing_onto_a_flat_plan_writes_unlimited(): void
+    {
+        $agentCount = Mockery::mock(AgentCountService::class)->makePartial();
+        $agentCount->shouldReceive('write')->once()->with(Mockery::type(Order::class), 0);
+        $this->app->instance(AgentCountService::class, $agentCount);
+
+        resolve(\App\Services\SubscriptionRenewalService::class)->changePlan(Subscription::where('order_id', $this->order->id)->firstOrFail(), $this->plan(false)->id);
+    }
+
+    public function test_apply_to_licenses_keeps_the_agents_each_order_bought(): void
+    {
+        $subscription = Subscription::where('order_id', $this->order->id)->firstOrFail();
+        $license = License::create(['product_id' => $this->product->id, 'license_code' => 'ABCDEFGHIJKL0005', 'license_order_number' => $this->order->number]);
+        $entitlements = resolve(EntitlementService::class);
+        $entitlements->grant($license, (int) $subscription->plan_id);
+        $plan = Plan::findOrFail($subscription->plan_id);
+        DB::table('plan_entitlements')->where('plan_id', $plan->id)->where('entitlement_id', $this->agents->id)->update(['value' => '2']);
+
+        $entitlements->applyPlanToLicenses($plan);
+
+        $this->assertSame('5', \App\Model\Product\Grant::where('license_id', $license->id)->where('code', EntitlementService::AGENTS)->where('source', 'plan')->value('value'));
+    }
 }

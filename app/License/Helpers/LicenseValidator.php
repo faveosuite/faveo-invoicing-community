@@ -128,6 +128,27 @@ class LicenseValidator
     }
 
     /**
+     * The install URL is on the licensed domain: the same host or a subdomain of it, and under its
+     * path when it has one ("acme.com/support"). A substring match let "evil.com/acme.com" pass.
+     */
+    public static function domainMatches(string $rootUrl, string $domain): bool
+    {
+        /** @return array{0: string, 1: string} host, path */
+        $parts = fn (string $url): array => [
+            strtolower((string) parse_url(str_contains($url, '://') ? $url : 'https://'.$url, PHP_URL_HOST)),
+            strtolower(trim((string) parse_url(str_contains($url, '://') ? $url : 'https://'.$url, PHP_URL_PATH), '/')),
+        ];
+        [$urlHost, $urlPath] = $parts(trim($rootUrl));
+        [$host, $path] = $parts(trim($domain));
+        if ($host === '' || $urlHost === '') {
+            return false;
+        }
+
+        return ($urlHost === $host || str_ends_with($urlHost, '.'.$host))
+            && ($path === '' || $urlPath === $path || str_starts_with($urlPath, $path.'/'));
+    }
+
+    /**
      * The license's IP / domain restrictions for this caller, or null when they all pass.
      *
      * @return array{valid: false, error: string, data: array<string, string>}|null
@@ -139,10 +160,10 @@ class LicenseValidator
             return ['valid' => false, 'error' => 'invalid_ip', 'data' => ['ip' => $ip]];
         }
 
-        // Check domain restriction (supports comma-separated domains, uses stripos)
+        // Check domain restriction (comma-separated domains, each maybe with a path)
         if (! empty($license->license_domain)) {
             $licensed_domains = array_map(trim(...), explode(',', (string) $license->license_domain));
-            if (! array_any($licensed_domains, fn ($domain): bool => stripos($root_url, (string) $domain) !== false)) {
+            if (! array_any($licensed_domains, fn ($domain): bool => self::domainMatches($root_url, (string) $domain))) {
                 return ['valid' => false, 'error' => 'invalid_domain', 'data' => ['domain' => $root_url]];
             }
         }

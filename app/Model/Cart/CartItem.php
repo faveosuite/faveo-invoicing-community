@@ -164,6 +164,20 @@ class CartItem extends Model
      */
     public function availableExtras(string $currency): array
     {
+        // A cart line reads this several times per response (price, totals, the resource): work it out once.
+        $key = $currency.'|'.$this->plan_id.'|'.json_encode($this->extras);
+
+        return $this->extrasCache[$key] ??= $this->buildExtras($currency);
+    }
+
+    /** @var array<string, list<array{entitlement_id: int, label: string, type: string, unit_price: float, renew_price: float, quantity: int, included: int|null, min: int, max: int, period_id: int|null}>> */
+    private array $extrasCache = [];
+
+    /**
+     * @return list<array{entitlement_id: int, label: string, type: string, unit_price: float, renew_price: float, quantity: int, included: int|null, min: int, max: int, period_id: int|null}>
+     */
+    private function buildExtras(string $currency): array
+    {
         $chosen = $this->extras ?? [];
         $periodId = $this->plan?->periodId();
         $rows = [];

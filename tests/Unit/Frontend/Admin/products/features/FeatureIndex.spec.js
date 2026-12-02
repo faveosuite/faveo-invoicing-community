@@ -25,9 +25,36 @@ describe('FeatureIndex.vue', () => {
 
         wrapper.vm.setLimit('', true)
         await wrapper.vm.saveEditor()
-        const sent = JSON.parse(globalThis.mockHttp.history.post[0].data).entitlements
-        expect(sent[0]).toMatchObject({ code: 'storage', type: 'number', default_value: null })
-        expect(sent[0]).not.toHaveProperty('unlimited')
+        const sent = JSON.parse(globalThis.mockHttp.history.post[0].data)
+        expect(sent).toMatchObject({ code: 'storage', type: 'number', default_value: null })
+        expect(sent).not.toHaveProperty('unlimited')
+    })
+
+    it('saves an edit or a restore as that one feature, never the whole list', async () => {
+        globalThis.mockHttp.onPatch('/entitlements/5').reply(200, { data: { message: 'ok' } })
+        const wrapper = await make()
+        await flushPromises()
+        const gets = globalThis.mockHttp.history.get.length
+
+        wrapper.vm.openEditor({ id: 5, label: 'SLA', code: 'sla', type: 'boolean', default_value: '1', is_active: true })
+        await wrapper.vm.saveEditor()
+        expect(JSON.parse(globalThis.mockHttp.history.patch[0].data)).toMatchObject({ code: 'sla', label: 'SLA', default_value: '1' })
+
+        await wrapper.vm.restore({ id: 5, label: 'SLA', code: 'sla', type: 'boolean', default_value: '0', is_active: false })
+        expect(JSON.parse(globalThis.mockHttp.history.patch[1].data)).toMatchObject({ is_active: true })
+        expect(globalThis.mockHttp.history.post).toHaveLength(0)
+        expect(globalThis.mockHttp.history.get).toHaveLength(gets) // categories were loaded once
+    })
+
+    it('shows a server error on its field', async () => {
+        globalThis.mockHttp.reset()
+        globalThis.mockHttp.onGet('/entitlements').reply(200, { data: { entitlements: [] } })
+        globalThis.mockHttp.onPost('/entitlements').reply(412, { message: { code: ['taken'] } })
+        const { errorHandler } = require('@/helpers/responseHandler')
+        const wrapper = await make()
+        wrapper.vm.setLimit('', true)
+        await wrapper.vm.saveEditor()
+        expect(errorHandler).toHaveBeenCalledWith(expect.anything(), 'entitlement-editor', expect.objectContaining({ setErrors: expect.any(Function) }))
     })
 
     it('text needs a default', async () => {

@@ -143,7 +143,7 @@ class ClientController extends BaseClientController
                 'balance' => currencyFormat($balance, $invoice->currency),
                 'status' => $isPaid ? 'Paid' : 'Unpaid',
                 'show_pay' => ! $isPaid && floatval($invoice->grand_total) > 0,
-                'show_delete' => ! $isPaid && $invoice->orders->isEmpty(),
+                'show_delete' => ! $isPaid && ($invoice->orders->isEmpty() || $invoice->isExtrasPurchase()),
             ];
         });
 
@@ -245,7 +245,7 @@ class ClientController extends BaseClientController
             return errorResponse(__('message.no_records_found'), 404);
         }
 
-        $latestInvoice = $order->invoices->first();
+        $latestInvoice = $order->planInvoices->first();
         $user = Auth::user();
         if (! $user instanceof User) {
             return errorResponse(__('message.unauthorized_action'), 401);
@@ -280,7 +280,7 @@ class ClientController extends BaseClientController
             'license_domain' => $license?->license_domain,
             'license_ip' => $license?->license_ip,
             'license_machine_id' => $license?->license_machine_id,
-            'entitlements' => $license ? resolve(EntitlementService::class)->forDisplay($license) : [],
+            'entitlements' => ($owner = $license ?? $order->subscription) instanceof \App\License\Models\License || $owner instanceof \App\Model\Product\Subscription ? resolve(EntitlementService::class)->forDisplay($owner) : [], // a service order: its subscription's
             // The plan's date features (Updates, Support…) and when each ends (null = never).
             'dates' => $this->orderDates($license, $order->subscription),
             // Where the product runs (domains/IPs that checked in), for the menu count.
@@ -368,7 +368,7 @@ class ClientController extends BaseClientController
         $paginated = $query->paginate((int) $request->input('limit', 10));
 
         $paginated->getCollection()->transform(function ($order): array {
-            $latestInvoice = $order->invoices->first();
+            $latestInvoice = $order->planInvoices->first();
             $licenseEndsAt = (string) $order->subscription?->ends_at;
 
             return [
@@ -551,7 +551,6 @@ class ClientController extends BaseClientController
             $order = Order::with([
                 'productRelation:id,github_owner,github_repository,product_type,downloadable,keep_old_downloads',
                 'subscription:id,order_id,product_id,update_ends_at,is_deleted',
-                'invoices' => fn ($q) => $q->select('invoices.id', 'invoices.number')->latest('invoices.id'),
             ])->where('id', $orderid)->where('client', Auth::id())->first();
 
             if (! $order) {
@@ -677,7 +676,6 @@ class ClientController extends BaseClientController
     private function uploadVersions(Request $request, Order $order, Product $product): JsonResponse
     {
         $search = trim((string) $request->input('search-query', ''));
-        $order->invoices->first()?->number;
 
         $all = ProductUpload::where('product_id', $product->id)
             ->where('is_private', 0)
@@ -748,7 +746,7 @@ class ClientController extends BaseClientController
             'subscription:id,order_id,plan_id,version,update_ends_at,ends_at,support_ends_at,is_subscribed,is_deleted,autoRenew_status,rzp_subscription',
             'subscription.plan:id,name',
             'invoiceItem:id,agents',
-            'invoices' => fn ($q) => $q->select('invoices.id', 'invoices.number')->latest('invoices.id'),
+            'planInvoices' => fn ($q) => $q->select('invoices.id', 'invoices.number')->latest('invoices.id'),
         ])
             ->where('client', Auth::id());
     }
@@ -921,7 +919,7 @@ class ClientController extends BaseClientController
                 return errorResponse(__('message.cannot_delete_paid_invoice'));
             }
 
-            if ($invoice->orders->isNotEmpty()) {
+            if ($invoice->orders->isNotEmpty() && ! $invoice->isExtrasPurchase()) {
                 return errorResponse(__('message.cannot_delete_invoice_with_order'));
             }
 

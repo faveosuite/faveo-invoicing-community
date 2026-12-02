@@ -366,4 +366,23 @@ class EntitlementServiceTest extends DBTestCase
         $this->assertSame(['agents' => null], $this->service->forPlan($this->product->id, $this->agentsPlan(null)->id));
         $this->assertArrayNotHasKey('agents', $this->service->forPlan($this->product->id, $this->agentsPlan(false)->id));
     }
+
+    public function test_the_customer_list_says_what_each_feature_is_and_where_it_comes_from(): void
+    {
+        $sla = $this->item('sla', 'boolean', '0', ['description' => 'Response and resolution targets.']);
+        $chat = $this->item('chat', 'boolean', '0');
+        $reports = $this->item('reports', 'boolean', '0');
+        $plan = Plan::factory()->create(['product' => $this->product->id]);
+        $plan->entitlements()->attach([$sla->id => ['value' => '1']]);
+        $license = $this->license(424242);
+        $this->service->grant($license, $plan->id);
+        $this->service->setOverride($license, $chat, '1', now()->addDays(14)->toDateString()); // a trial
+        $this->service->setOverride($license, $reports, '1', null); // given for good
+
+        $rows = collect($this->service->forDisplay($license))->keyBy('code');
+
+        $this->assertSame(['plan', 'Response and resolution targets.', null], [$rows['sla']['source'], $rows['sla']['description'], $rows['sla']['until']]);
+        $this->assertSame(['trial', now()->addDays(14)->toDateString()], [$rows['chat']['source'], $rows['chat']['until']]);
+        $this->assertSame('gift', $rows['reports']['source']);
+    }
 }

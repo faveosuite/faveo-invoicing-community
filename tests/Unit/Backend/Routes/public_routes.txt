@@ -2,6 +2,7 @@
 # the real routes differ: a new public route (or one that lost `auth`) must be reviewed and added here.
 DELETE my-cart
 DELETE my-cart/items/{item}
+GET|HEAD /
 GET|HEAD api/IndividuallicenseInfo
 GET|HEAD api/billingInfo
 GET|HEAD api/billingRelease
@@ -68,6 +69,7 @@ POST api/licenseInstall
 POST api/licenseScheme
 POST api/licenseVerify
 POST api/licensedPlugins
+POST api/updates
 POST api/login
 POST api/msg91/reports/{app_key}/{app_secret}
 POST api/pdf

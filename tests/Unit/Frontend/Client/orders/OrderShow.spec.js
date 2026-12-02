@@ -89,25 +89,33 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.loading).toBe(false)
     })
 
-    it('groups on/off features by category, keys them by code, and marks bought ones', async () => {
+    it('groups features by category with their details and where each comes from', async () => {
         await flushPromises()
         wrapper.vm.order = { ...orderFixture, has_extras: true, entitlements: [
-            { code: 'adhocapp', label: 'Adhoc Approval', type: 'boolean', category: 'Plugins', value: true, bought: false },
-            { code: 'adhocapppro', label: 'Adhoc Approval', type: 'boolean', category: 'Plugins', value: true, bought: false },
-            { code: 'chat', label: 'Live Chat', type: 'boolean', category: null, value: true, bought: true },
+            { code: 'adhocapp', label: 'Adhoc Approval', type: 'boolean', category: 'Plugins', value: true, bought: false, source: 'plan', description: 'Approve tickets outside the workflow.' },
+            { code: 'adhocapppro', label: 'Adhoc Approval', type: 'boolean', category: 'Plugins', value: true, bought: false, source: 'trial', until: '2027-01-12' },
+            { code: 'chat', label: 'Live Chat', type: 'boolean', category: null, value: true, bought: true, source: 'addon' },
+            { code: 'storage', label: 'Storage', type: 'number', category: null, value: null, bought: false, source: 'plan' },
         ] }
         await wrapper.vm.$nextTick()
         wrapper.vm.openTab('features')
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.featureGroups.map(g => [g.name, g.items.length])).toEqual([['Plugins', 2], ['message.features', 1]])
-        expect(wrapper.findAll('.order-feature')).toHaveLength(3) // same names, both shown
-        await wrapper.find('.order-feature button').trigger('click')
+        expect(wrapper.vm.featureGroups.map(g => [g.name, g.items.length])).toEqual([['Plugins', 2], ['message.features', 2]])
+        const cards = wrapper.findAll('.order-feature-card')
+        expect(cards).toHaveLength(4) // same names, both shown; limits too
+        expect(cards[0].find('.order-feature-desc').text()).toBe('Approve tickets outside the workflow.')
+        expect(cards[0].text()).toContain('message.order_feature_in_plan')
+        expect(cards[1].text()).toContain('message.order_feature_trial_until')
+        expect(cards[3].find('.order-feature-value').text()).toBe('message.unlimited')
+        expect(wrapper.vm.featureSummary).toBe('message.order_features_count · message.order_addons_count · message.order_trials_count')
+
+        await cards[2].find('button').trigger('click') // the add-on chip opens Add-ons
         expect(wrapper.vm.activeTab).toBe('extras')
 
         wrapper.vm.openTab('features')
-        wrapper.vm.featureSearch = 'chat' // the filter narrows the list
+        wrapper.vm.featureSearch = 'workflow' // the filter reads descriptions too
         await wrapper.vm.$nextTick()
-        expect(wrapper.findAll('.order-feature').map(f => f.text())).toEqual(['Live Chatmessage.order_feature_addon'])
+        expect(wrapper.findAll('.order-feature-card')).toHaveLength(1)
     })
 
     it('shows an unlimited limit (null) instead of hiding it', async () => {
@@ -490,9 +498,9 @@ describe('OrderShow.vue — modal and state helpers', () => {
 
     // ── payRenewalStripe — card validation ───────────────────────────
     it('payRenewalStripe sets errors on empty card fields and returns', async () => {
-        wrapper.vm.renewalCardComplete.number = false
-        wrapper.vm.renewalCardComplete.expiry = false
-        wrapper.vm.renewalCardComplete.cvc    = false
+        wrapper.vm.renewalCard.complete.number = false
+        wrapper.vm.renewalCard.complete.expiry = false
+        wrapper.vm.renewalCard.complete.cvc    = false
         await wrapper.vm.payRenewalStripe()
         expect(wrapper.vm.renewalCardErrors.number).toBeTruthy()
         expect(wrapper.vm.renewalCardErrors.expiry).toBeTruthy()
@@ -500,7 +508,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
     })
 
     it('payRenewalStripe does not confirm when card is incomplete', async () => {
-        wrapper.vm.renewalCardComplete.number = false
+        wrapper.vm.renewalCard.complete.number = false
         await wrapper.vm.payRenewalStripe()
         expect(axiosMock.history.post.length).toBe(0)
     })
