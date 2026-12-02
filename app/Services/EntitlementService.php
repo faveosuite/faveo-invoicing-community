@@ -367,6 +367,19 @@ class EntitlementService
         return $result;
     }
 
+    /** The licence's state as the product should act on it (the same rules as LicenseValidator). */
+    public static function status(License $license): string
+    {
+        $ends = $license->license_expire_date ? substr((string) $license->license_expire_date, 0, 10) : null;
+
+        return match (true) {
+            (int) $license->license_status === 2 => 'suspended',
+            (int) $license->license_status === 0 => 'cancelled',
+            $ends !== null && $ends < today()->toDateString() => 'expired',
+            default => 'active',
+        };
+    }
+
     /**
      * The block the installed product reads, in the license file and the license check:
      *  - features: on/off features that are on
@@ -380,10 +393,11 @@ class EntitlementService
      *                 offline file, which can't be renewed
      *  - valid_until: how long the product may keep using this record without reaching billing;
      *                 in an offline file, the end of the license day (null = never)
+     *  - status:      active, suspended, cancelled or expired
      *  - kid:         which signing key signed it
      * Anything not listed is off (deny by default).
      *
-     * @return array{v: int, features: list<string>, limits: array<string, int|null>, values: array<string, string>, ends: array<string, string>, expires: array<string, string|null>, version: int, renew_after: string|null, valid_until: string|null, kid: string, issued_at: string}
+     * @return array{v: int, status: string, features: list<string>, limits: array<string, int|null>, values: array<string, string>, ends: array<string, string>, expires: array<string, string|null>, version: int, renew_after: string|null, valid_until: string|null, kid: string, issued_at: string}
      */
     public function payload(License $license, bool $offline = false): array
     {
@@ -416,6 +430,9 @@ class EntitlementService
 
         return [
             'v' => self::PAYLOAD_VERSION,
+            // Signed, so a product can trust it (the notification header isn't): active, suspended,
+            // cancelled or expired. Clients that don't know it ignore it.
+            'status' => self::status($license),
             'features' => $features,
             'limits' => $limits,
             'values' => $values,

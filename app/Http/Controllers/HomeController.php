@@ -559,7 +559,7 @@ class HomeController extends BaseHomeController
                 // which would leak product_key, apl_salt, file and server paths.
                 ->select(
                     'products.id', 'products.name', 'products.description', 'products.short_description', 'products.product_description',
-                    'products.category', 'products.image', 'products.shoping_cart_link', 'products.highlight', 'products.status',
+                    'products.category', 'products.image', 'products.highlight', 'products.status',
                     'products.can_modify_quantity', 'products.show_product_quantity',
                     'plan_prices.add_price', 'plans.days', 'plan_prices.offer_price', 'plan_prices.price_description')
                 ->get();
@@ -617,13 +617,17 @@ class HomeController extends BaseHomeController
 
     public function getDetailsForAClient(Request $request, LicenseService $licenseService): string
     {
-        $client = $request->input('client');
-
         $license = $request->input('license');
 
         $product_id = $request->input('product_id');
 
-        $user = User::where('email', $client)->value('id');
+        // The customer comes from the licence the helpdesk runs on, never from the email it sends
+        // (`client`), so an email alone can't list someone's plugin codes and keys.
+        $owner = License::where('license_code', (string) $license)->first();
+        $user = $owner ? (Order::where('number', $owner->license_order_number)->value('client') ?? $owner->user_id) : null;
+        if ($user === null) {
+            return '[]';
+        }
 
         $products = Product::where('product_type', 'addon')->pluck('id')->toArray();
 
@@ -682,9 +686,10 @@ class HomeController extends BaseHomeController
             ->select('version', 'title', 'description', 'dependencies', 'updated_at')
             ->first(); // Get the first result (latest version)
 
-        $product = Product::where('id', $product_id)->select('name', 'description', 'shoping_cart_link', 'product_description')->first();
+        $product = Product::where('id', $product_id)->select('name', 'description', 'product_description', 'group')->first();
+        $info = $product ? [...$product->only('name', 'description', 'product_description'), 'shoping_cart_link' => $product->storeUrl()] : null;
 
-        return ['product' => $product, 'release' => $product_upload];
+        return ['product' => $info, 'release' => $product_upload];
     }
 
     private function mapOldBoys(string $title): string

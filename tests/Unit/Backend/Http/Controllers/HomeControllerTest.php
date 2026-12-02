@@ -124,7 +124,11 @@ class HomeControllerTest extends DBTestCase
         ]);
         LicensePlugin::create(['license_id' => $independentLicense->id, 'product_id' => $independentProduct->id]);
 
-        $response = $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license=none&product_id='.$coreProduct->id);
+        // the helpdesk's own licence identifies the customer (the email alone no longer does)
+        $main = License::create(['product_id' => $coreProduct->id, 'user_id' => $user->id, 'license_code' => 'MAIN'.uniqid(), 'license_status' => 1]);
+        $this->assertSame('[]', $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license=none&product_id='.$coreProduct->id)->getContent());
+
+        $response = $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license='.$main->license_code.'&product_id='.$coreProduct->id);
 
         $products = json_decode((string) $response->getContent(), associative: true);
         $productIds = array_column($products, 'product_id');
@@ -865,6 +869,8 @@ class HomeControllerTest extends DBTestCase
         $this->assertIsArray($data);
         // Should have product key (may be null if no product upload)
         $this->assertArrayHasKey('product', $data);
+        $this->assertSame($product->storeUrl(), $data['product']['shoping_cart_link']); // generated, never typed
+        $this->assertSame(['name', 'description', 'product_description', 'shoping_cart_link'], array_keys($data['product']));
     }
 
     // =========================================================================

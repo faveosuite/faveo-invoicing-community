@@ -167,4 +167,32 @@ class LicenseValidatorTest extends LicenseTestCase
             $this->assertSame($expected, LicenseValidator::domainMatches($url, $domain), "$url ~ $domain");
         }
     }
+
+    #[Test]
+    #[Group('license-callbacks')]
+    public function a_wrong_code_never_falls_back_to_the_customers_email(): void
+    {
+        $user = User::factory()->create(['email' => 'owner-'.uniqid().'@example.test', 'active' => 1]);
+        $license = $this->openLicense(['user_id' => $user->id, 'license_status' => 1]);
+        $validator = new LicenseValidator();
+
+        $this->assertNull($validator->findLicense('WRONGCODE0000000', $user->email, $license->product_id));
+        $this->assertSame($license->id, $validator->findLicense(null, $user->email, $license->product_id)?->id, 'old clients with no code still work');
+
+        \App\License\Models\LicenseOption::setValue('allow_email_lookup', '0');
+        $this->assertNull($validator->findLicense(null, $user->email, $license->product_id), 'switched off once old clients are gone');
+    }
+
+    #[Test]
+    #[Group('license-callbacks')]
+    public function a_banned_caller_stays_banned_when_it_claims_to_be_the_cloud(): void
+    {
+        \App\License\Models\LicenseBannedHost::create(['banned_host_ip' => '203.0.113.9']);
+        $this->app->instance('request', \Illuminate\Http\Request::create('/api/licenseVerify', 'POST', ['is_cloud' => 1], server: ['REMOTE_ADDR' => '203.0.113.9']));
+        $validator = new LicenseValidator();
+
+        $ip = $validator->resolveIp(request());
+        $this->assertSame('138.197.237.160', $ip); // still matched as the cloud
+        $this->assertTrue($validator->isBanned($ip));
+    }
 }

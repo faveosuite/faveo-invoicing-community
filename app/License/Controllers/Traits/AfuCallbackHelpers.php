@@ -116,6 +116,12 @@ trait AfuCallbackHelpers
             'version_install_count',
             'version_upgrade_count',
             'version_comments',
+            // billing's own settings for building and publishing the product: never for a client
+            'config_file_path',
+            'license_file_path',
+            'github_owner',
+            'github_repository',
+            'process_url',
         ], $extraKeysToRemove);
 
         $flipped = array_flip($keysToRemove);

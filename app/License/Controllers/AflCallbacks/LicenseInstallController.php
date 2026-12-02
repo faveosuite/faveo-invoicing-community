@@ -5,6 +5,7 @@ namespace App\License\Controllers\AflCallbacks;
 use App\License\Controllers\Traits\AflCallbackHelpers;
 use App\License\Controllers\Traits\LicenseCheck;
 use App\License\Helpers\LicenseValidator;
+use App\License\Models\Installation;
 use App\License\Services\BannedHostService;
 use App\License\Services\InstallationService;
 use Illuminate\Http\Request;
@@ -37,7 +38,10 @@ class LicenseInstallController extends Controller
             return $this->notificationResponse('notification_plugin_other_account', [], $product, $license);
         }
 
-        // Activate = register (or refresh) this installation
+        // Activate = register (or refresh) this installation. Only a new one changes what the
+        // helpdesk on this website may use, so only that tells it.
+        $isNew = ! Installation::where('product_id', $request->input('product_id'))->where('license_code', $license->license_code)
+            ->where('installation_domain', $domain)->exists();
         $this->installationService->register([
             'product_id' => $request->input('product_id'),
             'user_id' => $license->user_id ?: null,
@@ -48,7 +52,9 @@ class LicenseInstallController extends Controller
             'installation_status' => 1,
         ]);
         $this->recordCheckIn($request, $license, $ip);
-        $this->touchHelpdesksAt($product, $license, $domain);
+        if ($isNew) {
+            $this->touchHelpdesksAt($product, $license, $domain);
+        }
 
         return $this->notificationResponse('notification_license_ok', $this->licenseOkData($license), $product, $license);
     }

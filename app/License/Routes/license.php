@@ -77,6 +77,7 @@ Route::middleware('throttle:120,1')->group(function (): void {
     Route::get('/api/IndividuallicenseInfo', [LicenseApiController::class, 'individualLicenseInfo']);
     Route::get('/api/getOrder', [LicenseApiController::class, 'getOrder']);
     Route::post('/api/LicenseReissue', [LicenseApiController::class, 'reissueLicenseCloud']);
+    Route::get('/api/license/public-key', [LicenseApiController::class, 'publicKey']);
 });
 
 // Language translations for Vue

@@ -243,9 +243,9 @@ class ProductBundleStampingService
      * product's own config_file_path points.
      *
      * When $order is set and in File mode, also switches LICENSE_MODE to
-     * FILE and adds the signing public key, so the installed product can
-     * verify the license file (see writeProductFiles) offline. Otherwise
-     * LICENSE_MODE is DATABASE and no key is added.
+     * FILE, so the installed product verifies the license file (see
+     * writeProductFiles) offline; otherwise LICENSE_MODE is DATABASE. The
+     * signing public key is added in both modes.
      */
     private function buildFaveoConfig(Product $targetProduct, string $version, ?Order $order = null): string
     {
@@ -259,11 +259,9 @@ class ProductBundleStampingService
             'PRODUCT_ID='.$targetProduct->id,
             'PRODUCT_NAME_FOR_AUTO_UPDATE='.$targetProduct->name,
             'LICENSE_MODE='.($isFileMode ? 'FILE' : 'DATABASE'),
+            // Every mode: the product trusts billing's answers only when they're signed with this key.
+            'ED25519_PUBLIC_KEY='.$this->signingService->publicKey(),
         ];
-
-        if ($isFileMode) {
-            $lines[] = 'ED25519_PUBLIC_KEY='.$this->signingService->publicKey();
-        }
 
         $lines[] = '';
 

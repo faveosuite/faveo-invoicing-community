@@ -486,7 +486,6 @@ class ProductController extends BaseProductController
             'group' => ['required', 'exists:product_groups,id'],
             // Saved only if listed here (validated-only save), so every editable column must be.
             'parent' => ['nullable', 'integer'],
-            'shoping_cart_link' => ['nullable', 'string', 'max:255'],
             'github_owner' => ['nullable', 'string', 'max:225'],
             // The date feature whose end stops new downloads; empty = no limit.
             'downloads_limited_by' => ['sometimes', 'nullable', 'string', Rule::exists('entitlements', 'code')->where('type', 'date')],
@@ -511,7 +510,7 @@ class ProductController extends BaseProductController
             $validated['parent'] = (int) $validated['parent'];
         }
 
-        foreach (['shoping_cart_link', 'github_owner', 'github_repository', 'version'] as $field) {
+        foreach (['github_owner', 'github_repository', 'version'] as $field) {
             if (array_key_exists($field, $validated)) {
                 $validated[$field] = (string) $validated[$field];
             }
@@ -585,7 +584,6 @@ class ProductController extends BaseProductController
             'group' => ['required', 'exists:product_groups,id'],
             // Saved only if listed here (validated-only save), so every editable column must be.
             'parent' => ['nullable', 'integer'],
-            'shoping_cart_link' => ['nullable', 'string', 'max:255'],
             'github_owner' => ['nullable', 'string', 'max:225'],
             // The date feature whose end stops new downloads; empty = no limit.
             'downloads_limited_by' => ['sometimes', 'nullable', 'string', Rule::exists('entitlements', 'code')->where('type', 'date')],
@@ -616,7 +614,7 @@ class ProductController extends BaseProductController
             $validated['parent'] = (int) $validated['parent'];
         }
 
-        foreach (['shoping_cart_link', 'github_owner', 'github_repository', 'version'] as $field) {
+        foreach (['github_owner', 'github_repository', 'version'] as $field) {
             if (array_key_exists($field, $validated)) {
                 $validated[$field] = (string) $validated[$field];
             }

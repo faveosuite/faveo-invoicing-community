@@ -116,7 +116,7 @@ class UpdatesController extends Controller
         foreach ($ids as $id) {
             $current = $installed[$id] ?? null;
             $newer = ($releases[$id] ?? collect())
-                ->filter(fn (ProductUpload $release): bool => $current === null || version_compare((string) $release->version, $current, '>'))
+                ->filter(fn (ProductUpload $release): bool => $current === null || version_compare(self::bare((string) $release->version), self::bare($current), '>'))
                 ->map(fn (ProductUpload $release): array => [
                     'version' => (string) $release->version,
                     'title' => $release->title,
@@ -126,7 +126,7 @@ class UpdatesController extends Controller
                     'is_restricted' => (bool) $release->is_restricted, // must be installed before anything newer
                     'dependencies' => $release->dependencies,
                     'released_at' => $release->created_at?->toAtomString(),
-                ])->sort(fn (array $a, array $b): int => version_compare($b['version'], $a['version']))->values()->all(); // highest version first
+                ])->sort(fn (array $a, array $b): int => version_compare(self::bare($b['version']), self::bare($a['version'])))->values()->all(); // highest version first
 
             $rows[] = [
                 'product_id' => $id,
@@ -138,5 +138,11 @@ class UpdatesController extends Controller
         }
 
         return $rows;
+    }
+
+    /** Releases and installs are written with and without a leading "v" (v10.1.1, 3.0.5): compare the numbers. */
+    private static function bare(string $version): string
+    {
+        return ltrim(trim($version), 'vV');
     }
 }

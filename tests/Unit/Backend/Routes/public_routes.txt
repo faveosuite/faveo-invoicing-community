@@ -7,6 +7,7 @@ GET|HEAD api/IndividuallicenseInfo
 GET|HEAD api/billingInfo
 GET|HEAD api/billingRelease
 GET|HEAD api/getOrder
+GET|HEAD api/license/public-key
 GET|HEAD api/pluginInfo
 GET|HEAD api/user
 GET|HEAD auth/2fa-check

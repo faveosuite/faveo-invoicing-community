@@ -141,7 +141,7 @@ trait LicenseCheck
             return;
         }
         $codes = Installation::where('installation_domain', $domain)->where('product_id', '!=', $product->id)->pluck('license_code');
-        License::whereIn('license_code', $codes)->where('license_code', '!=', $license->license_code)->get()
+        License::whereIn('license_code', $codes)->where('license_code', '!=', $license->license_code)->where('user_id', $license->user_id)->get()
             ->each(fn (License $helpdesk) => resolve(EntitlementService::class)->changed($helpdesk));
     }
 
@@ -226,12 +226,18 @@ trait LicenseCheck
             return;
         }
 
-        Installation::where('license_code', $license->license_code)->where('installation_ip', $ip)->update(['version' => $version]);
+        Installation::where('license_code', $license->license_code)->where('installation_ip', $ip)
+            ->where('product_id', $request->input('product_id'))->update(['version' => $version]);
+
+        // A plugin checking in on the helpdesk's licence reports the plugin's version, not the order's.
+        if ((int) $license->getOriginal('product_id') !== (int) $request->input('product_id')) {
+            return;
+        }
 
         // The order's version only moves forward (version_compare: 4.10 is newer than 4.9).
         $subscriptionId = resolve(EntitlementService::class)->subscriptionIdOf($license);
         $current = $subscriptionId !== null ? (string) Subscription::whereKey($subscriptionId)->value('version') : '';
-        if ($subscriptionId !== null && ($current === '' || version_compare($version, $current, '>'))) {
+        if ($subscriptionId !== null && ($current === '' || version_compare(ltrim($version, 'vV'), ltrim($current, 'vV'), '>'))) {
             Subscription::whereKey($subscriptionId)->update(['version' => $version, 'version_updated_at' => (string) Date::now()]);
         }
     }

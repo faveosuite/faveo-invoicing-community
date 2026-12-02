@@ -200,6 +200,21 @@ class EntitlementServiceTest extends DBTestCase
         $this->assertSame(['storage' => 5], $this->service->resolve($license));
     }
 
+    public function test_payload_signs_the_licence_status_and_a_change_raises_the_version(): void
+    {
+        $license = $this->license(999010);
+        $license->update(['license_status' => 1, 'license_expire_date' => now()->addMonth()->toDateString()]);
+        $this->assertSame('active', $this->service->payload($license->fresh())['status']);
+
+        $version = (int) $license->fresh()->version;
+        $license->fresh()->update(['license_status' => 2]);
+        $this->assertSame('suspended', $this->service->payload($license->fresh())['status']);
+        $this->assertGreaterThan($version, (int) $license->fresh()->version, 'a product takes it only with a higher version');
+
+        $license->fresh()->update(['license_status' => 1, 'license_expire_date' => now()->subDay()->toDateString()]);
+        $this->assertSame('expired', $this->service->payload($license->fresh())['status']);
+    }
+
     public function test_payload_sorts_each_type_into_its_own_list_and_dates_a_temporary_feature(): void
     {
         $sla = $this->item('sla', 'boolean', '0');

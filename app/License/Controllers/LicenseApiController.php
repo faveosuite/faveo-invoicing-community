@@ -2,6 +2,7 @@
 
 namespace App\License\Controllers;
 
+use App\License\Services\Ed25519SigningService;
 use App\License\Services\LicenseService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,15 @@ class LicenseApiController extends Controller
 {
     public function __construct(protected LicenseService $licenseService)
     {
+    }
+
+    /**
+     * Billing's signing public key and its id. Public by nature; a product built before its config
+     * carried the key fetches it once over HTTPS and keeps it.
+     */
+    public function publicKey(Ed25519SigningService $signer): JsonResponse
+    {
+        return response()->json(['public_key' => $signer->publicKey(), 'kid' => $signer->keyId()]);
     }
 
     /**

@@ -133,7 +133,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertStringContainsString('APP_VERSION=1.2.3', $config);
         $this->assertStringContainsString('PRODUCT_ID='.$product->id, $config);
         $this->assertStringContainsString('LICENSE_MODE=DATABASE', $config);
-        $this->assertStringNotContainsString('ED25519_PUBLIC_KEY', $config);
+        $this->assertStringContainsString('ED25519_PUBLIC_KEY=', $config); // database mode checks signatures too
         $this->assertMatchesRegularExpression('/^APL_SALT=[0-9a-f]{16}$/m', $config);
 
         // Nothing is ever removed from the zip — every plugin folder ships
