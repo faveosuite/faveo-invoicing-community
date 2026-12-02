@@ -122,9 +122,9 @@ class License extends Model
             if ($license->wasChanged('license_status')) { // an update, never the first save
                 resolve(CloudEvents::class)->statusChanged($license);
             }
-            // The record carries both (agents in the code's last four digits, expires.license): a
-            // product only takes a record with a higher version, and a cloud tenant needs it pushed.
-            if (! $license->wasRecentlyCreated && $license->wasChanged(['license_code', 'license_expire_date'])) {
+            // The record carries all three (agents in the code's last four digits, expires.license,
+            // status): a product only takes a record with a higher version, and a cloud tenant needs it pushed.
+            if (! $license->wasRecentlyCreated && $license->wasChanged(['license_code', 'license_expire_date', 'license_status'])) {
                 resolve(EntitlementService::class)->changed($license);
             }
         });

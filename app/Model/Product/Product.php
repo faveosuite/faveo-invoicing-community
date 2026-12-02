@@ -421,6 +421,16 @@ class Product extends BaseModel
         return $this->belongsTo(Entitlement::class, 'unlocks_entitlement_id');
     }
 
+    /**
+     * Where a customer buys this product: its group's store page, where every plan (trial,
+     * monthly, one time) is listed with its price and they pick one. Built from this billing's
+     * own address, so it follows a domain change and works on every installation.
+     */
+    public function storeUrl(): string
+    {
+        return url('store'.($this->group ? '/'.$this->group : ''));
+    }
+
     public function plan(): mixed
     {
         return $this->planRelation()->first();

@@ -4,6 +4,7 @@ namespace App\License\Helpers;
 
 use App\License\Models\License;
 use App\License\Models\LicenseBannedHost;
+use App\License\Models\LicenseOption;
 use App\Model\Product\Product;
 use App\Services\EntitlementService;
 use App\User;
@@ -62,7 +63,10 @@ class LicenseValidator
      */
     public function isBanned(string $ip): bool
     {
-        return LicenseBannedHost::where('banned_host_ip', $ip)->exists();
+        // `is_cloud` makes resolveIp() answer the cloud's address, so the real caller is checked too.
+        $real = (string) request()->ip();
+
+        return LicenseBannedHost::whereIn('banned_host_ip', array_unique(array_filter([$ip, $real])))->exists();
     }
 
     /**
@@ -303,18 +307,18 @@ class LicenseValidator
     }
 
     /**
-     * Find license by code (with plugin support), falling back to email lookup.
+     * Find license by code (with plugin support). A request with a code is answered by that code
+     * alone: a wrong code never falls back to the email, which anyone can know. Only a request
+     * without any code (very old clients) may still look up by email, while that's switched on.
      */
     public function findLicense(?string $license_code, ?string $client_email, int $product_id): ?License
     {
         if (! in_array($license_code, [null, '', '0'], strict: true)) {
-            $license = $this->findLicenseWithPlugins($license_code, $product_id);
-            if ($license instanceof License) {
-                return $license;
-            }
+            return $this->findLicenseWithPlugins($license_code, $product_id);
         }
 
-        return $this->findLicenseByEmail($client_email, $product_id);
+        // ponytail: on by default so old installs keep working; set license option allow_email_lookup = 0 once none are left.
+        return LicenseOption::getValue('allow_email_lookup') !== '0' ? $this->findLicenseByEmail($client_email, $product_id) : null;
     }
 
     /**

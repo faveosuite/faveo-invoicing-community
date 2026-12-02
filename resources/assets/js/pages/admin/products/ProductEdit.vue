@@ -239,19 +239,8 @@
                                         </div>
                                         <div class="card-body">
 
-                                            <div class="mb-3">
-                                                <Checkbox name="can_modify_quantity" :label="__('message.allow_multiple_product_quantity')" :value="form.can_modify_quantity" :onChange="(val) => form.can_modify_quantity = val" />
-                                            </div>
-
                                             <div class="mb-2">
-                                                <TextField
-                                                    name="shoping_cart_link"
-                                                    :label="__('message.shoping-cart-link')"
-                                                    :value="form.shoping_cart_link"
-                                                    :required="true"
-                                                    :onChange="onChange"
-                                                    :error="errors.shoping_cart_link"
-                                                />
+                                                <Checkbox name="can_modify_quantity" :label="__('message.allow_multiple_product_quantity')" :value="form.can_modify_quantity" :onChange="(val) => form.can_modify_quantity = val" />
                                             </div>
                                         </div>
                                     </div>
@@ -595,7 +584,6 @@ const form = reactive({
     github_owner: '',
     downloads_limited_by: '',
     github_repository: '',
-    shoping_cart_link: '',
 })
 
 function onChange(val, name) {
@@ -668,7 +656,6 @@ onMounted(async () => {
         form.downloads_limited_by = p.downloads_limited_by ?? ''
         form.github_repository    = p.github_repository ?? ''
         form.file_source          = p.github_owner ? 'github' : 'filesystem'
-        form.shoping_cart_link    = p.shoping_cart_link || `${baseUrl}/pricing?id=${route.params.id}`
 
         const gr = p.group_relation ?? p.groupRelation
         if (gr) form.groupObj = { id: p.group, name: gr.name }
@@ -718,7 +705,6 @@ async function submit() {
             fd.append('github_repository', '')
         }
 
-        fd.append('shoping_cart_link', form.shoping_cart_link)
         fd.append('_method', 'PATCH')
         const res = await http.post(`/product/${route.params.id}`, fd, {
             headers: { 'Content-Type': 'multipart/form-data' },

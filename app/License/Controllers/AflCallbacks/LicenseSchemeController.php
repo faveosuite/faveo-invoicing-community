@@ -52,6 +52,10 @@ class LicenseSchemeController extends Controller
             return $this->notificationResponse('notification_invalid_signature', []);
         }
 
+        if ($this->validator->isBanned($ip)) {
+            return $this->notificationResponse('notification_host_banned', []);
+        }
+
         // Verify product exists
         $product = $this->validator->validateProduct($product_id);
         if (! $product instanceof Product) {

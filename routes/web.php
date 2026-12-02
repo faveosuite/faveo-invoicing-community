@@ -114,9 +114,12 @@ Route::middleware('installAgora')->group(function (): void {
 
     Route::get('verify/third-party-token', [TenantController::class, 'verifyThirdPartyToken']);
     Route::get('pricing/data', [HomeController::class, 'getPricingData']);
-    Route::get('api/billingInfo', [HomeController::class, 'getDetailedBillingInfo']);
-    Route::get('api/pluginInfo', [HomeController::class, 'getDetailsForAClient']);
-    Route::get('api/billingRelease', [HomeController::class, 'getProductRelease']);
+    // Unsigned calls from older helpdesks: limited so they can't be used to walk through customers.
+    Route::middleware('throttle:30,1')->group(function (): void {
+        Route::get('api/billingInfo', [HomeController::class, 'getDetailedBillingInfo']);
+        Route::get('api/pluginInfo', [HomeController::class, 'getDetailsForAClient']);
+        Route::get('api/billingRelease', [HomeController::class, 'getProductRelease']);
+    });
     Route::get('product/detail', [BaseProductController::class, 'getProductUsingLicenseCode']);
 
     // WhatsApp webhook (GET = Meta verification handshake, POST = events)

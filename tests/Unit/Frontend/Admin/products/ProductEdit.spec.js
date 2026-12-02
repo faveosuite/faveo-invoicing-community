@@ -189,7 +189,6 @@ describe('ProductEdit.vue', () => {
         group: null, parent: 4, description: 'd', short_description: 's', product_description: 'pd', product_sku: 'SKU',
         highlight: true, add_to_contact: false, can_modify_quantity: null,
         require_domain: true, hidden: 0, invoice_hidden: 1, whatsapp_integration: false, tax_status: 0, tax_class_id: 7,
-        shoping_cart_link: 'cart',
     }
 
     async function submittedEntries(extra) {
@@ -213,7 +212,7 @@ describe('ProductEdit.vue', () => {
         expect(await submittedEntries({ file_source: 'github', github_owner: 'o', github_repository: 'r' })).toEqual([
             ...COMMON,
             ['github_owner', 'o'], ['github_repository', 'r'],
-            ['shoping_cart_link', 'cart'], ['_method', 'PATCH'],
+            ['_method', 'PATCH'],
         ])
     })
 
@@ -227,7 +226,7 @@ describe('ProductEdit.vue', () => {
             }),
             ['tax_class_id', '7'],
             ['github_owner', ''], ['github_repository', ''],
-            ['shoping_cart_link', 'cart'], ['_method', 'PATCH'],
+            ['_method', 'PATCH'],
         ])
     })
 })

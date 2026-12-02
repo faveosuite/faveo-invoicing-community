@@ -37,6 +37,7 @@ class LicenseSchemeControllerTest extends LicenseTestCase
         $validator->shouldReceive('isValidLicenseRequest')->once()->andReturn(true);
         $validator->shouldReceive('validateInstallationHash')->once()->andReturn(true);
         $validator->shouldReceive('verifyScriptSignature')->once()->andReturn(true);
+        $validator->shouldReceive('isBanned')->once()->andReturn(false);
         $validator->shouldReceive('validateProduct')->once()->andReturn($product);
         $validator->shouldReceive('findLicense')->once()->andReturn($license);
         $validator->shouldReceive('validateLicense')->once()->andReturn(['valid' => true, 'license' => $license]);
