@@ -5,6 +5,10 @@ on:
     branches:
       - '**'  # Applies to all branches
 
+# Only needs to push the revert of an unauthorised Jenkinsfile change
+permissions:
+  contents: write
+
 jobs:
   check-file:
     runs-on: ubuntu-latest

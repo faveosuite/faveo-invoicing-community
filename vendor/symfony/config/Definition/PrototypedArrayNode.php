@@ -45,6 +45,11 @@ class PrototypedArrayNode extends ArrayNode
         $this->minNumberOfElements = $number;
     }
 
+    public function getMinNumberOfElements(): int
+    {
+        return $this->minNumberOfElements;
+    }
+
     /**
      * Sets the attribute which value is to be used as key.
      *
@@ -204,6 +209,15 @@ class PrototypedArrayNode extends ArrayNode
         $value = $this->remapXml($value);
 
         $isList = array_is_list($value);
+
+        if (!$isList && null !== $wrapKey = $this->getAttribute('wraps_arrays_into')) {
+            foreach ($value as $k => $v) {
+                if (\is_array($v)) {
+                    $value[$k][$wrapKey] ??= $k;
+                }
+            }
+        }
+
         $normalized = [];
         foreach ($value as $k => $v) {
             if (null !== $this->keyAttribute && \is_array($v)) {

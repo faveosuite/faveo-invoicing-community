@@ -41,7 +41,7 @@ class AcceptHeaderItem
         $part = array_shift($parts);
         $attributes = HeaderUtils::combine($parts);
 
-        return new self($part[0], $attributes);
+        return new self($part[0] ?? '', $attributes);
     }
 
     /**
@@ -50,7 +50,7 @@ class AcceptHeaderItem
     public function __toString(): string
     {
         $string = $this->value.($this->quality < 1 ? ';q='.$this->quality : '');
-        if (\count($this->attributes) > 0) {
+        if ($this->attributes) {
             $string .= '; '.HeaderUtils::toString($this->attributes, ';');
         }
 

@@ -252,7 +252,7 @@ class RouteCompiler implements RouteCompilerInterface
 
         $prefix = $tokens[0][1];
 
-        if (isset($tokens[1][1]) && '/' !== $tokens[1][1] && false === $route->hasDefault($tokens[1][3])) {
+        if (isset($tokens[1][1]) && '/' !== $tokens[1][1] && !$route->hasDefault($tokens[1][3])) {
             $prefix .= $tokens[1][1];
         }
 
@@ -327,6 +327,9 @@ class RouteCompiler implements RouteCompilerInterface
                 continue;
             }
             if ('*' === $regexp[++$i] || '?' === $regexp[$i]) {
+                if (preg_match('/\G\?(?:P?<(?![=!])[^>]++>|\'[^\']++\')/', $regexp, $m, 0, $i)) {
+                    $regexp = substr_replace($regexp, '?:', $i, \strlen($m[0]));
+                }
                 ++$i;
                 continue;
             }

@@ -87,6 +87,14 @@ final class SecurityPolicy implements SecurityPolicyInterface
         $this->strict = $strict;
     }
 
+    /**
+     * @internal
+     */
+    public function isStrict(): bool
+    {
+        return $this->strict;
+    }
+
     public function checkSecurity($tags, $filters, $functions, array $tests = []): void
     {
         if (\func_num_args() < 4) {
@@ -138,12 +146,13 @@ final class SecurityPolicy implements SecurityPolicyInterface
 
     public function checkMethodAllowed($obj, $method): void
     {
-        if ($obj instanceof Template || $obj instanceof Markup) {
+        $method = strtolower($method);
+
+        if ($obj instanceof Template || ($obj instanceof Markup && '__construct' !== $method && 'withcontent' !== $method)) {
             return;
         }
 
         $allowed = false;
-        $method = strtolower($method);
         foreach ($this->allowedMethods as $class => $methods) {
             if ($obj instanceof $class && \in_array($method, $methods, true)) {
                 $allowed = true;

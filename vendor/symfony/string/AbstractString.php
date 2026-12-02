@@ -140,7 +140,7 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
             $j = $this->indexOfLast($n, $offset);
 
             if (null !== $j && $j >= $i) {
-                $i = $offset = $j;
+                $i = $j;
                 $str->string = $n;
             }
         }
@@ -208,7 +208,7 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
             $j = $this->indexOfLast($n, $offset);
 
             if (null !== $j && $j >= $i) {
-                $i = $offset = $j;
+                $i = $j;
                 $str->string = $n;
             }
         }
@@ -371,7 +371,7 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
             $j = $this->indexOfLast((string) $n, $offset);
 
             if (null !== $j && $j >= $i) {
-                $i = $offset = $j;
+                $i = $j;
             }
         }
 
@@ -392,7 +392,10 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
 
     abstract public function length(): int;
 
-    abstract public function lower(): static;
+    /**
+     * @param string|null $regexp A pattern matching the parts to convert, or null to convert the whole string
+     */
+    abstract public function lower(/* ?string $regexp = null */): static;
 
     /**
      * Matches the string using a regular expression.
@@ -506,7 +509,11 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
         return false;
     }
 
-    abstract public function title(bool $allWords = false): static;
+    /**
+     * @param string|null $regexp A pattern matching the parts to convert, or null to convert the whole string;
+     *                            when set, every match is converted and $allWords is ignored
+     */
+    abstract public function title(bool $allWords = false /* , ?string $regexp = null */): static;
 
     public function toByteString(?string $toEncoding = null): ByteString
     {
@@ -514,20 +521,20 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
 
         $toEncoding = \in_array($toEncoding, ['utf8', 'utf-8', 'UTF8'], true) ? 'UTF-8' : $toEncoding;
 
-        if (null === $toEncoding || $toEncoding === $fromEncoding = $this instanceof AbstractUnicodeString || preg_match('//u', $b->string) ? 'UTF-8' : 'Windows-1252') {
+        if (null === $toEncoding || $toEncoding === $fromEncoding = $this instanceof AbstractUnicodeString || preg_match('//u', $this->string) ? 'UTF-8' : 'Windows-1252') {
             $b->string = $this->string;
 
             return $b;
         }
 
         try {
-            $b->string = mb_convert_encoding($this->string, $toEncoding, 'UTF-8');
+            $b->string = mb_convert_encoding($this->string, $toEncoding, $fromEncoding);
         } catch (\ValueError $e) {
             if (!\function_exists('iconv')) {
                 throw new InvalidArgumentException($e->getMessage(), $e->getCode(), $e);
             }
 
-            $b->string = iconv('UTF-8', $toEncoding, $this->string);
+            $b->string = iconv($fromEncoding, $toEncoding, $this->string);
         }
 
         return $b;
@@ -656,7 +663,10 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
         return $ellipsisLength ? $str->trimEnd()->append($ellipsis) : $str;
     }
 
-    abstract public function upper(): static;
+    /**
+     * @param string|null $regexp A pattern matching the parts to convert, or null to convert the whole string
+     */
+    abstract public function upper(/* ?string $regexp = null */): static;
 
     /**
      * Returns the printable length on a terminal.
@@ -688,7 +698,9 @@ abstract class AbstractString implements \Stringable, \JsonSerializable
         $string = '';
         $j = 0;
         $b = $i = -1;
-        $mask = wordwrap($mask, $width, '#', $cut);
+        // wordwrap() does not recognize a break at the very end of its input and counts it as part of the last line
+        $wrapped = rtrim($mask, '#');
+        $mask = wordwrap($wrapped, $width, '#', $cut).substr($mask, \strlen($wrapped));
 
         while (false !== $b = strpos($mask, '#', $b + 1)) {
             for (++$i; $i < $b; ++$i) {
