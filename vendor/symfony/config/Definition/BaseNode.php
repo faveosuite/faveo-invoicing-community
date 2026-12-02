@@ -30,6 +30,7 @@ abstract class BaseNode implements NodeInterface
 
     private static array $placeholderUniquePrefixes = [];
     private static array $placeholders = [];
+    private static ?\Closure $placeholderResolver = null;
 
     protected string $name;
     protected array $normalizationClosures = [];
@@ -89,6 +90,18 @@ abstract class BaseNode implements NodeInterface
     }
 
     /**
+     * Registers the resolver that gives the actual value of a dynamic placeholder.
+     *
+     * Nodes that declare they resolve at compile time use it to replace placeholders by their actual value, once configurations are merged, or before normalizing array nodes.
+     *
+     * @internal
+     */
+    public static function setPlaceholderResolver(?\Closure $resolver): void
+    {
+        self::$placeholderResolver = $resolver;
+    }
+
+    /**
      * Resets all current placeholders available.
      *
      * @internal
@@ -97,6 +110,7 @@ abstract class BaseNode implements NodeInterface
     {
         self::$placeholderUniquePrefixes = [];
         self::$placeholders = [];
+        self::$placeholderResolver = null;
     }
 
     public function setAttribute(string $key, mixed $value): void
@@ -170,6 +184,27 @@ abstract class BaseNode implements NodeInterface
     }
 
     /**
+     * Returns true if null is an acceptable input value for this node.
+     */
+    public function isNullable(): bool
+    {
+        if ($this->hasDefaultValue() && null === $this->getDefaultValue()) {
+            return true;
+        }
+
+        foreach ($this->equivalentValues as [$from, $to]) {
+            // the builder registers a null equivalence on every node; only a mapping that
+            // replaces null makes it acceptable, as an identity mapping leaves it to be
+            // rejected by the type check
+            if (null === $from && null !== $to) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Set this node as required.
      */
     public function setRequired(bool $boolean): void
@@ -212,6 +247,14 @@ abstract class BaseNode implements NodeInterface
     public function setNormalizationClosures(array $closures): void
     {
         $this->normalizationClosures = $closures;
+    }
+
+    /**
+     * Tells whether closures are used to normalize the value.
+     */
+    public function hasNormalizationClosures(): bool
+    {
+        return (bool) $this->normalizationClosures;
     }
 
     /**
@@ -315,7 +358,7 @@ abstract class BaseNode implements NodeInterface
             throw new ForbiddenOverwriteException(\sprintf('Configuration path "%s" cannot be overwritten. You have to define all options for this path, and any of its sub-paths in one configuration section.', $this->getPath()));
         }
 
-        if ($leftSide !== $leftPlaceholders = self::resolvePlaceholderValue($leftSide)) {
+        if (\is_string($leftSide) && $leftSide !== $leftPlaceholders = self::resolvePlaceholderValue($leftSide)) {
             foreach ($leftPlaceholders as $leftPlaceholder) {
                 $this->handlingPlaceholder = $leftSide;
                 try {
@@ -328,7 +371,7 @@ abstract class BaseNode implements NodeInterface
             return $rightSide;
         }
 
-        if ($rightSide !== $rightPlaceholders = self::resolvePlaceholderValue($rightSide)) {
+        if (\is_string($rightSide) && $rightSide !== $rightPlaceholders = self::resolvePlaceholderValue($rightSide)) {
             foreach ($rightPlaceholders as $rightPlaceholder) {
                 $this->handlingPlaceholder = $rightSide;
                 try {
@@ -349,6 +392,11 @@ abstract class BaseNode implements NodeInterface
 
     final public function normalize(mixed $value): mixed
     {
+        // an array node cannot normalize a placeholder, the other nodes resolve it in finalize() so that a value overridden by a later configuration is not read
+        if (null !== self::$placeholderResolver && !$this->allowPlaceholders() && $this->getAttribute('resolves_at_compile_time', false)) {
+            $value = (self::$placeholderResolver)($value, $this->getPath());
+        }
+
         $value = $this->preNormalize($value);
 
         // run custom normalization closures
@@ -356,8 +404,23 @@ abstract class BaseNode implements NodeInterface
             $value = $closure($value);
         }
 
+        // the node declared that it resolves at compile time, so there is no dynamic value to validate
+        if ($this->getAttribute('resolves_at_compile_time', false) && self::containsPlaceholder($value)) {
+            return $value;
+        }
+
         // resolve placeholder value
-        if ($value !== $placeholders = self::resolvePlaceholderValue($value)) {
+        if (\is_string($value) && $value !== $placeholders = self::resolvePlaceholderValue($value)) {
+            // the types of the placeholder are not known yet, but no type fits a node that accepts no placeholder
+            if (!$placeholders && !$this->allowPlaceholders()) {
+                $this->handlingPlaceholder = $value;
+                try {
+                    $this->doValidateType($value);
+                } finally {
+                    $this->handlingPlaceholder = null;
+                }
+            }
+
             foreach ($placeholders as $placeholder) {
                 $this->handlingPlaceholder = $value;
                 try {
@@ -402,7 +465,15 @@ abstract class BaseNode implements NodeInterface
 
     final public function finalize(mixed $value): mixed
     {
-        if ($value !== $placeholders = self::resolvePlaceholderValue($value)) {
+        if (null !== self::$placeholderResolver && $this->getAttribute('resolves_at_compile_time', false)) {
+            $value = (self::$placeholderResolver)($value, $this->getPath());
+        }
+
+        if ($this->getAttribute('resolves_at_compile_time', false) && self::containsPlaceholder($value)) {
+            return $value;
+        }
+
+        if (\is_string($value) && $value !== $placeholders = self::resolvePlaceholderValue($value)) {
             foreach ($placeholders as $placeholder) {
                 $this->handlingPlaceholder = $value;
                 try {
@@ -482,6 +553,30 @@ abstract class BaseNode implements NodeInterface
     protected function getValidPlaceholderTypes(): array
     {
         return [];
+    }
+
+    /**
+     * Tells whether a value is a placeholder or holds one inside a string, as "http://%env(HOST)%/" does.
+     */
+    private static function containsPlaceholder(mixed $value): bool
+    {
+        if (!\is_string($value)) {
+            return false;
+        }
+
+        foreach (self::$placeholderUniquePrefixes as $placeholderUniquePrefix) {
+            if (str_contains($value, $placeholderUniquePrefix)) {
+                return true;
+            }
+        }
+
+        foreach (self::$placeholders as $placeholder => $values) {
+            if (str_contains($value, $placeholder)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function resolvePlaceholderValue(mixed $value): mixed

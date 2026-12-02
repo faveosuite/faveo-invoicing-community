@@ -801,7 +801,7 @@ class OptionsResolver implements Options
 
         foreach ((array) $optionNames as $option) {
             unset($this->defined[$option], $this->defaults[$option], $this->required[$option], $this->resolved[$option]);
-            unset($this->lazy[$option], $this->normalizers[$option], $this->allowedTypes[$option], $this->allowedValues[$option], $this->info[$option], $this->deprecated[$option]);
+            unset($this->lazy[$option], $this->nested[$option], $this->normalizers[$option], $this->allowedTypes[$option], $this->allowedValues[$option], $this->info[$option], $this->deprecated[$option]);
         }
 
         return $this;
@@ -867,7 +867,7 @@ class OptionsResolver implements Options
         // Make sure that no unknown options are passed
         $diff = $this->ignoreUndefined ? [] : array_diff_key($options, $clone->defined);
 
-        if (\count($diff) > 0) {
+        if ($diff) {
             ksort($clone->defined);
             ksort($diff);
 
@@ -888,7 +888,7 @@ class OptionsResolver implements Options
         // Check whether any required option is missing
         $diff = array_diff_key($clone->required, $clone->defaults);
 
-        if (\count($diff) > 0) {
+        if ($diff) {
             ksort($diff);
 
             throw new MissingOptionsException(\sprintf(\count($diff) > 1 ? 'The required options "%s" are missing.' : 'The required option "%s" is missing.', $this->formatOptions(array_keys($diff))));
@@ -898,9 +898,12 @@ class OptionsResolver implements Options
         $clone->locked = true;
 
         // Now process the individual options. Use offsetGet(), which resolves
-        // the option itself and any options that the option depends on
+        // the option itself and any options that the option depends on.
+        // Options without rules were resolved when their default was set.
         foreach ($clone->defaults as $option => $_) {
-            $clone->offsetGet($option);
+            if (isset($clone->deprecated[$option]) || !\array_key_exists($option, $clone->resolved)) {
+                $clone->offsetGet($option);
+            }
         }
 
         return $clone->resolved;
@@ -970,7 +973,7 @@ class OptionsResolver implements Options
             }
 
             if (!\is_array($value)) {
-                throw new InvalidOptionsException(\sprintf('The nested option "%s" with value %s is expected to be of type array, but is of type "%s".', $this->formatOptions([$option]), $this->formatValue($value), get_debug_type($value)));
+                throw new InvalidOptionsException(\sprintf('The nested option "%s" with value ', $this->formatOptions([$option])).$this->formatValue($value).\sprintf(' is expected to be of type array, but is of type "%s".', get_debug_type($value)));
             }
 
             $this->calling[$option] = true;
@@ -1023,13 +1026,13 @@ class OptionsResolver implements Options
                 $fmtActualValue = $this->formatValue($value);
                 $fmtAllowedTypes = implode('" or "', $this->allowedTypes[$option]);
                 $fmtProvidedTypes = implode('|', array_keys($invalidTypes));
-                $allowedContainsArrayType = \count(array_filter($this->allowedTypes[$option], static fn ($item) => str_ends_with($item, '[]'))) > 0;
+                $allowedContainsArrayType = array_filter($this->allowedTypes[$option], static fn ($item) => str_ends_with($item, '[]'));
 
                 if (\is_array($value) && $allowedContainsArrayType) {
-                    throw new InvalidOptionsException(\sprintf('The option "%s" with value %s is expected to be of type "%s", but one of the elements is of type "%s".', $this->formatOptions([$option]), $fmtActualValue, $fmtAllowedTypes, $fmtProvidedTypes));
+                    throw new InvalidOptionsException(\sprintf('The option "%s" with value ', $this->formatOptions([$option])).$fmtActualValue.\sprintf(' is expected to be of type "%s", but one of the elements is of type "%s".', $fmtAllowedTypes, $fmtProvidedTypes));
                 }
 
-                throw new InvalidOptionsException(\sprintf('The option "%s" with value %s is expected to be of type "%s", but is of type "%s".', $this->formatOptions([$option]), $fmtActualValue, $fmtAllowedTypes, $fmtProvidedTypes));
+                throw new InvalidOptionsException(\sprintf('The option "%s" with value ', $this->formatOptions([$option])).$fmtActualValue.\sprintf(' is expected to be of type "%s", but is of type "%s".', $fmtAllowedTypes, $fmtProvidedTypes));
             }
         }
 
@@ -1064,7 +1067,7 @@ class OptionsResolver implements Options
                     $this->formatValue($value)
                 );
 
-                if (\count($printableAllowedValues) > 0) {
+                if ($printableAllowedValues) {
                     $message .= \sprintf(
                         ' Accepted values are: %s.',
                         $this->formatValues($printableAllowedValues)
@@ -1137,6 +1140,20 @@ class OptionsResolver implements Options
 
     private function verifyTypes(string $type, mixed $value, ?array &$invalidTypes = null, int $level = 0): bool
     {
+        // Shortcut for a single type that the value matches
+        if (isset(self::VALIDATION_FUNCTIONS[$type]) ? self::VALIDATION_FUNCTIONS[$type]($value) : ('null' === $type ? null === $value : $value instanceof $type)) {
+            return true;
+        }
+
+        // Autoloading can make the second is_callable() check return a different result.
+        if ('callable' !== $type && ']' !== ($type[-1] ?? '') && (isset(self::VALIDATION_FUNCTIONS[$type]) || false === strpbrk($type, "|()[] \t\n\r\0\x0B"))) {
+            if (\is_array($invalidTypes) && (!$invalidTypes || $level > 0)) {
+                $invalidTypes[get_debug_type($value)] = true;
+            }
+
+            return false;
+        }
+
         $type = trim($type);
         $allowedTypes = $this->splitOutsideParenthesis($type);
         if (\count($allowedTypes) > 1) {
@@ -1187,6 +1204,10 @@ class OptionsResolver implements Options
      */
     private function splitOutsideParenthesis(string $type): array
     {
+        if (!str_contains($type, '|')) {
+            return [$type];
+        }
+
         return preg_split(<<<'EOF'
                     /
                     # Define a recursive subroutine for matching balanced parentheses

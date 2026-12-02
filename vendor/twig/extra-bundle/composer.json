@@ -6,6 +6,24 @@
     "homepage": "https://twig.symfony.com",
     "license": "MIT",
     "minimum-stability": "dev",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../*-extra",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "twig/cache-extra": "3.x-dev",
+                    "twig/cssinliner-extra": "3.x-dev",
+                    "twig/html-extra": "3.x-dev",
+                    "twig/inky-extra": "3.x-dev",
+                    "twig/intl-extra": "3.x-dev",
+                    "twig/markdown-extra": "3.x-dev",
+                    "twig/string-extra": "3.x-dev"
+                }
+            }
+        }
+    ],
     "authors": [
         {
             "name": "Fabien Potencier",
@@ -22,7 +40,7 @@
     },
     "require-dev": {
         "league/commonmark": "^2.7",
-        "symfony/phpunit-bridge": "^6.4|^7.0",
+        "symfony/phpunit-bridge": "^7.4|^8.0",
         "twig/cache-extra": "^3.0",
         "twig/cssinliner-extra": "^3.0",
         "twig/html-extra": "^3.0",

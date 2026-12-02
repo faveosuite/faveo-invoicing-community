@@ -119,6 +119,34 @@ abstract class NodeDefinition implements NodeParentInterface
     }
 
     /**
+     * Declares that the value of this node belongs to the configuration rooted at the given name.
+     *
+     * The value is not processed by this tree, and dumpers reference that
+     * configuration instead of describing the node.
+     *
+     * Only the direct children of a root node can be aliases.
+     *
+     * @return $this
+     */
+    public function aliasOf(string $alias): static
+    {
+        return $this->attribute('alias_of', $alias);
+    }
+
+    /**
+     * Declares that the value of this node is needed while the container is compiled, so that its env vars are resolved instead of passed as placeholders.
+     *
+     * Use it when the extension reads the value itself, for example to decide which services to register.
+     * The env vars are read once, so the container must be rebuilt when their value changes.
+     *
+     * @return $this
+     */
+    public function resolvesAtCompileTime(bool $resolvesAtCompileTime = true): static
+    {
+        return $this->attribute('resolves_at_compile_time', $resolvesAtCompileTime);
+    }
+
+    /**
      * Sets an attribute on the node.
      *
      * @return $this
