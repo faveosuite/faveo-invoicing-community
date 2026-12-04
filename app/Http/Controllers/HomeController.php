@@ -613,11 +613,65 @@ class HomeController extends BaseHomeController
 
     public function getDetailsForAClient(Request $request, LicenseService $licenseService): string
     {
+        $product_id = (int) $request->input('product_id');
+
+        // Faveo versions before paid plugins don't send with_compatible: they get the old answer
+        // unchanged, as they can't ask for a licence code (9.4.0.4 – 9.4.3.1 list these rows).
+        $pluginLicenses = $request->boolean('with_compatible')
+            ? $this->bundledAndCompatiblePlugins($request, $licenseService, $product_id)
+            : $licenseService->getPluginLicenses($this->licensesOfClient($request, $product_id));
+
+        $updatedProducts = [];
+        foreach ($pluginLicenses as $real) {
+            $dependency = DB::table('product_uploads')
+                ->where('product_id', $real['product_id'])
+                ->where('version', $real['latest_version'])
+                ->latest()
+                ->value('dependencies');
+
+            $real['version'] = $real['latest_version'];
+            $real['dependency'] = $dependency ?? null;
+
+            $updatedProducts[] = $real;
+        }
+
+        $res = json_encode($updatedProducts);
+
+        return $res !== false ? $res : '';
+    }
+
+    /**
+     * /api/pluginInfo for Faveo with paid plugins (sends with_compatible).
+     *
+     * @return array<mixed>
+     */
+    private function bundledAndCompatiblePlugins(Request $request, LicenseService $licenseService, int $product_id): array
+    {
+        // Bundled: the add-ons on the client's own licence (license_plugins, written at order time),
+        // with their licence code, so the client installs them directly.
+        $bundled = array_map(
+            fn (array $plugin) => [...$plugin, 'type' => 'bundled'],
+            $licenseService->getPluginLicenses([(string) $request->input('license')])
+        );
+
+        // Compatible: every other add-on that works with the product, so customers can see and buy
+        // it. The client asks for its licence code and verifies it (/api/plugin/verifyLicense).
+        $compatible = $licenseService->getCompatiblePlugins($product_id, array_column($bundled, 'product_id'));
+
+        return [...$bundled, ...$compatible];
+    }
+
+    /**
+     * /api/pluginInfo for older Faveo (no with_compatible): the client's own licence plus the
+     * licences of add-ons the same customer (by email) ordered for this product. Kept as it was.
+     *
+     * @return array<mixed>
+     */
+    private function licensesOfClient(Request $request, int $product_id): array
+    {
         $client = $request->input('client');
 
         $license = $request->input('license');
-
-        $product_id = $request->input('product_id');
 
         $user = User::where('email', $client)->value('id');
 
@@ -639,27 +693,7 @@ class HomeController extends BaseHomeController
             ->pluck('serial_key')
             ->toArray();
 
-        $licenses = array_merge([$license], $licenses);
-
-        $pluginLicenses = $licenseService->getPluginLicenses($licenses);
-
-        $updatedProducts = [];
-        foreach ($pluginLicenses as $real) {
-            $dependency = DB::table('product_uploads')
-                ->where('product_id', $real['product_id'])
-                ->where('version', $real['latest_version'])
-                ->latest()
-                ->value('dependencies');
-
-            $real['version'] = $real['latest_version'];
-            $real['dependency'] = $dependency ?? null;
-
-            $updatedProducts[] = $real;
-        }
-
-        $res = json_encode($updatedProducts);
-
-        return $res !== false ? $res : '';
+        return array_merge([$license], $licenses);
     }
 
     /**
