@@ -1,0 +1,35 @@
+{
+  "entity": "event",
+  "account_id": "acc_test",
+  "event": "subscription.charged",
+  "contains": [
+    "subscription",
+    "payment"
+  ],
+  "payload": {
+    "subscription": {
+      "entity": {
+        "id": "sub_test_1",
+        "entity": "subscription"
+      }
+    },
+    "payment": {
+      "entity": {
+        "id": "pay_test_1",
+        "entity": "payment",
+        "amount": 505000,
+        "currency": "INR",
+        "status": "captured",
+        "order_id": null,
+        "method": "card",
+        "notes": {
+          "invoice_id": "915"
+        },
+        "error_code": null,
+        "error_description": null,
+        "invoice_id": "inv_test_1"
+      }
+    }
+  },
+  "created_at": 1764720000
+}

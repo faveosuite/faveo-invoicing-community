@@ -94,7 +94,7 @@ class StatusSetting extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['stripe_auto_renewal', 'razorpay_auto_renewal', 'github_status', 'mailchimp_status', 'twitter_status', 'msg91_status', 'mobileverification_status', 'emailverification_status', 'recaptcha_status', 'update_status', 'zoho_status', 'rzp_status', 'mailchimp_product_status', 'mailchimp_ispaid_status', 'terms', 'pipedrive_status', 'domain_check', 'email_validation_status', 'cloud_button', 'whatsapp_status'];
+    protected $fillable = ['stripe_auto_renewal', 'razorpay_auto_renewal', 'auto_renewal_grace_days', 'auto_renewal_approval_days', 'github_status', 'mailchimp_status', 'twitter_status', 'msg91_status', 'mobileverification_status', 'emailverification_status', 'recaptcha_status', 'update_status', 'zoho_status', 'rzp_status', 'mailchimp_product_status', 'mailchimp_ispaid_status', 'terms', 'pipedrive_status', 'domain_check', 'email_validation_status', 'cloud_button', 'whatsapp_status'];
 
     protected string $logName = 'api_key';
 
@@ -180,6 +180,18 @@ class StatusSetting extends Model
             'razorpay' => (bool) $status?->razorpay_auto_renewal,
             default => false,
         };
+    }
+
+    /** Days a live auto-renewal keeps access after the period ends while the gateway retries. Never below 8. */
+    public static function autoRenewalGraceDays(): int
+    {
+        return max(8, (int) static::value('auto_renewal_grace_days'));
+    }
+
+    /** Days a customer has to approve a new auto-renewal before it is cancelled. Never below 1. */
+    public static function autoRenewalApprovalDays(): int
+    {
+        return max(1, (int) (static::value('auto_renewal_approval_days') ?? 7));
     }
 
     /**

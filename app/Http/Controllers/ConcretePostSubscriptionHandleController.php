@@ -13,7 +13,6 @@ use App\Model\Order\Payment;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
-use App\Services\Payment\AutoRenewalActivationService;
 use App\Services\Payment\ProcessingFee;
 use App\Services\SubscriptionRenewalService;
 use App\User;
@@ -59,8 +58,6 @@ abstract class PostSubscriptionHandleController
     abstract public function calculateUnitCost(string $currency, float|int $cost): float;
 
     abstract public function sendPaymentSuccessMail(int $sub, string $currency, float|int $total, User $user, string $product, string $number): void;
-
-    abstract public function sendFailedPayment(float|int|null $total, string $exceptionMessage, ?User $user, ?string $number, string $end, ?string $currency, ?Order $order, ?Product $product_details, ?Invoice $invoice, Payment|string|null $payment, bool $cancelAtGateway = true, bool $clearSubscribeId = true): void; // NOSONAR - existing payment mail signature, kept to avoid changing every caller
 }
 
 class ConcretePostSubscriptionHandleController extends PostSubscriptionHandleController
@@ -221,47 +218,6 @@ class ConcretePostSubscriptionHandleController extends PostSubscriptionHandleCon
         $mail->SendEmail($setting->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
     }
 
-    public function sendFailedPayment(float|int|null $total, string $exceptionMessage, ?User $user, ?string $number, string $end, ?string $currency, ?Order $order, ?Product $product_details, ?Invoice $invoice, Payment|string|null $payment, bool $cancelAtGateway = true, bool $clearSubscribeId = true): void
-    {
-        if (! $order instanceof Order || ! $product_details instanceof Product || ! $user instanceof User) {
-            return;
-        }
-
-        $contact = getContactData();
-        // check in the settings
-        $setting = Setting::find(1);
-        if (! $setting instanceof Setting) {
-            return;
-        }
-
-        $this->disableAutorenewalStatusByOrderId($order->id, $cancelAtGateway, $clearSubscribeId);
-
-        $mail = new PhpMailController;
-        $mail->setMailConfig($setting);
-        // template
-        $template = TemplateType::getSelectedTemplate('payment_failed');
-        if (! $template instanceof Template) {
-            return;
-        }
-
-        $url = url('my-invoices');
-        $expiryTime = strtotime($end);
-        $replace = ['name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-            'product' => $product_details->name,
-            'total' => $total ? currencyFormat($total, $currency) : 'N/A',
-            'number' => $number,
-            'expiry' => ($expiryTime !== false) ? date('d-m-Y', $expiryTime) : '',
-            'exception' => $exceptionMessage,
-            'url' => $url,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'reply_email' => $setting->company_email, ];
-        $type = $template->type()->value('name') ?? '';
-
-        $mail->SendEmail($setting->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
-        $this->FailedPaymenttoAdmin($invoice, $total ?? 0, $product_details->name, $exceptionMessage, $user, $template->name, $order, $payment instanceof Payment ? $payment : new Payment);
-    }
-
     public function calculateUnitCost(string $currency, float|int $cost): float
     {
         $decimalPlaces = [
@@ -280,20 +236,5 @@ class ConcretePostSubscriptionHandleController extends PostSubscriptionHandleCon
         // cron-driven renewal charge. Matches the global calculateUnitCost()
         // helper's math (app/Http/helpers.php).
         return round($cost * (10 ** $decimalPlacesForCurrency));
-    }
-
-    /**
-     * $cancelAtGateway must be false when the caller is reacting to a
-     * gateway-reported failure the gateway itself still considers
-     * recoverable — see {@see AutoRenewalActivationService::deactivate()}.
-     */
-    public function disableAutorenewalStatusByOrderId(int $orderId, bool $cancelAtGateway = true, bool $clearSubscribeId = true): void
-    {
-        $subscription = Subscription::where('order_id', $orderId)->first();
-        if (! $subscription instanceof Subscription) {
-            return;
-        }
-
-        resolve(AutoRenewalActivationService::class)->deactivate($subscription, $cancelAtGateway, $clearSubscribeId);
     }
 }

@@ -1,0 +1,27 @@
+{
+  "entity": "event",
+  "account_id": "acc_test",
+  "event": "payment.failed",
+  "contains": [
+    "payment"
+  ],
+  "payload": {
+    "payment": {
+      "entity": {
+        "id": "pay_test_1",
+        "entity": "payment",
+        "amount": 505000,
+        "currency": "INR",
+        "status": "failed",
+        "order_id": "order_test_1",
+        "method": "card",
+        "notes": {
+          "invoice_id": "915"
+        },
+        "error_code": "BAD_REQUEST_ERROR",
+        "error_description": "Payment failed because card declined"
+      }
+    }
+  },
+  "created_at": 1764720000
+}

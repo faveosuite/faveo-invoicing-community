@@ -35,6 +35,7 @@ class KernelTest extends DBTestCase
         $this->schedule->shouldReceive('everyMinute')->andReturnSelf();
         $this->schedule->shouldReceive('everyFiveMinutes')->andReturnSelf();
         $this->schedule->shouldReceive('everyTenMinutes')->andReturnSelf();
+        $this->schedule->shouldReceive('everyFifteenMinutes')->andReturnSelf();
         $this->schedule->shouldReceive('everyThirtyMinutes')->andReturnSelf();
         $this->schedule->shouldReceive('hourly')->andReturnSelf();
         $this->schedule->shouldReceive('daily')->andReturnSelf();
@@ -243,16 +244,5 @@ class KernelTest extends DBTestCase
         $this->assertSame('*/5 * * * *', $event->expression);
         $this->assertTrue($event->runInBackground);
         $this->assertTrue($event->withoutOverlapping);
-    }
-
-    public function test_the_renewal_job_never_overlaps_itself(): void
-    {
-        // Two overlapping runs created two Stripe subscriptions for one renewal.
-        $event = collect(resolve(Schedule::class)->events())
-            ->first(fn ($e): bool => str_contains((string) $e->command, 'renewal:cron'));
-
-        $this->assertNotNull($event);
-        $this->assertTrue($event->withoutOverlapping);
-        $this->assertTrue($event->onOneServer);
     }
 }

@@ -469,4 +469,15 @@ class RenewControllerTest extends DBTestCase
 
         $this->assertSame(currencyFormat(100, 'USD'), $data['formatted_price']); // 50 + 5 × 10
     }
+
+    public function test_renew_by_client_stamps_opt_in(): void
+    {
+        [$client, $sub] = $this->usdClientOrderOnPlan();
+        Order::whereKey($sub->order_id)->update(['order_status' => 'executed']);
+        $this->be($client);
+
+        $invoiceId = $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id, 'auto_renew_opt_in' => true])->assertOk()->json('data.invoice_id');
+
+        $this->assertTrue((bool) (\App\Model\Order\Invoice::findOrFail($invoiceId)->metadata['auto_renew_opt_in'] ?? false));
+    }
 }

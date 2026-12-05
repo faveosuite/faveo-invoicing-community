@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Order;
 
-use App\Auto_renewal;
+use App\Model\Payment\AutoRenewal;
 use App\Events\UserOrderDelete;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Middleware\Install;
@@ -318,7 +318,7 @@ class OrderControllerTest extends DBTestCase
         License::create(['product_id' => $order->product, 'license_code' => $code, 'license_order_number' => $order->number]);
         Installation::create(['product_id' => $order->product, 'license_code' => $code, 'installation_domain' => 'gone.example.com']);
         InstallationLog::create(['license_code' => $code, 'installation_domain' => 'gone.example.com']);
-        Auto_renewal::create(['order_id' => $order->id, 'user_id' => $order->client, 'payment_method' => 'stripe', 'customer_id' => 'cus_x', 'payment_intent_id' => 'pm_x']);
+        AutoRenewal::create(['order_id' => $order->id, 'user_id' => $order->client, 'gateway' => 'stripe', 'status' => 'cancelled']);
 
         $this->deleteJson('/orders', ['order_ids' => [$order->id]])->assertOk();
 

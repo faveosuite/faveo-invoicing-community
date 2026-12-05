@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Plugins\Payment\Contracts;
 
+use App\Plugins\Payment\Dto\Customer;
+use App\Plugins\Payment\Dto\PaymentMethodInfo;
+use App\Plugins\Payment\Dto\SubscriptionApproval;
+use App\Plugins\Payment\Dto\SubscriptionCapabilities;
 use App\Plugins\Payment\Dto\SubscriptionRequest;
+use App\Plugins\Payment\Dto\SubscriptionSnapshot;
 use App\Plugins\Payment\Dto\SubscriptionResult;
 use App\Plugins\Payment\Exceptions\PaymentException;
 
@@ -30,15 +35,8 @@ interface SubscriptionGateway
     public function createSubscription(SubscriptionRequest $request): SubscriptionResult;
 
     /**
-     * Read a subscription's current status from the gateway (its own status
-     * string, e.g. Stripe "active", Razorpay "authenticated").
-     *
-     * @throws PaymentException
-     */
-    public function getSubscriptionStatus(string $subscriptionId): string;
-
-    /**
-     * Cancel a subscription at the gateway. Returns the cancelled record.
+     * Cancel a subscription at the gateway. Returns the cancelled record. Idempotent: cancelling
+     * an already-cancelled subscription succeeds.
      *
      * @throws PaymentException
      */
@@ -55,4 +53,30 @@ interface SubscriptionGateway
      * @throws PaymentException
      */
     public function updateSubscriptionPrice(string $subscriptionId, SubscriptionRequest $request): SubscriptionResult;
+
+    /** What this gateway's recurring billing supports. */
+    public function capabilities(): SubscriptionCapabilities;
+
+    /**
+     * Read the subscription as the gateway sees it now, normalised.
+     *
+     * @throws PaymentException
+     */
+    public function fetchSubscription(string $subscriptionId): SubscriptionSnapshot;
+
+    /**
+     * Start saving a new payment method for an existing customer (the customer approves it once).
+     *
+     * @param  array<string, scalar>  $metadata
+     *
+     * @throws PaymentException
+     */
+    public function startPaymentMethodChange(?string $customerReference, ?Customer $customer, array $metadata = []): SubscriptionApproval;
+
+    /**
+     * Finish a payment-method change and, when a subscription id is given, make it that subscription's method.
+     *
+     * @throws PaymentException
+     */
+    public function completePaymentMethodChange(string $setupReference, ?string $subscriptionId): PaymentMethodInfo;
 }

@@ -24,6 +24,10 @@ final readonly class SubscriptionResult
         public ?string $id,
         public string $status,
         public array $raw = [],
+        public ?SubscriptionApproval $approval = null,
+        public ?int $currentPeriodEnd = null,
+        public ?string $customerReference = null,
+        public ?string $priceReference = null,
     ) {
     }
 }

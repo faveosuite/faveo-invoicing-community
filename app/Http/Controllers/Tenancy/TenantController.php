@@ -23,7 +23,6 @@ use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\Cloud\CloudApi;
-use App\Services\Payment\AutoRenewalActivationService;
 use App\User;
 use Auth;
 use DB;
@@ -451,13 +450,11 @@ class TenantController extends Controller
 
         $order->subscription()->update(['is_deleted' => 1]);
 
-        foreach (Subscription::where('order_id', $order->id)->get() as $subscription) {
-            try {
-                resolve(AutoRenewalActivationService::class)->deactivate($subscription, cancelAtGateway: true);
-            } catch (Throwable $throwable) {
-                // The instance is already gone; don't fail the deletion over this — log it for follow-up.
-                Logger::exception($throwable);
-            }
+        try {
+            resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($order, 'order_closed');
+        } catch (Throwable $throwable) {
+            // The instance is already gone; don't fail the deletion over this — log it for follow-up.
+            Logger::exception($throwable);
         }
     }
 

@@ -16,6 +16,7 @@ use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Subscription;
 use App\Traits\SystemActivityLogsTrait;
 use DB;
@@ -97,7 +98,7 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read User|null $accountManager
  * @property-read Collection<int, Activity> $activitiesAsSubject
  * @property-read int|null $activities_as_subject_count
- * @property-read Collection<int, Auto_renewal> $auto_renewal
+ * @property-read Collection<int, AutoRenewal> $auto_renewal
  * @property-read int|null $auto_renewal_count
  * @property-read Collection<int, Client> $clients
  * @property-read int|null $clients_count
@@ -303,11 +304,11 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
     }
 
     /**
-     * @return HasMany<Auto_renewal, $this>
+     * @return HasMany<AutoRenewal, $this>
      */
     public function auto_renewal(): HasMany
     {
-        return $this->hasMany(Auto_renewal::class, 'user_id');
+        return $this->hasMany(AutoRenewal::class, 'user_id');
     }
 
     /**

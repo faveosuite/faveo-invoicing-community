@@ -243,7 +243,7 @@ class HomeController extends BaseHomeController
 
         // This always sends the newest release, so it also needs the updates period running.
         $downloadsEnd = resolve(EntitlementService::class)->downloadsEndAt($order);
-        if ($downloadsEnd && now()->gt($downloadsEnd)) {
+        if ($downloadsEnd && now()->gt($downloadsEnd) && ! $order->subscription?->inAutoRenewalGrace()) {
             return errorResponse(__('message.renew_subscription_download'));
         }
 

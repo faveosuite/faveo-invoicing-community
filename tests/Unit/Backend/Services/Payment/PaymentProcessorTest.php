@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Backend\Services\Payment;
+
+use App\Jobs\SendEmail;
+use App\Model\Common\Setting;
+use App\Model\Order\Invoice;
+use App\Model\Payment\OpenPaymentOrder;
+use App\Model\Payment\PaymentAttempt;
+use App\Plugins\Payment\Dto\PaymentEvent;
+use App\Plugins\Payment\Dto\PaymentResult;
+use App\Services\Payment\InvoicePaymentService;
+use App\Services\Payment\OpenPaymentService;
+use App\Services\Payment\PaymentProcessor;
+use App\Services\Payment\PaymentService;
+use App\Services\Payment\PostPaymentService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Queue;
+use Mockery;
+use Mockery\MockInterface;
+use Tests\DBTestCase;
+
+class PaymentProcessorTest extends DBTestCase
+{
+    use DatabaseTransactions;
+
+    private PaymentService&MockInterface $payments;
+
+    private PostPaymentService&MockInterface $postPayment;
+
+    private PaymentProcessor $processor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+        Setting::where('id', 1)->update(['sending_status' => 1]);
+
+        $this->payments = Mockery::mock(PaymentService::class);
+        $this->postPayment = Mockery::mock(PostPaymentService::class);
+        $invoices = new InvoicePaymentService($this->payments, $this->postPayment);
+        $this->processor = new PaymentProcessor($this->payments, $invoices, new OpenPaymentService($this->payments));
+    }
+
+    private function invoice(): Invoice
+    {
+        return Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'USD', 'processing_fee' => null, 'status' => 'pending']);
+    }
+
+    private function attempt(Invoice|OpenPaymentOrder $payable, string $gateway, string $reference, int $minor = 10000): PaymentAttempt
+    {
+        return PaymentAttempt::create([
+            'payable_type' => $payable::class, 'payable_id' => $payable->id, 'gateway' => $gateway,
+            'gateway_reference' => $reference, 'amount_minor' => $minor, 'currency' => 'USD',
+        ]);
+    }
+
+    private function event(string $type, string $reference, array $metadata, ?string $chargeId = null, int $minor = 10000, ?string $reason = null, ?string $refundId = null): PaymentEvent
+    {
+        return new PaymentEvent($type, $reference, $chargeId, $minor, 'USD', $metadata, $reason, $refundId);
+    }
+
+    /** Like the gateway's own record: raw id is the fetched object (PaymentIntent or Checkout Session). */
+    private function paidResult(Invoice $invoice, string $pi, ?string $fetched = null): PaymentResult
+    {
+        return new PaymentResult(true, 'NoFeeGateway', $pi, 'succeeded', [
+            'id' => $fetched ?? $pi, 'metadata' => ['invoice_id' => (string) $invoice->id], 'amount_received' => 10000, 'currency' => 'usd',
+        ]);
+    }
+
+    /** fulfilment records the payment like the real one does, so a second event sees it */
+    private function fulfilmentRecordsPayment(): void
+    {
+        $this->postPayment->shouldReceive('handle')->once()->andReturnUsing(function (Invoice $invoice, string $gateway, ?string $ref): array {
+            app(PostPaymentService::class)->recordPayment($invoice, $gateway, $ref);
+
+            return [];
+        });
+    }
+
+    public function test_succeeded_event_fulfils_via_apply_payment(): void
+    {
+        $invoice = $this->invoice();
+        $this->payments->shouldReceive('fetchPayment')->once()->with('Nofeegateway', 'pi_1')->andReturn($this->paidResult($invoice, 'pi_1'));
+        $this->fulfilmentRecordsPayment();
+
+        $this->processor->handle('nofeegateway', $this->event('succeeded', 'pi_1', ['invoice_id' => (string) $invoice->id], 'pi_1'), 'webhook');
+
+        $this->assertSame(1, $invoice->payments()->where('gateway_reference', 'pi_1')->count());
+    }
+
+    public function test_pi_and_checkout_session_events_for_one_payment_fulfil_once(): void
+    {
+        $invoice = $this->invoice();
+        $attempt = $this->attempt($invoice, 'nofeegateway', 'cs_1');
+        $this->payments->shouldReceive('fetchPayment')->with('Nofeegateway', 'cs_1')->andReturn($this->paidResult($invoice, 'pi_1', 'cs_1'));
+        $this->payments->shouldReceive('fetchPayment')->with('Nofeegateway', 'pi_1')->andReturn($this->paidResult($invoice, 'pi_1'));
+        $this->fulfilmentRecordsPayment();
+
+        $meta = ['invoice_id' => (string) $invoice->id];
+        $this->processor->handle('nofeegateway', $this->event('succeeded', 'cs_1', $meta, 'pi_1'), 'webhook');
+        $this->processor->handle('nofeegateway', $this->event('succeeded', 'pi_1', $meta, 'pi_1'), 'webhook');
+
+        $this->assertSame(1, $invoice->payments()->count());
+        $this->assertSame(PaymentAttempt::SUCCEEDED, $attempt->fresh()->status);
+        Queue::assertNotPushed(SendEmail::class);
+    }
+
+    public function test_failed_event_marks_attempt_failed_and_emails_customer_only_when_old(): void
+    {
+        $invoice = $this->invoice();
+        $fresh = $this->attempt($invoice, 'stripe', 'pi_new');
+        $old = $this->attempt($invoice, 'stripe', 'pi_old');
+        $old->forceFill(['created_at' => now()->subMinutes(20)])->save();
+        $meta = ['invoice_id' => (string) $invoice->id];
+
+        $this->processor->handle('stripe', $this->event('failed', 'pi_new', $meta, reason: 'Card declined'), 'webhook');
+        Queue::assertPushed(SendEmail::class, 1); // admin only
+
+        $this->processor->handle('stripe', $this->event('failed', 'pi_old', $meta, reason: 'Card declined'), 'webhook');
+        Queue::assertPushed(SendEmail::class, 3); // admin + customer "pay again"
+
+        $this->assertSame([PaymentAttempt::FAILED, 'Card declined'], [$fresh->fresh()->status, $fresh->fresh()->status_reason]);
+        $this->assertSame(PaymentAttempt::FAILED, $old->fresh()->status);
+    }
+
+    public function test_refund_is_recorded_once_and_alerts_admin(): void
+    {
+        $invoice = $this->invoice();
+        $attempt = $this->attempt($invoice, 'stripe', 'pi_r');
+        $refund = $this->event('refunded', 'pi_r', ['invoice_id' => (string) $invoice->id], 'pi_r', 10000, refundId: 're_1');
+
+        $this->processor->handle('stripe', $refund, 'webhook');
+        $this->processor->handle('stripe', $refund, 'webhook');
+
+        $this->assertDatabaseCount('payment_refunds', 1, null);
+        $this->assertSame(1, \App\Model\Payment\PaymentRefund::where('gateway_refund_id', 're_1')->count());
+        $this->assertSame(PaymentAttempt::REFUNDED, $attempt->fresh()->status);
+        $this->assertNotSame('refunded', $invoice->fresh()->status);
+        Queue::assertPushed(SendEmail::class, 1);
+    }
+
+    public function test_partial_refund_keeps_the_attempt_status(): void
+    {
+        $invoice = $this->invoice();
+        $attempt = $this->attempt($invoice, 'stripe', 'pi_p');
+        $attempt->update(['status' => PaymentAttempt::SUCCEEDED]);
+
+        $this->processor->handle('stripe', $this->event('refunded', 'pi_p', [], 'pi_p', 4000, refundId: 're_p'), 'webhook');
+
+        $this->assertSame(PaymentAttempt::SUCCEEDED, $attempt->fresh()->status);
+    }
+
+    public function test_dispute_alerts_admin_without_state_change(): void
+    {
+        $invoice = $this->invoice();
+        $attempt = $this->attempt($invoice, 'stripe', 'pi_d');
+
+        $this->processor->handle('stripe', $this->event('disputed', 'pi_d', ['invoice_id' => (string) $invoice->id], 'pi_d', reason: 'needs_response'), 'webhook');
+
+        $this->assertSame(PaymentAttempt::STARTED, $attempt->fresh()->status);
+        $this->assertSame('pending', strtolower((string) $invoice->fresh()->status));
+        Queue::assertPushed(SendEmail::class, 1);
+    }
+
+    public function test_open_pay_succeeded_marks_the_order_paid(): void
+    {
+        $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
+
+        $this->processor->handle('stripe', $this->event('succeeded', 'pi_o', ['order_id' => (string) $order->id], 'pi_o', 5000), 'webhook');
+
+        $this->assertTrue($order->fresh()->isPaid());
+    }
+}

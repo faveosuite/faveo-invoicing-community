@@ -13,6 +13,7 @@ use App\Model\Product\Product;
 use App\Services\Payment\InvoicePaymentService;
 use App\Services\Payment\OpenPaymentService;
 use App\User;
+use App\Services\Payment\WebhookInbox;
 use Mockery;
 use Tests\DBTestCase;
 
@@ -31,25 +32,26 @@ class PaymentControllerTest extends DBTestCase
         parent::tearDown();
     }
 
-    public function test_stripe_webhook_returns_non_500_for_invalid_signature(): void
+    public function test_stripe_webhook_stores_through_the_inbox_and_answers_200(): void
     {
-        // The webhook route is at /pay/webhook/stripe
-        $webhookMock = Mockery::mock(OpenPaymentService::class);
-        $webhookMock->shouldReceive('handleWebhook')
-            ->withAnyArgs()
-            ->andReturn(false);
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->once()
+            ->with('Stripe', Mockery::type('string'), 'good-sig', null)
+            ->andReturn(true);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
 
-        $invoiceMock = Mockery::mock(InvoicePaymentService::class);
+        $this->postJson('/pay/webhook/stripe', ['id' => 'evt_1'], ['Stripe-Signature' => 'good-sig'])->assertStatus(200);
+    }
 
-        $this->app->instance(InvoicePaymentService::class, $invoiceMock);
-        $this->app->instance(OpenPaymentService::class, $webhookMock);
+    public function test_stripe_webhook_returns_400_for_invalid_signature(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->andReturn(false);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
 
-        $response = $this->postJson('/pay/webhook/stripe', [], [
-            'Stripe-Signature' => 'invalid_signature',
-        ]);
-
-        // 400 = invalid signature, or 405/404 if route not found
-        $this->assertContains($response->status(), [200, 400, 404, 405]);
+        $this->postJson('/pay/webhook/stripe', [], ['Stripe-Signature' => 'invalid_signature'])->assertStatus(400);
     }
 
     public function test_pay_init_returns_error_for_nonexistent_invoice(): void
@@ -197,19 +199,24 @@ class PaymentControllerTest extends DBTestCase
 
     public function test_razorpay_webhook_returns_400_for_invalid_signature(): void
     {
-        $webhookMock = Mockery::mock(OpenPaymentService::class);
-        $webhookMock->shouldReceive('handleWebhook')
-            ->with('Razorpay', Mockery::any(), Mockery::any())
-            ->andReturn(false);
-
-        $this->app->instance(OpenPaymentService::class, $webhookMock);
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->with('Razorpay', Mockery::any(), 'bad-sig', Mockery::any())->andReturn(false);
+        $this->app->instance(WebhookInbox::class, $inbox);
         $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
 
-        $response = $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], [
-            'X-Razorpay-Signature' => 'bad-sig',
-        ]);
+        $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], ['X-Razorpay-Signature' => 'bad-sig'])->assertStatus(400);
+    }
 
-        $this->assertContains($response->status(), [200, 400, 404, 405]);
+    public function test_razorpay_webhook_passes_the_event_id_header_to_the_inbox(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->once()->with('Razorpay', Mockery::any(), 'sig', 'evt_rzp_7')->andReturn(true);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
+
+        $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], [
+            'X-Razorpay-Signature' => 'sig', 'X-Razorpay-Event-Id' => 'evt_rzp_7',
+        ])->assertStatus(200);
     }
 
     // =========================================================================
