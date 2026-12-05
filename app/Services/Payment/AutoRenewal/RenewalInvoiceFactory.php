@@ -55,5 +55,4 @@ class RenewalInvoiceFactory
 
         return $invoice->fresh() ?? $invoice;
     }
-
 }
