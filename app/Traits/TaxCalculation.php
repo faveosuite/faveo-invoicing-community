@@ -113,7 +113,7 @@ trait TaxCalculation
             'country' => $country,
             'state' => $state,
             'zip' => $customer->zip ?? '',
-            'city' => $customer->city ?? '',
+            'city' => $customer->city ?? $customer->town ?? '', // users keep their city in `town`
             'is_tax_exempt' => (bool) ($customer->is_tax_exempt ?? false),
         ];
     }

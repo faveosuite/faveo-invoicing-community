@@ -325,7 +325,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                 $status = 'success';
             }
 
-            $user = User::where('id', $user_id)->select('state', 'country', 'zip', 'city', 'is_tax_exempt')->first();
+            $user = User::where('id', $user_id)->select('state', 'country', 'zip', 'town', 'is_tax_exempt')->first();
             if (! $user instanceof User) {
                 throw new Exception('User not found.');
             }

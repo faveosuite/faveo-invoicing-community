@@ -49,7 +49,7 @@ class PaymentProcessorTest extends DBTestCase
         return Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'USD', 'processing_fee' => null, 'status' => 'pending']);
     }
 
-    private function attempt(Invoice|OpenPaymentOrder $payable, string $gateway, string $reference, int $minor = 10000): PaymentAttempt
+    private function makeAttempt(Invoice|OpenPaymentOrder $payable, string $gateway, string $reference, int $minor = 10000): PaymentAttempt
     {
         return PaymentAttempt::create([
             'payable_type' => $payable::class, 'payable_id' => $payable->id, 'gateway' => $gateway,
@@ -94,7 +94,7 @@ class PaymentProcessorTest extends DBTestCase
     public function test_pi_and_checkout_session_events_for_one_payment_fulfil_once(): void
     {
         $invoice = $this->invoice();
-        $attempt = $this->attempt($invoice, 'nofeegateway', 'cs_1');
+        $attempt = $this->makeAttempt($invoice, 'nofeegateway', 'cs_1');
         $this->payments->shouldReceive('fetchPayment')->with('Nofeegateway', 'cs_1')->andReturn($this->paidResult($invoice, 'pi_1', 'cs_1'));
         $this->payments->shouldReceive('fetchPayment')->with('Nofeegateway', 'pi_1')->andReturn($this->paidResult($invoice, 'pi_1'));
         $this->fulfilmentRecordsPayment();
@@ -111,8 +111,8 @@ class PaymentProcessorTest extends DBTestCase
     public function test_failed_event_marks_attempt_failed_and_emails_customer_only_when_old(): void
     {
         $invoice = $this->invoice();
-        $fresh = $this->attempt($invoice, 'stripe', 'pi_new');
-        $old = $this->attempt($invoice, 'stripe', 'pi_old');
+        $fresh = $this->makeAttempt($invoice, 'stripe', 'pi_new');
+        $old = $this->makeAttempt($invoice, 'stripe', 'pi_old');
         $old->forceFill(['created_at' => now()->subMinutes(20)])->save();
         $meta = ['invoice_id' => (string) $invoice->id];
 
@@ -129,7 +129,7 @@ class PaymentProcessorTest extends DBTestCase
     public function test_refund_is_recorded_once_and_alerts_admin(): void
     {
         $invoice = $this->invoice();
-        $attempt = $this->attempt($invoice, 'stripe', 'pi_r');
+        $attempt = $this->makeAttempt($invoice, 'stripe', 'pi_r');
         $refund = $this->event('refunded', 'pi_r', ['invoice_id' => (string) $invoice->id], 'pi_r', 10000, refundId: 're_1');
 
         $this->processor->handle('stripe', $refund, 'webhook');
@@ -145,7 +145,7 @@ class PaymentProcessorTest extends DBTestCase
     public function test_partial_refund_keeps_the_attempt_status(): void
     {
         $invoice = $this->invoice();
-        $attempt = $this->attempt($invoice, 'stripe', 'pi_p');
+        $attempt = $this->makeAttempt($invoice, 'stripe', 'pi_p');
         $attempt->update(['status' => PaymentAttempt::SUCCEEDED]);
 
         $this->processor->handle('stripe', $this->event('refunded', 'pi_p', [], 'pi_p', 4000, refundId: 're_p'), 'webhook');
@@ -156,7 +156,7 @@ class PaymentProcessorTest extends DBTestCase
     public function test_dispute_alerts_admin_without_state_change(): void
     {
         $invoice = $this->invoice();
-        $attempt = $this->attempt($invoice, 'stripe', 'pi_d');
+        $attempt = $this->makeAttempt($invoice, 'stripe', 'pi_d');
 
         $this->processor->handle('stripe', $this->event('disputed', 'pi_d', ['invoice_id' => (string) $invoice->id], 'pi_d', reason: 'needs_response'), 'webhook');
 

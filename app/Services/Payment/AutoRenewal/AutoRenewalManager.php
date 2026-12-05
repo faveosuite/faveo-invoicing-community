@@ -63,7 +63,7 @@ class AutoRenewalManager
     public static function gatewaysFor(string $country): array
     {
         $active = SettingsController::checkPaymentGateway(getCurrencyForClient($country));
-        $active = array_map(strtolower(...), is_array($active) ? $active : []);
+        $active = array_map(strtolower(...), $active);
 
         return array_values(array_filter(
             ['Stripe', 'Razorpay'],
@@ -88,7 +88,7 @@ class AutoRenewalManager
 
         $plan = Plan::find($sub->plan_id);
         $months = $plan instanceof Plan ? BillingInterval::months((int) $plan->days) : null;
-        if ($months === null || ! $plan instanceof Plan) {
+        if ($months === null) {
             return Eligibility::deny("This plan's length can't renew automatically.");
         }
 

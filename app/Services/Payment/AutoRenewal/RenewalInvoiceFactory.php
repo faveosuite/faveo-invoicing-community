@@ -15,10 +15,10 @@ use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Support\Money;
+use App\Services\AgentCountService;
 use App\Services\Payment\ProcessingFee;
 use App\User;
 use Exception;
-use Illuminate\Support\Facades\DB;
 
 /** The invoice for a charge the gateway already took: built from the stored quote, totalled at what was charged. */
 class RenewalInvoiceFactory
@@ -42,7 +42,7 @@ class RenewalInvoiceFactory
         }
 
         $currency = $event->currency ?? $quote->currency;
-        $item = (new BaseRenewController)->generateInvoice($product, $user, $order->id, $plan->id, $quote->net, '', $this->agents($order), $currency);
+        $item = (new BaseRenewController)->generateInvoice($product, $user, $order->id, $plan->id, $quote->net, '', resolve(AgentCountService::class)->total($order), $currency);
         if (! $item instanceof InvoiceItem) {
             throw new Exception('Failed to generate the renewal invoice for order '.$order->number.'.');
         }
@@ -56,22 +56,4 @@ class RenewalInvoiceFactory
         return $invoice->fresh() ?? $invoice;
     }
 
-    /** Agents on the order now: latest invoice line, else the serial key's last digits, else the first invoice. */
-    private function agents(Order $order): mixed
-    {
-        $latest = DB::table('order_invoice_relations')->where('order_id', $order->id)->latest('id')->value('invoice_id');
-        $agents = $latest ? DB::table('invoice_items')->where('invoice_id', $latest)->whereNotNull('agents')->value('agents') : null;
-
-        if (! $agents && ! empty($order->serial_key)) {
-            $digits = ltrim(substr((string) $order->serial_key, -4), '0');
-            $agents = $digits !== '' ? (int) $digits : null;
-        }
-
-        if (! $agents) {
-            $first = DB::table('order_invoice_relations')->where('order_id', $order->id)->oldest('id')->value('invoice_id');
-            $agents = $first ? DB::table('invoice_items')->where('invoice_id', $first)->value('agents') : null;
-        }
-
-        return $agents;
-    }
 }

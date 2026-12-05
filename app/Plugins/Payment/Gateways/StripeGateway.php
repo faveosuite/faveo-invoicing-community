@@ -622,7 +622,7 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
     {
         try {
             $customerReference ??= $this->createCustomer($customer, 'ar'.($metadata['auto_renewal_id'] ?? uniqid()));
-            $setup = $this->client()->setupIntents->create([ // @phpstan-ignore argument.type
+            $setup = $this->client()->setupIntents->create([
                 'customer' => $customerReference,
                 'usage' => 'off_session',
                 ...($this->dynamicPaymentMethods ? ['automatic_payment_methods' => ['enabled' => true]] : ['payment_method_types' => ['card']]),

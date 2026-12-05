@@ -14,7 +14,7 @@ class PaymentAttemptTest extends DBTestCase
 {
     use DatabaseTransactions;
 
-    private function attempt(string $gateway, string $reference): PaymentAttempt
+    private function makeAttempt(string $gateway, string $reference): PaymentAttempt
     {
         $invoice = Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'INR']);
 
@@ -26,7 +26,7 @@ class PaymentAttemptTest extends DBTestCase
 
     public function test_matching_finds_razorpay_attempt_by_order_id(): void
     {
-        $attempt = $this->attempt('razorpay', 'order_'.uniqid());
+        $attempt = $this->makeAttempt('razorpay', 'order_'.uniqid());
 
         $found = PaymentAttempt::matching('razorpay', new PaymentResult(true, 'Razorpay', 'pay_1', 'captured', ['order_id' => $attempt->gateway_reference]));
 
@@ -37,14 +37,14 @@ class PaymentAttemptTest extends DBTestCase
 
     public function test_matching_finds_stripe_attempt_by_reference(): void
     {
-        $attempt = $this->attempt('stripe', 'pi_'.uniqid());
+        $attempt = $this->makeAttempt('stripe', 'pi_'.uniqid());
 
         $this->assertTrue($attempt->is(PaymentAttempt::matching('Stripe', new PaymentResult(true, 'Stripe', $attempt->gateway_reference))));
     }
 
     public function test_matching_ignores_other_gateways_and_unknown_references(): void
     {
-        $attempt = $this->attempt('stripe', 'pi_'.uniqid());
+        $attempt = $this->makeAttempt('stripe', 'pi_'.uniqid());
 
         $this->assertNull(PaymentAttempt::matching('razorpay', new PaymentResult(true, 'Razorpay', $attempt->gateway_reference)));
         $this->assertNull(PaymentAttempt::matching('stripe', new PaymentResult(true, 'Stripe', null, '', ['id' => ''])));

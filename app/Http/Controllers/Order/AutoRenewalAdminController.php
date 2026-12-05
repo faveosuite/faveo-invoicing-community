@@ -31,12 +31,6 @@ class AutoRenewalAdminController extends Controller
 
     private const FAILURE_TYPES = ['payment_failed', 'action_required', 'cancelled', 'alert'];
 
-    public function __construct()
-    {
-        $this->middleware('auth');
-        $this->middleware('admin');
-    }
-
     public function index(Request $request): JsonResponse
     {
         $request->validate(['state' => ['nullable', Rule::enum(AutoRenewalStatus::class)]]);

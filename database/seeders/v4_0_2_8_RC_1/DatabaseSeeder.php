@@ -669,7 +669,7 @@ class DatabaseSeeder extends Seeder
 
         $report = resolve(LegacyAutoRenewalMover::class)->run();
         Log::info('Moved legacy auto-renewals to the new engine', ['orders' => $report]);
-        $this->command->table(['Order', 'Before', 'Done', 'Dates'], $report);
+        $this->command?->table(['Order', 'Before', 'Done', 'Dates'], $report);
 
         $this->dropLegacyAutoRenewalColumns();
     }
@@ -677,7 +677,7 @@ class DatabaseSeeder extends Seeder
     public function dropLegacyAutoRenewalColumns(): void
     {
         $deleted = DB::table('auto_renewals')->whereNull('status')->orWhereNull('gateway')->delete();
-        $this->command->info("Deleted {$deleted} old auto-renewal row(s) that were never in use.");
+        $this->command?->info("Deleted {$deleted} old auto-renewal row(s) that were never in use.");
 
         // The table rebuild re-checks foreign keys, and production has rows whose user was deleted.
         Schema::disableForeignKeyConstraints();
