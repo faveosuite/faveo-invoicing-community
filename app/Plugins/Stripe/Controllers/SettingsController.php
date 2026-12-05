@@ -13,7 +13,6 @@ use Arr;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Logger;
 use Stripe\Exception\AuthenticationException;
 use Stripe\StripeClient;
 

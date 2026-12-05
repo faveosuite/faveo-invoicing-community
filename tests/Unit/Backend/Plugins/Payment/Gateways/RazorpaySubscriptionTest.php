@@ -25,17 +25,35 @@ class RazorpaySubscriptionTest extends TestCase
             {
             }
 
-            public function offsetExists(mixed $k): bool { return isset($this->data[$k]); }
+            public function offsetExists(mixed $k): bool
+            {
+                return isset($this->data[$k]);
+            }
 
-            public function offsetGet(mixed $k): mixed { return $this->data[$k] ?? null; }
+            public function offsetGet(mixed $k): mixed
+            {
+                return $this->data[$k] ?? null;
+            }
 
-            public function offsetSet(mixed $k, mixed $v): void { $this->data[$k] = $v; }
+            public function offsetSet(mixed $k, mixed $v): void
+            {
+                $this->data[$k] = $v;
+            }
 
-            public function offsetUnset(mixed $k): void { unset($this->data[$k]); }
+            public function offsetUnset(mixed $k): void
+            {
+                unset($this->data[$k]);
+            }
 
-            public function __get(string $k): mixed { return is_array($this->data[$k] ?? null) ? RazorpaySubscriptionTest::entity($this->data[$k]) : ($this->data[$k] ?? null); }
+            public function __get(string $k): mixed
+            {
+                return is_array($this->data[$k] ?? null) ? RazorpaySubscriptionTest::entity($this->data[$k]) : ($this->data[$k] ?? null);
+            }
 
-            public function toArray(): array { return $this->data; }
+            public function toArray(): array
+            {
+                return $this->data;
+            }
         };
     }
 
@@ -52,7 +70,9 @@ class RazorpaySubscriptionTest extends TestCase
             {
                 $this->plan = new class($test)
                 {
-                    public function __construct(private RazorpaySubscriptionTest $test) {}
+                    public function __construct(private RazorpaySubscriptionTest $test)
+                    {
+                    }
 
                     public function create(array $p): object
                     {
@@ -63,7 +83,9 @@ class RazorpaySubscriptionTest extends TestCase
                 };
                 $this->subscription = new class($test)
                 {
-                    public function __construct(private RazorpaySubscriptionTest $test) {}
+                    public function __construct(private RazorpaySubscriptionTest $test)
+                    {
+                    }
 
                     public function create(array $p): object
                     {
@@ -79,17 +101,32 @@ class RazorpaySubscriptionTest extends TestCase
 
                         return new class($data, $test) implements \ArrayAccess
                         {
-                            public function __construct(private array $data, private RazorpaySubscriptionTest $test) {}
+                            public function __construct(private array $data, private RazorpaySubscriptionTest $test)
+                            {
+                            }
 
-                            public function offsetExists(mixed $k): bool { return isset($this->data[$k]); }
+                            public function offsetExists(mixed $k): bool
+                            {
+                                return isset($this->data[$k]);
+                            }
 
-                            public function offsetGet(mixed $k): mixed { return $this->data[$k] ?? null; }
+                            public function offsetGet(mixed $k): mixed
+                            {
+                                return $this->data[$k] ?? null;
+                            }
 
-                            public function offsetSet(mixed $k, mixed $v): void {}
+                            public function offsetSet(mixed $k, mixed $v): void
+                            {
+                            }
 
-                            public function offsetUnset(mixed $k): void {}
+                            public function offsetUnset(mixed $k): void
+                            {
+                            }
 
-                            public function toArray(): array { return $this->data; }
+                            public function toArray(): array
+                            {
+                                return $this->data;
+                            }
 
                             public function cancel(): object
                             {

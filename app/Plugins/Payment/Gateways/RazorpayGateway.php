@@ -4,18 +4,18 @@ namespace App\Plugins\Payment\Gateways;
 
 use App\Plugins\Payment\Contracts\PaymentGateway;
 use App\Plugins\Payment\Contracts\SubscriptionGateway;
+use App\Plugins\Payment\Dto\Customer;
 use App\Plugins\Payment\Dto\PaymentEvent;
+use App\Plugins\Payment\Dto\PaymentMethodInfo;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
-use App\Plugins\Payment\Dto\Customer;
-use App\Plugins\Payment\Dto\PaymentMethodInfo;
+use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Dto\SubscriptionApproval;
 use App\Plugins\Payment\Dto\SubscriptionCapabilities;
-use App\Plugins\Payment\Dto\SubscriptionSnapshot;
-use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Dto\SubscriptionRequest;
 use App\Plugins\Payment\Dto\SubscriptionResult;
+use App\Plugins\Payment\Dto\SubscriptionSnapshot;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Exceptions\SignatureVerificationException;
 use App\Plugins\Payment\Support\Money;
@@ -258,7 +258,7 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
             return $this->renewalEvents($type, $event);
         }
         // Subscription charges carry no order: the subscription flow handles them.
-        if (($payment !== [] && empty($payment['order_id']) && ! str_starts_with($type, 'refund.') && ! str_starts_with($type, 'payment.dispute.'))) {
+        if ($payment !== [] && empty($payment['order_id']) && ! str_starts_with($type, 'refund.') && ! str_starts_with($type, 'payment.dispute.')) {
             return [];
         }
 

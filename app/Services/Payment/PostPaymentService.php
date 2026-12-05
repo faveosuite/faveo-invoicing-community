@@ -2,8 +2,6 @@
 
 namespace App\Services\Payment;
 
-use App\Model\Payment\AutoRenewal;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Events\OrderPlacedEvent;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Controllers\Order\RenewController;
@@ -16,9 +14,11 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
+use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Traits\Payment\PostPaymentHandle;
 use App\Traits\TaxCalculation;
 use App\User;

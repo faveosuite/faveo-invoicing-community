@@ -9,8 +9,8 @@ use App\Plugins\Payment\Dto\PaymentMethodInfo;
 use App\Plugins\Payment\Dto\SubscriptionApproval;
 use App\Plugins\Payment\Dto\SubscriptionCapabilities;
 use App\Plugins\Payment\Dto\SubscriptionRequest;
-use App\Plugins\Payment\Dto\SubscriptionSnapshot;
 use App\Plugins\Payment\Dto\SubscriptionResult;
+use App\Plugins\Payment\Dto\SubscriptionSnapshot;
 use App\Plugins\Payment\Exceptions\PaymentException;
 
 /**

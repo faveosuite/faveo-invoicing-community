@@ -3,13 +3,13 @@
 namespace Tests\Unit\Backend\Http\Controllers\Tenancy;
 
 use App\CloudPopUp;
-use App\Model\Payment\AutoRenewal;
 use App\Http\Controllers\Tenancy\TenantController;
 use App\License\Models\Installation;
 use App\License\Models\License;
 use App\Model\Common\FaveoCloud;
 use App\Model\Common\StatusSetting;
 use App\Model\Order\Order;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
