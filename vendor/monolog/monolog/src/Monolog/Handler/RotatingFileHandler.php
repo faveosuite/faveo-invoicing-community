@@ -90,7 +90,6 @@ class RotatingFileHandler extends StreamHandler
         }
         $this->filenameFormat = $filenameFormat;
         $this->url = $this->getTimedFilename();
-        $this->nextRotation = $this->getNextRotation();
         $this->close();
 
         return $this;
@@ -337,20 +336,10 @@ class RotatingFileHandler extends StreamHandler
             self::appendDirectorySeparator($fileInfo['dirname'] ?? '') . $this->filenameFormat
         );
         if (isset($fileInfo['extension'])) {
-            $glob .= '.'.self::escapeGlob($fileInfo['extension']);
+            $glob .= '.'.$fileInfo['extension'];
         }
 
         return $glob;
-    }
-
-    /**
-     * Makes glob metacharacters in a literal part of the pattern match only
-     * themselves, as otherwise "logs[1]/foo.log" would look for its rotated
-     * files in "logs1/".
-     */
-    private static function escapeGlob(string $literal): string
-    {
-        return strtr($literal, ['[' => '[[]', '*' => '[*]', '?' => '[?]']);
     }
 
     protected function setDateFormat(string $dateFormat): void

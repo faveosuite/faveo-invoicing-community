@@ -14,7 +14,6 @@ namespace Twig;
 
 use Twig\Error\Error;
 use Twig\Error\RuntimeError;
-use Twig\Loader\LoaderInterface;
 
 /**
  * Default base class for compiled templates.
@@ -49,7 +48,6 @@ abstract class Template
     ) {
         $this->useYield = $env->useYield();
         $this->extensions = $env->getExtensions();
-        $this->loader = $env->getLoader();
     }
 
     /**

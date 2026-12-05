@@ -213,14 +213,14 @@ final class Path
         }
 
         // Maintain scheme
-        if (preg_match('{^[a-zA-Z0-9+.-]{2,}://}', $path, $m)) {
-            $scheme = $m[0];
-            $path = substr($path, \strlen($scheme));
+        if (false !== $schemeSeparatorPosition = strpos($path, '://')) {
+            $scheme = substr($path, 0, $schemeSeparatorPosition + 3);
+            $path = substr($path, $schemeSeparatorPosition + 3);
         } else {
             $scheme = '';
         }
 
-        $firstCharacter = $path[0] ?? '';
+        $firstCharacter = $path[0];
 
         if ('/' === $firstCharacter) {
             return $scheme.'/';
@@ -265,12 +265,8 @@ final class Path
         }
 
         if (null !== $extension) {
-            $filename = basename($path);
-            if (str_starts_with($extension, '.') || str_ends_with($filename, '.'.$extension)) {
-                $filename = basename($filename, $extension);
-            }
-
-            return rtrim($filename, '.');
+            // remove extension and trailing dot
+            return rtrim(basename($path, $extension), '.');
         }
 
         return pathinfo($path, \PATHINFO_FILENAME);
@@ -359,7 +355,7 @@ final class Path
         }
 
         // No actual extension in path
-        if ('' === $actualExtension) {
+        if (!$actualExtension) {
             return $path.(str_ends_with($path, '.') ? '' : '.').$extension;
         }
 
@@ -376,7 +372,7 @@ final class Path
         }
 
         // URLs and stream wrappers are considered absolute
-        if (preg_match('{^[a-zA-Z0-9+.-]{2,}://}', $path)) {
+        if (str_contains($path, '://') && null !== parse_url($path, \PHP_URL_SCHEME)) {
             return true;
         }
 
@@ -464,9 +460,9 @@ final class Path
             return self::canonicalize($path);
         }
 
-        if (preg_match('{^[a-zA-Z0-9+.-]{2,}://}', $basePath, $m)) {
-            $scheme = $m[0];
-            $basePath = substr($basePath, \strlen($scheme));
+        if (false !== $schemeSeparatorPosition = strpos($basePath, '://')) {
+            $scheme = substr($basePath, 0, $schemeSeparatorPosition + 3);
+            $basePath = substr($basePath, $schemeSeparatorPosition + 3);
         } else {
             $scheme = '';
         }
@@ -597,7 +593,7 @@ final class Path
      */
     public static function isLocal(string $path): bool
     {
-        return '' !== $path && !preg_match('{^[a-zA-Z0-9+.-]{2,}://}', $path);
+        return '' !== $path && !str_contains($path, '://');
     }
 
     /**
@@ -732,10 +728,6 @@ final class Path
      */
     public static function isBasePath(string $basePath, string $ofPath): bool
     {
-        if ('' === $basePath) {
-            trigger_deprecation('symfony/filesystem', '8.2', 'Passing an empty string as the base path to "%s()" is deprecated, pass "/" instead.', __METHOD__);
-        }
-
         $basePath = self::canonicalize($basePath);
         $ofPath = self::canonicalize($ofPath);
 
@@ -803,9 +795,9 @@ final class Path
         }
 
         // Remember scheme as part of the root, if any
-        if (preg_match('{^[a-zA-Z0-9+.-]{2,}://}', $path, $m)) {
-            $root = $m[0];
-            $path = substr($path, \strlen($root));
+        if (false !== $schemeSeparatorPosition = strpos($path, '://')) {
+            $root = substr($path, 0, $schemeSeparatorPosition + 3);
+            $path = substr($path, $schemeSeparatorPosition + 3);
         } else {
             $root = '';
         }

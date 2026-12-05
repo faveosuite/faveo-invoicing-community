@@ -84,7 +84,6 @@ return static function (ContainerConfigurator $container) {
 
         // lists the built-in constraints for the translation extractor; as excluded definitions, they are never instantiated
         ->load('Symfony\Component\Validator\Constraints\\', $validatorsDir.'/*Validator.php')
-            ->exclude($validatorsDir.'/ExpressionLanguageSyntaxValidator.php')
             ->abstract()
             ->tag('container.excluded')
             ->tag('validator.constraint_validator')

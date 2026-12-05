@@ -1137,21 +1137,21 @@ class SSH2
 
         $this->bitmap |= self::MASK_CONSTRUCTOR;
 
-        $this->curTimeout = $this->timeout ?: false;
+        $this->curTimeout = $this->timeout;
 
         if (!is_resource($this->fsock)) {
             $start = microtime(true);
             // with stream_select a timeout of 0 means that no timeout takes place;
             // with fsockopen a timeout of 0 means that you instantly timeout
-            // to resolve this incompatibility a timeout of 3,600 (an hour) will be used for fsockopen if timeout is 0
-            $this->fsock = @fsockopen($this->host, $this->port, $errno, $errstr, $this->curTimeout === false ? 3600 : $this->curTimeout);
+            // to resolve this incompatibility a timeout of 100,000 will be used for fsockopen if timeout is 0
+            $this->fsock = @fsockopen($this->host, $this->port, $errno, $errstr, $this->curTimeout == 0 ? 100000 : $this->curTimeout);
             if (!$this->fsock) {
                 $host = $this->host . ':' . $this->port;
                 throw new ServiceUnavailableException(rtrim("Cannot connect to $host. Error $errno. $errstr"));
             }
             $elapsed = microtime(true) - $start;
 
-            if ($this->curTimeout !== false) {
+            if ($this->curTimeout) {
                 $this->curTimeout -= $elapsed;
                 if ($this->curTimeout < 0) {
                     throw new TimeoutException('Connection timed out whilst attempting to open socket connection');
@@ -2458,8 +2458,7 @@ class SSH2
      */
     public function setTimeout(int $timeout): void
     {
-        $this->timeout = $timeout;
-        $this->curTimeout = $this->timeout ?: false;
+        $this->timeout = $this->curTimeout = $timeout;
     }
 
     /**
@@ -2484,7 +2483,7 @@ class SSH2
 
     protected function initExec(string $command): void
     {
-        $this->curTimeout = $this->timeout ?: false;
+        $this->curTimeout = $this->timeout;
         $this->is_timeout = false;
         $this->stdErrorLog = '';
 
@@ -2799,7 +2798,7 @@ class SSH2
             throw new InvalidStateException('Operation disallowed prior to login()');
         }
 
-        $this->curTimeout = $this->timeout ?: false;
+        $this->curTimeout = $this->timeout;
         $this->is_timeout = false;
 
         if ($channel === null) {
@@ -2872,7 +2871,7 @@ class SSH2
             $this->openShell();
         }
 
-        $this->curTimeout = $this->timeout ?: false;
+        $this->curTimeout = $this->timeout;
         $this->is_timeout = false;
         $this->send_channel_packet($channel, $cmd);
     }
@@ -3156,14 +3155,14 @@ class SSH2
     {
         $sec = (int) ini_get('default_socket_timeout');
         $usec = 0;
-        if ($this->curTimeout !== false) {
+        if ($this->curTimeout > 0) {
             $sec = (int) floor($this->curTimeout);
             $usec = (int) (1000000 * ($this->curTimeout - $sec));
         }
         if ($this->keepAlive > 0) {
             $elapsed = microtime(true) - $this->last_packet;
             $timeout = max($this->keepAlive - $elapsed, 0);
-            if ($this->curTimeout === false || $timeout < $this->curTimeout) {
+            if (!$this->curTimeout || $timeout < $this->curTimeout) {
                 $sec = (int) floor($timeout);
                 $usec = (int) (1000000 * ($timeout - $sec));
             }
@@ -3229,7 +3228,7 @@ class SSH2
                 'plain' => '', // the packet in plain text, excluding packet_length header
                 'packet_length' => null, // the packet_length value pulled from the payload
                 'size' => $this->decrypt_block_size, // the total size of this packet to be read from the socket
-                // initialize to read single block until packet_length is available
+                                                     // initialize to read single block until packet_length is available
             ];
         }
         $packet = $this->binary_packet_buffer;
@@ -3238,7 +3237,7 @@ class SSH2
                 $this->disconnect_helper(DisconnectReason::CONNECTION_LOST);
                 throw new ConnectionClosedException('Connection closed by server');
             }
-            if ($this->curTimeout !== false && $this->curTimeout <= 0) {
+            if ($this->curTimeout < 0) {
                 $this->is_timeout = true;
                 throw new TimeoutException('Timed out waiting for server');
             }
@@ -3250,7 +3249,7 @@ class SSH2
             $raw = stream_get_contents($this->fsock, $packet->size - strlen($packet->raw));
             $elapsed = microtime(true) - $start;
             $packet->read_time += $elapsed;
-            if ($this->curTimeout !== false) {
+            if ($this->curTimeout > 0) {
                 $this->curTimeout -= $elapsed;
             }
             if ($raw === false) {
@@ -4619,7 +4618,7 @@ class SSH2
             'twofish192-cbc', // OPTIONAL          Twofish with a 192-bit key
             'twofish256-cbc',
             'twofish-cbc',    // OPTIONAL          alias for "twofish256-cbc"
-            //                   (this is being retained for historical reasons)
+                              //                   (this is being retained for historical reasons)
 
             'blowfish-ctr',   // OPTIONAL          Blowfish in SDCTR mode
 
@@ -4629,7 +4628,7 @@ class SSH2
 
             '3des-cbc',       // REQUIRED          three-key 3DES in CBC mode
 
-            //'none'           // OPTIONAL          no encryption; NOT RECOMMENDED
+             //'none'           // OPTIONAL          no encryption; NOT RECOMMENDED
         ];
 
         if (self::$crypto_engine) {

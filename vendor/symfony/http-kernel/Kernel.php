@@ -242,10 +242,6 @@ abstract class Kernel extends AbstractKernel implements KernelInterface, Reboota
             'kernel.charset' => $this->getCharset(),
         ];
 
-        // filesystem paths are literals: a percent sign in them must be escaped
-        // so that the parameter bag does not read it as a parameter reference
-        $escape = static fn (string $path): string => str_replace('%', '%%', $path);
-
         foreach ($this->bundles as $name => $bundle) {
             if ($bundle instanceof BundleAdapter) {
                 $parameters['kernel.bundles'][$name] = $bundle->getInnerBundle()::class;

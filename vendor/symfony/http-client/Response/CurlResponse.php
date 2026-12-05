@@ -181,8 +181,7 @@ final class CurlResponse implements ResponseInterface, StreamableInterface
         $multi->openHandles[$id] = [$ch, $options];
         curl_multi_add_handle($multi->handle, $ch);
 
-        // Decorators call __destruct() on responses that can still be read (e.g. through toStream()), so the canary closes the debug buffer
-        $this->canary = new Canary(static function () use ($ch, $multi, $id, &$info, $debugBuffer) {
+        $this->canary = new Canary(static function () use ($ch, $multi, $id) {
             unset($multi->pauseExpiries[$id], $multi->openHandles[$id], $multi->handlesActivity[$id]);
             curl_setopt($ch, \CURLOPT_PRIVATE, '_0');
             $multi->handlesToRemove[$id] = $ch;
@@ -419,7 +418,7 @@ final class CurlResponse implements ResponseInterface, StreamableInterface
             self::addResponseHeaders([substr($data, 0, -2)], $info, $headers);
 
             if (!str_starts_with($data, 'HTTP/')) {
-                if (null === $location && 0 === stripos($data, 'Location:')) {
+                if (0 === stripos($data, 'Location:')) {
                     $location = trim(substr($data, 9, -2));
                 }
 

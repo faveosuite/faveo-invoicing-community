@@ -454,8 +454,6 @@ final class NativeHttpClient implements HttpClientInterface, LoggerAwareInterfac
                 $url['authority'] = substr_replace($url['authority'], $ip, -\strlen($host) - \strlen($port), \strlen($host));
             }
 
-            unset($url['fragment']);
-
             return implode('', $url);
         };
     }

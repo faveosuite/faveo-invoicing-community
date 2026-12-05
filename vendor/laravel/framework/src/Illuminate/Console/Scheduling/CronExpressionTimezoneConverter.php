@@ -26,12 +26,6 @@ class CronExpressionTimezoneConverter
             $event, $eventTimezone, $timezone
         );
 
-        if (is_null($offsetComponents)) {
-            return [$event->expression];
-        }
-
-        [$totalOffsetMinutes, $hourOffset, $minuteOffset] = $offsetComponents;
-
         if ($totalOffsetMinutes === 0) {
             return [$event->expression];
         }
@@ -62,7 +56,7 @@ class CronExpressionTimezoneConverter
     /**
      * Get offset components between the event and display timezones.
      *
-     * @return array{int, int, int}|null
+     * @return array{int, int, int}
      */
     protected static function offsetComponents(Event $event, DateTimeZone $eventTimezone, DateTimeZone $displayTimezone)
     {
@@ -76,13 +70,6 @@ class CronExpressionTimezoneConverter
             $displayTimezone->getOffset($at) - $eventTimezone->getOffset($at),
             60
         );
-
-        if ($nextAt && $totalOffsetMinutes !== intdiv(
-            $displayTimezone->getOffset($nextAt) - $eventTimezone->getOffset($nextAt),
-            60
-        )) {
-            return null;
-        }
 
         return [$totalOffsetMinutes, intdiv($totalOffsetMinutes, 60), $totalOffsetMinutes % 60];
     }

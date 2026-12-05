@@ -819,6 +819,8 @@ class SFTP extends SSH2
             return $files;
         }
 
+        static $depth = 0;
+
         foreach ($files as $key => $value) {
             if ($depth != 0 && $key == '..') {
                 unset($files[$key]);
@@ -2593,7 +2595,7 @@ class SFTP extends SSH2
     {
         // in SSH2.php the timeout is cumulative per function call. eg. exec() will
         // timeout after 10s. but for SFTP.php it's cumulative per packet
-        $this->curTimeout = $this->timeout ?: false;
+        $this->curTimeout = $this->timeout;
         $this->is_timeout = false;
 
         $packet = $this->use_request_id ?
@@ -2656,7 +2658,7 @@ class SFTP extends SSH2
 
         // in SSH2.php the timeout is cumulative per function call. eg. exec() will
         // timeout after 10s. but for SFTP.php it's cumulative per packet
-        $this->curTimeout = $this->timeout ?: false;
+        $this->curTimeout = $this->timeout;
         $this->is_timeout = false;
 
         $start = microtime(true);

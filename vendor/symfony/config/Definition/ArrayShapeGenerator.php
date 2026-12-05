@@ -19,22 +19,15 @@ use Symfony\Component\Config\Loader\ParamConfigurator;
  */
 final class ArrayShapeGenerator
 {
-    /**
-     * @param (\Closure(string $alias): ?string)|null $resolveAlias Returns the name of the type describing the configuration rooted at the given name, or null when unknown
-     */
-    public static function generate(NodeInterface $node, ?\Closure $resolveAlias = null): string
+    public static function generate(NodeInterface $node): string
     {
         // "*/" anywhere in the shape (a comment, an enum value, a node name) would prematurely
         // close the surrounding doc block, so the slash is escaped to keep the value readable
-        return str_replace(['*/', "\n"], ['*\/', "\n * "], self::doGeneratePhpDoc($node, 1, $resolveAlias));
+        return str_replace(['*/', "\n"], ['*\/', "\n * "], self::doGeneratePhpDoc($node));
     }
 
-    private static function doGeneratePhpDoc(NodeInterface $node, int $nestingLevel = 1, ?\Closure $resolveAlias = null): string
+    private static function doGeneratePhpDoc(NodeInterface $node, int $nestingLevel = 1): string
     {
-        if ($node instanceof BaseNode && null !== ($alias = $node->getAttribute('alias_of')) && null !== $type = $resolveAlias?->__invoke($alias)) {
-            return $type;
-        }
-
         if (!$node instanceof ArrayNode) {
             $typeString = match (true) {
                 $node instanceof BooleanNode => $node->hasDefaultValue() && null === $node->getDefaultValue() ? 'bool|null' : 'bool',
@@ -58,7 +51,7 @@ final class ArrayShapeGenerator
 
         if ($node instanceof PrototypedArrayNode) {
             $isHashmap = (bool) $node->getKeyAttribute();
-            $arrayShape = ($isHashmap ? 'array<string, ' : 'list<').self::doGeneratePhpDoc($node->getPrototype(), $nestingLevel, $resolveAlias).'>';
+            $arrayShape = ($isHashmap ? 'array<string, ' : 'list<').self::doGeneratePhpDoc($node->getPrototype(), $nestingLevel).'>';
 
             return implode('|', [...self::getNormalizedTypes($node, ['array', 'any']), $arrayShape]);
         }
@@ -67,10 +60,7 @@ final class ArrayShapeGenerator
             return $node->hasDefaultValue() && null === $node->getDefaultValue() ? 'array<mixed>|null' : 'array<mixed>';
         }
 
-        $elementsAtParentLevel = array_filter($children, static fn (NodeInterface $child) => $child instanceof PrototypedArrayNode && null !== $child->getAttribute('elements_at_parent_level'));
-
         $arrayShape = \sprintf("array{%s\n", self::generateInlinePhpDocForNode($node));
-        $arrayShape .= self::generateArrayShapeChildren($node, $children, $nestingLevel, $resolveAlias);
 
         foreach ($children as $child) {
             $arrayShape .= str_repeat('    ', $nestingLevel).self::dumpNodeKey($child, $node).': ';
@@ -86,46 +76,7 @@ final class ArrayShapeGenerator
 
         $arrayShape = $arrayShape.str_repeat('    ', $nestingLevel - 1).'}';
 
-        foreach ($elementsAtParentLevel as $child) {
-            $element = $child->getPrototype();
-
-            if (!$element instanceof ArrayNode) {
-                continue;
-            }
-
-            // the keys of the elements of the child are given in this node instead of in the child
-            $siblings = array_filter($children, static fn (NodeInterface $sibling) => $sibling !== $child);
-            // the key that names the elements is consumed by the child, so the elements cannot provide it
-            $keyAttribute = $child->getKeyAttribute();
-            $elementChildren = null === $keyAttribute ? $element->getChildren() : array_diff_key($element->getChildren(), [$keyAttribute => true]);
-
-            $arrayShape .= \sprintf("|array{\n%s%s%s%s}",
-                self::generateArrayShapeChildren($node, $siblings, $nestingLevel, $resolveAlias),
-                self::generateArrayShapeChildren($element, $elementChildren, $nestingLevel, $resolveAlias),
-                $element->shouldIgnoreExtraKeys() ? str_repeat('    ', $nestingLevel)."...<string, mixed>\n" : '',
-                str_repeat('    ', $nestingLevel - 1),
-            );
-        }
-
         return implode('|', [...self::getNormalizedTypes($node, ['array', 'any']), $arrayShape]);
-    }
-
-    /**
-     * @param array<string, NodeInterface> $children
-     */
-    private static function generateArrayShapeChildren(ArrayNode $parent, array $children, int $nestingLevel, ?\Closure $resolveAlias): string
-    {
-        $arrayShape = '';
-
-        foreach ($children as $child) {
-            $arrayShape .= str_repeat('    ', $nestingLevel).self::dumpNodeKey($child, $parent).': ';
-
-            $arrayShape .= self::doGeneratePhpDoc($child, 1 + $nestingLevel, $resolveAlias);
-
-            $arrayShape .= \sprintf(",%s\n", !$child instanceof ArrayNode ? self::generateInlinePhpDocForNode($child) : '');
-        }
-
-        return $arrayShape;
     }
 
     private static function dumpNodeKey(NodeInterface $node, ?ArrayNode $parent = null): string
@@ -169,10 +120,6 @@ final class ArrayShapeGenerator
 
         if ($info = $node->getInfo()) {
             $comment .= ' // '.$info;
-        }
-
-        if ($node->getAttribute('resolves_at_compile_time', false)) {
-            $comment .= ' // Resolved at compile time';
         }
 
         if ((!$node instanceof ArrayNode || ($node = $node->getParent()) instanceof PrototypedArrayNode) && $node->hasDefaultValue()) {

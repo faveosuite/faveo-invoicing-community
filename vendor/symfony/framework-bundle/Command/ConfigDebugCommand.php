@@ -19,7 +19,6 @@ use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Completion\CompletionSuggestions;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Exception\LogicException;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -101,7 +100,7 @@ class ConfigDebugCommand extends AbstractConfigCommand
 
         $format = $input->getOption('format');
 
-        if (\in_array($format, ['txt', 'yaml'], true) && !class_exists(Yaml::class)) {
+        if (\in_array($format, ['txt', 'yml'], true) && !class_exists(Yaml::class)) {
             $errorIo->error('Setting the "format" option to "txt" or "yaml" requires the Symfony Yaml component. Try running "composer install symfony/yaml" or use "--format=json" instead.');
 
             return 1;
@@ -110,15 +109,15 @@ class ConfigDebugCommand extends AbstractConfigCommand
         if (null === $path = $input->getArgument('path')) {
             if ('txt' === $input->getOption('format')) {
                 $io->title(
-                    \sprintf('Current configuration for %s', OutputFormatter::escape($name === $extensionAlias ? \sprintf('extension with alias "%s"', $extensionAlias) : \sprintf('"%s"', $name)))
+                    \sprintf('Current configuration for %s', $name === $extensionAlias ? \sprintf('extension with alias "%s"', $extensionAlias) : \sprintf('"%s"', $name))
                 );
 
                 if ($docUrl = $this->getDocUrl($extension, $container)) {
-                    $io->comment(\sprintf('Documentation at %s', OutputFormatter::escape($docUrl)));
+                    $io->comment(\sprintf('Documentation at %s', $docUrl));
                 }
             }
 
-            $io->writeln($this->convertToFormat([$extensionAlias => $config], $format), OutputInterface::OUTPUT_RAW);
+            $io->writeln($this->convertToFormat([$extensionAlias => $config], $format));
 
             return 0;
         }
@@ -131,11 +130,9 @@ class ConfigDebugCommand extends AbstractConfigCommand
             return 1;
         }
 
-        if ('txt' === $format) {
-            $io->title(\sprintf('Current configuration for "%s.%s"', OutputFormatter::escape($extensionAlias), OutputFormatter::escape($path)));
-        }
+        $io->title(\sprintf('Current configuration for "%s.%s"', $extensionAlias, $path));
 
-        $io->writeln($this->convertToFormat($config, $format), OutputInterface::OUTPUT_RAW);
+        $io->writeln($this->convertToFormat($config, $format));
 
         return 0;
     }
@@ -144,7 +141,7 @@ class ConfigDebugCommand extends AbstractConfigCommand
     {
         return match ($format) {
             'txt', 'yaml' => Yaml::dump($config, 10),
-            'json' => json_encode($config, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE),
+            'json' => json_encode($config, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE),
             default => throw new InvalidArgumentException(\sprintf('Supported formats are "%s".', implode('", "', $this->getAvailableFormatOptions()))),
         };
     }
@@ -152,12 +149,10 @@ class ConfigDebugCommand extends AbstractConfigCommand
     private function compileContainer(): ContainerBuilder
     {
         $kernel = clone $this->getApplication()->getKernel();
-        $buildContainer = \Closure::bind(function (): ContainerBuilder {
-            $this->initializeBundles();
+        $kernel->boot();
 
-            return $this->buildContainer();
-        }, $kernel, $kernel::class);
-        $container = $buildContainer();
+        $method = new \ReflectionMethod($kernel, 'buildContainer');
+        $container = $method->invoke($kernel);
         if ($this->envVarProcessors) {
             $container->set('container.env_var_processors_locator', $this->envVarProcessors);
         }

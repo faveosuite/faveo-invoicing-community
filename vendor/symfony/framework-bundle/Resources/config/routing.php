@@ -33,7 +33,6 @@ use Symfony\Component\Routing\Loader\DirectoryLoader;
 use Symfony\Component\Routing\Loader\GlobFileLoader;
 use Symfony\Component\Routing\Loader\PhpFileLoader;
 use Symfony\Component\Routing\Loader\Psr4DirectoryLoader;
-use Symfony\Component\Routing\Loader\XmlFileLoader;
 use Symfony\Component\Routing\Loader\YamlFileLoader;
 use Symfony\Component\Routing\Matcher\Dumper\CompiledUrlMatcherDumper;
 use Symfony\Component\Routing\Matcher\ExpressionLanguageProvider;
@@ -51,13 +50,6 @@ return static function (ContainerConfigurator $container) {
 
     $container->services()
         ->set('routing.resolver', LoaderResolver::class)
-
-        ->set('routing.loader.xml', XmlFileLoader::class)
-            ->args([
-                service('file_locator'),
-                '%kernel.environment%',
-            ])
-            ->tag('routing.loader')
 
         ->set('routing.loader.yml', YamlFileLoader::class)
             ->args([

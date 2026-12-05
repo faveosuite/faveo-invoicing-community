@@ -310,7 +310,7 @@ final class Encoder
      */
     public static function isQueryEncoded(BackedEnum|Stringable|string|null $encoded): bool
     {
-        static $pattern = '/[^'.self::REGEXP_PART_UNRESERVED.self::REGEXP_PART_SUBDELIM.':@\/?%]|'.self::REGEXP_PART_ENCODED.'/';
+        static $pattern = '/[^'.self::REGEXP_PART_UNRESERVED.self::REGEXP_PART_SUBDELIM.'\/?%]+|'.self::REGEXP_PART_ENCODED.'/';
         if ($encoded instanceof BackedEnum) {
             $encoded = $encoded->value;
         }
@@ -353,6 +353,7 @@ final class Encoder
     public static function isFragmentEncoded(BackedEnum|Stringable|string|null $encoded): bool
     {
         static $pattern = '/[^'.self::REGEXP_PART_UNRESERVED.self::REGEXP_PART_SUBDELIM.':@\/?%]|'.self::REGEXP_PART_ENCODED.'/';
+
         if ($encoded instanceof BackedEnum) {
             $encoded = $encoded->value;
         }

@@ -11,7 +11,6 @@
 
 namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
-use Symfony\Component\JsonStreamer\CacheWarmer\LazyGhostCacheWarmer;
 use Symfony\Component\JsonStreamer\CacheWarmer\StreamerCacheWarmer;
 use Symfony\Component\JsonStreamer\JsonStreamReader;
 use Symfony\Component\JsonStreamer\JsonStreamWriter;
@@ -127,13 +126,6 @@ return static function (ContainerConfigurator $container) {
                 service('logger')->ignoreOnInvalid(),
                 service('config_cache_factory')->ignoreOnInvalid(),
                 abstract_arg('value transformers'),
-            ])
-            ->tag('kernel.cache_warmer')
-
-        ->set('.json_streamer.cache_warmer.lazy_ghost', LazyGhostCacheWarmer::class)
-            ->args([
-                abstract_arg('streamable class names'),
-                param('.json_streamer.lazy_ghosts_dir'),
             ])
             ->tag('kernel.cache_warmer')
     ;

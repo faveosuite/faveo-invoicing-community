@@ -410,8 +410,7 @@ class CliDumper extends AbstractDumper
                             }
                         }
 
-                        $separator = $attr['separator'] ?? ': ';
-                        $this->line .= $bin.$this->style($style, $key[1], $attr).($this instanceof HtmlDumper ? htmlspecialchars($separator, \ENT_QUOTES, 'UTF-8') : $separator);
+                        $this->line .= $bin.$this->style($style, $key[1], $attr).($attr['separator'] ?? ': ');
                     } else {
                         // This case should not happen
                         $this->line .= '-'.$bin.'"'.$this->style('private', $key, ['class' => '']).'": ';

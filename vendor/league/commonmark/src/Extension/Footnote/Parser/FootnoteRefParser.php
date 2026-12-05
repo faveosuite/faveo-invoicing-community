@@ -28,7 +28,7 @@ final class FootnoteRefParser implements InlineParserInterface, ConfigurationAwa
 
     public function getMatchDefinition(): InlineParserMatch
     {
-        return InlineParserMatch::regex('\[\^([^\s\]]++)(?:\]|(*SKIP)(*FAIL))');
+        return InlineParserMatch::regex('\[\^([^\s\]]+)\]');
     }
 
     public function parse(InlineParserContext $inlineContext): bool

@@ -36,21 +36,7 @@ final class Lines
         $multilineBuffer = [];
 
         foreach ($lines as $line) {
-            $startsOnCurrentLine = $multiline ? false : self::looksLikeMultilineStart($line);
-
-            if ($startsOnCurrentLine) {
-                $multiline = true;
-            }
-
-            if ($multiline) {
-                $multilineBuffer[] = $line;
-
-                if (self::looksLikeMultilineStop($line, $startsOnCurrentLine)) {
-                    $multiline = false;
-                    $line = \implode("\n", $multilineBuffer);
-                    $multilineBuffer = [];
-                }
-            }
+            [$multiline, $line, $multilineBuffer] = self::multilineProcess($multiline, $line, $multilineBuffer);
 
             if (!$multiline && !self::isCommentOrWhitespace($line)) {
                 $output[] = $line;
@@ -84,10 +70,16 @@ final class Lines
         }
 
         if ($multiline) {
-            $output[] = \implode("\n", $multilineBuffer);
+            \array_push($buffer, $line);
+
+            if (self::looksLikeMultilineStop($line, $startsOnCurrentLine)) {
+                $multiline = false;
+                $line = \implode("\n", $buffer);
+                $buffer = [];
+            }
         }
 
-        return $output;
+        return [$multiline, $line, $buffer];
     }
 
     /**

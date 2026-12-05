@@ -45,7 +45,7 @@ class AmpBody implements HttpContent, ReadableStream, \IteratorAggregate
 
         if (\is_resource($body)) {
             $this->offset = ftell($body);
-            $this->length = stream_get_meta_data($body)['seekable'] ? fstat($body)['size'] ?? -1 : -1;
+            $this->length = fstat($body)['size'];
             $this->body = new ReadableResourceStream($body);
         } elseif (\is_string($body)) {
             $this->length = \strlen($body);

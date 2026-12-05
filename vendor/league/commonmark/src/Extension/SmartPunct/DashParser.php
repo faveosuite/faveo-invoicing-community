@@ -28,19 +28,13 @@ final class DashParser implements InlineParserInterface
 
     public function getMatchDefinition(): InlineParserMatch
     {
-        // Stop at the start of each run, and also right after a hyphen escaped by one or three backslashes: the
-        // escape consumes the first hyphen of its run, and the rest of that run can still form a dash
-        return InlineParserMatch::regex('(?<!-)-(?=-)|(?<=(?<!\\\\)\\\\-|(?<!\\\\)\\\\\\\\\\\\-)-(?=-)');
+        return InlineParserMatch::regex('(?<!-)(-{2,})');
     }
 
     public function parse(InlineParserContext $inlineContext): bool
     {
-        $dashes = $inlineContext->getCursor()->matchInPlace('/\\G-{2,}/');
-        if ($dashes === null) {
-            return false;
-        }
-
-        $count = \strlen($dashes);
+        $count = $inlineContext->getFullMatchLength();
+        $inlineContext->getCursor()->advanceBy($count);
 
         $enCount = 0;
         $emCount = 0;

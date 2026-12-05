@@ -62,13 +62,6 @@ final class TableParser extends AbstractBlockContinueParser implements BlockCont
     private int $remainingAutocompletedCells;
 
     /**
-     * Whether the current line may be added to the table as a lazy continuation line
-     *
-     * @psalm-readonly-allow-private-mutation
-     */
-    private bool $canHaveLazyContinuationLines = false;
-
-    /**
      * @param array<int, string|null> $columns
      * @param array<int, string>      $headerCells
      *
@@ -87,7 +80,7 @@ final class TableParser extends AbstractBlockContinueParser implements BlockCont
 
     public function canHaveLazyContinuationLines(): bool
     {
-        return $this->canHaveLazyContinuationLines;
+        return true;
     }
 
     public function getBlock(): Table
@@ -97,19 +90,15 @@ final class TableParser extends AbstractBlockContinueParser implements BlockCont
 
     public function tryContinue(Cursor $cursor, BlockContinueParserInterface $activeBlockParser): ?BlockContinue
     {
-        // Every row is added as a lazy continuation line, like a paragraph line. This lets any line that starts
-        // another block (a block quote, list, heading, fence, ...) end the table, even if it contains a pipe.
-        // This is only reached when all enclosing containers matched; lines whose containers didn't match must
-        // not be added lazily.
-        $this->canHaveLazyContinuationLines = true;
+        if (\strpos($cursor->getLine(), '|') === false) {
+            return BlockContinue::none();
+        }
 
-        return BlockContinue::none();
+        return BlockContinue::at($cursor);
     }
 
     public function addLine(string $line): void
     {
-        $this->canHaveLazyContinuationLines = false;
-
         if ($this->nextIsSeparatorLine) {
             $this->nextIsSeparatorLine = false;
         } else {

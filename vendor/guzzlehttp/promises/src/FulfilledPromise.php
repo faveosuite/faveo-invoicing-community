@@ -46,9 +46,7 @@ class FulfilledPromise implements PromiseInterface
             if (State::isPending($p)) {
                 try {
                     $p->resolve($onFulfilled($value));
-                }
-            } catch (\Throwable $e) {
-                if (State::isPending($p)) {
+                } catch (\Throwable $e) {
                     $p->reject($e);
                 }
             }
