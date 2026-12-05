@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Plugins\Payment\Contracts;
 
 use App\Plugins\Payment\Dto\PaymentEvent;
-use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
+use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Exceptions\SignatureVerificationException;
 

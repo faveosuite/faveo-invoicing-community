@@ -7,7 +7,6 @@ use Tests\DBTestCase;
 
 class StatusSettingAutoRenewalTest extends DBTestCase
 {
-
     public function test_grace_days_never_below_eight(): void
     {
         StatusSetting::where('id', 1)->update(['auto_renewal_grace_days' => 3]);

@@ -4,8 +4,6 @@ namespace Tests\Unit\Backend\Services\Payment\AutoRenewal;
 
 use App\Enums\AutoRenewalStatus;
 use App\Model\Common\StatusSetting;
-use App\Model\Order\Order;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\AutoRenewalEvent;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Dto\SubscriptionCapabilities;
