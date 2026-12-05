@@ -2,18 +2,18 @@
 
 namespace App\Model\Order;
 
-use App\Model\Payment\AutoRenewal;
 use App\BaseModel;
 use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\License\Models\LicenseCallback;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Product;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Model\Product\Subscription;
 use App\Policies\OrderPolicy;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
+use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Traits\SystemActivityLogsTrait;
 use App\User;
 use App\WhatsappIntegrationUser;

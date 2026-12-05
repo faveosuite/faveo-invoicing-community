@@ -19,6 +19,7 @@ use Illuminate\Http\UploadedFile;
 use Mockery;
 use Stripe\StripeClient;
 use Tests\DBTestCase;
+
 // Cartalyst Stripe SDK not installed — tests using Stripe::make() are skipped below
 
 class SettingsControllerTest extends DBTestCase

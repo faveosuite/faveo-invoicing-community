@@ -9,7 +9,6 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Payment\Plan;
-use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\DBTestCase;
