@@ -472,9 +472,7 @@ class RenewControllerTest extends DBTestCase
 
     public function test_renew_by_client_stamps_opt_in(): void
     {
-        [$client, $sub] = $this->usdClientOrderOnPlan();
-        Order::whereKey($sub->order_id)->update(['order_status' => 'executed']);
-        $this->be($client);
+        $sub = $this->ownSubscription();
 
         $invoiceId = $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id, 'auto_renew_opt_in' => true])->assertOk()->json('data.invoice_id');
 

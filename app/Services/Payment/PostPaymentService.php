@@ -156,7 +156,7 @@ class PostPaymentService
     {
         resolve(EntitlementSalesService::class)->fulfil($invoice);
         // A gateway price change can't be rolled back: only once the payment is committed.
-        DB::afterCommit(function () use ($metadata, $invoice): void {
+        DB::afterCommit(function () use ($metadata): void {
             try {
                 $this->updateSubscriptionPriceIfNeeded((int) $metadata['order_id']);
             } catch (Throwable $throwable) {
@@ -302,7 +302,7 @@ class PostPaymentService
     }
 
     /** An agent change moves the next charge: reprice the order's live auto-renewal now. */
-    private function updateSubscriptionPriceIfNeeded(int $orderId): void
+    public function updateSubscriptionPriceIfNeeded(int $orderId): void
     {
         $row = AutoRenewal::liveFor($orderId);
         if ($row && $row->status?->isLive()) {

@@ -5,8 +5,6 @@ namespace Tests\Unit\Backend\Services\Payment\AutoRenewal;
 use App\Enums\AutoRenewalStatus;
 use App\License\Models\License;
 use App\Model\Common\StatusSetting;
-use App\Model\License\LicensePermission;
-use App\Model\License\LicenseType;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
@@ -54,12 +52,10 @@ class RenewalProcessorTest extends DBTestCase
 
         $user = User::factory()->create(['country' => 'US']);
         $product = Product::factory()->create(['name' => 'Helpdesk']);
-        $type = LicenseType::updateOrCreate(['id' => 1], ['name' => 'Download Perpetual']);
-        $type->permissions()->sync(collect(['Generate Updates Expiry Date', 'Generate License Expiry Date'])
-            ->map(fn ($p) => LicensePermission::firstOrCreate(['permissions' => $p])->id));
-        Product::where('id', $product->id)->update(['type' => $type->id]);
         $plan = Plan::factory()->create(['product' => $product->id, 'days' => 365]);
-        PlanPrice::create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 100, 'renew_price' => 100, 'no_of_agents' => 0]);
+        $updates = \App\Model\Product\Entitlement::firstOrCreate(['code' => 'updates'], ['label' => 'Updates', 'type' => 'date', 'category' => 'Dates', 'is_active' => true]);
+        \DB::table('plan_entitlements')->insertOrIgnore(['plan_id' => $plan->id, 'entitlement_id' => $updates->id, 'value' => json_encode(['ends' => 'subscription'])]); // updates follow the subscription end
+        PlanPrice::create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 100, 'renew_price' => 100]);
         $this->order = Order::create(['client' => $user->id, 'product' => $product->id, 'order_status' => 'executed',
             'number' => mt_rand(10000000, 99999999), 'serial_key' => 'SERIALPROC0005']);
         Subscription::create(['order_id' => $this->order->id, 'product_id' => $product->id, 'plan_id' => $plan->id, 'user_id' => $user->id,

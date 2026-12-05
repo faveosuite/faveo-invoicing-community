@@ -73,9 +73,8 @@ class LegacyAutoRenewalMoverTest extends DBTestCase
     public function test_status_3_keeps_the_subscription_and_takes_the_gateway_dates(): void
     {
         $order = $this->legacy('3', subId: 'sub_live');
-        $type = \App\Model\License\LicenseType::updateOrCreate(['id' => 1], ['name' => 'Download Perpetual']);
-        $type->permissions()->sync(\App\Model\License\LicensePermission::firstOrCreate(['permissions' => 'Generate Updates Expiry Date'])->id);
-        DB::table('products')->where('id', $order->product)->update(['type' => $type->id]);
+        $updates = \App\Model\Product\Entitlement::firstOrCreate(['code' => 'updates'], ['label' => 'Updates', 'type' => 'date', 'category' => 'Dates', 'is_active' => true]);
+        \DB::table('plan_entitlements')->insertOrIgnore(['plan_id' => (int) Subscription::where('order_id', $order->id)->value('plan_id'), 'entitlement_id' => $updates->id, 'value' => json_encode(['ends' => 'subscription'])]); // updates follow the subscription end
         $periodEnd = now()->addDays(40)->startOfSecond();
         $this->snapshot('sub_live', $periodEnd->getTimestamp());
 

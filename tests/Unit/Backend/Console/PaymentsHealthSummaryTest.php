@@ -34,7 +34,7 @@ class PaymentsHealthSummaryTest extends DBTestCase
             || (new \Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder)->paymentsHealthSummaryEmailTemplate();
     }
 
-    private function attempt(string $status): PaymentAttempt
+    private function makeAttempt(string $status): PaymentAttempt
     {
         $invoice = Invoice::factory()->create();
 
@@ -46,9 +46,9 @@ class PaymentsHealthSummaryTest extends DBTestCase
 
     public function test_collect_counts_each_signal(): void
     {
-        $this->attempt(PaymentAttempt::NEEDS_REVIEW);
-        $this->attempt(PaymentAttempt::ABANDONED);
-        $recovered = $this->attempt(PaymentAttempt::SUCCEEDED);
+        $this->makeAttempt(PaymentAttempt::NEEDS_REVIEW);
+        $this->makeAttempt(PaymentAttempt::ABANDONED);
+        $recovered = $this->makeAttempt(PaymentAttempt::SUCCEEDED);
         activity()->performedOn($recovered)->log('Payment recovered by reconciler');
         PaymentRefund::create(['gateway' => 'stripe', 'gateway_refund_id' => 're_'.uniqid(), 'amount_minor' => 100, 'currency' => 'USD']);
         GatewayEvent::create(['gateway' => 'stripe', 'event_id' => 'evt_'.uniqid(), 'payload' => ['type' => 'charge.dispute.created'], 'received_at' => now(), 'processed_at' => now()]);
@@ -81,7 +81,7 @@ class PaymentsHealthSummaryTest extends DBTestCase
 
     public function test_any_signal_sends_one_email(): void
     {
-        $this->attempt(PaymentAttempt::NEEDS_REVIEW);
+        $this->makeAttempt(PaymentAttempt::NEEDS_REVIEW);
 
         $this->artisan('payments:health')->assertExitCode(0);
 

@@ -6,6 +6,7 @@ use App\License\Models\License;
 use App\License\Services\LicenseService;
 use App\Model\Order\Order;
 use App\Model\Product\Subscription;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Logger;
@@ -106,32 +107,72 @@ class SubscriptionRenewalService
     }
 
     /**
-     * Auto-renewal v2: the gateway's period end becomes every date the product's permissions allow.
-     * The license server gets period end + grace (the gateway may still be retrying), after commit.
+     * Auto-renewal: the gateway's period end becomes the subscription end. A new period (the end moves later)
+     * renews the plan's other dates by their rules and applies pending extra reductions, as a manual renewal
+     * does; a resync to the same or an earlier end only moves the dates that followed the subscription end.
+     * The license server gets the subscription end plus the grace (the gateway may still be retrying), after commit.
      *
-     * @return array<string, array{0: ?string, 1: string}> field => [old, new], for what moved
+     * @return array<string, array{0: ?string, 1: ?string}> field => [old, new], for what moved
      */
-    public function setPeriodEnd(Subscription $sub, \Carbon\CarbonInterface $periodEnd, ?int $licenseGraceDays): array
+    public function setPeriodEnd(Subscription $sub, CarbonInterface $periodEnd, ?int $licenseGraceDays): array
     {
-        $permissions = LicensePermissionsController::getPermissionsForProduct($sub->product_id);
+        $at = fn (string $field): ?string => $sub->{$field} ? Date::parse($sub->{$field})->toDateTimeString() : null;
+        $fields = ['ends_at', 'update_ends_at', 'support_ends_at'];
+        $before = array_combine($fields, array_map($at, $fields));
         $new = $periodEnd->toDateTimeString();
-        $moved = [];
-        foreach (self::PERMISSION_MAP as $field => $permission) {
-            if (($permissions[$permission] ?? false) && $sub->$field) {
-                $old = Date::parse($sub->$field)->toDateTimeString();
-                if ($old !== $new) {
-                    $moved[$field] = [$old, $new];
+        $newPeriod = $before['ends_at'] === null || $new > $before['ends_at'];
+
+        $sub->ends_at = Date::parse($new);
+        $dates = [];
+        $license = $this->licenseService->findByCode((string) $sub->order?->serial_key);
+        if ($newPeriod) {
+            $entitlements = resolve(EntitlementService::class);
+            $current = [];
+            foreach (LegacyDates::COLUMNS as $code => [, $column]) {
+                $current[$code] = EntitlementService::day($sub->{$column});
+            }
+            $current = [...$current, ...$entitlements->currentDates($license instanceof License ? $license : $sub)];
+            $dates = $entitlements->dateEnds((int) $sub->plan_id, 'renewal', $new, $current);
+            foreach (LegacyDates::forSubscription($dates) as $column => $end) {
+                $sub->{$column} = $end !== null ? Date::parse($end) : null;
+            }
+        } else {
+            foreach (['update_ends_at', 'support_ends_at'] as $field) {
+                if ($before[$field] !== null && $before[$field] === $before['ends_at']) {
+                    $sub->{$field} = Date::parse($new);
                 }
-                $sub->$field = Date::parse($new);
             }
         }
         $sub->save();
 
-        $licenseDate = fn (string $field): mixed => isset($moved[$field]) || (($permissions[self::PERMISSION_MAP[$field]] ?? false) && $sub->$field)
-            ? ($licenseGraceDays === null ? $new : $periodEnd->copy()->addDays($licenseGraceDays)->toDateTimeString())
-            : $sub->$field;
-        $dates = [$licenseDate('ends_at'), $licenseDate('update_ends_at'), $licenseDate('support_ends_at')];
-        DB::afterCommit(fn () => $this->syncLicenseServer($sub, ...$dates));
+        $moved = [];
+        foreach ($fields as $field) {
+            if ($at($field) !== $before[$field]) {
+                $moved[$field] = [$before[$field], $at($field)];
+            }
+        }
+
+        // Dates that end with the subscription get the same grace on the license server.
+        $licenseDate = fn (?string $date): ?string => $date !== null && $date === $new && $licenseGraceDays !== null
+            ? $periodEnd->copy()->addDays($licenseGraceDays)->toDateTimeString()
+            : $date;
+        $licenseDates = [$licenseDate($new), $licenseDate($at('update_ends_at')), $licenseDate($at('support_ends_at'))];
+        $orderId = (int) $sub->order_id;
+        DB::afterCommit(function () use ($sub, $licenseDates, $dates, $license, $newPeriod, $orderId): void {
+            $this->syncLicenseServer($sub, ...$licenseDates, dates: $dates);
+            // No license to deliver to (a service): the subscription keeps its dates itself.
+            if ($dates !== [] && ! $license instanceof License) {
+                resolve(EntitlementService::class)->writeDates($sub, $dates);
+            }
+            // Last, as in extendDates(): a changed agent count rewrites the license code the sync above looks up.
+            if ($newPeriod) {
+                try {
+                    resolve(EntitlementSalesService::class)->applyPendingReductions($orderId);
+                } catch (Throwable $throwable) {
+                    Logger::exception($throwable); // the renewal is paid and recorded; reductions can be applied by hand
+                }
+            }
+        });
 
         return $moved;
     }

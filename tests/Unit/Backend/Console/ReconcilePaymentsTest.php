@@ -30,7 +30,7 @@ class ReconcilePaymentsTest extends DBTestCase
         PaymentAttempt::where('status', PaymentAttempt::STARTED)->update(['status' => PaymentAttempt::ABANDONED]);
     }
 
-    private function attempt(int $ageMinutes, string $reference): array
+    private function makeAttempt(int $ageMinutes, string $reference): array
     {
         $invoice = Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'USD', 'processing_fee' => null, 'status' => 'pending']);
         $attempt = PaymentAttempt::create([
@@ -51,7 +51,7 @@ class ReconcilePaymentsTest extends DBTestCase
 
     public function test_paid_at_gateway_attempt_is_fulfilled_once(): void
     {
-        [$invoice, $attempt] = $this->attempt(45, 'pi_rec_'.uniqid());
+        [$invoice, $attempt] = $this->makeAttempt(45, 'pi_rec_'.uniqid());
         $this->payments->shouldReceive('fetchPayment')->with('Stripe', $attempt->gateway_reference)->andReturn($this->paid($invoice, $attempt->gateway_reference));
         $post = Mockery::mock(PostPaymentService::class);
         $post->shouldReceive('handle')->once()->andReturnUsing(function (Invoice $inv, string $gw, ?string $ref): array {
@@ -71,7 +71,7 @@ class ReconcilePaymentsTest extends DBTestCase
 
     public function test_charge_already_recorded_closes_the_attempt_without_claiming_a_recovery(): void
     {
-        [$invoice, $attempt] = $this->attempt(45, 'pi_done_'.uniqid());
+        [$invoice, $attempt] = $this->makeAttempt(45, 'pi_done_'.uniqid());
         app()->build(PostPaymentService::class)->recordPayment($invoice, 'Stripe', $attempt->gateway_reference);
         $this->payments->shouldReceive('fetchPayment')->andReturn($this->paid($invoice, $attempt->gateway_reference));
 
@@ -83,7 +83,7 @@ class ReconcilePaymentsTest extends DBTestCase
 
     public function test_attempt_whose_invoice_is_gone_is_abandoned(): void
     {
-        [$invoice, $attempt] = $this->attempt(45, 'pi_gone_'.uniqid());
+        [$invoice, $attempt] = $this->makeAttempt(45, 'pi_gone_'.uniqid());
         $invoice->delete();
         $this->payments->shouldNotReceive('fetchPayment');
 
@@ -94,7 +94,7 @@ class ReconcilePaymentsTest extends DBTestCase
 
     public function test_recent_attempt_is_skipped(): void
     {
-        [, $attempt] = $this->attempt(20, 'pi_new_'.uniqid());
+        [, $attempt] = $this->makeAttempt(20, 'pi_new_'.uniqid());
         $this->payments->shouldNotReceive('fetchPayment');
 
         $this->artisan('payments:reconcile')->assertExitCode(0);
@@ -104,7 +104,7 @@ class ReconcilePaymentsTest extends DBTestCase
 
     public function test_day_old_unpaid_attempt_is_abandoned(): void
     {
-        [, $attempt] = $this->attempt(25 * 60, 'pi_old_'.uniqid());
+        [, $attempt] = $this->makeAttempt(25 * 60, 'pi_old_'.uniqid());
         $this->payments->shouldReceive('fetchPayment')->andReturn(new PaymentResult(false, 'Stripe', $attempt->gateway_reference, 'requires_payment_method'));
 
         $this->artisan('payments:reconcile')->assertExitCode(0);
@@ -114,7 +114,7 @@ class ReconcilePaymentsTest extends DBTestCase
 
     public function test_cancelled_at_gateway_is_failed(): void
     {
-        [, $attempt] = $this->attempt(45, 'pi_can_'.uniqid());
+        [, $attempt] = $this->makeAttempt(45, 'pi_can_'.uniqid());
         $this->payments->shouldReceive('fetchPayment')->andReturn(new PaymentResult(false, 'Stripe', $attempt->gateway_reference, 'canceled'));
 
         $this->artisan('payments:reconcile')->assertExitCode(0);
@@ -124,7 +124,7 @@ class ReconcilePaymentsTest extends DBTestCase
 
     public function test_gateway_error_leaves_attempt_unchanged(): void
     {
-        [, $attempt] = $this->attempt(25 * 60, 'pi_err_'.uniqid());
+        [, $attempt] = $this->makeAttempt(25 * 60, 'pi_err_'.uniqid());
         $this->payments->shouldReceive('fetchPayment')->andThrow(new PaymentException('Stripe is down'));
 
         $this->artisan('payments:reconcile')->assertExitCode(0);

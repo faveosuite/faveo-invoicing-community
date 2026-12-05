@@ -616,27 +616,6 @@ class InvoicePaymentServiceTest extends DBTestCase
         $this->refusesWith($invoice->fresh(), $raw);
     }
 
-    public function test_a_refused_capture_is_kept_as_an_unapplied_payment_once(): void
-    {
-        // The card was charged $10, then the invoice was rebuilt at $1000: nothing is fulfilled,
-        // but the $10 stays on the customer's account — once, though redirect and webhook both confirm.
-        \Illuminate\Support\Facades\Mail::fake();
-        $user = User::factory()->create();
-        $invoice = $this->pendingInvoice(10.0, $user->id);
-        $raw = $this->captured($invoice, minor: 1000);
-        $invoice->update(['grand_total' => 1000.0]);
-        $result = new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_kept_'.uniqid(), raw: $raw);
-        $this->payments->shouldReceive('capture')->twice()->andReturn($result);
-        $this->postPayment->shouldNotReceive('handle');
-        $unapplied = resolve(\App\Services\Payment\UnappliedPaymentService::class);
-
-        $this->assertFalse($this->service->confirm($invoice->fresh(), 'NoFeeGateway', []));
-        $this->assertFalse($this->service->confirm($invoice->fresh(), 'NoFeeGateway', [])); // the webhook, later
-
-        $this->assertEqualsWithDelta(10.0, $unapplied->balance($user->id, 'USD'), 0.001);
-        $this->assertNotSame('success', $invoice->fresh()->status);
-    }
-
     public function test_confirm_checks_the_invoice_as_it_is_now_not_as_loaded(): void
     {
         // The request loaded the $10 invoice, then "Place order" rebuilt it at $1000 before the

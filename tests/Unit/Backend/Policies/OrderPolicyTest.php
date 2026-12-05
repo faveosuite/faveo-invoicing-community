@@ -139,7 +139,7 @@ class OrderPolicyTest extends DBTestCase
 
     public function test_downloads_continue_in_the_auto_renewal_grace(): void
     {
-        $order = $this->order(['Can be Downloaded'], ['update_ends_at' => now()->subDay()]);
+        $order = $this->order(['downloadable'], ['update_ends_at' => now()->subDay()]);
         $this->autoRenewalRow($order, 'past_due', extra: ['current_period_end' => now()->subDay()]);
 
         $this->assertTrue($this->policy->download($this->owner, $order->fresh())->allowed());
