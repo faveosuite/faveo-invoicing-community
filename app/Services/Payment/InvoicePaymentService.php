@@ -2,20 +2,20 @@
 
 namespace App\Services\Payment;
 
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Http\Controllers\Common\SettingsController;
 use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\User\AdvanceSearchController;
 use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
+use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\Promotion;
 use App\Plugins\Payment\Dto\Customer;
-use App\Model\Payment\PaymentAttempt;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Support\Money;
+use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Traits\Payment\PostPaymentHandle;
 use App\User;
 use Exception;

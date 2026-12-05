@@ -10,7 +10,6 @@ use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
 use App\Model\Payment\Currency;
 use App\Plugins\Stripe\Controllers\SettingsController;
-// Cartalyst Stripe SDK not installed — tests using Stripe::make() are skipped below
 use Auth;
 use DB;
 use Exception;
@@ -20,6 +19,7 @@ use Illuminate\Http\UploadedFile;
 use Mockery;
 use Stripe\StripeClient;
 use Tests\DBTestCase;
+// Cartalyst Stripe SDK not installed — tests using Stripe::make() are skipped below
 
 class SettingsControllerTest extends DBTestCase
 {
