@@ -316,13 +316,13 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                 $status = 'success';
             }
 
-            $user = User::where('id', $user_id)->select('state', 'country')->first();
+            $user = User::where('id', $user_id)->select('state', 'country', 'zip', 'city', 'is_tax_exempt')->first();
             if (! $user instanceof User) {
                 throw new Exception('User not found.');
             }
             $user_state = (string) ($user->state ?? '');
             $user_country = (string) ($user->country ?? '');
-            $tax = $this->calculateTax($product->id, $user_state, $user_country, taxCaluculationFromAdminPanel: true);
+            $tax = $this->calculateTax($product->id, $user_state, $user_country, taxCaluculationFromAdminPanel: true, customer: $user);
             $grand_total = rounding($this->calculateTotal($tax['value'], $grandTotalAfterCoupon));
             $subtotal = $qty * $total;
             $coupon = $subtotal * (intval($couponTotal['value']) / 100);

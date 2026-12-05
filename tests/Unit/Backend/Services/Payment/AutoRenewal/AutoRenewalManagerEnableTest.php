@@ -185,6 +185,44 @@ class AutoRenewalManagerEnableTest extends DBTestCase
         $this->assertSame(AutoRenewalStatus::Active, $row->fresh()->status);
     }
 
+    public function test_three_year_plan_opt_in_reuses_the_checkout_card(): void
+    {
+        $order = $this->renewableOrder(days: 1095, expiry: now()->addDays(1095));
+
+        $this->manager()->optIn($order, $this->owner($order), 'stripe', 'pi_checkout');
+
+        $this->assertSame([], $this->stripe->callsTo('startPaymentMethodChange')); // not asked for the card again
+        $this->assertSame([AutoRenewalStatus::Active, 'pi_checkout'], [$this->row($order)->status, $this->row($order)->gateway_payment_method_id]);
+        $this->notifier->shouldNotHaveReceived('finishSetup');
+    }
+
+    public function test_three_year_setup_left_unconfirmed_by_the_browser_is_finished_by_the_reconciler(): void
+    {
+        $order = $this->renewableOrder(days: 1095, expiry: now()->addDays(1095));
+        $this->manager()->enable($order, $this->owner($order), 'stripe'); // card saved at Stripe, then the tab closed
+
+        $this->travel(11)->minutes();
+        resolve(RenewalReconciler::class)->run();
+
+        $this->assertSame([AutoRenewalStatus::Active, 'pm_new'], [$this->row($order)->status, $this->row($order)->gateway_payment_method_id]);
+        $this->assertSame('seti_change', $this->stripe->callsTo('completePaymentMethodChange')[0][0]);
+    }
+
+    public function test_long_plan_card_needing_the_bank_again_is_fixed_by_changing_the_card(): void
+    {
+        $order = $this->renewableOrder(days: 1095, expiry: now()->addDays(1095));
+        $this->manager()->enable($order, $this->owner($order), 'stripe');
+        $row = $this->manager()->confirm($order, ['setup_intent' => 'seti_change']);
+        $this->stripe->createResults = [new SubscriptionResult('Stripe', 'sub_late', 'active', [], new \App\Plugins\Payment\Dto\SubscriptionApproval('stripe_setup_intent', 'seti_pending', []), $this->expiryTs($order), 'cus_fake', 'price_1')];
+
+        $this->manager()->createDeferredSubscription($row->fresh());
+        $this->assertSame([AutoRenewalStatus::ActionRequired, null], [$row->fresh()->status, $row->fresh()->action_url]);
+
+        $this->manager()->startPaymentMethodChange($order, $this->owner($order));
+        $this->manager()->completePaymentMethodChange($order, 'seti_change');
+        $this->assertSame([AutoRenewalStatus::Active, null], [$row->fresh()->status, $row->fresh()->status_reason]);
+    }
+
     public function test_gateway_error_leaves_no_row(): void
     {
         $order = $this->renewableOrder();

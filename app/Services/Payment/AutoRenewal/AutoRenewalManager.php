@@ -71,7 +71,8 @@ class AutoRenewalManager
         ));
     }
 
-    public function eligibility(Order $order, string $gateway): Eligibility
+    /** $changingMethod: the order already renews automatically, so the 2-day rule (meant for turning it on) is skipped. */
+    public function eligibility(Order $order, string $gateway, bool $changingMethod = false): Eligibility
     {
         $name = ucfirst(strtolower($gateway));
         $user = User::find($order->client);
@@ -100,7 +101,7 @@ class AutoRenewalManager
             return Eligibility::deny('This plan has no price to renew at.');
         }
 
-        if ($expiry->lessThanOrEqualTo(now()->addDays(self::MIN_DAYS_BEFORE_EXPIRY))) {
+        if (! $changingMethod && $expiry->lessThanOrEqualTo(now()->addDays(self::MIN_DAYS_BEFORE_EXPIRY))) {
             return Eligibility::deny('Auto-renewal can\'t be turned on within 2 days of expiry. Renew now and tick “Turn on auto-renewal”.');
         }
 
@@ -171,14 +172,21 @@ class AutoRenewalManager
             return $row;
         }
 
-        // Long plan: only the card was saved; the subscription is made later (createDeferredSubscription).
-        $method = $this->gateways->completePaymentMethodChange($name, (string) ($payload['setup_intent'] ?? ''), null);
-        // The subscription itself is made closer to the charge date.
+        $this->finishCardSetup($row, (string) ($payload['setup_intent'] ?? $row->gateway_payment_method_id));
+
+        return $row;
+    }
+
+    /**
+     * Long plan: only the card is saved now; the subscription is made closer to the charge date
+     * (createDeferredSubscription). Also run by the reconciler when the browser closed before confirming.
+     */
+    public function finishCardSetup(AutoRenewal $row, string $setupReference): void
+    {
+        $method = $this->gateways->completePaymentMethodChange(ucfirst((string) $row->gateway), $setupReference, null);
         $row->update(['gateway_payment_method_id' => $method->id, 'payment_method_label' => $method->label,
             'gateway_customer_id' => $row->gateway_customer_id ?? $method->customerReference]);
         $this->activate($row);
-
-        return $row;
     }
 
     /** Long plans: create the gateway subscription once the first charge is within the gateway's reach (design 11.2). */
@@ -196,7 +204,9 @@ class AutoRenewalManager
         $row->update(['gateway_subscription_id' => $result->id, 'gateway_price_ref' => $result->priceReference,
             'gateway_customer_id' => $result->customerReference ?? $row->gateway_customer_id]);
         if ($result->approval !== null) {
-            $row->update(['status' => AutoRenewalStatus::ActionRequired, 'action_url' => url('my-order/'.$row->order_id)]);
+            // The saved card needs the customer's bank again: "Change payment method" on the order saves it with that step.
+            $row->update(['status' => AutoRenewalStatus::ActionRequired, 'action_url' => null,
+                'status_reason' => 'Your bank needs you to confirm your card. Use "Change payment method" on your order.']);
             $row->mirrorToSubscription();
             $this->notifier->stateChanged($row, AutoRenewalStatus::Active);
         }
@@ -221,7 +231,10 @@ class AutoRenewalManager
                 return $this->gateways->fetchSubscription($name, (string) $current->gateway_subscription_id)->approval;
             }
             if ($resumable) {
-                return $this->gateways->startPaymentMethodChange($name, $current->gateway_customer_id, $this->customerOf($user), $this->metadata($current));
+                $approval = $this->gateways->startPaymentMethodChange($name, $current->gateway_customer_id, $this->customerOf($user), $this->metadata($current));
+                $current->update(['gateway_payment_method_id' => $approval->reference]); // the reconciler finishes it if the browser closes
+
+                return $approval;
             }
             $this->cancel($current, 'setup_expired', notify: false);
         }
@@ -254,8 +267,17 @@ class AutoRenewalManager
 
         try {
             if ($firstChargeAt - time() > $caps->maxFirstChargeDelayDays * 86400) {
+                if ($paymentReference !== null && ! $caps->needsApprovalOnCreate) {
+                    // Checkout already saved the card: keep its reference for createDeferredSubscription, don't ask again.
+                    $row->update(['gateway_payment_method_id' => $paymentReference]);
+                    $this->activate($row, $notify);
+
+                    return [$row->refresh(), null];
+                }
                 $approval = $this->gateways->startPaymentMethodChange($name, $customerReference, $this->customerOf($user), $this->metadata($row));
-                $row->update(['gateway_customer_id' => $approval->clientConfig['customer_reference'] ?? $customerReference]);
+                // The setup reference waits here until confirmed: the reconciler finishes it if the browser closes.
+                $row->update(['gateway_customer_id' => $approval->clientConfig['customer_reference'] ?? $customerReference,
+                    'gateway_payment_method_id' => $approval->reference]);
 
                 return [$row, $approval];
             }
@@ -301,10 +323,6 @@ class AutoRenewalManager
         }
     }
 
-    /**
-     * Change the card, or move to another gateway (design 7.4). In place when the gateway allows it; otherwise a
-     * replacement subscription that charges on the same date, and the old one stays live until it is approved.
-     */
     /** Used by LegacyAutoRenewalMover: a saved old-engine card becomes a new subscription, quietly unless the customer must approve. */
     public function migrateSavedCard(Order $order, User $user, string $gateway, RenewalQuote $quote, int $firstChargeAt, ?string $paymentReference, ?string $customerReference): ?SubscriptionApproval
     {
@@ -317,21 +335,30 @@ class AutoRenewalManager
         return $approval;
     }
 
+    /**
+     * Change the card, or move to another gateway (design 7.4). In place when the gateway allows it; otherwise a
+     * replacement subscription that charges on the same date, and the old one stays live until it is approved.
+     * Allowed near expiry and when past due: that is when a failed payment sends the customer here.
+     */
     public function startPaymentMethodChange(Order $order, User $user, ?string $gateway = null): ?SubscriptionApproval
     {
         $live = $this->liveV2Row($order);
         $gateway = strtolower($gateway ?? (string) $live->gateway);
         $name = ucfirst($gateway);
 
+        $pending = AutoRenewal::where('pending_replacement_order_id', $order->id)->first();
         if ($gateway === $live->gateway && $this->gateways->capabilities($name)->inPlacePaymentMethodChange) {
+            if ($pending instanceof AutoRenewal) {
+                $this->cancel($pending, 'setup_expired', notify: false); // the customer now just updates the card
+            }
+
             return $this->gateways->startPaymentMethodChange($name, $live->gateway_customer_id, $this->customerOf($user), $this->metadata($live));
         }
 
-        $check = $this->eligibility($order, $gateway);
+        $check = $this->eligibility($order, $gateway, changingMethod: true);
         if (! $check->allowed || $check->quote === null) {
             throw new InvalidArgumentException((string) $check->reason);
         }
-        $pending = AutoRenewal::where('pending_replacement_order_id', $order->id)->first();
         if ($pending instanceof AutoRenewal) {
             $this->cancel($pending, 'setup_expired', notify: false);
         }
@@ -352,6 +379,11 @@ class AutoRenewalManager
             (string) $live->gateway_subscription_id !== '' ? (string) $live->gateway_subscription_id : null);
         $live->update(['gateway_payment_method_id' => $method->id, 'payment_method_label' => $method->label,
             'gateway_customer_id' => $live->gateway_customer_id ?? $method->customerReference]);
+        if ($live->status === AutoRenewalStatus::ActionRequired && $live->current_period_end?->isFuture()) {
+            // Nothing was due: the card itself needed confirming (long plan), and that is done now.
+            $live->update(['status' => AutoRenewalStatus::Active, 'status_reason' => null]);
+            $live->mirrorToSubscription();
+        }
         $this->record($live, 'payment_method_changed', 'manager:method:'.$live->id, 'Now '.($method->label ?? 'a new payment method'));
 
         return $live;

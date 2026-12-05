@@ -19,7 +19,6 @@ use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
-use App\Payment_log;
 use App\Policies\OrderPolicy;
 use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
@@ -260,11 +259,6 @@ class OrderController extends BaseOrderController
             'support_end' => $subscription && strtotime((string) $subscription->support_ends_at) > 1 ? getExpiryLabel((string) $subscription->support_ends_at) : null,
         ];
 
-        $paymentLog = Payment_log::where('order', $order->number)
-            ->where('payment_type', 'Payment method updated')
-            ->orderBy('id', 'desc')
-            ->first(['payment_method', 'date']);
-
         $license = $licenseService->findByCode($order->serial_key);
 
         return successResponse('', [
@@ -290,7 +284,6 @@ class OrderController extends BaseOrderController
             ...$this->renewFlags($order),
             'is_cloud' => in_array($order->getRawOriginal('product'), cloudPopupProducts()),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),
-            'payment_log' => $paymentLog,
         ]);
     }
 

@@ -226,12 +226,16 @@ class OrderPolicy
         return strcasecmp((string) $order->order_status, 'Terminated') === 0;
     }
 
-    /** The updates end date, or null when updates never end. */
+    /** The updates end date, or null when updates never end or have not ended yet in the auto-renewal grace. */
     private function updatesEnd(Order $order): ?string
     {
         $end = (string) $order->subscription?->update_ends_at;
+        if ($end === '' || $end === '0000-00-00 00:00:00') {
+            return null;
+        }
 
-        return $end !== '' && $end !== '0000-00-00 00:00:00' ? $end : null;
+        // Past the date but the auto-renewal charge is on its way: same rule as the other download paths.
+        return strtotime($end) < time() && $order->subscription?->inAutoRenewalGrace() ? null : $end;
     }
 
     private function updatesEnded(Order $order): bool

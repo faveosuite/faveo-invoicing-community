@@ -273,7 +273,13 @@ class BaseCronController extends Controller
         }
         $currency = getCurrencyForClient((string) $user->country);
 
-        $renewPrice = PlanPrice::where('plan_id', $plan_id->plan_id)->where('currency', $currency)->value('renew_price');
+        // What the gateway will actually charge (agents, tax and fee included), when auto-renewal has priced it.
+        $quote = \App\Model\Payment\AutoRenewal::liveFor($order->id)?->quote;
+        if (isset($quote['total'], $quote['currency'])) {
+            [$renewPrice, $currency] = [$quote['total'], (string) $quote['currency']];
+        } else {
+            $renewPrice = PlanPrice::where('plan_id', $plan_id->plan_id)->where('currency', $currency)->value('renew_price');
+        }
         $expiryDays = Condition::dayCount('cloud') ?? 0;
 
         $setting = Setting::where('id', 1)->first();

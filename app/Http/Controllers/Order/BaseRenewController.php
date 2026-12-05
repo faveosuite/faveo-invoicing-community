@@ -149,7 +149,7 @@ class BaseRenewController extends Controller
             //            }
             $renewalPrice = $cost; // Get Renewal Price before calculating tax over it to save as regular price of product
             $controller = new InvoiceController;
-            $tax = $this->calculateTax($product->id, $user->state ?? '', $user->country ?? '');
+            $tax = $this->calculateTax($product->id, $user->state ?? '', $user->country ?? '', customer: $user);
             $tax_name = $tax['name'];
             $tax_rate = $tax['value'];
             $cost = rounding($controller->calculateTotal($tax_rate, $cost));

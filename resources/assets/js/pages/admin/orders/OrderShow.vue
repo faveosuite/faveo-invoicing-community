@@ -273,17 +273,6 @@
                                             <span class="small text-muted">{{ __('message.status') }}</span>
                                             <span class="badge" :class="autoRenewal?.state === 'active' ? 'bg-success' : (['setting_up', 'action_required', 'past_due'].includes(autoRenewal?.state) ? 'bg-warning text-dark' : 'bg-secondary')">{{ autoRenewal?.state_label ?? __('message.inactive') }}</span>
                                         </div>
-                                        <template v-if="isSubscribed && paymentLog">
-                                            <hr class="my-3">
-                                            <div class="d-flex justify-content-between small mb-2">
-                                                <span class="text-muted">{{ __('message.payment-method') }}</span>
-                                                <span class="fw-semibold">{{ paymentLog?.payment_method ? capitalize(paymentLog.payment_method) : '—' }}</span>
-                                            </div>
-                                            <div class="d-flex justify-content-between small">
-                                                <span class="text-muted">{{ __('message.subscription_start_date') }}</span>
-                                                <span class="fw-semibold">{{ paymentLog?.date ? formatDate(paymentLog.date) : '—' }}</span>
-                                            </div>
-                                        </template>
                                         <template v-if="autoRenewal?.state_label">
                                             <hr class="my-3">
                                             <div v-for="[label, value] in autoRenewalFacts" :key="label" class="d-flex justify-content-between small mb-2">
@@ -513,7 +502,6 @@ const autoRenewalFacts = computed(() => {
 const canRenew       = ref(false)
 const canReissue     = ref(false)
 const isCloud        = ref(false)
-const paymentLog     = ref(null)
 const tab            = ref('installations')
 const pluginLicenses = ref([])
 
@@ -785,7 +773,6 @@ async function reload() {
     canRenew.value       = !!d.can_renew
     canReissue.value     = !!d.can_reissue
     isCloud.value        = !!d.is_cloud
-    paymentLog.value     = d.payment_log
     autoRenewal.value    = d.auto_renewal ?? null
     http.get(`/order/${orderId}/auto-renewal-events`).then(r => { autoRenewalEvents.value = r.data?.data ?? [] }).catch(() => {})
     await loadPluginLicenses()

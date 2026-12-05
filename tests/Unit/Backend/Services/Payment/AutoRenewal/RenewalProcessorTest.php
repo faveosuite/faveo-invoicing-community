@@ -150,6 +150,17 @@ class RenewalProcessorTest extends DBTestCase
         $this->notifier->shouldNotHaveReceived('stateChanged');
     }
 
+    public function test_active_again_before_the_recovery_charge_waits_quietly(): void
+    {
+        // Stripe can send "subscription active" before "invoice paid" when a failed payment recovers.
+        $row = $this->row('past_due');
+
+        $this->assertSame('same_state', $this->processor()->apply('stripe', new RenewalEvent(RenewalEvent::ACTIVATED, 'sub_1'), 'webhook', 'evt_r'));
+
+        $this->assertSame(AutoRenewalStatus::PastDue, $row->fresh()->status); // the charge event makes it active
+        $this->notifier->shouldNotHaveReceived('admin');
+    }
+
     public function test_refused_transition_is_recorded_and_alerts_admin(): void
     {
         $row = $this->row('setting_up');

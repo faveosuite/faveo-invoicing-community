@@ -427,17 +427,19 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
                 'item' => ['name' => $request->planName, 'amount' => $request->amountMinor, 'currency' => $request->currency]]);
 
             $startAt = (int) $request->firstChargeAt;
+            // Already due (an overdue order changing its payment method): no start_at, so Razorpay charges on approval.
+            $dueNow = $startAt - time() < 1800;
             // Unapproved by then, Razorpay expires it; never after the first charge is due.
-            $expireBy = min($request->approvalDeadline ?? $startAt - 900, $startAt - 900);
-            $subscription = $api->subscription->create([
+            $expireBy = $dueNow ? ($request->approvalDeadline ?? time() + 7 * 86400) : min($request->approvalDeadline ?? $startAt - 900, $startAt - 900);
+            $subscription = $api->subscription->create(array_filter([
                 'plan_id' => $plan['id'],
                 'total_count' => $totalCount,
                 'quantity' => 1,
-                'start_at' => $startAt,
+                'start_at' => $dueNow ? null : $startAt,
                 'expire_by' => $expireBy,
                 'customer_notify' => 1,
                 'notes' => $this->stringMetadata($request->metadata),
-            ]);
+            ], fn ($v): bool => $v !== null));
 
             return new SubscriptionResult($this->name(), $subscription['id'], (string) $subscription['status'], $subscription->toArray(),
                 approval: new SubscriptionApproval('razorpay_subscription', (string) $subscription['id'],
