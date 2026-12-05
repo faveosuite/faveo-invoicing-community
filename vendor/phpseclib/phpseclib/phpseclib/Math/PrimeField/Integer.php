@@ -80,13 +80,6 @@ class Integer extends Base
     protected static $mask;
 
     /**
-     * Constant Time Mask
-     *
-     * @var BigInteger[]
-     */
-    protected static $mask;
-
-    /**
      * Default constructor
      */
     public function __construct(int $instanceID, ?BigInteger $num = null)

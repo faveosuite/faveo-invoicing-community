@@ -284,6 +284,11 @@ class RelayClusterProxy extends \Relay\Cluster implements ResetInterface, LazyOb
         return $this->initializeLazyObject()->evalsha_ro(...\func_get_args());
     }
 
+    public function exec(): array|false
+    {
+        return $this->initializeLazyObject()->exec(...\func_get_args());
+    }
+
     public function exists(...$keys): \Relay\Cluster|bool|int
     {
         return $this->initializeLazyObject()->exists(...\func_get_args());

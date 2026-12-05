@@ -1568,45 +1568,4 @@ class X509 implements \ArrayAccess, \Countable, \Iterator, Signable
     {
         $this->hideFullDecode = true;
     }
-
-    /**
-     * Sets how long to wait for a URL fetch to connect, in seconds
-     *
-     * Defaults to 5 seconds, or less when less of setURLFetchTimeout()'s time is left.
-     *
-     * @param int|float $timeout
-     */
-    public static function setURLFetchConnectTimeout($timeout)
-    {
-        self::$urlFetchConnectTimeout = $timeout;
-    }
-
-    /**
-     * Sets how long a URL fetch can take, in seconds
-     *
-     * Covers the whole request, from looking up the host to reading the response,
-     * and when a fetched issuer needs its own issuer fetched, that fetch only gets
-     * the time that's left. Host name lookups can't be cut short, though, so a
-     * slow DNS server can still make a fetch take longer. Defaults to 10 seconds.
-     * With INF there's no limit, apart from giving up on a server that sends
-     * nothing for an hour.
-     *
-     * @param int|float $timeout
-     */
-    public static function setURLFetchTimeout($timeout)
-    {
-        self::$urlFetchTimeout = $timeout;
-    }
-
-    /**
-     * Sets the largest response a URL fetch accepts, in bytes
-     *
-     * Covers the headers as well as the certificate. Defaults to 64 KB.
-     *
-     * @param int $size
-     */
-    public static function setURLFetchMaxSize($size)
-    {
-        self::$urlFetchMaxSize = $size;
-    }
 }

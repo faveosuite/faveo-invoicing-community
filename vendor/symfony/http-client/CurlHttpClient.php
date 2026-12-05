@@ -249,13 +249,7 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             }
 
             if (\is_resource($body)) {
-                // Not CURLOPT_READDATA: curl would then read streams such as php://temp through a FILE* that PHP creates once and that ignores later rewinds
-                $curlopts[\CURLOPT_READFUNCTION] = static fn ($ch, $fd, $length) => false !== ($data = fread($body, $length)) ? $data : '';
-
-                if (\defined('CURLOPT_SEEKFUNCTION') && stream_get_meta_data($body)['seekable']) {
-                    $start = ftell($body);
-                    $curlopts[\CURLOPT_SEEKFUNCTION] = static fn ($ch, $offset, $origin) => \SEEK_SET === $origin && 0 === fseek($body, $start + $offset) ? \CURL_SEEKFUNC_OK : \CURL_SEEKFUNC_CANTSEEK;
-                }
+                $curlopts[\CURLOPT_READDATA] = $body;
             } else {
                 $curlopts[\CURLOPT_READFUNCTION] = static function ($ch, $fd, $length) use ($body) {
                     static $eof = false;
@@ -356,16 +350,9 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             $responses = [$responses];
         }
 
-        if ($this->multi->handle instanceof \CurlMultiHandle && !$this->multi->performing) {
+        if ($this->multi->handle instanceof \CurlMultiHandle) {
             $active = 0;
-            // curl forbids removing handles from its callbacks, which closing a response would do otherwise
-            $this->multi->performing = true;
-
-            try {
-                while (\CURLM_CALL_MULTI_PERFORM === curl_multi_exec($this->multi->handle, $active)) {
-                }
-            } finally {
-                $this->multi->performing = false;
+            while (\CURLM_CALL_MULTI_PERFORM === curl_multi_exec($this->multi->handle, $active)) {
             }
         }
 
@@ -441,7 +428,7 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
         if (0 < $options['max_redirects']) {
             $redirectHeaders['scheme'] = $scheme;
             $redirectHeaders['authority'] = $authority;
-            $redirectHeaders['with_auth'] = $redirectHeaders['no_auth'] = array_filter($headers, static fn ($h) => 0 !== stripos($h, 'Host:'));
+            $redirectHeaders['with_auth'] = $redirectHeaders['no_auth'] = array_filter($options['headers'], static fn ($h) => 0 !== stripos($h, 'Host:'));
 
             if (isset($options['normalized_headers']['authorization'][0]) || isset($options['normalized_headers']['cookie'][0])) {
                 $redirectHeaders['no_auth'] = array_filter($redirectHeaders['no_auth'], static fn ($h) => 0 !== stripos($h, 'Authorization:') && 0 !== stripos($h, 'Cookie:'));
@@ -468,8 +455,7 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
                 $requestHeaders = $url['scheme'] === $redirectHeaders['scheme'] && $location['authority'] === $redirectHeaders['authority'] ? $redirectHeaders['with_auth'] : $redirectHeaders['no_auth'];
                 curl_setopt($ch, \CURLOPT_HTTPHEADER, $requestHeaders);
             } elseif ($noContent && $redirectHeaders) {
-                // A relative redirect stays on the origin of the previous request
-                curl_setopt($ch, \CURLOPT_HTTPHEADER, $redirectHeaders[$redirectHeaders['current'] ?? 'with_auth']);
+                curl_setopt($ch, \CURLOPT_HTTPHEADER, $redirectHeaders['with_auth']);
             }
 
             $proxy = self::getProxyUrl($options['proxy'], $url);
@@ -556,7 +542,6 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             \CURLOPT_CERTINFO => 'capture_peer_cert_chain',
             \CURLOPT_USERAGENT => 'normalized_headers',
             \CURLOPT_REFERER => 'headers',
-            \CURLOPT_COOKIE => 'headers',
             // options used in CurlResponse
             \CURLOPT_NOPROGRESS => 'on_progress',
             \CURLOPT_PROGRESSFUNCTION => 'on_progress',
@@ -586,7 +571,6 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             \CURLOPT_PROTOCOLS,
             \CURLOPT_REDIR_PROTOCOLS,
             \CURLOPT_COOKIEFILE,
-            \CURLOPT_UNRESTRICTED_AUTH,
             \CURLINFO_REDIRECT_COUNT,
         ];
 

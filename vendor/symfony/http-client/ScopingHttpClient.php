@@ -26,11 +26,6 @@ class ScopingHttpClient implements HttpClientInterface, ResetInterface
 {
     use HttpClientTrait;
 
-    /**
-     * @param array $defaultOptionsByRegexp The default options, indexed by the regexp that the URL of a request must match.
-     *                                      A regexp should end with a "/", for example "https://api\.github\.com/",
-     *                                      so that it doesn't match other hosts.
-     */
     public function __construct(
         private HttpClientInterface $client,
         private array $defaultOptionsByRegexp,
@@ -43,7 +38,7 @@ class ScopingHttpClient implements HttpClientInterface, ResetInterface
 
     public static function forBaseUri(HttpClientInterface $client, string $baseUri, array $defaultOptions = [], ?string $regexp = null): self
     {
-        $regexp ??= preg_quote(self::removeUserinfo(implode('', self::resolveUrl(self::parseUrl('.'), self::parseUrl($baseUri)))));
+        $regexp ??= preg_quote(implode('', self::resolveUrl(self::parseUrl('.'), self::parseUrl($baseUri))));
 
         $defaultOptions['base_uri'] = $baseUri;
 
@@ -68,7 +63,6 @@ class ScopingHttpClient implements HttpClientInterface, ResetInterface
                 throw $e;
             }
 
-            $requestOptions = $options;
             $defaultOptions = $this->defaultOptionsByRegexp[$this->defaultRegexp];
             $options = self::mergeDefaultOptions($options, $defaultOptions, true);
             if (\is_string($options['base_uri'] ?? null)) {
@@ -76,13 +70,6 @@ class ScopingHttpClient implements HttpClientInterface, ResetInterface
                 $resolved = true;
             }
             $url = implode('', self::resolveUrl($url, $options['base_uri'] ?? null, $defaultOptions['query'] ?? []));
-
-            // A network-path reference can point outside of the base URI's authority: the options of the default scope must not follow it
-            $resolvedUrl = self::parseUrl($url);
-            if ($resolvedUrl['scheme'].$resolvedUrl['authority'] !== $options['base_uri']['scheme'].$options['base_uri']['authority']) {
-                $options = $requestOptions;
-                $e = null;
-            }
         }
 
         if ($resolved) {
@@ -90,7 +77,7 @@ class ScopingHttpClient implements HttpClientInterface, ResetInterface
         }
 
         foreach ($this->defaultOptionsByRegexp as $regexp => $defaultOptions) {
-            if (preg_match("{{$regexp}}A", self::removeUserinfo($url))) {
+            if (preg_match("{{$regexp}}A", $url)) {
                 if (null === $e || $regexp !== $this->defaultRegexp) {
                     $options = self::mergeDefaultOptions($options, $defaultOptions, true);
                 }
@@ -119,10 +106,5 @@ class ScopingHttpClient implements HttpClientInterface, ResetInterface
         $clone->client = $this->client->withOptions($options);
 
         return $clone;
-    }
-
-    private static function removeUserinfo(string $url): string
-    {
-        return preg_replace('{^([^:/?#]++://)[^/?#]*@}', '$1', $url);
     }
 }

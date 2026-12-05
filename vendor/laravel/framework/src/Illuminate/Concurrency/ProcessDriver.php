@@ -13,7 +13,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Defer\DeferredCallback;
 use Illuminate\Support\Facades\Context;
 use Laravel\SerializableClosure\SerializableClosure;
-use RuntimeException;
 
 use function Illuminate\Support\defer;
 
@@ -52,12 +51,18 @@ class ProcessDriver implements Driver
             }
         })->start()->wait();
 
-        return $results->collect()->mapWithKeys(function ($result, $key) use ($envelopeKeys) {
+        return $results->collect()->mapWithKeys(function ($result, $key) {
             if ($result->failed()) {
                 throw new Exception('Concurrent process failed with exit code ['.$result->exitCode().']. Message: '.$result->errorOutput());
             }
 
-            $result = $this->parseEnvelope($result->output(), $envelopeKeys[$key]);
+            $output = $result->output();
+
+            if (($pos = strpos($output, "\x1f\x8b")) !== false) {
+                $output = substr($output, 0, $pos);
+            }
+
+            $result = json_decode($output, true);
 
             if (! $result['successful']) {
                 throw new $result['exception'](
@@ -69,35 +74,6 @@ class ProcessDriver implements Driver
 
             return [$key => unserialize($result['result'])];
         })->all();
-    }
-
-    /**
-     * Extract the signed result envelope from the given process output.
-     *
-     * @throws \RuntimeException
-     */
-    protected function parseEnvelope(string $output, string $key): array
-    {
-        $marker = '@@LARAVEL-CONCURRENCY-V1@@';
-        $length = strlen($output);
-        $position = strrpos($output, $marker);
-
-        while ($position !== false) {
-            if (preg_match('/\G([A-Za-z0-9+\/=]+)@@([0-9a-f]{64})@@/', $output, $matches, 0, $position + strlen($marker)) &&
-                hash_equals(hash_hmac('sha256', $matches[1], $key), $matches[2])) {
-                $payload = base64_decode($matches[1], true);
-
-                $result = is_string($payload) ? json_decode($payload, true) : null;
-
-                if (is_array($result) && array_key_exists('successful', $result)) {
-                    return $result;
-                }
-            }
-
-            $position = $position === 0 ? false : strrpos($output, $marker, $position - $length - 1);
-        }
-
-        throw new RuntimeException('The concurrent process did not return a valid result envelope. Output: '.Str::limit(trim($output), 200));
     }
 
     /**

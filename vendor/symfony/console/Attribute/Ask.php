@@ -129,7 +129,7 @@ class Ask implements InteractiveAttributeInterface
                 $self->validator = fn (mixed $value): mixed => $this->{$reflection->getName()} = $value;
             }
 
-            $question->setValidator($validator);
+            $question->setValidator($self->validator);
             $question->setMaxAttempts($self->maxAttempts);
             $question->setConstraints($self->constraints);
 
@@ -138,19 +138,7 @@ class Ask implements InteractiveAttributeInterface
             } elseif (is_subclass_of($typeName, \BackedEnum::class)) {
                 /** @var class-string<\BackedEnum> $backedType */
                 $backedType = $reflection->getType()->getName();
-                $question->setNormalizer(static function (string|int|null $value) use ($backedType, $reflection): ?\BackedEnum {
-                    if (null === $value) {
-                        return null;
-                    }
-
-                    try {
-                        $enum = $backedType::tryFrom($value);
-                    } catch (\TypeError) {
-                        $enum = null;
-                    }
-
-                    return $enum ?? throw InvalidArgumentException::fromEnumValue($reflection->getName(), $value, array_column($backedType::cases(), 'value'));
-                });
+                $question->setNormalizer(static fn (string|int $value) => $backedType::tryFrom($value) ?? throw InvalidArgumentException::fromEnumValue($reflection->getName(), $value, array_column($backedType::cases(), 'value')));
             }
 
             if ('array' === $typeName) {
@@ -173,7 +161,7 @@ class Ask implements InteractiveAttributeInterface
             }
 
             if ($reflection->isProperty()) {
-                $this->{$reflection->getName()} ??= $value;
+                $this->{$reflection->getName()} = $value;
             } else {
                 $input->setArgument($name, $value);
             }

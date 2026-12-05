@@ -52,8 +52,7 @@ trait CompiledUrlMatcherTrait
             $this->context->setScheme(key($allowSchemes));
             try {
                 if ($ret = $this->doMatch($pathinfo)) {
-                    // a leading "//" or "/\", even with tabs or newlines in between, would make the redirection point to another host
-                    return $this->redirect(preg_replace(['#^/[\t\n\r]*+\K/#', '#^/[\t\n\r]*+\K\\\\#'], ['%2F', '%5C'], $pathinfo), $ret['_route'], $this->context->getScheme()) + $ret;
+                    return $this->redirect($pathinfo, $ret['_route'], $this->context->getScheme()) + $ret;
                 }
             } finally {
                 $this->context->setScheme($scheme);
@@ -95,10 +94,6 @@ trait CompiledUrlMatcherTrait
         $supportsRedirections = 'GET' === $canonicalMethod && $this instanceof RedirectableUrlMatcherInterface;
 
         foreach ($this->staticRoutes[$trimmedPathinfo] ?? [] as [$ret, $requiredHost, $requiredMethods, $requiredSchemes, $hasTrailingSlash, , $condition]) {
-            if ($trimmedPathinfo !== $pathinfo && str_ends_with($pathinfo, '//')) {
-                break;
-            }
-
             if ($requiredHost) {
                 if ('{' !== $requiredHost[0] ? $requiredHost !== $host : !preg_match($requiredHost, $host, $hostMatches)) {
                     continue;
@@ -156,7 +151,7 @@ trait CompiledUrlMatcherTrait
                     }
 
                     foreach ($vars as $i => $v) {
-                        if (isset($matches[1 + $i]) && '_route' !== $v) {
+                        if (isset($matches[1 + $i])) {
                             $ret[$v] = $matches[1 + $i];
                         }
                     }

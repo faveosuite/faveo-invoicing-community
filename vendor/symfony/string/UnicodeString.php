@@ -32,8 +32,6 @@ use Symfony\Component\String\Exception\InvalidArgumentException;
  */
 class UnicodeString extends AbstractUnicodeString
 {
-    private static array $trimChars = [];
-
     public function __construct(string $string = '')
     {
         if ('' === $string || normalizer_is_normalized($this->string = $string)) {
@@ -116,11 +114,11 @@ class UnicodeString extends AbstractUnicodeString
             $grapheme = '';
         }
 
-        if ($this->ignoreCase ? 0 !== mb_stripos($grapheme, $suffix, 0, 'UTF-8') : $suffix !== $grapheme) {
-            return false;
+        if ($this->ignoreCase) {
+            return 0 === mb_stripos($grapheme, $suffix, 0, 'UTF-8');
         }
 
-        return $this->isGraphemeBoundary(\strlen($this->string) - \strlen($grapheme));
+        return $suffix === $grapheme;
     }
 
     public function equalsTo(string|iterable|AbstractString $string): bool
@@ -183,9 +181,7 @@ class UnicodeString extends AbstractUnicodeString
         $string = $this->string;
 
         if (0 > $offset) {
-            // ICU's grapheme_strrpos() disagrees with mb_strrpos() for multi-grapheme needles at
-            // negative offsets: it truncates the haystack instead of bounding the match start, so
-            // overlapping matches resolve too far left. bugs.php.net/74264 only fixed the single-grapheme case
+            // workaround https://bugs.php.net/74264
             if (0 > $offset += grapheme_strlen($needle)) {
                 $string = grapheme_substr($string, 0, max(-2147483648, $offset));
             }
@@ -252,10 +248,6 @@ class UnicodeString extends AbstractUnicodeString
     {
         $str = clone $this;
         normalizer_is_normalized($from) ?: $from = normalizer_normalize($from);
-
-        if (!$this->ignoreCase && \is_string($from) && !str_contains($str->string, $from)) {
-            return $str;
-        }
 
         if ('' !== $from && false !== $from) {
             $tail = $str->string;
@@ -389,28 +381,10 @@ class UnicodeString extends AbstractUnicodeString
         return $prefix === $grapheme;
     }
 
-    public function trim(string $chars = " \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}"): static
-    {
-        return $this->trimGraphemes($chars, true, true);
-    }
-
-    public function trimEnd(string $chars = " \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}"): static
-    {
-        return $this->trimGraphemes($chars, false, true);
-    }
-
     public function trimPrefix($prefix): static
     {
         if (\is_array($prefix) || $prefix instanceof \Traversable) {
-            foreach ($prefix as $s) {
-                $t = $this->trimPrefix($s);
-
-                if ($t->string !== $this->string) {
-                    return $t;
-                }
-            }
-
-            return clone $this;
+            return parent::trimPrefix($prefix);
         }
 
         if ($prefix instanceof AbstractString) {
@@ -423,28 +397,13 @@ class UnicodeString extends AbstractUnicodeString
             $prefix = normalizer_normalize($prefix, \Normalizer::NFC);
         }
 
-        $str = parent::trimPrefix($prefix);
-
-        return $this->isGraphemeBoundary(\strlen($this->string) - \strlen($str->string)) ? $str : clone $this;
-    }
-
-    public function trimStart(string $chars = " \t\n\r\0\x0B\x0C\u{A0}\u{FEFF}"): static
-    {
-        return $this->trimGraphemes($chars, true, false);
+        return parent::trimPrefix($prefix);
     }
 
     public function trimSuffix($suffix): static
     {
         if (\is_array($suffix) || $suffix instanceof \Traversable) {
-            foreach ($suffix as $s) {
-                $t = $this->trimSuffix($s);
-
-                if ($t->string !== $this->string) {
-                    return $t;
-                }
-            }
-
-            return clone $this;
+            return parent::trimSuffix($suffix);
         }
 
         if ($suffix instanceof AbstractString) {
@@ -457,9 +416,7 @@ class UnicodeString extends AbstractUnicodeString
             $suffix = normalizer_normalize($suffix, \Normalizer::NFC);
         }
 
-        $str = parent::trimSuffix($suffix);
-
-        return $this->isGraphemeBoundary(\strlen($str->string)) ? $str : clone $this;
+        return parent::trimSuffix($suffix);
     }
 
     public function __unserialize(array $data): void

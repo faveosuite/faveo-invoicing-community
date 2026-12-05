@@ -56,7 +56,7 @@ class RequestContext
         }
 
         $uri = parse_url($uri);
-        $scheme = strtolower($uri['scheme'] ?? $scheme);
+        $scheme = $uri['scheme'] ?? $scheme;
         $host = $uri['host'] ?? $host;
 
         if (isset($uri['port'])) {

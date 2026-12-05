@@ -24,7 +24,6 @@ use Symfony\Component\Filesystem\Filesystem;
 class ResourceCheckerConfigCache implements ConfigCacheInterface
 {
     private string $metaFile;
-    private int $buildTime;
 
     /**
      * @param string                                    $file             The absolute cache path
@@ -37,7 +36,6 @@ class ResourceCheckerConfigCache implements ConfigCacheInterface
         ?string $metaFile = null,
     ) {
         $this->metaFile = $metaFile ?? $file.'.meta';
-        $this->buildTime = time();
     }
 
     public function getPath(): string
@@ -56,13 +54,15 @@ class ResourceCheckerConfigCache implements ConfigCacheInterface
      */
     public function isFresh(): bool
     {
-        $this->buildTime = time();
-
         if (!is_file($this->file)) {
             return false;
         }
 
-        if (!$this->hasResourceCheckers()) {
+        if ($this->resourceCheckers instanceof \Traversable && !$this->resourceCheckers instanceof \Countable) {
+            $this->resourceCheckers = iterator_to_array($this->resourceCheckers);
+        }
+
+        if (!\count($this->resourceCheckers)) {
             return true; // shortcut - if we don't have any checkers we don't need to bother with the meta file at all
         }
 
@@ -78,7 +78,7 @@ class ResourceCheckerConfigCache implements ConfigCacheInterface
             return false;
         }
 
-        $time = filemtime($metadata);
+        $time = filemtime($this->file);
 
         foreach ($meta as $resource) {
             foreach ($this->resourceCheckers as $checker) {
@@ -117,19 +117,8 @@ class ResourceCheckerConfigCache implements ConfigCacheInterface
             // discard chmod failure (some filesystem may not support it)
         }
 
-        if (null !== $metadata && !$this->hasResourceCheckers()) {
-            // nothing reads the meta files when there are no checkers
-            $filesystem->remove([$this->metaFile, $this->metaFile.'.json']);
-        } elseif (null !== $metadata) {
+        if (null !== $metadata) {
             $filesystem->dumpFile($this->metaFile, $ser = serialize($metadata));
-            if (0 < $elapsed = time() - $this->buildTime) {
-                // Compare inputs with the build start using the filesystem's clock.
-                try {
-                    $filesystem->touch($this->metaFile, filemtime($this->metaFile) - $elapsed);
-                } catch (IOException) {
-                    // discard touch failure (some filesystems may not support changing modification times)
-                }
-            }
             try {
                 $filesystem->chmod($this->metaFile, $mode, $umask);
             } catch (IOException) {
@@ -160,11 +149,11 @@ class ResourceCheckerConfigCache implements ConfigCacheInterface
     {
         $meta = false;
         $content = (new Filesystem())->readFile($file);
-        $signalingException = null;
+        $signalingException = new \UnexpectedValueException();
         $prevUnserializeHandler = ini_set('unserialize_callback_func', self::class.'::handleUnserializeCallback');
-        $prevErrorHandler = set_error_handler(static function ($type, $msg, $file, $line, $context = []) use (&$prevErrorHandler, &$signalingException) {
+        $prevErrorHandler = set_error_handler(static function ($type, $msg, $file, $line, $context = []) use (&$prevErrorHandler, $signalingException) {
             if (__FILE__ === $file && !\in_array($type, [\E_DEPRECATED, \E_USER_DEPRECATED], true)) {
-                throw $signalingException ??= new \UnexpectedValueException();
+                throw $signalingException;
             }
 
             return $prevErrorHandler ? $prevErrorHandler($type, $msg, $file, $line, $context) : false;
@@ -190,14 +179,5 @@ class ResourceCheckerConfigCache implements ConfigCacheInterface
     public static function handleUnserializeCallback(string $class): void
     {
         trigger_error('Class not found: '.$class);
-    }
-
-    private function hasResourceCheckers(): bool
-    {
-        if ($this->resourceCheckers instanceof \Traversable && !$this->resourceCheckers instanceof \Countable) {
-            $this->resourceCheckers = iterator_to_array($this->resourceCheckers);
-        }
-
-        return \count($this->resourceCheckers);
     }
 }

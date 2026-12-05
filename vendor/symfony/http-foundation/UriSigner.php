@@ -129,12 +129,12 @@ class UriSigner
         ksort($params, \SORT_STRING);
         $url['query'] = http_build_query($params, '', '&');
 
-        $scheme = isset($url['scheme']) ? $url['scheme'].'://' : (isset($url['host']) ? '//' : '');
+        $scheme = isset($url['scheme']) ? $url['scheme'].'://' : '';
         $host = $url['host'] ?? '';
         $port = isset($url['port']) ? ':'.$url['port'] : '';
         $user = $url['user'] ?? '';
         $pass = isset($url['pass']) ? ':'.$url['pass'] : '';
-        $pass = (isset($url['user']) || isset($url['pass'])) ? "$pass@" : '';
+        $pass = ($user || $pass) ? "$pass@" : '';
         $path = $url['path'] ?? '';
         $query = $url['query'] ? '?'.$url['query'] : '';
         $fragment = isset($url['fragment']) ? '#'.$url['fragment'] : '';

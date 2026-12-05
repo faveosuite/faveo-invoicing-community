@@ -90,16 +90,12 @@ class ReflectionMember
             return $this->member->isDefaultValueAvailable();
         }
 
-        if ($parameter = $this->getPromotedParameter()) {
-            return $parameter->isDefaultValueAvailable();
-        }
-
         return $this->member->hasDefaultValue();
     }
 
     public function getDefaultValue(): mixed
     {
-        $defaultValue = ($this->getPromotedParameter() ?? $this->member)->getDefaultValue();
+        $defaultValue = $this->member->getDefaultValue();
 
         if ($defaultValue instanceof \BackedEnum) {
             return $defaultValue->value;

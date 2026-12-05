@@ -208,13 +208,6 @@ abstract class RSA extends AsymmetricKey
     protected static bool $autoSaltLength = true;
 
     /**
-     * Enable automatic salt length determination
-     *
-     * @var bool
-     */
-    protected static $autoSaltLength = true;
-
-    /**
      * Smallest Prime
      *
      * Per <http://cseweb.ucsd.edu/~hovav/dist/survey.pdf#page=5>, this number ought not result in primes smaller

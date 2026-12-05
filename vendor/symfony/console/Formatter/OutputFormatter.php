@@ -129,7 +129,7 @@ class OutputFormatter implements WrappableOutputFormatterInterface
 
         $offset = 0;
         $output = '';
-        $openTagRegex = '[a-z](?:[^\\\\<>]++ | \\\\.)*+';
+        $openTagRegex = '[a-z](?:[^\\\\<>]*+ | \\\\.)*';
         $closeTagRegex = '[a-z][^<>]*+';
         $currentLineLength = 0;
         $lineBreak = false;

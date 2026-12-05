@@ -46,7 +46,6 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
 
     private static string $nextId = 'a';
 
-    private Canary $countCanary;
     private ?array $options;
     private \Closure $onProgress;
 
@@ -108,14 +107,6 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
         $multi->lastTimeout = null;
         $multi->openHandles[$id] = new DeferredFuture();
         ++$multi->responseCount;
-        // Decorators can call __destruct() before PHP does, so the count is decremented when the response is freed
-        $this->countCanary = new Canary(static function () use ($multi) {
-            // Clear the DNS cache when all requests completed
-            if (0 >= --$multi->responseCount) {
-                $multi->responseCount = 0;
-                $multi->dnsCache = [];
-            }
-        });
 
         $this->canary = new Canary(static function () use ($canceller, $multi, $id) {
             $canceller->cancel();
@@ -145,7 +136,15 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
 
     public function __destruct()
     {
-        $this->doDestruct();
+        try {
+            $this->doDestruct();
+        } finally {
+            // Clear the DNS cache when all requests completed
+            if (0 >= --$this->multi->responseCount) {
+                $this->multi->responseCount = 0;
+                $this->multi->dnsCache = [];
+            }
+        }
     }
 
     private static function schedule(self $response, array &$runningResponses): void
@@ -210,10 +209,6 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
     private static function generateResponse(Request $request, AmpClientState $multi, string $id, array &$info, array &$headers, DeferredCancellation $canceller, array &$options, \Closure $onProgress, &$handle, ?LoggerInterface $logger, float &$pauseExpiry): void
     {
         $request->setInformationalResponseHandler(static function (Response $response) use ($multi, $id, &$info, &$headers) {
-            if (!isset($multi->openHandles[$id])) {
-                return;
-            }
-
             self::addResponseHeaders($response, $info, $headers);
             $multi->handlesActivity[$id][] = new InformationalChunk($response->getStatus(), $response->getHeaders());
             $multi->openHandles[$id]->complete();
@@ -229,10 +224,6 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
             }
 
             $options = null;
-
-            if (!isset($multi->openHandles[$id])) {
-                return;
-            }
 
             $multi->handlesActivity[$id][] = new FirstChunk();
 
@@ -250,15 +241,6 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
             $body = $response->getBody();
 
             while (true) {
-                $multi->openHandles[$id]->complete();
-                $multi->openHandles[$id] = new DeferredFuture();
-
-                if (0 < $pause = $pauseExpiry - hrtime(true) / 1E9) {
-                    delay($pause, true, $canceller->getCancellation());
-                }
-
-                $data = $body->read();
-
                 if (!isset($multi->openHandles[$id])) {
                     return;
                 }
@@ -281,10 +263,8 @@ final class AmpResponse implements ResponseInterface, StreamableInterface
             $multi->handlesActivity[$id][] = null;
             $multi->handlesActivity[$id][] = null;
         } catch (\Throwable $e) {
-            if (isset($multi->openHandles[$id])) {
-                $multi->handlesActivity[$id][] = null;
-                $multi->handlesActivity[$id][] = $e;
-            }
+            $multi->handlesActivity[$id][] = null;
+            $multi->handlesActivity[$id][] = $e;
         } finally {
             $info['download_content_length'] = $info['size_download'];
 

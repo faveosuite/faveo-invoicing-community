@@ -19,7 +19,6 @@ use Predis\Response\ErrorInterface;
 use Predis\Response\Status;
 use Relay\Relay;
 use Symfony\Component\Cache\CacheItem;
-use Symfony\Component\Cache\Exception\CacheException;
 use Symfony\Component\Cache\Exception\InvalidArgumentException;
 use Symfony\Component\Cache\Exception\LogicException;
 use Symfony\Component\Cache\Marshaller\DeflateMarshaller;
@@ -159,10 +158,9 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
             }
         });
 
-        $failed = false;
         foreach ($results as $id => $result) {
-            if (false === $result || $result instanceof \RedisException || $result instanceof \Relay\Exception || $result instanceof ErrorInterface) {
-                $failed = true;
+            if ($result instanceof \RedisException || $result instanceof \Relay\Exception || $result instanceof ErrorInterface) {
+                CacheItem::log($this->logger, 'Failed to delete key "{key}": '.$result->getMessage(), ['key' => substr($id, \strlen($this->rootNamespace)), 'exception' => $result]);
 
                 continue;
             }
@@ -172,11 +170,6 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
             } catch (\Exception) {
                 yield $id => [];
             }
-        }
-
-        if ($failed) {
-            // Make deleteItems() retry deleting the items one by one
-            throw new CacheException('Failed to delete some keys.');
         }
     }
 
@@ -228,10 +221,10 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
                             until '0' == cursor;
                         end
 
-                        redis.call('SUNIONSTORE', KEYS[2], id)
+                        redis.call('SUNIONSTORE', '{'..id..'}'..id, id)
                         redis.call('DEL', id)
 
-                        return redis.call('SSCAN', KEYS[2], '0', 'COUNT', 5000)
+                        return redis.call('SSCAN', '{'..id..'}'..id, '0', 'COUNT', 5000)
             EOLUA;
 
         $results = $this->pipeline(function () use ($tagIds, $lua) {
@@ -243,13 +236,6 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
                 $prefix = current($prefix);
             }
 
-        if ($this->redis instanceof \Predis\ClientInterface) {
-            $prefix = $this->redis->getOptions()->prefix ? $this->redis->getOptions()->prefix->getPrefix() : '';
-        } elseif (\is_array($prefix = $this->redis->getOption($isRelay ? Relay::OPT_PREFIX : \Redis::OPT_PREFIX) ?? '')) {
-            $prefix = current($prefix);
-        }
-
-        $results = $this->pipeline(function () use ($tagIds, $lua, $prefix, $isRelay) {
             foreach ($tagIds as $id) {
                 yield 'eval' => $this->redis instanceof \Predis\ClientInterface ? [$lua, 1, $id, $prefix, '1'] : [$lua, [$id, $prefix, $isRelay ? '0' : '1'], 1];
             }
@@ -260,9 +246,9 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
 
                         local id = KEYS[1]
                         local cursor = table.remove(ARGV)
-                        redis.call('SREM', KEYS[2], unpack(ARGV))
+                        redis.call('SREM', '{'..id..'}'..id, unpack(ARGV))
 
-                        return redis.call('SSCAN', KEYS[2], cursor, 'COUNT', 5000)
+                        return redis.call('SSCAN', '{'..id..'}'..id, cursor, 'COUNT', 5000)
             EOLUA;
 
         $success = true;
@@ -279,13 +265,13 @@ class RedisTagAwareAdapter extends AbstractTagAwareAdapter
             while ($ids || '0' !== $cursor) {
                 $this->doDelete($ids);
 
-                $evalArgs = [$id, '{'.$prefix.$id.'}'.$id, $cursor];
-                array_splice($evalArgs, 2, 0, $ids);
+                $evalArgs = [$id, $cursor];
+                array_splice($evalArgs, 1, 0, $ids);
 
                 if ($this->redis instanceof \Predis\ClientInterface) {
-                    array_unshift($evalArgs, $lua, 2);
+                    array_unshift($evalArgs, $lua, 1);
                 } else {
-                    $evalArgs = [$lua, $evalArgs, 2];
+                    $evalArgs = [$lua, $evalArgs, 1];
                 }
 
                 $results = $this->pipeline(static function () use ($evalArgs) {

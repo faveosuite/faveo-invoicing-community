@@ -129,7 +129,7 @@ class Store implements StoreInterface
             return true; // shortcut if lock held by this process
         }
 
-        if (!is_file($path = $this->getPath($key).'.lck')) {
+        if (!is_file($path = $this->getPath($key))) {
             return false;
         }
 
@@ -384,9 +384,13 @@ class Store implements StoreInterface
             return true;
         }
 
-        if (!is_dir(\dirname($path)) && !@mkdir(\dirname($path), 0o777, true) && !is_dir(\dirname($path))) {
-            return false;
-        }
+        if (isset($this->locks[$key])) {
+            $fp = $this->locks[$key];
+            @ftruncate($fp, 0);
+            @fseek($fp, 0);
+            $len = @fwrite($fp, $data);
+            if (\strlen($data) !== $len) {
+                @ftruncate($fp, 0);
 
                 return false;
             }
@@ -395,19 +399,20 @@ class Store implements StoreInterface
                 return false;
             }
 
-            return false;
-        }
-        @fwrite($fp, $data);
-        @fclose($fp);
+            $tmpFile = tempnam(\dirname($path), basename($path));
+            if (false === $fp = @fopen($tmpFile, 'w')) {
+                @unlink($tmpFile);
 
-        if ($data != file_get_contents($tmpFile)) {
-            @unlink($tmpFile);
+                return false;
+            }
+            @fwrite($fp, $data);
+            @fclose($fp);
 
-            return false;
-        }
+            if ($data != file_get_contents($tmpFile)) {
+                @unlink($tmpFile);
 
-        if (!@rename($tmpFile, $path)) {
-            @unlink($tmpFile);
+                return false;
+            }
 
             if (!@rename($tmpFile, $path)) {
                 @unlink($tmpFile);

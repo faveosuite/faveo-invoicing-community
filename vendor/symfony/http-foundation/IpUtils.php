@@ -18,13 +18,6 @@ namespace Symfony\Component\HttpFoundation;
  */
 class IpUtils
 {
-    /**
-     * Ranges that a server must not connect to: the private networks, plus the documentation, benchmarking
-     * and other special-purpose ranges listed below. This is a deny list for outgoing requests, so it also
-     * covers the IPv6 prefixes that embed an IPv4 address (IPv4-mapped, IPv4-compatible, 6to4, Teredo,
-     * NAT64). A remote client can present such an address as its own, so this list must not serve as an
-     * allow list of trusted proxies: use PRIVATE_RANGES for that.
-     */
     public const PRIVATE_SUBNETS = [
         '127.0.0.0/8',     // RFC1700 (Loopback)
         '10.0.0.0/8',      // RFC1918
@@ -73,19 +66,9 @@ class IpUtils
         }
 
         $method = substr_count($requestIp, ':') > 1 ? 'checkIp6' : 'checkIp4';
-        $embeddedIp4 = null;
-
-        // An IPv4-mapped IPv6 address is the address of an IPv4 host, so it is also checked against IPv4 subnets as that host
-        if ('checkIp6' === $method && filter_var($requestIp, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6) && false !== ($packed = @inet_pton($requestIp)) && 16 === \strlen($packed) && "\0\0\0\0\0\0\0\0\0\0\xFF\xFF" === substr($packed, 0, 12)) {
-            $embeddedIp4 = inet_ntop(substr($packed, 12));
-        }
 
         foreach ($ips as $ip) {
             if (self::$method($requestIp, $ip)) {
-                return true;
-            }
-
-            if (null !== $embeddedIp4 && !str_contains($ip, ':') && self::checkIp4($embeddedIp4, $ip)) {
                 return true;
             }
         }
@@ -119,11 +102,9 @@ class IpUtils
                 return self::setCacheResult($cacheKey, false !== filter_var($address, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV4));
             }
 
-            if (!ctype_digit($netmask) || 32 < (int) $netmask) {
+            if ($netmask < 0 || $netmask > 32) {
                 return self::setCacheResult($cacheKey, false);
             }
-
-            $netmask = (int) $netmask;
         } else {
             $address = $ip;
             $netmask = 32;
@@ -172,14 +153,12 @@ class IpUtils
             }
 
             if ('0' === $netmask) {
-                return self::setCacheResult($cacheKey, (bool) unpack('n*', @inet_pton($address)));
+                return (bool) unpack('n*', @inet_pton($address));
             }
 
-            if (!ctype_digit($netmask) || 1 > (int) $netmask || 128 < (int) $netmask) {
+            if ($netmask < 1 || $netmask > 128) {
                 return self::setCacheResult($cacheKey, false);
             }
-
-            $netmask = (int) $netmask;
         } else {
             if (!filter_var($ip, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6)) {
                 return self::setCacheResult($cacheKey, false);
@@ -226,12 +205,6 @@ class IpUtils
             throw new \InvalidArgumentException('Cannot anonymize more than 4 bytes for IPv4 and 16 bytes for IPv6.');
         }
 
-        $wrappedIPv6 = false;
-        if (str_starts_with($ip, '[') && str_ends_with($ip, ']')) {
-            $wrappedIPv6 = true;
-            $ip = substr($ip, 1, -1);
-        }
-
         /*
          * If the IP contains a % symbol, then it is a local-link address with scoping according to RFC 4007
          * In that case, we only care about the part before the % symbol, as the following functions, can only work with
@@ -240,6 +213,12 @@ class IpUtils
          */
         if (str_contains($ip, '%')) {
             $ip = substr($ip, 0, strpos($ip, '%'));
+        }
+
+        $wrappedIPv6 = false;
+        if (str_starts_with($ip, '[') && str_ends_with($ip, ']')) {
+            $wrappedIPv6 = true;
+            $ip = substr($ip, 1, -1);
         }
 
         $mappedIpV4MaskGenerator = static function (string $mask, int $bytesToAnonymize) {
@@ -272,9 +251,6 @@ class IpUtils
     /**
      * Checks if an IPv4 or IPv6 address is contained in the list of private IP subnets.
      *
-     * An IPv4-mapped, 6to4, Teredo or NAT64 address is checked as the IPv4 address it embeds:
-     * connecting to it reaches that IPv4 address, and a client can present it only when that IPv4 address is its own.
-     *
      * @throws \ValueError When $requestIp is not a valid IP address
      */
     public static function isPrivateIp(string $requestIp): bool
@@ -283,26 +259,7 @@ class IpUtils
             throw new \ValueError(\sprintf('"%s" is not a valid IP address.', $requestIp));
         }
 
-        return self::checkIp(self::getEmbeddedIp4($requestIp) ?? $requestIp, self::PRIVATE_SUBNETS);
-    }
-
-    private static function getEmbeddedIp4(string $ip): ?string
-    {
-        if (!str_contains($ip, ':') || false === $packed = @inet_pton($ip)) {
-            return null;
-        }
-
-        return match (true) {
-            // IPv4-mapped (::ffff:0:0/96): the last 32 bits
-            "\0\0\0\0\0\0\0\0\0\0\xFF\xFF" === substr($packed, 0, 12) => inet_ntop(substr($packed, 12)),
-            // NAT64 with the well-known prefix (64:ff9b::/96): the last 32 bits
-            "\0\x64\xFF\x9B\0\0\0\0\0\0\0\0" === substr($packed, 0, 12) => inet_ntop(substr($packed, 12)),
-            // 6to4 (2002::/16): the 32 bits after the prefix
-            "\x20\x02" === substr($packed, 0, 2) => inet_ntop(substr($packed, 2, 4)),
-            // Teredo (2001::/32): the public address of the client, inverted in the last 32 bits
-            "\x20\x01\0\0" === substr($packed, 0, 4) => inet_ntop(~substr($packed, 12)),
-            default => null,
-        } ?: null;
+        return self::checkIp($requestIp, self::PRIVATE_SUBNETS);
     }
 
     private static function getCacheResult(string $cacheKey): ?bool

@@ -36,9 +36,7 @@ class LinkStub extends ConstStub
             }
             $href = substr($href, 7);
         } elseif (str_contains($href, '://')) {
-            if (preg_match('{^https?://}i', $href)) {
-                $this->attr['href'] = $href;
-            }
+            $this->attr['href'] = $href;
 
             return;
         }

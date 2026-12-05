@@ -151,9 +151,6 @@ return static function (ContainerConfigurator $container) {
             ->args([
                 service('container.getenv'),
             ])
-        ->set('config_builder.warmer', ConfigBuilderCacheWarmer::class)
-            ->args([service(KernelInterface::class), service('logger')->nullOnInvalid()])
-            ->tag('kernel.cache_warmer')
 
         // register as abstract and excluded, aka not-autowirable types
         ->set(Request::class)->abstract()->tag('container.excluded')

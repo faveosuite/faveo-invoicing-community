@@ -145,7 +145,7 @@ final class InputBag extends ParameterBag
         $value = $this->has($key) ? $this->all()[$key] : $default;
 
         // Always turn $options into an array - this allows filter_var option shortcuts.
-        if (!\is_array($options)) {
+        if (!\is_array($options) && $options) {
             $options = ['flags' => $options];
         }
 

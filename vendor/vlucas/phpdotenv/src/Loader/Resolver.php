@@ -13,11 +13,6 @@ use PhpOption\Option;
 final class Resolver
 {
     /**
-     * The characters allowed in the name of a nested variable.
-     */
-    private const NAME_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.';
-
-    /**
      * This class is a singleton.
      *
      * @codeCoverageIgnore

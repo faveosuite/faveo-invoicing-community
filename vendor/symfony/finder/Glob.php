@@ -45,7 +45,6 @@ class Glob
         $curlies = [];
         $bracketScanEnd = 0;
         $regex = '';
-        $notSlash = '/' === $delimiter ? '[^\/]' : '[^/]';
         if ($unanchored = str_starts_with($glob, '**/')) {
             $glob = '/'.$glob;
         }

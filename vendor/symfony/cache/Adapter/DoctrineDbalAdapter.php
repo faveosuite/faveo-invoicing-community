@@ -68,7 +68,7 @@ class DoctrineDbalAdapter extends AbstractAdapter implements PruneableInterface
      * @throws InvalidArgumentException When namespace contains invalid characters
      */
     public function __construct(
-        #[\SensitiveParameter] Connection|string $connOrDsn,
+        Connection|string $connOrDsn,
         private string $namespace = '',
         int $defaultLifetime = 0,
         array $options = [],

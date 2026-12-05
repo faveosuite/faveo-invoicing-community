@@ -144,13 +144,6 @@ class Worker
     protected static $popCallbacks = [];
 
     /**
-     * The callback used to kill the worker process.
-     *
-     * @var (callable(int): mixed)|null
-     */
-    protected static $killCallback;
-
-    /**
      * The custom exit code to be used when memory is exceeded.
      *
      * @var int|null
@@ -1133,10 +1126,6 @@ class Worker
             $status, $options, $reason, $this->jobsProcessed, $this->lastJobProcessedAt, $this->currentMemoryUsage(),
             $connectionName, $queue
         ));
-
-        if (static::$killCallback) {
-            call_user_func(static::$killCallback, $status);
-        }
 
         if (static::$killCallback) {
             call_user_func(static::$killCallback, $status);
