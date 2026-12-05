@@ -55,4 +55,19 @@ class RenewalQuoteTest extends DBTestCase
         $this->assertEquals($q, RenewalQuote::fromArray($q->toArray()));
         $this->assertSame('usd-12154-12m-'.substr(md5('Helpdesk'), 0, 8), $q->priceKey('Helpdesk'));
     }
+
+    public function test_tax_uses_the_order_owner_not_the_logged_in_user(): void
+    {
+        // Cron, webhooks and admin sessions price renewals too: the owner's zip, city and exemption decide the tax.
+        $tax = Mockery::mock(TaxService::class);
+        $tax->shouldReceive('legacyCondition')->andReturnUsing(fn (int $p, object $u): array => $u->is_tax_exempt
+            ? ['name' => 'null', 'type' => 'tax', 'value' => '0%'] : ['name' => 'GST', 'value' => '18%']);
+        [$order, $plan, $user] = $this->setUpQuote('');
+        $this->app->instance(TaxService::class, $tax);
+        $user->forceFill(['is_tax_exempt' => 1, 'zip' => '94016'])->save();
+        $this->actingAs(User::factory()->create(['is_tax_exempt' => 0]));
+
+        $this->assertSame(0.0, RenewalQuote::for($order, $plan, $user->fresh(), 'stripe')?->taxAmount);
+        $tax->shouldHaveReceived('legacyCondition')->with(Mockery::any(), Mockery::on(fn (object $u): bool => $u->zip === '94016'), Mockery::any());
+    }
 }

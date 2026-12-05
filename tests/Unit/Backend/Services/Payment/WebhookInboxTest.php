@@ -49,14 +49,41 @@ class WebhookInboxTest extends TestCase
         return GatewayEvent::create(['gateway' => 'stripe', 'event_id' => 'evt_'.uniqid(), 'payload' => ['type' => 'invoice.paid'], 'received_at' => now()]);
     }
 
+    private function knownSubscription(string $id): void
+    {
+        \App\Model\Payment\AutoRenewal::create(['order_id' => 1, 'user_id' => \App\User::factory()->create()->id, 'gateway' => 'stripe',
+            'status' => 'active', 'gateway_subscription_id' => $id]);
+    }
+
     public function test_renewal_events_go_to_the_renewal_processor(): void
     {
         $event = $this->renewalEvent();
+        $this->knownSubscription('sub_1');
         $renewals = Mockery::mock(RenewalProcessor::class);
         $renewals->shouldReceive('apply')->once()->andReturn('applied');
 
         $this->inbox(paymentEvents: [new RenewalEvent(RenewalEvent::ACTIVATED, 'sub_1')], renewals: $renewals)->process($event);
 
+        $this->assertNotNull($event->fresh()->processed_at);
+    }
+
+    public function test_event_for_a_subscription_not_saved_yet_is_retried_once(): void
+    {
+        // The webhook can arrive before createSubscription's caller saves the subscription id.
+        $event = $this->renewalEvent();
+        $renewals = Mockery::mock(RenewalProcessor::class);
+        $renewals->shouldReceive('apply')->once()->andReturn('applied');
+        $inbox = $this->inbox(paymentEvents: [new RenewalEvent(RenewalEvent::ACTIVATED, 'sub_late')], renewals: $renewals);
+
+        try {
+            $inbox->process($event);
+            $this->fail('Expected a retry');
+        } catch (RuntimeException) {
+        }
+        $this->assertSame([1, null], [$event->fresh()->attempts, $event->fresh()->processed_at]);
+
+        $this->knownSubscription('sub_late');
+        $inbox->process($event->fresh());
         $this->assertNotNull($event->fresh()->processed_at);
     }
 

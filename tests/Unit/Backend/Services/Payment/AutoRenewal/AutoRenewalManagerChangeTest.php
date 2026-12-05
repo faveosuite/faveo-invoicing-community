@@ -102,6 +102,34 @@ class AutoRenewalManagerChangeTest extends DBTestCase
         $this->assertSame(AutoRenewalStatus::Active, $row->fresh()->status);
     }
 
+    public function test_past_due_razorpay_customer_can_change_payment_method(): void
+    {
+        // The payment-failed email sends them here, after expiry: the 2-day rule for turning it on must not block it.
+        $razorpay = $this->razorpay();
+        $order = $this->renewableOrder(expiry: now()->subDay());
+        $row = $this->liveRow($order, 'razorpay', ['status' => 'past_due', 'current_period_end' => now()->subDay()->startOfSecond()]);
+
+        $this->assertNotNull($this->manager()->startPaymentMethodChange($order, $this->owner($order)));
+
+        $this->assertSame(AutoRenewalStatus::SettingUp, $this->replacementOf($row)->status);
+        $this->assertCount(1, $razorpay->callsTo('createSubscription'));
+    }
+
+    public function test_card_change_drops_an_abandoned_gateway_switch(): void
+    {
+        $this->razorpay();
+        $order = $this->renewableOrder();
+        $row = $this->liveRow($order);
+        $this->manager()->startPaymentMethodChange($order, $this->owner($order), 'razorpay');
+        $abandoned = $this->replacementOf($row);
+
+        $this->manager()->startPaymentMethodChange($order, $this->owner($order));
+        $changed = $this->manager()->completePaymentMethodChange($order, 'seti_change');
+
+        $this->assertSame([$row->id, 'pm_new'], [$changed->id, $changed->gateway_payment_method_id]);
+        $this->assertSame(AutoRenewalStatus::Cancelled, $abandoned->fresh()->status);
+    }
+
     public function test_old_row_cancelled_only_after_replacement_is_active(): void
     {
         $razorpay = $this->razorpay();

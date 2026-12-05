@@ -36,7 +36,6 @@ const orderFixture = {
         },
     },
     is_subscribed: 0,
-    payment_log: null,
 }
 
 describe('OrderShow.vue', () => {

@@ -47,6 +47,15 @@ class RenewalReconciler
             }
         }
 
+        foreach ($this->unconfirmedCardSetups() as $row) {
+            try {
+                $this->manager->finishCardSetup($row, (string) $row->gateway_payment_method_id);
+                $counts['events']++;
+            } catch (Throwable) {
+                // Not finished by the customer yet: tried again next hour, and given up with the other expired setups.
+            }
+        }
+
         foreach ($this->dueForCheck() as $row) {
             $this->check($row, $counts);
         }
@@ -173,6 +182,15 @@ class RenewalReconciler
             ->orderBy('id')
             ->get()
             ->toBase();
+    }
+
+    /** @return \Illuminate\Support\Collection<int, AutoRenewal> long-plan card setups the browser never confirmed */
+    private function unconfirmedCardSetups(): \Illuminate\Support\Collection
+    {
+        return AutoRenewal::where('status', AutoRenewalStatus::SettingUp->value)
+            ->whereNull('gateway_subscription_id')->whereNotNull('gateway_payment_method_id')
+            ->where('updated_at', '<', now()->subMinutes(10))
+            ->orderBy('id')->get()->toBase();
     }
 
     /** @return \Illuminate\Support\Collection<int, AutoRenewal> long-plan rows whose first charge the gateway can now schedule */

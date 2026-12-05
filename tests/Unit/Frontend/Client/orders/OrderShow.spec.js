@@ -478,21 +478,23 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(axiosMock.history.post.length).toBe(0)
     })
 
-    it('enableAutoRenewal with razorpay calls the razorpay order API', async () => {
-        axiosMock.onPost('/auto-renewal/1/razorpay/order').reply(500)
-        wrapper.vm.selectedGateway = 'razorpay'
-        await wrapper.vm.enableAutoRenewal()
-        await flushPromises()
-        expect(axiosMock.history.post.some(r => r.url.includes('/razorpay/order'))).toBe(true)
-        expect(wrapper.vm.renewalBusy).toBe(false)
-    })
-
-    it('enableAutoRenewal with stripe calls the stripe session API', async () => {
-        axiosMock.onPost('/auto-renewal/1/stripe/session').reply(500)
+    it('enableAutoRenewal posts the gateway and shows the new state when no approval is needed', async () => {
+        axiosMock.onPost('/auto-renewal/1/enable').reply(200, { data: { approval: null, auto_renewal: { state: 'active' } } })
         wrapper.vm.selectedGateway = 'stripe'
         await wrapper.vm.enableAutoRenewal()
         await flushPromises()
-        expect(axiosMock.history.post.some(r => r.url.includes('/stripe/session'))).toBe(true)
+        expect(JSON.parse(axiosMock.history.post[0].data)).toEqual({ gateway: 'stripe' })
+        expect(wrapper.vm.order.is_subscribed).toBe(true)
+        expect(wrapper.vm.renewalBusy).toBe(false)
+    })
+
+    it('enableAutoRenewal refused (422) keeps the modal open and offers renew with opt-in', async () => {
+        axiosMock.onPost('/auto-renewal/1/enable').reply(422, { message: 'Too close to expiry' })
+        wrapper.vm.selectedGateway = 'razorpay'
+        await wrapper.vm.enableAutoRenewal()
+        await flushPromises()
+        expect(wrapper.vm.showRenewalModal).toBe(true)
+        expect(wrapper.vm.offerRenewWithOptIn).toBe(true)
         expect(wrapper.vm.renewalBusy).toBe(false)
     })
 
@@ -513,22 +515,24 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(axiosMock.history.post.length).toBe(0)
     })
 
-    // ── finalizeRenewalStripe ────────────────────────────────────────
-    it('finalizeRenewalStripe posts to stripe/confirm and updates is_subscribed on success', async () => {
-        axiosMock.onPost('/auto-renewal/1/stripe/confirm').reply(200, { message: 'Done' })
+    // ── finalizeV2 ───────────────────────────────────────────────────
+    it('finalizeV2 confirms the setup and shows the new state', async () => {
+        axiosMock.onPost('/auto-renewal/1/confirm').reply(200, { data: { auto_renewal: { state: 'active' } } })
         wrapper.vm.order = { ...orderFixture, is_subscribed: false }
-        await wrapper.vm.finalizeRenewalStripe()
+        await wrapper.vm.finalizeV2({ setup_intent: 'seti_1' })
         await flushPromises()
+        expect(JSON.parse(axiosMock.history.post[0].data)).toEqual({ setup_intent: 'seti_1' })
         expect(wrapper.vm.order.is_subscribed).toBe(true)
         expect(wrapper.vm.showStripeRenewalModal).toBe(false)
     })
 
-    it('finalizeRenewalStripe closes modal and sets alert on failure', async () => {
-        axiosMock.onPost('/auto-renewal/1/stripe/confirm').reply(500)
+    it('finalizeV2 closes the card modal on failure', async () => {
+        axiosMock.onPost('/auto-renewal/1/confirm').reply(500)
         wrapper.vm.showStripeRenewalModal = true
-        await wrapper.vm.finalizeRenewalStripe()
+        await wrapper.vm.finalizeV2({ setup_intent: 'seti_1' })
         await flushPromises()
         expect(wrapper.vm.showStripeRenewalModal).toBe(false)
+        expect(errorHandler).toHaveBeenCalled()
     })
 
     // ── loadScript ───────────────────────────────────────────────────

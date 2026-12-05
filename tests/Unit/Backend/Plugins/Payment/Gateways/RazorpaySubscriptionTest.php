@@ -185,6 +185,16 @@ class RazorpaySubscriptionTest extends TestCase
         $this->assertSame(1_800_000_000 - 900, $this->sent('subscription.create')['expire_by']);
     }
 
+    public function test_charge_already_due_is_taken_when_the_customer_approves(): void
+    {
+        // An overdue order switching payment method: a start_at minutes away would leave expire_by in the past.
+        $this->gateway()->createSubscription($this->request(firstChargeAt: time() + 900, deadline: time() + 7 * 86400));
+
+        $sub = $this->sent('subscription.create');
+        $this->assertArrayNotHasKey('start_at', $sub);
+        $this->assertGreaterThan(time() + 86400, $sub['expire_by']);
+    }
+
     public function test_yearly_interval_for_twelve_months(): void
     {
         $this->gateway()->createSubscription($this->request(12));

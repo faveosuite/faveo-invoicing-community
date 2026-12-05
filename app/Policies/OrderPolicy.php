@@ -236,15 +236,17 @@ class OrderPolicy
     /** @var \WeakMap<Order, string|null>|null downloads end per loaded order: a release list checks the same order once per row */
     private static ?\WeakMap $updatesEnds = null;
 
-    /** When downloads stop (the end of the date the product limits them by), or null for no limit. */
+    /** When downloads stop (the end of the date the product limits them by), or null for no limit or while in the auto-renewal grace. */
     private function updatesEnd(Order $order): ?string
     {
         self::$updatesEnds ??= new \WeakMap;
         if (! self::$updatesEnds->offsetExists($order)) {
             self::$updatesEnds[$order] = resolve(EntitlementService::class)->downloadsEndAt($order)?->toDateTimeString();
         }
+        $end = self::$updatesEnds[$order];
 
-        return self::$updatesEnds[$order];
+        // Past the date but the auto-renewal charge is on its way: same rule as the other download paths.
+        return $end !== null && strtotime($end) < time() && $order->subscription?->inAutoRenewalGrace() ? null : $end;
     }
 
     private function updatesEnded(Order $order): bool
