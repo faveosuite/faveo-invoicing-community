@@ -2,10 +2,10 @@
 
 namespace Tests\Unit\Backend\Http\Controllers\Tenancy;
 
-use App\Model\Payment\AutoRenewal;
 use App\Http\Controllers\Tenancy\TenantController;
 use App\Model\Common\FaveoCloud;
 use App\Model\Order\Order;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Subscription;
 use App\ThirdPartyApp;
 use App\User;

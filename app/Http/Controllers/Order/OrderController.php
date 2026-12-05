@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Order;
 
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Enums\OrderAbility;
 use App\Events\UserOrderDelete;
 use App\Http\Controllers\License\LicensePermissionsController;
@@ -22,6 +21,7 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Payment_log;
 use App\Policies\OrderPolicy;
+use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
 use Auth;
 use Exception;
