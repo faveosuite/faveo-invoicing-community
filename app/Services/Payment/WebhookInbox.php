@@ -7,11 +7,13 @@ namespace App\Services\Payment;
 use App\Jobs\ProcessGatewayEvent;
 use App\Model\Payment\GatewayEvent;
 use App\Plugins\Payment\Dto\PaymentEvent;
+use App\Model\Payment\AutoRenewal;
 use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Services\Payment\AutoRenewal\RenewalProcessor;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -92,6 +94,11 @@ class WebhookInbox
             $paymentEvents = array_filter($events, fn ($e): bool => $e instanceof PaymentEvent);
             $renewalEvents = array_filter($events, fn ($e): bool => $e instanceof RenewalEvent);
 
+            // The webhook can beat the save of a new subscription's id: try once more later (job backoff or payments:replay).
+            if ($event->attempts === 0 && $this->unknownSubscription($event->gateway, $renewalEvents)) {
+                throw new RuntimeException('Subscription not saved yet; will retry.');
+            }
+
             foreach ($paymentEvents as $paymentEvent) {
                 $this->processor->handle($event->gateway, $paymentEvent, 'webhook');
             }
@@ -106,5 +113,17 @@ class WebhookInbox
         }
 
         $event->update(['attempts' => $event->attempts + 1, 'processed_at' => now(), 'last_error' => null]);
+    }
+
+    /** @param  array<RenewalEvent>  $events */
+    private function unknownSubscription(string $gateway, array $events): bool
+    {
+        foreach ($events as $e) {
+            if (! AutoRenewal::where('gateway', $gateway)->where('gateway_subscription_id', $e->gatewaySubscriptionId)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

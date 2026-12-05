@@ -49,8 +49,19 @@ final class FakeSubscriptionGateway implements PaymentGateway, SubscriptionGatew
     public static function install(string $name = 'Stripe', ?SubscriptionCapabilities $caps = null): self
     {
         $fake = new self($name, $caps ?? new SubscriptionCapabilities([1, 3, 6, 12, 24, 36], 730, 60, true, false));
+        // Gateways installed earlier in the same test stay installed.
+        $fakes = app()->bound('fake.gateways') ? app('fake.gateways') : [];
+        $fakes[$name] = $fake;
+        app()->instance('fake.gateways', $fakes);
         $payments = Mockery::mock(PaymentService::class)->makePartial();
-        $payments->shouldReceive('manager')->andReturnUsing(fn () => (new PaymentService)->manager()->register($name, fn (): self => $fake));
+        $payments->shouldReceive('manager')->andReturnUsing(function () use ($fakes) {
+            $manager = (new PaymentService)->manager();
+            foreach ($fakes as $n => $f) {
+                $manager->register($n, fn (): self => $f);
+            }
+
+            return $manager;
+        });
         $payments->shouldReceive('parseWebhook')->andReturnUsing(fn () => $fake->webhookEvents);
         app()->instance(PaymentService::class, $payments);
 

@@ -21,14 +21,15 @@ use Throwable;
 trait TaxCalculation
 {
     /**
-     * Resolve the tax condition for a product + customer location.
+     * Resolve the tax condition for a product + customer location. Pass $customer whenever the customer is not the
+     * logged-in user (cron, webhooks, admin): their zip, city and tax exemption come from it.
      *
      * @return array{name:string, type?:string, value:string}
      */
-    public function calculateTax(int $productid, string $user_state = '', string $user_country = '', bool $taxCaluculationFromAdminPanel = false): array
+    public function calculateTax(int $productid, string $user_state = '', string $user_country = '', bool $taxCaluculationFromAdminPanel = false, ?object $customer = null): array
     {
         try {
-            $user = $this->taxUserFromLocation($user_state, $user_country);
+            $user = $this->taxUserFromLocation($user_state, $user_country, $customer);
 
             return resolve(TaxService::class)->legacyCondition($productid, $user, $taxCaluculationFromAdminPanel); // @phpstan-ignore return.type
         } catch (Throwable $throwable) {
@@ -101,17 +102,19 @@ trait TaxCalculation
 
     /**
      * Build the lightweight customer object the tax engine needs from a
-     * state/country pair, carrying the authenticated user's exemption flag
-     * when available.
+     * state/country pair, with zip, city and exemption from $customer, else
+     * the authenticated user.
      */
-    private function taxUserFromLocation(string $state, string $country): object
+    private function taxUserFromLocation(string $state, string $country, ?object $customer = null): object
     {
+        $customer ??= Auth::user();
+
         return (object) [
             'country' => $country,
             'state' => $state,
-            'zip' => Auth::user()->zip ?? '',
-            'city' => Auth::user()->city ?? '',
-            'is_tax_exempt' => (bool) (Auth::user()->is_tax_exempt ?? false),
+            'zip' => $customer->zip ?? '',
+            'city' => $customer->city ?? '',
+            'is_tax_exempt' => (bool) ($customer->is_tax_exempt ?? false),
         ];
     }
 }

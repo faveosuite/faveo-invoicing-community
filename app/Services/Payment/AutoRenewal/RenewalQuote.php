@@ -45,7 +45,7 @@ final readonly class RenewalQuote
             use TaxCalculation;
         };
         $net = (float) (new BaseRenewController)->renewalCost($order->id, $details['plan']);
-        $condition = $tax->calculateTax((int) $plan->product, (string) ($user->state ?? ''), (string) ($user->country ?? ''));
+        $condition = $tax->calculateTax((int) $plan->product, (string) ($user->state ?? ''), (string) ($user->country ?? ''), customer: $user);
         $taxed = (float) rounding($tax->calculateTotal((string) $condition['value'], $net));
         $total = ProcessingFee::addTo($taxed, $gateway);
 

@@ -101,7 +101,8 @@ class RenewalProcessor
                 return 'applied';
             }
 
-            if ($from !== null && $from === AutoRenewalStatus::targetOf($event->type)) {
+            // "Active" on a live row: a failed payment recovering, and the charge event (renewed) does the work.
+            if ($from !== null && ($from === AutoRenewalStatus::targetOf($event->type) || ($event->type === RenewalEvent::ACTIVATED && $from->isLive()))) {
                 $row->save();
 
                 return 'same_state';
