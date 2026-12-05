@@ -12,8 +12,8 @@ use App\Model\Order\Payment;
 use App\Model\Product\Product;
 use App\Services\Payment\InvoicePaymentService;
 use App\Services\Payment\OpenPaymentService;
-use App\User;
 use App\Services\Payment\WebhookInbox;
+use App\User;
 use Mockery;
 use Tests\DBTestCase;
 

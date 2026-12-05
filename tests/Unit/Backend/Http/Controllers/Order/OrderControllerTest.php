@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Order;
 
-use App\Model\Payment\AutoRenewal;
 use App\Events\UserOrderDelete;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Middleware\Install;
@@ -13,6 +12,7 @@ use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;

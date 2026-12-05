@@ -435,7 +435,6 @@ class InvoicePaymentService
         return (int) $captured >= Money::toMinor($this->amountDue($invoice, $gateway, $creditApplied), (string) $invoice->currency);
     }
 
-
     private function referenceBelongsToInvoice(PaymentResult $result, Invoice $invoice): bool
     {
         $metadata = $result->raw['metadata'] ?? $result->raw['notes'] ?? null;
