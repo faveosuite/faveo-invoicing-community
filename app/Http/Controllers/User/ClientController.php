@@ -360,6 +360,15 @@ class ClientController extends AdvanceSearchController
             ]));
         }
 
+        // A deleted customer must not keep being charged: close each order's auto-renewal first.
+        Order::whereIn('client', $ids)->get()->each(function (Order $order): void {
+            try {
+                resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($order, 'order_closed');
+            } catch (\Throwable $throwable) {
+                \Logger::exception($throwable);
+            }
+        });
+
         User::whereIn('id', $ids)->get()->each->delete();
 
         return successResponse(__('message.user-suspend-successfully'));

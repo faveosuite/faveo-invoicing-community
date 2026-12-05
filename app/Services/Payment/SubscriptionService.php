@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Payment;
 
 use App\Plugins\Payment\Contracts\SubscriptionGateway;
+use App\Plugins\Payment\Dto\Customer;
+use App\Plugins\Payment\Dto\PaymentMethodInfo;
+use App\Plugins\Payment\Dto\SubscriptionApproval;
+use App\Plugins\Payment\Dto\SubscriptionCapabilities;
 use App\Plugins\Payment\Dto\SubscriptionRequest;
+use App\Plugins\Payment\Dto\SubscriptionSnapshot;
 use App\Plugins\Payment\Dto\SubscriptionResult;
 use App\Plugins\Payment\Exceptions\PaymentException;
 
@@ -35,16 +40,6 @@ class SubscriptionService
     }
 
     /**
-     * Read a subscription's current status (the gateway's own status string).
-     *
-     * @throws PaymentException
-     */
-    public function getStatus(string $gateway, string $subscriptionId): string
-    {
-        return $this->gateway($gateway)->getSubscriptionStatus($subscriptionId);
-    }
-
-    /**
      * Cancel a subscription at the gateway.
      *
      * @throws PaymentException
@@ -62,6 +57,42 @@ class SubscriptionService
     public function updateSubscriptionPrice(string $gateway, string $subscriptionId, SubscriptionRequest $request): SubscriptionResult
     {
         return $this->gateway($gateway)->updateSubscriptionPrice($subscriptionId, $request);
+    }
+
+    /** Whether the gateway is configured and does recurring billing. */
+    public function supports(string $gateway): bool
+    {
+        $manager = $this->payments->manager();
+
+        return $manager->has($gateway) && $manager->gateway($gateway) instanceof SubscriptionGateway;
+    }
+
+    /** @throws PaymentException */
+    public function capabilities(string $gateway): SubscriptionCapabilities
+    {
+        return $this->gateway($gateway)->capabilities();
+    }
+
+    /** @throws PaymentException */
+    public function fetchSubscription(string $gateway, string $subscriptionId): SubscriptionSnapshot
+    {
+        return $this->gateway($gateway)->fetchSubscription($subscriptionId);
+    }
+
+    /**
+     * @param  array<string, scalar>  $metadata
+     *
+     * @throws PaymentException
+     */
+    public function startPaymentMethodChange(string $gateway, ?string $customerReference, ?Customer $customer, array $metadata = []): SubscriptionApproval
+    {
+        return $this->gateway($gateway)->startPaymentMethodChange($customerReference, $customer, $metadata);
+    }
+
+    /** @throws PaymentException */
+    public function completePaymentMethodChange(string $gateway, string $setupReference, ?string $subscriptionId): PaymentMethodInfo
+    {
+        return $this->gateway($gateway)->completePaymentMethodChange($setupReference, $subscriptionId);
     }
 
     /**

@@ -50,6 +50,8 @@ return [
     'stripe' => [
         'model' => 'User',
         'secret' => '',
+        // Let Stripe show the payment methods enabled in its Dashboard (wallets, UPI, ...) instead of cards only.
+        'dynamic_payment_methods' => env('STRIPE_DYNAMIC_PAYMENT_METHODS', false),
     ],
     'github' => [
         'client_id' => '',

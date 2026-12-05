@@ -69,7 +69,7 @@ class Payment extends BaseModel
     protected $table = 'payments';
 
     protected $fillable = ['parent_id', 'invoice_id', 'amount',
-        'payment_method', 'user_id', 'payment_status', 'created_at', 'amt_to_credit', 'currency', ];
+        'payment_method', 'user_id', 'payment_status', 'created_at', 'amt_to_credit', 'currency', 'gateway_reference', ];
 
     /**
      * The invoices this payment settles, with how much went to each.

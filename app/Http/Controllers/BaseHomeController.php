@@ -204,7 +204,7 @@ class BaseHomeController extends Controller
         $productName = Product::where('id', $subscription->product_id)->value('name');
         $plan = Plan::where('id', $subscription->plan_id)->value('name');
         $downloadsEnd = resolve(EntitlementService::class)->downloadsEndForSubscription($subscription);
-        if ($downloadsEnd === null || $downloadsEnd->isFuture()) {
+        if ($downloadsEnd === null || $downloadsEnd->isFuture() || $subscription->inAutoRenewalGrace()) {
             return [
                 'product' => $productName,
                 'plan' => $plan,

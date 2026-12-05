@@ -1,0 +1,18 @@
+{
+  "id": "evt_refund_updated",
+  "object": "event",
+  "api_version": "2026-07-29.dahlia",
+  "type": "refund.updated",
+  "data": {
+    "object": {
+      "id": "re_test_2",
+      "object": "refund",
+      "amount": 4000,
+      "currency": "usd",
+      "payment_intent": "pi_test_1",
+      "charge": "ch_test_1",
+      "status": "succeeded",
+      "metadata": {}
+    }
+  }
+}

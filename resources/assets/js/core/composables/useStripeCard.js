@@ -25,7 +25,8 @@ const REQUIRED = { number: 'message.card_number_required', expiry: 'message.expi
  * Stripe via confirmCardPayment — never our server.
  *
  * load(key) → mount(prefix) mounts into #<prefix>-number/-expiry/-cvc,
- * validate() → first incomplete field key (or undefined), confirm(secret).
+ * validate() → first incomplete field key (or undefined), confirm(secret),
+ * confirmSetup(secret, billing) to save the card without charging it.
  */
 export function useStripeCard() {
     const errors = reactive({ number: '', expiry: '', cvc: '' })
@@ -74,10 +75,14 @@ export function useStripeCard() {
     // Stripe handles 3D Secure here.
     const confirm = clientSecret => stripe.confirmCardPayment(clientSecret, { payment_method: { card: fields.number } })
 
+    // Saves the card for later charges (a SetupIntent): no money taken now.
+    const confirmSetup = (clientSecret, billingDetails = {}) =>
+        stripe.confirmCardSetup(clientSecret, { payment_method: { card: fields.number, billing_details: billingDetails } })
+
     function clear() {
         stripe = null
         fields = {}
     }
 
-    return { errors, complete, load, mount, bindField, focus, validate, confirm, clear }
+    return { errors, complete, load, mount, bindField, focus, validate, confirm, confirmSetup, clear }
 }

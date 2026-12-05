@@ -42,6 +42,7 @@ class PaymentService
                 (string) ($keys->stripe_secret ?? ''),
                 (string) ($keys->stripe_key ?? ''),
                 (string) ($keys->stripe_webhook_secret ?? ''),
+                (bool) config('services.stripe.dynamic_payment_methods'),
             ))
             ->register('Razorpay', fn (): RazorpayGateway => new RazorpayGateway(
                 (string) ($keys->rzp_key ?? ''),
@@ -105,5 +106,46 @@ class PaymentService
     public function verifyWebhook(string $gateway, string $rawPayload, string $signature): bool
     {
         return $this->manager()->gateway($gateway)->verifyWebhook($rawPayload, $signature);
+    }
+
+    /**
+     * @param  array<mixed>  $event
+     * @return list<\App\Plugins\Payment\Dto\PaymentEvent|\App\Plugins\Payment\Dto\RenewalEvent>
+     */
+    public function parseWebhook(string $gateway, array $event): array
+    {
+        return $this->manager()->gateway($gateway)->parseWebhook($event);
+    }
+
+    /** Reopen an existing gateway payment for the same request; null when the gateway can't. */
+    public function resumePayment(string $gateway, string $reference, PaymentRequest $request): ?PaymentSession
+    {
+        $driver = $this->manager()->gateway($gateway);
+
+        return method_exists($driver, 'resumePayment') ? $driver->resumePayment($reference, $request) : null;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    public function fetchStripeInvoice(string $invoiceId): array
+    {
+        $stripe = $this->manager()->gateway('Stripe');
+        if (! $stripe instanceof StripeGateway) {
+            throw new PaymentException('Stripe gateway is not available.');
+        }
+
+        return $stripe->fetchInvoice($invoiceId);
+    }
+
+    public function fetchPayment(string $gateway, string $reference): PaymentResult
+    {
+        return $this->manager()->gateway($gateway)->fetchPayment($reference);
+    }
+
+    /** Refund a charge (Stripe PaymentIntent / Razorpay payment id); null amount = full refund. */
+    public function refund(string $gateway, string $reference, ?float $amount = null): PaymentResult
+    {
+        return $this->manager()->gateway($gateway)->refundPayment($reference, $amount);
     }
 }

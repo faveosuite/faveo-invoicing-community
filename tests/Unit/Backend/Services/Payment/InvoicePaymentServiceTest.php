@@ -19,8 +19,8 @@ use App\Model\Product\Subscription;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
 use App\Plugins\Payment\Support\Money;
-use App\Services\Payment\AutoRenewalActivationService;
 use App\Services\Payment\CreditBalanceService;
+use App\Model\Payment\PaymentAttempt;
 use App\Services\Payment\InvoicePaymentService;
 use App\Services\Payment\PaymentService;
 use App\Services\Payment\PostPaymentService;
@@ -70,7 +70,6 @@ class InvoicePaymentServiceTest extends DBTestCase
         $this->service = new InvoicePaymentService(
             $this->payments,
             $this->postPayment,
-            Mockery::mock(AutoRenewalActivationService::class),
         );
     }
 
@@ -279,6 +278,7 @@ class InvoicePaymentServiceTest extends DBTestCase
     public function test_confirm_returns_true_for_already_paid_invoice(): void
     {
         $invoice = Invoice::factory()->create(['grand_total' => 0.0]);
+        $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: false, gateway: 'Stripe'));
 
         $result = $this->service->confirm($invoice, 'Stripe', []);
 
@@ -401,6 +401,30 @@ class InvoicePaymentServiceTest extends DBTestCase
         $this->assertTrue($outcome);
     }
 
+    public function test_start_records_a_started_attempt(): void
+    {
+        $invoice = Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'USD']);
+        $reference = 'pi_'.uniqid();
+        $sent = null;
+        $this->payments->shouldReceive('startCardPayment')->once()
+            ->withArgs(function ($gateway, $request) use (&$sent): bool {
+                $sent = $request;
+
+                return true;
+            })
+            ->andReturn(new PaymentSession(gateway: 'Stripe', id: $reference, clientConfig: [], raw: []));
+
+        $this->service->start($invoice, 'Stripe');
+
+        // What the gateway was asked to charge (fees included), in minor units.
+        $this->assertSame((int) round($sent->amount * 100), PaymentAttempt::where('gateway_reference', $reference)->value('amount_minor'));
+
+        $this->assertDatabaseHas('payment_attempts', [
+            'payable_type' => Invoice::class, 'payable_id' => $invoice->id, 'user_id' => $invoice->user_id,
+            'gateway' => 'stripe', 'gateway_reference' => $reference, 'currency' => 'USD', 'status' => 'started',
+        ]);
+    }
+
     public function test_start_delegates_to_start_card_payment_for_stripe(): void
     {
         $invoice = Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'USD']);
@@ -481,17 +505,18 @@ class InvoicePaymentServiceTest extends DBTestCase
             $orderIds[] = $order->id;
         }
 
-        $mockAutoRenewal = Mockery::mock(AutoRenewalActivationService::class);
+        $manager = Mockery::mock(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class);
         $activatedOrderIds = [];
-        $mockAutoRenewal->shouldReceive('activate')
+        $manager->shouldReceive('optIn')
             ->times(2)
             ->withArgs(function ($order, $user, $gateway, $reference) use (&$activatedOrderIds): bool {
                 $activatedOrderIds[] = $order->id;
 
                 return $gateway === 'stripe' && $reference === 'pi_test_123';
             });
+        $this->app->instance(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class, $manager);
 
-        $service = new InvoicePaymentService($this->payments, $this->postPayment, $mockAutoRenewal);
+        $service = new InvoicePaymentService($this->payments, $this->postPayment);
 
         $result = new PaymentResult(paid: true, gateway: 'Stripe', reference: 'pi_test_123');
         $this->getPrivateMethod($service, 'activateAutoRenewalOptIn', [$invoice, 'Stripe', $result]);
@@ -511,6 +536,38 @@ class InvoicePaymentServiceTest extends DBTestCase
         $result = $this->service->start($invoice, 'Razorpay');
 
         $this->assertSame($session, $result);
+    }
+
+    public function test_paying_again_with_razorpay_reuses_the_open_order(): void
+    {
+        // A second Razorpay order for the same invoice is how one invoice gets paid twice.
+        $invoice = $this->pendingInvoice(100.0);
+        $order = 'order_'.uniqid();
+        $this->payments->shouldReceive('start')->once()->andReturn(new PaymentSession('Razorpay', $order, ['order_id' => $order]));
+        $this->payments->shouldReceive('resumePayment')->once()->with('Razorpay', $order, Mockery::type(\App\Plugins\Payment\Dto\PaymentRequest::class))
+            ->andReturn(new PaymentSession('Razorpay', $order, ['order_id' => $order]));
+
+        $this->service->start($invoice, 'Razorpay');
+        $second = $this->service->start($invoice, 'Razorpay');
+
+        $this->assertSame($order, $second->id);
+        $this->assertSame(1, PaymentAttempt::where('payable_id', $invoice->id)->where('payable_type', Invoice::class)->count());
+    }
+
+    public function test_a_changed_amount_gets_a_new_razorpay_order(): void
+    {
+        $invoice = $this->pendingInvoice(100.0);
+        $this->payments->shouldReceive('start')->twice()->andReturn(
+            new PaymentSession('Razorpay', 'order_a_'.uniqid(), []),
+            new PaymentSession('Razorpay', 'order_b_'.uniqid(), []),
+        );
+        $this->payments->shouldNotReceive('resumePayment');
+
+        $this->service->start($invoice, 'Razorpay');
+        $invoice->update(['grand_total' => 150.0]);
+        $this->service->start($invoice->fresh(), 'Razorpay');
+
+        $this->assertSame(2, PaymentAttempt::where('payable_id', $invoice->id)->where('payable_type', Invoice::class)->count());
     }
 
     // ── C3/C4: fulfil only what was actually paid; Razorpay credit really spent ──
@@ -623,6 +680,135 @@ class InvoicePaymentServiceTest extends DBTestCase
         // Payment opened WITHOUT credit, only $50 paid, browser claims credit_applied=50.
         $this->refusesWith($invoice, $this->captured($invoice, minor: 5000), ['credit_applied' => 50]);
         $this->assertSame(50.0, $this->service->availableCredit($user->id, 'USD'));
+    }
+
+    // ── One "charge succeeded" path: duplicates and mismatches are held for review ──
+
+    private function paidWith(Invoice $invoice, string $reference): void
+    {
+        app(PostPaymentService::class)->recordPayment($invoice, 'Stripe', $reference);
+    }
+
+    private function attemptFor(Invoice $invoice, string $reference): PaymentAttempt
+    {
+        return PaymentAttempt::create([
+            'payable_type' => Invoice::class, 'payable_id' => $invoice->id, 'user_id' => $invoice->user_id,
+            'gateway' => 'nofeegateway', 'gateway_reference' => $reference, 'amount_minor' => 10000, 'currency' => 'USD',
+        ]);
+    }
+
+    private function reviewMailsOn(): void
+    {
+        Queue::fake();
+        Setting::where('id', 1)->update(['sending_status' => 1]);
+        DB::table('template_types')->where('name', 'payment_under_review')->exists()
+            || (new \Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder)->paymentUnderReviewEmailTemplate();
+    }
+
+    public function test_second_charge_for_paid_invoice_goes_to_review_not_fulfilment(): void
+    {
+        $this->reviewMailsOn();
+        $invoice = $this->pendingInvoice(100.0);
+        $this->paidWith($invoice, 'pi_1');
+        $attempt = $this->attemptFor($invoice, 'pi_2');
+        $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_2', raw: $this->captured($invoice, minor: 10000)));
+        $this->postPayment->shouldNotReceive('handle');
+
+        $this->assertFalse($this->service->confirm($invoice, 'NoFeeGateway', ['payment_intent' => 'pi_2']));
+
+        $this->assertSame([PaymentAttempt::NEEDS_REVIEW, 'duplicate_payment'], [$attempt->fresh()->status, $attempt->fresh()->status_reason]);
+        Queue::assertPushed(SendEmail::class, 2); // admin + customer
+    }
+
+    public function test_a_review_already_flagged_is_not_emailed_again(): void
+    {
+        $this->reviewMailsOn();
+        $invoice = $this->pendingInvoice(100.0);
+        $this->paidWith($invoice, 'pi_1');
+        $this->attemptFor($invoice, 'pi_2');
+        $this->payments->shouldReceive('capture')->twice()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_2', raw: $this->captured($invoice, minor: 10000)));
+        $this->postPayment->shouldNotReceive('handle');
+
+        $this->service->confirm($invoice, 'NoFeeGateway', []);
+        $this->service->confirm($invoice, 'NoFeeGateway', [], verifiedWebhook: true);
+
+        Queue::assertPushed(SendEmail::class, 2);
+    }
+
+    public function test_invoice_paid_before_charge_ids_were_stored_is_not_flagged(): void
+    {
+        $this->reviewMailsOn();
+        $invoice = $this->pendingInvoice(100.0);
+        app(PostPaymentService::class)->recordPayment($invoice, 'NoFeeGateway'); // pre-deploy row: no gateway_reference
+        $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_old', raw: $this->captured($invoice, minor: 10000)));
+        $this->postPayment->shouldNotReceive('handle');
+
+        $this->assertTrue($this->service->confirm($invoice, 'NoFeeGateway', []));
+        Queue::assertNotPushed(SendEmail::class);
+    }
+
+    public function test_reconfirming_the_charge_that_paid_returns_true_without_review(): void
+    {
+        $this->reviewMailsOn();
+        $invoice = $this->pendingInvoice(100.0);
+        $this->paidWith($invoice, 'pi_1');
+        $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_1', raw: $this->captured($invoice, minor: 10000)));
+        $this->postPayment->shouldNotReceive('handle');
+
+        $this->assertTrue($this->service->confirm($invoice, 'NoFeeGateway', []));
+        Queue::assertNotPushed(SendEmail::class);
+    }
+
+    public function test_short_amount_goes_to_review_and_alerts(): void
+    {
+        $this->reviewMailsOn();
+        $invoice = $this->pendingInvoice(100.0);
+        $attempt = $this->attemptFor($invoice, 'pi_short');
+        $this->refusesWith($invoice, $this->captured($invoice, minor: 9999) + ['id' => 'pi_short']);
+
+        $this->assertSame('amount_short', $attempt->fresh()->status_reason);
+        Queue::assertPushed(SendEmail::class, 2);
+    }
+
+    public function test_wrong_currency_goes_to_review(): void
+    {
+        $invoice = $this->pendingInvoice(100.0);
+        $attempt = $this->attemptFor($invoice, 'pi_inr');
+        $this->refusesWith($invoice, $this->captured($invoice, minor: 1_000_000, currency: 'INR') + ['id' => 'pi_inr']);
+
+        $this->assertSame('currency_mismatch', $attempt->fresh()->status_reason);
+    }
+
+    public function test_foreign_reference_goes_to_review(): void
+    {
+        $invoice = $this->pendingInvoice(100.0);
+        $attempt = $this->attemptFor($invoice, 'pi_other');
+        $this->refusesWith($invoice, ['id' => 'pi_other', 'metadata' => ['invoice_id' => (string) ($invoice->id + 1)], 'amount_received' => 10000, 'currency' => 'usd']);
+
+        $this->assertSame('reference_mismatch', $attempt->fresh()->status_reason);
+    }
+
+    public function test_partial_credit_plus_gateway_is_fulfilled_not_short(): void
+    {
+        $user = \App\User::factory()->create(['email' => 'credit-'.uniqid().'@test.local']);
+        app(\App\Services\Payment\CreditBalanceService::class)->grant($user->id, 'USD', 40.0, \App\Model\Order\CreditTransaction::TYPE_OVERPAYMENT);
+        $invoice = $this->pendingInvoice(100.0, $user->id);
+        $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_c', raw: $this->captured($invoice, minor: 6000, stamp: ['credit_applied' => '40'])));
+        $this->postPayment->shouldReceive('handle')->once();
+
+        $this->assertSame('fulfilled', $this->service->applyPayment($invoice, 'NoFeeGateway', $this->payments->capture('NoFeeGateway', []), 'browser'));
+    }
+
+    public function test_success_marks_attempt_succeeded_and_passes_reference_to_fulfilment(): void
+    {
+        $invoice = $this->pendingInvoice(100.0);
+        $attempt = $this->attemptFor($invoice, 'order_9');
+        $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pay_9', raw: $this->captured($invoice, minor: 10000) + ['id' => 'order_9']));
+        $this->postPayment->shouldReceive('handle')->once()->with(Mockery::type(Invoice::class), 'NoFeeGateway', 'pay_9');
+
+        $this->assertTrue($this->service->confirm($invoice, 'NoFeeGateway', []));
+
+        $this->assertSame([PaymentAttempt::SUCCEEDED, 'pay_9'], [$attempt->fresh()->status, $attempt->fresh()->gateway_charge_id]);
     }
 
     // ── The gateway's webhook mode (no signature check) can't be switched on by request data ──

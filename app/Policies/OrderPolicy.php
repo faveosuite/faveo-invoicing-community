@@ -8,8 +8,9 @@ use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
+use App\Model\Payment\AutoRenewal;
 use App\Services\EntitlementService;
-use App\Services\Payment\AutoRenewalActivationService;
+use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
 use Illuminate\Auth\Access\Response;
 
@@ -33,6 +34,7 @@ class OrderPolicy
             $this->isTerminated($order) => Response::deny(__('message.plan_change_order_terminated')),
             ! $subscription instanceof Subscription || ! $subscription->canRenew() => Response::deny(__('message.no_permission_for_action')),
             (bool) $subscription->is_deleted => Response::deny(__('message.cloud_instance_deleted_no_renew')),
+            AutoRenewal::liveV2For($order->id) => Response::deny(AutoRenewal::LIVE_V2_MESSAGE),
             default => Response::allow(),
         };
     }
@@ -67,9 +69,13 @@ class OrderPolicy
             return $renew;
         }
 
-        return in_array($gateway, AutoRenewalActivationService::gatewaysFor((string) $user->country), strict: true)
-            ? Response::allow()
-            : Response::deny(__('message.no_permission_for_action'));
+        if (! in_array($gateway, AutoRenewalManager::gatewaysFor((string) $user->country), true)) {
+            return Response::deny(__('message.no_permission_for_action'));
+        }
+
+        $eligibility = resolve(AutoRenewalManager::class)->eligibility($order, $gateway);
+
+        return $eligibility->allowed ? Response::allow() : Response::denyWithStatus(422, (string) $eligibility->reason);
     }
 
     /** Downloads for the order as a whole; which releases fall inside them is {@see downloadVersion}. */

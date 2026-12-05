@@ -18,10 +18,9 @@ use App\Model\Product\Entitlement;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
-use App\Payment_log;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
-use App\Services\Payment\AutoRenewalActivationService;
+use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
 use App\WhatsappIntegration;
 use Auth;
@@ -298,20 +297,15 @@ class ClientController extends BaseClientController
             'is_cloud' => in_array($order->productRelation?->id, cloudPopupProducts()),
             // Instance deleted from the order list — the order stays, its cloud settings don't apply.
             'is_cloud_deleted' => (bool) $order->subscription?->is_deleted,
-            'autorenew_status' => (bool) $order->subscription?->autoRenew_status,
             'is_subscribed' => (bool) $order->subscription?->is_subscribed,
-            'auto_renew_state' => $order->subscription?->autoRenewState() ?? 'inactive',
+            'auto_renewal' => resolve(AutoRenewalManager::class)->summary($order),
             'can_renew' => Gate::allows(OrderAbility::Renew, $order),
             'can_deploy' => Gate::allows(OrderAbility::Deploy, $order),
             'can_manage_cloud' => Gate::allows(OrderAbility::ManageCloud, $order),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),
             'can_use_license_file' => Gate::allows(OrderAbility::UseLicenseFile, $order),
-            'autorenew_log' => Payment_log::where('order', $order->number)
-                ->where('payment_type', 'Payment method updated')
-                ->orderByDesc('id')
-                ->first(['payment_method', 'date']),
-            'available_gateways' => AutoRenewalActivationService::gatewaysFor((string) $user->country),
-            'autorenewal_enabled' => AutoRenewalActivationService::gatewaysFor((string) $user->country) !== [],
+            'available_gateways' => AutoRenewalManager::gatewaysFor((string) $user->country),
+            'autorenewal_enabled' => AutoRenewalManager::gatewaysFor((string) $user->country) !== [],
             'whatsapp_enabled' => (bool) $order->productRelation?->whatsapp_integration,
             'whatsapp_signup_enabled' => (bool) StatusSetting::value('whatsapp_status'),
             'whatsapp_app_id' => WhatsappIntegration::first()?->app_id,
@@ -743,7 +737,7 @@ class ClientController extends BaseClientController
     {
         return Order::with([
             'productRelation:id,name,github_owner,github_repository,product_type,whatsapp_integration,downloadable,keep_old_downloads', // OrderPolicy reads these per row
-            'subscription:id,order_id,plan_id,version,update_ends_at,ends_at,support_ends_at,is_subscribed,is_deleted,autoRenew_status,rzp_subscription',
+            'subscription:id,order_id,plan_id,version,update_ends_at,ends_at,support_ends_at,is_subscribed,is_deleted',
             'subscription.plan:id,name',
             'invoiceItem:id,agents',
             'planInvoices' => fn ($q) => $q->select('invoices.id', 'invoices.number')->latest('invoices.id'),

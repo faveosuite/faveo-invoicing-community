@@ -74,6 +74,26 @@ class SubscriptionRenewalServiceTest extends DBTestCase
         ]);
     }
 
+    public function test_set_period_end_moves_only_permitted_dates_and_reports_them(): void
+    {
+        $order = Order::factory()->withRelations(['number' => '90000201', 'license_mode' => 'File', 'serial_key' => 'LIC-PERIOD-END'])->create();
+        $this->grantPermissions((int) $order->product, ['Generate Updates Expiry Date', 'Generate License Expiry Date']);
+        $license = License::create(['product_id' => $order->product, 'user_id' => $order->client, 'license_code' => 'LIC-PERIOD-END',
+            'license_order_number' => $order->number, 'license_status' => 1]);
+        $sub = Subscription::where('order_id', $order->id)->firstOrFail();
+        $sub->update(['ends_at' => '2026-12-03 00:00:00', 'update_ends_at' => '2026-12-03 00:00:00', 'support_ends_at' => '2026-12-03 00:00:00']);
+
+        $moved = $this->service->setPeriodEnd($sub->fresh(), \Illuminate\Support\Facades\Date::parse('2027-12-03 00:00:00'), 8);
+
+        $this->assertSame(['ends_at', 'update_ends_at'], array_keys($moved));
+        $this->assertSame('2027-12-03 00:00:00', $moved['update_ends_at'][1]);
+        $fresh = $sub->fresh();
+        $this->assertSame('2027-12-03', \Illuminate\Support\Facades\Date::parse($fresh->update_ends_at)->format('Y-m-d'));
+        $this->assertSame('2026-12-03', \Illuminate\Support\Facades\Date::parse($fresh->support_ends_at)->format('Y-m-d'));
+        // The license server keeps working through the grace period while the gateway retries.
+        $this->assertDatabaseHas('licenses', ['id' => $license->id, 'license_expire_date' => '2027-12-11', 'license_updates_date' => '2027-12-11']);
+    }
+
     // --- syncLicense ---
 
     public function test_sync_license_keeps_the_install_limit(): void

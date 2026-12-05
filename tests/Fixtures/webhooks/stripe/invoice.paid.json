@@ -1,0 +1,23 @@
+{
+  "id": "evt_test_invoice_paid",
+  "object": "event",
+  "api_version": "2026-07-29.dahlia",
+  "created": 1764720000,
+  "type": "invoice.paid",
+  "livemode": false,
+  "data": {
+    "object": {
+      "id": "in_test_1",
+      "object": "invoice",
+      "amount_paid": 10500,
+      "currency": "usd",
+      "status": "paid",
+      "parent": {
+        "type": "subscription_details",
+        "subscription_details": {
+          "subscription": "sub_test_1"
+        }
+      }
+    }
+  }
+}

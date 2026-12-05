@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Plugins\Payment\Contracts;
 
+use App\Plugins\Payment\Dto\PaymentEvent;
+use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
@@ -87,4 +89,19 @@ interface PaymentGateway
      * @return array<int, string>
      */
     public function supportedCurrencies(): array;
+
+    /**
+     * Normalize a verified webhook into payment and renewal events. Unknown events return [].
+     *
+     * @param  array<mixed>  $event
+     * @return list<PaymentEvent|RenewalEvent>
+     */
+    public function parseWebhook(array $event): array;
+
+    /**
+     * Look up a payment by the reference stored on its attempt.
+     *
+     * @throws PaymentException
+     */
+    public function fetchPayment(string $reference): PaymentResult;
 }

@@ -31,9 +31,6 @@ use Spatie\Activitylog\Models\Activity;
  * @property string|null $support_ends_at
  * @property string|null $version_updated_at
  * @property int|null $is_subscribed
- * @property string|null $subscribe_id
- * @property string|null $autoRenew_status
- * @property string $rzp_subscription
  * @property int $is_deleted
  * @property-read Collection<int, Activity> $activitiesAsSubject
  * @property-read int|null $activities_as_subject_count
@@ -80,7 +77,7 @@ class Subscription extends Model
     protected $table = 'subscriptions';
 
     protected $fillable = ['name', 'description', 'days', 'ends_at', 'update_ends_at',
-        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'support_ends_at', 'version_updated_at', 'is_subscribed', 'is_deleted', 'autoRenew_status'];
+        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'support_ends_at', 'version_updated_at', 'is_subscribed', 'is_deleted'];
 
     protected string $logName = 'subscriptions';
 
@@ -155,30 +152,35 @@ class Subscription extends Model
         return url('admin/orders/'.$this->order_id);
     }
 
-    /**
-     * Opting in (is_subscribed, status '1') only records that the customer
-     * asked for auto-renewal — no gateway subscription exists yet. Status
-     * '2' means one was created (Stripe near expiry via renewal:cron, or
-     * Razorpay immediately) but still needs the customer to authorize it on
-     * the gateway's own page. Only status '3' is a live, charging
-     * subscription. Three distinct states so the UI never calls a
-     * not-yet-working one "Active", and doesn't tell the customer they need
-     * to act ("Pending Authorization") when nothing has been asked of them
-     * yet ("Enabled").
-     */
-    public function autoRenewState(): string
+    /** The date this subscription runs out: updates, else license, else support. */
+    public function expiry(): ?Carbon
     {
-        if (! $this->is_subscribed) {
-            return 'inactive';
-        }
+        $date = $this->update_ends_at ?? $this->ends_at ?? $this->support_ends_at;
 
-        $status = max((int) ($this->autoRenew_status ?? 0), (int) ($this->rzp_subscription ?? 0));
+        return $date ? Carbon::parse($date) : null;
+    }
 
-        return match ($status) {
-            3 => 'active',
-            2 => 'pending',
-            default => 'enabled',
-        };
+    /**
+     * Leaves out subscriptions whose auto-renewal is live and whose period ended less than the grace
+     * period ago: the gateway is still retrying a paying customer, so they are not expired yet.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Subscription>  $query
+     */
+    public function scopeOutsideAutoRenewalGrace(\Illuminate\Database\Eloquent\Builder $query): void
+    {
+        $graceStart = now()->subDays(\App\Model\Common\StatusSetting::autoRenewalGraceDays());
+        $query->whereNotExists(fn ($q) => $q->selectRaw('1')->from('auto_renewals')
+            ->whereColumn('auto_renewals.order_id', 'subscriptions.order_id')
+            ->whereIn('auto_renewals.status', ['active', 'action_required', 'past_due'])
+            ->where('auto_renewals.current_period_end', '>', $graceStart));
+    }
+
+    /** Same rule as {@see scopeOutsideAutoRenewalGrace()}, for one subscription. */
+    public function inAutoRenewalGrace(): bool
+    {
+        return \App\Model\Payment\AutoRenewal::where('order_id', $this->order_id)->live()
+            ->where('current_period_end', '>', now()->subDays(\App\Model\Common\StatusSetting::autoRenewalGraceDays()))
+            ->exists();
     }
 
     /**

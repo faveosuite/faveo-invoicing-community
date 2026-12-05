@@ -1,0 +1,39 @@
+{
+  "entity": "event",
+  "account_id": "acc_test",
+  "event": "refund.processed",
+  "contains": [
+    "refund",
+    "payment"
+  ],
+  "payload": {
+    "refund": {
+      "entity": {
+        "id": "rfnd_test_1",
+        "entity": "refund",
+        "amount": 505000,
+        "currency": "INR",
+        "payment_id": "pay_test_1",
+        "status": "processed"
+      }
+    },
+    "payment": {
+      "entity": {
+        "id": "pay_test_1",
+        "entity": "payment",
+        "amount": 505000,
+        "currency": "INR",
+        "status": "refunded",
+        "order_id": "order_test_1",
+        "method": "card",
+        "notes": {
+          "invoice_id": "915"
+        },
+        "error_code": null,
+        "error_description": null,
+        "amount_refunded": 505000
+      }
+    }
+  },
+  "created_at": 1764720000
+}
