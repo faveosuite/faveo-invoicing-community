@@ -6,10 +6,7 @@ use App\ApiKey;
 use App\Http\Controllers\Controller;
 use App\Jobs\CancelGatewaySubscriptionsJob;
 use App\Model\Common\StatusSetting;
-use App\Plugins\Payment\Dto\SubscriptionRequest;
-use App\Plugins\Payment\Dto\SubscriptionResult;
 use App\Services\Payment\ProcessingFee;
-use App\Services\Payment\SubscriptionService;
 use App\Traits\Payment\PostPaymentHandle;
 use App\User;
 use Arr;
@@ -29,7 +26,6 @@ use Stripe\StripeClient;
  *  - admin settings: read (getSettings) and update (updateApiKey) the API keys;
  *  - handlePayment(): a server-confirmed PaymentIntent used by the auto-renew
  *    (Front\ClientController) and open-payment (OpenPaymentController) flows;
- *  - handleStripeAutoPay(): subscription creation used by SubscriptionController.
  */
 class SettingsController extends Controller
 {
@@ -197,35 +193,5 @@ class SettingsController extends Controller
                 'country' => Arr::get($data, 'country'),
             ],
         ];
-    }
-
-    /**
-     * Create a recurring Stripe subscription for autopay.
-     *
-     * Thin adapter over the centralized {@see SubscriptionService}
-     * (which drives the payment package's StripeGateway). Returns a
-     * {@see SubscriptionResult} — callers read ->status,
-     * ->id and ->raw['latest_invoice']. $unit_cost is already in minor units.
-     *
-     * On failure, logs the exception for diagnostics then rethrows — the
-     * caller's own failure handling (which emails the customer/admin the
-     * reason and disables auto-renewal) needs the REAL exception message,
-     * not a generic null standing in for "something went wrong".
-     */
-    public function handleStripeAutoPay(mixed $stripe_payment_details, mixed $product_details, mixed $unit_cost, mixed $currency, mixed $plan): SubscriptionResult
-    {
-        try {
-            return resolve(SubscriptionService::class)->createSubscription('Stripe', new SubscriptionRequest(
-                amountMinor: (int) $unit_cost,
-                currency: $currency,
-                intervalDays: (int) $plan->days,
-                planName: $product_details->name,
-                paymentMethodReference: $stripe_payment_details->payment_intent_id,
-            ));
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            throw $exception;
-        }
     }
 }

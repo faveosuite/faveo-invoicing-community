@@ -63,7 +63,7 @@ class SubscriptionServiceTest extends TestCase
         return new SubscriptionRequest(
             amountMinor: 1999,
             currency: 'USD',
-            intervalDays: 30,
+            intervalMonths: 1,
             planName: 'Test Plan',
         );
     }
@@ -125,41 +125,6 @@ class SubscriptionServiceTest extends TestCase
 
         $this->assertSame('sub_123', $result->id);
         $this->assertSame('active', $result->status);
-    }
-
-    // --- getStatus() ---
-
-    public function test_get_status_throws_for_non_subscription_gateway(): void
-    {
-        /** @var PaymentGateway&MockInterface $basicGateway */
-        $basicGateway = Mockery::mock(PaymentGateway::class);
-
-        $manager = (new PaymentGatewayManager)
-            ->register('BasicGW', fn (): PaymentGateway => $basicGateway);
-
-        $this->payments->shouldReceive('manager')->andReturn($manager);
-
-        $this->expectException(PaymentException::class);
-
-        $this->service->getStatus('BasicGW', 'sub_123');
-    }
-
-    public function test_get_status_delegates_to_gateway(): void
-    {
-        $subGateway = $this->makeSubGateway();
-        $subGateway->shouldReceive('getSubscriptionStatus')
-            ->once()
-            ->with('sub_123')
-            ->andReturn('active');
-
-        $manager = (new PaymentGatewayManager)
-            ->register('SubGW', fn (): PaymentGateway => $subGateway);
-
-        $this->payments->shouldReceive('manager')->andReturn($manager);
-
-        $status = $this->service->getStatus('SubGW', 'sub_123');
-
-        $this->assertSame('active', $status);
     }
 
     // --- cancelSubscription() ---

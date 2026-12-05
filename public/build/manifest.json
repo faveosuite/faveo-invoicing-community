@@ -377,8 +377,8 @@
       "_Tooltip-BoB66WEw.js"
     ]
   },
-  "_RenewModal-BxauNHez.js": {
-    "file": "assets/RenewModal-BxauNHez.js",
+  "_RenewModal-DZm0XZsQ.js": {
+    "file": "assets/RenewModal-DZm0XZsQ.js",
     "name": "RenewModal",
     "imports": [
       "_vue.esm-bundler-B4aWinSV.js",
@@ -3400,7 +3400,7 @@
     "src": "node_modules/intl-tel-input/dist/img/flags@2x.webp"
   },
   "resources/assets/js/admin.js": {
-    "file": "assets/admin-C97nFIH_.js",
+    "file": "assets/admin-l4dZuUzC.js",
     "name": "admin",
     "src": "resources/assets/js/admin.js",
     "isEntry": true,
@@ -3433,6 +3433,7 @@
       "resources/assets/js/pages/admin/users/UserPaymentEdit.vue",
       "resources/assets/js/pages/admin/users/Suspended.vue",
       "resources/assets/js/pages/admin/orders/OrderIndex.vue",
+      "resources/assets/js/pages/admin/orders/AutoRenewalIndex.vue",
       "resources/assets/js/pages/admin/orders/OrderRenew.vue",
       "resources/assets/js/pages/admin/orders/OrderShow.vue",
       "resources/assets/js/pages/admin/invoices/InvoiceIndex.vue",
@@ -3549,7 +3550,7 @@
     ]
   },
   "resources/assets/js/client.js": {
-    "file": "assets/client-B_r1Px40.js",
+    "file": "assets/client-BQnUG90o.js",
     "name": "client",
     "src": "resources/assets/js/client.js",
     "isEntry": true,
@@ -4361,6 +4362,18 @@
       "assets/InvoiceShow-DNW-2R0n.css"
     ]
   },
+  "resources/assets/js/pages/admin/orders/AutoRenewalIndex.vue": {
+    "file": "assets/AutoRenewalIndex-DU6Mbauy.js",
+    "name": "AutoRenewalIndex",
+    "src": "resources/assets/js/pages/admin/orders/AutoRenewalIndex.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-B4aWinSV.js",
+      "_vue-router-BJsUdyNk.js",
+      "_axios-8SGSrivF.js",
+      "_responseHandler-qrSOLkQG.js"
+    ]
+  },
   "resources/assets/js/pages/admin/orders/OrderIndex.vue": {
     "file": "assets/OrderIndex-DlSFDgx5.js",
     "name": "OrderIndex",
@@ -4401,7 +4414,7 @@
     ]
   },
   "resources/assets/js/pages/admin/orders/OrderShow.vue": {
-    "file": "assets/OrderShow-Dv7ndpeO.js",
+    "file": "assets/OrderShow-DjMcjzoU.js",
     "name": "OrderShow",
     "src": "resources/assets/js/pages/admin/orders/OrderShow.vue",
     "isDynamicEntry": true,
@@ -4422,7 +4435,7 @@
       "__plugin-vue_export-helper-BDNMzG2s.js"
     ],
     "css": [
-      "assets/OrderShow-D_ZEggYz.css"
+      "assets/OrderShow-CuqCtUqB.css"
     ]
   },
   "resources/assets/js/pages/admin/pages/FrontendPageCreate.vue": {
@@ -6232,7 +6245,7 @@
     ]
   },
   "resources/assets/js/pages/client/orders/OrderIndex.vue": {
-    "file": "assets/OrderIndex-BqcK--li.js",
+    "file": "assets/OrderIndex-C1Uw-WYZ.js",
     "name": "OrderIndex",
     "src": "resources/assets/js/pages/client/orders/OrderIndex.vue",
     "isDynamicEntry": true,
@@ -6241,7 +6254,7 @@
       "_vue-router-BJsUdyNk.js",
       "_i18n-Bd1yVWrJ.js",
       "_useApi-CROJJdhE-Bxdx5QQj.js",
-      "_RenewModal-BxauNHez.js",
+      "_RenewModal-DZm0XZsQ.js",
       "_Alert-BAV5RcAd.js",
       "_useDateTime-B4AoDTNM.js",
       "_useDownload-C7EUcf_s.js",
@@ -6255,7 +6268,7 @@
     ]
   },
   "resources/assets/js/pages/client/orders/OrderShow.vue": {
-    "file": "assets/OrderShow-CAs3kglE.js",
+    "file": "assets/OrderShow-DEos-tc6.js",
     "name": "OrderShow",
     "src": "resources/assets/js/pages/client/orders/OrderShow.vue",
     "isDynamicEntry": true,
@@ -6270,7 +6283,7 @@
       "_loader-BasEiRef.js",
       "_Modal-QlYLSalu.js",
       "_Alert-BAV5RcAd.js",
-      "_RenewModal-BxauNHez.js",
+      "_RenewModal-DZm0XZsQ.js",
       "_useBaseUrl-DlWVe4QL.js",
       "_useDateTime-B4AoDTNM.js",
       "_vee-validate-BDB-2cOB.js",
@@ -6279,7 +6292,7 @@
       "__plugin-vue_export-helper-BDNMzG2s.js"
     ],
     "css": [
-      "assets/OrderShow-ByXXWTRZ.css"
+      "assets/OrderShow-B6RJC7IP.css"
     ]
   },
   "resources/assets/js/pages/client/pages/ContactUsPage.vue": {
@@ -6420,7 +6433,7 @@
     ]
   },
   "resources/assets/js/themes/adminlte/index.js": {
-    "file": "assets/adminlte-Cy9G_d4V.js",
+    "file": "assets/adminlte-9ZkjB00I.js",
     "name": "adminlte",
     "src": "resources/assets/js/themes/adminlte/index.js",
     "isDynamicEntry": true,

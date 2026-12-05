@@ -271,10 +271,7 @@
                                         </div>
                                         <div class="d-flex align-items-center justify-content-between">
                                             <span class="small text-muted">{{ __('message.status') }}</span>
-                                            <span v-if="autoRenewState === 'active'" class="badge bg-success">{{ __('message.active') }}</span>
-                                            <span v-else-if="autoRenewState === 'pending'" class="badge bg-warning text-dark">{{ __('message.pending_authorization') }}</span>
-                                            <span v-else-if="autoRenewState === 'enabled'" class="badge bg-info text-dark">{{ __('message.enabled') }}</span>
-                                            <span v-else class="badge bg-secondary">{{ __('message.inactive') }}</span>
+                                            <span class="badge" :class="autoRenewal?.state === 'active' ? 'bg-success' : (['setting_up', 'action_required', 'past_due'].includes(autoRenewal?.state) ? 'bg-warning text-dark' : 'bg-secondary')">{{ autoRenewal?.state_label ?? __('message.inactive') }}</span>
                                         </div>
                                         <template v-if="isSubscribed && paymentLog">
                                             <hr class="my-3">
@@ -287,6 +284,31 @@
                                                 <span class="fw-semibold">{{ paymentLog?.date ? formatDate(paymentLog.date) : '—' }}</span>
                                             </div>
                                         </template>
+                                        <template v-if="autoRenewal?.state_label">
+                                            <hr class="my-3">
+                                            <div v-for="[label, value] in autoRenewalFacts" :key="label" class="d-flex justify-content-between small mb-2">
+                                                <span class="text-muted">{{ label }}</span>
+                                                <span class="fw-semibold text-end">{{ value || '—' }}</span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+
+                                <!-- Auto-renewal history: every gateway event on this order, newest first -->
+                                <div v-if="autoRenewalEvents.length" class="card card-light mt-3">
+                                    <div class="card-header"><h4 class="card-title">{{ __('message.auto_renewal_history') }}</h4></div>
+                                    <div class="card-body table-responsive p-0">
+                                        <table class="table table-sm mb-0 small">
+                                            <thead><tr>
+                                                <th>{{ __('message.date') }}</th><th>{{ __('message.event') }}</th><th>{{ __('message.amount') }}</th>
+                                                <th>{{ __('message.source') }}</th><th>{{ __('message.auto_renewal_reason') }}</th>
+                                            </tr></thead>
+                                            <tbody>
+                                                <tr v-for="(e, i) in autoRenewalEvents" :key="i">
+                                                    <td class="text-nowrap">{{ e.date }}</td><td>{{ e.event }}</td><td>{{ e.amount }}</td><td>{{ e.source }}</td><td>{{ e.reason }}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
 
@@ -475,7 +497,19 @@ const order          = ref(null)
 const licenseDetails = ref(null)
 const permissions    = ref({})
 const isSubscribed   = ref(0)
-const autoRenewState = ref('inactive')
+const autoRenewal = ref(null)
+const autoRenewalEvents = ref([])
+const autoRenewalFacts = computed(() => {
+    const a = autoRenewal.value ?? {}
+    return [
+        [__('message.auto_renewal_state'), a.state_label],
+        [__('message.auto_renewal_gateway'), a.gateway ? capitalize(a.gateway) : null],
+        [__('message.auto_renewal_next_charge'), a.next_charge_at],
+        [__('message.amount'), a.next_charge_amount],
+        [__('message.auto_renewal_method'), a.payment_method_label],
+        [__('message.auto_renewal_last_failure'), a.status_reason],
+    ]
+})
 const canRenew       = ref(false)
 const canReissue     = ref(false)
 const isCloud        = ref(false)
@@ -748,11 +782,12 @@ async function reload() {
     licenseDetails.value = d.license_details
     permissions.value    = d.permissions ?? {}
     isSubscribed.value   = d.is_subscribed
-    autoRenewState.value = d.auto_renew_state
     canRenew.value       = !!d.can_renew
     canReissue.value     = !!d.can_reissue
     isCloud.value        = !!d.is_cloud
     paymentLog.value     = d.payment_log
+    autoRenewal.value    = d.auto_renewal ?? null
+    http.get(`/order/${orderId}/auto-renewal-events`).then(r => { autoRenewalEvents.value = r.data?.data ?? [] }).catch(() => {})
     await loadPluginLicenses()
 }
 

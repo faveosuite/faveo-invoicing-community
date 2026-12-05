@@ -68,7 +68,7 @@
 
                     <!-- ── Orders ──────────────────────────────────────────── -->
                     <li class="nav-item" :class="{ 'menu-open': isOpen('orders') }">
-                        <a class="nav-link" :class="{ active: isGroupActive('/orders') }"
+                        <a class="nav-link" :class="{ active: isGroupActive('/orders') || isGroupActive('/auto-renewals') }"
                            @click.prevent="toggleSection('orders')">
                             <i class="nav-icon fas fa-chart-pie"></i>
                             <p>{{ __('message.orders') }} <i class="nav-arrow fas fa-chevron-right"></i></p>
@@ -79,6 +79,13 @@
                                             :class="{ active: isExact('/orders') }"
                                             active-class="" exact-active-class="">
                                     <i class="nav-icon far fa-circle"></i><p>{{ __('message.all-orders') }}</p>
+                                </RouterLink>
+                            </li>
+                            <li class="nav-item">
+                                <RouterLink to="/auto-renewals" class="nav-link"
+                                            :class="{ active: isExact('/auto-renewals') }"
+                                            active-class="" exact-active-class="">
+                                    <i class="nav-icon far fa-circle"></i><p>{{ __('message.auto_renewals') }}</p>
                                 </RouterLink>
                             </li>
                         </ul>
@@ -424,6 +431,7 @@ const openItems = ref(new Set())
 const routeGroupMap = {
     '/users':    'users',
     '/orders':   'orders',
+    '/auto-renewals': 'orders',
     '/invoices': 'invoices',
     '/pages':    'pages',
     '/products': 'products',

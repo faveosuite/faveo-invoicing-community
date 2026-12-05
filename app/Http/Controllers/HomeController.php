@@ -242,7 +242,7 @@ class HomeController extends BaseHomeController
             return errorResponse(__('message.no_order_exists_invoice'));
         }
 
-        if ($subscription->update_ends_at && now()->gt($subscription->update_ends_at)) {
+        if ($subscription->update_ends_at && now()->gt($subscription->update_ends_at) && ! $subscription->inAutoRenewalGrace()) {
             return errorResponse(__('message.renew_subscription_download'));
         }
 

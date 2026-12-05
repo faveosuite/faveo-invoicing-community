@@ -256,6 +256,13 @@ class RenewController extends BaseRenewController
             $items = $this->invoiceBySubscriptionId($id, $planId, $cost, $currency, $agents ?: null);
             $invoiceid = $items->invoice_id; // @phpstan-ignore property.notFound
 
+            // "Renew now" with "Turn on auto-renewal" ticked: payment fulfilment opts in (design 5).
+            if ($request->boolean('auto_renew_opt_in')) {
+                $invoice = Invoice::findOrFail($invoiceid);
+                $invoice->metadata = array_merge((array) $invoice->metadata, ['auto_renew_opt_in' => true]);
+                $invoice->save();
+            }
+
             return successResponse('', ['invoice_id' => $invoiceid]);
         } catch (Exception $exception) {
             return errorResponse($exception->getMessage());

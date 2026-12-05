@@ -18,6 +18,8 @@ use Tests\DBTestCase;
 
 class OrderPolicyTest extends DBTestCase
 {
+    use \Tests\Concerns\BuildsAutoRenewalOrders;
+
     use DatabaseTransactions;
 
     private OrderPolicy $policy;
@@ -278,11 +280,10 @@ class OrderPolicyTest extends DBTestCase
 
     public function test_auto_renewal_can_only_be_turned_on_with_an_offered_gateway(): void
     {
-        $order = $this->order(subscription: ['ends_at' => now()->addMonth()]);
-        Setting::where('id', 1)->update(['autorenewal_status' => 1]);
-        \App\Model\Common\StatusSetting::query()->update(['stripe_auto_renewal' => 1, 'razorpay_auto_renewal' => 0]);
-        \App\Model\Plugin::whereIn('name', ['Stripe', 'Razorpay'])->update(['status' => 1]);
+        $this->offerAutoRenewal();
+        \App\Model\Common\StatusSetting::query()->update(['razorpay_auto_renewal' => 0]);
         $this->owner->update(['country' => 'IN']);
+        $order = $this->renewableOrder(user: $this->owner);
 
         $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Stripe')->allowed());
         $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Razorpay')->denied());

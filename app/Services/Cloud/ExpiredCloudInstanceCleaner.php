@@ -35,16 +35,7 @@ class ExpiredCloudInstanceCleaner
             }
 
             $contact = getContactData();
-            $day = Condition::dayCount('cloud');
-            $today = Date::today();
-
-            // Equivalent to DATE(DATE_ADD(ends_at, INTERVAL $day DAY)) <= $today,
-            // rewritten as a sargable range on ends_at itself (verified boundary shift).
-            $expired = Subscription::whereNotNull('ends_at')
-                ->where('is_deleted', 0)
-                ->whereIn('product_id', cloudPopupProducts())
-                ->where('ends_at', '<', $today->copy()->subDays(((int) $day) - 1))
-                ->get();
+            $expired = $this->dueForDeletion();
         } catch (Exception $exception) {
             Logger::exception($exception);
 
@@ -59,6 +50,25 @@ class ExpiredCloudInstanceCleaner
                 Logger::exception($exception);
             }
         }
+    }
+
+    /**
+     * Cloud subscriptions expired longer than the configured days, except paying customers in auto-renewal grace.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, Subscription>
+     */
+    public function dueForDeletion(): \Illuminate\Database\Eloquent\Collection
+    {
+        $day = Condition::dayCount('cloud');
+
+        // Equivalent to DATE(DATE_ADD(ends_at, INTERVAL $day DAY)) <= $today,
+        // rewritten as a sargable range on ends_at itself (verified boundary shift).
+        return Subscription::whereNotNull('ends_at')
+            ->where('is_deleted', 0)
+            ->whereIn('product_id', cloudPopupProducts())
+            ->where('ends_at', '<', Date::today()->subDays(((int) $day) - 1))
+            ->outsideAutoRenewalGrace()
+            ->get();
     }
 
     /**

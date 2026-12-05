@@ -160,7 +160,9 @@ class Order extends BaseModel
         // License expiry only: a license with no end date (One Time plans, products without
         // license expiry) never comes due here, even when its updates/support have lapsed.
         $query->where('order_status', '!=', 'Terminated')
-            ->whereHas('subscription', fn ($q) => $q->where('ends_at', '<', now())->where('is_deleted', '!=', 1));
+            ->whereHas('subscription', fn ($q) => $q->where('ends_at', '<', now())->where('is_deleted', '!=', 1))
+            // not while the gateway is still retrying a paying customer
+            ->whereIn('id', Subscription::query()->outsideAutoRenewalGrace()->select('order_id'));
     }
 
     /**
@@ -224,6 +226,10 @@ class Order extends BaseModel
     {
         if ($this->subscription?->is_deleted) {
             return (string) __('message.renew_blocked_instance_deleted');
+        }
+
+        if (\App\Model\Payment\AutoRenewal::liveV2For($this->id)) {
+            return \App\Model\Payment\AutoRenewal::LIVE_V2_MESSAGE;
         }
 
         $unpaid = $this->latestUnpaidInvoice();
@@ -370,17 +376,15 @@ class Order extends BaseModel
     public function delete(): bool
     {
         // Stop gateway auto-renewal first, or the client keeps being charged for a deleted order.
-        foreach (Subscription::where('order_id', $this->id)->get() as $subscription) {
-            try {
-                resolve(\App\Services\Payment\AutoRenewalActivationService::class)->deactivate($subscription, cancelAtGateway: true);
-            } catch (\Throwable $throwable) {
-                \Logger::exception($throwable);
-            }
+        try {
+            resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($this, 'order_closed');
+        } catch (\Throwable $throwable) {
+            \Logger::exception($throwable);
         }
 
         $this->invoices()->detach();
         $this->subscription()->delete();
-        \App\Auto_renewal::where('order_id', $this->id)->delete();
+        \App\Model\Payment\AutoRenewal::where('order_id', $this->id)->delete();
         \App\WhatsappIntegrationUser::where('order_id', $this->id)->delete();
 
         // The license and everything tied to it go with the order, as the admin license delete does

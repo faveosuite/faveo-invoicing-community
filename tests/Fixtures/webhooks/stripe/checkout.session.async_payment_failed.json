@@ -1,0 +1,23 @@
+{
+  "id": "evt_test_checkout_session_async_payment_failed",
+  "object": "event",
+  "api_version": "2026-07-29.dahlia",
+  "created": 1764720000,
+  "type": "checkout.session.async_payment_failed",
+  "livemode": false,
+  "data": {
+    "object": {
+      "id": "cs_test_1",
+      "object": "checkout.session",
+      "amount_total": 5050,
+      "currency": "inr",
+      "payment_intent": "pi_test_2",
+      "payment_status": "unpaid",
+      "status": "complete",
+      "mode": "payment",
+      "metadata": {
+        "order_id": "77"
+      }
+    }
+  }
+}

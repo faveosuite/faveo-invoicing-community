@@ -20,53 +20,6 @@ class StripeGatewayTest extends TestCase
     }
 
     /**
-     * @return array{interval: string, interval_count: int}
-     */
-    private function recurringInterval(int $intervalDays): array
-    {
-        $method = new \ReflectionMethod(StripeGateway::class, 'recurringInterval');
-
-        return $method->invoke($this->gateway(), $intervalDays);
-    }
-
-    public function test_short_interval_uses_days_or_months_under_365(): void
-    {
-        $resultDays = $this->recurringInterval(14); // 2-week plan
-        $this->assertSame('day', $resultDays['interval']);
-        $this->assertSame(14, $resultDays['interval_count']);
-
-        $resultMonthly = $this->recurringInterval(30); // 1-month plan
-        $this->assertSame('month', $resultMonthly['interval']);
-        $this->assertSame(1, $resultMonthly['interval_count']);
-
-        $resultQuarterly = $this->recurringInterval(90); // 3-month plan
-        $this->assertSame('month', $resultQuarterly['interval']);
-        $this->assertSame(3, $resultQuarterly['interval_count']);
-
-        $result365 = $this->recurringInterval(365);
-        $this->assertSame('year', $result365['interval']);
-        $this->assertSame(1, $result365['interval_count']);
-    }
-
-    public function test_leap_year_366_days_maps_to_one_year_preventing_stripe_exception(): void
-    {
-        $result = $this->recurringInterval(366);
-        $this->assertSame('year', $result['interval']);
-        $this->assertSame(1, $result['interval_count']);
-    }
-
-    public function test_multi_year_plans_map_to_year_interval(): void
-    {
-        $result = $this->recurringInterval(730); // 2 years
-        $this->assertSame('year', $result['interval']);
-        $this->assertSame(2, $result['interval_count']);
-
-        $result3 = $this->recurringInterval(1095); // 3 years
-        $this->assertSame('year', $result3['interval']);
-        $this->assertSame(3, $result3['interval_count']);
-    }
-
-    /**
      * Fake Stripe that keeps its real idempotency rule: a key reused with the same params
      * replays the first object, with different params it is rejected.
      */
@@ -79,6 +32,9 @@ class StripeGatewayTest extends TestCase
 
             /** @var list<string> */
             public array $customers = [];
+
+            /** @var list<array<mixed>> PaymentIntent create params, as sent */
+            public array $intents = [];
 
             private int $next = 0;
 
@@ -100,6 +56,9 @@ class StripeGatewayTest extends TestCase
                     return [$this->seen[$key]['body'], 200, []];
                 }
                 $this->next++;
+                if (str_contains($absUrl, '/payment_intents')) {
+                    $this->intents[] = $params;
+                }
                 $body = str_contains($absUrl, '/customers')
                     ? json_encode(['id' => 'cus_'.$this->next, 'object' => 'customer'])
                     : json_encode(['id' => 'pi_'.$this->next, 'object' => 'payment_intent', 'client_secret' => 'secret_'.$this->next, 'status' => 'requires_payment_method', 'customer' => $params['customer'] ?? null]);
@@ -132,6 +91,30 @@ class StripeGatewayTest extends TestCase
     {
         ApiRequestor::setHttpClient(CurlClient::instance());
         parent::tearDown();
+    }
+
+    public function test_dynamic_payment_methods_let_stripe_choose_the_methods(): void
+    {
+        $stripe = $this->fakeStripe();
+        ApiRequestor::setHttpClient($stripe);
+
+        (new StripeGateway('sk_test_x', 'pk_test_x', '', dynamicPaymentMethods: true))->createCardPayment($this->cardRequest('1 Main St'));
+
+        $sent = $stripe->intents[0];
+        $this->assertTrue(filter_var($sent['automatic_payment_methods']['enabled'], FILTER_VALIDATE_BOOLEAN));
+        $this->assertArrayNotHasKey('payment_method_types', $sent);
+        $this->assertSame('off_session', $sent['setup_future_usage']); // card still saved for auto-renewal
+    }
+
+    public function test_without_dynamic_payment_methods_only_cards_are_offered(): void
+    {
+        $stripe = $this->fakeStripe();
+        ApiRequestor::setHttpClient($stripe);
+
+        $this->gateway()->createCardPayment($this->cardRequest('1 Main St'));
+
+        $this->assertSame(['card'], $stripe->intents[0]['payment_method_types']);
+        $this->assertArrayNotHasKey('automatic_payment_methods', $stripe->intents[0]);
     }
 
     public function test_paying_again_for_the_same_invoice_reuses_the_intent_and_customer(): void

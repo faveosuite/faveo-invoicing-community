@@ -1,0 +1,26 @@
+{
+  "id": "evt_test_payment_intent_payment_failed",
+  "object": "event",
+  "api_version": "2026-07-29.dahlia",
+  "created": 1764720000,
+  "type": "payment_intent.payment_failed",
+  "livemode": false,
+  "data": {
+    "object": {
+      "id": "pi_test_1",
+      "object": "payment_intent",
+      "amount": 10500,
+      "amount_received": 0,
+      "currency": "usd",
+      "status": "requires_payment_method",
+      "latest_charge": "ch_test_1",
+      "metadata": {
+        "invoice_id": "915"
+      },
+      "last_payment_error": {
+        "code": "card_declined",
+        "message": "Your card was declined."
+      }
+    }
+  }
+}

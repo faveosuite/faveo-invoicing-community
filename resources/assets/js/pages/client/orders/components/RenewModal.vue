@@ -29,6 +29,11 @@
                              :onChange="onPlanChange"
                              :required="true" />
 
+                <div v-if="order?.autorenewal_enabled" class="form-check mt-3">
+                    <input id="renew-auto-renew-opt-in" v-model="optIn" class="form-check-input" type="checkbox">
+                    <label for="renew-auto-renew-opt-in" class="form-check-label">{{ __('message.auto_renewal_turn_on_with_renewal') }}</label>
+                </div>
+
                 <!-- Price summary -->
                 <div v-if="price" class="d-flex justify-content-between align-items-center border-top pt-3 mt-1">
                     <span class="fw-bold text-dark">{{ __('message.price_to_be_paid') }}</span>
@@ -61,6 +66,8 @@ const props = defineProps({
     show:  { type: Boolean, default: false },
     // Order/row info: { product_id, id, sub_id, client_id, current_plan, agents }
     order: { type: Object, default: null },
+    // Ticked when the customer came here because auto-renewal can't start this close to expiry.
+    autoRenewOptIn: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:show'])
 
@@ -71,6 +78,7 @@ const submitting   = ref(false)
 const plans        = ref([])
 const selectedPlan = ref(null)
 const price        = ref('')
+const optIn        = ref(false)
 
 // Load renewal plans whenever the modal opens.
 watch(() => props.show, async (open) => {
@@ -78,6 +86,7 @@ watch(() => props.show, async (open) => {
     plans.value        = []
     selectedPlan.value = null
     price.value        = ''
+    optIn.value        = props.autoRenewOptIn
     if (!props.order?.product_id) return
 
     loading.value = true
@@ -117,6 +126,7 @@ async function submit() {
         const res = await http.post(`/client/renew/${props.order?.sub_id}`, {
             plan: selectedPlan.value.id,
             user: props.order?.client_id,
+            auto_renew_opt_in: optIn.value,
         })
         const invoiceId = res.data?.data?.invoice_id
         if (invoiceId) router.push({ path: '/checkout', query: { invoice: invoiceId } })

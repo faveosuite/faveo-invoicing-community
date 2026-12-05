@@ -113,7 +113,7 @@ class ClientOrderControllerTest extends DBTestCase
             'invoice_item_id' => $invoiceItem->id, 'client' => $user->id, 'product' => $product->id,
         ]);
         OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
-        Subscription::create(['user_id' => $user->id, 'order_id' => $order->id, 'product_id' => $product->id, 'version' => 'v3.0.0', 'is_subscribed' => '1', 'autoRenew_status' => '1']);
+        Subscription::create(['user_id' => $user->id, 'order_id' => $order->id, 'product_id' => $product->id, 'version' => 'v3.0.0', 'is_subscribed' => '1']);
         ApiKey::create(['rzp_key' => 'test_key', 'rzp_secret' => 'test_secret', 'stripe_key' => 'test_stripe']);
         Setting::create(['id' => 1, 'autorenewal_status' => 1]);
         $mock = Mockery::mock(InstallationService::class);

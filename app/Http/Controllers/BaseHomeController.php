@@ -203,7 +203,7 @@ class BaseHomeController extends Controller
     {
         $productName = Product::where('id', $subscription->product_id)->value('name');
         $plan = Plan::where('id', $subscription->plan_id)->value('name');
-        if (Date::now()->toDateTimeString() < $subscription->update_ends_at) {
+        if (Date::now()->toDateTimeString() < $subscription->update_ends_at || $subscription->inAutoRenewalGrace()) {
             return [
                 'product' => $productName,
                 'plan' => $plan,

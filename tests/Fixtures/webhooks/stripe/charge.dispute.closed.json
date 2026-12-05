@@ -1,0 +1,21 @@
+{
+  "id": "evt_test_charge_dispute_closed",
+  "object": "event",
+  "api_version": "2026-07-29.dahlia",
+  "created": 1764720000,
+  "type": "charge.dispute.closed",
+  "livemode": false,
+  "data": {
+    "object": {
+      "id": "dp_test_1",
+      "object": "dispute",
+      "amount": 10500,
+      "currency": "usd",
+      "charge": "ch_test_1",
+      "payment_intent": "pi_test_1",
+      "reason": "fraudulent",
+      "status": "lost",
+      "metadata": {}
+    }
+  }
+}

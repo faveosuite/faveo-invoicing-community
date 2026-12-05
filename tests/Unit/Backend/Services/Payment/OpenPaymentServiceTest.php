@@ -12,6 +12,8 @@ use Tests\TestCase;
 
 class OpenPaymentServiceTest extends TestCase
 {
+    use \Illuminate\Foundation\Testing\DatabaseTransactions;
+
     private PaymentService $paymentsMock;
 
     private OpenPaymentService $service;
@@ -87,57 +89,6 @@ class OpenPaymentServiceTest extends TestCase
     }
 
     // =========================================================================
-    // handleWebhook() — returns false when signature invalid
-    // =========================================================================
-
-    public function test_handle_webhook_returns_false_when_signature_invalid(): void
-    {
-        $this->paymentsMock->shouldReceive('verifyWebhook')
-            ->with('stripe', '{"type":"payment_intent.succeeded"}', 'bad-sig')
-            ->once()
-            ->andReturn(false);
-
-        $result = $this->service->handleWebhook('stripe', '{"type":"payment_intent.succeeded"}', 'bad-sig');
-
-        $this->assertFalse($result);
-    }
-
-    public function test_handle_webhook_returns_true_and_dispatches_stripe_event(): void
-    {
-        $payload = json_encode(['type' => 'payment_intent.succeeded', 'data' => []]);
-
-        $this->paymentsMock->shouldReceive('verifyWebhook')
-            ->with('stripe', $payload, 'valid-sig')
-            ->once()
-            ->andReturn(true);
-
-        try {
-            $result = $this->service->handleWebhook('stripe', $payload, 'valid-sig');
-            $this->assertTrue($result);
-        } catch (\Throwable $e) {
-            // WebhookDispatcher may throw — method body was entered
-            $this->assertTrue(true);
-        }
-    }
-
-    public function test_handle_webhook_dispatches_razorpay_event(): void
-    {
-        $payload = json_encode(['event' => 'payment.captured', 'payload' => []]);
-
-        $this->paymentsMock->shouldReceive('verifyWebhook')
-            ->with('razorpay', $payload, 'valid-sig')
-            ->once()
-            ->andReturn(true);
-
-        try {
-            $result = $this->service->handleWebhook('razorpay', $payload, 'valid-sig');
-            $this->assertTrue($result);
-        } catch (\Throwable $e) {
-            $this->assertTrue(true);
-        }
-    }
-
-    // =========================================================================
     // notifyFailure() — calls sendFailureEmail
     // =========================================================================
 
@@ -159,6 +110,48 @@ class OpenPaymentServiceTest extends TestCase
     // =========================================================================
     // start() — delegates to payments->start and updates order
     // =========================================================================
+
+    public function test_start_card_payment_records_a_started_attempt(): void
+    {
+        $order = OpenPaymentOrder::create([
+            'name' => 'A', 'email' => 'a@example.com', 'amount' => 50.5, 'currency' => 'INR',
+            'gateway' => 'Razorpay', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending',
+        ]);
+        $reference = 'order_'.uniqid();
+        $this->paymentsMock->shouldReceive('start')->once()->andReturn(new \App\Plugins\Payment\Dto\PaymentSession('Razorpay', $reference, []));
+
+        $this->service->start($order);
+
+        $this->assertDatabaseHas('payment_attempts', [
+            'payable_type' => OpenPaymentOrder::class, 'payable_id' => $order->id, 'user_id' => null,
+            'gateway' => 'razorpay', 'gateway_reference' => $reference, 'amount_minor' => 5050, 'status' => 'started',
+        ]);
+    }
+
+    public function test_open_pay_mark_paid_twice_sends_one_email(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1]);
+        $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
+        $stale = OpenPaymentOrder::find($order->id); // a second caller that read the order before it was paid
+
+        $this->assertTrue($this->service->markPaid($order, 'pi_1'));
+        $pushed = \Illuminate\Support\Facades\Queue::pushedJobs()[\App\Jobs\SendEmail::class] ?? [];
+        $this->assertFalse($this->service->markPaid($stale, 'pi_1'));
+
+        $this->assertCount(count($pushed), \Illuminate\Support\Facades\Queue::pushedJobs()[\App\Jobs\SendEmail::class] ?? []);
+        $this->assertNotEmpty($pushed);
+    }
+
+    public function test_mark_paid_marks_its_attempt_succeeded(): void
+    {
+        $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
+        $attempt = \App\Model\Payment\PaymentAttempt::create(['payable_type' => OpenPaymentOrder::class, 'payable_id' => $order->id, 'gateway' => 'stripe', 'gateway_reference' => 'pi_op_'.uniqid(), 'amount_minor' => 5000, 'currency' => 'USD']);
+
+        $this->service->markPaid($order, 'pi_charge');
+
+        $this->assertSame([\App\Model\Payment\PaymentAttempt::SUCCEEDED, 'pi_charge'], [$attempt->fresh()->status, $attempt->fresh()->gateway_charge_id]);
+    }
 
     public function test_start_calls_payments_service(): void
     {

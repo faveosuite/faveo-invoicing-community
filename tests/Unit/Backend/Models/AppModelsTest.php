@@ -3,7 +3,6 @@
 namespace Tests\Unit\Backend\Models;
 
 use App\ApiKey;
-use App\Auto_renewal;
 use App\Comment;
 use App\Model\Cart\Cart;
 use App\Model\Common\StatusSetting;
@@ -79,30 +78,6 @@ class AppModelsTest extends DBTestCase
             ->where('user_id', $user->id)
             ->update(['email_attempt' => 3]);
         $this->assertEquals(3, VerificationAttempt::where('user_id', $user->id)->value('email_attempt'));
-    }
-
-    // =========================================================================
-    // Auto_renewal
-    // =========================================================================
-
-    public function test_auto_renewal_can_be_created(): void
-    {
-        $user = User::factory()->create();
-        $renewal = Auto_renewal::create([
-            'user_id' => $user->id,
-            'customer_id' => 'cus_test_'.uniqid(),
-        ]);
-        $this->assertInstanceOf(Auto_renewal::class, $renewal);
-    }
-
-    public function test_auto_renewal_user_relation_returns_user(): void
-    {
-        $user = User::factory()->create();
-        $renewal = Auto_renewal::create([
-            'user_id' => $user->id,
-            'customer_id' => 'cus_'.uniqid(),
-        ]);
-        $this->assertEquals($user->id, $renewal->user->id);
     }
 
     // =========================================================================

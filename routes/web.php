@@ -51,6 +51,7 @@ use App\Http\Controllers\License\LocalizedLicenseController;
 use App\Http\Controllers\Order\BaseOrderController;
 use App\Http\Controllers\Order\ExtendedOrderController;
 use App\Http\Controllers\Order\InvoiceController;
+use App\Http\Controllers\Order\AutoRenewalAdminController;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Controllers\Order\RenewController;
 use App\Http\Controllers\Payment\CurrencyController;
@@ -364,11 +365,11 @@ Route::middleware('installAgora')->group(function (): void {
 
     // --- Auto-renewal (client) ---
     Route::prefix('auto-renewal/{order}')->group(function (): void {
-        Route::post('stripe/session', [AutoRenewalController::class, 'stripeSession']);
-        Route::post('stripe/confirm', [AutoRenewalController::class, 'stripeConfirm']);
-        Route::post('razorpay/order', [AutoRenewalController::class, 'razorpayOrder']);
-        Route::post('razorpay/confirm', [AutoRenewalController::class, 'razorpayConfirm']);
         Route::post('disable', [AutoRenewalController::class, 'disable']);
+        Route::post('enable', [AutoRenewalController::class, 'enable']);
+        Route::post('confirm', [AutoRenewalController::class, 'confirm']);
+        Route::post('payment-method', [AutoRenewalController::class, 'paymentMethod']);
+        Route::post('payment-method/confirm', [AutoRenewalController::class, 'paymentMethodConfirm']);
     });
 
     // --- Profile (client) ---
@@ -483,6 +484,8 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('orders', [OrderController::class, 'getOrders']);
     Route::delete('orders', [OrderController::class, 'deleteBulkOrders']);
     Route::get('order/{id}', [OrderController::class, 'getOrder']);
+    Route::get('order/{id}/auto-renewal-events', [AutoRenewalAdminController::class, 'events']);
+    Route::get('auto-renewals', [AutoRenewalAdminController::class, 'index']);
     Route::get('getOrderPayments/{orderId}', [OrderController::class, 'getPaymentByOrderId']);
     Route::get('getOrderInvoices/{orderId}', [OrderController::class, 'getOrderInvoices']);
 

@@ -18,18 +18,31 @@ class RazorpayGatewayTest extends TestCase
         return new RazorpayGateway('rzp_test_key', self::KEY_SECRET);
     }
 
+    public function test_resume_payment_reopens_checkout_for_an_existing_order_without_calling_razorpay(): void
+    {
+        // Fake credentials: any API call would fail, so this proves no new order is created.
+        $session = $this->gateway()->resumePayment('order_abc', new \App\Plugins\Payment\Dto\PaymentRequest(
+            amount: 100.0, currency: 'INR', reference: 'INV1', metadata: ['invoice_id' => 7],
+        ));
+
+        $this->assertSame('order_abc', $session->id);
+        $this->assertSame('order_abc', $session->clientConfig['order_id']);
+        $this->assertSame(10000, $session->clientConfig['amount']);
+        $this->assertSame(['invoice_id' => '7'], $session->clientConfig['notes']);
+    }
+
     /**
      * @return array{period: string, interval: int, totalCount: int}
      */
-    private function planPeriodAndCount(int $intervalDays, int $requestedTotalCount = 100): array
+    private function planPeriod(int $months): array
     {
-        $method = new \ReflectionMethod(RazorpayGateway::class, 'planPeriodAndCount');
+        $method = new \ReflectionMethod(RazorpayGateway::class, 'planPeriod');
 
-        return $method->invoke($this->gateway(), $intervalDays, $requestedTotalCount);
+        return $method->invoke($this->gateway(), $months);
     }
 
     // -------------------------------------------------------------------------
-    // planPeriodAndCount — period/interval selection + 20-year mandate cap
+    // planPeriod — period/interval selection + 20-year mandate cap
     //
     // Regression coverage for a real production bug: createSubscription()
     // used to always request period=monthly with $requestedTotalCount (100)
@@ -41,7 +54,7 @@ class RazorpayGatewayTest extends TestCase
 
     public function test_short_plan_keeps_monthly_period_and_original_total_count(): void
     {
-        $result = $this->planPeriodAndCount(30); // 1 Month
+        $result = $this->planPeriod(1); // 1 Month
 
         $this->assertSame('monthly', $result['period']);
         $this->assertSame(1, $result['interval']);
@@ -50,7 +63,7 @@ class RazorpayGatewayTest extends TestCase
 
     public function test_quarterly_plan_stays_monthly_but_total_count_is_capped_at_20_years(): void
     {
-        $result = $this->planPeriodAndCount(90); // 3 Months — raw default would span 25 years
+        $result = $this->planPeriod(3); // 3 Months — raw default would span 25 years
 
         $this->assertSame('monthly', $result['period']);
         $this->assertSame(3, $result['interval']);
@@ -59,7 +72,7 @@ class RazorpayGatewayTest extends TestCase
 
     public function test_annual_plan_switches_to_yearly_period_with_small_interval(): void
     {
-        $result = $this->planPeriodAndCount(366); // 1 Year
+        $result = $this->planPeriod(12); // 1 Year
 
         $this->assertSame('yearly', $result['period']);
         $this->assertSame(1, $result['interval']);
@@ -68,7 +81,7 @@ class RazorpayGatewayTest extends TestCase
 
     public function test_multi_year_plan_never_exceeds_the_20_year_mandate_cap(): void
     {
-        $result = $this->planPeriodAndCount(2920); // 8 Years
+        $result = $this->planPeriod(96); // 8 Years
 
         $this->assertSame('yearly', $result['period']);
         $this->assertSame(8, $result['interval']);
@@ -79,7 +92,7 @@ class RazorpayGatewayTest extends TestCase
     {
         // An extreme interval (e.g. a 50-year plan) must still request at
         // least one billing cycle, never zero.
-        $result = $this->planPeriodAndCount(18250);
+        $result = $this->planPeriod(600);
 
         $this->assertGreaterThanOrEqual(1, $result['totalCount']);
     }

@@ -13,7 +13,6 @@ use App\Console\Commands\Inspire;
 use App\Console\Commands\invoiceDeletion;
 use App\Console\Commands\moveImages;
 use App\Console\Commands\PostExpiryCron;
-use App\Console\Commands\RenewalCron;
 use App\Console\Commands\ReoonLogsDeletion;
 use App\Console\Commands\SendCloudInstanceEmails;
 use App\Console\Commands\SetupTestEnv;
@@ -238,20 +237,6 @@ class ConsoleCommandsTest extends DBTestCase
     {
         // StatusSetting.reoon_deletion_status = null → exits early
         $this->artisan('reoon:logs-deletion');
-        $this->assertTrue(true);
-    }
-
-    // ─────────────────── RenewalCron ───────────────────
-
-    public function test_renewal_cron_command_has_correct_signature(): void
-    {
-        $this->assertSame('renewal:cron', (new RenewalCron())->getName());
-    }
-
-    public function test_renewal_cron_command_runs(): void
-    {
-        // stripe_auto_renewal = 0, razorpay_auto_renewal = 0 → both methods exit early
-        $this->artisan('renewal:cron');
         $this->assertTrue(true);
     }
 

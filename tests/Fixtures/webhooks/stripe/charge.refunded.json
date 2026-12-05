@@ -1,0 +1,38 @@
+{
+  "id": "evt_test_charge_refunded",
+  "object": "event",
+  "api_version": "2026-07-29.dahlia",
+  "created": 1764720000,
+  "type": "charge.refunded",
+  "livemode": false,
+  "data": {
+    "object": {
+      "id": "ch_test_1",
+      "object": "charge",
+      "amount": 10500,
+      "amount_refunded": 10500,
+      "currency": "usd",
+      "payment_intent": "pi_test_1",
+      "refunded": true,
+      "metadata": {
+        "invoice_id": "915"
+      },
+      "refunds": {
+        "object": "list",
+        "data": [
+          {
+            "id": "re_test_1",
+            "object": "refund",
+            "amount": 10500,
+            "currency": "usd",
+            "payment_intent": "pi_test_1",
+            "status": "succeeded"
+          }
+        ]
+      }
+    },
+    "previous_attributes": {
+      "amount_refunded": 0
+    }
+  }
+}

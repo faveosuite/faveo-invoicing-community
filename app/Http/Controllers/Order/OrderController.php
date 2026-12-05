@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Order;
 
+use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Enums\OrderAbility;
 use App\Events\UserOrderDelete;
 use App\Http\Controllers\License\LicensePermissionsController;
@@ -285,7 +286,7 @@ class OrderController extends BaseOrderController
             // same permission check).
             'permissions' => LicensePermissionsController::getPermissionsForProduct((int) $order->product),
             'is_subscribed' => $order->subscription?->is_subscribed,
-            'auto_renew_state' => $order->subscription?->autoRenewState() ?? 'inactive',
+            'auto_renewal' => app(AutoRenewalManager::class)->summary($order),
             ...$this->renewFlags($order),
             'is_cloud' => in_array($order->getRawOriginal('product'), cloudPopupProducts()),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),

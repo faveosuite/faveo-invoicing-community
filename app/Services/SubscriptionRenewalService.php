@@ -7,6 +7,7 @@ use App\License\Services\LicenseService;
 use App\Model\Order\Order;
 use App\Model\Product\Subscription;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Logger;
 use Throwable;
 
@@ -81,6 +82,37 @@ class SubscriptionRenewalService
         $this->syncLicense($sub);
 
         return true;
+    }
+
+    /**
+     * Auto-renewal v2: the gateway's period end becomes every date the product's permissions allow.
+     * The license server gets period end + grace (the gateway may still be retrying), after commit.
+     *
+     * @return array<string, array{0: ?string, 1: string}> field => [old, new], for what moved
+     */
+    public function setPeriodEnd(Subscription $sub, \Carbon\CarbonInterface $periodEnd, ?int $licenseGraceDays): array
+    {
+        $permissions = LicensePermissionsController::getPermissionsForProduct($sub->product_id);
+        $new = $periodEnd->toDateTimeString();
+        $moved = [];
+        foreach (self::PERMISSION_MAP as $field => $permission) {
+            if (($permissions[$permission] ?? false) && $sub->$field) {
+                $old = Date::parse($sub->$field)->toDateTimeString();
+                if ($old !== $new) {
+                    $moved[$field] = [$old, $new];
+                }
+                $sub->$field = Date::parse($new);
+            }
+        }
+        $sub->save();
+
+        $licenseDate = fn (string $field): mixed => isset($moved[$field]) || (($permissions[self::PERMISSION_MAP[$field]] ?? false) && $sub->$field)
+            ? ($licenseGraceDays === null ? $new : $periodEnd->copy()->addDays($licenseGraceDays)->toDateTimeString())
+            : $sub->$field;
+        $dates = [$licenseDate('ends_at'), $licenseDate('update_ends_at'), $licenseDate('support_ends_at')];
+        DB::afterCommit(fn () => $this->syncLicenseServer($sub, ...$dates));
+
+        return $moved;
     }
 
     public function updateInstallationLimit(Subscription $sub, int $limit): void

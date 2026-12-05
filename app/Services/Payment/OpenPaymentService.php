@@ -8,6 +8,7 @@ use App\Model\Common\Template;
 use App\Model\Common\TemplateType;
 use App\Model\Payment\OpenPaymentOrder;
 use App\Plugins\Payment\Dto\Customer;
+use App\Model\Payment\PaymentAttempt;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
@@ -51,9 +52,11 @@ class OpenPaymentService
      */
     public function start(OpenPaymentOrder $order): PaymentSession
     {
-        $session = $this->payments->start($order->gateway, $this->orderRequest($order));
+        $request = $this->orderRequest($order);
+        $session = $this->payments->start($order->gateway, $request);
 
         $order->update(['gateway_transaction_id' => $session->id]);
+        $this->recordAttempt($order, $request, $session);
 
         return $session;
     }
@@ -67,9 +70,11 @@ class OpenPaymentService
      */
     public function startCardPayment(OpenPaymentOrder $order): PaymentSession
     {
-        $session = $this->payments->startCardPayment($order->gateway, $this->orderRequest($order));
+        $request = $this->orderRequest($order);
+        $session = $this->payments->startCardPayment($order->gateway, $request);
 
         $order->update(['gateway_transaction_id' => $session->id]);
+        $this->recordAttempt($order, $request, $session);
 
         return $session;
     }
@@ -145,56 +150,28 @@ class OpenPaymentService
             && (int) $captured >= Money::toMinor((float) $order->amount, (string) $order->currency);
     }
 
-    /**
-     * Authenticate and process a gateway webhook for open payments.
-     *
-     * Returns true when the webhook was genuine and processed; false when the
-     * signature could not be verified. Signature verification is delegated to the
-     * package; the verified payload is then parsed for the order it settles.
-     */
-    public function handleWebhook(string $gateway, string $rawPayload, string $signature): bool
-    {
-        if (! $this->payments->verifyWebhook($gateway, $rawPayload, $signature)) {
-            return false;
-        }
-
-        $event = json_decode($rawPayload, associative: true) ?: [];
-
-        strtolower($gateway) === 'stripe'
-            ? $this->handleStripeEvent($event)
-            : $this->handleRazorpayEvent($event);
-
-        return true;
-    }
-
-    /**
-     * @param  array<mixed>  $event
-     */
-    private function handleStripeEvent(array $event): void
-    {
-        WebhookDispatcher::stripe()->dispatch($event['type'] ?? '', $event);
-    }
-
-    /**
-     * @param  array<mixed>  $event
-     */
-    private function handleRazorpayEvent(array $event): void
-    {
-        WebhookDispatcher::razorpay()->dispatch($event['event'] ?? '', $event);
-    }
-
     /** Mark an order paid, recording the gateway's transaction reference, and send emails. */
-    public function markPaid(OpenPaymentOrder $order, ?string $gatewayReference): void
+    /** True only for the caller that actually moved the order to paid (browser and webhook race). */
+    public function markPaid(OpenPaymentOrder $order, ?string $gatewayReference): bool
     {
-        $order->update([
+        PaymentAttempt::where('payable_type', OpenPaymentOrder::class)->where('payable_id', $order->id)
+            ->where('status', PaymentAttempt::STARTED)
+            ->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $gatewayReference]);
+
+        $claimed = OpenPaymentOrder::whereKey($order->id)->where('payment_status', '!=', 'completed')->update([
             'payment_status' => 'completed',
             'gateway_transaction_id' => $gatewayReference ?: $order->gateway_transaction_id,
             'paid_at' => now(),
         ]);
+        if (! $claimed) {
+            return false;
+        }
 
         /** @var OpenPaymentOrder $freshOrder */
         $freshOrder = $order->fresh() ?? $order;
         $this->sendSuccessEmails($freshOrder);
+
+        return true;
     }
 
     /** Send payment failure notification to client. */
@@ -316,6 +293,18 @@ class OpenPaymentService
     }
 
     /** Build the package payment request for an open-payment order. */
+    private function recordAttempt(OpenPaymentOrder $order, PaymentRequest $request, PaymentSession $session): void
+    {
+        PaymentAttempt::create([
+            'payable_type' => OpenPaymentOrder::class,
+            'payable_id' => $order->id,
+            'gateway' => strtolower((string) $order->gateway),
+            'gateway_reference' => $session->id,
+            'amount_minor' => Money::toMinor($request->amount, $request->currency),
+            'currency' => $request->currency,
+        ]);
+    }
+
     private function orderRequest(OpenPaymentOrder $order): PaymentRequest
     {
         return new PaymentRequest(

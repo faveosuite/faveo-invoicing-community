@@ -1,0 +1,41 @@
+{
+  "entity": "event",
+  "account_id": "acc_test",
+  "event": "order.paid",
+  "contains": [
+    "payment",
+    "order"
+  ],
+  "payload": {
+    "payment": {
+      "entity": {
+        "id": "pay_test_1",
+        "entity": "payment",
+        "amount": 505000,
+        "currency": "INR",
+        "status": "captured",
+        "order_id": "order_test_1",
+        "method": "card",
+        "notes": {
+          "invoice_id": "915"
+        },
+        "error_code": null,
+        "error_description": null
+      }
+    },
+    "order": {
+      "entity": {
+        "id": "order_test_1",
+        "entity": "order",
+        "amount": 505000,
+        "amount_paid": 505000,
+        "currency": "INR",
+        "status": "paid",
+        "notes": {
+          "invoice_id": "915"
+        }
+      }
+    }
+  },
+  "created_at": 1764720000
+}

@@ -4,9 +4,16 @@ namespace App\Plugins\Payment\Gateways;
 
 use App\Plugins\Payment\Contracts\PaymentGateway;
 use App\Plugins\Payment\Contracts\SubscriptionGateway;
+use App\Plugins\Payment\Dto\PaymentEvent;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
+use App\Plugins\Payment\Dto\Customer;
+use App\Plugins\Payment\Dto\PaymentMethodInfo;
+use App\Plugins\Payment\Dto\SubscriptionApproval;
+use App\Plugins\Payment\Dto\SubscriptionCapabilities;
+use App\Plugins\Payment\Dto\SubscriptionSnapshot;
+use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Dto\SubscriptionRequest;
 use App\Plugins\Payment\Dto\SubscriptionResult;
 use App\Plugins\Payment\Exceptions\PaymentException;
@@ -56,6 +63,7 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
         private string $keySecret,
         private string $checkoutName = 'Payment',
         private string $webhookSecret = '',
+        private ?Api $client = null,
     ) {
     }
 
@@ -78,11 +86,32 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
             throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
         }
 
-        $config = [
+        return new PaymentSession(
+            gateway: $this->name(),
+            id: $order['id'],
+            clientConfig: $this->checkoutConfig($order['id'], (int) $order['amount'], (string) $order['currency'], $request),
+            raw: $order->toArray(),
+        );
+    }
+
+    /** Open Checkout again for an order already created for this payment, so a second click can't pay twice. */
+    public function resumePayment(string $orderId, PaymentRequest $request): PaymentSession
+    {
+        return new PaymentSession(
+            gateway: $this->name(),
+            id: $orderId,
+            clientConfig: $this->checkoutConfig($orderId, Money::toMinor($request->amount, $request->currency), $request->currency, $request),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function checkoutConfig(string $orderId, int $amountMinor, string $currency, PaymentRequest $request): array
+    {
+        return [
             'key' => $this->keyId,
-            'order_id' => $order['id'],
-            'amount' => $order['amount'],
-            'currency' => $order['currency'],
+            'order_id' => $orderId,
+            'amount' => $amountMinor,
+            'currency' => $currency,
             'name' => $this->checkoutName,
             'description' => $request->description ?: $request->reference,
             'prefill' => array_filter([
@@ -93,13 +122,6 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
             'notes' => $this->stringMetadata($request->metadata),
             'theme' => ['color' => '#F37254'],
         ];
-
-        return new PaymentSession(
-            gateway: $this->name(),
-            id: $order['id'],
-            clientConfig: $config,
-            raw: $order->toArray(),
-        );
     }
 
     /**
@@ -222,6 +244,149 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
         );
     }
 
+    /**
+     * @param  array<mixed>  $event
+     * @return list<PaymentEvent|RenewalEvent>
+     */
+    public function parseWebhook(array $event): array
+    {
+        $type = $event['event'] ?? '';
+        $payment = $event['payload']['payment']['entity'] ?? [];
+        if (str_starts_with($type, 'subscription.')) {
+            return $this->renewalEvents($type, $event);
+        }
+        // Subscription charges carry no order: the subscription flow handles them.
+        if (($payment !== [] && empty($payment['order_id']) && ! str_starts_with($type, 'refund.') && ! str_starts_with($type, 'payment.dispute.'))) {
+            return [];
+        }
+
+        $make = function (string $kind, array $source, ?string $reason = null, ?string $refundId = null) use ($payment): PaymentEvent {
+            $paymentId = (string) ($source['payment_id'] ?? $payment['id'] ?? '');
+            $owner = $payment !== [] ? $payment : $this->fetchPaymentEntity($paymentId);
+
+            return new PaymentEvent($kind, (string) ($owner['order_id'] ?? ''), $paymentId ?: null, (int) ($source['amount'] ?? 0),
+                strtoupper((string) ($source['currency'] ?? '')), (array) ($owner['notes'] ?? []), $reason, $refundId);
+        };
+
+        return match ($type) {
+            'payment.captured', 'order.paid' => [$make(PaymentEvent::SUCCEEDED, $payment)],
+            'payment.failed' => [$make(PaymentEvent::FAILED, $payment, $payment['error_description'] ?? null)],
+            'refund.processed' => [$make(PaymentEvent::REFUNDED, $r = $event['payload']['refund']['entity'] ?? [], null, $r['id'] ?? null)],
+            'payment.dispute.created', 'payment.dispute.won', 'payment.dispute.lost' => [$make(PaymentEvent::DISPUTED, $d = $event['payload']['dispute']['entity'] ?? [], $d['status'] ?? null)],
+            default => [],
+        };
+    }
+
+    /**
+     * @param  array<mixed>  $event
+     * @return list<RenewalEvent>
+     */
+    private function renewalEvents(string $type, array $event): array
+    {
+        $subscription = $event['payload']['subscription']['entity'] ?? [];
+        $id = (string) ($subscription['id'] ?? '');
+        if ($id === '') {
+            return [];
+        }
+        $periodEnd = isset($subscription['current_end']) ? (int) $subscription['current_end'] : null;
+        $at = isset($event['created_at']) ? (int) $event['created_at'] : null;
+        $payment = $event['payload']['payment']['entity'] ?? [];
+
+        $renewal = match ($type) {
+            'subscription.authenticated', 'subscription.activated' => new RenewalEvent(RenewalEvent::ACTIVATED, $id, periodEnd: $periodEnd, occurredAt: $at),
+            'subscription.charged' => isset($payment['id']) ? new RenewalEvent(RenewalEvent::RENEWED, $id, (string) $payment['id'], (int) ($payment['amount'] ?? 0),
+                strtoupper((string) ($payment['currency'] ?? '')), $periodEnd, paymentMethodLabel: $this->paymentMethodLabel($payment), occurredAt: $at) : null,
+            'subscription.pending' => new RenewalEvent(RenewalEvent::PAYMENT_FAILED, $id, reason: 'Payment pending, Razorpay is retrying', occurredAt: $at),
+            // Halted is not cancelled: a payment can still revive it (design 7.3); the reconciler gives up after the grace period.
+            'subscription.halted' => new RenewalEvent(RenewalEvent::PAYMENT_FAILED, $id, reason: 'Razorpay stopped retrying', occurredAt: $at),
+            'subscription.cancelled', 'subscription.completed' => new RenewalEvent(RenewalEvent::CANCELLED, $id, occurredAt: $at),
+            default => null,
+        };
+
+        return $renewal === null ? [] : [$renewal];
+    }
+
+    /** @param array<mixed> $payment */
+    private function paymentMethodLabel(array $payment): ?string
+    {
+        $method = (string) ($payment['method'] ?? '');
+
+        return match (true) {
+            $method === '' => null,
+            $method === 'card' && isset($payment['card']['last4']) => 'Card •••• '.$payment['card']['last4'],
+            default => strtoupper($method),
+        };
+    }
+
+    public function fetchSubscription(string $subscriptionId): SubscriptionSnapshot
+    {
+        try {
+            $sub = $this->api()->subscription->fetch($subscriptionId)->toArray();
+            $status = match ((string) ($sub['status'] ?? '')) {
+                'created' => 'setting_up',
+                'authenticated', 'active' => 'active',
+                'pending', 'halted' => 'past_due',
+                'cancelled', 'completed', 'expired' => 'cancelled',
+                default => 'setting_up',
+            };
+            $shortUrl = isset($sub['short_url']) ? (string) $sub['short_url'] : null;
+            $paid = $status === 'setting_up' ? [] : array_values(array_filter(
+                $this->api()->invoice->all(['subscription_id' => $subscriptionId])->toArray()['items'] ?? [],
+                static fn (array $i): bool => ($i['status'] ?? '') === 'paid' && ! empty($i['payment_id']),
+            ));
+            usort($paid, static fn (array $a, array $b): int => (int) ($b['paid_at'] ?? 0) <=> (int) ($a['paid_at'] ?? 0));
+            $latest = $paid[0] ?? null;
+            $periodEnd = $sub['current_end'] ?? $sub['charge_at'] ?? $sub['start_at'] ?? null;
+        } catch (Error $error) {
+            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
+        }
+
+        return new SubscriptionSnapshot(
+            id: (string) ($sub['id'] ?? $subscriptionId),
+            status: $status,
+            currentPeriodEnd: $periodEnd === null ? null : (int) $periodEnd,
+            actionUrl: $status === 'setting_up' ? $shortUrl : null,
+            latestChargeId: $latest['payment_id'] ?? null,
+            latestChargeAmountMinor: isset($latest['amount_paid']) ? (int) $latest['amount_paid'] : null,
+            latestChargeCurrency: isset($latest['currency']) ? strtoupper((string) $latest['currency']) : null,
+            latestChargePeriodEnd: isset($latest['billing_end']) ? (int) $latest['billing_end'] : null,
+            customerReference: isset($sub['customer_id']) ? (string) $sub['customer_id'] : null,
+            approval: $status === 'setting_up' ? new SubscriptionApproval('razorpay_subscription', $subscriptionId, ['subscription_id' => $subscriptionId, 'key' => $this->keyId], $shortUrl) : null,
+            raw: $sub,
+        );
+    }
+
+    /** Order (order_…) → its captured payment if any, else unpaid with the order status. */
+    public function fetchPayment(string $reference): PaymentResult
+    {
+        try {
+            $order = $this->api()->order->fetch($reference);
+            $payments = $order->payments()->toArray()['items'] ?? [];
+        } catch (Error $error) {
+            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
+        }
+
+        $captured = array_values(array_filter($payments, static fn (array $p): bool => ($p['status'] ?? '') === 'captured'))[0] ?? null;
+
+        return new PaymentResult(
+            paid: $captured !== null,
+            gateway: $this->name(),
+            reference: $captured['id'] ?? null,
+            status: (string) ($captured['status'] ?? $order['status'] ?? ''),
+            raw: $order->toArray(),
+        );
+    }
+
+    /** @return array<mixed> */
+    private function fetchPaymentEntity(string $paymentId): array
+    {
+        try {
+            return $paymentId === '' ? [] : $this->api()->payment->fetch($paymentId)->toArray();
+        } catch (Error $error) {
+            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
+        }
+    }
+
     public function getPaymentStatus(string $reference): string
     {
         try {
@@ -247,98 +412,80 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
         return self::SUPPORTED;
     }
 
+    /**
+     * The customer authorises now in the popup; the first charge is at start_at (the order's expiry).
+     * No upfront addon: the current period is already paid. Razorpay has no plan lookup, so one plan per subscription.
+     */
     public function createSubscription(SubscriptionRequest $request): SubscriptionResult
     {
         try {
             $api = $this->api();
+            // Banks reject mandates spanning more than 20 years.
+            ['period' => $period, 'interval' => $interval, 'totalCount' => $totalCount] = $this->planPeriod($request->intervalMonths);
 
-            ['period' => $period, 'interval' => $interval, 'totalCount' => $totalCount] =
-                $this->planPeriodAndCount($request->intervalDays, $request->totalCount);
+            $plan = $api->plan->create(['period' => $period, 'interval' => $interval,
+                'item' => ['name' => $request->planName, 'amount' => $request->amountMinor, 'currency' => $request->currency]]);
 
-            $plan = $api->plan->create([
-                'period' => $period,
-                'interval' => $interval,
-                'item' => [
-                    'name' => $request->planName,
-                    'amount' => $request->amountMinor,
-                    'currency' => $request->currency,
-                ],
-            ]);
-
-            $subscription = $api->subscription->create(array_filter([
+            $startAt = (int) $request->firstChargeAt;
+            // Unapproved by then, Razorpay expires it; never after the first charge is due.
+            $expireBy = min($request->approvalDeadline ?? $startAt - 900, $startAt - 900);
+            $subscription = $api->subscription->create([
                 'plan_id' => $plan['id'],
                 'total_count' => $totalCount,
                 'quantity' => 1,
-                'expire_by' => $request->expireBy,
-                'start_at' => $request->startAt,
+                'start_at' => $startAt,
+                'expire_by' => $expireBy,
                 'customer_notify' => 1,
-                // A one-time addon charged immediately on authorization — only
-                // correct when the current cycle's payment is actually due now.
-                'addons' => $request->includeUpfrontCharge ? [['item' => [
-                    'name' => $request->planName,
-                    'amount' => $request->amountMinor,
-                    'currency' => $request->currency,
-                ]]] : null,
-            ], static fn ($v): bool => $v !== null));
+                'notes' => $this->stringMetadata($request->metadata),
+            ]);
 
-            return new SubscriptionResult(
-                gateway: $this->name(),
-                id: $subscription['id'],
-                status: (string) $subscription['status'],
-                raw: $subscription->toArray(),
-            );
+            return new SubscriptionResult($this->name(), $subscription['id'], (string) $subscription['status'], $subscription->toArray(),
+                approval: new SubscriptionApproval('razorpay_subscription', (string) $subscription['id'],
+                    ['subscription_id' => (string) $subscription['id'], 'key' => $this->keyId, 'name' => $this->checkoutName],
+                    $subscription['short_url'] ?? null),
+                currentPeriodEnd: $startAt, priceReference: (string) $plan['id']);
         } catch (Error $error) {
             throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
         }
+    }
+
+    /** @return array{period: string, interval: int, totalCount: int} */
+    private function planPeriod(int $months): array
+    {
+        $months = max(1, $months);
+
+        return $months % 12 === 0
+            ? ['period' => 'yearly', 'interval' => intdiv($months, 12), 'totalCount' => max(1, intdiv(20, intdiv($months, 12)))]
+            : ['period' => 'monthly', 'interval' => $months, 'totalCount' => min(100, intdiv(240, $months))];
+    }
+
+    public function capabilities(): SubscriptionCapabilities
+    {
+        return new SubscriptionCapabilities([1, 3, 6, 12], 400, 15, false, true);
     }
 
     /**
-     * Picks the Plan's period/interval and caps the mandate's total span at
-     * 20 years, regardless of how long the underlying billing period is.
-     *
-     * Plans a year or longer map onto Razorpay's own "yearly" period instead
-     * of "monthly" with an inflated interval (e.g. 96 for an 8-year plan) —
-     * more natural, and keeps interval values small regardless of plan length.
-     *
-     * The cap itself exists because $requestedTotalCount's raw default (100
-     * cycles) combined with a long interval (e.g. an annual plan, 12 months)
-     * asks the card network to register a mandate valid for 100 years, which
-     * real banks reject. Confirmed in production: a real card mandate
-     * registration failed with a generic SERVER_ERROR at Razorpay's
-     * card_mandate_process step for exactly this reason.
-     *
-     * @return array{period: string, interval: int, totalCount: int}
+     * @param  array<string, scalar>  $metadata
      */
-    private function planPeriodAndCount(int $intervalDays, int $requestedTotalCount): array
+    public function startPaymentMethodChange(?string $customerReference, ?Customer $customer, array $metadata = []): SubscriptionApproval
     {
-        if ($intervalDays >= 300) {
-            $period = 'yearly';
-            $interval = max(1, (int) round($intervalDays / 365));
-            $maxSpanUnits = 20; // years
-        } else {
-            $period = 'monthly';
-            $interval = max(1, (int) round($intervalDays / 30));
-            $maxSpanUnits = 20 * 12; // months
-        }
-
-        $totalCount = max(1, (int) min($requestedTotalCount, intdiv($maxSpanUnits, $interval)));
-
-        return ['period' => $period, 'interval' => $interval, 'totalCount' => $totalCount];
+        throw new PaymentException('Razorpay changes the payment method by replacing the subscription');
     }
 
-    public function getSubscriptionStatus(string $subscriptionId): string
+    public function completePaymentMethodChange(string $setupReference, ?string $subscriptionId): PaymentMethodInfo
     {
-        try {
-            return (string) $this->api()->subscription->fetch($subscriptionId)['status'];
-        } catch (Error $error) {
-            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
-        }
+        throw new PaymentException('Razorpay changes the payment method by replacing the subscription');
     }
 
     public function cancelSubscription(string $subscriptionId): SubscriptionResult
     {
         try {
-            $subscription = $this->api()->subscription->fetch($subscriptionId)->cancel();
+            $current = $this->api()->subscription->fetch($subscriptionId);
+            // Cancelling twice is not an error: already ended is what was asked for.
+            if (in_array($current['status'], ['cancelled', 'completed', 'expired'], true)) {
+                return new SubscriptionResult($this->name(), $subscriptionId, 'cancelled', $current->toArray());
+            }
+            $subscription = $current->cancel();
 
             return new SubscriptionResult(
                 gateway: $this->name(),
@@ -357,19 +504,14 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
             $api = $this->api();
             $current = $api->subscription->fetch($subscriptionId);
             $currentPlan = $api->plan->fetch($current['plan_id']);
-            $period = (string) ($currentPlan->period ?? ($request->intervalDays >= 300 ? 'yearly' : 'monthly'));
-            if ($period === 'yearly') {
-                $interval = max(1, (int) round($request->intervalDays / 365));
-            } else {
-                $interval = max(1, (int) round($request->intervalDays / 30));
-            }
+            ['period' => $period, 'interval' => $interval] = $this->planPeriod($request->intervalMonths);
 
             // Already billing the requested price/interval — nothing to do.
             if ((int) $currentPlan->item->amount === $request->amountMinor
                 && $currentPlan->item->currency === $request->currency
                 && (string) $currentPlan->period === $period
                 && (int) $currentPlan->interval === $interval) {
-                return new SubscriptionResult($this->name(), $current['id'], (string) $current['status'], $current->toArray());
+                return new SubscriptionResult($this->name(), $current['id'], (string) $current['status'], $current->toArray(), priceReference: (string) $current['plan_id']);
             }
 
             // Razorpay can only re-plan an active subscription.
@@ -391,11 +533,11 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
                 'plan_id' => $plan['id'],
                 'quantity' => 1,
                 'remaining_count' => $current['remaining_count'],
-                'customer_notify' => 1,
+                'customer_notify' => 0, // we email the customer ourselves (AutoRenewalNotifier::amountChanged)
                 'schedule_change_at' => 'cycle_end',
             ]);
 
-            return new SubscriptionResult($this->name(), $updated['id'], (string) $updated['status'], $updated->toArray());
+            return new SubscriptionResult($this->name(), $updated['id'], (string) $updated['status'], $updated->toArray(), priceReference: (string) $plan['id']);
         } catch (Error $error) {
             throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
         }
@@ -403,11 +545,11 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
 
     private function api(): Api
     {
-        if ($this->keyId === '' || $this->keySecret === '') {
+        if ($this->client === null && ($this->keyId === '' || $this->keySecret === '')) {
             throw new PaymentException('Razorpay credentials are not configured.');
         }
 
-        return new Api($this->keyId, $this->keySecret);
+        return $this->client ?? new Api($this->keyId, $this->keySecret);
     }
 
     /**

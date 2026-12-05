@@ -5,7 +5,6 @@ namespace Tests\Unit\Backend\Http\Controllers\Common\Stripe;
 use App\ApiKey;
 use App\Facades\Attach;
 use App\FileSystemSettings;
-use App\Http\Controllers\RazorpayController;
 use App\Model\Common\CommonSettings;
 use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
@@ -121,85 +120,6 @@ class SettingsControllerTest extends DBTestCase
         } catch (Exception $exception) {
             $this->assertEquals('Invalid token id: 12345678904567890', $exception->getMessage());
         }
-    }
-
-    // Test case for handling autopay for 3ds with incomplete status
-    public function test_handle_auto_payment_non_3ds_card(): void
-    {
-        $stripePaymentDetails = (object) ['payment_intent_id' => 'pm_1OyUW0I0SyY30M2QqJqeC5hx'];
-
-        $productDetails = (object) ['name' => 'Sample Product'];
-        $unitCost = 50;
-        $currency = 'INR';
-        $plan = (object) ['days' => 30];
-        $status = 'incomplete';
-        // handleStripeAutoPay delegates to SubscriptionService (resolved from the
-        // container), not a Stripe client injected into the controller — mock the
-        // service itself instead of hitting the real Stripe API.
-        $this->mock(SubscriptionService::class, function ($mock) use ($status): void {
-            $mock->shouldReceive('createSubscription')
-                ->once()
-                ->andReturn(new SubscriptionResult(gateway: 'Stripe', id: 'sub_1OyXYHI0SyY30M2QDkWSfCb2', status: $status));
-        });
-        $this->SetAuthUser();
-        $controller = new SettingsController;
-        $response = $controller->handleStripeAutoPay($stripePaymentDetails, $productDetails, $unitCost, $currency, $plan);
-        $this->assertEquals($status, $response->status);
-    }
-
-    //     Test case for handling autopay for non 3ds with active status
-    public function test_handle_auto_payment_3ds_card(): void
-    {
-        $stripePaymentDetails = (object) ['payment_intent_id' => 'pm_1OyTcJI0SyY30M2QznXTOvZH'];
-
-        $productDetails = (object) ['name' => 'Sample Product'];
-        $unitCost = 50;
-        $currency = 'INR';
-        $plan = (object) ['days' => 30];
-        $status = 'incomplete';
-        $this->mock(SubscriptionService::class, function ($mock) use ($status): void {
-            $mock->shouldReceive('createSubscription')
-                ->once()
-                ->andReturn(new SubscriptionResult(gateway: 'Stripe', id: 'sub_1OyXYHI0SyY30M2QDkWSfCb2', status: $status));
-        });
-        $this->SetAuthUser();
-        $controller = new SettingsController;
-        $response = $controller->handleStripeAutoPay($stripePaymentDetails, $productDetails, $unitCost, $currency, $plan);
-        $this->assertEquals($status, $response->status);
-    }
-
-    // Testcase for handle razorpay api for subscription
-    public function test_handle_rzp_auto_pay_correctly(): void
-    {
-        $user = User::factory()->create(['id' => mt_rand(1, 999), 'role' => 'user', 'country' => 'IN']);
-        $product = Product::create(['name' => 'Helpdesk']);
-
-        $invoice = Invoice::factory()->create(['user_id' => $user->id]);
-        InvoiceItem::create(['invoice_id' => $invoice->id, 'product_name' => $product->name]);
-        $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
-            'product' => 'Helpdesk Advance', 'number' => mt_rand(100000, 999999)]);
-        \App\Model\Order\OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
-        $subscription = Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'version' => 'v3.0.0', 'is_subscribed' => '1', 'autoRenew_status' => '1']);
-        Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
-        DB::table('api_keys')->where('id', 1)->update(['rzp_key' => 'rzp_test_0UWbi4WpjuMCoC', 'rzp_secret' => 'jZbOckxf4RhwaUAgxzegwQqV']); // NOSONAR
-        // Prepare mock data
-        $days = 30;
-        $product_name = 'Example Product';
-        $cost = 1000;
-        $currency = 'INR';
-
-        $endDate = date('Y-m-d H:m:i');
-        Http::fake([
-            'api.razorpay.com/*' => Http::response([
-                'id' => 'sub_NqwkfKaNkiuHXG',
-                'entity' => 'subscription',
-                'plan_id' => 'plan_NqwkeMP7pGGucR',
-                'status' => 'created',
-            ], 200),
-        ]);
-        $controller = new RazorpayController;
-        $result = $controller->handleRzpAutoPay($cost, $days, $product_name, $invoice, $currency, $subscription, $user, $order, $endDate, $product);
-        $this->assertEquals('created', $result->status);
     }
 
     // Testcases for fetching system settings in admin panel

@@ -1,0 +1,22 @@
+{
+  "id": "evt_test_payment_intent_succeeded",
+  "object": "event",
+  "api_version": "2026-07-29.dahlia",
+  "created": 1764720000,
+  "type": "payment_intent.succeeded",
+  "livemode": false,
+  "data": {
+    "object": {
+      "id": "pi_test_1",
+      "object": "payment_intent",
+      "amount": 10500,
+      "amount_received": 10500,
+      "currency": "usd",
+      "status": "succeeded",
+      "latest_charge": "ch_test_1",
+      "metadata": {
+        "invoice_id": "915"
+      }
+    }
+  }
+}

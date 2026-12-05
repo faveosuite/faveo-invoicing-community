@@ -12,7 +12,7 @@ use App\Model\Payment\Currency;
 use App\Model\Payment\TaxOption;
 use App\Model\Product\Product;
 use App\Services\Payment\InvoicePaymentService;
-use App\Services\Payment\OpenPaymentService;
+use App\Services\Payment\WebhookInbox;
 use App\Services\Payment\ProcessingFee;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +38,7 @@ class PaymentController extends Controller
 {
     public function __construct(
         private readonly InvoicePaymentService $invoices,
-        private readonly OpenPaymentService $webhooks,
+        private readonly WebhookInbox $webhooks,
     ) {
     }
 
@@ -293,10 +293,11 @@ class PaymentController extends Controller
      */
     public function stripeWebhook(Request $request): JsonResponse
     {
-        $processed = $this->webhooks->handleWebhook(
+        $processed = $this->webhooks->receive(
             'Stripe',
             $request->getContent(),
             (string) $request->header('Stripe-Signature'),
+            null,
         );
 
         return $processed
@@ -309,10 +310,11 @@ class PaymentController extends Controller
      */
     public function razorpayWebhook(Request $request): JsonResponse
     {
-        $processed = $this->webhooks->handleWebhook(
+        $processed = $this->webhooks->receive(
             'Razorpay',
             $request->getContent(),
             (string) $request->header('X-Razorpay-Signature'),
+            $request->header('X-Razorpay-Event-Id'),
         );
 
         return $processed

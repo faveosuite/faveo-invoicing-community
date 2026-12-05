@@ -301,7 +301,7 @@ class OrderControllerTest extends DBTestCase
         \App\License\Models\License::create(['product_id' => $order->product, 'license_code' => $code, 'license_order_number' => $order->number]);
         \App\License\Models\Installation::create(['product_id' => $order->product, 'license_code' => $code, 'installation_domain' => 'gone.example.com']);
         \App\License\Models\InstallationLog::create(['license_code' => $code, 'installation_domain' => 'gone.example.com']);
-        \App\Auto_renewal::create(['order_id' => $order->id, 'user_id' => $order->client, 'payment_method' => 'stripe', 'customer_id' => 'cus_x', 'payment_intent_id' => 'pm_x']);
+        \App\Model\Payment\AutoRenewal::create(['order_id' => $order->id, 'user_id' => $order->client, 'gateway' => 'stripe', 'status' => 'cancelled']);
 
         $this->deleteJson('/orders', ['order_ids' => [$order->id]])->assertOk();
 
