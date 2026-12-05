@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Payment;
 
 use App\Jobs\ProcessGatewayEvent;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\GatewayEvent;
 use App\Plugins\Payment\Dto\PaymentEvent;
-use App\Model\Payment\AutoRenewal;
 use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Services\Payment\AutoRenewal\RenewalProcessor;
 use Illuminate\Database\UniqueConstraintViolationException;
