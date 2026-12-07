@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Services\Notifier;
 use App\Http\Controllers\Controller;
 use App\Model\Common\Setting;
 use App\Rules\Honeypot;
+use App\Services\Notifier;
 use App\User;
 use Illuminate\Foundation\Auth\SendsPasswordResetEmails;
 use Illuminate\Http\JsonResponse;

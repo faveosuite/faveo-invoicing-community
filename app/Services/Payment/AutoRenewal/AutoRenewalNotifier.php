@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Payment\AutoRenewal;
 
-use App\Services\Notifier;
 use App\Enums\AutoRenewalStatus;
 use App\Model\Common\StatusSetting;
 use App\Model\Order\Invoice;
@@ -13,6 +12,7 @@ use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Payment_log;
+use App\Services\Notifier;
 use App\User;
 use Illuminate\Support\Facades\Log;
 use Throwable;

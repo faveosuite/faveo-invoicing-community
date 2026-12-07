@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\User;
 
-use App\Services\Notifier;
 use App\Comment;
 use App\ExportDetail;
 use App\Http\Requests\User\ClientRequest;
@@ -21,6 +20,7 @@ use App\Model\Order\UserCreditBalance;
 use App\Model\Product\Product;
 use App\Model\User\AccountActivate;
 use App\ReportColumn;
+use App\Services\Notifier;
 use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\UnappliedPaymentService;
 use App\Traits\PaymentsAndInvoices;

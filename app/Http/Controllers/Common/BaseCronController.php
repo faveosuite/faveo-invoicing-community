@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Common;
 
-use App\Services\Notifier;
 use App\Http\Controllers\Controller;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\Invoice;
@@ -11,6 +10,7 @@ use App\Model\Order\Order;
 use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
+use App\Services\Notifier;
 use App\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;

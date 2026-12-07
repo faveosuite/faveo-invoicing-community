@@ -47,7 +47,8 @@ class SendEmail implements ShouldQueue
         protected array $cc = [],
         protected array $attach = [],
         protected ?int $logIdentifier = null,
-    ) {}
+    ) {
+    }
 
     /**
      * Execute the job.
