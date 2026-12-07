@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
+use App\Services\Notifier;
 use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\AutoRenewalEvent;
 use App\Model\Payment\GatewayEvent;
@@ -41,16 +38,12 @@ class PaymentsHealthSummary extends Command
     public function handle(): int
     {
         $counts = $this->collect();
-        $setting = Setting::find(1);
-        $template = TemplateType::getSelectedTemplate('payments_health_summary');
-        if (array_sum($counts) === 0 || ! emailSendingStatus() || ! $setting instanceof Setting || ! $template instanceof Template) {
+        if (array_sum($counts) === 0) {
             return self::SUCCESS;
         }
 
         $rows = collect($counts)->filter()->map(fn (int $n, string $key): string => '<tr><td style="padding:6px 12px 6px 0;">'.self::LABELS[$key].'</td><td style="padding:6px 0;"><strong>'.$n.'</strong></td></tr>')->implode('');
-        (new PhpMailController)->SendEmail((string) $setting->email, (string) $setting->company_email, $template->data, $template->name, 'payments_health_summary', [
-            'summary' => '<table>'.$rows.'</table>',
-        ], 'payments_health_summary');
+        Notifier::send('payments_health_summary', null, ['summary' => '<table>'.$rows.'</table>']);
 
         return self::SUCCESS;
     }

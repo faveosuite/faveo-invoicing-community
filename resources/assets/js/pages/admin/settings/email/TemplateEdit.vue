@@ -3,90 +3,55 @@
         <AppAlert :componentName="COMPONENT" />
         <div class="card card-light">
             <div class="card-header">
-                <h4 class="card-title mb-0">{{ form.name || __('message.edit_template') }}</h4>
+                <h4 class="card-title mb-0">
+                    {{ title }}
+                    <span v-if="set" class="badge bg-secondary ms-1">{{ set.name }} · {{ set.template_language }}</span>
+                </h4>
+                <div class="card-tools">
+                    <button type="button" class="btn btn-tool" :disabled="loading" @click="resetToDefault">
+                        <i class="fas fa-undo me-1"></i>{{ __('message.reset_to_default') }}
+                    </button>
+                </div>
             </div>
 
             <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
 
             <template v-else>
                 <div class="card-body">
-
-                    <!-- Collapsible shortcodes card -->
-                    <div v-if="form.codes" class="card card-light mb-3" :class="{ 'collapsed-card': shortcodesCollapsed }">
+                    <div v-if="shortcodes.length" class="card card-light mb-3" :class="{ 'collapsed-card': shortcodesCollapsed }">
                         <div class="card-header">
                             <h5 class="card-title mb-0">{{ __('message.list_of_available_shortcodes') }}</h5>
                             <div class="card-tools">
-                                <button
-                                    type="button"
-                                    class="btn btn-tool"
-                                    @click="shortcodesCollapsed = !shortcodesCollapsed"
-                                    :title="shortcodesCollapsed ? __('message.expand') : __('message.collapse')"
-                                >
+                                <button type="button" class="btn btn-tool" @click="shortcodesCollapsed = !shortcodesCollapsed"
+                                        :title="shortcodesCollapsed ? __('message.expand') : __('message.collapse')">
                                     <i :class="shortcodesCollapsed ? 'fas fa-plus' : 'fas fa-minus'"></i>
                                 </button>
                             </div>
                         </div>
-                        <div class="card-body">
-                            <div class="alert alert-info alert-dismissible fade show mb-3" role="alert">
-                                <i class="fas fa-info-circle me-1"></i>
-                                {{ __('message.copy_shortcode_info') }}
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" :aria-label="__('message.close')"></button>
+                        <div v-show="!shortcodesCollapsed" class="card-body">
+                            <p class="text-muted">{{ __('message.copy_shortcode_info') }}</p>
+                            <div class="row">
+                                <div v-for="code in shortcodes" :key="code.shortcode" class="col-md-3 mb-1">
+                                    <code>{{ code.shortcode }}</code>
+                                    <small class="text-muted d-block">{{ __(code.desc_lang_key) }}</small>
+                                </div>
                             </div>
-                            <ul class="list-inline mb-0">
-                                <li
-                                    v-for="(shortcode, label) in form.codes"
-                                    :key="label"
-                                    class="list-inline-item mb-1 shortcode-item"
-                                >
-                                    <span v-tooltip="label">{{ shortcode }}</span>
-                                </li>
-                            </ul>
                         </div>
                     </div>
 
                     <div class="row">
-                        <div class="col-md-4">
-                            <TextField
-                                name="name"
-                                :label="__('message.name')"
-                                :required="true"
-                                :value="form.name"
-                                :onChange="onChange"
-                                :error="errors.name"
-                            />
+                        <div class="col-md-8">
+                            <TextField name="subject" :label="__('message.template_subject')" :required="true"
+                                       :value="form.subject" :onChange="onChange" :error="errors.subject" />
                         </div>
                         <div class="col-md-4">
-                            <DynamicSelect
-                                name="type"
-                                :label="__('message.type')"
-                                :required="true"
-                                :elements="typeOptions"
-                                :value="selectedType"
-                                :onChange="onTypeChange"
-                                :searchable="true"
-                                :clearable="false"
-                                :error="errors.type"
-                            />
-                        </div>
-                        <div class="col-md-4">
-                            <TextField
-                                name="reply_to"
-                                :label="__('message.reply_email')"
-                                :value="form.reply_to"
-                                :onChange="onChange"
-                            />
+                            <TextField name="reply_to" :label="__('message.reply_email')" :value="form.reply_to" :onChange="onChange" />
                         </div>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="editor-template">{{ __('message.content') }} <span class="text-danger ms-1">*</span></label>
-                        <TinyMCE
-                            name="data"
-                            id="editor-template"
-                            :value="form.data"
-                            :onChange="onContentChange"
-                            :error="errors.data"
-                        />
+                        <TinyMCE :key="editorKey" name="content" id="editor-template" :value="form.content" :onChange="onChange" :error="errors.content" />
                     </div>
                 </div>
 
@@ -105,83 +70,53 @@ import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { validateForm } from '@/helpers/formUtils.js'
-import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
+import { useAlertStore } from '@/core/stores/alert.js'
 import { templateEditSchema } from '@/validations/admin/emailValidations'
 
 const COMPONENT = 'template-edit'
-const route  = useRoute()
+const route = useRoute()
 const router = useRouter()
-const id = route.params.id
+const { id, setId } = route.params
 
 const { errors, setErrors, setFieldError } = useForm()
-const loading  = ref(true)
-const saving   = ref(false)
+const loading = ref(true)
+const saving = ref(false)
 const shortcodesCollapsed = ref(false)
+const editorKey = ref(0) // remount TinyMCE when the content is replaced from outside
 
-const form = reactive({
-    name: '', type: '', reply_to: '', data: '', codes: null,
+const form = reactive({ subject: '', reply_to: '', content: '' })
+const template = ref('')
+const set = ref(null)
+const shortcodes = ref([])
+const defaults = ref({ subject: '', content: '' })
+
+const title = computed(() => {
+    const key = `message.template_name_${template.value}`
+    const name = __(key)
+    return name === key ? form.subject : name
 })
-
-const typeOptions = ref([])
-
-const LABEL_OVERRIDES = {
-    welcome_mail:                   __('message.welcome-mail'),
-    forgot_password_mail:           __('message.forgot-password'), // NOSONAR
-    subscription_going_to_end_mail: __('message.subscription-going-to-end'),
-    subscription_over_mail:         __('message.subscription-over'),
-    invoice_mail:                   __('message.invoice'),
-    order_mail:                     __('message.order-mail'),
-    auto_subscription_going_to_end: __('message.auto_renewal_reminder'),
-    payment_successfull:            __('message.auto_payment_success'),
-    payment_failed:                 __('message.auto_payment_failed'),
-    cloud_deleted:                  __('message.urgent_order_deleted'),
-    cloud_created:                  __('message.new_instance_created'),
-    contact_us:                     __('message.contact_us'),
-    demo_request:                   __('message.request_demo'),
-    registration_mail:              __('message.register_mail'),
-    sales_manager_email:            __('message.new_sales_manager'),
-    account_manager_email:          __('message.new_account_manager'),
-}
-
-function toLabel(name) {
-    return LABEL_OVERRIDES[name]
-        ?? name.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
-}
-
-const selectedType = computed(() =>
-    typeOptions.value.find(t => t.id === String(form.type)) ?? null
-)
 
 function onChange(val, key) {
     setFieldError(key, undefined)
     form[key] = val
 }
 
-function onTypeChange(val) {
-    setFieldError('type', undefined)
-    form.type = val?.id ?? ''
-}
-
-function onContentChange(val, key) {
-    setFieldError('data', undefined)
-    form[key] = val
+function resetToDefault() {
+    form.subject = defaults.value.subject
+    form.content = defaults.value.content
+    editorKey.value++
+    useAlertStore().setAlert({ type: 'info', message: __('message.reset_to_default_info'), component_name: COMPONENT })
 }
 
 onMounted(async () => {
     try {
-        const res = await http.get(`/template/edit/${id}`)
+        const res = await http.get(`/notify/templates/${id}`)
         const d = res.data?.data ?? {}
-
-        form.name    = d.template?.name     ?? ''
-        form.type    = String(d.template?.type ?? '')
-        form.reply_to = d.template?.reply_to ?? ''
-        form.data    = d.template?.data      ?? ''
-        form.codes   = d.codes               ?? null
-
-        typeOptions.value = Object.entries(d.type ?? {}).map(([id, name]) => ({
-            id,
-            name: toLabel(name),
-        }))
+        Object.assign(form, { subject: d.template?.subject ?? '', reply_to: d.template?.reply_to ?? '', content: d.template?.content ?? '' })
+        template.value = d.template?.template ?? ''
+        set.value = d.set
+        shortcodes.value = d.shortcodes ?? []
+        defaults.value = d.default ?? defaults.value
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
     } finally {
@@ -194,14 +129,9 @@ async function save() {
 
     saving.value = true
     try {
-        const res = await http.put(`/template/update/${id}`, {
-            name:     form.name,
-            type:     form.type,
-            reply_to: form.reply_to,
-            data:     form.data,
-        })
+        const res = await http.patch(`/notify/templates/${id}`, { ...form })
         successHandler(res, COMPONENT)
-        setTimeout(() => router.push('/settings/email/templates'), 2000)
+        setTimeout(() => router.push(`/settings/email/template-sets/${setId}/templates`), 1500)
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
     } finally {
@@ -209,7 +139,3 @@ async function save() {
     }
 }
 </script>
-
-<style scoped>
-.shortcode-item { width: 23%; }
-</style>

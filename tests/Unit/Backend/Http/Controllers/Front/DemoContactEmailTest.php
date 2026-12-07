@@ -20,7 +20,7 @@ class DemoContactEmailTest extends DBTestCase
     {
         parent::setUp();
         $this->withoutMiddleware();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         Queue::fake(); // the mail log keeps the email body; nothing is really sent
     }
 

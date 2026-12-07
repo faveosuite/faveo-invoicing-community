@@ -29,8 +29,8 @@ class PaymentsHealthSummaryTest extends DBTestCase
         GatewayEvent::query()->delete();
         DB::table('activity_log')->where('description', 'Payment recovered by reconciler')->delete();
         Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
-        DB::table('template_types')->where('name', 'payments_health_summary')->exists()
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
+        \App\Model\Notify\NotifyTemplate::for('payments_health_summary')
             || (new \Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder)->paymentsHealthSummaryEmailTemplate();
     }
 

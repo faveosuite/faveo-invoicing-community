@@ -390,193 +390,26 @@ class BaseCronControllerTest extends DBTestCase
     }
 
     // -------------------------------------------------------------------------
-    // mail() — early returns when dependencies missing in DB
+    // expiryMail()
     // -------------------------------------------------------------------------
 
-    public function test_mail_returns_early_when_product_not_found(): void
+    public function test_expiry_mail_skips_an_unknown_product_or_a_bad_date(): void
     {
-        $order = $this->order;
-        $sub = 0; // subscription id; mail() does not use it
+        $this->cron->expiryMail('subscription_over_mail', $this->user, date('Y-m-d'), 999999, $this->order);
+        $this->cron->expiryMail('subscription_over_mail', $this->user, '', $this->product->id, $this->order);
+        $this->cron->expiryMail('subscription_over_mail', $this->user, 'not a date', $this->product->id, $this->order);
 
-        // Product 999999 doesn't exist → early return (void)
-        $this->cron->mail($this->user, date('Y-m-d'), 999999, $order, $sub);
-
-        $this->assertTrue(true); // reached without exception
+        Queue::assertNothingPushed();
     }
 
-    public function test_mail_returns_early_when_template_not_found(): void
+    public function test_expiry_mail_is_queued_for_the_customer(): void
     {
-        $product = $this->product;
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
+        \App\Model\Notify\NotifyTemplate::for('subscription_over_mail') || $this->markTestSkipped('subscription_over_mail template not seeded');
 
-        $order = $this->order;
-        $sub = 0; // subscription id; mail() does not use it
+        $this->cron->expiryMail('subscription_over_mail', $this->user, date('Y-m-d'), $this->product->id, $this->order);
 
-        // TemplateType::getSelectedTemplate may return null → early return
-        // Either way, the method should not throw
-        $this->cron->mail($this->user, date('Y-m-d'), $product->id, $order, $sub);
-
-        $this->assertTrue(true);
-    }
-
-    public function test_mail_with_invalid_date_string(): void
-    {
-        $product = $this->product;
-
-        $order = $this->order;
-        $sub = 0; // subscription id; mail() does not use it
-
-        // Passing an empty string for $end; date_create('') returns false → early return
-        $this->cron->mail($this->user, '', $product->id, $order, $sub);
-
-        $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // Auto_renewalMail() — branches
-    // -------------------------------------------------------------------------
-
-    public function test_auto_renewal_mail_returns_early_when_product_not_found(): void
-    {
-        $order = $this->order;
-        $this->cron->Auto_renewalMail($this->user, date('Y-m-d'), 999999, $order, 999999);
-        $this->assertTrue(true);
-    }
-
-    public function test_auto_renewal_mail_returns_early_when_subscription_not_found(): void
-    {
-        $product = $this->product;
-
-        $order = $this->order;
-        // sub id 999999 → Subscription::find(999999) = null → early return
-        $this->cron->Auto_renewalMail($this->user, date('Y-m-d'), $product->id, $order, 999999);
-        $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // Expiredsub_Mail() — branches
-    // -------------------------------------------------------------------------
-
-    public function test_expired_sub_mail_returns_early_when_product_not_found(): void
-    {
-        $order = $this->order;
-        $this->cron->Expiredsub_Mail($this->user, date('Y-m-d'), 999999, $order, sub: null);
-        $this->assertTrue(true);
-    }
-
-    public function test_expired_sub_mail_runs_with_valid_product(): void
-    {
-        $product = $this->product;
-
-        $order = $this->order;
-        $this->cron->Expiredsub_Mail($this->user, date('Y-m-d'), $product->id, $order, sub: null);
-        $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // mail() — product found, Setting found but no template → returns early
-    // -------------------------------------------------------------------------
-
-    public function test_mail_with_product_and_setting_but_no_template_returns_early(): void
-    {
-        $product = $this->product;
-
-        $order = $this->order;
-        $sub = 0; // subscription id; mail() does not use it
-
-        // Attempt to send mail — will exit early if Setting/template not configured
-        try {
-            $this->cron->mail($this->user, date('Y-m-d'), $product->id, $order, $sub);
-        } catch (\Throwable $throwable) {
-            // PhpMailController may throw in test env — still covered the mail() path
-        }
-
-        $this->assertTrue(true);
-    }
-
-    public function test_mail_with_product_found_and_setting_has_cloud_type(): void
-    {
-        $product = $this->product; // created in setUp
-
-        $order = $this->order;
-        $sub = 0; // subscription id; mail() does not use it
-
-        try {
-            $this->cron->mail($this->user, date('Y-m-d H:i:s'), $product->id, $order, $sub);
-        } catch (\Throwable $throwable) {
-            // Expected: PhpMailController may fail in test env
-        }
-
-        $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // Auto_renewalMail() — product found, subscription found but template missing
-    // -------------------------------------------------------------------------
-
-    public function test_auto_renewal_mail_with_subscription_found_but_no_template(): void
-    {
-        $product = $this->product;
-        $plan = $this->plan;
-
-        $user = User::factory()->create(['role' => 'user', 'country' => 'IN']);
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'product' => $product->id,
-            'number' => mt_rand(10000000, 99999999),
-        ]);
-
-        $sub = Subscription::create([
-            'order_id' => $order->id,
-            'product_id' => $product->id,
-            'plan_id' => $plan->id,
-            'update_ends_at' => now()->addDays(3)->toDateTimeString(),
-            'version' => '1.0.0',
-        ]);
-
-        try {
-            $this->cron->Auto_renewalMail($user, date('Y-m-d'), $product->id, $order, $sub->id);
-        } catch (\Throwable $throwable) {
-            // May throw if PhpMailController fails — coverage was hit
-        }
-
-        $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // Expiredsub_Mail() — product found but no template → returns early
-    // -------------------------------------------------------------------------
-
-    public function test_expired_sub_mail_with_product_type_4_returns_early_no_template(): void
-    {
-        $product = $this->product; // created in setUp
-
-        $order = $this->order;
-
-        try {
-            $this->cron->Expiredsub_Mail($this->user, date('Y-m-d'), $product->id, $order, sub: null);
-        } catch (\Throwable $throwable) {
-            // PhpMailController may throw in test env
-        }
-
-        $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // mail() — invalid date string → returns early after date_create check
-    // -------------------------------------------------------------------------
-
-    public function test_mail_with_null_date_returns_early(): void
-    {
-        $product = $this->product;
-
-        $order = $this->order;
-        $sub = 0; // subscription id; mail() does not use it
-
-        // Pass non-parseable date to hit the date_create() false branch
-        $this->cron->mail($this->user, '0000-00-00 00:00:00', $product->id, $order, $sub);
-
-        $this->assertTrue(true);
+        Queue::assertPushed(\App\Jobs\SendEmail::class, 1);
     }
 
     // -------------------------------------------------------------------------

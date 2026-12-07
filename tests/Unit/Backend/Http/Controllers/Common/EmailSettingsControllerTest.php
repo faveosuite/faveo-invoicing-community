@@ -115,4 +115,35 @@ class EmailSettingsControllerTest extends DBTestCase
         // or 422 if validation fails
         $this->assertContains($response->status(), [200, 400, 422]);
     }
+
+    // POST /settings/email/test — sendTestEmail
+
+    public function test_test_email_is_sent_now_with_the_saved_settings(): void
+    {
+        Setting::where('id', 1)->update(['driver' => 'mail', 'email' => 'noreply@test.local']);
+        \Illuminate\Support\Facades\Mail::shouldReceive('send')->once(); // sent right away, not queued
+
+        $this->postJson('/settings/email/test', ['to' => 'me@test.local', 'subject' => 'Hi', 'message' => 'Body'])
+            ->assertOk()
+            ->assertJsonFragment(['message' => __('message.test_email_sent', ['email' => 'me@test.local'])]);
+    }
+
+    public function test_test_email_failure_shows_the_mail_error(): void
+    {
+        Setting::where('id', 1)->update(['driver' => 'mail', 'email' => 'noreply@test.local']);
+        \Illuminate\Support\Facades\Mail::shouldReceive('send')->once()->andThrow(new \Symfony\Component\Mailer\Exception\TransportException('Connection refused'));
+
+        $this->postJson('/settings/email/test', ['to' => 'me@test.local', 'subject' => 'Hi', 'message' => 'Body'])
+            ->assertStatus(400)
+            ->assertJsonFragment(['message' => __('message.test_email_failed', ['error' => 'Connection refused'])]);
+    }
+
+    public function test_test_email_needs_saved_settings_and_all_fields(): void
+    {
+        Setting::where('id', 1)->update(['email' => '']);
+        $this->postJson('/settings/email/test', ['to' => 'me@test.local', 'subject' => 'Hi', 'message' => 'Body'])->assertStatus(400);
+
+        $this->postJson('/settings/email/test', ['to' => 'not-an-email', 'subject' => 'Hi', 'message' => 'Body'])->assertStatus(412);
+        $this->postJson('/settings/email/test', ['to' => 'me@test.local'])->assertStatus(412);
+    }
 }

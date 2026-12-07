@@ -9,6 +9,7 @@ use Config;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Mail;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Throwable;
@@ -69,6 +70,33 @@ class EmailSettingsController extends Controller
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
+    }
+
+    /**
+     * Sends a test email (subject and message typed by the admin) right away, not queued, from the
+     * saved sender address and settings, so the admin sees whether email works or the mail server's error.
+     */
+    public function sendTestEmail(Request $request): JsonResponse
+    {
+        $request->validate([
+            'to' => ['required', 'email'],
+            'subject' => ['required', 'string', 'max:255'],
+            'message' => ['required', 'string'],
+        ]);
+        $to = (string) $request->input('to');
+
+        $from = (string) Setting::where('id', 1)->value('email');
+        if ($from === '') {
+            return errorResponse(__('message.test_email_save_first'));
+        }
+
+        try {
+            (new PhpMailController)->mailing($from, $to, nl2br(e((string) $request->input('message'))), (string) $request->input('subject'));
+        } catch (Throwable $throwable) {
+            return errorResponse(__('message.test_email_failed', ['error' => $throwable->getMessage()]));
+        }
+
+        return successResponse(__('message.test_email_sent', ['email' => $to]));
     }
 
     /**

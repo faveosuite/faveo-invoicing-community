@@ -2,11 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
@@ -14,11 +10,8 @@ use App\Model\Payment\Plan;
 use App\Model\Product\Subscription;
 use App\Services\Payment\ProcessingFee;
 use App\Services\SubscriptionRenewalService;
-use App\User;
 use Exception;
 use Illuminate\Support\Facades\Date;
-use Logger;
-use Throwable;
 
 abstract class PostSubscriptionHandleController
 {
@@ -50,13 +43,8 @@ abstract class PostSubscriptionHandleController
 
     abstract public function getProcessingFee(string $paymentMethod, string $currency): ?string;
 
-    abstract public function PaymentSuccessMailtoAdmin(Invoice $invoice, float|int $total, User $user, string $productName, Order $order, Payment|string $payment): void;
-
-    abstract public function FailedPaymenttoAdmin(?Invoice $invoice, float|int $total, string $productName, string $exceptionMessage, User $user, string $template, Order $order, Payment $payment): void; // NOSONAR - existing payment mail signature, kept to avoid changing every caller
-
     abstract public function calculateUnitCost(string $currency, float|int $cost): float;
 
-    abstract public function sendPaymentSuccessMail(int $sub, string $currency, float|int $total, User $user, string $product, string $number): void;
 }
 
 class ConcretePostSubscriptionHandleController extends PostSubscriptionHandleController
@@ -105,116 +93,6 @@ class ConcretePostSubscriptionHandleController extends PostSubscriptionHandleCon
         // Stored as the same "2.5%" label the checkout/pay flow uses, so the
         // invoice's grand_total (already fee-inclusive) reconciles on display.
         return $percent > 0 ? ProcessingFee::label($percent) : null;
-    }
-
-    /**
-     * Notifies the admin of a successful renewal payment. Never lets a
-     * failure here propagate — by the time this runs, the payment has
-     * already been recorded, and a notification-email hiccup must not
-     * affect that.
-     */
-    public function PaymentSuccessMailtoAdmin(Invoice $invoice, float|int $total, User $user, string $productName, Order $order, Payment|string $payment): void
-    {
-        try {
-            $setting = Setting::find(1);
-            if (! $setting instanceof Setting) {
-                return;
-            }
-
-            $template = TemplateType::getSelectedTemplate('payment_successfull');
-            if (! $template instanceof Template) {
-                return;
-            }
-
-            $amount = currencyFormat($total, getCurrencyForClient($user->country));
-            $currency = getCurrencyForClient($user->country);
-            $paymentSuccessdata = 'Payment for '.$productName.' of '.$currency.' '.$total.' successful by '.$user->first_name.' '.$user->last_name.' Email: '.$user->email;
-
-            $mail = new PhpMailController;
-            $mail->SendEmail((string) $setting->email, (string) $setting->company_email, $paymentSuccessdata, 'Payment Successful', $template->type()->value('name'));
-            $paymentMethod = $payment instanceof Payment ? ($payment->payment_method ?? 'Unknown') : $payment;
-            $mail->payment_log($user->email, $paymentMethod, 'success', $order->number, amount: $amount, payment_type: 'Product renew');
-        } catch (Throwable $throwable) {
-            Logger::exception($throwable);
-        }
-    }
-
-    /**
-     * Notifies the admin of a failed renewal payment. Never lets a failure
-     * here propagate — by the time this runs, the subscription has already
-     * been deactivated and the customer already notified; a missing
-     * Settings/Template row must not turn into an uncaught exception that
-     * takes the whole webhook request down (Razorpay/Stripe would retry the
-     * webhook, but the retry finds nothing left to act on since the
-     * subscription's already been reset — so the failure would otherwise go
-     * completely unrecorded).
-     */
-    public function FailedPaymenttoAdmin(?Invoice $invoice, float|int $total, string $productName, string $exceptionMessage, User $user, string $template, Order $order, Payment $payment): void
-    {
-        try {
-            $amount = currencyFormat($total, getCurrencyForClient($user->country));
-            $setting = Setting::find(1);
-            if (! $setting instanceof Setting) {
-                return;
-            }
-
-            $currency = getCurrencyForClient($user->country);
-            $paymentFailData = 'Payment for of '.$currency.' '.$total.' '.'failed by'.' '.$user->first_name.' '.$user->last_name.' '.'. User Email:'.' '.$user->email.'<br>'.'Reason:'.$exceptionMessage;
-            $mail = new PhpMailController;
-            $dbTemplate = Template::where('name', $template)->first();
-            if (! $dbTemplate instanceof Template) {
-                return;
-            }
-
-            $mail->SendEmail((string) $setting->email, (string) $setting->company_email, $paymentFailData, 'Payment failed', $dbTemplate->type()->value('name'));
-            $paymentMethod = $payment->payment_method ?? 'Unknown';
-            $mail->payment_log($user->email, $paymentMethod, 'failed', $order->number, $exceptionMessage, $amount, 'Product renew');
-        } catch (Throwable $throwable) {
-            Logger::exception($throwable);
-        }
-    }
-
-    public function sendPaymentSuccessMail(int $sub, string $currency, float|int $total, User $user, string $product, string $number): void
-    {
-        $future_expiry = Subscription::find($sub);
-        if (! $future_expiry instanceof Subscription) {
-            return;
-        }
-
-        $contact = getContactData();
-        // check in the settings
-        $setting = Setting::find(1);
-        if (! $setting instanceof Setting) {
-            return;
-        }
-
-        $mail = new PhpMailController;
-        // template
-        $template = TemplateType::getSelectedTemplate('payment_successfull');
-        if (! $template instanceof Template) {
-            return;
-        }
-
-        $date = date_create((string) $future_expiry->update_ends_at);
-        if ($date === false) {
-            return;
-        }
-
-        $end = date_format($date, 'l, F j, Y ');
-
-        $replace = [
-            'name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-            'product' => $product,
-            'total' => currencyFormat($total, $currency),
-            'number' => $number,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'future_expiry' => $end,
-            'reply_email' => $setting->company_email,
-        ];
-
-        $type = $template->type()->value('name') ?? '';
-        $mail->SendEmail($setting->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
     }
 
     public function calculateUnitCost(string $currency, float|int $cost): float

@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace Database\Seeders\v4_0_2_8_RC_1;
 
 use App\License\Models\License;
+use App\Http\Controllers\Common\PhpMailController;
+use App\Model\Notify\NotifyChannel;
+use App\Model\Notify\NotifyShortcode;
+use App\Model\Notify\NotifyTemplate;
+use App\Model\Notify\NotifyTemplateCategory;
+use App\Model\Notify\NotifyTemplateDraft;
+use App\Model\Notify\NotifyTemplateSet;
 use App\Model\Order\Order;
 use App\Model\Order\OrderEntitlement;
 use App\Model\Payment\Plan;
@@ -50,9 +57,13 @@ class DatabaseSeeder extends Seeder
         $this->seedSubscriptionDateGrants();
         $this->moveLicensePermissionsToProducts();
         $this->dropLicenseTypes();
+        $this->moveTemplatesToNotify(); // before the templates below: they are seeded into the new tables
         $this->paymentUnderReviewEmailTemplate();
         $this->paymentsHealthSummaryEmailTemplate();
         $this->autoRenewalEmailTemplates();
+        $this->adminPaymentAlertTemplate();
+        $this->emailAudiences();
+        $this->demoRequestSubject();
         $this->moveLegacyAutoRenewals(); // after the templates: it sends auto-renewal emails
     }
 
@@ -706,13 +717,7 @@ class DatabaseSeeder extends Seeder
     /** Sent to the customer when a payment was received but has to be checked by hand (duplicate, wrong amount...). */
     public function paymentUnderReviewEmailTemplate(): void
     {
-        if (! DB::table('template_types')->where('name', 'payment_under_review')->exists()) {
-            DB::table('template_types')->insert(['name' => 'payment_under_review', 'selected_template_id' => null, 'created_at' => now(), 'updated_at' => now()]);
-        }
-
-        $typeId = DB::table('template_types')->where('name', 'payment_under_review')->value('id');
-
-        $this->seedTemplate('We received your payment and are checking it', $typeId, '
+        $this->seedTemplate('payment_under_review', 'payments', 'We received your payment and are checking it', '
 <table style="background: #f2f2f2; width: 700px;" border="0" cellspacing="0" cellpadding="0">
    <tbody>
    <tr>
@@ -760,13 +765,7 @@ class DatabaseSeeder extends Seeder
     /** Daily admin email listing payment problems (sent only when there is something to report). */
     public function paymentsHealthSummaryEmailTemplate(): void
     {
-        if (! DB::table('template_types')->where('name', 'payments_health_summary')->exists()) {
-            DB::table('template_types')->insert(['name' => 'payments_health_summary', 'selected_template_id' => null, 'created_at' => now(), 'updated_at' => now()]);
-        }
-
-        $typeId = DB::table('template_types')->where('name', 'payments_health_summary')->value('id');
-
-        $this->seedTemplate('Payments that need your attention', $typeId, '
+        $this->seedTemplate('payments_health_summary', 'payments', 'Payments that need your attention', '
 <div style="font-family: Arial, sans-serif; font-size: 14px; color: #333;">
    <h2 style="font-size: 18px;">Payments that need your attention</h2>
    {{summary}}
@@ -815,10 +814,7 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($templates as $type => [$title, $paragraphs]) {
-            if (! DB::table('template_types')->where('name', $type)->exists()) {
-                DB::table('template_types')->insert(['name' => $type, 'selected_template_id' => null, 'created_at' => now(), 'updated_at' => now()]);
-            }
-            $this->seedTemplate($title, (int) DB::table('template_types')->where('name', $type)->value('id'), $this->frame($title, $paragraphs));
+            $this->seedTemplate($type, 'auto_renewal', $title, $this->frame($title, $paragraphs));
         }
     }
 
@@ -842,14 +838,156 @@ class DatabaseSeeder extends Seeder
 <p>&nbsp;</p>';
     }
 
-    private function seedTemplate(string $name, int $typeId, string $html): void
+    /**
+     * Ships an email: its draft (the default text, which "reset to default" goes back to) and a
+     * template made from it in every set that lacks one. Templates admins already edited are left alone.
+     */
+    private function seedTemplate(string $template, string $category, string $subject, string $html): void
     {
-        DB::table('templates')->updateOrInsert(
-            ['name' => $name],
-            ['type' => $typeId, 'url' => '', 'data' => trim($html), 'created_at' => now(), 'updated_at' => now()]
-        );
-        $id = DB::table('templates')->where('name', $name)->value('id');
+        $html = trim($html);
+        $draft = NotifyTemplateDraft::updateOrCreate(['template' => $template], [
+            'desc_lang_key' => 'message.template_desc_'.$template,
+            'subject' => $subject,
+            'long_message' => $html,
+            'short_message' => '',
+            'category_id' => $this->templateCategory($category)->id,
+        ]);
+        $this->linkShortcodes($draft, self::TEMPLATE_SHORTCODES[$template] ?? []);
 
-        DB::table('template_types')->where('id', $typeId)->update(['selected_template_id' => $id, 'updated_at' => now()]);
+        foreach (NotifyTemplateSet::all() as $set) {
+            $set->templatesOfSet()->firstOrCreate(['template_id' => $draft->id], ['subject' => $subject, 'content' => $html]);
+        }
+    }
+
+    /**
+     * The admin alert for payment events (succeeded, failed, needs a look). The code writes the
+     * details; admins can reword the frame around them or turn the alert off.
+     */
+    public function adminPaymentAlertTemplate(): void
+    {
+        $this->seedTemplate('admin_payment_alert', 'payments', '{{heading}}', $this->frame('{{heading}}', ['{{message}}']));
+    }
+
+    /** Emails sent to the company address rather than a customer. */
+    public function emailAudiences(): void
+    {
+        NotifyTemplateDraft::whereIn('template', ['contact_us', 'demo_request', 'open_payment_admin_success', 'open_payment_admin_failed', 'payments_health_summary', 'admin_payment_alert'])
+            ->update(['audience' => 'admin']);
+    }
+
+    /** The demo request subject names the product, as the code used to append it; now admins can edit it. */
+    public function demoRequestSubject(): void
+    {
+        $draft = NotifyTemplateDraft::where('template', 'demo_request')->first();
+        if (! $draft || str_contains($draft->subject, '{{product}}')) {
+            return;
+        }
+        $draft->update(['subject' => $draft->subject.' for {{product}}']);
+        $draft->templates()->where('subject', 'not like', '%{{product}}%')->update(['subject' => DB::raw("CONCAT(subject, ' for {{product}}')")]);
+    }
+
+    /** Placeholders each email offers, beyond the ones its text already uses. */
+    private const TEMPLATE_SHORTCODES = [
+        'welcome_mail' => ['website_url', 'name', 'username', 'otp', 'logo', 'contact', 'reply_email'],
+        'order_mail' => ['name', 'downloadurl', 'invoiceurl', 'product', 'number', 'expiry', 'url', 'serialkeyurl', 'knowledge_base', 'logo', 'contact', 'orderHeading', 'reply_email', 'licenseCode'],
+        'invoice_mail' => ['name', 'number', 'address', 'invoiceurl', 'total', 'content', 'currency', 'logo', 'contact', 'reply_email'],
+        'forgot_password_mail' => ['name', 'url', 'contact-us', 'logo', 'contact', 'reply_email'],
+        'subscription_going_to_end_mail' => ['name', 'number', 'product', 'expiry', 'url', 'logo', 'contact', 'product_type', 'deletionDate', 'reply_email'],
+        'subscription_over_mail' => ['name', 'number', 'product', 'expiry', 'url', 'logo', 'contact', 'product_type', 'deletionDate', 'reply_email'],
+        'sales_manager_email' => ['name', 'manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype', 'reply_email'],
+        'account_manager_email' => ['name', 'manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype', 'reply_email'],
+        'auto_subscription_going_to_end' => ['name', 'number', 'product', 'expiry', 'logo', 'contact', 'renewPrice', 'product_type', 'deletionDate', 'reply_email'],
+        'payment_failed' => ['name', 'product', 'total', 'number', 'expiry', 'exception', 'url', 'logo', 'contact', 'reply_email'],
+        'payment_successfull' => ['name', 'product', 'total', 'number', 'logo', 'contact', 'future_expiry', 'reply_email'],
+        'cloud_deleted' => ['name', 'product', 'number', 'expiry', 'logo', 'contact', 'reply_email'],
+        'cloud_created' => ['name', 'message', 'logo', 'contact', 'title', 'company_email', 'reply_email'],
+        'contact_us' => ['name', 'message', 'logo', 'contact', 'title', 'email', 'mobile', 'ip_address', 'request_url', 'reply_email'],
+        'demo_request' => ['name', 'message', 'logo', 'contact', 'title', 'email', 'mobile', 'ip_address', 'request_url', 'reply_email', 'product'],
+        'admin_payment_alert' => ['heading', 'message'],
+        'stripe_subscription_authentication' => ['name', 'product', 'total', 'contact', 'logo', 'expiry_date', 'reply_email', 'application_title', 'company_title', 'url', 'number', 'date'],
+        'razorpay_autorenew_setup' => ['name', 'product', 'total', 'contact', 'logo', 'expiry_date', 'reply_email', 'application_title', 'company_title', 'url', 'number', 'date'],
+        'registration_mail' => ['name', 'username', 'password', 'website_url', 'logo', 'contact', 'reply_email'],
+        'verify_new_email' => ['logo', 'name', 'otp', 'app_name', 'contact', 'contact_url'],
+        'confirm_old_email' => ['logo', 'name', 'otp', 'app_name', 'contact', 'contact_url'],
+        'confirm_mobile_number_change' => ['logo', 'name', 'otp', 'app_name', 'contact', 'contact_url'],
+        'open_payment_success' => ['name', 'transaction_id', 'currency', 'amount', 'gateway', 'date', 'logo', 'contact'],
+        'open_payment_failed' => ['name', 'currency', 'amount', 'gateway', 'logo', 'contact'],
+        'open_payment_admin_success' => ['name', 'company', 'email', 'currency', 'base_amount', 'processing_fee', 'fee_rate', 'amount', 'gateway', 'transaction_id', 'date', 'logo', 'contact'],
+        'open_payment_admin_failed' => ['name', 'company', 'email', 'currency', 'amount', 'gateway', 'date', 'logo', 'contact'],
+    ];
+
+    /** Which page group each email shows under. */
+    private const TEMPLATE_CATEGORIES = [
+        'account' => ['welcome_mail', 'forgot_password_mail', 'registration_mail', 'verify_new_email', 'confirm_old_email', 'confirm_mobile_number_change', 'sales_manager_email', 'account_manager_email'],
+        'orders' => ['order_mail', 'invoice_mail', 'subscription_going_to_end_mail', 'subscription_over_mail'],
+        'auto_renewal' => ['auto_subscription_going_to_end', 'stripe_subscription_authentication', 'razorpay_autorenew_setup'],
+        'payments' => ['payment_successfull', 'payment_failed', 'open_payment_success', 'open_payment_failed', 'open_payment_admin_success', 'open_payment_admin_failed'],
+        'cloud' => ['cloud_created', 'cloud_deleted'],
+        'contact' => ['contact_us', 'demo_request'],
+    ];
+
+    /**
+     * Email templates move to the notify tables (channel, sets per language, drafts, shortcodes,
+     * categories). Each old email type becomes a draft; the template it was set to send becomes
+     * both the draft's default text and its template in the default English set, so every email
+     * sends exactly what it did before. The old tables go afterwards. Done here rather than in a
+     * migration because older seeders still write the old tables on fresh installs.
+     */
+    public function moveTemplatesToNotify(): void
+    {
+        $channel = NotifyChannel::firstOrCreate(['channel' => NotifyChannel::EMAIL], [
+            'lang_key' => 'message.email', 'desc_lang_key' => 'message.notify_channel_email_desc', 'icon' => 'fas fa-envelope',
+            'system_default' => true, 'template_types' => 'long', 'event_listener_class' => PhpMailController::class,
+        ]);
+        NotifyTemplateSet::firstOrCreate(['channel_id' => $channel->id, 'is_default' => true], [
+            'name' => 'Default', 'active' => true, 'template_language' => 'en',
+        ]);
+
+        if (! Schema::hasTable('template_types')) {
+            return;
+        }
+
+        $selected = Schema::hasColumn('template_types', 'selected_template_id');
+        foreach (DB::table('template_types')->get() as $type) {
+            // The template this type sent: its selection when that is of this type, else its first one.
+            $old = DB::table('templates')->where('type', $type->id)
+                ->orderByRaw('id = ? desc', [(int) ($selected ? $type->selected_template_id : 0)])->orderBy('id')->first();
+            if (! $old) {
+                continue; // a retired type with nothing to send
+            }
+
+            $category = collect(self::TEMPLATE_CATEGORIES)->search(fn (array $names): bool => in_array($type->name, $names, true)) ?: 'other';
+            $this->seedTemplate($type->name, $category, (string) $old->name, (string) $old->data);
+            NotifyTemplate::whereHas('draft', fn ($q) => $q->where('template', $type->name))->update(['reply_to' => $old->reply_to ?: null]);
+        }
+
+        Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('templates');
+        Schema::dropIfExists('template_types');
+        Schema::enableForeignKeyConstraints();
+    }
+
+    private function templateCategory(string $category): NotifyTemplateCategory
+    {
+        return NotifyTemplateCategory::firstOrCreate(['category' => $category], [
+            'lang_key' => 'message.template_category_'.$category,
+            'desc_lang_key' => 'message.template_category_'.$category.'_desc',
+        ]);
+    }
+
+    /**
+     * Links the draft to its placeholders: the listed ones plus every {{key}} its text uses.
+     *
+     * @param  list<string>  $listed
+     */
+    private function linkShortcodes(NotifyTemplateDraft $draft, array $listed): void
+    {
+        preg_match_all('/\{\{([\w-]+)\}\}/', $draft->subject.' '.$draft->long_message, $used);
+        $ids = collect([...$listed, ...$used[1]])->unique()->map(fn (string $key): int => NotifyShortcode::firstOrCreate(
+            ['key_name' => $key],
+            ['shortcode' => '{{'.$key.'}}', 'desc_lang_key' => 'message.shortcode_'.$key]
+        )->id);
+
+        $draft->shortcodes()->sync($ids->all());
     }
 }

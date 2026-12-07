@@ -679,8 +679,8 @@ class InvoicePaymentServiceTest extends DBTestCase
     private function reviewMailsOn(): void
     {
         Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
-        DB::table('template_types')->where('name', 'payment_under_review')->exists()
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
+        \App\Model\Notify\NotifyTemplate::for('payment_under_review')
             || (new \Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder)->paymentUnderReviewEmailTemplate();
     }
 
@@ -815,7 +815,7 @@ class InvoicePaymentServiceTest extends DBTestCase
     public function test_notify_failure_mails_admin_for_unpaid_invoice(): void
     {
         Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'grand_total' => 100, 'status' => 'pending']);
 
         $this->service->notifyFailure($invoice, 'Your card was declined.');
@@ -826,7 +826,7 @@ class InvoicePaymentServiceTest extends DBTestCase
     public function test_notify_failure_skips_settled_invoice(): void
     {
         Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'grand_total' => 0, 'status' => 'success']);
 
         $this->service->notifyFailure($invoice, 'Your card was declined.');

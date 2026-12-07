@@ -198,25 +198,6 @@ class SettingsControllerTest extends DBTestCase
         $response->assertJson(['success' => true]);
     }
 
-    public function test_settings_template_get_returns_200(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $response = $this->getJson('/settings/template');
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-    }
-
-    public function test_settings_template_post_with_empty_mappings_returns_200(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        // postSettingsTemplate accepts any request (no validation) — empty mappings = 200
-        $response = $this->patchJson('/settings/template', ['mappings' => []]);
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-    }
-
     public function test_get_error_settings_returns_200(): void
     {
         $this->getLoggedInUser('admin');

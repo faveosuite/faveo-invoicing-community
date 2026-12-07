@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Tenancy;
 
+use App\Services\Notifier;
 use App\CloudPopUp;
 use App\Enums\OrderAbility;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Controller;
 use App\Jobs\ReportExport;
 use App\License\Services\InstallationService;
@@ -13,8 +13,6 @@ use App\Model\Common\Country;
 use App\Model\Common\FaveoCloud;
 use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Mailjob\Condition;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Order;
@@ -248,7 +246,6 @@ class TenantController extends Controller
         $userLastName = $userInformation->last_name;
         $userId = $userInformation->id;
 
-        $mail = new PhpMailController;
         $faveoCloud = '';
 
         try {
@@ -305,10 +302,7 @@ class TenantController extends Controller
                 ],
             ]);
             // template
-            $template = TemplateType::getSelectedTemplate('cloud_created');
-            $contact = getContactData();
             $productName = Product::find($order->product)->name ?? '';
-            $type = $template?->type()->value('name') ?? '';
             $resultMessage = $result['message'] ?? '';
             $resultInstallationUrl = $result['installationUrl'] ?? '';
             $resultReason = $result['reason'] ?? '';
@@ -317,26 +311,17 @@ class TenantController extends Controller
             $message = str_replace('website', strtolower((string) $product), (string) $message);
             $message = str_replace('. You will receive password on your registered email', '', $message);
             $userData = $message.'<br><br> Email:'.' '.$userEmail.'<br>'.'Password:'.' '.($result['password'] ?? '');
-            $replace = [
-                'message' => $userData,
-                'product' => $productName,
-                'name' => $userFirstName.' '.$userLastName,
-                'contact' => $contact['contact'],
-                'logo' => $contact['logo'],
-                'title' => $settings->title,
-                'company_email' => $settings->company_email,
-                'reply_email' => $settings->company_email,
-
-            ];
             logActivity(
                 sprintf("Cloud instance <b><a href='http://%s' target='_blank'>%s</a></b> created successfully for user <b><a href='", $faveoCloud, $faveoCloud).url(self::USERS_PAGE.$userId).sprintf("'><strong>%s %s</strong></a></b>", $userFirstName, $userLastName),
                 'created',
                 'Cloud'
             );
             $this->prepareMessages($faveoCloud, $userEmail, success: true);
-            if ($template instanceof Template) {
-                $mail->SendEmail($settings->email, $userEmail, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
-            }
+            Notifier::send('cloud_created', $userInformation, [
+                'message' => $userData,
+                'product' => $productName,
+                'title' => $settings->title,
+            ]);
 
             if ($resultReason != '') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
                 $data = ['status' => $result['status'] ?? '', 'message' => ($result['message'] ?? '').trans('message.cloud_created_successfully'), 'installationUrl' => $result['installationUrl'] ?? '', 'reason' => $result['reason'] ?? '', 'Free_trial_domain' => $faveoCloud];

@@ -36,7 +36,7 @@ class PaymentProcessorTest extends DBTestCase
     {
         parent::setUp();
         Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
 
         $this->payments = Mockery::mock(PaymentService::class);
         $this->postPayment = Mockery::mock(PostPaymentService::class);

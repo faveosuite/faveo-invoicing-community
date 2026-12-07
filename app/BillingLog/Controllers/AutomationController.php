@@ -6,8 +6,7 @@ use App\BillingLog\Model\CronLog;
 use App\BillingLog\Model\ExceptionLog;
 use App\BillingLog\Model\LogCategory;
 use App\BillingLog\Model\MailLog;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
+use App\Model\Notify\NotifyTemplateDraft;
 use DB;
 use Exception;
 use Illuminate\Container\Container;
@@ -85,7 +84,7 @@ class AutomationController extends Job implements \Illuminate\Contracts\Queue\Jo
         }
 
         if ($withTemplate) {
-            $templateName = Template::where('type', TemplateType::where('name', $key)->value('id'))->value('name');
+            $templateName = NotifyTemplateDraft::where('template', $key)->value('subject');
 
             if ($templateName) {
                 return $templateName;

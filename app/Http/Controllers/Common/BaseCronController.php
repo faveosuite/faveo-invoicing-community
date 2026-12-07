@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers\Common;
 
+use App\Services\Notifier;
 use App\Http\Controllers\Controller;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
@@ -211,187 +209,37 @@ class BaseCronController extends Controller
             ->whereBetween('update_ends_at', [$minus1day, $plus1day]);
     }
 
-    public function mail(User $user, string $end, int $productId, Order $order, int $sub): void
+    /**
+     * The expiry reminders: subscription_going_to_end_mail (before expiry), auto_subscription_going_to_end
+     * (before an auto-renewal, with the renewal price) and subscription_over_mail (after expiry).
+     */
+    public function expiryMail(string $template, User $user, string $end, int $productId, Order $order, ?int $sub = null): void
     {
-        $contact = getContactData();
-        $product = Product::where('id', $productId)->first();
-        if (! $product) {
+        $product = Product::find($productId);
+        $endTime = strtotime($end);
+        if (! $product instanceof Product || $end === '' || $endTime === false) {
             return;
         }
 
-        $product_type = $product->type;
-        $expiryDays = Condition::dayCount('cloud') ?? 0;
-
-        $setting = Setting::find(1);
-        if (! $setting) {
-            return;
-        }
-
-        $template = TemplateType::getSelectedTemplate('subscription_going_to_end_mail');
-        if (! $template instanceof Template) {
-            return;
-        }
-
-        $date = date_create($end);
-        if ($date === false) {
-            return;
-        }
-
-        $formattedEnd = date_format($date, self::DATE_FORMAT);
-
-        $delDate = strtotime($formattedEnd.' +'.$expiryDays.' days');
-        if ($delDate === false) {
-            return;
-        }
-
-        $deletionDate = date(self::DATE_FORMAT, $delDate);
-
-        $replace = [
-            'name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-            'deletionDate' => ($product_type == '4') ? $deletionDate : '',
-            'product_type' => ($product_type == '4') ? 'Deletion Date' : '',
-            'expiry' => $formattedEnd,
+        // Cloud products: the instance is deleted some days after expiry.
+        $isCloud = $product->type == '4';
+        $data = [
+            'expiry' => date(self::DATE_FORMAT, $endTime),
+            'deletionDate' => $isCloud ? date(self::DATE_FORMAT, (int) strtotime('+'.(Condition::dayCount('cloud') ?? 0).' days', $endTime)) : '',
+            'product_type' => $isCloud ? 'Deletion Date' : '',
             'product' => (string) $product->name,
             'number' => (string) $order->number,
             'url' => url('my-orders'),
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'reply_email' => (string) $setting->company_email,
         ];
 
-        $type = (string) ($template->type()->value('name') ?? '');
-        $mail = new PhpMailController;
-        $mail->SendEmail((string) $setting->email, (string) $user->email, (string) $template->data, (string) $template->name, $type, $replace, $type);
-    }
-
-    public function Auto_renewalMail(User $user, string $end, int $productId, Order $order, int $sub): void
-    {
-        $contact = getContactData();
-        $product = Product::where('id', $productId)->first();
-        if (! $product) {
-            return;
+        if ($template === 'auto_subscription_going_to_end') {
+            // What the gateway will actually charge (agents, tax and fee included), when auto-renewal has priced it.
+            $quote = \App\Model\Payment\AutoRenewal::liveFor($order->id)?->quote;
+            $currency = isset($quote['currency']) ? (string) $quote['currency'] : getCurrencyForClient((string) $user->country);
+            $price = $quote['total'] ?? PlanPrice::where('plan_id', Subscription::whereKey($sub)->value('plan_id'))->where('currency', $currency)->value('renew_price');
+            $data['renewPrice'] = currencyFormat($price, $currency);
         }
 
-        $product_type = $product->type;
-        $plan_id = Subscription::find($sub);
-        if (! $plan_id) {
-            return;
-        }
-
-        $currency = getCurrencyForClient((string) $user->country);
-
-        // What the gateway will actually charge (agents, tax and fee included), when auto-renewal has priced it.
-        $quote = \App\Model\Payment\AutoRenewal::liveFor($order->id)?->quote;
-        if (isset($quote['total'], $quote['currency'])) {
-            [$renewPrice, $currency] = [$quote['total'], (string) $quote['currency']];
-        } else {
-            $renewPrice = PlanPrice::where('plan_id', $plan_id->plan_id)->where('currency', $currency)->value('renew_price');
-        }
-        $expiryDays = Condition::dayCount('cloud') ?? 0;
-
-        $setting = Setting::where('id', 1)->first();
-        if (! $setting) {
-            return;
-        }
-
-        $mail = new PhpMailController;
-
-        // template
-        $template = TemplateType::getSelectedTemplate('auto_subscription_going_to_end');
-        if (! $template instanceof Template) {
-            return;
-        }
-
-        $date = date_create($end);
-        if ($date === false) {
-            return;
-        }
-
-        $formattedEnd = date_format($date, 'l, F j, Y ');
-        $delDate = strtotime($formattedEnd.' +'.$expiryDays.' days');
-        if ($delDate === false) {
-            return;
-        }
-
-        $deletionDate = date(self::DATE_FORMAT, $delDate);
-
-        $replace = [
-            'name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-            'renewPrice' => currencyFormat($renewPrice, $currency),
-            'deletionDate' => ($product_type == '4') ? $deletionDate : '',
-            'product_type' => ($product_type == '4') ? 'Deletion Date' : '',
-            'expiry' => $formattedEnd,
-            'product' => (string) $product->name,
-            'number' => (string) $order->number,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'reply_email' => (string) $setting->company_email,
-        ];
-
-        $type = (string) ($template->type()->value('name') ?? '');
-        $from = (string) $setting->email;
-        $to = (string) $user->email;
-        $subject = (string) $template->name;
-        $data = (string) $template->data;
-        $mail->SendEmail($from, $to, $data, $subject, $type, $replace, $type);
-    }
-
-    public function Expiredsub_Mail(User $user, string $end, int $productId, Order $order, mixed $sub): void
-    {
-        $contact = getContactData();
-        $product = Product::where('id', $productId)->first();
-        if (! $product) {
-            return;
-        }
-
-        $product_type = $product->type;
-        $expiryDays = Condition::dayCount('cloud') ?? 0;
-
-        // check in the settings
-        $setting = Setting::where('id', 1)->first();
-        if (! $setting) {
-            return;
-        }
-
-        $mail = new PhpMailController;
-
-        // template
-        $template = TemplateType::getSelectedTemplate('subscription_over_mail');
-        if (! $template instanceof Template) {
-            return;
-        }
-
-        $date = date_create($end);
-        if ($date === false) {
-            return;
-        }
-
-        $formattedEnd = date_format($date, 'l, F j, Y ');
-        $delDate = strtotime($formattedEnd.' +'.$expiryDays.' days');
-        if ($delDate === false) {
-            return;
-        }
-
-        $deletionDate = date(self::DATE_FORMAT, $delDate);
-
-        $replace = [
-            'name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-            'deletionDate' => ($product_type == '4') ? $deletionDate : '',
-            'product_type' => ($product_type == '4') ? 'Deletion Date' : '',
-            'expiry' => $formattedEnd,
-            'product' => (string) $product->name,
-            'number' => (string) $order->number,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'url' => url('my-orders'),
-            'reply_email' => (string) $setting->company_email,
-        ];
-
-        $type = (string) ($template->type()->value('name') ?? '');
-        $from = (string) $setting->email;
-        $to = (string) $user->email;
-        $subject = (string) $template->name;
-        $data = (string) $template->data;
-        $mail->SendEmail($from, $to, $data, $subject, $type, $replace, $type);
+        Notifier::send($template, $user, $data);
     }
 }

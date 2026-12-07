@@ -3,199 +3,192 @@
 namespace App\Http\Controllers\Common;
 
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\Front\PageController;
 use App\Jobs\SendEmail;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Mailjob\FaveoQueue;
 use App\Model\Mailjob\QueueService;
-use App\Payment_log;
+use App\Services\Notifier;
 use App\Traits\QueueTrait;
 use Config;
-use Crypt;
 use DB;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Mail\Message;
 use Log;
 use Logger;
 use Mail;
+use RuntimeException;
 
 class PhpMailController extends Controller
 {
-    protected CommonMailer $commonMailer;
+    // Mark billing mail as automated and request that recipients suppress automated replies.
+    private const array AUTOMATED_MAIL_HEADERS = [
+        'Auto-Submitted' => 'auto-generated',
+        'X-Auto-Response-Suppress' => 'All',
+    ];
 
-    protected mixed $queueManager = null;
+    protected CommonMailer $commonMailer;
 
     public function __construct()
     {
         $this->commonMailer = new CommonMailer;
-        $this->queueManager = resolve('queue');
     }
 
     /**
-     * Send email using queue.
+     * Queue the email after the current database transaction commits.
      *
-     * @param  array<mixed>  $attach
-     * @param  array<mixed>  $bcc
-     * @param  array<mixed>  $replace
-     * @param  array<mixed>  $cc
+     * @param  array<string, mixed>  $replace
+     * @param  list<string|array{address: string, name?: string}>  $bcc
+     * @param  list<string|array{address: string, name?: string}>  $cc
+     * @param  list<string|array{path: string, options?: array<string, mixed>}>  $attach
      */
     public function sendEmail(
         string $from,
         string $to,
-        string $template_data,
-        string $template_name,
-        string $categoryName,
+        string $content,
+        string $subject,
+        string $category,
         array $replace = [],
-        string $type = '',
         array $bcc = [],
-        string $fromname = '',
-        string $toname = '',
+        string $fromName = '',
+        string $toName = '',
         array $cc = [],
-        array $attach = [],
-        bool $autoReply = false
+        array $attach = []
     ): void {
-        // Step 1: Log email entry. Null if logging failed (already reported by the logger):
-        // still send the mail — a missing log row must not abort the caller (e.g. registration).
+        // The logger may return null. The job can still run without a log row.
         /** @var Model|null $logIdentifier */
         $logIdentifier = Logger::logMailByCategory(
             $from,
             $to,
             $cc,
             $bcc,
-            $template_name,
-            $this->transformEmailData($template_data, $replace, $type),
-            $categoryName
+            $subject,
+            Notifier::fill($content, $replace),
+            $category
         );
 
-        $this->setQueue();
-
-        // Step 2: Prepare the job
         $job = new SendEmail(
             $from,
             $to,
-            $template_data,
-            $template_name,
+            $content,
+            $subject,
             $replace,
-            $type,
             $bcc,
-            $fromname,
-            $toname,
+            $fromName,
+            $toName,
             $cc,
             $attach,
-            $logIdentifier?->id,
-            $autoReply
+            $logIdentifier?->id
         );
+        // Only this job goes to the admin-chosen queue; the app's default queue is left alone.
+        $job->onConnection($this->getActiveQueue()->driver);
 
-        // Step 3: Update log with encrypted job payload
-        $logIdentifier?->update([
-            'job_payload' => Crypt::encrypt(new QueueTrait()->getPayloadData($job)),
-        ]);
+        $logIdentifier?->update(['job_payload' => (new QueueTrait)->getPayloadData($job)]); // MailLog encrypts it
 
-        // Step 4: Dispatch job only after DB commit
-        DB::afterCommit(function () use ($job): void {
+        DB::afterCommit(static function () use ($job): void {
             dispatch($job);
         });
     }
 
-    /**
-     * set the queue service.
-     */
-    public function setQueue(): void
+    /** @return object{driver: string, config: array<string, mixed>} */
+    private function getActiveQueue(): object
     {
-        $this->queueManager->setDefaultDriver($this->getActiveQueue()->driver);
-    }
+        return persistentCache('queue_configuration', static function (): object {
+            $activeQueue = QueueService::query()->where('status', 1)->first();
 
-    private function getActiveQueue(): mixed
-    {
-        return persistentCache('queue_configuration', function () {
-            $short = 'database';
-            $field = [
-                'driver' => 'database',
-                'table' => 'jobs',
-                'queue' => 'default',
-                'expire' => 60,
-            ];
-
-            $queue = new QueueService;
-            $active_queue = $queue->where('status', 1)->first();
-            if ($active_queue) {
-                $short = $active_queue->short_name;
-                $fields = new FaveoQueue;
-                $field = $fields->where('service_id', $active_queue->id)->pluck('value', 'key')->toArray();
+            if ($activeQueue === null) {
+                return (object) [
+                    'driver' => 'database',
+                    'config' => [
+                        'driver' => 'database',
+                        'table' => 'jobs',
+                        'queue' => 'default',
+                        'expire' => 60,
+                    ],
+                ];
             }
 
-            return (object) ['driver' => $short, 'config' => $field];
+            return (object) [
+                'driver' => $activeQueue->short_name,
+                'config' => FaveoQueue::query()
+                    ->where('service_id', $activeQueue->id)
+                    ->pluck('value', 'key')
+                    ->toArray(),
+            ];
         });
     }
 
     /**
-     * @param  array<mixed>  $attach
-     * @param  array<mixed>  $bcc
-     * @param  array<mixed>  $cc
-     * @param  array<mixed>  $replace
+     * Send one email immediately, applying the template replacements and optional Reply-To.
+     *
+     * @param  array<string, mixed>  $replace
+     * @param  list<string|array{address: string, name?: string}>  $bcc
+     * @param  list<string|array{address: string, name?: string}>  $cc
+     * @param  list<string|array{path: string, options?: array<string, mixed>}>  $attach
      */
     public function mailing(
         string $from,
         string $to,
-        string $data,
+        string $content,
         string $subject,
         array $replace = [],
-        string $type = '',
         array $bcc = [],
-        string $fromname = '',
-        string $toname = '',
+        string $fromName = '',
+        string $toName = '',
         array $cc = [],
         array $attach = [],
-        int $logIdentifier = 0,
-        bool $autoReply = false
+        int $logIdentifier = 0
     ): string {
         try {
-            // Transform data
-            $transformedData = $this->transformEmailData($data, $replace, $type);
+            $setting = Setting::firstOrFail();
+            $mailConfig = $this->setMailConfig($setting);
 
-            // Set up email configuration
-            $emailConfig = $this->prepareEmailConfig($replace, $type, $subject, $fromname, $autoReply);
+            if ($mailConfig !== true && $mailConfig !== null) {
+                throw new RuntimeException('Invalid mail configuration.');
+            }
 
-            // Configure mail settings
-            /** @var Setting $mailSetting */
-            $mailSetting = Setting::first();
-            $this->setMailConfig($mailSetting);
+            $fromName = $fromName ?: (string) $setting->from_name;
+            $replyTo = filter_var($replace['reply_email'] ?? null, FILTER_VALIDATE_EMAIL) ?: null;
 
-            // Send email
-            $this->sendMailMessage($from, $to, $subject, $transformedData, $emailConfig, $toname, $cc, $bcc, $attach);
-
-            Logger::outgoingMailSent($logIdentifier);
-
-            return 'success';
+            $this->sendMailMessage(
+                $from,
+                $to,
+                $subject,
+                Notifier::fill($content, $replace),
+                $fromName,
+                $replyTo,
+                $toName,
+                $cc,
+                $bcc,
+                $attach
+            );
         } catch (Exception $exception) {
-            Logger::outgoingMailFailed($logIdentifier, $exception);
+            rescue(static fn () => Logger::outgoingMailFailed($logIdentifier, $exception));
+
             throw $exception;
         }
+
+        // A status update can fail after the mailer has already sent the message.
+        rescue(static fn () => Logger::outgoingMailSent($logIdentifier));
+
+        return 'success';
     }
 
+    /** @return bool|string|null true: SMTP transport set; null: service driver configured; string: the error */
     public function setMailConfig(object $settings): bool|string|null
     {
-        switch ($settings->driver) { // @phpstan-ignore property.notFound
-            case 'smtp':
+        $driver = $settings->driver; // @phpstan-ignore property.notFound
 
-                $config = ['host' => $settings->host, // @phpstan-ignore property.notFound
+        switch ($driver) {
+            case 'smtp':
+                $config = [
+                    'host' => $settings->host, // @phpstan-ignore property.notFound
                     'port' => $settings->port, // @phpstan-ignore property.notFound
                     'security' => $settings->encryption, // @phpstan-ignore property.notFound
                     'username' => $settings->email, // @phpstan-ignore property.notFound
                     'password' => $settings->password, // @phpstan-ignore property.notFound
                 ];
-
-                $mail = new CommonMailer;
-                $mailer = $mail->setSmtpDriver($config);
-                if (! $this->commonMailer->setSmtpDriver($config)) {
-                    Log::info('Invaid configuration :- '.json_encode($config));
-
-                    return 'invalid mail configuration';
-                }
-
-                return $mailer;
+                break;
 
             case 'send_mail':
                 $config = [
@@ -205,180 +198,79 @@ class PhpMailController extends Controller
                     'username' => Config::get('mail.username'),
                     'password' => Config::get('mail.password'),
                 ];
-                $this->commonMailer->setSmtpDriver($config);
                 break;
 
             default:
                 setServiceConfig($settings);
-                break;
+
+                return null;
         }
 
-        return null;
-    }
+        if ($this->commonMailer->setSmtpDriver($config) !== true) {
+            // never the config itself: it holds the password
+            Log::warning('Invalid mail configuration.', ['driver' => $driver]);
 
-    public function payment_log(mixed $from, mixed $method, mixed $status, mixed $order, mixed $exception = null, mixed $amount = null, mixed $payment_type = null): void
-    {
-        $data = [
-            'date' => date('Y-m-d H:i:s'),
-            'from' => $from,
-            'status' => $status,
-            'payment_method' => $method,
-            'order' => $order,
-            'amount' => $amount,
-            'payment_type' => $payment_type,
-        ];
-
-        if ($exception !== null) {
-            $data['exception'] = $exception;
+            return 'invalid mail configuration';
         }
 
-        Payment_log::insert($data);
+        return true;
     }
 
     /**
-     * Prepare email configuration.
-     *
-     * @param  array<mixed>  $replace
-     * @return array<mixed>
-     */
-    protected function prepareEmailConfig(array $replace, string $type, string $subject, string $fromname, bool $autoReply): array
-    {
-        $config = [
-            'fromname' => $fromname === '' || $fromname === '0' ? Setting::firstOrFail()->from_name : $fromname,
-            'reply_to' => null,
-            'auto_reply' => $autoReply,
-        ];
-
-        // Handle special subjects
-        if (in_array($subject, ['Contact us', 'Requesting a demo for '], strict: true) && isset($replace['name'])) {
-            $config['fromname'] = $replace['name'];
-        }
-
-        // Set reply-to address
-        $config['reply_to'] = $this->determineReplyTo($type, $replace);
-
-        return $config;
-    }
-
-    /**
-     * Determine reply-to address.
-     *
-     * @param  array<mixed>  $replace
-     */
-    protected function determineReplyTo(string $type, array $replace): ?string
-    {
-        $tempId = TemplateType::where('name', $type)->value('id');
-        $replyEmailFromDb = Template::where('type', $tempId)->value('reply_to');
-
-        if (filter_var($replyEmailFromDb, FILTER_VALIDATE_EMAIL)) {
-            return $replyEmailFromDb;
-        }
-
-        if (isset($replace['reply_email']) && filter_var($replace['reply_email'], FILTER_VALIDATE_EMAIL)) {
-            return $replace['reply_email'];
-        }
-
-        return null;
-    }
-
-    /**
-     * Transform email data.
-     *
-     * @param  array<mixed>  $replace
-     */
-    protected function transformEmailData(string $data, array $replace, string $type): string
-    {
-        $transform = [$replace];
-        $pageController = new PageController;
-
-        return $pageController->transform($type, $data, $transform);
-    }
-
-    /**
-     * Send mail message.
-     *
-     * @param  array<mixed>  $attach
-     * @param  array<mixed>  $bcc
-     * @param  array<mixed>  $config
-     * @param  array<mixed>  $cc
+     * @param  list<string|array{address: string, name?: string}>  $cc
+     * @param  list<string|array{address: string, name?: string}>  $bcc
+     * @param  list<string|array{path: string, options?: array<string, mixed>}>  $attach
      */
     protected function sendMailMessage(
         string $from,
         string $to,
         string $subject,
-        string $data,
-        array $config,
-        string $toname,
+        string $content,
+        string $fromName,
+        ?string $replyTo,
+        string $toName,
         array $cc,
         array $bcc,
         array $attach
     ): void {
-        Mail::send('emails.mail', ['data' => $data], function ($message) use (
-            $from, $to, $subject, $config, $toname, $cc, $bcc, $attach
+        Mail::send('emails.mail', ['data' => $content], function (Message $message) use (
+            $from, $to, $subject, $fromName, $replyTo, $toName, $cc, $bcc, $attach
         ): void {
-            $message->from($from, $config['fromname']);
-            $message->to($to, $toname)->subject($subject);
+            $message->from($from, $fromName);
+            $message->to($to, $toName)->subject($subject);
 
-            $this->addCcRecipients($message, $cc);
-            $this->addBccRecipients($message, $bcc);
+            $this->addRecipients($message, $cc, 'cc');
+            $this->addRecipients($message, $bcc, 'bcc');
             $this->addAttachments($message, $attach);
-            $this->autoReplyHeader($message, $config);
 
-            if (! empty($config['reply_to'])) {
-                $message->replyTo($config['reply_to'], $config['fromname']);
+            $headers = $message->getSymfonyMessage()->getHeaders();
+            foreach (self::AUTOMATED_MAIL_HEADERS as $name => $value) {
+                $headers->addTextHeader($name, $value);
+            }
+
+            if ($replyTo !== null) {
+                $message->replyTo($replyTo, $fromName);
             }
         });
     }
 
     /**
-     * @param  array<mixed>  $config
+     * @param  list<string|array{address: string, name?: string}>  $recipients
+     * @param  'cc'|'bcc'  $method
      */
-    protected function autoReplyHeader(mixed $message, array $config): void
+    private function addRecipients(Message $message, array $recipients, string $method): void
     {
-        if (isset($config['auto_reply']) && $config['auto_reply']) {
-            $message->getHeaders()->addTextHeader('X-Autoreply', 'true');
-            $message->getHeaders()->addTextHeader('Auto-Submitted', 'auto-replied');
-        }
-    }
-
-    /**
-     * Add CC recipients to message.
-     *
-     * @param  array<mixed>  $cc
-     */
-    protected function addCcRecipients(mixed $message, array $cc): void
-    {
-        foreach ($cc as $address) {
+        foreach ($recipients as $address) {
             if (is_array($address)) {
-                $message->cc($address['address'], $address['name'] ?? null);
+                $message->{$method}($address['address'], $address['name'] ?? null);
             } else {
-                $message->cc($address);
+                $message->{$method}($address);
             }
         }
     }
 
-    /**
-     * Add BCC recipients to message.
-     *
-     * @param  array<mixed>  $bcc
-     */
-    protected function addBccRecipients(mixed $message, array $bcc): void
-    {
-        foreach ($bcc as $address) {
-            if (is_array($address)) {
-                $message->bcc($address['address'], $address['name'] ?? null);
-            } else {
-                $message->bcc($address);
-            }
-        }
-    }
-
-    /**
-     * Add attachments to message.
-     *
-     * @param  array<mixed>  $attach
-     */
-    protected function addAttachments(mixed $message, array $attach): void
+    /** @param  list<string|array{path: string, options?: array<string, mixed>}>  $attach */
+    protected function addAttachments(Message $message, array $attach): void
     {
         foreach ($attach as $file) {
             if (is_array($file)) {

@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Front;
 
+use App\Services\Notifier;
 use App\ApiKey;
 use App\DefaultPage;
 use App\Demo_page;
 use App\Facades\Attach;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Front\ContactRequest;
 use App\Http\Requests\Front\PageRequest;
@@ -14,14 +14,11 @@ use App\Model\Common\Country;
 use App\Model\Common\Setting;
 use App\Model\Common\State;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Front\FrontendPage;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Services\Seo\SeoFileGenerator;
 use App\Services\Seo\SeoTemplateFormatter;
-use Config;
 use DateTime;
 use Exception;
 use Illuminate\Contracts\View\View;
@@ -138,25 +135,6 @@ class PageController extends Controller
         }
     }
 
-    public function transform(string $type, string $data, array $trasform = []): string // @phpstan-ignore missingType.iterableValue
-    {
-        $config = Config::get('transform.'.$type);
-        $result = '';
-        $array = [];
-        foreach ($trasform as $trans) {
-            $array[] = $this->checkConfigKey($config, $trans);
-        }
-
-        $c = count($array);
-        for ($i = 0; $i < $c; $i++) {
-            $array1 = $this->keyArray($array[$i]);
-            $array2 = $this->valueArray($array[$i]);
-            $result .= str_replace($array1, $array2, $data);
-        }
-
-        return $result;
-    }
-
     /** "free", else the plan's own price description as the admin wrote it. */
     private function describePlanPrice(mixed $price): string
     {
@@ -209,54 +187,9 @@ class PageController extends Controller
         }
     }
 
-    /**
-     * @param  array<mixed>  $transform
-     * @return mixed[]
-     */
-    public function checkConfigKey(mixed $config, array $transform): array
-    {
-        $result = [];
-        if ($config) {
-            foreach ($config as $key => $value) {
-                if (array_key_exists($key, $transform)) {
-                    $result[$value] = $transform[$key];
-                }
-            }
-        }
-
-        return $result;
-    }
-
-    /**
-     * @return mixed[]
-     */
-    public function keyArray(mixed $array): array
-    {
-        $result = [];
-        foreach ($array as $key => $value) {
-            $result[] = $key;
-        }
-
-        return $result;
-    }
-
-    /**
-     * @return mixed[]
-     */
-    public function valueArray(mixed $array): array
-    {
-        $result = [];
-        foreach ($array as $value) {
-            $result[] = $value;
-        }
-
-        return $result;
-    }
-
     public function postContactUs(ContactRequest $request): JsonResponse
     {
         try {
-            $contact = getContactData();
 
             $isSpam = $this->detectSpam($request->input('conmessage'));
 
@@ -267,12 +200,7 @@ class PageController extends Controller
             $set = new Setting;
             $set = $set->findOrFail(1);
 
-            $template = TemplateType::getSelectedTemplate('contact_us');
-            if (! $template instanceof Template) {
-                throw new Exception('Template not found');
-            }
-
-            $replace = [
+            Notifier::send('contact_us', null, [
                 // Visitor text goes into an HTML email: escape it, and keep the message's line breaks.
                 'name' => e($request->input('conName')),
                 'email' => e($request->input('email')),
@@ -281,17 +209,8 @@ class PageController extends Controller
                 'ip_address' => $request->ip(),
                 'title' => $set->title,
                 'request_url' => e($this->formPageUrl($request)),
-                'contact' => $contact['contact'],
-                'logo' => $contact['logo'],
                 'reply_email' => $request->input('email'),
-
-            ];
-            $type = (string) ($template->type()->value('name') ?? '');
-
-            if (emailSendingStatus()) {
-                $mail = new PhpMailController;
-                $mail->SendEmail((string) $set->email, (string) $set->company_email, (string) $template->data, (string) $template->name, $type, $replace, $type);
-            }
+            ], ['from_name' => (string) $request->input('conName')]);
 
             return successResponse(__('message.message_sent_successfully_400'));
         } catch (ModelNotFoundException $exception) {
@@ -358,7 +277,6 @@ class PageController extends Controller
     public function postDemoReq(ContactRequest $request): JsonResponse
     {
         try {
-            $contact = getContactData();
             $isSpam = $this->detectSpam($request->input('demomessage'));
 
             if ($isSpam) {
@@ -368,12 +286,7 @@ class PageController extends Controller
             $set = new Setting;
             $set = $set->findOrFail(1);
 
-            $template = TemplateType::getSelectedTemplate('demo_request');
-            if (! $template instanceof Template) {
-                throw new Exception('Template not found');
-            }
-
-            $replace = [
+            Notifier::send('demo_request', null, [
                 // Visitor text goes into an HTML email: escape it, and keep the message's line breaks.
                 'name' => e($request->input('demoname')),
                 'email' => e($request->input('demoemail')),
@@ -382,19 +295,9 @@ class PageController extends Controller
                 'ip_address' => $request->ip(),
                 'title' => $set->title,
                 'request_url' => e($this->formPageUrl($request)),
-                'contact' => $contact['contact'],
-                'logo' => $contact['logo'],
                 'reply_email' => $request->input('demoemail'),
-
-            ];
-            $type = (string) ($template->type()->value('name') ?? '');
-            $product = $request->input('product') != 'online' ? $request->input('product') : 'our product ';
-            $templatename = $template->name.' '.'for'.' '.$product;
-
-            if (emailSendingStatus()) {
-                $mail = new PhpMailController;
-                $mail->SendEmail((string) $set->email, (string) $set->company_email, (string) $template->data, $templatename, $type, $replace, $type);
-            }
+                'product' => e($request->input('product') != 'online' ? $request->input('product') : 'our product'),
+            ], ['from_name' => (string) $request->input('demoname')]);
 
             return successResponse(__('message.message_sent_successfully_400'));
         } catch (ModelNotFoundException $exception) {

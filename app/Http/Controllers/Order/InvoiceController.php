@@ -9,7 +9,7 @@ use App\Jobs\ReportExport;
 use App\Model\Cart\CartItem;
 use App\Model\Common\FaveoCloud;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
+use App\Services\Notifier;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
@@ -73,11 +73,6 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
     public $user;
 
     /**
-     * @var Template
-     */
-    public $template;
-
-    /**
      * @var Setting
      */
     public $setting;
@@ -133,8 +128,6 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
         $user = new User;
         $this->user = $user;
 
-        $template = new Template;
-        $this->template = $template;
 
         $seting = new Setting;
         $this->setting = $seting;
@@ -467,15 +460,19 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
 
     public function sendMail(int $userid, int $invoiceid): void
     {
-        try {
-            $invoice = $this->invoice->findOrFail($invoiceid);
-            $number = $invoice->number;
-            $total = $invoice->grand_total;
-
-            $this->sendInvoiceMail($userid, $number, $total, $invoiceid); // @phpstan-ignore argument.type
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
+        $user = User::find($userid);
+        $number = Invoice::whereKey($invoiceid)->value('number');
+        if (! $user instanceof User || $number === null) {
+            return;
         }
+
+        Notifier::send('invoice_mail', $user, [
+            'number' => $number,
+            'address' => $user->address ?? '',
+            'invoiceurl' => $this->invoiceUrl($invoiceid),
+            'content' => $this->invoiceContent($invoiceid),
+            'currency' => $this->currency($invoiceid),
+        ]);
     }
 
     public function pdf(Request $request): JsonResponse|Response

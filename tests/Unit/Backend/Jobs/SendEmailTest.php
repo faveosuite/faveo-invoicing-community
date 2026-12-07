@@ -6,10 +6,12 @@ namespace Tests\Unit\Backend\Jobs;
 
 use App\Http\Controllers\Common\PhpMailController;
 use App\Jobs\SendEmail;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Mockery;
 use Mockery\MockInterface;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 class SendEmailTest extends TestCase
@@ -27,13 +29,12 @@ class SendEmailTest extends TestCase
         return new SendEmail(
             from: 'from@example.com',
             to: 'to@example.com',
-            template_data: 'Hello, World!', // string to match mailing(string $data)
-            template_name: 'welcome',
+            content: 'Hello, World!',
+            subject: 'welcome',
             replace: [],
-            type: 'transactional',
             bcc: [],
-            fromname: 'System',
-            toname: 'User',
+            fromName: 'System',
+            toName: 'User',
             cc: [],
             attach: [],
             logIdentifier: $logIdentifier,
@@ -151,10 +152,35 @@ class SendEmailTest extends TestCase
         new SendEmail(
             from: 'sender@example.com',
             to: 'recipient@example.com',
-            template_data: 'body',
-            template_name: 'template',
+            content: 'body',
+            subject: 'template',
             logIdentifier: 0,
         )->handle($mailer);
         $this->addToAssertionCount(1); // Mockery verifies ->once() + withArgs in tearDown
+    }
+
+    // --- handle(): a mail server's final refusal is not retried ---
+
+    public function test_a_permanent_refusal_ends_the_job_without_a_retry(): void
+    {
+        $mailer = $this->mockMailer();
+        $mailer->shouldReceive('mailing')->once()->andThrow(new TransportException('550 no such mailbox', 550));
+
+        $queued = Mockery::mock(Job::class);
+        $queued->shouldReceive('fail')->once();
+        $job = $this->makeJob();
+        $job->setJob($queued);
+
+        $job->handle($mailer); // no exception: the queue would retry it
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_a_temporary_failure_is_thrown_so_the_queue_retries(): void
+    {
+        $mailer = $this->mockMailer();
+        $mailer->shouldReceive('mailing')->once()->andThrow(new TransportException('421 try later', 421));
+
+        $this->expectException(TransportException::class);
+        $this->makeJob()->handle($mailer);
     }
 }

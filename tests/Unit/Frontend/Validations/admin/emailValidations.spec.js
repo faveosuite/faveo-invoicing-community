@@ -60,30 +60,6 @@ describe('buildEmailSettingsSchema - ses', () => {
     })
 })
 
-describe('buildEmailSettingsSchema - mandrill', () => {
-    const schema = buildEmailSettingsSchema('mandrill')
-
-    it('passes with secret', async () => {
-        await expect(schema.validate({ secret: 'mandrill-secret' })).resolves.toBeTruthy()
-    })
-
-    it('fails when secret is empty', async () => {
-        await expect(schema.validate({ secret: '' })).rejects.toThrow()
-    })
-})
-
-describe('buildEmailSettingsSchema - sparkpost', () => {
-    const schema = buildEmailSettingsSchema('sparkpost')
-
-    it('passes with secret', async () => {
-        await expect(schema.validate({ secret: 'sp-secret' })).resolves.toBeTruthy()
-    })
-
-    it('fails when secret is missing', async () => {
-        await expect(schema.validate({})).rejects.toThrow()
-    })
-})
-
 describe('buildEmailSettingsSchema - unknown driver', () => {
     const schema = buildEmailSettingsSchema('sendmail')
 
@@ -93,26 +69,17 @@ describe('buildEmailSettingsSchema - unknown driver', () => {
 })
 
 describe('templateEditSchema', () => {
-    const valid = { name: 'Welcome', type: 'html', data: '<p>Hello</p>' }
+    const valid = { subject: 'Welcome', content: '<p>Hello</p>' }
 
     it('passes with valid data', async () => {
         await expect(templateEditSchema.validate(valid)).resolves.toBeTruthy()
     })
 
-    it('fails when name is empty', async () => {
-        await expect(templateEditSchema.validate({ ...valid, name: '' })).rejects.toThrow()
+    it('fails when subject is empty', async () => {
+        await expect(templateEditSchema.validate({ ...valid, subject: '' })).rejects.toThrow()
     })
 
-    it('fails when name is missing', async () => {
-        const { name: _o, ...rest } = valid // NOSONAR
-        await expect(templateEditSchema.validate(rest)).rejects.toThrow()
-    })
-
-    it('fails when type is empty', async () => {
-        await expect(templateEditSchema.validate({ ...valid, type: '' })).rejects.toThrow()
-    })
-
-    it('fails when data is empty', async () => {
-        await expect(templateEditSchema.validate({ ...valid, data: '' })).rejects.toThrow()
+    it('fails when content is empty', async () => {
+        await expect(templateEditSchema.validate({ ...valid, content: '' })).rejects.toThrow()
     })
 })

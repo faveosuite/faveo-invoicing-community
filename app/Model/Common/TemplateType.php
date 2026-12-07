@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
+ * Legacy: the old email template types. Kept only for version seeders before v4.0.2.8;
+ * that seeder moves them to the notify tables and drops the table. Use App\Model\Notify.
+ *
  * @property int $id
  * @property string $name
  * @property int|null $selected_template_id
@@ -45,18 +48,5 @@ class TemplateType extends BaseModel
     public function templates(): HasMany
     {
         return $this->hasMany(Template::class, 'type');
-    }
-
-    public static function getSelectedTemplate(string $name): ?Template
-    {
-        $type = static::where('name', $name)->first(['id', 'selected_template_id']);
-        if (! $type) {
-            return null;
-        }
-
-        // Fresh installs seed templates after the migration that fills selected_template_id,
-        // so a type can have templates but no selection; fall back to its first template.
-        return ($type->selected_template_id ? Template::find($type->selected_template_id) : null)
-            ?? Template::where('type', $type->id)->orderBy('id')->first();
     }
 }

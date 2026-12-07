@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Payment;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
+use App\Services\Notifier;
 use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
 use App\Model\Payment\OpenPaymentOrder;
@@ -17,8 +14,6 @@ use App\Plugins\Payment\Dto\PaymentEvent;
 use App\Plugins\Payment\Support\Money;
 use App\User;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /** Applies a normalized gateway payment event (webhook or reconciler) to invoices and open payments. */
 class PaymentProcessor
@@ -70,7 +65,17 @@ class PaymentProcessor
             $this->invoices->notifyFailure($invoice, $event->reason ?? 'Payment failed');
             // ponytail: age heuristic for "customer already left the page"; use the payment method's async flag if it misfires
             if ($attempt && ($attempt->created_at ?? now())->lt(now()->subMinutes(15))) {
-                $this->mailPayAgain($invoice, $event->reason ?? 'Payment failed');
+                // The customer left the payment page before the charge failed: tell them to pay again.
+                if ($invoice->user instanceof User) {
+                    Notifier::send('payment_failed', $invoice->user, [
+                        'product' => 'Invoice '.$invoice->number,
+                        'total' => currencyFormat((float) $invoice->grand_total, (string) $invoice->currency),
+                        'number' => $invoice->number,
+                        'expiry' => '',
+                        'exception' => $event->reason ?? 'Payment failed',
+                        'url' => url('my-invoices'),
+                    ]);
+                }
             }
         } elseif ($order && ! $order->isPaid()) {
             $order->update(['payment_status' => 'failed']);
@@ -115,11 +120,6 @@ class PaymentProcessor
 
     private function alertAdmin(string $subject, string $gateway, PaymentEvent $event, ?Invoice $invoice): void
     {
-        $setting = Setting::find(1);
-        if (! emailSendingStatus() || ! $setting instanceof Setting) {
-            return;
-        }
-
         $amount = currencyFormat(Money::fromMinor($event->amountMinor, $event->currency), $event->currency);
         $body = sprintf(
             '%s: %s via %s. Invoice: %s. Gateway reference: %s%s.',
@@ -127,39 +127,6 @@ class PaymentProcessor
             $event->refundId ? " (refund {$event->refundId})" : ''
         );
 
-        try {
-            (new PhpMailController)->SendEmail((string) $setting->email, (string) $setting->company_email, $body, $subject, 'payment-failed');
-        } catch (Throwable $e) {
-            Log::error('Payment admin alert failed', ['subject' => $subject, 'error' => $e->getMessage()]);
-        }
-    }
-
-    /** The customer left the payment page before the charge failed: tell them to pay again. */
-    private function mailPayAgain(Invoice $invoice, string $reason): void
-    {
-        $setting = Setting::find(1);
-        $user = $invoice->user;
-        $template = TemplateType::getSelectedTemplate('payment_failed');
-        if (! emailSendingStatus() || ! $setting instanceof Setting || ! $user instanceof User || ! $template instanceof Template) {
-            return;
-        }
-        $contact = getContactData();
-
-        try {
-            (new PhpMailController)->SendEmail($setting->email, $user->email, $template->data, $template->name, 'payment_failed', [
-                'name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-                'product' => 'Invoice '.$invoice->number,
-                'total' => currencyFormat((float) $invoice->grand_total, (string) $invoice->currency),
-                'number' => $invoice->number,
-                'expiry' => '',
-                'exception' => $reason,
-                'url' => url('my-invoices'),
-                'contact' => $contact['contact'],
-                'logo' => $contact['logo'],
-                'reply_email' => $setting->company_email,
-            ], 'payment_failed');
-        } catch (Throwable $e) {
-            Log::error('Pay-again email failed', ['invoice' => $invoice->id, 'error' => $e->getMessage()]);
-        }
+        Notifier::send('admin_payment_alert', null, ['heading' => $subject, 'message' => $body], ['category' => 'payment-failed']);
     }
 }

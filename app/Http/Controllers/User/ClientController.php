@@ -2,18 +2,15 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Services\Notifier;
 use App\Comment;
 use App\ExportDetail;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Requests\User\ClientRequest;
 use App\Jobs\AddUserToExternalService;
 use App\Jobs\ReportExport;
 use App\Model\Common\Bussiness;
 use App\Model\Common\Country;
-use App\Model\Common\Setting;
 use App\Model\Common\State;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
@@ -77,39 +74,6 @@ class ClientController extends AdvanceSearchController
 
         $product = new Product;
         $this->product = $product;
-    }
-
-    public function sendWelcomeMail(User $user, string $password): void
-    {
-        // Retrieve necessary data
-        $contact = getContactData();
-        $settings = Setting::find(1);
-        $template = TemplateType::getSelectedTemplate('registration_mail');
-
-        // Check if settings or template is missing
-        if (! $settings || ! $template instanceof Template) {
-            return;
-        }
-
-        // Prepare dynamic data for email template
-        $replace = [
-            'name' => $user->first_name.' '.$user->last_name,
-            'username' => $user->email,
-            'password' => e($password), // template is raw HTML; symbols like '<' would hide the rest
-            'website_url' => url('/'),
-            'contact' => $contact['contact'] ?? '',
-            'logo' => $contact['logo'] ?? '',
-            'company_email' => $settings->company_email,
-            'reply_email' => $settings->company_email,
-        ];
-
-        // Get template type name
-
-        $type = $template->type ? TemplateType::find($template->type)->name : ''; // @phpstan-ignore property.notFound
-
-        // Send the email
-        $mail = new PhpMailController;
-        $mail->SendEmail($settings->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
     }
 
     public function exportUsers(Request $request): JsonResponse
@@ -407,9 +371,8 @@ class ClientController extends AdvanceSearchController
             $user = (new User)->forceFill($userData);
             $user->save();
 
-            if (emailSendingStatus()) {
-                $this->sendWelcomeMail($user, $plainPassword);
-            }
+            // The template is raw HTML; symbols like '<' would hide the rest of the password.
+            Notifier::send('registration_mail', $user, ['password' => e($plainPassword)]);
 
             dispatch(new AddUserToExternalService($user));
 

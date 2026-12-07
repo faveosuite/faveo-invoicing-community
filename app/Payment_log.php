@@ -62,6 +62,33 @@ class Payment_log extends Model
 
     protected $fillable = ['id', 'from', 'to', 'date', 'subject', 'body', 'status', 'amount', 'payment_type'];
 
+    /** Writes one row of the payment log (Settings → Payment logs). */
+    public static function record(
+        ?string $from,
+        ?string $method,
+        ?string $status,
+        ?string $order,
+        ?string $exception = null,
+        mixed $amount = null,
+        ?string $payment_type = null
+    ): void {
+        $data = [
+            'date' => date('Y-m-d H:i:s'),
+            'from' => $from,
+            'status' => $status,
+            'payment_method' => $method,
+            'order' => $order,
+            'amount' => $amount,
+            'payment_type' => $payment_type,
+        ];
+
+        if ($exception !== null) {
+            $data['exception'] = $exception;
+        }
+
+        self::insert($data);
+    }
+
     /**
      * @return BelongsTo<User, $this>
      */

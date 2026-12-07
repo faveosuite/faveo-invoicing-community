@@ -93,9 +93,10 @@ return [
     'settings/logs/msg91' => ['title' => 'message.msg_reports', 'description' => 'View MSG91 SMS reports.'],
 
     'settings/email/settings' => ['title' => 'message.email_settings', 'description' => 'Configure email settings.'],
-    'settings/email/template-settings' => ['title' => 'message.template_settings', 'description' => 'Configure email template settings.'],
-    'settings/email/templates' => ['title' => 'message.email_templates', 'description' => 'Manage email templates.'],
-    'settings/email/templates/*/edit' => ['title' => 'message.edit_template', 'description' => 'Edit an email template.'],
+    'settings/email/alerts' => ['title' => 'message.notification_alerts', 'description' => 'Choose which emails are sent and who gets a copy.'],
+    'settings/email/templates' => ['title' => 'message.template_sets', 'description' => 'Manage email template sets.'],
+    'settings/email/template-sets/*/templates' => ['title' => 'message.email_templates', 'description' => 'Email templates of a template set.'],
+    'settings/email/template-sets/*/templates/*/edit' => ['title' => 'message.edit_template', 'description' => 'Edit an email template.'],
 
     'settings/api/pipedrive' => ['title' => 'message.pipedrive', 'description' => 'Configure the Pipedrive integration.'],
     'settings/api/recaptcha' => ['title' => 'message.recaptcha', 'description' => 'Configure reCAPTCHA settings.'],

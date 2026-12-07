@@ -2,18 +2,14 @@
 
 namespace App\Http\Controllers\Front;
 
+use App\Services\Notifier;
 use App\Http\Controllers\Auth\BaseAuthController;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Common\Sms\SmsOtpController;
-use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\User\AccountActivate;
 use App\Rules\PhoneNumber;
 use App\User;
 use Exception;
-use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Log;
@@ -330,30 +326,11 @@ class ProfileVerificationController extends BaseAuthController
             default => null,
         };
 
-        $template = Template::whereHas('type', fn (Builder $q) => $q->where('name', $templateName))->first();
-
-        if (! $template) {
+        if ($templateName === null) {
             throw new Exception(__('message.something_wrong'));
         }
 
-        /** @var Setting $settings */
-        $settings = Setting::find(1);
-        $contact = getContactData();
-
-        $replace = [
-            'name' => $email,
-            'otp' => $token,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'app_name' => $settings->title,
-            'contact_url' => url('/contact-us'),
-        ];
-
-        $type = TemplateType::where('id', $template->type)->first()->name ?? '';
-
-        new PhpMailController()->SendEmail(
-            $settings->email, $email, $template->data, $template->name, (string) $templateName, $replace, $type
-        );
+        Notifier::send($templateName, $email, ['name' => $email, 'otp' => $token], ['language' => \Auth::user()?->language]);
     }
 
     private function hitVerifyRateLimit(string $verifyType): void

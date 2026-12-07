@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Http\Controllers\Common\PhpMailController;
+use App\Services\Notifier;
 use App\Http\Controllers\Controller;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Rules\Honeypot;
 use App\User;
 use Illuminate\Foundation\Auth\SendsPasswordResetEmails;
@@ -71,15 +69,6 @@ class ForgotPasswordController extends Controller
         // Email in the link: tokens are stored hashed, so they're looked up by email.
         $url = route('password.reset', ['token' => $token, 'email' => $user->email]);
 
-        /** @var Setting $setting */
-        $setting = Setting::find(1);
-        /** @var Template $template */
-        $template = TemplateType::getSelectedTemplate('forgot_password_mail');
-        $contact = getContactData();
-        $replace = ['name' => $user->first_name.' '.$user->last_name, 'url' => $url, 'contact_us' => $setting->website, 'contact' => $contact['contact'],
-            'logo' => $contact['logo'], 'reply_email' => $setting->company_email];
-        $type = $template->type()->value('name') ?? '';
-
-        new PhpMailController()->sendEmail($setting->email, $user->email, $template->data, $template->name, (string) $type, $replace, $type);
+        Notifier::send('forgot_password_mail', $user, ['url' => $url, 'contact-us' => Setting::where('id', 1)->value('website')]);
     }
 }
