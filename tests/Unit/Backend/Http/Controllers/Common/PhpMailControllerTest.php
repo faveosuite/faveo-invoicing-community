@@ -5,8 +5,8 @@ namespace Tests\Unit\Backend\Http\Controllers\Common;
 use App\Http\Controllers\Common\PhpMailController;
 use App\Model\Common\Setting;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Mail\Transport\ArrayTransport;
+use Illuminate\Support\Facades\Mail;
 use Mockery;
 use Tests\DBTestCase;
 

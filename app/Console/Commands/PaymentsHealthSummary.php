@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Services\Notifier;
 use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\AutoRenewalEvent;
 use App\Model\Payment\GatewayEvent;
 use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\PaymentRefund;
+use App\Services\Notifier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Payment;
 
-use App\Services\Notifier;
 use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
 use App\Model\Payment\OpenPaymentOrder;
@@ -12,6 +11,7 @@ use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\PaymentRefund;
 use App\Plugins\Payment\Dto\PaymentEvent;
 use App\Plugins\Payment\Support\Money;
+use App\Services\Notifier;
 use App\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 

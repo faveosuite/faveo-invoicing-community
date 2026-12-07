@@ -29,7 +29,7 @@ final class Notifier
      *                                account. Admin emails: null, they go to the company address.
      * @param  array<string, mixed>  $data  this email's own placeholder values; they win over the common ones
      * @param  array{language?: ?string, to_name?: string, from_name?: string, category?: string, attach?: list<string|array{path: string, options?: array<string, mixed>}>}  $options
-     *         language: for an address with no account. category: the mail log category, default the key.
+     *                                                                                                                                                                                  language: for an address with no account. category: the mail log category, default the key.
      * @return bool whether the email was handed to the mailer
      */
     public static function send(string $template, User|string|null $to, array $data = [], array $options = []): bool
