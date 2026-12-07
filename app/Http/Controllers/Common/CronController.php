@@ -51,7 +51,6 @@ class CronController extends BaseCronController
         $user = new User;
         $this->user = $user;
 
-
         $invoice = new Invoice;
         $this->invoice = $invoice;
 

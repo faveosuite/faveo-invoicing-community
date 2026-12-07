@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Front;
 
-use App\Services\Notifier;
 use App\ApiKey;
 use App\DefaultPage;
 use App\Demo_page;
@@ -17,6 +16,7 @@ use App\Model\Common\StatusSetting;
 use App\Model\Front\FrontendPage;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
+use App\Services\Notifier;
 use App\Services\Seo\SeoFileGenerator;
 use App\Services\Seo\SeoTemplateFormatter;
 use DateTime;
@@ -190,7 +190,6 @@ class PageController extends Controller
     public function postContactUs(ContactRequest $request): JsonResponse
     {
         try {
-
             $isSpam = $this->detectSpam($request->input('conmessage'));
 
             if ($isSpam) {

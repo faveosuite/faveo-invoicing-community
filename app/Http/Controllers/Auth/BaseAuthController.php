@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Services\Notifier;
 use App\Http\Controllers\Controller;
 use App\Model\Common\StatusSetting;
 use App\Model\User\AccountActivate;
+use App\Services\Notifier;
 use App\User;
 use Exception;
 

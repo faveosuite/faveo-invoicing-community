@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Tenancy;
 
-use App\Services\Notifier;
 use App\CloudPopUp;
 use App\Enums\OrderAbility;
 use App\Http\Controllers\Controller;
@@ -21,6 +20,7 @@ use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\Cloud\CloudApi;
+use App\Services\Notifier;
 use App\User;
 use Auth;
 use DB;

@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Front;
 
-use App\Services\Notifier;
 use App\Http\Controllers\Auth\BaseAuthController;
 use App\Http\Controllers\Common\Sms\SmsOtpController;
 use App\Model\Common\StatusSetting;
 use App\Model\User\AccountActivate;
 use App\Rules\PhoneNumber;
+use App\Services\Notifier;
 use App\User;
 use Exception;
 use Illuminate\Http\JsonResponse;

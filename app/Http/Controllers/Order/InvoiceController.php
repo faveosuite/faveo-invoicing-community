@@ -9,7 +9,6 @@ use App\Jobs\ReportExport;
 use App\Model\Cart\CartItem;
 use App\Model\Common\FaveoCloud;
 use App\Model\Common\Setting;
-use App\Services\Notifier;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
@@ -27,6 +26,7 @@ use App\Model\Product\CloudProducts;
 use App\Model\Product\Price;
 use App\Model\Product\Product;
 use App\Services\EntitlementService;
+use App\Services\Notifier;
 use App\Services\Payment\ProcessingFee;
 use App\Traits\CoupCodeAndInvoiceSearch;
 use App\Traits\PaymentsAndInvoices;
@@ -127,7 +127,6 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
 
         $user = new User;
         $this->user = $user;
-
 
         $seting = new Setting;
         $this->setting = $seting;

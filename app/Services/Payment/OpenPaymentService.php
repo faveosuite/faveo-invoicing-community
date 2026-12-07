@@ -2,7 +2,6 @@
 
 namespace App\Services\Payment;
 
-use App\Services\Notifier;
 use App\Model\Payment\OpenPaymentOrder;
 use App\Model\Payment\PaymentAttempt;
 use App\Plugins\Payment\Dto\Customer;
@@ -11,6 +10,7 @@ use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Support\Money;
+use App\Services\Notifier;
 use Exception;
 use Logger;
 

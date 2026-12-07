@@ -44,7 +44,6 @@ abstract class PostSubscriptionHandleController
     abstract public function getProcessingFee(string $paymentMethod, string $currency): ?string;
 
     abstract public function calculateUnitCost(string $currency, float|int $cost): float;
-
 }
 
 class ConcretePostSubscriptionHandleController extends PostSubscriptionHandleController

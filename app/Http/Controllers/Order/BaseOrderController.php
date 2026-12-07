@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Order;
 
-use App\Services\Notifier;
 use App\License\Services\LicenseService;
 use App\Model\Common\Setting;
 use App\Model\Order\Invoice;
@@ -17,6 +16,7 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
 use App\Services\LegacyDates;
+use App\Services\Notifier;
 use App\Traits\Order\UpdateDates;
 use App\User;
 use Carbon\Carbon;
