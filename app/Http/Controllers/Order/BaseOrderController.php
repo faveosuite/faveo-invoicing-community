@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers\Order;
 
-use App\Http\Controllers\Common\PhpMailController;
+use App\Services\Notifier;
 use App\License\Services\LicenseService;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
@@ -90,9 +88,7 @@ class BaseOrderController extends ExtendedOrderController
             }
         }
 
-        if (emailSendingStatus()) {
-            $this->sendOrderMail($userId, $order->id, $item->id); // @phpstan-ignore argument.type
-        }
+        $this->sendOrderMail($userId, $order->id, $item->id); // @phpstan-ignore argument.type
 
         return $order;
     }
@@ -178,76 +174,37 @@ class BaseOrderController extends ExtendedOrderController
 
     public function sendOrderMail(int $userid, string $orderid, int $itemid): void
     {
-        $productId = InvoiceItem::whereKey($itemid)->value('product_id');
-        $users = new User;
-        /** @var User $user */
-        $user = $users->find($userid);
-        // check in the settings
-        $settings = new Setting;
-        /** @var Setting $setting */
-        $setting = $settings::find(1);
-        $orders = new Order;
-        /** @var Order $order */
-        $order = $orders->where('id', $orderid)->first();
-        $downloadurl = '';
-        if ($user && $order->order_status == 'Executed') { // @phpstan-ignore booleanAnd.leftAlwaysTrue
-            $downloadurl = url('download/'.$orderid);
-        }
-
-        $myaccounturl = url('my-order/'.$orderid);
-        $invoiceurl = (string) $this->invoiceUrl($orderid); // @phpstan-ignore argument.type, cast.string
-        // template
-        $this->getMail($setting, $user, $downloadurl, $invoiceurl, $order, $productId, $orderid, $myaccounturl, $order->serial_key);
-    }
-
-    public function getMail(Setting $setting, User $user, string $downloadurl, string $invoiceurl, Order $order, ?int $productId, string $orderid, string $myaccounturl, string $licenseCode): void
-    {
-        $contact = getContactData();
-        $product = Product::where('id', $productId)->first();
-        if (! $product) {
+        $user = User::find($userid);
+        $order = Order::find($orderid);
+        $product = Product::find(InvoiceItem::whereKey($itemid)->value('product_id'));
+        if (! $user instanceof User || ! $order instanceof Order || ! $product instanceof Product) {
             return;
         }
 
-        /** @var Template $template */
-        $template = TemplateType::getSelectedTemplate('order_mail');
+        $knowledgeBaseUrl = Setting::where('id', 1)->value('knowledge_base_url');
+        $knowledgeBase = ($knowledgeBaseUrl == null
+            ? '<p>'.__('message.knowledge_base_no_url').'</p>'
+            : '<p><a class="moz-txt-link-abbreviated" href="'.$knowledgeBaseUrl.'">'.__('message.knowledge_base_with_url').'</a> '.__('message.knowledge_base_help').'</p>')
+            .'<p>'.__('message.control_panel_invoice').'</p>';
 
-        $knowledgeBaseUrl = $setting->knowledge_base_url;
-
-        $knowledgeBaseUrlFinal = $knowledgeBaseUrl == null
-            ? '<p>'.__('message.knowledge_base_no_url').'</p>
-       <p>'.__('message.control_panel_invoice').'</p>'
-            : '<p><a class="moz-txt-link-abbreviated" href="'.$knowledgeBaseUrl.'">'.__('message.knowledge_base_with_url').'</a> '.__('message.knowledge_base_help').'</p>
-       <p>'.__('message.control_panel_invoice').'</p>';
-
-        // Hosted products have nothing to download: the mail links to the order instead.
-        $orderHeading = $product->downloadable ? 'Download' : 'Order';
-        $orderUrl = $product->downloadable ? $downloadurl : url('my-order/'.$orderid);
         $end = resolve(OrderController::class)->expiry((int) $orderid);
-        $end = $end ? Date::parse($end)->format('M d, Y') : '';
 
-        $replace = [
-            'orderHeading' => $orderHeading,
-            'name' => $user->first_name.' '.$user->last_name,
-            'serialkeyurl' => $myaccounturl,
-            'downloadurl' => $orderUrl,
-            'invoiceurl' => $invoiceurl,
+        Notifier::send('order_mail', $user, [
+            'orderHeading' => $product->downloadable ? 'Download' : 'Order',
+            'serialkeyurl' => url('my-order/'.$orderid),
+            // Hosted products have nothing to download: the mail links to the order instead.
+            'downloadurl' => $product->downloadable ? ($order->order_status == 'Executed' ? url('download/'.$orderid) : '') : url('my-order/'.$orderid),
+            'invoiceurl' => $this->invoiceUrl((int) $orderid),
             'product' => $product->name,
             'number' => $order->number,
-            'expiry' => $end,
+            'expiry' => $end ? Date::parse($end)->format('M d, Y') : '',
             'url' => resolve(OrderController::class)->renew((int) $orderid),
-            'knowledge_base' => $knowledgeBaseUrlFinal,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'reply_email' => $setting->company_email,
-            'licenseCode' => $licenseCode,
-        ];
-
-        $type = $template->type()->value('name') ?? '';
-        $mail = new PhpMailController;
-        $mail->SendEmail($setting->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
+            'knowledge_base' => $knowledgeBase,
+            'licenseCode' => $order->serial_key,
+        ]);
     }
 
-    public function invoiceUrl(int $orderid): UrlGenerator|string
+    public function invoiceUrl(int $orderid): string
     {
         $invoiceid = OrderInvoiceRelation::where('order_id', $orderid)->value('invoice_id');
 

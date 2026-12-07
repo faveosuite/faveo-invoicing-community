@@ -133,7 +133,7 @@ class OpenPaymentServiceTest extends TestCase
     public function test_open_pay_mark_paid_twice_sends_one_email(): void
     {
         \Illuminate\Support\Facades\Queue::fake();
-        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1]);
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
         $stale = OpenPaymentOrder::find($order->id); // a second caller that read the order before it was paid
 

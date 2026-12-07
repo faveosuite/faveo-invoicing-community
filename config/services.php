@@ -29,10 +29,6 @@ return [
         'project' => env('SENTRY_PROJECT', 'faveo-invoicing'),
     ],
 
-    'mandrill' => [
-        'secret' => '',
-    ],
-
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],
@@ -41,10 +37,6 @@ return [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
-    ],
-
-    'sparkpost' => [
-        'secret' => env('SPARKPOST_SECRET'),
     ],
 
     'stripe' => [

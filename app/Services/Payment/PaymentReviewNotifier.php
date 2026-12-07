@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Payment;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Setting;
-use App\Model\Common\TemplateType;
 use App\Model\Order\Invoice;
 use App\Model\Payment\PaymentAttempt;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Support\Money;
+use App\Services\Notifier;
 use App\User;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -28,7 +26,7 @@ class PaymentReviewNotifier
         Log::warning('Payment needs review', ['invoice' => $invoice->id, 'reference' => $result->reference, 'reason' => $reason, 'source' => $source]);
 
         $user = $invoice->user;
-        if (! emailSendingStatus() || ! $user instanceof User) {
+        if (! $user instanceof User) {
             return;
         }
 
@@ -38,27 +36,9 @@ class PaymentReviewNotifier
             $amount = $captured !== null ? Money::fromMinor((int) $captured, $currency) : (float) $invoice->grand_total;
 
             PostPaymentService::sendFailedPaymenttoAdmin($invoice, $amount, "Needs review: {$reason}. Invoice {$invoice->number}, gateway charge {$result->reference}. The invoice was not changed: refund the charge from the gateway dashboard, or apply it to the invoice by hand.", $user);
-            $this->mailCustomer($user, $invoice, currencyFormat($amount, $currency));
+            Notifier::send('payment_under_review', $user, ['number' => $invoice->number, 'total' => currencyFormat($amount, $currency)]);
         } catch (Throwable $e) {
             Log::error('Payment review email failed', ['invoice' => $invoice->id, 'error' => $e->getMessage()]);
         }
-    }
-
-    private function mailCustomer(User $user, Invoice $invoice, string $total): void
-    {
-        $setting = Setting::find(1);
-        $template = TemplateType::where('name', 'payment_under_review')->with('templates')->first()?->templates?->first();
-        if (! $setting instanceof Setting || ! $template) {
-            return;
-        }
-        $contact = getContactData();
-
-        (new PhpMailController)->SendEmail($setting->email, $user->email, $template->data, $template->name, 'payment_under_review', [
-            'name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-            'number' => $invoice->number,
-            'total' => $total,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-        ], 'payment_under_review');
     }
 }

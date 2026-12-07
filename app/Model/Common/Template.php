@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
+ * Legacy: the old email templates. Kept only for version seeders before v4.0.2.8;
+ * that seeder moves them to the notify tables and drops the table. Use App\Model\Notify.
+ *
  * @property int $id
  * @property string $name
  * @property TemplateType|null $type

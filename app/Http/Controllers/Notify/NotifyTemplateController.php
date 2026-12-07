@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Notify;
+
+use App\Http\Controllers\Controller;
+use App\Model\Common\Language;
+use App\Model\Notify\NotifyShortcode;
+use App\Model\Notify\NotifyTemplate;
+use App\Model\Notify\NotifyTemplateCategory;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** The templates inside one template set: list by category, view and edit. */
+class NotifyTemplateController extends Controller
+{
+    /** The set's templates grouped by category, each with its name and description keys. */
+    public function getTemplateList(Request $request): JsonResponse
+    {
+        $request->validate(['set_id' => ['required', 'integer', 'exists:notify_template_sets,id']]);
+
+        $templates = NotifyTemplate::with('draft')->where('set_id', $request->integer('set_id'))->get();
+
+        $categories = NotifyTemplateCategory::orderBy('id')->get()
+            ->map(fn (NotifyTemplateCategory $category): array => $category->only(['category', 'lang_key', 'desc_lang_key']) + [
+                'templates' => $templates->filter(fn (NotifyTemplate $t): bool => $t->draft?->category_id === $category->id)
+                    ->sortBy(fn (NotifyTemplate $t) => $t->draft?->template)
+                    ->map(fn (NotifyTemplate $t): array => [
+                        'id' => $t->id,
+                        'template' => $t->draft?->template,
+                        'subject' => $t->subject,
+                        'desc_lang_key' => $t->draft?->desc_lang_key,
+                    ])->values(),
+            ])
+            ->filter(fn (array $category): bool => $category['templates']->isNotEmpty())
+            ->values();
+
+        return successResponse('', $categories);
+    }
+
+    /** A template with its set, its shortcodes (with descriptions) and the draft's default text. */
+    public function getTemplateDetails(int $id): JsonResponse
+    {
+        $template = NotifyTemplate::with(['set', 'draft.shortcodes'])->find($id);
+        if (! $template || ! $template->draft) {
+            return errorResponse(__('message.template_not_found'));
+        }
+
+        $set = $template->set;
+
+        return successResponse('', [
+            'template' => $template->only(['id', 'subject', 'content', 'reply_to', 'set_id']) + ['template' => $template->draft->template],
+            'set' => $set ? $set->only(['id', 'name', 'template_language']) + ['language_name' => trim((string) Language::where('locale', $set->template_language)->value('name'))] : null,
+            'shortcodes' => $template->draft->shortcodes->map(fn (NotifyShortcode $code): array => $code->only(['shortcode', 'desc_lang_key']))->values(),
+            'default' => ['subject' => $template->draft->subject, 'content' => $template->draft->long_message],
+        ]);
+    }
+
+    public function updateTemplate(int $id, Request $request): JsonResponse
+    {
+        $request->validate([
+            'subject' => ['required', 'string', 'max:255'],
+            'content' => ['required', 'string'],
+            'reply_to' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $template = NotifyTemplate::find($id);
+        if (! $template) {
+            return errorResponse(__('message.template_not_found'));
+        }
+
+        $template->update($request->only(['subject', 'content', 'reply_to']));
+
+        return successResponse(__('message.template_saved'), $template);
+    }
+}

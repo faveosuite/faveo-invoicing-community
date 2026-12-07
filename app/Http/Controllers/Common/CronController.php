@@ -6,7 +6,6 @@ use App\EmailValidationResults;
 use App\FailedWhatsappMessage;
 use App\Jobs\SendWhatsappMessage;
 use App\Model\Common\MsgDeliveryReports;
-use App\Model\Common\Template;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
@@ -32,8 +31,6 @@ class CronController extends BaseCronController
 
     protected User $user;
 
-    protected Template $template;
-
     protected Invoice $invoice;
 
     protected Client $client;
@@ -54,8 +51,6 @@ class CronController extends BaseCronController
         $user = new User;
         $this->user = $user;
 
-        $template = new Template;
-        $this->template = $template;
 
         $invoice = new Invoice;
         $this->invoice = $invoice;
@@ -322,9 +317,7 @@ class CronController extends BaseCronController
                 /** @var InvoiceItem $item */
                 $item = $this->getInvoiceItemByInvoiceId($invoice->id);
                 $product = (int) $item->product_id;
-                if (emailSendingStatus()) {
-                    $this->mail($user, $end, $product, $order, $value->id);
-                }
+                $this->expiryMail('subscription_going_to_end_mail', $user, $end, $product, $order);
             }
         }
     }
@@ -346,9 +339,7 @@ class CronController extends BaseCronController
                 /** @var InvoiceItem $item */
                 $item = $this->getInvoiceItemByInvoiceId($invoice->id);
                 $product = (int) $item->product_id;
-                if (emailSendingStatus()) {
-                    $this->Auto_renewalMail($user, $end, $product, $order, $value->id);
-                }
+                $this->expiryMail('auto_subscription_going_to_end', $user, $end, $product, $order, $value->id);
             }
         }
     }
@@ -373,9 +364,7 @@ class CronController extends BaseCronController
                     /** @var InvoiceItem $item */
                     $item = $this->getInvoiceItemByInvoiceId($invoice->id);
                     $product = (int) $item->product_id;
-                    if (emailSendingStatus()) {
-                        $this->Expiredsub_Mail($user, $end, $product, $postOrder, $value->id);
-                    }
+                    $this->expiryMail('subscription_over_mail', $user, $end, $product, $postOrder);
                 }
             }
         }

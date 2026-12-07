@@ -2,16 +2,11 @@
 
 namespace App\Http\Controllers\Order;
 
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Payment\PromotionController;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
 use App\Model\Payment\Currency;
 use App\Services\Payment\UnappliedPaymentService;
-use App\User;
 use Exception;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -100,38 +95,6 @@ class TaxRatesAndCodeExpiryController extends BaseInvoiceController
         }
 
         return (string) $cur;
-    }
-
-    public function sendInvoiceMail(int $userid, string $number, float|int $total, int $invoiceid): void
-    {
-        $contact = getContactData();
-        // user
-        $users = new User;
-        $user = $users->find($userid);
-        // check in the settings
-        $settings = new Setting;
-        /** @var Setting $setting */
-        $setting = $settings::find(1);
-        $invoiceurl = $this->invoiceUrl($invoiceid);
-        $template = TemplateType::getSelectedTemplate('invoice_mail');
-        if (! $template instanceof Template) {
-            return;
-        }
-
-        $replace = [
-            'name' => ($user->first_name ?? '').' '.($user->last_name ?? ''),
-            'number' => $number,
-            'address' => $user->address ?? '',
-            'invoiceurl' => $invoiceurl,
-            'content' => $this->invoiceContent($invoiceid),
-            'currency' => $this->currency($invoiceid),
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'reply_email' => $setting->company_email,
-        ];
-        $type = $template->type()->value('name') ?? '';
-        $mail = new PhpMailController;
-        $mail->SendEmail($setting->email, $user->email ?? '', $template->data, $template->name, $type, $replace, $type);
     }
 
     public function invoiceUrl(int $invoiceid): UrlGenerator|string

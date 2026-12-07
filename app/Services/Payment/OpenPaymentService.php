@@ -2,10 +2,7 @@
 
 namespace App\Services\Payment;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
+use App\Services\Notifier;
 use App\Model\Payment\OpenPaymentOrder;
 use App\Model\Payment\PaymentAttempt;
 use App\Plugins\Payment\Dto\Customer;
@@ -113,7 +110,7 @@ class OpenPaymentService
 
         if (! $result->paid) {
             $order->update(['payment_status' => 'failed']);
-            $this->sendFailureEmail($order);
+            $this->notifyFailure($order);
 
             return false;
         }
@@ -174,122 +171,53 @@ class OpenPaymentService
         return true;
     }
 
-    /** Send payment failure notification to client. */
-    public function notifyFailure(OpenPaymentOrder $order): void
-    {
-        $this->sendFailureEmail($order);
-    }
-
     /** Send success email to client + admin notification. */
     private function sendSuccessEmails(OpenPaymentOrder $order): void
     {
-        if (! emailSendingStatus()) {
-            return;
-        }
-
-        $setting = Setting::find(1);
-        $fromEmail = $setting->email ?? config('mail.from.address');
-        $adminEmail = $setting->company_email ?? $fromEmail;
         $date = $order->paid_at?->format(self::DISPLAY_DATETIME) ?? now()->format(self::DISPLAY_DATETIME);
-        $contact = getContactData();
+        $amount = currencyFormat($order->amount, $order->currency);
 
-        // Client success email
-        $clientTemplate = TemplateType::getSelectedTemplate('open_payment_success');
-        if ($clientTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'transaction_id' => $order->transaction_id,
-                'amount' => currencyFormat($order->amount, $order->currency),
-                'gateway' => $order->gateway,
-                'date' => $date,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $order->email,
-                $clientTemplate->data, $clientTemplate->name,
-                'open_payment_success', $replace, 'open_payment_success',
-                [], '', $order->name
-            );
-        }
+        Notifier::send('open_payment_success', $order->email, [
+            'name' => $order->name,
+            'transaction_id' => $order->transaction_id,
+            'amount' => $amount,
+            'gateway' => $order->gateway,
+            'date' => $date,
+        ], ['to_name' => (string) $order->name]);
 
-        // Admin notification email
-        $adminTemplate = TemplateType::getSelectedTemplate('open_payment_admin_success');
-        if ($adminTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'company' => $order->company,
-                'email' => $order->email,
-                'base_amount' => currencyFormat($order->base_amount, $order->currency),
-                'processing_fee' => currencyFormat($order->processing_fee, $order->currency),
-                'fee_rate' => $order->processing_fee_rate,
-                'amount' => currencyFormat($order->amount, $order->currency),
-                'gateway' => $order->gateway,
-                'transaction_id' => $order->transaction_id,
-                'date' => $date,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $adminEmail,
-                $adminTemplate->data, $adminTemplate->name,
-                'open_payment_admin_success', $replace, 'open_payment_admin_success',
-                [], '', 'Admin'
-            );
-        }
+        Notifier::send('open_payment_admin_success', null, [
+            'name' => $order->name,
+            'company' => $order->company,
+            'email' => $order->email,
+            'base_amount' => currencyFormat($order->base_amount, $order->currency),
+            'processing_fee' => currencyFormat($order->processing_fee, $order->currency),
+            'fee_rate' => $order->processing_fee_rate,
+            'amount' => $amount,
+            'gateway' => $order->gateway,
+            'transaction_id' => $order->transaction_id,
+            'date' => $date,
+        ]);
     }
 
-    /** Send payment failure emails to client and admin. */
-    private function sendFailureEmail(OpenPaymentOrder $order): void
+    /** Payment failed: tell the payer and the admin. */
+    public function notifyFailure(OpenPaymentOrder $order): void
     {
-        if (! emailSendingStatus()) {
-            return;
-        }
+        $amount = currencyFormat($order->base_amount, $order->currency);
 
-        $setting = Setting::find(1);
-        $fromEmail = $setting->email ?? config('mail.from.address');
-        $adminEmail = $setting->company_email ?? $fromEmail;
-        $date = now()->format(self::DISPLAY_DATETIME);
-        $contact = getContactData();
+        Notifier::send('open_payment_failed', $order->email, [
+            'name' => $order->name,
+            'amount' => $amount,
+            'gateway' => $order->gateway,
+        ], ['to_name' => (string) $order->name]);
 
-        // Client failure email
-        $clientTemplate = TemplateType::getSelectedTemplate('open_payment_failed');
-        if ($clientTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'amount' => currencyFormat($order->base_amount, $order->currency),
-                'gateway' => $order->gateway,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $order->email,
-                $clientTemplate->data, $clientTemplate->name,
-                'open_payment_failed', $replace, 'open_payment_failed',
-                [], '', $order->name
-            );
-        }
-
-        // Admin failure notification
-        $adminTemplate = TemplateType::getSelectedTemplate('open_payment_admin_failed');
-        if ($adminTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'company' => $order->company,
-                'email' => $order->email,
-                'amount' => currencyFormat($order->base_amount, $order->currency),
-                'gateway' => $order->gateway,
-                'date' => $date,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $adminEmail,
-                $adminTemplate->data, $adminTemplate->name,
-                'open_payment_admin_failed', $replace, 'open_payment_admin_failed',
-                [], '', 'Admin'
-            );
-        }
+        Notifier::send('open_payment_admin_failed', null, [
+            'name' => $order->name,
+            'company' => $order->company,
+            'email' => $order->email,
+            'amount' => $amount,
+            'gateway' => $order->gateway,
+            'date' => now()->format(self::DISPLAY_DATETIME),
+        ]);
     }
 
     /** Build the package payment request for an open-payment order. */

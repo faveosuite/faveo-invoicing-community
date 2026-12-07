@@ -16,8 +16,6 @@ use App\Model\Common\PipedriveGroups;
 use App\Model\Common\Setting;
 use App\Model\Common\State;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Common\Timezone;
 use App\Model\Github\Github;
 use App\Model\Mailjob\Condition;
@@ -103,43 +101,6 @@ class SettingsController extends BaseSettingsController
             'is_recaptcha_enabled' => (int) $statusSetting?->recaptcha_status === 1,
             'is_email_validation_enabled' => (bool) $statusSetting?->email_validation_status,
         ]);
-    }
-
-    public function settingsTemplate(): JsonResponse
-    {
-        try {
-            $types = TemplateType::all()->map(fn ($t): array => [
-                'id' => $t->id,
-                'name' => $t->name,
-                'selected_template_id' => $t->selected_template_id,
-            ])->values();
-
-            $templates = Template::select('id', 'name')
-                ->orderBy('name')
-                ->get();
-
-            return successResponse('', compact('types', 'templates'));
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
-    public function postSettingsTemplate(Request $request): JsonResponse
-    {
-        try {
-            foreach ($request->input('mappings', []) as $typeId => $templateId) {
-                TemplateType::where('id', (int) $typeId)
-                    ->update(['selected_template_id' => $templateId ?: null]);
-            }
-
-            return successResponse($this->langStr('message.updated-successfully'));
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
     }
 
     public function getErrorSettings(Setting $settings): JsonResponse

@@ -4,8 +4,6 @@ namespace Tests\Unit\Backend\Http\Controllers\Front\Cart;
 
 use App\Jobs\SendEmail;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
@@ -193,9 +191,7 @@ class CartControllerTest extends DBTestCase
     public function test_place_order_mails_the_invoice_once_per_new_invoice(): void
     {
         Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
-        $typeId = TemplateType::where('name', 'invoice_mail')->value('id');
-        TemplateType::whereKey($typeId)->update(['selected_template_id' => Template::where('type', $typeId)->value('id')]);
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         $user = User::factory()->create();
         $this->actingAs($user);
 

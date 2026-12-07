@@ -8,8 +8,8 @@ use App\BillingLog\Model\ExceptionLog;
 use App\BillingLog\Model\LogCategory;
 use App\BillingLog\Model\MailLog;
 use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
+use App\Model\Notify\NotifyTemplateCategory;
+use App\Model\Notify\NotifyTemplateDraft;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Date;
 use Mail;
@@ -79,13 +79,13 @@ class AutomationControllerTest extends TestCase
 
         $category = LogCategory::create(['name' => 'test_category']);
 
-        $type = new TemplateType;
-        $type->name = $category->name;
-        $type->save();
-
-        Template::create([
-            'name' => 'Test Template',
-            'type' => TemplateType::where('name', $category->name)->value('id'),
+        NotifyTemplateDraft::create([
+            'template' => $category->name,
+            'desc_lang_key' => 'x',
+            'subject' => 'Test Template',
+            'long_message' => '',
+            'short_message' => '',
+            'category_id' => NotifyTemplateCategory::firstOrCreate(['category' => 'other'], ['lang_key' => 'x', 'desc_lang_key' => 'x'])->id,
         ]);
 
         MailLog::create([
@@ -101,7 +101,7 @@ class AutomationControllerTest extends TestCase
         $data = $response->json('data')[0];
 
         $this->assertEquals($category->id, $data['id']);
-        $this->assertEquals('Test Template', $data['name']); // From Template
+        $this->assertEquals('Test Template', $data['name']); // From the template draft
         $this->assertArrayHasKey('sent', $data);
     }
 
@@ -139,9 +139,9 @@ class AutomationControllerTest extends TestCase
         $controller->sendEmail(
             from: 'test@example.com',
             to: 'user@example.com',
-            template_data: 'Sample data',
-            template_name: 'welcome_email',
-            categoryName: 'test_category'
+            content: 'Sample data',
+            subject: 'welcome_email',
+            category: 'test_category'
         );
 
         $mailLog = MailLog::latest()->firstOrFail();
@@ -200,5 +200,17 @@ class AutomationControllerTest extends TestCase
         $controller = new AutomationController;
         $controller->rawBody = 'test raw body';
         $this->assertEquals('test raw body', $controller->getRawBody());
+    }
+
+    #[Test]
+    #[Group('mail-dispatch')]
+    public function test_job_payload_is_encrypted_at_rest_and_read_back_as_is(): void
+    {
+        $log = MailLog::create(['status' => 'queued']);
+        $log->update(['job_payload' => '{"job":"x"}']);
+
+        $raw = \DB::table('mail_logs')->where('id', $log->id)->value('job_payload');
+        $this->assertStringNotContainsString('"job"', (string) $raw);
+        $this->assertSame('{"job":"x"}', $log->fresh()?->job_payload);
     }
 }

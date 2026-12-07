@@ -350,34 +350,4 @@ class PageControllerTest extends DBTestCase
         $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1], 30, 10)));
         $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1], 365, price: null)));
     }
-
-    // =========================================================================
-    // transform / keyArray / valueArray — pure logic, no DB
-    // =========================================================================
-
-    public function test_transform_returns_empty_string_for_empty_transform_array(): void
-    {
-        $controller = new PageController;
-        $result = $controller->transform('invoice', 'test data', []);
-
-        $this->assertSame('', $result);
-    }
-
-    public function test_key_array_returns_array_of_keys(): void
-    {
-        $controller = new PageController;
-        $result = $controller->keyArray(['key1' => 'val1', 'key2' => 'val2']);
-
-        $this->assertIsArray($result);
-        $this->assertEquals(['key1', 'key2'], $result);
-    }
-
-    public function test_value_array_returns_array_of_values(): void
-    {
-        $controller = new PageController;
-        $result = $controller->valueArray(['key1' => 'val1', 'key2' => 'val2']);
-
-        $this->assertIsArray($result);
-        $this->assertEquals(['val1', 'val2'], $result);
-    }
 }

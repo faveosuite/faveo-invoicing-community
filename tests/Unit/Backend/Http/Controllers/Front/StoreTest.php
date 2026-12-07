@@ -2,7 +2,6 @@
 
 namespace Tests\Unit\Backend\Http\Controllers\Front;
 
-use App\Http\Controllers\Common\TemplateController;
 use App\Http\Controllers\Front\PageController;
 use App\Model\Payment\Currency;
 use App\Model\Payment\Plan;
@@ -18,15 +17,12 @@ use Tests\DBTestCase;
 
 class StoreTest extends DBTestCase
 {
-    private TemplateController $con;
-
     private PageController $con1;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutMiddleware();
-        $this->con = new TemplateController;
         $this->con1 = new PageController;
         $this->request = resolve(Request::class);
         $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();

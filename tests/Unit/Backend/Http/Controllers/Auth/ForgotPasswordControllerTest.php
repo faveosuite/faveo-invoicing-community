@@ -72,7 +72,7 @@ class ForgotPasswordControllerTest extends DBTestCase
     public function test_a_new_link_replaces_the_old_token_and_is_stored_hashed(): void
     {
         Bus::fake(); // the reset mail job
-        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1]);
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         $user = User::factory()->create();
         Password::broker()->createToken($user);
         // Past the broker's per-email throttle window, so a new token is created.

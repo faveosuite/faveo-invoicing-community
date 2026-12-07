@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Payment\AutoRenewal;
 
+use App\Services\Notifier;
 use App\Enums\AutoRenewalStatus;
-use App\Http\Controllers\Common\PhpMailController;
-use App\Http\Controllers\ConcretePostSubscriptionHandleController;
-use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\TemplateType;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
+use App\Payment_log;
 use App\User;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -48,9 +46,18 @@ class AutoRenewalNotifier
                 return;
             }
             $product = (string) Product::where('id', $sub->product_id)->value('name');
-            $mails = resolve(ConcretePostSubscriptionHandleController::class);
-            $mails->sendPaymentSuccessMail($sub->id, (string) $invoice->currency, (float) $invoice->grand_total, $user, $product, (string) $order->number);
-            $mails->PaymentSuccessMailtoAdmin($invoice, (float) $invoice->grand_total, $user, $product, $order, (string) $row->gateway);
+            $total = currencyFormat((float) $invoice->grand_total, (string) $invoice->currency);
+            Notifier::send('payment_successfull', $user, [
+                'product' => $product,
+                'total' => $total,
+                'number' => (string) $order->number,
+                'future_expiry' => $sub->update_ends_at ? date('l, F j, Y', (int) strtotime((string) $sub->update_ends_at)) : '',
+            ]);
+            Notifier::send('admin_payment_alert', null, [
+                'heading' => 'Payment Successful',
+                'message' => "Payment for {$product} of {$total} successful by {$user->first_name} {$user->last_name} Email: {$user->email}",
+            ], ['category' => 'payment_successfull']);
+            Payment_log::record($user->email, (string) $row->gateway, 'success', (string) $order->number, amount: $total, payment_type: 'Product renew');
         });
     }
 
@@ -71,21 +78,17 @@ class AutoRenewalNotifier
     {
         $user = User::find($order->client);
         if ($user instanceof User) {
-            $this->mail($user, 'auto_renewal_cancelled', $this->placeholders($order, null) + ['reason' => $reason]);
+            Notifier::send('auto_renewal_cancelled', $user, $this->placeholders($order, null) + ['reason' => $reason]);
         }
     }
 
     public function admin(?AutoRenewal $row, string $subject, string $detail): void
     {
         $this->safely('admin', function () use ($row, $subject, $detail): void {
-            $setting = Setting::find(1);
-            if (! emailSendingStatus() || ! $setting instanceof Setting) {
-                return;
-            }
             $context = $row === null ? '' : sprintf(' Order %s, customer %s, gateway %s, subscription %s.',
                 (string) Order::where('id', $row->order_id)->value('number'), (string) User::where('id', $row->user_id)->value('email'),
                 ucfirst((string) $row->gateway), (string) $row->gateway_subscription_id);
-            (new PhpMailController)->SendEmail((string) $setting->email, (string) $setting->company_email, "{$subject}: {$detail}{$context}", $subject, 'payment-failed');
+            Notifier::send('admin_payment_alert', null, ['heading' => $subject, 'message' => "{$subject}: {$detail}{$context}"], ['category' => 'payment-failed']);
         });
     }
 
@@ -120,7 +123,7 @@ class AutoRenewalNotifier
         $user = User::find($row->user_id);
         $order = Order::find($row->order_id);
         if ($user instanceof User && $order instanceof Order) {
-            $this->mail($user, $type, $extra + $this->placeholders($order, $row));
+            Notifier::send($type, $user, $extra + $this->placeholders($order, $row));
         }
     }
 
@@ -145,24 +148,6 @@ class AutoRenewalNotifier
     private function orderUrl(int $orderId): string
     {
         return url('my-order/'.$orderId);
-    }
-
-    /** @param array<string, string> $replace */
-    private function mail(User $user, string $type, array $replace): void
-    {
-        $this->safely($type, function () use ($user, $type, $replace): void {
-            $setting = Setting::find(1);
-            $template = TemplateType::where('name', $type)->with('templates')->first()?->templates?->first();
-            if (! emailSendingStatus() || ! $setting instanceof Setting || ! $template) {
-                return;
-            }
-            $contact = getContactData();
-            (new PhpMailController)->SendEmail((string) $setting->email, (string) $user->email, $template->data, $template->name, $type, $replace + [
-                'name' => ucfirst((string) $user->first_name).' '.ucfirst((string) $user->last_name),
-                'contact' => $contact['contact'],
-                'logo' => $contact['logo'],
-            ], $type);
-        });
     }
 
     private function safely(string $what, \Closure $send): void

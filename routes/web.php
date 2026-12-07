@@ -21,10 +21,12 @@ use App\Http\Controllers\Common\PipedriveController;
 use App\Http\Controllers\Common\SeoDefaultPageController;
 use App\Http\Controllers\Common\SeoSettingsController;
 use App\Http\Controllers\Common\SettingsController;
+use App\Http\Controllers\Notify\NotifyAlertController;
+use App\Http\Controllers\Notify\NotifyTemplateController;
+use App\Http\Controllers\Notify\NotifyTemplateSetController;
 use App\Http\Controllers\Common\Sms\MSG91Controller;
 use App\Http\Controllers\Common\SocialMediaController;
 use App\Http\Controllers\Common\SystemManagerController;
-use App\Http\Controllers\Common\TemplateController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FreeTrailController;
 use App\Http\Controllers\Front;
@@ -545,11 +547,18 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('auth-brand', [AuthBrandController::class, 'show']);
         Route::post('auth-brand', [AuthBrandController::class, 'update']);
 
-        // Email templates
-        Route::prefix('template')->group(function (): void {
-            Route::get('list', [TemplateController::class, 'getTemplates']);
-            Route::get('edit/{id}', [TemplateController::class, 'showTemplate']);
-            Route::put('update/{id}', [TemplateController::class, 'updateTemplate']);
+        // Email templates: sets per language (Faveo Notify structure)
+        Route::prefix('notify')->group(function (): void {
+            Route::get('template-sets', [NotifyTemplateSetController::class, 'getTemplateSetList']);
+            Route::get('template-sets/options', [NotifyTemplateSetController::class, 'getTemplateSetOptions']);
+            Route::post('template-sets', [NotifyTemplateSetController::class, 'createTemplateSet']);
+            Route::patch('template-sets/{id}/change-status', [NotifyTemplateSetController::class, 'activateTemplateSet']);
+            Route::delete('template-sets/{id}', [NotifyTemplateSetController::class, 'deleteTemplateSet']);
+            Route::get('templates', [NotifyTemplateController::class, 'getTemplateList']);
+            Route::get('templates/{id}', [NotifyTemplateController::class, 'getTemplateDetails']);
+            Route::patch('templates/{id}', [NotifyTemplateController::class, 'updateTemplate']);
+            Route::get('alerts', [NotifyAlertController::class, 'getAlerts']);
+            Route::patch('alerts', [NotifyAlertController::class, 'updateAlerts']);
         });
 
         // Settings: system, email, cron
@@ -557,12 +566,11 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('settings/index-data', [SettingsController::class, 'getSettingsIndexData']);
         Route::patch('settings/system-data', [SettingsController::class, 'updateSystemSettingsData']);
         Route::patch('settings/datetime-data', [SettingsController::class, 'updateDateTimeSettingsData']);
-        Route::get('settings/template', [SettingsController::class, 'settingsTemplate']);
-        Route::patch('settings/template', [SettingsController::class, 'postSettingsTemplate']);
         Route::get('settings/error', [SettingsController::class, 'getErrorSettings']);
         Route::patch('settings/error', [SettingsController::class, 'postSettingsError']);
         Route::get('settings/email', [EmailSettingsController::class, 'settingsEmail']);
         Route::patch('settings/email', [EmailSettingsController::class, 'postSettingsEmail']);
+        Route::post('settings/email/test', [EmailSettingsController::class, 'sendTestEmail']);
         Route::post('email-settings-save', [SettingsController::class, 'emailSettingsSave']);
         Route::get('settings/email-validation', [SettingsController::class, 'getEmailValidationSettings']);
         Route::get('settings/email-validation-logs', [SettingsController::class, 'listEmailValidationLogs']);
