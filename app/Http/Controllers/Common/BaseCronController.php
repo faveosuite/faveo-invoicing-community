@@ -210,8 +210,8 @@ class BaseCronController extends Controller
     }
 
     /**
-     * The expiry reminders: subscription_going_to_end_mail (before expiry), auto_subscription_going_to_end
-     * (before an auto-renewal, with the renewal price) and subscription_over_mail (after expiry).
+     * The expiry reminders: subscription_expiring (before expiry), auto_subscription_going_to_end
+     * (before an auto-renewal, with the renewal price) and subscription_expired (after expiry).
      */
     public function expiryMail(string $template, User $user, string $end, int $productId, Order $order, ?int $sub = null): void
     {

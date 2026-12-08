@@ -11,6 +11,7 @@ use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\PaymentRefund;
 use App\Plugins\Payment\Dto\PaymentEvent;
 use App\Plugins\Payment\Support\Money;
+use App\Services\EmailLayout;
 use App\Services\Notifier;
 use App\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -62,9 +63,9 @@ class PaymentProcessor
         }
 
         if ($invoice) {
-            $this->invoices->notifyFailure($invoice, $event->reason ?? 'Payment failed');
+            // A declined card is counted in the daily payments summary, not alerted one by one.
             // ponytail: age heuristic for "customer already left the page"; use the payment method's async flag if it misfires
-            if ($attempt && ($attempt->created_at ?? now())->lt(now()->subMinutes(15))) {
+            if ($attempt && ($attempt->created_at ?? now())->lt(now()->subMinutes(15)) && $invoice->outstanding() > 0) {
                 // The customer left the payment page before the charge failed: tell them to pay again.
                 if ($invoice->user instanceof User) {
                     Notifier::send('payment_failed', $invoice->user, [
@@ -78,8 +79,7 @@ class PaymentProcessor
                 }
             }
         } elseif ($order && ! $order->isPaid()) {
-            $order->update(['payment_status' => 'failed']);
-            $this->openPayments->notifyFailure($order);
+            $order->update(['payment_status' => 'failed']); // the payer saw the error on the payment page
         }
     }
 
@@ -106,6 +106,19 @@ class PaymentProcessor
         }
 
         $this->alertAdmin('Payment refunded', $gateway, $event, $invoice);
+
+        if ($invoice?->user instanceof User) {
+            $total = currencyFormat(Money::fromMinor((int) $event->amountMinor, (string) $event->currency), (string) $event->currency);
+            Notifier::send('refund_issued', $invoice->user, [
+                'total' => $total,
+                'details' => EmailLayout::details([
+                    __('message.invoice') => $invoice->number,
+                    __('message.email_refund_amount') => $total,
+                    __('message.date') => now()->format('M d, Y'),
+                ]),
+                'url' => url('my-invoice/'.$invoice->id),
+            ]);
+        }
     }
 
     private function attempt(string $gateway, string $reference): ?PaymentAttempt
@@ -127,6 +140,6 @@ class PaymentProcessor
             $event->refundId ? " (refund {$event->refundId})" : ''
         );
 
-        Notifier::send('admin_payment_alert', null, ['heading' => $subject, 'message' => $body], ['category' => 'payment-failed']);
+        Notifier::send('admin_payment_alert', null, ['heading' => $subject, 'message' => '<p>'.e($body).'</p>'], ['category' => 'payment-failed']);
     }
 }

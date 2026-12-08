@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Front\Cart;
 
 use App\Http\Controllers\Common\SettingsController;
 use App\Http\Controllers\Front\ClientController;
-use App\Http\Controllers\Order\InvoiceController;
 use App\Model\Cart\Cart;
 use App\Model\Cart\CartItem;
 use App\Model\Common\StatusSetting;
@@ -26,7 +25,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Logger;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -307,23 +305,8 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             return $invoice;
         });
 
-        // Only a newly created invoice is mailed: re-checking out rebuilds the same
-        // pending invoice, and the customer already has its link.
-        if ($invoice->wasRecentlyCreated && emailSendingStatus()) {
-            $this->mailInvoice($invoice);
-        }
-
+        // No invoice email: the customer is on the payment page now; the order email follows payment.
         return $invoice;
-    }
-
-    /** The invoice is already saved, so a mail failure is logged rather than failing checkout. */
-    private function mailInvoice(Invoice $invoice): void
-    {
-        try {
-            resolve(InvoiceController::class)->sendMail((int) $invoice->user_id, $invoice->id);
-        } catch (Throwable $throwable) {
-            Logger::exception($throwable);
-        }
     }
 
     /**

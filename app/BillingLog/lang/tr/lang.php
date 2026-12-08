@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'Eski e-postayı onaylayın',
     'confirm_mobile_number_change' => 'Mobil numara değişikliğini onaylayın',
     'logs:delete' => 'Sistem günlüklerini sil',
-    'cloud:send-instance-emails' => 'Bulut örneği e-postalarını gönder',
     'activity-logs:cleanup' => 'Etkinlik günlüklerini temizle',
     'app:crack-callback-cleanup' => 'Kırma geri çağrılarını temizle',
     'app:crack-reports-cleanup' => 'Kırma raporlarını temizle',

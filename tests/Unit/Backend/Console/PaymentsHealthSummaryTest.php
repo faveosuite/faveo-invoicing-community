@@ -48,6 +48,7 @@ class PaymentsHealthSummaryTest extends DBTestCase
     {
         $this->makeAttempt(PaymentAttempt::NEEDS_REVIEW);
         $this->makeAttempt(PaymentAttempt::ABANDONED);
+        $this->makeAttempt(PaymentAttempt::FAILED);
         $recovered = $this->makeAttempt(PaymentAttempt::SUCCEEDED);
         activity()->performedOn($recovered)->log('Payment recovered by reconciler');
         PaymentRefund::create(['gateway' => 'stripe', 'gateway_refund_id' => 're_'.uniqid(), 'amount_minor' => 100, 'currency' => 'USD']);
@@ -62,6 +63,7 @@ class PaymentsHealthSummaryTest extends DBTestCase
             'disputes_24h' => 1,
             'recovered_by_reconciler_24h' => 1,
             'abandoned_24h' => 1,
+            'failed_24h' => 1,
             'inbox_failing' => 1,
             'inbox_unprocessed_over_1h' => 1,
             'auto_renewals_action_required' => 0,

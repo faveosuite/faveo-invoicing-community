@@ -6,6 +6,8 @@ namespace App\Services\Payment;
 
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\UserCreditBalance;
+use App\Services\Notifier;
+use App\User;
 use DB;
 use Exception;
 use Illuminate\Database\QueryException;
@@ -61,6 +63,20 @@ class CreditBalanceService
                 'note' => $note,
             ]);
         });
+    }
+
+    /** Tell the customer money went to their credit, and why. Call it after grant(). */
+    public function tellCustomer(int $userId, string $currency, float $amount, string $reason): void
+    {
+        $user = User::find($userId);
+        if ($user instanceof User && $amount > 0) {
+            Notifier::send('credit_added', $user, [
+                'total' => currencyFormat($amount, $currency),
+                'reason' => e($reason),
+                'balance' => currencyFormat($this->balance($userId, $currency), $currency),
+                'url' => url('my-invoices'),
+            ]);
+        }
     }
 
     /**

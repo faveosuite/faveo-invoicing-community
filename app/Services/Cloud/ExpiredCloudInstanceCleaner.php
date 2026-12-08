@@ -6,10 +6,7 @@ use App\Http\Controllers\Tenancy\TenantController;
 use App\Model\Common\FaveoCloud;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\Order;
-use App\Model\Product\Product;
 use App\Model\Product\Subscription;
-use App\Services\Notifier;
-use App\User;
 use Exception;
 use GuzzleHttp\Client;
 use Illuminate\Http\Request;
@@ -82,21 +79,16 @@ class ExpiredCloudInstanceCleaner
             return;
         }
 
-        $destroy = new TenantController(new Client, new FaveoCloud)->destroyTenant(new Request(['id' => $domain, 'orderId' => $subscription->order_id]));
+        $destroy = new TenantController(new Client, new FaveoCloud)->destroyTenant(new Request([
+            'id' => $domain,
+            'orderId' => $subscription->order_id,
+            'reason' => __('message.email_cloud_deleted_expired', ['date' => Date::parse((string) $subscription->update_ends_at)->format('M d, Y')]),
+        ]));
         if ($destroy->status() != 200) {
             return;
         }
 
         $subscription->is_deleted = 1;
         $subscription->save();
-
-        $user = User::find($subscription->user_id);
-        if ($user instanceof User) {
-            Notifier::send('cloud_deleted', $user, [
-                'product' => (string) Product::where('id', $subscription->product_id)->value('name'),
-                'number' => $order->number,
-                'expiry' => date('j M Y', (int) strtotime((string) $subscription->update_ends_at)),
-            ]);
-        }
     }
 }

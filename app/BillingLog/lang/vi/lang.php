@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'Xác nhận email cũ',
     'confirm_mobile_number_change' => 'Xác nhận thay đổi số điện thoại',
     'logs:delete' => 'Xóa nhật ký hệ thống',
-    'cloud:send-instance-emails' => 'Gửi email phiên bản đám mây',
     'activity-logs:cleanup' => 'Dọn dẹp nhật ký hoạt động',
     'app:crack-callback-cleanup' => 'Dọn dẹp callback bẻ khóa',
     'app:crack-reports-cleanup' => 'Dọn dẹp báo cáo bẻ khóa',

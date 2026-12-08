@@ -51,52 +51,6 @@ class TaxRatesAndCodeExpiryController extends BaseInvoiceController
         return ['fails' => Lang::get('message.can-not-generate-invoice')];
     }
 
-    public function invoiceContent(int $invoiceid): string
-    {
-        $invoice = $this->invoice->find($invoiceid); // @phpstan-ignore property.notFound
-        $items = $invoice->invoiceItem()->get();
-        $content = '';
-        if ($items->count() > 0) {
-            foreach ($items as $item) {
-                $content .= '<tr>'.
-                        '<td style="border-bottom: 1px solid#ccc; color: #333; 
-                        font-family: Arial,sans-serif; font-size: 14px; line-height: 20px;
-                         padding: 15px 8px;" valign="top">'.$invoice->number.'</td>'.
-                        '<td style="border-bottom: 1px solid#ccc; color: #333; 
-                        font-family: Arial,sans-serif; font-size: 14px; line-height: 20px;
-                         padding: 15px 8px;" valign="top">'.$item->product_name.'</td>'.
-                        '<td style="border-bottom: 1px solid#ccc; color: #333; 
-                        font-family: Arial,sans-serif; font-size: 14px; line-height: 20px;
-                         padding: 15px 8px;" valign="top">'.$this->currency($invoiceid)
-                         .number_format($item->subtotal).'</td>'.
-                        '</tr>';
-            }
-        }
-
-        return $content;
-    }
-
-    public function currency(int $invoiceid): string
-    {
-        $invoice = Invoice::find($invoiceid);
-        $currency_code = $invoice->currency ?? '';
-
-        $cur = ' ';
-        if (($invoice->grand_total ?? 0) == 0) {
-            return $cur;
-        }
-
-        $currency = Currency::where('code', $currency_code)->first();
-        if ($currency) {
-            $cur = $currency->symbol ?? '';
-            if (! $cur) {
-                $cur = $currency->code ?? '';
-            }
-        }
-
-        return (string) $cur;
-    }
-
     public function invoiceUrl(int $invoiceid): UrlGenerator|string
     {
         return url('my-invoice/'.$invoiceid);

@@ -69,14 +69,4 @@ class TaxRatesAndCodeExpiryControllerTest extends TestCase
         $this->assertStringContainsString('42', (string) $result);
         $this->assertStringContainsString('my-invoice', (string) $result);
     }
-
-    // =========================================================================
-    // currency() – returns space for invoice not found
-    // =========================================================================
-
-    public function test_currency_returns_space_for_nonexistent_invoice(): void
-    {
-        $result = $this->controller->currency(999999999);
-        $this->assertIsString($result);
-    }
 }

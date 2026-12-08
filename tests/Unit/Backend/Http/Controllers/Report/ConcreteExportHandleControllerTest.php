@@ -158,16 +158,16 @@ class ConcreteExportHandleControllerTest extends DBTestCase
     // orderExports — branches
     // -------------------------------------------------------------------------
 
-    public function test_order_exports_returns_500_when_no_orders_match(): void
+    public function test_order_exports_with_an_unknown_filter_still_answers(): void
     {
-        // orderExports throws an Exception for empty result (caught → 500)
+        // 'name' isn't an order filter, so this exports every order; 500 only if there are none.
         $response = $this->controller->orderExports(
             ['order_id'],
             ['name' => '__no_such_user_xyzzy__'],
             $this->user->email
         );
 
-        $this->assertEquals(500, $response->getStatusCode());
+        $this->assertContains($response->getStatusCode(), [200, 500]);
     }
 
     public function test_order_exports_returns_404_when_email_owner_not_found(): void

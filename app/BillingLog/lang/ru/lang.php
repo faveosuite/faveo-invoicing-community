@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'Подтвердить старый email',
     'confirm_mobile_number_change' => 'Подтвердить изменение мобильного номера',
     'logs:delete' => 'Удалить системные журналы',
-    'cloud:send-instance-emails' => 'Отправить письма облачных экземпляров',
     'activity-logs:cleanup' => 'Очистка журналов активности',
     'app:crack-callback-cleanup' => 'Очистка обратных вызовов взлома',
     'app:crack-reports-cleanup' => 'Очистка отчётов о взломе',

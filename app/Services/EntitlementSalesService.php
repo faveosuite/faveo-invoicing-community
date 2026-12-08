@@ -213,13 +213,15 @@ class EntitlementSalesService
      */
     public function creditInstead(Invoice $invoice, array $meta, string $reason): void
     {
-        DB::transaction(function () use ($invoice, $meta, $reason): void {
-            resolve(CreditBalanceService::class)->grant(
+        $credits = resolve(CreditBalanceService::class);
+        DB::transaction(function () use ($invoice, $meta, $reason, $credits): void {
+            $credits->grant(
                 (int) $invoice->user_id, (string) $invoice->currency, $invoice->paidTotal(), CreditTransaction::TYPE_OVERPAYMENT,
                 invoiceId: $invoice->id, note: __($reason),
             );
             $invoice->update(['metadata' => [...$meta, 'applied' => true, 'credited' => true]]);
         });
+        $credits->tellCustomer((int) $invoice->user_id, (string) $invoice->currency, $invoice->paidTotal(), (string) __($reason));
     }
 
     /** An unpaid invoice already raised for this extra on this order. */

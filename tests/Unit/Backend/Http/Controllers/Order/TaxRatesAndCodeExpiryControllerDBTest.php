@@ -33,86 +33,6 @@ class TaxRatesAndCodeExpiryControllerDBTest extends DBTestCase
     }
 
     // -------------------------------------------------------------------------
-    // currency() — invoice with grand_total > 0 and a known currency code
-    // -------------------------------------------------------------------------
-
-    public function test_currency_returns_symbol_when_invoice_has_currency(): void
-    {
-        Currency::firstOrCreate(
-            ['code' => 'USD'],
-            ['name' => 'US Dollar', 'symbol' => '$', 'status' => 1]
-        );
-
-        $invoice = Invoice::factory()->create([
-            'user_id' => $this->user->id,
-            'currency' => 'USD',
-            'grand_total' => 100.00,
-            'status' => 'unpaid',
-        ]);
-
-        $result = $this->controller->currency($invoice->id);
-
-        $this->assertIsString($result);
-        $this->assertNotSame(' ', $result); // should return '$' not the blank fallback
-    }
-
-    public function test_currency_returns_space_when_grand_total_is_zero(): void
-    {
-        $invoice = Invoice::factory()->create([
-            'user_id' => $this->user->id,
-            'currency' => 'USD',
-            'grand_total' => 0,
-        ]);
-
-        $result = $this->controller->currency($invoice->id);
-
-        $this->assertSame(' ', $result);
-    }
-
-    public function test_currency_returns_code_when_symbol_is_empty(): void
-    {
-        // Currency with no symbol — falls back to code
-        Currency::firstOrCreate(
-            ['code' => 'XTS'],
-            ['name' => 'Test Currency', 'symbol' => '', 'status' => 1]
-        );
-
-        $invoice = Invoice::factory()->create([
-            'user_id' => $this->user->id,
-            'currency' => 'XTS',
-            'grand_total' => 50.00,
-        ]);
-
-        $result = $this->controller->currency($invoice->id);
-
-        $this->assertIsString($result);
-    }
-
-    // -------------------------------------------------------------------------
-    // invoiceContent() — invoice with items
-    // -------------------------------------------------------------------------
-
-    // -------------------------------------------------------------------------
-    // invoiceContent() — the method references $this->invoice (undefined property,
-    // pre-existing bug). It throws ErrorException which propagates uncaught.
-    // Document this with an expectException test.
-    // -------------------------------------------------------------------------
-
-    public function test_invoice_content_throws_due_to_undefined_invoice_property(): void
-    {
-        // invoiceContent uses $this->invoice->find() but $invoice is not a class property.
-        // This is a pre-existing bug documented in PhpStan (@phpstan-ignore property.notFound).
-        $this->expectException(\ErrorException::class);
-
-        $invoice = Invoice::factory()->create([
-            'user_id' => $this->user->id,
-            'grand_total' => 100.00,
-        ]);
-
-        $this->controller->invoiceContent($invoice->id);
-    }
-
-    // -------------------------------------------------------------------------
     // paymentEditById() — non-existent payment → findOrFail throws → 400
     // -------------------------------------------------------------------------
 
@@ -150,49 +70,6 @@ class TaxRatesAndCodeExpiryControllerDBTest extends DBTestCase
         $this->assertEquals(400, $response->getStatusCode());
         $body = json_decode($response->getContent(), associative: true);
         $this->assertFalse($body['success']);
-    }
-
-    // -------------------------------------------------------------------------
-    // currency() — EUR invoice with grand_total > 0, known code with symbol
-    // -------------------------------------------------------------------------
-
-    public function test_currency_returns_symbol_for_eur_invoice(): void
-    {
-        Currency::firstOrCreate(
-            ['code' => 'EUR'],
-            ['name' => 'Euro', 'symbol' => '€', 'status' => 1]
-        );
-
-        $invoice = Invoice::factory()->create([
-            'user_id' => $this->user->id,
-            'currency' => 'EUR',
-            'grand_total' => 75.00,
-            'status' => 'pending',
-        ]);
-
-        $result = $this->controller->currency($invoice->id);
-
-        $this->assertIsString($result);
-        $this->assertNotSame(' ', $result);
-    }
-
-    // -------------------------------------------------------------------------
-    // currency() — invoice with unknown currency code returns the code itself
-    // -------------------------------------------------------------------------
-
-    public function test_currency_returns_code_when_currency_row_not_found(): void
-    {
-        // No Currency row for 'ZZZ' — controller should fall through to returning ' '
-        $invoice = Invoice::factory()->create([
-            'user_id' => $this->user->id,
-            'currency' => 'ZZZ',
-            'grand_total' => 25.00,
-        ]);
-
-        $result = $this->controller->currency($invoice->id);
-
-        // No currency row found → $cur remains ' '
-        $this->assertSame(' ', $result);
     }
 
     // -------------------------------------------------------------------------

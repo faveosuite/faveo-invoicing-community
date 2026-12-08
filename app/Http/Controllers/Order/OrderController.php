@@ -21,6 +21,7 @@ use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Policies\OrderPolicy;
+use App\Services\OrderEmails;
 use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
 use Auth;
@@ -385,6 +386,7 @@ class OrderController extends BaseOrderController
 
             // Per model, so Order::delete() also removes its subscription, invoice links and license.
             $orders->each->delete();
+            $orders->each(fn (Order $order): bool => OrderEmails::send('order_cancelled', $order));
 
             return successResponse(__('message.deleted-successfully'));
         } catch (Exception $exception) {

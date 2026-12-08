@@ -26,6 +26,6 @@ class CloudDeletion implements ShouldQueue
      */
     public function handle(UserOrderDelete $event): void
     {
-        new TenantController(new Client, new FaveoCloud)->destroyTenant(new Request(['id' => $event->domain, 'orderId' => $event->order_id]));
+        new TenantController(new Client, new FaveoCloud)->destroyTenant(new Request(['id' => $event->domain, 'orderId' => $event->order_id, 'notify' => false])); // the order or account email covers it
     }
 }

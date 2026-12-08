@@ -210,6 +210,7 @@ class PageController extends Controller
                 'request_url' => e($this->formPageUrl($request)),
                 'reply_email' => $request->input('email'),
             ], ['from_name' => (string) $request->input('conName')]);
+            $this->acknowledge((string) $request->input('email'), (string) $request->input('conName'));
 
             return successResponse(__('message.message_sent_successfully_400'));
         } catch (ModelNotFoundException $exception) {
@@ -218,6 +219,14 @@ class PageController extends Controller
             Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
+        }
+    }
+
+    /** Tells the visitor their message arrived. */
+    private function acknowledge(string $email, string $name): void
+    {
+        if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Notifier::send('contact_received', $email, ['name' => e($name)], ['to_name' => $name]);
         }
     }
 
@@ -297,6 +306,7 @@ class PageController extends Controller
                 'reply_email' => $request->input('demoemail'),
                 'product' => e($request->input('product') != 'online' ? $request->input('product') : 'our product'),
             ], ['from_name' => (string) $request->input('demoname')]);
+            $this->acknowledge((string) $request->input('demoemail'), (string) $request->input('demoname'));
 
             return successResponse(__('message.message_sent_successfully_400'));
         } catch (ModelNotFoundException $exception) {

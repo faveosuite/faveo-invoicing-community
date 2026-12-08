@@ -14,6 +14,7 @@ use App\Console\Commands\Inspire;
 use App\Console\Commands\Install;
 use App\Console\Commands\InstallDB;
 use App\Console\Commands\invoiceDeletion;
+use App\Console\Commands\InvoiceReminders;
 use App\Console\Commands\moveImages;
 use App\Console\Commands\PaymentsHealthSummary;
 use App\Console\Commands\PostExpiryCron;
@@ -22,7 +23,6 @@ use App\Console\Commands\ReconcilePayments;
 use App\Console\Commands\ReoonLogsDeletion;
 use App\Console\Commands\ReplayGatewayEvents;
 use App\Console\Commands\SendCloudEvents;
-use App\Console\Commands\SendCloudInstanceEmails;
 use App\Console\Commands\SetupTestEnv;
 use App\Console\Commands\SyncDatabaseToLatestVersion;
 use App\Jobs\DeleteExpiredCloudInstances;
@@ -42,6 +42,7 @@ class Kernel extends ConsoleKernel
         ReconcilePayments::class,
         ReconcileAutoRenewals::class,
         PaymentsHealthSummary::class,
+        InvoiceReminders::class,
         Install::class,
         DropTables::class,
         InstallDB::class,
@@ -58,7 +59,6 @@ class Kernel extends ConsoleKernel
         FailedMessageDelivery::class,
         GenerateSeoFiles::class,
         CleanupActivityLogs::class,
-        SendCloudInstanceEmails::class,
         SendCloudEvents::class,
     ];
 
@@ -73,8 +73,6 @@ class Kernel extends ConsoleKernel
         $schedule->command('app:failed-message-delivery')->hourly();
         $schedule->command('seo:generate-files')->hourly();
 
-        // Background: each domain check can take up to 10s and must not hold up the tasks after it.
-        $schedule->command('cloud:send-instance-emails')->everyFiveMinutes()->withoutOverlapping(60)->runInBackground();
         // Faveo Cloud outbox: send what's due each minute; once a day resend every cloud license.
         $schedule->command('cloud:events')->everyMinute()->withoutOverlapping(10)->onOneServer()->runInBackground();
         $schedule->command('cloud:events --reconcile')->dailyAt('02:30')->onOneServer();

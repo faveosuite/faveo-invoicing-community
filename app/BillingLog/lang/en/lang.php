@@ -104,7 +104,6 @@ return [
     'confirm_old_email' => 'Confirm Old Email',
     'confirm_mobile_number_change' => 'Confirm Mobile Number Change',
     'logs:delete' => 'Delete System Logs',
-    'cloud:send-instance-emails' => 'Send Cloud Instance Emails',
     'activity-logs:cleanup' => 'Activity Logs Cleanup',
     'app:crack-callback-cleanup' => 'Cracking Callbacks Cleanup',
     'app:crack-reports-cleanup' => 'Cracking Reports Cleanup',

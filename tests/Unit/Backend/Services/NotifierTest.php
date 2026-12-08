@@ -84,6 +84,42 @@ class NotifierTest extends DBTestCase
         $this->assertSame('Admin', $mail['toName']);
     }
 
+    public function test_a_required_email_goes_out_even_when_sending_and_the_email_are_off(): void
+    {
+        Setting::where('id', 1)->update(['sending_status' => 0]);
+        \App\Model\Notify\NotifyTemplateDraft::where('template', 'password_changed')->update(['active' => false]);
+        \App\Model\Notify\NotifyTemplate::for('password_changed') || $this->markTestSkipped('password_changed is not seeded');
+
+        $this->assertTrue(Notifier::send('password_changed', $this->user(), ['date' => 'today']));
+        $this->assertSame('Your password was changed', $this->sent()['subject']);
+    }
+
+    public function test_an_admin_email_goes_to_the_admin_the_code_names(): void
+    {
+        $draft = $this->makeDraft('n_admin_named');
+        $draft->update(['audience' => 'admin']);
+        $this->makeTemplate($draft, $this->defaultSet());
+        $admin = $this->user();
+
+        Notifier::send('n_admin_named', $admin);
+
+        $this->assertSame($admin->email, $this->sent()['to']);
+    }
+
+    public function test_the_name_is_escaped_in_the_body_but_not_in_the_subject(): void
+    {
+        $draft = $this->makeDraft('n_escape');
+        $this->makeTemplate($draft, $this->defaultSet(), 'Hello {{name}}');
+        $user = User::factory()->create(['first_name' => '<b>Tom', 'last_name' => "O'Neil"]);
+
+        Notifier::send('n_escape', $user);
+
+        $mail = $this->sent();
+        $this->assertSame('&lt;b&gt;Tom O&#039;Neil', $mail['replace']['name']);
+        $this->assertSame("Hello <b>Tom O'Neil", $mail['subject']);
+        $this->assertSame("<b>Tom O'Neil", $mail['toName']);
+    }
+
     public function test_an_address_without_an_account_gets_the_given_names(): void
     {
         $draft = $this->makeDraft('n_guest');

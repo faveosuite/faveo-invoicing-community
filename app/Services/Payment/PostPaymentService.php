@@ -41,7 +41,7 @@ class PostPaymentService
     public function handle(Invoice $invoice, string $gateway, ?string $gatewayReference = null): array
     {
         $this->clearCart($invoice);
-        $this->recordPayment($invoice, $gateway, $gatewayReference);
+        $payment = $this->recordPayment($invoice, $gateway, $gatewayReference);
 
         $metadata = $invoice->metadata ?? [];
 
@@ -53,11 +53,11 @@ class PostPaymentService
             default => $this->handlePurchase($invoice, $gateway),
         };
 
-        if ($invoice->grand_total && emailSendingStatus()) {
-            /** @var User $user */
+        // After fulfilment, so the receipt shows the new end dates.
+        if ($payment) {
+            PaymentReceipt::send($payment);
             $user = User::find($invoice->user_id);
-            $productNames = $invoice->invoiceItem()->pluck('product_name')->implode(', ');
-            self::sendPaymentSuccessMailtoAdmin($invoice, (float) $invoice->grand_total, $user, $productNames);
+            $user && self::sendPaymentSuccessMailtoAdmin($invoice, (float) $payment->amount, $user, $invoice->invoiceItem()->pluck('product_name')->implode(', '));
         }
 
         return $result;
@@ -205,7 +205,7 @@ class PostPaymentService
         $installationPath = (string) $metadata['installation_path'];
         $discount = isset($metadata['discount']) ? (float) $metadata['discount'] : null;
 
-        $this->executeOrders($invoice);
+        $this->executeOrders($invoice, notify: false); // the plan-change email goes out instead
 
         $newActiveOrderId = (int) OrderInvoiceRelation::where('invoice_id', $invoice->id)
             ->latest()->value('order_id');
@@ -249,7 +249,7 @@ class PostPaymentService
         return ['status' => 'success'];
     }
 
-    private function executeOrders(Invoice $invoice): void
+    private function executeOrders(Invoice $invoice, bool $notify = true): void
     {
         $alreadyExecuted = Order::whereIn(
             'id',
@@ -257,19 +257,20 @@ class PostPaymentService
         )->exists();
 
         if (! $alreadyExecuted) {
-            new OrderController()->executeOrder($invoice->id);
+            new OrderController()->executeOrder($invoice->id, $notify);
         }
     }
 
     /** Record the invoice's outstanding amount as paid via $gateway and mark it paid. Also used by admin renew. */
-    public function recordPayment(Invoice $invoice, string $gateway, ?string $gatewayReference = null): void
+    public function recordPayment(Invoice $invoice, string $gateway, ?string $gatewayReference = null): ?Payment
     {
         $outstanding = $invoice->outstanding();
+        $payment = null;
 
         if ($outstanding > 0) {
             $amount = rounding($outstanding, $invoice->currency);
 
-            Payment::create([
+            $payment = Payment::create([
                 'invoice_id' => 0,
                 'parent_id' => 0,
                 'user_id' => $invoice->user_id,
@@ -279,7 +280,8 @@ class PostPaymentService
                 'created_at' => Date::now(),
                 'currency' => $invoice->currency,
                 'gateway_reference' => $gatewayReference,
-            ])->invoices()->attach($invoice->id, ['amount' => $amount]);
+            ]);
+            $payment->invoices()->attach($invoice->id, ['amount' => $amount]);
         }
 
         // Asserted, not derived: the gateway has been paid in full, and
@@ -287,6 +289,8 @@ class PostPaymentService
         // rounds to whole units when the tax rule says so), which would
         // otherwise leave a paid invoice reading as partially paid.
         $invoice->update(['status' => 'success']);
+
+        return $payment;
     }
 
     /** After an upgrade/downgrade the new order gets a replacement auto-renewal (design 11.1). */

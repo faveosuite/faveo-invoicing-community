@@ -41,12 +41,13 @@
                                         <div>
                                             {{ alertName(alert) }}
                                             <span class="badge ms-1" :class="alert.audience === 'admin' ? 'text-bg-warning' : 'text-bg-primary'">{{ recipientName(alert.audience) }}</span>
+                                            <span v-if="alert.required" class="badge text-bg-secondary ms-1" :title="__('message.email_required_help')">{{ __('message.email_required') }}</span>
                                         </div>
                                         <div class="text-muted small">{{ __(alert.desc_lang_key) }}</div>
                                     </td>
                                     <td class="text-center">
-                                        <input class="form-check-input m-0 align-middle" type="checkbox" :checked="alert.active"
-                                               :aria-label="`${alertName(alert)}: ${__('message.email')}`" @change="alert.active = $event.target.checked">
+                                        <input class="form-check-input m-0 align-middle" type="checkbox" :checked="alert.active || alert.required"
+                                               :disabled="alert.required" :aria-label="`${alertName(alert)}: ${__('message.email')}`" @change="alert.active = $event.target.checked">
                                     </td>
                                 </tr>
                             </template>
@@ -84,10 +85,11 @@ function alertName(alert) {
 
 const recipientName = audience => audience === 'admin' ? __('message.audience_admin') : __('message.alert_client')
 
-const groupOn = cat => cat.alerts.some(a => a.active)
+const groupOn = cat => cat.alerts.some(a => a.active && !a.required)
 
+// Required emails stay on whatever the group switch says.
 function setGroup(cat, active) {
-    if (groupOn(cat) !== active) cat.alerts.forEach(a => { a.active = active })
+    if (groupOn(cat) !== active) cat.alerts.forEach(a => { a.active = active || !!a.required })
 }
 
 async function save() {

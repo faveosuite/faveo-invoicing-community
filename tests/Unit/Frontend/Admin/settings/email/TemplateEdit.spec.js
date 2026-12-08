@@ -9,7 +9,10 @@ import { createTestingPinia } from '@pinia/testing'
 import { successHandler, errorHandler } from '@/helpers/responseHandler'
 import TemplateEdit from '@/pages/admin/settings/email/TemplateEdit.vue'
 
-const STUBS = ['AppAlert', 'TextField', 'TinyMCE', 'action-button', 'loader']
+const STUBS = {
+    AppAlert: true, TextField: true, TinyMCE: true, 'action-button': true, loader: true,
+    AppModal: { props: ['showModal'], template: '<div v-if="showModal" class="modal-stub"><slot name="fields" /></div>' },
+}
 
 describe('TemplateEdit.vue', () => {
     let wrapper
@@ -17,7 +20,7 @@ describe('TemplateEdit.vue', () => {
     beforeEach(async () => {
         globalThis.mockHttp.onGet('/notify/templates/7').reply(200, {
             data: {
-                template: { id: 7, subject: 'Willkommen', content: '<p>Hallo</p>', reply_to: '', set_id: 2, template: 'welcome_mail' },
+                template: { id: 7, subject: 'Willkommen', content: '<p>Hallo</p>', reply_to: '', set_id: 2, template: 'verify_email' },
                 set: { id: 2, name: 'German', template_language: 'de' },
                 shortcodes: [{ shortcode: '{{name}}', desc_lang_key: 'message.shortcode_name' }],
                 default: { subject: 'Welcome', content: '<p>Hello</p>' },
@@ -53,5 +56,19 @@ describe('TemplateEdit.vue', () => {
         mount(TemplateEdit, { global: { plugins: [createTestingPinia()], stubs: STUBS } })
         await flushPromises()
         expect(errorHandler).toHaveBeenCalled()
+    })
+
+    it('previews what is typed, without saving', async () => {
+        globalThis.mockHttp.onPost('/notify/templates/7/preview').reply(200, { data: { subject: 'Willkommen Ann', html: '<p>layout</p>' } })
+        wrapper.vm.form.content = '<p>Neu</p>'
+
+        await wrapper.vm.openPreview()
+        await flushPromises()
+
+        expect(JSON.parse(globalThis.mockHttp.history.post[0].data)).toEqual({ subject: 'Willkommen', content: '<p>Neu</p>' })
+        expect(globalThis.mockHttp.history.patch).toHaveLength(0)
+        expect(wrapper.find('.modal-stub').text()).toContain('Willkommen Ann')
+        expect(wrapper.find('iframe').attributes('srcdoc')).toBe('<p>layout</p>')
+        expect(wrapper.find('iframe').attributes('sandbox')).toBe('')
     })
 })

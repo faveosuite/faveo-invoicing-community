@@ -8,7 +8,6 @@ use App\Jobs\SendWhatsappMessage;
 use App\Model\Common\MsgDeliveryReports;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\Invoice;
-use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Payment\Plan;
@@ -302,69 +301,47 @@ class CronController extends BaseCronController
     public function eachSubscription(): void
     {
         if (Condition::isActive('expiryMail')) {
-            $sub = $this->getSubscriptions(Condition::dayList('expiryMail'));
-            foreach ($sub as $value) {
-                $value = (object) $value;
-                $userid = $value->user_id;
-                /** @var User $user */
-                $user = $this->getUserById($userid);
-                $end = $value->update_ends_at;
-                /** @var Order $order */
-                $order = $this->getOrderById($value->order_id);
-                /** @var Invoice $invoice */
-                $invoice = $this->getInvoiceByOrderId($value->order_id);
-                /** @var InvoiceItem $item */
-                $item = $this->getInvoiceItemByInvoiceId($invoice->id);
-                $product = (int) $item->product_id;
-                $this->expiryMail('subscription_going_to_end_mail', $user, $end, $product, $order);
-            }
+            $days = Condition::dayList('expiryMail');
+            $this->remind($this->getSubscriptions($days), 'subscription_expiring', $days, 1);
         }
     }
 
     public function autoRenewalExpiryNotify(): void
     {
         if (Condition::isActive('subsExpirymail')) {
-            $Autosub = $this->getautoSubscriptions(Condition::dayList('subsExpirymail'));
-            foreach ($Autosub as $value) {
-                $value = (object) $value;
-                $userid = $value->user_id;
-                /** @var User $user */
-                $user = $this->getUserById($userid);
-                $end = $value->update_ends_at;
-                /** @var Order $order */
-                $order = $this->getOrderById($value->order_id);
-                /** @var Invoice $invoice */
-                $invoice = $this->getInvoiceByOrderId($value->order_id);
-                /** @var InvoiceItem $item */
-                $item = $this->getInvoiceItemByInvoiceId($invoice->id);
-                $product = (int) $item->product_id;
-                $this->expiryMail('auto_subscription_going_to_end', $user, $end, $product, $order, $value->id);
-            }
+            $days = Condition::dayList('subsExpirymail');
+            $this->remind($this->getautoSubscriptions($days), 'auto_subscription_going_to_end', $days, 1);
         }
     }
 
     public function postRenewalNotify(): void
     {
         if (Condition::isActive('postExpirymail')) {
-            $postSub = $this->getPostSubscriptions(Condition::dayList('postExpirymail'));
-            foreach ($postSub as $value) {
-                $value = (object) $value;
-                $userid = $value->user_id;
-                $user = $this->getUserById($userid);
-                $end = $value->update_ends_at;
-                $order = Order::find($value->order_id);
-                if ($order) {
-                    /** @var User $user */
-                    $user = $this->getUserById($userid);
-                    /** @var Order $postOrder */
-                    $postOrder = $this->getOrderById($value->order_id);
-                    /** @var Invoice $invoice */
-                    $invoice = $this->getInvoiceByOrderId($value->order_id);
-                    /** @var InvoiceItem $item */
-                    $item = $this->getInvoiceItemByInvoiceId($invoice->id);
-                    $product = (int) $item->product_id;
-                    $this->expiryMail('subscription_over_mail', $user, $end, $product, $postOrder);
-                }
+            $days = Condition::dayList('postExpirymail');
+            $this->remind($this->getPostSubscriptions($days), 'subscription_expired', $days, -1);
+        }
+    }
+
+    /**
+     * One reminder per subscription row, about the end date that brought it here.
+     *
+     * @param  mixed[]  $rows  subscription rows joined with their order
+     * @param  list<int>  $days
+     * @param  1|-1  $direction  1: days before the end, -1: days after it
+     */
+    private function remind(array $rows, string $template, array $days, int $direction): void
+    {
+        $dates = array_map(fn (int $day): string => Date::now()->addDays($day * $direction)->toDateString(), $days);
+
+        foreach ($rows as $row) {
+            $row = (object) $row;
+            $user = $this->getUserById((int) $row->user_id);
+            $order = $this->getOrderById((int) $row->order_id);
+            $end = collect([$row->update_ends_at, $row->support_ends_at, $row->ends_at])
+                ->first(fn ($date): bool => $date && in_array(substr((string) $date, 0, 10), $dates, true));
+
+            if ($user && $order && $end) {
+                $this->expiryMail($template, $user, (string) $end, (int) $row->product_id, $order, (int) $row->id);
             }
         }
     }

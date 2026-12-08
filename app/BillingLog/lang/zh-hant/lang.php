@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => '確認舊電子郵件',
     'confirm_mobile_number_change' => '確認更改手機號碼',
     'logs:delete' => '刪除系統日誌',
-    'cloud:send-instance-emails' => '發送雲端實例郵件',
     'activity-logs:cleanup' => '清理活動日誌',
     'app:crack-callback-cleanup' => '清理破解回呼',
     'app:crack-reports-cleanup' => '清理破解報告',

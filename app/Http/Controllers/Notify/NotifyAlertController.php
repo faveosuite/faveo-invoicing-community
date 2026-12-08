@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Notify;
 use App\Http\Controllers\Controller;
 use App\Model\Notify\NotifyTemplateCategory;
 use App\Model\Notify\NotifyTemplateDraft;
+use App\Services\EmailCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -24,7 +25,7 @@ class NotifyAlertController extends Controller
             ->map(fn (NotifyTemplateCategory $category): array => $category->only(['category', 'lang_key']) + [
                 'alerts' => $category->drafts->map(fn (NotifyTemplateDraft $draft): array => $draft->only([
                     'id', 'template', 'subject', 'desc_lang_key', 'audience', 'active',
-                ]))->values()->all(),
+                ]) + ['required' => EmailCatalog::isRequired($draft->template)])->values()->all(),
             ])
             ->values();
 
@@ -40,8 +41,11 @@ class NotifyAlertController extends Controller
             'alerts.*.active' => ['required', 'boolean'],
         ]);
 
+        $drafts = NotifyTemplateDraft::whereKey(array_column($request->input('alerts'), 'id'))->pluck('template', 'id');
         foreach ($request->input('alerts') as $alert) {
-            NotifyTemplateDraft::whereKey($alert['id'])->update(['active' => (bool) $alert['active']]);
+            // required emails can't be turned off
+            $active = (bool) $alert['active'] || EmailCatalog::isRequired((string) $drafts[$alert['id']]);
+            NotifyTemplateDraft::whereKey($alert['id'])->update(['active' => $active]);
         }
 
         return successResponse(__('message.alert_saved'));

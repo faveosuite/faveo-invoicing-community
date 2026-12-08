@@ -23,8 +23,11 @@ use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\AgentCountService;
 use App\Services\Cloud\CloudApi;
+use App\Services\EmailLayout;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
+use App\Services\Notifier;
+use App\Services\OrderEmails;
 use App\Services\Payment\CreditBalanceService;
 use App\Traits\TaxCalculation;
 use App\User;
@@ -202,6 +205,7 @@ class CloudExtraActivities extends Controller
 
             \Cache::forget(TenantController::TENANTS_CACHE_KEY);
             $this->jobsForCloudDomain($newDomain);
+            OrderEmails::send('cloud_domain_changed', $order, ['domain' => e($newDomain), 'url' => 'https://'.$newDomain]);
 
             return successResponse(trans('message.cloud_domain_change'));
         } catch (Exception $exception) {
@@ -589,7 +593,7 @@ class CloudExtraActivities extends Controller
         // The new order's license is created in the payment transaction, and the tenant
         // verifies it against billing on a separate connection — so it must be committed
         // first, or the tenant gets "license not found" (after already dropping its old one).
-        DB::afterCommit(function () use ($licenseCode, $installationPath, $productID, $oldLicenseCode, $terminatedOrderId, $newActiveOrderId): void {
+        DB::afterCommit(function () use ($licenseCode, $installationPath, $productID, $oldLicenseCode, $terminatedOrderId, $newActiveOrderId, $discount, $currency): void {
             try {
                 $result = $this->cloudApi()->send('POST', '/performProductUpgradeOrDowngrade', [
                     'licenseCode' => $licenseCode,
@@ -602,10 +606,23 @@ class CloudExtraActivities extends Controller
             }
 
             // Paid for already, so billing still switches orders; the instance needs fixing by hand.
+            $newOrder = Order::find($newActiveOrderId);
             if (($result['status'] ?? null) !== 'success') {
-                Logger::exception(new Exception(sprintf('Cloud plan change failed for %s (order %d → %d), apply it manually: %s', $installationPath, $terminatedOrderId, $newActiveOrderId, json_encode($result))));
+                $reason = sprintf('Cloud plan change failed for %s (order %d → %d), apply it manually: %s', $installationPath, $terminatedOrderId, $newActiveOrderId, json_encode($result));
+                Logger::exception(new Exception($reason));
+                if ($newOrder) {
+                    OrderEmails::send('cloud_failed', $newOrder);
+                }
+                Notifier::send('system_alert', null, ['heading' => 'Cloud plan change failed', 'message' => '<p>'.e($reason).'</p>']);
 
                 return;
+            }
+
+            if ($newOrder) {
+                OrderEmails::send('cloud_plan_changed', $newOrder, ['details' => EmailLayout::details([
+                    __('message.email_previous_order') => Order::whereKey($terminatedOrderId)->value('number'),
+                    __('message.email_credit_added') => $discount > 0 ? currencyFormat($discount, (string) $currency) : null,
+                ])]);
             }
 
             // The tenant runs on the new license now; the old one would otherwise still
@@ -636,17 +653,19 @@ class CloudExtraActivities extends Controller
         // the payment (the credit landed on the admin's account) and from webhooks (no user at all).
         $client = User::findOrFail((int) Order::whereKey($terminatedOrderId)->value('client'));
 
+        $currency ??= getCurrencyForClient((string) $client->country);
+        $note = sprintf(
+            'Plan downgrade: terminated order #%s, new order #%s',
+            Order::whereKey($terminatedOrderId)->value('number') ?? $terminatedOrderId,
+            Order::whereKey($newActiveOrderId)->value('number') ?? $newActiveOrderId,
+        );
+        // the plan-change email tells the customer about this credit
         resolve(CreditBalanceService::class)->grant(
             $client->id,
-            $currency ?? getCurrencyForClient((string) $client->country),
+            $currency,
             $discount,
             CreditTransaction::TYPE_DOWNGRADE_PRORATION,
-            // Order numbers, not ids: this note is shown to the client in their credit history.
-            note: sprintf(
-                'Plan downgrade: terminated order #%s, new order #%s',
-                Order::whereKey($terminatedOrderId)->value('number') ?? $terminatedOrderId,
-                Order::whereKey($newActiveOrderId)->value('number') ?? $newActiveOrderId,
-            ),
+            note: $note, // order numbers, not ids: the client sees this note in their credit history
         );
     }
 

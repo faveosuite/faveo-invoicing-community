@@ -146,4 +146,36 @@ class EmailSettingsControllerTest extends DBTestCase
         $this->postJson('/settings/email/test', ['to' => 'not-an-email', 'subject' => 'Hi', 'message' => 'Body'])->assertStatus(412);
         $this->postJson('/settings/email/test', ['to' => 'me@test.local'])->assertStatus(412);
     }
+
+    // GET/PATCH /settings/email-layout, POST /settings/email-layout/preview
+
+    public function test_layout_is_saved_and_read_back(): void
+    {
+        $layout = '<div>{{logo}}{{body}}</div>';
+
+        $this->patchJson('/settings/email-layout', ['email_brand_color' => '#123abc', 'email_custom_layout' => $layout])->assertOk();
+
+        $this->getJson('/settings/email-layout')->assertOk()
+            ->assertJsonPath('data.email_brand_color', '#123abc')
+            ->assertJsonPath('data.email_custom_layout', $layout);
+    }
+
+    public function test_layout_needs_a_valid_colour_and_body_marker(): void
+    {
+        $this->patchJson('/settings/email-layout', ['email_brand_color' => 'blue'])->assertStatus(412);
+        $this->patchJson('/settings/email-layout', ['email_brand_color' => '#123abc', 'email_custom_layout' => '<div>no marker</div>'])->assertStatus(412);
+        $this->patchJson('/settings/email-layout', ['email_brand_color' => '#123abc', 'email_custom_layout' => ''])->assertOk();
+    }
+
+    public function test_preview_shows_the_typed_layout_without_saving_it(): void
+    {
+        $before = Setting::where('id', 1)->value('email_custom_layout');
+
+        $html = $this->postJson('/settings/email-layout/preview', ['email_brand_color' => '#123abc', 'email_custom_layout' => '<main>{{body}}</main>'])
+            ->assertOk()->json('data.html');
+
+        $this->assertStringStartsWith('<main><p>Dear Ann Lee,</p>', $html);
+        $this->assertStringContainsString('background:#123abc', $html);
+        $this->assertSame($before, Setting::where('id', 1)->value('email_custom_layout'));
+    }
 }

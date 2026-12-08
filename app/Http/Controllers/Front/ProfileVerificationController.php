@@ -330,7 +330,10 @@ class ProfileVerificationController extends BaseAuthController
             throw new Exception(__('message.something_wrong'));
         }
 
-        Notifier::send($templateName, $email, ['name' => $email, 'otp' => $token], ['language' => \Auth::user()?->language]);
+        // Sent to the address being checked, which may not be the account's yet: greet the account's owner.
+        $user = \Auth::user();
+        $name = trim((string) $user?->first_name.' '.(string) $user?->last_name);
+        Notifier::send($templateName, $email, ['name' => e($name), 'otp' => $token], ['language' => $user?->language, 'to_name' => $name]);
     }
 
     private function hitVerifyRateLimit(string $verifyType): void

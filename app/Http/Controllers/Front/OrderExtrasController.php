@@ -10,8 +10,10 @@ use App\Model\Order\Order;
 use App\Model\Order\OrderEntitlement;
 use App\Model\Product\Entitlement;
 use App\Services\AgentCountService;
+use App\Services\EmailLayout;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
+use App\Services\OrderEmails;
 use App\Services\Payment\PostPaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,7 +75,18 @@ class OrderExtrasController extends Controller
             }
         }
 
-        $this->sales->setRenewQuantity($order, $item, $quantity);
+        $extra = $this->sales->setRenewQuantity($order, $item, $quantity);
+        if ($extra->renew_quantity !== null) {
+            $ends = $order->subscription?->termEndsAt();
+            OrderEmails::send('extras_changed', $order, [
+                'date' => $ends ? $ends->format('M d, Y') : '',
+                'details' => EmailLayout::details([
+                    __('message.email_extra') => $item->label,
+                    __('message.email_extra_now') => $extra->quantity,
+                    __('message.email_extra_next') => $extra->renew_quantity,
+                ]),
+            ]);
+        }
 
         // An active auto-renewal charges a stored amount; bring it in line with the new total.
         resolve(PostPaymentService::class)->updateSubscriptionPriceIfNeeded((int) $order->id);

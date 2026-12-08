@@ -8,6 +8,9 @@
                     <span v-if="set" class="badge bg-secondary ms-1">{{ set.name }} · {{ set.template_language }}</span>
                 </h4>
                 <div class="card-tools">
+                    <button type="button" class="btn btn-tool" :disabled="loading || previewing" @click="openPreview">
+                        <i class="fas fa-eye me-1"></i>{{ __('message.email_layout_preview') }}
+                    </button>
                     <button type="button" class="btn btn-tool" :disabled="loading" @click="resetToDefault">
                         <i class="fas fa-undo me-1"></i>{{ __('message.reset_to_default') }}
                     </button>
@@ -60,6 +63,20 @@
                 </div>
             </template>
         </div>
+
+        <AppModal :showModal="!!preview" :onClose="() => preview = null" :showControls="false"
+                  :containerStyle="{ width: '760px', maxWidth: '95vw' }">
+            <template #title><h4 class="mb-0">{{ __('message.email_layout_preview') }}</h4></template>
+            <template #fields>
+                <div v-if="preview">
+                    <p class="mb-1"><span class="fw-bold">{{ __('message.template_subject') }}:</span> {{ preview.subject }}</p>
+                    <p class="form-text mt-0">{{ __('message.email_preview_hint') }}</p>
+                    <!-- sandbox: the template's HTML is shown, never run -->
+                    <iframe :srcdoc="preview.html" sandbox="" :title="__('message.email_layout_preview')"
+                            class="w-100 border rounded d-block" style="height: 60vh"></iframe>
+                </div>
+            </template>
+        </AppModal>
     </div>
 </template>
 
@@ -89,6 +106,8 @@ const template = ref('')
 const set = ref(null)
 const shortcodes = ref([])
 const defaults = ref({ subject: '', content: '' })
+const preview = ref(null) // { subject, html } while the preview is open
+const previewing = ref(false)
 
 const title = computed(() => {
     const key = `message.template_name_${template.value}`
@@ -123,6 +142,19 @@ onMounted(async () => {
         loading.value = false
     }
 })
+
+// Shows what is typed now (not the saved version), exactly as it will be sent.
+async function openPreview() {
+    previewing.value = true
+    try {
+        const res = await http.post(`/notify/templates/${id}/preview`, { subject: form.subject, content: form.content })
+        preview.value = res.data.data
+    } catch (e) {
+        errorHandler(e, COMPONENT, { setErrors })
+    } finally {
+        previewing.value = false
+    }
+}
 
 async function save() {
     if (!await validateForm(templateEditSchema, form, setErrors)) return

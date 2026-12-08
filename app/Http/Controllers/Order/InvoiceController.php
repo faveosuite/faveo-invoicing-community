@@ -339,6 +339,9 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                 return errorResponse([__('message.can-not-generate-invoice')]);
             }
             $items->update(['extras' => $extras]);
+            if ($status === 'pending') {
+                $this->sendMail((int) $user_id, $invoice->id);
+            }
 
             return successResponse(__('message.invoice-generated-successfully'));
         } catch (Exception $exception) {
@@ -457,20 +460,23 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
         }
     }
 
+    /** Tells the customer about an invoice they didn't start themselves (an admin made it), so they can pay it. */
     public function sendMail(int $userid, int $invoiceid): void
     {
         $user = User::find($userid);
-        $number = Invoice::whereKey($invoiceid)->value('number');
-        if (! $user instanceof User || $number === null) {
+        $invoice = Invoice::find($invoiceid);
+        if (! $user instanceof User || ! $invoice instanceof Invoice) {
             return;
         }
 
-        Notifier::send('invoice_mail', $user, [
-            'number' => $number,
-            'address' => $user->address ?? '',
-            'invoiceurl' => $this->invoiceUrl($invoiceid),
-            'content' => $this->invoiceContent($invoiceid),
-            'currency' => $this->currency($invoiceid),
+        $currency = (string) $invoice->currency;
+        Notifier::send('invoice_created', $user, [
+            'number' => $invoice->number,
+            'total' => currencyFormat($invoice->grand_total, $currency),
+            'content' => $invoice->invoiceItem()->get()
+                ->map(fn (InvoiceItem $item): string => '<tr><td>'.e((string) $item->product_name).'</td><td>'.e((string) currencyFormat($item->subtotal, $currency)).'</td></tr>')
+                ->implode(''),
+            'invoiceurl' => url('my-invoice/'.$invoice->id),
         ]);
     }
 

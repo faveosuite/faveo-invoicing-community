@@ -47,6 +47,7 @@ class SendEmail implements ShouldQueue
         protected array $cc = [],
         protected array $attach = [],
         protected ?int $logIdentifier = null,
+        protected bool $toAdmin = false,
     ) {
     }
 
@@ -74,6 +75,7 @@ class SendEmail implements ShouldQueue
                 $this->cc,
                 $this->attach,
                 $this->logIdentifier ?? 0,
+                $this->toAdmin,
             );
         } catch (TransportExceptionInterface $e) {
             // A 5xx reply is final (no such mailbox, sender rejected): retrying only repeats it.

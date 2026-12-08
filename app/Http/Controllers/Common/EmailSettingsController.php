@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Common;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Email\EmailSettingRequest;
 use App\Model\Common\Setting;
+use App\Services\EmailLayout;
+use App\Services\Notifier;
 use Config;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -97,6 +99,41 @@ class EmailSettingsController extends Controller
         }
 
         return successResponse(__('message.test_email_sent', ['email' => $to]));
+    }
+
+    public function getLayout(): JsonResponse
+    {
+        return successResponse('', Setting::firstOrFail()->only(['email_brand_color', 'email_custom_layout']));
+    }
+
+    public function updateLayout(Request $request): JsonResponse
+    {
+        Setting::firstOrFail()->update($this->validateLayout($request));
+
+        return successResponse(__('message.email_layout_saved'));
+    }
+
+    /** The layout as typed (not saved yet) around a sample message, for the settings page preview. */
+    public function previewLayout(Request $request): JsonResponse
+    {
+        $setting = Setting::firstOrFail()->fill($this->validateLayout($request));
+        $values = Notifier::commonValues($setting, 'Ann Lee', 'ann@example.com');
+
+        return successResponse('', ['html' => EmailLayout::render(Notifier::fill(EmailLayout::sample(), $values), $values, false, $setting)['html']]);
+    }
+
+    /** @return array{email_brand_color: string, email_custom_layout: ?string} */
+    private function validateLayout(Request $request): array
+    {
+        /** @var array{email_brand_color: string, email_custom_layout: ?string} */
+        return $request->validate([
+            'email_brand_color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'email_custom_layout' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (trim((string) $value) !== '' && ! str_contains((string) $value, '{{body}}')) {
+                    $fail(__('message.email_custom_layout_needs_body'));
+                }
+            }],
+        ]);
     }
 
     /**

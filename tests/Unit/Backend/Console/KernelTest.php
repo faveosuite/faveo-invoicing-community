@@ -233,16 +233,4 @@ class KernelTest extends DBTestCase
         $this->schedule->shouldHaveReceived('command')->with('seo:generate-files')->once();
         $this->schedule->shouldHaveReceived('hourly')->atLeast()->once();
     }
-
-    public function test_cloud_instance_emails_run_in_background_without_overlap(): void
-    {
-        // Each domain check can take 10s; running in the foreground would delay later tasks.
-        $event = collect(resolve(Schedule::class)->events())
-            ->first(fn ($e): bool => str_contains((string) $e->command, 'cloud:send-instance-emails'));
-
-        $this->assertNotNull($event);
-        $this->assertSame('*/5 * * * *', $event->expression);
-        $this->assertTrue($event->runInBackground);
-        $this->assertTrue($event->withoutOverlapping);
-    }
 }

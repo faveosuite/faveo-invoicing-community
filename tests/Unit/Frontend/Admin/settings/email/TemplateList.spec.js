@@ -11,7 +11,7 @@ import { createTestingPinia } from '@pinia/testing'
 import TemplateList from '@/pages/admin/settings/email/TemplateList.vue'
 
 const CATEGORIES = [
-    { category: 'account', lang_key: 'message.cat_account', desc_lang_key: 'x', templates: [{ id: 10, template: 'welcome_mail', subject: 'Welcome', desc_lang_key: 'message.d1' }] },
+    { category: 'account', lang_key: 'message.cat_account', desc_lang_key: 'x', templates: [{ id: 10, template: 'verify_email', subject: 'Welcome', desc_lang_key: 'message.d1' }] },
     { category: 'payments', lang_key: 'message.cat_payments', desc_lang_key: 'x', templates: [{ id: 11, template: 'plugin_mail', subject: 'Plugin subject', desc_lang_key: 'message.d2' }] },
 ]
 

@@ -7,6 +7,7 @@ use App\Jobs\SendEmail;
 use App\Model\Common\Setting;
 use App\Model\Mailjob\FaveoQueue;
 use App\Model\Mailjob\QueueService;
+use App\Services\EmailLayout;
 use App\Services\Notifier;
 use App\Traits\QueueTrait;
 use Config;
@@ -14,10 +15,12 @@ use DB;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Mail\Message;
+use Illuminate\Support\HtmlString;
 use Log;
 use Logger;
 use Mail;
 use RuntimeException;
+use Throwable;
 
 class PhpMailController extends Controller
 {
@@ -53,7 +56,8 @@ class PhpMailController extends Controller
         string $fromName = '',
         string $toName = '',
         array $cc = [],
-        array $attach = []
+        array $attach = [],
+        bool $toAdmin = false
     ): void {
         // The logger may return null. The job can still run without a log row.
         /** @var Model|null $logIdentifier */
@@ -78,15 +82,22 @@ class PhpMailController extends Controller
             $toName,
             $cc,
             $attach,
-            $logIdentifier?->id
+            $logIdentifier?->id,
+            $toAdmin
         );
         // Only this job goes to the admin-chosen queue; the app's default queue is left alone.
         $job->onConnection($this->getActiveQueue()->driver);
 
         $logIdentifier?->update(['job_payload' => (new QueueTrait)->getPayloadData($job)]); // MailLog encrypts it
 
+        // Runs after the caller's transaction, outside Notifier's try: on a sync queue a mail error
+        // would otherwise surface in whatever committed (a password reset, a payment).
         DB::afterCommit(static function () use ($job): void {
-            dispatch($job);
+            try {
+                dispatch($job);
+            } catch (Throwable $throwable) {
+                Logger::exception($throwable);
+            }
         });
     }
 
@@ -137,7 +148,8 @@ class PhpMailController extends Controller
         string $toName = '',
         array $cc = [],
         array $attach = [],
-        int $logIdentifier = 0
+        int $logIdentifier = 0,
+        bool $toAdmin = false
     ): string {
         try {
             $setting = Setting::firstOrFail();
@@ -154,7 +166,7 @@ class PhpMailController extends Controller
                 $from,
                 $to,
                 $subject,
-                Notifier::fill($content, $replace),
+                EmailLayout::render(Notifier::fill($content, $replace), $replace, $toAdmin, $setting),
                 $fromName,
                 $replyTo,
                 $toName,
@@ -217,6 +229,7 @@ class PhpMailController extends Controller
     }
 
     /**
+     * @param  array{html: string, text: string}  $content
      * @param  list<string|array{address: string, name?: string}>  $cc
      * @param  list<string|array{address: string, name?: string}>  $bcc
      * @param  list<string|array{path: string, options?: array<string, mixed>}>  $attach
@@ -225,7 +238,7 @@ class PhpMailController extends Controller
         string $from,
         string $to,
         string $subject,
-        string $content,
+        array $content,
         string $fromName,
         ?string $replyTo,
         string $toName,
@@ -233,7 +246,7 @@ class PhpMailController extends Controller
         array $bcc,
         array $attach
     ): void {
-        Mail::send('emails.mail', ['data' => $content], function (Message $message) use (
+        Mail::send(['html' => new HtmlString($content['html']), 'raw' => $content['text']], [], function (Message $message) use (
             $from, $to, $subject, $fromName, $replyTo, $toName, $cc, $bcc, $attach
         ): void {
             $message->from($from, $fromName);

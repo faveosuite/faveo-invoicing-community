@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'Bekreft gammel e-post',
     'confirm_mobile_number_change' => 'Bekreft endring av mobilnummer',
     'logs:delete' => 'Slett systemlogger',
-    'cloud:send-instance-emails' => 'Send e-post for skyinstanser',
     'activity-logs:cleanup' => 'Opprydding av aktivitetslogger',
     'app:crack-callback-cleanup' => 'Opprydding av cracking-tilbakekall',
     'app:crack-reports-cleanup' => 'Opprydding av cracking-rapporter',

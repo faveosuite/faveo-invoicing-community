@@ -40,12 +40,17 @@ class BaseOrderController extends ExtendedOrderController
      *
      * @throws Exception
      */
-    public function executeOrder(int $invoiceId): Collection
+    public function executeOrder(int $invoiceId, bool $notify = true): Collection
     {
-        $userId = Invoice::findOrFail($invoiceId)->user_id;
-        $items = InvoiceItem::where('invoice_id', $invoiceId)->get();
+        $invoice = Invoice::findOrFail($invoiceId);
+        $orders = InvoiceItem::where('invoice_id', $invoiceId)->get()
+            ->map(fn (InvoiceItem $item): Order => $this->processInvoiceItem($item, $invoice->user_id));
 
-        return $items->map(fn (InvoiceItem $item): Order => $this->processInvoiceItem($item, $userId)); // @phpstan-ignore return.type
+        if ($notify && $orders->isNotEmpty()) {
+            $this->sendOrderMail($invoice, $orders);
+        }
+
+        return $orders; // @phpstan-ignore return.type
     }
 
     private function processInvoiceItem(InvoiceItem $item, int $userId): Order
@@ -87,8 +92,6 @@ class BaseOrderController extends ExtendedOrderController
                 ]);
             }
         }
-
-        $this->sendOrderMail($userId, $order->id, $item->id); // @phpstan-ignore argument.type
 
         return $order;
     }
@@ -172,35 +175,37 @@ class BaseOrderController extends ExtendedOrderController
         return $days > 0 ? Date::now()->addDays($days) : null;
     }
 
-    public function sendOrderMail(int $userid, string $orderid, int $itemid): void
+    /**
+     * One email per purchase, listing every order it created.
+     *
+     * @param  Collection<int, Order>  $orders
+     */
+    public function sendOrderMail(Invoice $invoice, Collection $orders): void
     {
-        $user = User::find($userid);
-        $order = Order::find($orderid);
-        $product = Product::find(InvoiceItem::whereKey($itemid)->value('product_id'));
-        if (! $user instanceof User || ! $order instanceof Order || ! $product instanceof Product) {
+        $user = User::find($invoice->user_id);
+        if (! $user instanceof User) {
             return;
         }
 
-        $knowledgeBaseUrl = Setting::where('id', 1)->value('knowledge_base_url');
-        $knowledgeBase = ($knowledgeBaseUrl == null
-            ? '<p>'.__('message.knowledge_base_no_url').'</p>'
-            : '<p><a class="moz-txt-link-abbreviated" href="'.$knowledgeBaseUrl.'">'.__('message.knowledge_base_with_url').'</a> '.__('message.knowledge_base_help').'</p>')
-            .'<p>'.__('message.control_panel_invoice').'</p>';
+        $rows = $orders->map(function (Order $order): string {
+            $end = resolve(OrderController::class)->expiry($order->id);
 
-        $end = resolve(OrderController::class)->expiry((int) $orderid);
+            return '<tr><td>'.e((string) Product::whereKey($order->product)->value('name')).'</td>'
+                .'<td><a href="'.e(url('my-order/'.$order->id)).'">'.e((string) $order->number).'</a></td>'
+                .'<td>'.e((string) $order->serial_key).'</td>'
+                .'<td>'.($end ? Date::parse($end)->format('M d, Y') : __('message.email_no_expiry')).'</td></tr>';
+        });
 
-        Notifier::send('order_mail', $user, [
-            'orderHeading' => $product->downloadable ? 'Download' : 'Order',
-            'serialkeyurl' => url('my-order/'.$orderid),
-            // Hosted products have nothing to download: the mail links to the order instead.
-            'downloadurl' => $product->downloadable ? ($order->order_status == 'Executed' ? url('download/'.$orderid) : '') : url('my-order/'.$orderid),
-            'invoiceurl' => $this->invoiceUrl((int) $orderid),
-            'product' => $product->name,
-            'number' => $order->number,
-            'expiry' => $end ? Date::parse($end)->format('M d, Y') : '',
-            'url' => resolve(OrderController::class)->renew((int) $orderid),
-            'knowledge_base' => $knowledgeBase,
-            'licenseCode' => $order->serial_key,
+        $knowledgeBase = Setting::where('id', 1)->value('knowledge_base_url');
+
+        Notifier::send('order_confirmed', $user, [
+            'orders' => $rows->implode(''),
+            'url' => url($orders->count() === 1 ? 'my-order/'.$orders->first()?->id : 'my-orders'),
+            'invoiceurl' => url('my-invoice/'.$invoice->id),
+            'number' => $invoice->number,
+            'knowledge_base' => $knowledgeBase
+                ? '<p>'.__('message.email_knowledge_base', ['url' => e($knowledgeBase)]).'</p>'
+                : '',
         ]);
     }
 

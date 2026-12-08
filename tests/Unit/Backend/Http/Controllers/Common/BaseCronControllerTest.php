@@ -395,9 +395,9 @@ class BaseCronControllerTest extends DBTestCase
 
     public function test_expiry_mail_skips_an_unknown_product_or_a_bad_date(): void
     {
-        $this->cron->expiryMail('subscription_over_mail', $this->user, date('Y-m-d'), 999999, $this->order);
-        $this->cron->expiryMail('subscription_over_mail', $this->user, '', $this->product->id, $this->order);
-        $this->cron->expiryMail('subscription_over_mail', $this->user, 'not a date', $this->product->id, $this->order);
+        $this->cron->expiryMail('subscription_expired', $this->user, date('Y-m-d'), 999999, $this->order);
+        $this->cron->expiryMail('subscription_expired', $this->user, '', $this->product->id, $this->order);
+        $this->cron->expiryMail('subscription_expired', $this->user, 'not a date', $this->product->id, $this->order);
 
         Queue::assertNothingPushed();
     }
@@ -405,9 +405,9 @@ class BaseCronControllerTest extends DBTestCase
     public function test_expiry_mail_is_queued_for_the_customer(): void
     {
         \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
-        \App\Model\Notify\NotifyTemplate::for('subscription_over_mail') || $this->markTestSkipped('subscription_over_mail template not seeded');
+        \App\Model\Notify\NotifyTemplate::for('subscription_expired') || $this->markTestSkipped('subscription_over_mail template not seeded');
 
-        $this->cron->expiryMail('subscription_over_mail', $this->user, date('Y-m-d'), $this->product->id, $this->order);
+        $this->cron->expiryMail('subscription_expired', $this->user, date('Y-m-d'), $this->product->id, $this->order);
 
         Queue::assertPushed(\App\Jobs\SendEmail::class, 1);
     }

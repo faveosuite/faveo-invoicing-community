@@ -14,6 +14,7 @@ use App\Model\Order\Order;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
 use App\Services\EntitlementService;
+use App\Services\OrderEmails;
 use App\User;
 use Exception;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -148,6 +149,12 @@ class LicenseController extends Controller
         ]);
 
         $this->syncSubscriptionDates($license);
+
+        // Suspended by our team: the customer's product stops activating, so they need to know.
+        if ($license->wasChanged('license_status') && ! $license->license_status) {
+            $order = Order::where('number', $license->license_order_number)->first();
+            $order && OrderEmails::send('license_suspended', $order);
+        }
 
         $clientFormatted = LicenseHelper::formatClient($license->license_code, $license->user?->email);
 

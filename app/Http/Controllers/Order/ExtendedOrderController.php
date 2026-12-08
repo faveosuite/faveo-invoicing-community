@@ -7,11 +7,13 @@ use App\Http\Controllers\Controller;
 use App\License\Services\InstallationService;
 use App\License\Services\LicenseService;
 use App\Model\Order\Order;
+use App\Services\OrderEmails;
 use DB;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Logger;
@@ -103,6 +105,11 @@ class ExtendedOrderController extends Controller
                 resolve(InstallationService::class)
                     ->deleteByLicenseCode($licenseCode);
             });
+
+            // A customer resetting their own license sees it happen; one reset by our team is news to them.
+            if (Auth::user()?->role === 'admin' && (int) $order->client !== Auth::id()) {
+                OrderEmails::send('license_reissued', $order);
+            }
 
             return successResponse(__('message.license_reissued'));
         } catch (ModelNotFoundException $exception) {

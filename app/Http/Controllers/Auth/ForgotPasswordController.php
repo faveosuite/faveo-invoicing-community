@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Model\Common\Setting;
 use App\Rules\Honeypot;
 use App\Services\Notifier;
 use App\User;
@@ -47,21 +46,16 @@ class ForgotPasswordController extends Controller
                 'email.email' => __('validation.custom_email.email'),
             ]);
 
-        $mailEnabled = emailSendingStatus();
-
         try {
-            Password::broker()->sendResetLink(['email' => $request->input('email')], function (User $user, string $token) use ($mailEnabled): void {
-                if ($mailEnabled) {
-                    $this->mailResetLink($user, $token);
-                }
+            // A required email: it goes out even when email sending is switched off.
+            Password::broker()->sendResetLink(['email' => $request->input('email')], function (User $user, string $token): void {
+                $this->mailResetLink($user, $token);
             });
         } catch (\Throwable $throwable) {
             \Logger::exception($throwable);
         }
 
-        return $mailEnabled
-            ? successResponse(__('validation.forgot_email_validation'))
-            : errorResponse(__('validation.forgot_email_validation'));
+        return successResponse(__('validation.forgot_email_validation'));
     }
 
     private function mailResetLink(User $user, string $token): void
@@ -69,6 +63,6 @@ class ForgotPasswordController extends Controller
         // Email in the link: tokens are stored hashed, so they're looked up by email.
         $url = route('password.reset', ['token' => $token, 'email' => $user->email]);
 
-        Notifier::send('forgot_password_mail', $user, ['url' => $url, 'contact-us' => Setting::where('id', 1)->value('website')]);
+        Notifier::send('password_reset', $user, ['url' => $url, 'minutes' => (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60)]);
     }
 }

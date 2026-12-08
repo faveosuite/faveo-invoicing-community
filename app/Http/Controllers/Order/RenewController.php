@@ -11,6 +11,7 @@ use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\AgentCountService;
+use App\Services\Payment\PaymentReceipt;
 use App\Services\Payment\PostPaymentService;
 use App\Services\SubscriptionRenewalService;
 use App\Traits\TaxCalculation;
@@ -128,7 +129,8 @@ class RenewController extends BaseRenewController
                     // Admin renew has already extended the dates above, so its invoice is settled
                     // here with the method the admin chose. Left pending, paying it later would run
                     // successRenew() and extend the dates a second time.
-                    resolve(PostPaymentService::class)->recordPayment($invoice->invoice, $payment_method);
+                    $payment = resolve(PostPaymentService::class)->recordPayment($invoice->invoice, $payment_method);
+                    $payment && PaymentReceipt::send($payment);
 
                     return $sub;
                 }

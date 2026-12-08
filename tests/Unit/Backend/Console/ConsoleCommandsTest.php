@@ -14,11 +14,9 @@ use App\Console\Commands\invoiceDeletion;
 use App\Console\Commands\moveImages;
 use App\Console\Commands\PostExpiryCron;
 use App\Console\Commands\ReoonLogsDeletion;
-use App\Console\Commands\SendCloudInstanceEmails;
 use App\Console\Commands\SetupTestEnv;
 use App\Console\LoggableCommand;
 use App\Model\Mailjob\Condition;
-use App\Services\Cloud\CloudInstanceEmailNotifier;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Mockery;
@@ -98,22 +96,6 @@ class ConsoleCommandsTest extends DBTestCase
         // StatusSetting.msg91_report_delete_status = null → exits early
         $this->artisan('cleanup:msg-reports');
         $this->assertTrue(true);
-    }
-
-    // ─────────────────── SendCloudInstanceEmails ───────────────────
-
-    public function test_send_cloud_instance_emails_command_has_correct_signature(): void
-    {
-        $this->assertSame('cloud:send-instance-emails', new SendCloudInstanceEmails()->getName());
-    }
-
-    public function test_send_cloud_instance_emails_runs_the_notifier(): void
-    {
-        $notifier = Mockery::mock(CloudInstanceEmailNotifier::class);
-        $notifier->shouldReceive('__invoke')->once();
-        $this->app->instance(CloudInstanceEmailNotifier::class, $notifier);
-
-        $this->artisan('cloud:send-instance-emails')->assertExitCode(0);
     }
 
     // ─────────────────── CleanupActivityLogs ───────────────────

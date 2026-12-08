@@ -410,7 +410,7 @@ class Order extends BaseModel
     {
         // Stop gateway auto-renewal first, or the client keeps being charged for a deleted order.
         try {
-            resolve(AutoRenewalManager::class)->disable($this, 'order_closed');
+            resolve(AutoRenewalManager::class)->disable($this, 'order_closed', notify: false); // whoever deletes it sends the email
         } catch (\Throwable $throwable) {
             \Logger::exception($throwable);
         }

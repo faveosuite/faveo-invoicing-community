@@ -20,7 +20,9 @@ use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\Cloud\CloudApi;
+use App\Services\EmailLayout;
 use App\Services\Notifier;
+use App\Services\OrderEmails;
 use App\User;
 use Auth;
 use DB;
@@ -231,11 +233,6 @@ class TenantController extends Controller
                 'domain.regex' => 'Special characters are not allowed in domain name',
             ]);
 
-        $settings = Setting::find(1);
-        if (! $settings) {
-            return errorResponse(trans('message.something_bad'));
-        }
-
         $userInformation = $request->has('userInfo') ? User::find($request->input('userInfo')) : $this->authUser();
         if (! $userInformation instanceof User) {
             $userInformation = $this->authUser();
@@ -282,6 +279,7 @@ class TenantController extends Controller
                 $this->prepareMessages($faveoCloud, $userEmail);
                 Logger::exception(new Exception(sprintf('Cloud tenant create failed for %s: %s', $faveoCloud, json_encode($result))));
                 $this->googleChat($result['message'] ?? '');
+                $this->cloudFailed($order, $faveoCloud, (string) ($result['message'] ?? ''));
 
                 return errorResponse(trans('message.something_bad'));
             }
@@ -303,27 +301,27 @@ class TenantController extends Controller
             ]);
             // template
             $productName = Product::find($order->product)->name ?? '';
-            $resultMessage = $result['message'] ?? '';
-            $resultInstallationUrl = $result['installationUrl'] ?? '';
-            $resultReason = $result['reason'] ?? '';
-            $message = ($resultReason != '') ? __('message.'.$resultMessage, ['installationUrl' => $resultInstallationUrl, 'reason' => $resultReason]) : // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
-                                    __('message.'.$resultMessage, ['installationUrl' => $resultInstallationUrl]);
-            $message = str_replace('website', strtolower((string) $product), (string) $message);
-            $message = str_replace('. You will receive password on your registered email', '', $message);
-            $userData = $message.'<br><br> Email:'.' '.$userEmail.'<br>'.'Password:'.' '.($result['password'] ?? '');
             logActivity(
                 sprintf("Cloud instance <b><a href='http://%s' target='_blank'>%s</a></b> created successfully for user <b><a href='", $faveoCloud, $faveoCloud).url(self::USERS_PAGE.$userId).sprintf("'><strong>%s %s</strong></a></b>", $userFirstName, $userLastName),
                 'created',
                 'Cloud'
             );
             $this->prepareMessages($faveoCloud, $userEmail, success: true);
+            $reason = (string) ($result['reason'] ?? '');
+            // No password by email: the customer sets it with "Forgot password" on the instance.
+            $address = (string) (($result['installationUrl'] ?? '') ?: 'https://'.$faveoCloud);
             Notifier::send('cloud_created', $userInformation, [
-                'message' => $userData,
-                'product' => $productName,
-                'title' => $settings->title,
+                'product' => e($productName),
+                'domain' => e($faveoCloud),
+                'url' => $address,
+                'details' => EmailLayout::details([
+                    __('message.email_cloud_address') => $address,
+                    __('message.email_cloud_sign_in') => $userEmail,
+                    __('message.password') => __('message.email_cloud_password'),
+                ]),
             ]);
 
-            if ($resultReason != '') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
+            if ($reason !== '') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
                 $data = ['status' => $result['status'] ?? '', 'message' => ($result['message'] ?? '').trans('message.cloud_created_successfully'), 'installationUrl' => $result['installationUrl'] ?? '', 'reason' => $result['reason'] ?? '', 'Free_trial_domain' => $faveoCloud];
 
                 return successResponse('', $data);
@@ -336,6 +334,7 @@ class TenantController extends Controller
             Logger::exception($exception);
             $message = $exception->getMessage().' Domain: '.$faveoCloud.' Email: '.$userEmail;
             $this->googleChat($message);
+            $this->cloudFailed($order, $faveoCloud, $exception->getMessage());
 
             return errorResponse(trans('message.something_bad'));
         }
@@ -378,6 +377,9 @@ class TenantController extends Controller
                 DB::table('free_trial_allowed')->where('domain', $request->input('id'))->delete();
                 if (! empty($request->orderId)) {
                     $this->statusChange($request->orderId);
+                    if ($request->boolean('notify', true)) {
+                        $this->deletedEmail((int) $request->orderId, (string) $request->input('reason', ''));
+                    }
                 }
 
                 if (! empty($request->orderId)) {
@@ -436,7 +438,7 @@ class TenantController extends Controller
         $order->subscription()->update(['is_deleted' => 1]);
 
         try {
-            resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($order, 'order_closed');
+            resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($order, 'order_closed', notify: false); // the deletion sends its own email
         } catch (Throwable $throwable) {
             // The instance is already gone; don't fail the deletion over this — log it for follow-up.
             Logger::exception($throwable);
@@ -544,6 +546,7 @@ class TenantController extends Controller
                 $this->reissueCloudLicense($order_id);
                 // Only the instance goes; the order stays, marked the same way the admin delete does.
                 $this->statusChange($order_id);
+                $this->deletedEmail($order_id, __('message.email_cloud_deleted_by_you'));
                 DB::table('free_trial_allowed')->where('domain', $installation_path)->delete();
 
                 $loggingUser = Auth::check()
@@ -620,6 +623,24 @@ class TenantController extends Controller
         } else {
             $this->googleChat('Hello, It has come to my notice that this domain has not been created successfully Domain name:'.$domain.' and this is their email: '.$user.'&#10060;'."\u{2716}\u{2716}\u{2716}");
         }
+    }
+
+    private function deletedEmail(int $orderId, string $reason): void
+    {
+        $order = Order::find($orderId);
+        if ($order) {
+            OrderEmails::send('cloud_deleted', $order, ['reason' => e($reason)]);
+        }
+    }
+
+    /** The customer has paid: tell them we're on it, and tell the admin what broke. */
+    private function cloudFailed(Order $order, string $domain, string $reason): void
+    {
+        OrderEmails::send('cloud_failed', $order);
+        Notifier::send('system_alert', null, [
+            'heading' => 'Cloud instance setup failed',
+            'message' => EmailLayout::details(['Order' => $order->number, 'Domain' => $domain, 'Reason' => $reason]),
+        ]);
     }
 
     private function googleChat(string $text): void

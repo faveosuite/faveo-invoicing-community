@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'Confirmer l’ancien e-mail',
     'confirm_mobile_number_change' => 'Confirmer le changement de numéro mobile',
     'logs:delete' => 'Supprimer les journaux système',
-    'cloud:send-instance-emails' => "Envoyer les e-mails d'instance cloud",
     'activity-logs:cleanup' => "Nettoyage des journaux d'activité",
     'app:crack-callback-cleanup' => 'Nettoyage des callbacks de piratage',
     'app:crack-reports-cleanup' => 'Nettoyage des rapports de piratage',

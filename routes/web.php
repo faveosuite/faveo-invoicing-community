@@ -557,6 +557,7 @@ Route::middleware('installAgora')->group(function (): void {
             Route::get('templates', [NotifyTemplateController::class, 'getTemplateList']);
             Route::get('templates/{id}', [NotifyTemplateController::class, 'getTemplateDetails']);
             Route::patch('templates/{id}', [NotifyTemplateController::class, 'updateTemplate']);
+            Route::post('templates/{id}/preview', [NotifyTemplateController::class, 'previewTemplate']);
             Route::get('alerts', [NotifyAlertController::class, 'getAlerts']);
             Route::patch('alerts', [NotifyAlertController::class, 'updateAlerts']);
         });
@@ -571,6 +572,9 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('settings/email', [EmailSettingsController::class, 'settingsEmail']);
         Route::patch('settings/email', [EmailSettingsController::class, 'postSettingsEmail']);
         Route::post('settings/email/test', [EmailSettingsController::class, 'sendTestEmail']);
+        Route::get('settings/email-layout', [EmailSettingsController::class, 'getLayout']);
+        Route::patch('settings/email-layout', [EmailSettingsController::class, 'updateLayout']);
+        Route::post('settings/email-layout/preview', [EmailSettingsController::class, 'previewLayout']);
         Route::post('email-settings-save', [SettingsController::class, 'emailSettingsSave']);
         Route::get('settings/email-validation', [SettingsController::class, 'getEmailValidationSettings']);
         Route::get('settings/email-validation-logs', [SettingsController::class, 'listEmailValidationLogs']);

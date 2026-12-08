@@ -9,6 +9,7 @@ use App\Model\Payment\AutoRenewalEvent;
 use App\Model\Payment\GatewayEvent;
 use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\PaymentRefund;
+use App\Services\EmailLayout;
 use App\Services\Notifier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class PaymentsHealthSummary extends Command
         'disputes_24h' => 'Dispute updates (last 24 hours)',
         'recovered_by_reconciler_24h' => 'Payments recovered without a webhook (last 24 hours)',
         'abandoned_24h' => 'Payments abandoned (last 24 hours)',
+        'failed_24h' => 'Payments declined (last 24 hours)',
         'inbox_failing' => 'Gateway webhooks failing to process',
         'inbox_unprocessed_over_1h' => 'Gateway webhooks waiting over 1 hour',
         'auto_renewals_action_required' => 'Auto-renewals waiting for the customer to approve a payment',
@@ -42,8 +44,8 @@ class PaymentsHealthSummary extends Command
             return self::SUCCESS;
         }
 
-        $rows = collect($counts)->filter()->map(fn (int $n, string $key): string => '<tr><td style="padding:6px 12px 6px 0;">'.self::LABELS[$key].'</td><td style="padding:6px 0;"><strong>'.$n.'</strong></td></tr>')->implode('');
-        Notifier::send('payments_health_summary', null, ['summary' => '<table>'.$rows.'</table>']);
+        $rows = collect($counts)->filter()->mapWithKeys(fn (int $n, string $key): array => [self::LABELS[$key] => $n])->all();
+        Notifier::send('payments_health_summary', null, ['summary' => EmailLayout::details($rows)]);
 
         return self::SUCCESS;
     }
@@ -62,6 +64,7 @@ class PaymentsHealthSummary extends Command
                 ->where(fn ($q) => $q->where('payload->type', 'like', '%dispute%')->orWhere('payload->event', 'like', '%dispute%'))->count(),
             'recovered_by_reconciler_24h' => DB::table('activity_log')->where('description', 'Payment recovered by reconciler')->where('created_at', '>=', $since)->count(),
             'abandoned_24h' => PaymentAttempt::where('status', PaymentAttempt::ABANDONED)->where('updated_at', '>=', $since)->count(),
+            'failed_24h' => PaymentAttempt::where('status', PaymentAttempt::FAILED)->where('updated_at', '>=', $since)->count(),
             'inbox_failing' => $inbox()->where('attempts', '>', 0)->count(),
             'inbox_unprocessed_over_1h' => $inbox()->where('received_at', '<', now()->subHour())->count(),
             'auto_renewals_action_required' => AutoRenewal::where('status', 'action_required')->count(),

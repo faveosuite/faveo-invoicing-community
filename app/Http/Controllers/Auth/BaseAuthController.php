@@ -24,7 +24,7 @@ class BaseAuthController extends Controller
             AccountActivate::where('email', $email)->delete();
             AccountActivate::create(['email' => $email, 'token' => $token]);
 
-            Notifier::send('welcome_mail', $user, ['otp' => $token]);
+            Notifier::send('verify_email', $user, ['otp' => $token]);
         } catch (Exception $exception) {
             throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
         }
