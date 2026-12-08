@@ -147,10 +147,10 @@ HTML,
 <p><a class="button" href="{{invoiceurl}}">Pay now</a></p>
 <p>Already paid? Please ignore this reminder; it can take a little while to show.</p>
 HTML,
-    'subscription_expiring' => $expiry("<p>Your {{product}} subscription ends on <strong>{{expiry}}</strong>. Renew it to keep getting updates and support without a break.</p>", 'Ends on'),
-    'subscription_expired' => $expiry("<p>Your {{product}} subscription ended on <strong>{{expiry}}</strong>. Renew it to get updates and support again.</p>", 'Ended on'),
+    'subscription_expiring' => $expiry('<p>Your {{product}} subscription ends on <strong>{{expiry}}</strong>. Renew it to keep getting updates and support without a break.</p>', 'Ends on'),
+    'subscription_expired' => $expiry('<p>Your {{product}} subscription ended on <strong>{{expiry}}</strong>. Renew it to get updates and support again.</p>', 'Ended on'),
     'subscription_extended' => $order(
-        "<p>Your {{product}} subscription (order {{number}}) was extended. It now runs until <strong>{{expiry}}</strong>.</p>",
+        '<p>Your {{product}} subscription (order {{number}}) was extended. It now runs until <strong>{{expiry}}</strong>.</p>',
         'View my order'
     ),
     'order_cancelled' => $order(
@@ -276,7 +276,7 @@ HTML,
         'View my order'
     ),
     'cloud_domain_changed' => $order(
-        "<p>The address of your {{product}} instance (order {{number}}) is now <strong>{{domain}}</strong>. Please use it from now on and update any bookmarks.</p>",
+        '<p>The address of your {{product}} instance (order {{number}}) is now <strong>{{domain}}</strong>. Please use it from now on and update any bookmarks.</p>',
         'Open {{product}}'
     ),
     'cloud_deleted' => <<<'HTML'

@@ -6,7 +6,6 @@ use App\Http\Controllers\Order\TaxRatesAndCodeExpiryController;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Payment;
-use App\Model\Payment\Currency;
 use App\Model\Payment\PromoProductRelation;
 use App\Model\Payment\Promotion;
 use App\Model\Product\Product;
