@@ -60,7 +60,7 @@ class FreeTrialService
             $invoice = $this->createInvoice($user, $plan, $currency, $domain);
             $this->createInvoiceItem($invoice, $product, $plan, $currency);
 
-            $order = (new OrderController)->executeOrder($invoice->id)->firstWhere('product', $product->id);
+            $order = (new OrderController)->executeOrder($invoice->id, notify: false)->firstWhere('product', $product->id);
 
             return $order instanceof Order
                 ? $order

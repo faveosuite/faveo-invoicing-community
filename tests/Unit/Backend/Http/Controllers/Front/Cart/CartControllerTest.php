@@ -188,7 +188,7 @@ class CartControllerTest extends DBTestCase
         $this->assertContains($response->status(), [200, 201, 400, 422, 500]);
     }
 
-    public function test_place_order_mails_the_invoice_once_per_new_invoice(): void
+    public function test_place_order_sends_no_invoice_email(): void
     {
         Queue::fake();
         Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
@@ -200,26 +200,7 @@ class CartControllerTest extends DBTestCase
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 100]);
         $this->postJson('my-cart/items', ['product_id' => $product->id, 'plan_id' => $plan->id, 'quantity' => 1]);
 
-        $first = $this->postJson('my-cart/place-order', ['gateway' => 'Stripe'])->assertOk();
-        // Re-checkout rebuilds the same pending invoice, so no second mail.
-        $second = $this->postJson('my-cart/place-order', ['gateway' => 'Stripe'])->assertOk();
-
-        $this->assertSame($first->json('data.invoice_id'), $second->json('data.invoice_id'));
-        Queue::assertPushed(SendEmail::class, 1);
-    }
-
-    public function test_place_order_sends_no_mail_when_email_sending_is_off(): void
-    {
-        Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 0]);
-        $user = User::factory()->create();
-        $this->actingAs($user);
-
-        $product = Product::factory()->create(['require_domain' => 0]);
-        $plan = Plan::factory()->create(['product' => $product->id, 'status' => 1]);
-        PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 100]);
-        $this->postJson('my-cart/items', ['product_id' => $product->id, 'plan_id' => $plan->id, 'quantity' => 1]);
-
+        // The customer is on the payment page; the order email follows the payment.
         $this->postJson('my-cart/place-order', ['gateway' => 'Stripe'])->assertOk();
 
         Queue::assertNotPushed(SendEmail::class);

@@ -18,6 +18,7 @@ use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
 use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Subscription;
+use App\Services\AccountEmails;
 use App\Traits\SystemActivityLogsTrait;
 use DB;
 use Gravatar;
@@ -444,12 +445,19 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
     }
 
     #[Override]
+    protected static function booted(): void
+    {
+        static::updated(AccountEmails::changed(...));
+    }
+
+    #[Override]
     public function save(array $options = []): bool
     {
         $changed = $this->isDirty() ? $this->getDirty() : false;
         $result = parent::save($options);
         $role = $this->role;
-        if ($changed && $role == 'user' && emailSendingStatus()) {
+        // A changed manager only: a new account gets the welcome email instead.
+        if ($changed && $role == 'user' && ! $this->wasRecentlyCreated) {
             if (checkArray('manager', $changed) && $this->manager) {
                 dispatch(new NotifyManagerChange([$this->id], 'manager', (int) $this->getRawOriginal('manager')));
             }

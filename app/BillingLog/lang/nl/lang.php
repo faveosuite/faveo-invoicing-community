@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'Oud e-mailadres bevestigen',
     'confirm_mobile_number_change' => 'Wijziging van mobiel nummer bevestigen',
     'logs:delete' => 'Systeemlogboeken verwijderen',
-    'cloud:send-instance-emails' => 'Cloudinstantie-e-mails verzenden',
     'activity-logs:cleanup' => 'Activiteitenlogboeken opschonen',
     'app:crack-callback-cleanup' => 'Cracking-callbacks opschonen',
     'app:crack-reports-cleanup' => 'Cracking-rapporten opschonen',

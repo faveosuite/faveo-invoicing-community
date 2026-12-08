@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Http\Controllers\Report\ConcreteExportHandleController;
+use App\Services\Notifier;
 use App\User;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Throwable;
 
 class ReportExport implements ShouldQueue
 {
@@ -17,6 +20,8 @@ class ReportExport implements ShouldQueue
     protected ConcreteExportHandleController $exportHandleController;
 
     public int $tries = 5;
+
+    private const array NAMES = ['users' => 'user', 'invoices' => 'invoice', 'orders' => 'order', 'tenats' => 'tenant'];
 
     public int $timeout = 300;
 
@@ -42,29 +47,38 @@ class ReportExport implements ShouldQueue
         }
 
         try {
-            $this->export();
+            $response = $this->export();
+            if ($response instanceof JsonResponse && $response->status() >= 400) {
+                $this->mailFailure($requester, (string) ($response->getData(true)['message'] ?? ''));
+            }
+        } catch (Throwable $exception) {
+            // most often "no data to export": retrying won't change that, so tell the admin instead
+            $this->mailFailure($requester, $exception->getMessage());
         } finally {
             resolve('auth')->forgetGuards(); // the worker is long-lived; don't leak this user into the next job
         }
     }
 
-    private function export(): void
+    private function export(): ?JsonResponse
     {
-        switch ($this->reportType) {
-            case 'users':
-                $this->exportHandleController->userExports($this->selectedColumns, $this->searchParams, $this->email);
-                break;
-            case 'invoices':
-                $this->exportHandleController->invoiceExports($this->selectedColumns, $this->searchParams, $this->email);
-                break;
-            case 'orders':
-                $this->exportHandleController->orderExports($this->selectedColumns, $this->searchParams, $this->email);
-                break;
-            case 'tenats':
-                $this->exportHandleController->tenantExports($this->selectedColumns, $this->searchParams, $this->email);
-                break;
-            default:
-                return;
+        if ($this->reportType === 'tenats') {
+            $this->exportHandleController->tenantExports($this->selectedColumns, $this->searchParams, $this->email); // throws on failure
+
+            return null;
+        }
+
+        return match ($this->reportType) {
+            'users' => $this->exportHandleController->userExports($this->selectedColumns, $this->searchParams, $this->email),
+            'invoices' => $this->exportHandleController->invoiceExports($this->selectedColumns, $this->searchParams, $this->email),
+            'orders' => $this->exportHandleController->orderExports($this->selectedColumns, $this->searchParams, $this->email),
+            default => null,
+        };
+    }
+
+    private function mailFailure(?User $requester, string $reason): void
+    {
+        if ($requester) {
+            Notifier::send('report_failed', $requester, ['report' => self::NAMES[$this->reportType] ?? (string) $this->reportType, 'reason' => e($reason)]);
         }
     }
 }

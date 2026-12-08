@@ -13,6 +13,8 @@ use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Payment_log;
 use App\Services\Notifier;
+use App\Services\Payment\PaymentReceipt;
+use App\Services\Payment\PostPaymentService;
 use App\User;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -46,17 +48,10 @@ class AutoRenewalNotifier
                 return;
             }
             $product = (string) Product::where('id', $sub->product_id)->value('name');
+            $payment = $invoice->payments()->latest('payments.id')->first();
+            $payment && PaymentReceipt::send($payment);
             $total = currencyFormat((float) $invoice->grand_total, (string) $invoice->currency);
-            Notifier::send('payment_successfull', $user, [
-                'product' => $product,
-                'total' => $total,
-                'number' => (string) $order->number,
-                'future_expiry' => $sub->update_ends_at ? date('l, F j, Y', (int) strtotime((string) $sub->update_ends_at)) : '',
-            ]);
-            Notifier::send('admin_payment_alert', null, [
-                'heading' => 'Payment Successful',
-                'message' => "Payment for {$product} of {$total} successful by {$user->first_name} {$user->last_name} Email: {$user->email}",
-            ], ['category' => 'payment_successfull']);
+            PostPaymentService::adminPaymentAlert('Auto-renewal payment received', $invoice, (float) $invoice->grand_total, $user, null, $product);
             Payment_log::record($user->email, (string) $row->gateway, 'success', (string) $order->number, amount: $total, payment_type: 'Product renew');
         });
     }
@@ -88,7 +83,7 @@ class AutoRenewalNotifier
             $context = $row === null ? '' : sprintf(' Order %s, customer %s, gateway %s, subscription %s.',
                 (string) Order::where('id', $row->order_id)->value('number'), (string) User::where('id', $row->user_id)->value('email'),
                 ucfirst((string) $row->gateway), (string) $row->gateway_subscription_id);
-            Notifier::send('admin_payment_alert', null, ['heading' => $subject, 'message' => "{$subject}: {$detail}{$context}"], ['category' => 'payment-failed']);
+            Notifier::send('admin_payment_alert', null, ['heading' => $subject, 'message' => '<p>'.e($detail.$context).'</p>'], ['category' => 'payment-failed']);
         });
     }
 

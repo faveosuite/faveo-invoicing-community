@@ -336,6 +336,35 @@ class CronControllerTest extends DBTestCase
         $this->assertTrue(true);
     }
 
+    public function test_expiry_reminder_uses_the_subscription_product_and_the_date_that_matched(): void
+    {
+        $user = \App\User::factory()->create();
+        $product = \App\Model\Product\Product::create(['name' => 'Cron reminder '.uniqid()]);
+        // no invoice at all: the reminder used to crash looking for the plan invoice
+        $order = \App\Model\Order\Order::create(['client' => $user->id, 'product' => $product->id, 'order_status' => 'executed', 'number' => (string) mt_rand(10000000, 99999999)]);
+        $soon = now()->addDays(3)->toDateString();
+        \App\Model\Product\Subscription::create([
+            'user_id' => $user->id, 'order_id' => $order->id, 'product_id' => $product->id, 'is_subscribed' => 0,
+            'update_ends_at' => now()->addDays(40), 'support_ends_at' => $soon.' 10:00:00', 'ends_at' => now()->addDays(40),
+        ]);
+        $this->switchTask('expiryMail', on: true);
+        $this->setTaskDays('expiryMail', [3]);
+
+        $cron = new class extends CronController
+        {
+            /** @var list<array{string, int, int, string}> */
+            public array $sent = [];
+
+            public function expiryMail(string $template, \App\User $user, string $end, int $productId, \App\Model\Order\Order $order, ?int $sub = null): void
+            {
+                $this->sent[] = [$template, $productId, $order->id, $end];
+            }
+        };
+        $cron->eachSubscription();
+
+        $this->assertContains(['subscription_expiring', $product->id, $order->id, $soon.' 10:00:00'], $cron->sent);
+    }
+
     private function switchTask(string $job, bool $on): void
     {
         Condition::where('job', $job)->update(['active' => $on]);

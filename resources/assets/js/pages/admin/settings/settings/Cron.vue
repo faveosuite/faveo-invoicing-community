@@ -161,6 +161,20 @@
                             :disabled="!statuses.postExpirymail"
                         />
                     </div>
+                    <div class="col-md-4">
+                        <DynamicSelect
+                            name="invoiceReminder"
+                            :label="__('message.invoice_reminder_days')"
+                            :tooltip="__('message.invoice_reminder_days_tooltip')"
+                            :elements="reminderElements.filter(o => !days.invoiceReminder.includes(o.id))"
+                            :value="reminderElements.filter(o => days.invoiceReminder.includes(o.id))"
+                            :onChange="(val) => days.invoiceReminder = (val || []).map(o => o.id)"
+                            :multiple="true"
+                            :closeOnSelect="false"
+                            :clearable="false"
+                            :disabled="!statuses.invoiceReminder"
+                        />
+                    </div>
                     <div v-for="field in dayFields" :key="field.key" class="col-md-4">
                         <DynamicSelect
                             :name="field.key"
@@ -233,6 +247,7 @@ const jobs = [
     { key: 'deleteLogs',                  label: __('message.delete_activity'),                          icon: 'fas fa-trash-alt',     info: __('message.cron_trigger_deletion_activity_logs') },
     { key: 'subsExpirymail',              label: __('message.subscription_renewal_reminder_autopayment'), icon: 'fas fa-bell',          info: __('message.auto_renewal_reminder_tooltip') },
     { key: 'postExpirymail',              label: __('message.subscription_expired'),                     icon: 'fas fa-paper-plane',   info: __('message.post_expiry_notification_tooltip') },
+    { key: 'invoiceReminder',             label: __('message.invoice_reminder'),                         icon: 'fas fa-file-invoice-dollar', info: __('message.invoice_reminder_tooltip') },
     { key: 'cloud',                       label: __('message.cloud_subscription_deletion'),              icon: 'fas fa-cloud',         info: __('message.cron_trigger_cloud_new') },
     { key: 'invoice',                     label: __('message.invoice_deletion'),                         icon: 'fas fa-file-invoice',  info: __('message.cron_trigger_deletion_old') },
     { key: 'msg91Reports',                label: __('message.msg91_reports_deletion'),                   icon: 'fas fa-comments',      info: __('message.cron_trigger_deletion_msg91_reports') },
@@ -250,7 +265,7 @@ const statuses       = reactive({})
 const conditionForms = reactive({})
 // Each task's days, keyed by job: a list for reminders, one number for cleanups (0 = delete all).
 const days = reactive({
-    expiryMail: [], subsExpirymail: [], postExpirymail: [],
+    expiryMail: [], subsExpirymail: [], postExpirymail: [], invoiceReminder: [],
     cloud: 30, invoice: 7, msg91Reports: 30, reoon: 30,
     systemLogs: 30, installationLogs: 30, licenseReportsCleanup: 30,
     licenseCallbacksCleanup: 30, licenseCrackReportsCleanup: 30, licenseSystemReportsCleanup: 30,
@@ -266,6 +281,7 @@ function makeOptions(values, deleteLabel = '') {
 
 const expiryElements  = makeOptions([30, 15, 7, 1])
 const licenseElements = makeOptions([720, 365, 180, 90, 30, 15, 7, 1])
+const reminderElements = makeOptions([1, 3, 7, 14, 30])
 
 const dayFields = [
     { key: 'cloud',                       label: __('message.cloud_mail_days'),        tooltip: __('message.cloud_mail_days_tooltip'),        elements: expiryElements },

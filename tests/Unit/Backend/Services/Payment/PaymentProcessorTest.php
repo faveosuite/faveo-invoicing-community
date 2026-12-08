@@ -117,16 +117,16 @@ class PaymentProcessorTest extends DBTestCase
         $meta = ['invoice_id' => (string) $invoice->id];
 
         $this->processor->handle('stripe', $this->event('failed', 'pi_new', $meta, reason: 'Card declined'), 'webhook');
-        Queue::assertPushed(SendEmail::class, 1); // admin only
+        Queue::assertNotPushed(SendEmail::class); // the customer is still on the page; declines go in the daily summary
 
         $this->processor->handle('stripe', $this->event('failed', 'pi_old', $meta, reason: 'Card declined'), 'webhook');
-        Queue::assertPushed(SendEmail::class, 3); // admin + customer "pay again"
+        Queue::assertPushed(SendEmail::class, 1); // the customer left: "pay again"
 
         $this->assertSame([PaymentAttempt::FAILED, 'Card declined'], [$fresh->fresh()->status, $fresh->fresh()->status_reason]);
         $this->assertSame(PaymentAttempt::FAILED, $old->fresh()->status);
     }
 
-    public function test_refund_is_recorded_once_and_alerts_admin(): void
+    public function test_refund_is_recorded_once_and_tells_the_admin_and_the_customer(): void
     {
         $invoice = $this->invoice();
         $attempt = $this->makeAttempt($invoice, 'stripe', 'pi_r');
@@ -139,7 +139,8 @@ class PaymentProcessorTest extends DBTestCase
         $this->assertSame(1, \App\Model\Payment\PaymentRefund::where('gateway_refund_id', 're_1')->count());
         $this->assertSame(PaymentAttempt::REFUNDED, $attempt->fresh()->status);
         $this->assertNotSame('refunded', $invoice->fresh()->status);
-        Queue::assertPushed(SendEmail::class, 1);
+        Queue::assertPushed(SendEmail::class, 2);
+        Queue::assertPushed(SendEmail::class, fn (SendEmail $job): bool => (fn () => $this->to)->call($job) === $invoice->user->email);
     }
 
     public function test_partial_refund_keeps_the_attempt_status(): void

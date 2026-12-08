@@ -222,6 +222,7 @@ const sections = computed(() => [
         items: [
             { to: '/settings/email/settings',          icon: 'fas fa-envelope',   label: __('message.email_settings') },
             { to: '/settings/email/templates',         icon: 'fas fa-file-lines', label: __('message.email_templates') },
+            { to: '/settings/email/layout',            icon: 'fas fa-palette',    label: __('message.email_layout') },
             { to: '/settings/email/alerts',            icon: 'fas fa-bell',       label: __('message.notification_alerts') },
             ...(flags.value.is_mail_sending_enabled ? [{ to: '/settings/contact-options', icon: 'fas fa-phone', label: __('message.contact_options') }] : []),
         ],

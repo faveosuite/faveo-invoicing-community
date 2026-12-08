@@ -581,12 +581,12 @@ class AutoRenewalManager
         ];
     }
 
-    /** Turn auto-renewal off for an order. */
-    public function disable(Order $order, string $reason): void
+    /** Turn auto-renewal off for an order. $notify false: the caller sends its own email (order or account closed). */
+    public function disable(Order $order, string $reason, bool $notify = true): void
     {
         $rows = AutoRenewal::where('order_id', $order->id)->whereIn('status', self::LIVE_OR_SETUP)->get();
         foreach ($rows as $row) {
-            $this->cancel($row, $reason);
+            $this->cancel($row, $reason, notify: $notify);
         }
     }
 

@@ -41,7 +41,8 @@ class DemoContactEmailTest extends DBTestCase
         $before = MailLog::max('id') ?? 0;
         $this->withHeaders(array_filter(['referer' => $referer]))->postJson($uri, $fields)->assertOk();
 
-        return (string) MailLog::where('id', '>', $before)->latest('id')->value('body');
+        // The admin's copy; the visitor also gets a short acknowledgement.
+        return (string) MailLog::where('id', '>', $before)->where('receiver_mail', 'admin@test.local')->latest('id')->value('body');
     }
 
     #[DataProvider('forms')]

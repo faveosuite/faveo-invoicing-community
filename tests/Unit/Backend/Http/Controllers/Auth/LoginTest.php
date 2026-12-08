@@ -529,6 +529,21 @@ class LoginTest extends DBTestCase
         $this->assertGuest();
     }
 
+    public function test_the_failure_that_pauses_sign_in_emails_the_owner_once(): void
+    {
+        StatusSetting::query()->update(['emailverification_status' => 0, 'msg91_status' => 0]);
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1]);
+        $user = User::factory()->create(['active' => 1, 'is_2fa_enabled' => 0, 'password' => \Hash::make('Right@Pass1')]);
+        \Illuminate\Support\Facades\Bus::fake([\App\Jobs\SendEmail::class]);
+
+        foreach (range(1, 12) as $i) {
+            $this->loginFrom("10.0.3.$i", $user->email, 'wrong');
+        }
+
+        \Illuminate\Support\Facades\Bus::assertDispatchedTimes(\App\Jobs\SendEmail::class, 1);
+        \Illuminate\Support\Facades\Bus::assertDispatched(\App\Jobs\SendEmail::class, fn ($job) => (fn () => $this->subject)->call($job) === 'Sign-in to your account is paused');
+    }
+
     public function test_a_successful_login_clears_the_account_counter(): void
     {
         StatusSetting::query()->update(['emailverification_status' => 0, 'msg91_status' => 0]);

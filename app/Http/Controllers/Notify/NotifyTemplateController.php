@@ -6,9 +6,12 @@ namespace App\Http\Controllers\Notify;
 
 use App\Http\Controllers\Controller;
 use App\Model\Common\Language;
+use App\Model\Common\Setting;
 use App\Model\Notify\NotifyShortcode;
 use App\Model\Notify\NotifyTemplate;
 use App\Model\Notify\NotifyTemplateCategory;
+use App\Services\EmailLayout;
+use App\Services\Notifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -54,6 +57,29 @@ class NotifyTemplateController extends Controller
             'set' => $set ? $set->only(['id', 'name', 'template_language']) + ['language_name' => trim((string) Language::where('locale', $set->template_language)->value('name'))] : null,
             'shortcodes' => $template->draft->shortcodes->map(fn (NotifyShortcode $code): array => $code->only(['shortcode', 'desc_lang_key']))->values(),
             'default' => ['subject' => $template->draft->subject, 'content' => $template->draft->long_message],
+        ]);
+    }
+
+    /**
+     * The email as it will be sent: the typed (unsaved) subject and content in the shared layout,
+     * filled with the site's own values and a sample name. Placeholders only known when the email
+     * is sent (order number, amount...) stay as {{placeholder}}.
+     */
+    public function previewTemplate(int $id, Request $request): JsonResponse
+    {
+        $request->validate(['subject' => ['required', 'string', 'max:255'], 'content' => ['required', 'string']]);
+
+        $template = NotifyTemplate::with('draft')->find($id);
+        if (! $template || ! $template->draft) {
+            return errorResponse(__('message.template_not_found'));
+        }
+
+        $setting = Setting::firstOrFail();
+        $values = Notifier::commonValues($setting, 'Ann Lee', 'ann@example.com');
+
+        return successResponse('', [
+            'subject' => Notifier::fill((string) $request->input('subject'), $values),
+            'html' => EmailLayout::render(Notifier::fill((string) $request->input('content'), $values), $values, $template->draft->audience === 'admin', $setting)['html'],
         ]);
     }
 

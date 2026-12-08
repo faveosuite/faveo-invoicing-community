@@ -7,11 +7,9 @@ use App\Exports\InvoiceExport;
 use App\Exports\OrderExport;
 use App\Exports\TenatExport;
 use App\Exports\UsersExport;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Order\OrderSearchController;
 use App\Model\Common\Country;
 use App\Model\Common\FaveoCloud;
-use App\Model\Common\Setting;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
@@ -20,6 +18,7 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\ReportSetting;
 use App\Services\Cloud\CloudApi;
+use App\Services\Notifier;
 use App\Traits\CoupCodeAndInvoiceSearch;
 use App\User;
 use Carbon\Carbon;
@@ -207,22 +206,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 'name' => 'users',
             ]);
 
-            // Send email notification
-            $settings = Setting::find(1);
-            if (! $settings instanceof Setting) {
-                return response()->json(['message' => __('message.setting_not_found')], 404);
-            }
-
-            $from = $settings->email;
-            $mail = new PhpMailController;
-            $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-            $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-                '<br><br>User report is successfully generated and ready for download.'.
-                '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-                '<br><br>Please note this link will be expired in 6 hours.'.
-                '<br><br>Kind regards,<br>Team '.$settings->title;
-
-            $mail->SendEmail($from, $email, $emailContent, 'User report available for download', 'user-report');
+            $this->mailReport($user, 'user', $exportDetail);
 
             return response()->json(['message' => __('message.report_email_generated')], 200);
         } catch (Exception $exception) {
@@ -340,22 +324,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 'name' => 'invoices',
             ]);
 
-            // Send email notification
-            $settings = Setting::find(1);
-            if (! $settings instanceof Setting) {
-                return response()->json(['message' => __('message.setting_not_found')], 404);
-            }
-
-            $from = $settings->email;
-            $mail = new PhpMailController;
-            $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-            $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-                '<br><br>Invoice report is successfully generated and ready for download.'.
-                '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-                '<br><br>Please note this link will be expired in 6 hours.'.
-                '<br><br>Kind regards,<br>Team '.$settings->title;
-
-            $mail->SendEmail($from, $email, $emailContent, 'Invoice report available for download', 'invoice-report');
+            $this->mailReport($user, 'invoice', $exportDetail);
 
             return response()->json(['message' => __('message.report_email_generated')], 200);
         } catch (Exception $exception) {
@@ -486,22 +455,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 'name' => 'orders',
             ]);
 
-            // Send email notification
-            $settings = Setting::find(1);
-            if (! $settings instanceof Setting) {
-                return response()->json(['message' => __('message.setting_not_found')], 404);
-            }
-
-            $from = $settings->email;
-            $mail = new PhpMailController;
-            $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-            $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-                '<br><br>Order report is successfully generated and ready for download.'.
-                '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-                '<br><br>Please note this link will expire in 6 hours.'.
-                '<br><br>Kind regards,<br>Team '.$settings->title;
-
-            $mail->SendEmail($from, $email, $emailContent, 'Order report available for download', 'order-report');
+            $this->mailReport($user, 'order', $exportDetail);
 
             return response()->json(['message' => __('message.report_email_generated')], 200);
         } catch (Exception $exception) {
@@ -700,21 +654,16 @@ class ConcreteExportHandleController extends ExportHandleController
             'name' => 'tenants',
         ]);
 
-        $setting = Setting::find(1);
-        if (! $setting instanceof Setting) {
-            throw new Exception('Setting not found.');
-        }
+        $this->mailReport($user, 'tenant', $exportDetail);
+    }
 
-        $from = $setting->email;
-        $mail = new PhpMailController;
-        $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-        $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-            '<br><br>Tenant report is successfully generated and ready for download.'.
-            '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-            '<br><br>Please note this link will be expired in 6 hours.'.
-            '<br><br>Kind regards,<br>Team '.$setting->title;
-
-        $mail->SendEmail($from, $this->email, $emailContent, 'Tenant report available for download', 'tenant-report');
+    /** Tells the admin who asked for the report where to download it. */
+    private function mailReport(User $user, string $report, ExportDetail $exportDetail): void
+    {
+        Notifier::send('report_ready', $user, [
+            'report' => $report,
+            'url' => route('download.exported.file', ['id' => $exportDetail->id]),
+        ]);
     }
 
     public function getStatus(string $status): string

@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Seeders\v4_0_2_8_RC_1;
 
-use App\License\Models\License;
 use App\Http\Controllers\Common\PhpMailController;
+use App\License\Models\License;
+use App\Model\Mailjob\Condition;
 use App\Model\Notify\NotifyChannel;
 use App\Model\Notify\NotifyShortcode;
 use App\Model\Notify\NotifyTemplate;
@@ -21,6 +22,7 @@ use App\Model\Product\Grant;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\AgentCountService;
+use App\Services\EmailCatalog;
 use App\Services\EntitlementService;
 use App\Services\LegacyDates;
 use App\Services\Payment\AutoRenewal\LegacyAutoRenewalMover;
@@ -57,13 +59,9 @@ class DatabaseSeeder extends Seeder
         $this->seedSubscriptionDateGrants();
         $this->moveLicensePermissionsToProducts();
         $this->dropLicenseTypes();
-        $this->moveTemplatesToNotify(); // before the templates below: they are seeded into the new tables
-        $this->paymentUnderReviewEmailTemplate();
-        $this->paymentsHealthSummaryEmailTemplate();
-        $this->autoRenewalEmailTemplates();
-        $this->adminPaymentAlertTemplate();
-        $this->emailAudiences();
-        $this->demoRequestSubject();
+        $this->moveTemplatesToNotify(); // before the catalog: it brings over admins' reply-to addresses
+        $this->seedEmailCatalog();
+        $this->seedInvoiceReminderTask();
         $this->moveLegacyAutoRenewals(); // after the templates: it sends auto-renewal emails
     }
 
@@ -714,137 +712,58 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /** Sent to the customer when a payment was received but has to be checked by hand (duplicate, wrong amount...). */
-    public function paymentUnderReviewEmailTemplate(): void
+    /**
+     * Every email of the app (EmailCatalog): renamed ones keep the admin's edits under their new key,
+     * retired ones go, and each one gets its draft and templates.
+     */
+    public function seedEmailCatalog(): void
     {
-        $this->seedTemplate('payment_under_review', 'payments', 'We received your payment and are checking it', '
-<table style="background: #f2f2f2; width: 700px;" border="0" cellspacing="0" cellpadding="0">
-   <tbody>
-   <tr>
-   <td style="width: 30px;">&nbsp;</td>
-   <td style="width: 640px; padding-top: 30px;">
-   <h2 style="color: #333; font-family: Arial, sans-serif; font-size: 18px; font-weight: bold; padding: 0; margin: 0;">{{logo}}</h2>
-   </td>
-   <td style="width: 30px;">&nbsp;</td>
-   </tr>
-   <tr>
-   <td style="width: 30px;">&nbsp;</td>
-   <td style="width: 640px; padding-top: 30px;">
-   <table style="width: 640px; border-bottom: 1px solid #ccc;" border="0" cellspacing="0" cellpadding="0">
-   <tbody>
-   <tr>
-   <td style="background: #fff; border-left: 1px solid #ccc; border-top: 1px solid #ccc; width: 40px; padding-top: 10px; padding-bottom: 10px;">&nbsp;</td>
-   <td style="background: #fff; border-top: 1px solid #ccc; padding: 40px 0 10px 0; width: 560px;" align="left">Dear {{name}},<br /><br />
-   <h1 style="color: #0088cc; font-family: Arial, sans-serif; font-size: 24px; font-weight: bold; padding: 0; margin: 0;">We received your payment and are checking it</h1>
-   </td>
-   <td style="background: #fff; border-right: 1px solid #ccc; border-top: 1px solid #ccc; width: 40px; padding-top: 10px; padding-bottom: 10px;">&nbsp;</td>
-   </tr>
-   <tr>
-   <td style="background: #fff; border-left: 1px solid #ccc; width: 40px; padding-top: 10px; padding-bottom: 10px;">&nbsp;</td>
-   <td style="background: #fff; padding: 0 0 40px 0; width: 560px;" align="left">
-   <p style="color: #333; font-family: Arial, sans-serif; font-size: 14px; line-height: 20px; text-align: left;">We received your payment of {{total}} for invoice {{number}}, but it needs a quick check by our team before we apply it. For example, the invoice may already be paid, or the amount may differ from what is due.</p>
-   <p style="color: #333; font-family: Arial, sans-serif; font-size: 14px; line-height: 20px; text-align: left;"><strong>You do not need to pay again.</strong> We will apply the payment or refund it, and email you when it is done.</p>
-   </td>
-   <td style="background: #fff; border-right: 1px solid #ccc; width: 40px; padding-top: 10px; padding-bottom: 10px;">&nbsp;</td>
-   </tr>
-   </tbody>
-   </table>
-   </td>
-   <td style="width: 30px;">&nbsp;</td>
-   </tr>
-   <tr>
-   <td style="width: 30px; padding-top: 10px; padding-bottom: 10px;">&nbsp;</td>
-   <td style="padding: 20px 0 10px 0; width: 640px;" align="left">{{contact}}</td>
-   <td style="width: 30px; padding-top: 10px; padding-bottom: 10px;">&nbsp;</td>
-   </tr>
-   </tbody>
-   </table>
-   <p>&nbsp;</p>');
-    }
+        foreach (EmailCatalog::RENAMED as $old => $new) {
+            if (! NotifyTemplateDraft::where('template', $new)->exists()) {
+                NotifyTemplateDraft::where('template', $old)->update(['template' => $new]);
+            }
+        }
 
-    /** Daily admin email listing payment problems (sent only when there is something to report). */
-    public function paymentsHealthSummaryEmailTemplate(): void
-    {
-        $this->seedTemplate('payments_health_summary', 'payments', 'Payments that need your attention', '
-<div style="font-family: Arial, sans-serif; font-size: 14px; color: #333;">
-   <h2 style="font-size: 18px;">Payments that need your attention</h2>
-   {{summary}}
-   <p>Held payments were emailed to you one by one with their gateway charge id: refund them from the Stripe or Razorpay dashboard, or apply them by hand.</p>
-</div>');
-    }
+        foreach (NotifyTemplateDraft::whereIn('template', [...EmailCatalog::RETIRED, ...array_keys(EmailCatalog::RENAMED)])->get() as $draft) {
+            $draft->templates()->delete();
+            $draft->shortcodes()->detach();
+            $draft->delete();
+        }
 
-    /** Customer emails for each auto-renewal state change (design 8). */
-    public function autoRenewalEmailTemplates(): void
-    {
-        $templates = [
-            'auto_renewal_finish_setup' => ['Finish turning on auto-renewal', [
-                'Auto-renewal for order {{number}} ({{product}}) is not on yet: it needs your approval once.',
-                'Nothing is charged now. The first charge of {{total}} happens on {{date}}.',
-                '<a href="{{url}}">Approve auto-renewal</a>',
-            ]],
-            'auto_renewal_on' => ['Auto-renewal is on', [
-                'Auto-renewal is on for order {{number}} ({{product}}).',
-                'We will charge {{total}} to {{method}} on {{date}}, and every period after that until you turn it off.',
-                'You can turn it off or change the payment method any time from <a href="{{url}}">your order</a>.',
-            ]],
-            'auto_renewal_action_required' => ['Your bank needs you to approve this payment', [
-                'Your bank asked you to approve the renewal payment of {{total}} for order {{number}} ({{product}}).',
-                'Please approve it before {{deadline}} so your service is not interrupted.',
-                '<a href="{{url}}">Approve the payment</a>',
-            ]],
-            'auto_renewal_payment_failed' => ['Your payment didn\'t go through, we\'ll try again', [
-                'The renewal payment of {{total}} for order {{number}} ({{product}}) did not go through. {{reason}}',
-                'We will try again automatically. Your service keeps working until {{deadline}}.',
-                'If your card changed, <a href="{{url}}">update the payment method</a>.',
-            ]],
-            'auto_renewal_amount_changed' => ['Your renewal amount has changed', [
-                'The renewal amount for order {{number}} ({{product}}) has changed from {{old_total}} to {{total}}.',
-                'The next charge of {{total}} goes to {{method}} on {{date}}. You don\'t need to do anything.',
-                'You can turn auto-renewal off or change the payment method any time from <a href="{{url}}">your order</a>.',
-            ]],
-            'auto_renewal_amount_approve' => ['Please approve your new renewal amount', [
-                'The renewal amount for order {{number}} ({{product}}) has changed from {{old_total}} to {{total}}.',
-                'Razorpay needs you to approve the new amount once. Nothing is charged now; the next charge of {{total}} is on {{date}}.',
-                'Until you approve, auto-renewal stays on at {{old_total}}. <a href="{{url}}">Approve the new amount</a>',
-            ]],
-            'auto_renewal_cancelled' => ['Auto-renewal is off', [
-                'Auto-renewal for order {{number}} ({{product}}) is now off. {{reason}}',
-                'Your service stays active until {{date}}. You can renew it or turn auto-renewal on again from <a href="{{url}}">your order</a>.',
-            ]],
-        ];
-
-        foreach ($templates as $type => [$title, $paragraphs]) {
-            $this->seedTemplate($type, 'auto_renewal', $title, $this->frame($title, $paragraphs));
+        foreach (array_keys(EmailCatalog::EMAILS) as $key) {
+            $this->seedCatalogEmail($key);
         }
     }
 
-    /** @param list<string> $paragraphs */
-    private function frame(string $title, array $paragraphs): string
+    /** The cron task that reminds customers of unpaid invoices, 3 and 7 days after they were made. */
+    public function seedInvoiceReminderTask(): void
     {
-        $body = implode('', array_map(fn (string $p): string => '<p style="color: #333; font-family: Arial, sans-serif; font-size: 14px; line-height: 20px; text-align: left;">'.$p.'</p>', $paragraphs));
+        Condition::firstOrCreate(['job' => 'invoiceReminder'], [
+            'command' => 'invoice:reminders', 'value' => 'daily', 'active' => true, 'days' => [3, 7],
+        ]);
+    }
 
-        return '
-<table style="background: #f2f2f2; width: 700px;" border="0" cellspacing="0" cellpadding="0"><tbody>
-<tr><td style="width: 30px;">&nbsp;</td><td style="width: 640px; padding-top: 30px;"><h2 style="color: #333; font-family: Arial, sans-serif; font-size: 18px; font-weight: bold; padding: 0; margin: 0;">{{logo}}</h2></td><td style="width: 30px;">&nbsp;</td></tr>
-<tr><td style="width: 30px;">&nbsp;</td><td style="width: 640px; padding-top: 30px;">
-<table style="width: 640px; border-bottom: 1px solid #ccc;" border="0" cellspacing="0" cellpadding="0"><tbody>
-<tr><td style="background: #fff; border-left: 1px solid #ccc; border-top: 1px solid #ccc; width: 40px;">&nbsp;</td>
-<td style="background: #fff; border-top: 1px solid #ccc; padding: 40px 0 10px 0; width: 560px;" align="left">Dear {{name}},<br /><br /><h1 style="color: #0088cc; font-family: Arial, sans-serif; font-size: 24px; font-weight: bold; padding: 0; margin: 0;">'.$title.'</h1></td>
-<td style="background: #fff; border-right: 1px solid #ccc; border-top: 1px solid #ccc; width: 40px;">&nbsp;</td></tr>
-<tr><td style="background: #fff; border-left: 1px solid #ccc; width: 40px;">&nbsp;</td><td style="background: #fff; padding: 0 0 40px 0; width: 560px;" align="left">'.$body.'</td><td style="background: #fff; border-right: 1px solid #ccc; width: 40px;">&nbsp;</td></tr>
-</tbody></table></td><td style="width: 30px;">&nbsp;</td></tr>
-<tr><td style="width: 30px;">&nbsp;</td><td style="padding: 20px 0 10px 0; width: 640px;" align="left">{{contact}}</td><td style="width: 30px;">&nbsp;</td></tr>
-</tbody></table>
-<p>&nbsp;</p>';
+    private function seedCatalogEmail(string $key): void
+    {
+        $email = EmailCatalog::EMAILS[$key];
+        $draft = $this->seedTemplate($key, $email['group'], $email['subject'], $email['placeholders']);
+        $draft->update(['audience' => $email['to']]);
+        if ($draft->wasRecentlyCreated && in_array($key, EmailCatalog::OFF_BY_DEFAULT, true)) {
+            $draft->update(['active' => false]);
+        }
     }
 
     /**
      * Ships an email: its draft (the default text, which "reset to default" goes back to) and a
-     * template made from it in every set that lacks one. Templates admins already edited are left alone.
+     * template made from it in every set that lacks one. Templates admins edited are left alone.
+     * The default text is the message only (email_templates.php); the shared layout adds the rest.
+     *
+     * @param  list<string>  $placeholders
      */
-    private function seedTemplate(string $template, string $category, string $subject, string $html): void
+    private function seedTemplate(string $template, string $category, string $subject, array $placeholders, ?string $html = null): NotifyTemplateDraft
     {
-        $html = trim($html);
+        $html = trim($html ?? self::defaultBody($template));
+        $before = NotifyTemplateDraft::where('template', $template)->first(['subject', 'long_message']);
         $draft = NotifyTemplateDraft::updateOrCreate(['template' => $template], [
             'desc_lang_key' => 'message.template_desc_'.$template,
             'subject' => $subject,
@@ -852,79 +771,19 @@ class DatabaseSeeder extends Seeder
             'short_message' => '',
             'category_id' => $this->templateCategory($category)->id,
         ]);
-        $this->linkShortcodes($draft, self::TEMPLATE_SHORTCODES[$template] ?? []);
+        $this->linkShortcodes($draft, $placeholders);
 
+        // Templates still holding the old default text were never edited: they get the new one.
+        if ($before) {
+            $draft->templates()->where('subject', $before->subject)->where('content', $before->long_message)
+                ->update(['subject' => $subject, 'content' => $html]);
+        }
         foreach (NotifyTemplateSet::all() as $set) {
             $set->templatesOfSet()->firstOrCreate(['template_id' => $draft->id], ['subject' => $subject, 'content' => $html]);
         }
+
+        return $draft;
     }
-
-    /**
-     * The admin alert for payment events (succeeded, failed, needs a look). The code writes the
-     * details; admins can reword the frame around them or turn the alert off.
-     */
-    public function adminPaymentAlertTemplate(): void
-    {
-        $this->seedTemplate('admin_payment_alert', 'payments', '{{heading}}', $this->frame('{{heading}}', ['{{message}}']));
-    }
-
-    /** Emails sent to the company address rather than a customer. */
-    public function emailAudiences(): void
-    {
-        NotifyTemplateDraft::whereIn('template', ['contact_us', 'demo_request', 'open_payment_admin_success', 'open_payment_admin_failed', 'payments_health_summary', 'admin_payment_alert'])
-            ->update(['audience' => 'admin']);
-    }
-
-    /** The demo request subject names the product, as the code used to append it; now admins can edit it. */
-    public function demoRequestSubject(): void
-    {
-        $draft = NotifyTemplateDraft::where('template', 'demo_request')->first();
-        if (! $draft || str_contains($draft->subject, '{{product}}')) {
-            return;
-        }
-        $draft->update(['subject' => $draft->subject.' for {{product}}']);
-        $draft->templates()->where('subject', 'not like', '%{{product}}%')->update(['subject' => DB::raw("CONCAT(subject, ' for {{product}}')")]);
-    }
-
-    /** Placeholders each email offers, beyond the ones its text already uses. */
-    private const TEMPLATE_SHORTCODES = [
-        'welcome_mail' => ['website_url', 'name', 'username', 'otp', 'logo', 'contact', 'reply_email'],
-        'order_mail' => ['name', 'downloadurl', 'invoiceurl', 'product', 'number', 'expiry', 'url', 'serialkeyurl', 'knowledge_base', 'logo', 'contact', 'orderHeading', 'reply_email', 'licenseCode'],
-        'invoice_mail' => ['name', 'number', 'address', 'invoiceurl', 'total', 'content', 'currency', 'logo', 'contact', 'reply_email'],
-        'forgot_password_mail' => ['name', 'url', 'contact-us', 'logo', 'contact', 'reply_email'],
-        'subscription_going_to_end_mail' => ['name', 'number', 'product', 'expiry', 'url', 'logo', 'contact', 'product_type', 'deletionDate', 'reply_email'],
-        'subscription_over_mail' => ['name', 'number', 'product', 'expiry', 'url', 'logo', 'contact', 'product_type', 'deletionDate', 'reply_email'],
-        'sales_manager_email' => ['name', 'manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype', 'reply_email'],
-        'account_manager_email' => ['name', 'manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype', 'reply_email'],
-        'auto_subscription_going_to_end' => ['name', 'number', 'product', 'expiry', 'logo', 'contact', 'renewPrice', 'product_type', 'deletionDate', 'reply_email'],
-        'payment_failed' => ['name', 'product', 'total', 'number', 'expiry', 'exception', 'url', 'logo', 'contact', 'reply_email'],
-        'payment_successfull' => ['name', 'product', 'total', 'number', 'logo', 'contact', 'future_expiry', 'reply_email'],
-        'cloud_deleted' => ['name', 'product', 'number', 'expiry', 'logo', 'contact', 'reply_email'],
-        'cloud_created' => ['name', 'message', 'logo', 'contact', 'title', 'company_email', 'reply_email'],
-        'contact_us' => ['name', 'message', 'logo', 'contact', 'title', 'email', 'mobile', 'ip_address', 'request_url', 'reply_email'],
-        'demo_request' => ['name', 'message', 'logo', 'contact', 'title', 'email', 'mobile', 'ip_address', 'request_url', 'reply_email', 'product'],
-        'admin_payment_alert' => ['heading', 'message'],
-        'stripe_subscription_authentication' => ['name', 'product', 'total', 'contact', 'logo', 'expiry_date', 'reply_email', 'application_title', 'company_title', 'url', 'number', 'date'],
-        'razorpay_autorenew_setup' => ['name', 'product', 'total', 'contact', 'logo', 'expiry_date', 'reply_email', 'application_title', 'company_title', 'url', 'number', 'date'],
-        'registration_mail' => ['name', 'username', 'password', 'website_url', 'logo', 'contact', 'reply_email'],
-        'verify_new_email' => ['logo', 'name', 'otp', 'app_name', 'contact', 'contact_url'],
-        'confirm_old_email' => ['logo', 'name', 'otp', 'app_name', 'contact', 'contact_url'],
-        'confirm_mobile_number_change' => ['logo', 'name', 'otp', 'app_name', 'contact', 'contact_url'],
-        'open_payment_success' => ['name', 'transaction_id', 'currency', 'amount', 'gateway', 'date', 'logo', 'contact'],
-        'open_payment_failed' => ['name', 'currency', 'amount', 'gateway', 'logo', 'contact'],
-        'open_payment_admin_success' => ['name', 'company', 'email', 'currency', 'base_amount', 'processing_fee', 'fee_rate', 'amount', 'gateway', 'transaction_id', 'date', 'logo', 'contact'],
-        'open_payment_admin_failed' => ['name', 'company', 'email', 'currency', 'amount', 'gateway', 'date', 'logo', 'contact'],
-    ];
-
-    /** Which page group each email shows under. */
-    private const TEMPLATE_CATEGORIES = [
-        'account' => ['welcome_mail', 'forgot_password_mail', 'registration_mail', 'verify_new_email', 'confirm_old_email', 'confirm_mobile_number_change', 'sales_manager_email', 'account_manager_email'],
-        'orders' => ['order_mail', 'invoice_mail', 'subscription_going_to_end_mail', 'subscription_over_mail'],
-        'auto_renewal' => ['auto_subscription_going_to_end', 'stripe_subscription_authentication', 'razorpay_autorenew_setup'],
-        'payments' => ['payment_successfull', 'payment_failed', 'open_payment_success', 'open_payment_failed', 'open_payment_admin_success', 'open_payment_admin_failed'],
-        'cloud' => ['cloud_created', 'cloud_deleted'],
-        'contact' => ['contact_us', 'demo_request'],
-    ];
 
     /**
      * Email templates move to the notify tables (channel, sets per language, drafts, shortcodes,
@@ -956,15 +815,31 @@ class DatabaseSeeder extends Seeder
                 continue; // a retired type with nothing to send
             }
 
-            $category = collect(self::TEMPLATE_CATEGORIES)->search(fn (array $names): bool => in_array($type->name, $names, true)) ?: 'other';
-            $this->seedTemplate($type->name, $category, (string) $old->name, (string) $old->data);
-            NotifyTemplate::whereHas('draft', fn ($q) => $q->where('template', $type->name))->update(['reply_to' => $old->reply_to ?: null]);
+            $key = EmailCatalog::RENAMED[$type->name] ?? $type->name;
+            if (in_array($key, EmailCatalog::RETIRED, true)) {
+                continue;
+            }
+            // Emails of the catalog get their new default text; any other type (a plugin's) keeps its old one.
+            isset(EmailCatalog::EMAILS[$key])
+                ? $this->seedCatalogEmail($key)
+                : $this->seedTemplate($key, 'other', (string) $old->name, [], (string) $old->data);
+            NotifyTemplate::whereHas('draft', fn ($q) => $q->where('template', $key))->update(['reply_to' => $old->reply_to ?: null]);
         }
 
         Schema::disableForeignKeyConstraints();
         Schema::dropIfExists('templates');
         Schema::dropIfExists('template_types');
         Schema::enableForeignKeyConstraints();
+    }
+
+    /** The shipped message of an email, or $fallback when it has none. */
+    private static function defaultBody(string $template, string $fallback = ''): string
+    {
+        /** @var array<string, string>|null $bodies */
+        static $bodies = null;
+        $bodies ??= require __DIR__.'/email_templates.php';
+
+        return $bodies[$template] ?? $fallback;
     }
 
     private function templateCategory(string $category): NotifyTemplateCategory

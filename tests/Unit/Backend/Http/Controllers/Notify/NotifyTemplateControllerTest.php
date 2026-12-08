@@ -73,4 +73,33 @@ class NotifyTemplateControllerTest extends DBTestCase
         $this->patchJson("/notify/templates/{$template->id}", [])->assertStatus(412)
             ->assertJsonValidationErrors(['subject', 'content'], 'message');
     }
+
+    public function test_preview_shows_the_typed_email_in_the_layout_without_saving(): void
+    {
+        $template = $this->makeTemplate($this->makeDraft('prev_customer'), $this->defaultSet(), 'Saved');
+
+        $data = $this->postJson("/notify/templates/{$template->id}/preview", ['subject' => 'Order {{number}} for {{name}}', 'content' => '<p>Hi {{name}}, order {{number}}</p>'])
+            ->assertOk()->json('data');
+
+        $this->assertSame('Order {{number}} for Ann Lee', $data['subject']); // unknown until sent: stays visible
+        $this->assertStringContainsString('<p>Hi Ann Lee, order {{number}}</p>', $data['html']);
+        $this->assertStringContainsString('<!DOCTYPE html>', $data['html']);
+        $this->assertSame('Saved', $template->refresh()->subject);
+    }
+
+    public function test_preview_of_an_admin_email_uses_the_admin_layout(): void
+    {
+        $draft = $this->makeDraft('prev_admin');
+        $draft->update(['audience' => 'admin']);
+        $template = $this->makeTemplate($draft, $this->defaultSet());
+
+        $html = $this->postJson("/notify/templates/{$template->id}/preview", ['subject' => 'S', 'content' => '<p>x</p>'])->assertOk()->json('data.html');
+
+        $this->assertStringContainsString(__('message.email_admin_notification'), $html);
+    }
+
+    public function test_preview_of_unknown_template_returns_400(): void
+    {
+        $this->postJson('/notify/templates/999999/preview', ['subject' => 'S', 'content' => 'C'])->assertStatus(400);
+    }
 }

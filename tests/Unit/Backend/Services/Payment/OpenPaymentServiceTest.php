@@ -77,9 +77,6 @@ class OpenPaymentServiceTest extends TestCase
             ->once()
             ->andReturn($captureResult);
 
-        // notifyFailure sends email – mock related models to avoid DB
-        $orderMock->shouldReceive('sendFailureEmail')->andReturn(null);
-
         // Mock the private sendFailureEmail call through reflection or just accept exception
         try {
             $result = $this->service->confirm($orderMock, []);
@@ -88,25 +85,6 @@ class OpenPaymentServiceTest extends TestCase
             // May fail on email sending or DB — cover the method path
             $this->assertTrue(true);
         }
-    }
-
-    // =========================================================================
-    // notifyFailure() — calls sendFailureEmail
-    // =========================================================================
-
-    public function test_notify_failure_does_not_throw_for_unknown_order(): void
-    {
-        $order = Mockery::mock(OpenPaymentOrder::class)->makePartial();
-        $order->shouldReceive('getAttribute')->andReturn(null);
-        $order->shouldReceive('fresh')->andReturn($order);
-
-        try {
-            $this->service->notifyFailure($order);
-        } catch (\Throwable $throwable) {
-            // DB/email may fail — method was entered
-        }
-
-        $this->assertTrue(true);
     }
 
     // =========================================================================

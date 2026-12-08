@@ -7,6 +7,7 @@ use App\DefaultPage;
 use App\Http\Middleware\BlockFailedVerifications;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Model\Common\StatusSetting;
+use App\Services\Notifier;
 use App\SocialLogin;
 use App\User;
 use Cache;
@@ -140,7 +141,14 @@ class LoginController extends BaseAuthController
             if (! $loggedIn && $pendingStep === null) {
                 $rateLimitKey = $this->getLoginRateLimitKey($request->input('login'));
                 RateLimiter::hit('login-attempt:'.$rateLimitKey, 600);
-                RateLimiter::hit($accountKey, self::ACCOUNT_LOCK_SECONDS);
+                // The failure that pauses sign-in tells the owner (once, not on every later try).
+                if (RateLimiter::hit($accountKey, self::ACCOUNT_LOCK_SECONDS) === self::ACCOUNT_MAX_FAILURES) {
+                    $owner = Auth::getLastAttempted(); // the account the name belongs to, if any
+                    $owner instanceof User && Notifier::send('account_locked', $owner, [
+                        'minutes' => (int) ceil(self::ACCOUNT_LOCK_SECONDS / 60),
+                        'url' => url('password/reset'),
+                    ]);
+                }
 
                 return errorResponse(__('message.enter_valid_credentials'));
             }

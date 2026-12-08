@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => '기존 이메일 확인',
     'confirm_mobile_number_change' => '휴대폰 번호 변경 확인',
     'logs:delete' => '시스템 로그 삭제',
-    'cloud:send-instance-emails' => '클라우드 인스턴스 이메일 보내기',
     'activity-logs:cleanup' => '활동 로그 정리',
     'app:crack-callback-cleanup' => '크래킹 콜백 정리',
     'app:crack-reports-cleanup' => '크래킹 보고서 정리',

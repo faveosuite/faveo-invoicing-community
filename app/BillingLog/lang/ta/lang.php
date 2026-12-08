@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'பழைய மின்னஞ்சலை உறுதிப்படுத்தவும்',
     'confirm_mobile_number_change' => 'மொபைல் எண்ணை மாற்றுவதை உறுதிப்படுத்தவும்',
     'logs:delete' => 'கணினி பதிவுகளை நீக்கு',
-    'cloud:send-instance-emails' => 'கிளவுட் நிகழ்வு மின்னஞ்சல்களை அனுப்பு',
     'activity-logs:cleanup' => 'செயல்பாட்டுப் பதிவுகளைச் சுத்தம் செய்',
     'app:crack-callback-cleanup' => 'கிராக்கிங் கால்பேக்குகளைச் சுத்தம் செய்',
     'app:crack-reports-cleanup' => 'கிராக்கிங் அறிக்கைகளைச் சுத்தம் செய்',

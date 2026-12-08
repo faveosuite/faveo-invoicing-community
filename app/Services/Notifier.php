@@ -19,7 +19,7 @@ use Throwable;
  * It never throws: a mail problem is logged and must not break the payment, order or signup
  * that triggered it.
  *
- *     Notifier::send('invoice_mail', $user, ['number' => $invoice->number, 'total' => $total]);
+ *     Notifier::send('invoice_created', $user, ['number' => $invoice->number, 'total' => $total]);
  */
 final class Notifier
 {
@@ -50,7 +50,9 @@ final class Notifier
     private static function deliver(string $template, User|string|null $to, array $data, array $options): bool
     {
         $setting = Setting::find(1);
-        if (! $setting instanceof Setting || ! $setting->sending_status) {
+        // Security and payment emails go out even when sending or the email itself is switched off.
+        $required = EmailCatalog::isRequired($template);
+        if (! $setting instanceof Setting || (! $setting->sending_status && ! $required)) {
             return false;
         }
 
@@ -58,46 +60,67 @@ final class Notifier
         $language = $isUser ? $to->language : ($options['language'] ?? null);
         $notifyTemplate = NotifyTemplate::for($template, $language);
         $draft = $notifyTemplate?->draft;
-        if (! $notifyTemplate || ! $draft || ! $draft->active) {
+        if (! $notifyTemplate || ! $draft || (! $draft->active && ! $required)) {
             return false;
         }
 
+        // Admin emails go to the company address, unless the code names the admin (e.g. who asked for a report).
         $toAdmin = $draft->audience === 'admin';
-        $address = $toAdmin ? (string) $setting->company_email : ($isUser ? (string) $to->email : (string) $to);
+        $address = match (true) {
+            $isUser => (string) $to->email,
+            $toAdmin => (string) $setting->company_email,
+            default => (string) $to,
+        };
         if ($address === '') {
             return false;
         }
 
-        $contact = getContactData();
         $values = [
-            'name' => $isUser ? trim(ucfirst((string) $to->first_name).' '.ucfirst((string) $to->last_name)) : '',
-            'username' => $isUser ? $to->email : '',
-            'logo' => $contact['logo'],
-            'contact' => $contact['contact'],
+            ...self::commonValues($setting, $isUser ? trim(ucfirst((string) $to->first_name).' '.ucfirst((string) $to->last_name)) : '', $isUser ? (string) $to->email : ''),
             // the template's own reply-to (in the recipient's language) wins over the company address
             'reply_email' => $notifyTemplate->reply_to ?: $setting->company_email,
-            'company_email' => $setting->company_email,
-            'website_url' => url('/'),
-            'contact_url' => url('/contact-us'),
-            'app_name' => $setting->title,
+            ...$data,
         ];
-        $values = [...$values, ...$data];
 
         (new PhpMailController)->sendEmail(
             (string) $setting->email,
             $address,
             $notifyTemplate->content,
-            self::fill($notifyTemplate->subject, $values),
+            html_entity_decode(self::fill($notifyTemplate->subject, $values), ENT_QUOTES | ENT_HTML5, 'UTF-8'), // a subject is plain text
             $options['category'] ?? $template,
             $values,
             [],
             $options['from_name'] ?? '',
-            $options['to_name'] ?? ($toAdmin ? 'Admin' : $values['name']),
+            $options['to_name'] ?? ($isUser ? html_entity_decode((string) $values['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8') : ($toAdmin ? 'Admin' : '')),
             [],
             $options['attach'] ?? [],
+            $toAdmin,
         );
 
         return true;
+    }
+
+    /**
+     * The placeholders every email (and a custom layout) can use.
+     *
+     * @return array<string, mixed>
+     */
+    public static function commonValues(Setting $setting, string $name = '', string $username = ''): array
+    {
+        $contact = getContactData();
+
+        return [
+            // typed by the user: escaped, as the email is HTML
+            'name' => e($name),
+            'username' => e($username),
+            'logo' => $contact['logo'],
+            'contact' => $contact['contact'],
+            'reply_email' => $setting->company_email,
+            'company_email' => $setting->company_email,
+            'website_url' => url('/'),
+            'contact_url' => url('/contact-us'),
+            'app_name' => $setting->title,
+        ];
     }
 
     /**

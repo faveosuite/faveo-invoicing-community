@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Password;
 use Log;
 use Logger;
 use RecursiveDirectoryIterator;
@@ -327,13 +328,18 @@ class ClientController extends AdvanceSearchController
         // A deleted customer must not keep being charged: close each order's auto-renewal first.
         Order::whereIn('client', $ids)->get()->each(function (Order $order): void {
             try {
-                resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($order, 'order_closed');
+                resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($order, 'order_closed', notify: false); // the deletion sends its own email
             } catch (\Throwable $throwable) {
                 \Logger::exception($throwable);
             }
         });
 
-        User::whereIn('id', $ids)->get()->each->delete();
+        User::whereIn('id', $ids)->get()->each(function (User $user): void {
+            $user->delete();
+            if ($user->role === 'user') {
+                Notifier::send('account_deleted', $user);
+            }
+        });
 
         return successResponse(__('message.user-suspend-successfully'));
     }
@@ -371,8 +377,10 @@ class ClientController extends AdvanceSearchController
             $user = (new User)->forceFill($userData);
             $user->save();
 
-            // The template is raw HTML; symbols like '<' would hide the rest of the password.
-            Notifier::send('registration_mail', $user, ['password' => e($plainPassword)]);
+            // A link to choose their own password: the random one is never sent or shown.
+            Notifier::send('account_created_by_admin', $user, [
+                'url' => route('password.reset', ['token' => Password::broker()->createToken($user), 'email' => $user->email]),
+            ]);
 
             dispatch(new AddUserToExternalService($user));
 

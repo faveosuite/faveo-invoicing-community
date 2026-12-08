@@ -21,7 +21,6 @@ use App\User;
 use Exception;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Logger;
 use Throwable;
 
 /**
@@ -347,25 +346,6 @@ class InvoicePaymentService
         PaymentAttempt::matching($gateway, $result)?->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $result->reference]);
 
         return true;
-    }
-
-    /**
-     * Alert the admin that a gateway payment attempt for this invoice failed
-     * (reported by the gateway's failure webhook). Nothing is sent once the
-     * invoice is settled, and a mail failure never fails the webhook.
-     */
-    public function notifyFailure(Invoice $invoice, string $reason): void
-    {
-        $user = $invoice->user;
-        if (! emailSendingStatus() || ! $user instanceof User || $this->outstanding($invoice) <= 0) {
-            return;
-        }
-
-        try {
-            PostPaymentService::sendFailedPaymenttoAdmin($invoice, (float) $invoice->grand_total, $reason, $user);
-        } catch (Throwable $throwable) {
-            Logger::exception($throwable);
-        }
     }
 
     /**

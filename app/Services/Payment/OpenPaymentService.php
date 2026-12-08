@@ -10,6 +10,7 @@ use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Support\Money;
+use App\Services\EmailLayout;
 use App\Services\Notifier;
 use Exception;
 use Logger;
@@ -109,8 +110,7 @@ class OpenPaymentService
         }
 
         if (! $result->paid) {
-            $order->update(['payment_status' => 'failed']);
-            $this->notifyFailure($order);
+            $order->update(['payment_status' => 'failed']); // the payer sees the error on the payment page
 
             return false;
         }
@@ -171,7 +171,7 @@ class OpenPaymentService
         return true;
     }
 
-    /** Send success email to client + admin notification. */
+    /** Receipt to the payer and an alert to the admin. */
     private function sendSuccessEmails(OpenPaymentOrder $order): void
     {
         $date = $order->paid_at?->format(self::DISPLAY_DATETIME) ?? now()->format(self::DISPLAY_DATETIME);
@@ -185,39 +185,16 @@ class OpenPaymentService
             'date' => $date,
         ], ['to_name' => (string) $order->name]);
 
-        Notifier::send('open_payment_admin_success', null, [
-            'name' => $order->name,
-            'company' => $order->company,
-            'email' => $order->email,
-            'base_amount' => currencyFormat($order->base_amount, $order->currency),
-            'processing_fee' => currencyFormat($order->processing_fee, $order->currency),
-            'fee_rate' => $order->processing_fee_rate,
-            'amount' => $amount,
-            'gateway' => $order->gateway,
-            'transaction_id' => $order->transaction_id,
-            'date' => $date,
-        ]);
-    }
-
-    /** Payment failed: tell the payer and the admin. */
-    public function notifyFailure(OpenPaymentOrder $order): void
-    {
-        $amount = currencyFormat($order->base_amount, $order->currency);
-
-        Notifier::send('open_payment_failed', $order->email, [
-            'name' => $order->name,
-            'amount' => $amount,
-            'gateway' => $order->gateway,
-        ], ['to_name' => (string) $order->name]);
-
-        Notifier::send('open_payment_admin_failed', null, [
-            'name' => $order->name,
-            'company' => $order->company,
-            'email' => $order->email,
-            'amount' => $amount,
-            'gateway' => $order->gateway,
-            'date' => now()->format(self::DISPLAY_DATETIME),
-        ]);
+        $rows = [
+            'Customer' => trim($order->name.' ('.$order->email.')'.($order->company ? ', '.$order->company : '')),
+            'Amount' => $amount.' (fee '.currencyFormat($order->processing_fee, $order->currency).')',
+            'Gateway' => (string) $order->gateway,
+            'Transaction' => (string) $order->transaction_id,
+        ];
+        Notifier::send('admin_payment_alert', null, [
+            'heading' => 'Open payment received',
+            'message' => EmailLayout::details($rows),
+        ], ['category' => 'payment-success']);
     }
 
     /** Build the package payment request for an open-payment order. */

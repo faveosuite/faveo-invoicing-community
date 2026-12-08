@@ -99,7 +99,6 @@ return [
     'confirm_old_email' => 'Ikkonferma l-email l-antika',
     'confirm_mobile_number_change' => 'Ikkonferma l-bidla fin-numru tal-mowbajl',
     'logs:delete' => 'Ħassar ir-reġistri tas-sistema',
-    'cloud:send-instance-emails' => 'Ibgħat emails tal-istanzi tal-cloud',
     'activity-logs:cleanup' => 'Tindif tar-reġistri tal-attività',
     'app:crack-callback-cleanup' => 'Tindif tal-callbacks tal-cracking',
     'app:crack-reports-cleanup' => 'Tindif tar-rapporti tal-cracking',

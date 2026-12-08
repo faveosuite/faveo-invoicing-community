@@ -811,37 +811,4 @@ class InvoicePaymentServiceTest extends DBTestCase
 
         $this->assertFalse($this->service->confirm($invoice, 'Razorpay', ['razorpay_payment_id' => 'pay_x'], verifiedWebhook: true));
     }
-
-    public function test_notify_failure_mails_admin_for_unpaid_invoice(): void
-    {
-        Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
-        $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'grand_total' => 100, 'status' => 'pending']);
-
-        $this->service->notifyFailure($invoice, 'Your card was declined.');
-
-        Queue::assertPushed(SendEmail::class, 1);
-    }
-
-    public function test_notify_failure_skips_settled_invoice(): void
-    {
-        Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
-        $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'grand_total' => 0, 'status' => 'success']);
-
-        $this->service->notifyFailure($invoice, 'Your card was declined.');
-
-        Queue::assertNotPushed(SendEmail::class);
-    }
-
-    public function test_notify_failure_skips_when_email_sending_is_off(): void
-    {
-        Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 0]);
-        $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'grand_total' => 100, 'status' => 'pending']);
-
-        $this->service->notifyFailure($invoice, 'Your card was declined.');
-
-        Queue::assertNotPushed(SendEmail::class);
-    }
 }

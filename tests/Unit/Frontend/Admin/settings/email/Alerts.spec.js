@@ -8,8 +8,8 @@ import Alerts from '@/pages/admin/settings/email/Alerts.vue'
 
 const categories = () => [
     { category: 'payments', lang_key: 'message.cat_payments', alerts: [
-        { id: 3, template: 'open_payment_success', subject: 'Paid', desc_lang_key: 'message.d1', audience: 'customer', active: true },
-        { id: 4, template: 'open_payment_admin_success', subject: 'Paid', desc_lang_key: 'message.d2', audience: 'admin', active: true },
+        { id: 3, template: 'payment_receipt', subject: 'Paid', desc_lang_key: 'message.d1', audience: 'customer', active: true },
+        { id: 4, template: 'admin_payment_alert', subject: 'Paid', desc_lang_key: 'message.d2', audience: 'admin', active: true },
     ] },
     { category: 'contact', lang_key: 'message.cat_contact', alerts: [
         { id: 5, template: 'contact_us', subject: 'Contact', desc_lang_key: 'message.d3', audience: 'admin', active: false },
@@ -47,6 +47,16 @@ describe('Alerts.vue', () => {
         expect(wrapper.vm.groupOn(cat)).toBe(false)
         wrapper.vm.setGroup(cat, true)
         expect(cat.alerts.map(a => a.active)).toEqual([true, true])
+    })
+
+    it('a required email is marked and can not be switched off', async () => {
+        const [cat] = wrapper.vm.categories
+        cat.alerts[0].required = true
+        await flushPromises()
+        expect(boxes()[0].attributes('disabled')).toBeDefined()
+        expect(wrapper.findAll('.badge').map(b => b.text())).toContain('message.email_required')
+        wrapper.vm.setGroup(cat, false)
+        expect(cat.alerts.map(a => a.active)).toEqual([true, false])
     })
 
     it('Save sends every email once, nothing before', async () => {

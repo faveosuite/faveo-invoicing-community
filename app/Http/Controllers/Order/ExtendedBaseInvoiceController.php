@@ -7,6 +7,7 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
 use App\Model\Payment\Currency;
 use App\Services\Payment\CreditBalanceService;
+use App\Services\Payment\PaymentReceipt;
 use App\Services\Payment\PostPaymentService;
 use App\Services\Payment\UnappliedPaymentService;
 use App\User;
@@ -86,6 +87,7 @@ class ExtendedBaseInvoiceController extends Controller
             $payment->payment_status = 'success';
             $payment->user_id = $clientid;
             $payment->fill($request->all())->save();
+            PaymentReceipt::send($payment);
 
             return successResponse(__('message.saved-successfully'));
         } catch (Exception $exception) {
@@ -222,6 +224,10 @@ class ExtendedBaseInvoiceController extends Controller
                     $payment->invoices()->attach($allocation['invoice']->id, ['amount' => $allocation['amount']]);
                     $allocation['invoice']->refreshStatus();
                     $this->fulfilIfJustPaid($allocation['invoice'], $wasPaid, $payment_method);
+                }
+
+                if (strtolower($payment_status) === 'success') {
+                    PaymentReceipt::send($payment); // queued after the commit
                 }
             });
         } catch (Exception $exception) {
