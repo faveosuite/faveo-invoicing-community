@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\RestrictScopedToken;
+use App\Services\Helpdesk\HelpdeskScopes;
 use Config;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
@@ -85,7 +87,7 @@ class RouteServiceProvider extends ServiceProvider
         return [
             'namespace' => 'App\Http\Controllers',
             'prefix' => 'v3',
-            'middleware' => ['api', 'force.json'],
+            'middleware' => ['api', 'force.json', RestrictScopedToken::class],
         ];
     }
 
@@ -139,7 +141,18 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected function configureRateLimiting()
     {
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)->by($request->user()?->id ?: $request->ip()));
+        // Scoped (Helpdesk connection) tokens are limited per token by "helpdesk" instead.
+        RateLimiter::for('api', fn (Request $request) => HelpdeskScopes::isRestricted($request)
+            ? Limit::none()
+            : Limit::perMinute(60)->by($request->user()?->id ?: $request->ip()));
+
+        RateLimiter::for('helpdesk', fn (Request $request) => Limit::perMinute((int) config('helpdesk.rate_limit_per_minute', 300))
+            ->by('helpdesk:token:'.(HelpdeskScopes::tokenId($request) ?? $request->ip()))
+            ->response(fn (Request $request, array $headers) => response()->json([
+                'success' => false,
+                'message' => __('message.too_many_attempts'),
+                'code' => 'rate_limited',
+            ], 429, $headers)));
 
         // Web Rate Limiting
         RateLimiter::for('web', function (Request $request): array {

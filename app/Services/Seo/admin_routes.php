@@ -102,6 +102,7 @@ return [
     'settings/api/pipedrive' => ['title' => 'message.pipedrive', 'description' => 'Configure the Pipedrive integration.'],
     'settings/api/recaptcha' => ['title' => 'message.recaptcha', 'description' => 'Configure reCAPTCHA settings.'],
     'settings/api/third-party' => ['title' => 'message.third_party_integrations', 'description' => 'Configure third-party integrations.'],
+    'settings/helpdesk-connections' => ['title' => 'Helpdesk connections', 'description' => 'Issue and revoke scoped API tokens for Faveo Helpdesk.'],
     'settings/api/msg91' => ['title' => 'message.msg91_heading', 'description' => 'Configure MSG91 SMS settings.'],
     'settings/api/github' => ['title' => 'message.github_settings', 'description' => 'Configure GitHub integration settings.'],
     'settings/api/mailchimp' => ['title' => 'message.mailchimp', 'description' => 'Configure Mailchimp integration settings.'],

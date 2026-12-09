@@ -42,6 +42,8 @@ use App\Http\Controllers\Front\StoreController;
 use App\Http\Controllers\Front\WidgetController;
 use App\Http\Controllers\Github\GithubController;
 use App\Http\Controllers\Google2FAController;
+use App\Http\Controllers\Helpdesk\HelpdeskPingController;
+use App\Http\Controllers\Helpdesk\HelpdeskTokenController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Jobs\QueueController;
 use App\Http\Controllers\LanguageController;
@@ -74,6 +76,7 @@ use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\WhatsappController;
 use App\License\Controllers\Admin\Views\InstallationViewController;
 use App\Model\Order\Order;
+use App\Services\Helpdesk\HelpdeskScopes;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
@@ -93,6 +96,7 @@ use Illuminate\Support\Facades\Route;
 |    4c  Client Panel APIs  (pages/client/* Vue pages)
 |    4d  Admin Panel APIs   (pages/admin/* Vue pages)
 |    4e  Internal / System  (api prefix, product download callbacks)
+|    4f  Helpdesk integration (Faveo Helpdesk, /v3/helpdesk/* with scoped tokens)
 |  SECTION 5  — SPA shell routes (must stay last)
 |
 */
@@ -214,7 +218,8 @@ Route::middleware('installAgora')->group(function (): void {
     // Returns JSON (never HTML) so auth store works correctly.
     Route::get('api/user', fn () => auth()->check()
         ? successResponse('user', auth()->user())
-        : response()->json(['message' => 'Unauthenticated.'], 401));
+        : response()->json(['message' => 'Unauthenticated.'], 401))
+        ->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // ==========================================================
     // 4b. SHARED APIs
@@ -229,10 +234,10 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('dependency/{type}', [DependencyController::class, 'handle']);
 
     // PDF invoice download (client views their invoice; admin generates them)
-    Route::get('pdf', [InvoiceController::class, 'pdf']);
+    Route::get('pdf', [InvoiceController::class, 'pdf'])->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // Invoice by ID — both panels fetch a single invoice
-    Route::get('invoice/{id}', [InvoiceController::class, 'getInvoice']);
+    Route::get('invoice/{id}', [InvoiceController::class, 'getInvoice'])->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // Order reissue — called from client OrderShow AND admin OrderShow
     Route::patch('reissue-license', [ExtendedOrderController::class, 'reissueLicense']);
@@ -369,7 +374,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('stripe/confirm', [AutoRenewalController::class, 'stripeConfirm']);
         Route::post('razorpay/order', [AutoRenewalController::class, 'razorpayOrder']);
         Route::post('razorpay/confirm', [AutoRenewalController::class, 'razorpayConfirm']);
-        Route::post('disable', [AutoRenewalController::class, 'disable']);
+        Route::post('disable', [AutoRenewalController::class, 'disable'])->middleware('token.scope:'.HelpdeskScopes::SUBSCRIPTIONS);
     });
 
     // --- Profile (client) ---
@@ -407,17 +412,19 @@ Route::middleware('installAgora')->group(function (): void {
     // --------------------------------------------------------
 
     // RESTful user endpoints
-    Route::get('users', [User\ClientController::class, 'getAllUsers']);
+    // token.scope:… only restricts scoped Helpdesk tokens (see RestrictScopedToken); sessions and
+    // unscoped tokens are unaffected.
+    Route::get('users', [User\ClientController::class, 'getAllUsers'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::delete('users', [User\ClientController::class, 'deleteBulkUsers']);
-    Route::post('users', [User\ClientController::class, 'userCreate']);
-    Route::get('user/{id}', [User\ClientController::class, 'getEditUser']);
+    Route::post('users', [User\ClientController::class, 'userCreate'])->middleware('token.scope:'.HelpdeskScopes::NOTES);
+    Route::get('user/{id}', [User\ClientController::class, 'getEditUser'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::patch('user/{id}', [User\ClientController::class, 'userUpdate']);
-    Route::get('user/{id}/summary', [User\ClientController::class, 'getUserSummary']);
-    Route::get('user/{id}/invoices', [User\ClientController::class, 'getUserInvoices']);
-    Route::get('user/{id}/payments', [User\ClientController::class, 'getUserPayments']);
-    Route::get('user/{id}/credits', [User\ClientController::class, 'getUserCredits']);
-    Route::get('user/{id}/comments', [User\ClientController::class, 'getUserComments']);
-    Route::post('user/{id}/comments', [User\ClientController::class, 'storeUserComment']);
+    Route::get('user/{id}/summary', [User\ClientController::class, 'getUserSummary'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/invoices', [User\ClientController::class, 'getUserInvoices'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/payments', [User\ClientController::class, 'getUserPayments'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/credits', [User\ClientController::class, 'getUserCredits'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/comments', [User\ClientController::class, 'getUserComments'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::post('user/{id}/comments', [User\ClientController::class, 'storeUserComment'])->middleware('token.scope:'.HelpdeskScopes::NOTES);
     Route::put('user/{id}/comments/{commentId}', [User\ClientController::class, 'updateUserComment']);
     Route::delete('user/{id}/comments/{commentId}', [User\ClientController::class, 'deleteUserComment']);
 
@@ -481,15 +488,15 @@ Route::middleware('installAgora')->group(function (): void {
     // --------------------------------------------------------
 
     // RESTful order endpoints
-    Route::get('orders', [OrderController::class, 'getOrders']);
+    Route::get('orders', [OrderController::class, 'getOrders'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::delete('orders', [OrderController::class, 'deleteBulkOrders']);
-    Route::get('order/{id}', [OrderController::class, 'getOrder']);
-    Route::get('getOrderPayments/{orderId}', [OrderController::class, 'getPaymentByOrderId']);
-    Route::get('getOrderInvoices/{orderId}', [OrderController::class, 'getOrderInvoices']);
+    Route::get('order/{id}', [OrderController::class, 'getOrder'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('getOrderPayments/{orderId}', [OrderController::class, 'getPaymentByOrderId'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('getOrderInvoices/{orderId}', [OrderController::class, 'getOrderInvoices'])->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // Legacy order endpoints
     Route::post('update-license-details', [BaseOrderController::class, 'updateLicenseDetails'])->middleware(['auth', 'admin']);
-    Route::get('get-installation-details/{orderId}', [OrderController::class, 'getInstallationDetails']);
+    Route::get('get-installation-details/{orderId}', [OrderController::class, 'getInstallationDetails'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::get('export-orders', [OrderController::class, 'exportOrders'])->name('export-orders');
 
     Route::post('switch-license-mode', [LocalizedLicenseController::class, 'chooseLicenseMode']);
@@ -499,7 +506,7 @@ Route::middleware('installAgora')->group(function (): void {
     // --------------------------------------------------------
 
     // RESTful invoice endpoints
-    Route::get('invoices', [InvoiceController::class, 'getInvoices']);
+    Route::get('invoices', [InvoiceController::class, 'getInvoices'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::delete('invoices', [InvoiceController::class, 'deleteBulkInvoices']);
     Route::delete('payments', [InvoiceController::class, 'deleteBulkPayments']);
 
@@ -756,6 +763,11 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('get-app-key', [ThirdPartyAppController::class, 'getAppKey'])->name('get-app-key');
     Route::delete('third-party-delete', [ThirdPartyAppController::class, 'deleteThirdPartyApp'])->name('third-party-delete');
 
+    // Helpdesk connections (scoped API tokens for Faveo Helpdesk) — admin session only
+    Route::get('settings/helpdesk-tokens', [HelpdeskTokenController::class, 'index']);
+    Route::post('settings/helpdesk-tokens', [HelpdeskTokenController::class, 'store']);
+    Route::delete('settings/helpdesk-tokens/{id}', [HelpdeskTokenController::class, 'destroy']);
+
     // --------------------------------------------------------
     // Cloud / Tenancy (Admin)
     // --------------------------------------------------------
@@ -869,6 +881,16 @@ Route::middleware('installAgora')->group(function (): void {
     // License API admin views (inside installAgora)
     Route::get('api/admin/installationCallbacks/{installation_id}',
         [InstallationViewController::class, 'getInstallationCallBacks']);
+
+    // ==========================================================
+    // 4f. HELPDESK INTEGRATION APIs
+    // Consumed by Faveo Helpdesk at /v3/helpdesk/* with a scoped token
+    // (Settings › Helpdesk connections). Staff only; never used by the client panel.
+    // ==========================================================
+
+    Route::prefix('helpdesk')->group(function (): void {
+        Route::get('ping', HelpdeskPingController::class)->middleware('token.scope:'.implode(',', HelpdeskScopes::all()));
+    });
 
     // ==========================================================
     // SECTION 5: SPA SHELL ROUTES (MUST stay last inside this group)

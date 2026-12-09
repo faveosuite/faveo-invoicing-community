@@ -21,6 +21,7 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Payment_log;
 use App\Policies\OrderPolicy;
+use App\Services\Helpdesk\LicenceMask;
 use App\User;
 use Auth;
 use Exception;
@@ -236,7 +237,7 @@ class OrderController extends BaseOrderController
         ];
     }
 
-    public function getOrder(int $id, LicenseService $licenseService): JsonResponse
+    public function getOrder(Request $request, int $id, LicenseService $licenseService): JsonResponse
     {
         $order = $this->order
             ->with([
@@ -266,10 +267,18 @@ class OrderController extends BaseOrderController
 
         $license = $licenseService->findByCode($order->serial_key);
 
+        // Integrations without licence rights (and ?mask_licence=1) get only the masked code.
+        $maskLicence = LicenceMask::shouldMask($request);
+        $licenceCode = $order->serial_key;
+        if ($maskLicence) {
+            $order->makeHidden('serial_key');
+        }
+
         return successResponse('', [
             'order' => $order,
             'license_details' => [
-                'licence_code' => $order->serial_key,
+                'licence_code' => $maskLicence ? null : $licenceCode,
+                'licence_code_masked' => LicenceMask::mask($licenceCode),
                 'expiry_dates' => $expiryDates,
                 // Last four digits of the license, 0 meaning unlimited — same
                 // derivation the orders list column uses.

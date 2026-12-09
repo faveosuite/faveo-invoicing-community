@@ -1,0 +1,200 @@
+<template>
+    <div>
+        <AppAlert :componentName="COMPONENT" />
+        <div class="card card-light">
+            <div class="card-header">
+                <h4 class="card-title">{{ __('helpdesk.helpdesk_connections') }}</h4>
+                <div class="card-tools">
+                    <button class="btn btn-tool" data-test="new-connection" v-tooltip="__('helpdesk.new_connection')" @click="openCreate">
+                        <i class="fas fa-plus fw-bold"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <p class="text-muted">{{ __('helpdesk.helpdesk_connections_intro') }}</p>
+                <p v-if="baseUrl" class="mb-3">
+                    <strong>{{ __('helpdesk.base_url') }}:</strong> <code data-test="base-url">{{ baseUrl }}</code>
+                </p>
+
+                <div v-if="issued" class="alert alert-success" data-test="issued-token">
+                    <p class="mb-2">{{ __('helpdesk.token_created') }}</p>
+                    <div class="input-group">
+                        <input class="form-control font-monospace" readonly :value="issued.token" aria-label="token">
+                        <button class="btn btn-outline-secondary" type="button" @click="copyToken">
+                            {{ copied ? __('helpdesk.copied') : __('helpdesk.copy') }}
+                        </button>
+                    </div>
+                </div>
+
+                <spinner-loader v-if="loading" />
+                <p v-else-if="!tokens.length" class="text-muted" data-test="empty">{{ __('helpdesk.no_connections') }}</p>
+                <div v-else class="table-responsive">
+                    <table class="table table-striped align-middle" data-test="tokens">
+                        <thead>
+                            <tr>
+                                <th>{{ __('helpdesk.connection_name') }}</th>
+                                <th>{{ __('helpdesk.scopes') }}</th>
+                                <th>{{ __('helpdesk.owner') }}</th>
+                                <th>{{ __('helpdesk.created') }}</th>
+                                <th>{{ __('helpdesk.expires') }}</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="token in tokens" :key="token.id">
+                                <td>{{ token.name }}</td>
+                                <td>
+                                    <span v-for="scope in token.scopes" :key="scope" class="badge bg-secondary me-1">{{ scope }}</span>
+                                </td>
+                                <td>{{ token.owner?.name || '—' }}</td>
+                                <td>{{ formatDate(token.created_at) }}</td>
+                                <td>{{ formatDate(token.expires_at) }}</td>
+                                <td class="text-end">
+                                    <button class="btn btn-light table_btn" :title="__('helpdesk.revoke')" @click="revokeId = token.id">
+                                        <i class="fas fa-ban"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <AppModal :showModal="showCreate" :onClose="closeCreate" :showCloseBtn="false">
+            <template #title>
+                <h4>{{ __('helpdesk.new_connection') }}</h4>
+            </template>
+            <template #fields>
+                <TextField
+                    name="name"
+                    :label="__('helpdesk.connection_name')"
+                    :value="form.name"
+                    :onChange="(val) => { errors.name = undefined; form.name = val }"
+                    :placeholder="'Faveo Helpdesk'"
+                    :error="errors.name"
+                />
+                <fieldset class="mt-3">
+                    <legend class="form-label fs-6">{{ __('helpdesk.scopes') }}</legend>
+                    <div v-for="item in scopes" :key="item.scope" class="form-check">
+                        <input
+                            :id="`scope-${item.scope}`"
+                            v-model="form.scopes"
+                            class="form-check-input"
+                            type="checkbox"
+                            :value="item.scope"
+                        >
+                        <label class="form-check-label" :for="`scope-${item.scope}`">
+                            <code>{{ item.scope }}</code> — {{ item.description }}
+                        </label>
+                    </div>
+                    <div v-if="errors.scopes" class="text-danger small mt-1">{{ errors.scopes }}</div>
+                </fieldset>
+            </template>
+            <template #controls>
+                <action-button action="save" type="button" :loading="saving" @click="createToken" />
+            </template>
+        </AppModal>
+
+        <DeleteModal
+            v-if="revokeId !== null"
+            :showModal="revokeId !== null"
+            :onClose="() => revokeId = null"
+            :deleteUrl="`/settings/helpdesk-tokens/${revokeId}`"
+            :title="__('helpdesk.revoke')"
+            :btnLabel="__('helpdesk.revoke')"
+            btnIcon="fa-ban"
+            :message="__('helpdesk.revoke_confirm')"
+            :componentName="COMPONENT"
+            @deleted="onRevoked"
+        />
+    </div>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import http from '@/plugins/axios'
+import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+
+const COMPONENT = 'helpdesk-connections'
+const API = '/settings/helpdesk-tokens'
+
+const loading  = ref(true)
+const saving   = ref(false)
+const tokens   = ref([])
+const scopes   = ref([])
+const baseUrl  = ref('')
+const issued   = ref(null)
+const copied   = ref(false)
+const revokeId = ref(null)
+
+const showCreate = ref(false)
+const form   = reactive({ name: '', scopes: [] })
+const errors = reactive({ name: undefined, scopes: undefined })
+
+async function load() {
+    loading.value = true
+    try {
+        const res = await http.get(API)
+        const data = res.data?.data ?? {}
+        tokens.value = data.tokens ?? []
+        scopes.value = data.scopes ?? []
+        baseUrl.value = data.base_url ?? ''
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    } finally {
+        loading.value = false
+    }
+}
+
+function openCreate() {
+    Object.assign(form, { name: '', scopes: ['helpdesk.read'] })
+    Object.assign(errors, { name: undefined, scopes: undefined })
+    showCreate.value = true
+}
+
+function closeCreate() {
+    showCreate.value = false
+}
+
+async function createToken() {
+    errors.name = form.name.trim() ? undefined : __('helpdesk.name_required')
+    errors.scopes = form.scopes.length ? undefined : __('helpdesk.select_scopes')
+    if (errors.name || errors.scopes) return
+
+    saving.value = true
+    try {
+        const res = await http.post(API, { name: form.name.trim(), scopes: form.scopes })
+        issued.value = res.data?.data ?? null
+        copied.value = false
+        successHandler(res, COMPONENT)
+        closeCreate()
+        await load()
+    } catch (e) {
+        errorHandler(e, COMPONENT, { setErrors: (errs) => Object.assign(errors, errs) })
+    } finally {
+        saving.value = false
+    }
+}
+
+async function copyToken() {
+    try {
+        await navigator.clipboard.writeText(issued.value?.token ?? '')
+        copied.value = true
+    } catch { /* clipboard blocked: the field stays selectable */ }
+}
+
+function onRevoked() {
+    revokeId.value = null
+    issued.value = null
+    load()
+}
+
+function formatDate(value) {
+    return value ? new Date(value).toLocaleDateString() : '—'
+}
+
+onMounted(load)
+
+</script>

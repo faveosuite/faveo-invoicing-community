@@ -41,6 +41,9 @@ trait InteractsWithV3Api
      */
     protected function bearer(string $token): array
     {
+        // A fresh guard per request, so the user/token resolved for an earlier request is not reused.
+        $this->app['auth']->forgetGuards();
+
         return ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'];
     }
 }

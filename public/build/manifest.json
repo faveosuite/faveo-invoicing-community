@@ -3388,7 +3388,7 @@
     "src": "node_modules/intl-tel-input/dist/img/flags@2x.webp"
   },
   "resources/assets/js/admin.js": {
-    "file": "assets/admin-Ckc93LGD.js",
+    "file": "assets/admin-DxIt8vV8.js",
     "name": "admin",
     "src": "resources/assets/js/admin.js",
     "isEntry": true,
@@ -3481,6 +3481,7 @@
       "resources/assets/js/pages/admin/settings/email/TemplateEdit.vue",
       "resources/assets/js/pages/admin/settings/api/Pipedrive.vue",
       "resources/assets/js/pages/admin/settings/api/Recaptcha.vue",
+      "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskConnections.vue",
       "resources/assets/js/pages/admin/settings/api/ThirdPartyIntegrations.vue",
       "resources/assets/js/pages/admin/settings/api/Msg91Settings.vue",
       "resources/assets/js/pages/admin/settings/api/GithubSettings.vue",
@@ -4811,7 +4812,7 @@
     ]
   },
   "resources/assets/js/pages/admin/settings/SettingsIndex.vue": {
-    "file": "assets/SettingsIndex-BhGWk_co.js",
+    "file": "assets/SettingsIndex-D1Gh344m.js",
     "name": "SettingsIndex",
     "src": "resources/assets/js/pages/admin/settings/SettingsIndex.vue",
     "isDynamicEntry": true,
@@ -4822,7 +4823,7 @@
       "__plugin-vue_export-helper-BDNMzG2s.js"
     ],
     "css": [
-      "assets/SettingsIndex-BVeFegKQ.css"
+      "assets/SettingsIndex-DzDe_MXx.css"
     ]
   },
   "resources/assets/js/pages/admin/settings/api/EmailValidationLogs.vue": {
@@ -5252,6 +5253,17 @@
       "_vue.esm-bundler-BtBz4Xsg.js",
       "_useApi-CROJJdhE-5avX0zOJ.js",
       "_tableUtils-0tiGi2IX.js"
+    ]
+  },
+  "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskConnections.vue": {
+    "file": "assets/HelpdeskConnections-CuUZkWka.js",
+    "name": "HelpdeskConnections",
+    "src": "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskConnections.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_axios-BIxxD1sG.js",
+      "_responseHandler-vDJw8A0p.js"
     ]
   },
   "resources/assets/js/pages/admin/settings/logs/ActivityLogs.vue": {
