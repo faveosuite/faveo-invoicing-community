@@ -25,4 +25,7 @@ return [
     'no_connections' => 'No Helpdesk connections yet.',
     'select_scopes' => 'Pick at least one scope.',
     'name_required' => 'Give the connection a name.',
+    // Context / search
+    'context_needs_one_key' => 'Give exactly one of email, mobile or client_id.',
+    'context_needs_organization' => 'Give organization_id, or external_system and external_id.',
 ];

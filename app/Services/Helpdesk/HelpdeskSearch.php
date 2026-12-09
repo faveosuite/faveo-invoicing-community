@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Helpdesk;
+
+use App\License\Models\License;
+use App\Model\Order\Invoice;
+use App\Model\Order\Order;
+use App\Model\Organization\Organization;
+use App\Model\Organization\OrganizationDomain;
+use App\Services\Organization\DomainNormalizer;
+use App\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Unified "find anything" for the helpdesk: exact order number, exact invoice number, full
+ * licence code (answered masked), exact e-mail, domain, then a name prefix.
+ */
+class HelpdeskSearch
+{
+    public const TYPES = ['order', 'invoice', 'client', 'licence', 'organization'];
+
+    /**
+     * @param  list<string>  $types
+     * @return list<array<string, mixed>>
+     */
+    public function search(string $q, array $types, int $limit): array
+    {
+        $q = trim($q);
+        $results = [];
+        $want = fn (string $type): bool => in_array($type, $types, true);
+        $push = function (array $row) use (&$results): void {
+            $results[$row['type'].':'.$row['id']] ??= $row;
+        };
+
+        if ($want('order')) {
+            foreach (Order::with(['productRelation:id,name', 'user:id,email'])->where('number', $q)->limit($limit)->get() as $order) {
+                $push($this->orderRow($order, 'order'));
+            }
+        }
+
+        if ($want('invoice')) {
+            foreach (Invoice::with('user:id,email')->where('number', $q)->limit($limit)->get() as $invoice) {
+                $push([
+                    'type' => 'invoice',
+                    'id' => $invoice->id,
+                    'label' => '#'.$invoice->number.' · '.RecordPresenter::money($invoice->grand_total).' '.$invoice->currency.' · '.strtolower((string) $invoice->status),
+                    'client_id' => $invoice->user_id,
+                    'client_email' => $invoice->user?->email,
+                    'links' => ['admin_url' => RecordPresenter::adminUrl('invoices/'.$invoice->id)],
+                ]);
+            }
+        }
+
+        // A licence code must be typed in full; it is never echoed back.
+        if ($want('licence') && strlen($q) >= 12 && ! str_contains($q, '@') && ! str_contains($q, ' ')) {
+            // orders.serial_key is stored encrypted; licenses.license_code holds the plain code.
+            $numbers = License::where('license_code', $q)->limit($limit)->pluck('license_order_number');
+            foreach (Order::with(['productRelation:id,name', 'user:id,email'])->whereIn('number', $numbers)->limit($limit)->get() as $order) {
+                $push($this->orderRow($order, 'licence'));
+            }
+        }
+
+        if (str_contains($q, '@')) {
+            if ($want('client')) {
+                foreach (User::withTrashed()->where('role', '!=', 'admin')->where(DB::raw('LOWER(email)'), strtolower($q))->limit($limit)->get() as $user) {
+                    $push($this->clientRow($user));
+                }
+            }
+            if ($want('organization')) {
+                $orgIds = DB::table('organization_user')->join('users', 'users.id', '=', 'organization_user.user_id')
+                    ->where(DB::raw('LOWER(users.email)'), strtolower($q))->pluck('organization_user.organization_id');
+                foreach (Organization::with('domains')->whereIn('id', $orgIds)->limit($limit)->get() as $org) {
+                    $push($this->organizationRow($org));
+                }
+            }
+        }
+
+        $domain = ! str_contains($q, '@') ? DomainNormalizer::normalize($q) : null;
+        if ($domain !== null) {
+            if ($want('order')) {
+                $numbers = License::where('license_domain', $domain)->orWhere('license_domain', 'www.'.$domain)->limit($limit)->pluck('license_order_number');
+                $orders = Order::with(['productRelation:id,name', 'user:id,email'])
+                    ->where(fn ($w) => $w->whereIn('number', $numbers)->orWhere('domain', $domain)->orWhere('domain', 'like', likePattern('//'.$domain)))
+                    ->limit($limit)->get();
+                foreach ($orders as $order) {
+                    $push($this->orderRow($order, 'order'));
+                }
+            }
+            if ($want('organization')) {
+                foreach (OrganizationDomain::with('organization.domains')->where('domain', $domain)->whereHas('organization')->get() as $row) {
+                    if ($row->organization instanceof Organization) {
+                        $push($this->organizationRow($row->organization));
+                    }
+                }
+            }
+        }
+
+        // Name prefix (at least two characters), only when nothing exact matched.
+        if ($results === [] && mb_strlen($q) >= 2 && ! str_contains($q, '@')) {
+            $prefix = addcslashes($q, '%_\\').'%';
+            if ($want('client')) {
+                $clients = User::where('role', '!=', 'admin')
+                    ->where(fn ($w) => $w->where(DB::raw("CONCAT(first_name, ' ', last_name)"), 'like', $prefix)
+                        ->orWhere('company', 'like', $prefix)
+                        ->orWhere('email', 'like', $prefix))
+                    ->orderBy('first_name')->limit($limit)->get();
+                foreach ($clients as $user) {
+                    $push($this->clientRow($user));
+                }
+            }
+            if ($want('organization')) {
+                foreach (Organization::with('domains')->where('name', 'like', $prefix)->orderBy('name')->limit($limit)->get() as $org) {
+                    $push($this->organizationRow($org));
+                }
+            }
+        }
+
+        return array_slice(array_values($results), 0, $limit);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function orderRow(Order $order, string $type): array
+    {
+        return [
+            'type' => $type,
+            'id' => $order->id,
+            'label' => '#'.$order->number.' · '.($order->productRelation->name ?? '').($type === 'licence' ? ' · '.LicenceMask::mask($order->serial_key) : ''),
+            'client_id' => (int) $order->client,
+            'client_email' => $order->user?->email,
+            'links' => ['admin_url' => RecordPresenter::adminUrl('orders/'.$order->id)],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function clientRow(User $user): array
+    {
+        return [
+            'type' => 'client',
+            'id' => $user->id,
+            'label' => trim($user->first_name.' '.$user->last_name).' <'.$user->email.'>',
+            'client_id' => $user->id,
+            'client_email' => $user->email,
+            'suspended' => $user->trashed(),
+            'links' => ['admin_url' => RecordPresenter::adminUrl('users/'.$user->id)],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function organizationRow(Organization $org): array
+    {
+        $domains = $org->domains->pluck('domain')->all();
+
+        return [
+            'type' => 'organization',
+            'id' => $org->id,
+            'label' => $org->name.($domains !== [] ? ' ('.implode(', ', $domains).')' : ''),
+            'links' => ['admin_url' => RecordPresenter::adminUrl('organizations/'.$org->id)],
+        ];
+    }
+}

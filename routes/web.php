@@ -42,6 +42,7 @@ use App\Http\Controllers\Front\StoreController;
 use App\Http\Controllers\Front\WidgetController;
 use App\Http\Controllers\Github\GithubController;
 use App\Http\Controllers\Google2FAController;
+use App\Http\Controllers\Helpdesk\HelpdeskContextController;
 use App\Http\Controllers\Helpdesk\HelpdeskPingController;
 use App\Http\Controllers\Helpdesk\HelpdeskTokenController;
 use App\Http\Controllers\HomeController;
@@ -931,6 +932,12 @@ Route::middleware('installAgora')->group(function (): void {
 
     Route::prefix('helpdesk')->group(function (): void {
         Route::get('ping', HelpdeskPingController::class)->middleware('token.scope:'.implode(',', HelpdeskScopes::all()));
+        Route::get('customer-context', [HelpdeskContextController::class, 'customer'])->middleware('token.scope:'.HelpdeskScopes::READ);
+        Route::get('organization-context', [HelpdeskContextController::class, 'organization'])->middleware('token.scope:'.HelpdeskScopes::READ.','.HelpdeskScopes::ORGANIZATIONS_READ);
+        Route::get('search', [HelpdeskContextController::class, 'search'])->middleware('token.scope:'.HelpdeskScopes::READ);
+        Route::get('invoices/{id}/pdf-link', [HelpdeskContextController::class, 'pdfLink'])->whereNumber('id')->middleware('token.scope:'.HelpdeskScopes::READ);
+        // Opened by the agent's browser: no login, only a valid 5-minute signature.
+        Route::get('invoice-pdf/{id}', [HelpdeskContextController::class, 'signedPdf'])->whereNumber('id')->middleware(['signed', 'throttle:30,1']);
     });
 
     // ==========================================================

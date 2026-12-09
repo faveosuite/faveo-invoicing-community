@@ -20,6 +20,10 @@ final class HelpdeskFeatures
         return [
             'scoped_tokens' => true,
             'licence_masking' => true,
+            'exact_filters' => true,
+            'organizations' => true,
+            'customer_context' => true,
+            'search' => true,
         ];
     }
 }
