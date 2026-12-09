@@ -594,13 +594,27 @@ class HomeController extends BaseHomeController
             : (new \NumberFormatter($locale, \NumberFormatter::CURRENCY))->getSymbol(\NumberFormatter::CURRENCY_SYMBOL);
     }
 
+    /**
+     * GET api/billingInfo?order=&license_code= — the email of the client who owns an order.
+     *
+     * Faveo installs call this with the order number they got for their own licence code. The caller
+     * must prove it holds that licence: the order number alone is guessable and used to leak the
+     * client's email to anyone. Without a matching licence the answer is the same empty object as for
+     * an unknown order, so older callers keep working (they just store nothing).
+     */
     public function getDetailedBillingInfo(Request $request): JsonResponse
     {
-        $order = $request->input('order');
-        // Fetch the order details
-        $user = Order::where('number', $order)->value('client');
+        $orderNumber = (string) $request->input('order', '');
+        $licenseCode = (string) $request->input('license_code', '');
 
-        $email = User::where('id', $user)->value('email');
+        if ($orderNumber === '' || $licenseCode === '') {
+            return response()->json([]);
+        }
+
+        $clientId = Order::where('number', $orderNumber)->where('serial_key', $licenseCode)->value('client')
+            ?? License::where('license_order_number', $orderNumber)->where('license_code', $licenseCode)->value('user_id');
+
+        $email = $clientId ? User::where('id', $clientId)->value('email') : null;
 
         if (! $email) {
             return response()->json([]);
@@ -611,15 +625,40 @@ class HomeController extends BaseHomeController
         ]);
     }
 
+    /**
+     * The id of the client who owns a licence code, or null when the code is not a known licence.
+     */
+    private function licenseOwnerId(string $licenseCode): ?int
+    {
+        if ($licenseCode === '') {
+            return null;
+        }
+
+        $owner = Order::where('serial_key', $licenseCode)->value('client')
+            ?? License::where('license_code', $licenseCode)->value('user_id');
+
+        return $owner !== null ? (int) $owner : null;
+    }
+
     public function getDetailsForAClient(Request $request, LicenseService $licenseService): string
     {
-        $client = $request->input('client');
+        $client = (string) $request->input('client', '');
 
-        $license = $request->input('license');
+        $license = (string) $request->input('license', '');
 
         $product_id = $request->input('product_id');
 
-        $user = User::where('email', $client)->value('id');
+        // The caller must hold a real licence. The client's other add-on licences are only added
+        // when that licence belongs to the client named in the request, so an email address alone
+        // no longer lists someone's licences.
+        $ownerId = $this->licenseOwnerId($license);
+
+        if ($ownerId === null) {
+            return '[]';
+        }
+
+        $ownerEmail = (string) User::where('id', $ownerId)->value('email');
+        $user = $client !== '' && strcasecmp($ownerEmail, $client) === 0 ? $ownerId : null;
 
         $products = Product::where('product_type', 'addon')->pluck('id')->toArray();
 
@@ -635,7 +674,7 @@ class HomeController extends BaseHomeController
 
         $uniqueElements = array_merge($uniqueElements, $product);
 
-        $licenses = Order::where('client', $user)->whereIn('product', $uniqueElements)
+        $licenses = $user === null ? [] : Order::where('client', $user)->whereIn('product', $uniqueElements)
             ->pluck('serial_key')
             ->toArray();
 

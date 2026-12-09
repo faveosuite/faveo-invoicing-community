@@ -51,24 +51,42 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected function mapWebRoutes()
     {
-        $routeConfig = ['namespace' => $this->namespace];
-
-        $middlewares = [];
-
         if (isV3Api()) {
-            $this->setV3ApiConfiguration();
-            $routeConfig['prefix'] = 'v3';
-            $middlewares[] = 'api';
-            $middlewares[] = 'force.json';
-        } else {
-            $middlewares[] = 'web';
+            $this->mapV3ApiRoutes();
+
+            return;
         }
 
-        $routeConfig['middleware'] = $middlewares;
-
-        Route::group($routeConfig, function (): void {
+        Route::group(['namespace' => $this->namespace, 'middleware' => ['web']], function (): void {
             require base_path('routes/web.php');
         });
+    }
+
+    /**
+     * Registers routes/web.php again under /v3 for bearer-token (Passport) callers.
+     *
+     * Public so tests can register the v3 mirror, which is otherwise only built when the
+     * current URL contains "v3/".
+     */
+    public function mapV3ApiRoutes(): void
+    {
+        $this->setV3ApiConfiguration();
+
+        Route::group(self::v3RouteAttributes(), function (): void {
+            require base_path('routes/web.php');
+        });
+    }
+
+    /**
+     * @return array{namespace: string, prefix: string, middleware: list<string>}
+     */
+    public static function v3RouteAttributes(): array
+    {
+        return [
+            'namespace' => 'App\Http\Controllers',
+            'prefix' => 'v3',
+            'middleware' => ['api', 'force.json'],
+        ];
     }
 
     /**

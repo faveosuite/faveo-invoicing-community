@@ -233,7 +233,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'state', 'town', 'mobile', 'mobile_country_iso',
         'email', 'role', 'active', 'profile_pic',
         'address', 'country', 'currency', 'timezone_id', 'mobile_code', 'bussiness',
-        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
+        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'google2fa_activation_date', 'code_usage_count', 'gstin', 'language'];
 
     /**
      * @var array<mixed>
@@ -242,7 +242,12 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'segments' => ['admin', 'users', ':id'],
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    /**
+     * Never serialised: credentials and second-factor secrets (API responses, activity logs, exports).
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['password', 'remember_token', 'google2fa_secret', 'backup_code'];
 
     /**
      * @return HasMany<Order, $this>

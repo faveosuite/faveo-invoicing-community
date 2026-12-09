@@ -115,7 +115,10 @@ class HomeControllerTest extends DBTestCase
         ]);
         LicensePlugin::create(['license_id' => $independentLicense->id, 'product_id' => $independentProduct->id]);
 
-        $response = $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license=none&product_id='.$coreProduct->id);
+        // The caller presents its own (core) licence, which belongs to the named client.
+        $coreOrder = Order::factory()->create(['client' => $user->id, 'product' => $coreProduct->id, 'serial_key' => 'CORESERIAL'.uniqid()]);
+
+        $response = $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license='.$coreOrder->serial_key.'&product_id='.$coreProduct->id);
 
         $products = json_decode((string) $response->getContent(), true);
         $productIds = array_column($products, 'product_id');
@@ -245,11 +248,72 @@ class HomeControllerTest extends DBTestCase
             'number' => 'ORD-'.mt_rand(1000, 9999),
         ]);
 
-        $response = $this->getJson('/api/billingInfo?order='.$order->number);
+        $order->forceFill(['serial_key' => 'BILLINGINFO'.uniqid()])->save();
+
+        $response = $this->getJson('/api/billingInfo?order='.$order->number.'&license_code='.$order->serial_key);
         $response->assertStatus(200);
         $data = $response->json();
         $this->assertArrayHasKey('billing_client_email', $data);
         $this->assertSame($user->email, $data['billing_client_email']);
+    }
+
+    public function test_billing_info_does_not_leak_the_email_for_an_order_number_alone(): void
+    {
+        $user = User::factory()->create(['email' => 'billing-leak-'.uniqid().'@test.local']);
+        $order = Order::factory()->create(['client' => $user->id, 'serial_key' => 'LEAK'.uniqid()]);
+
+        $this->getJson('/api/billingInfo?order='.$order->number)->assertOk()->assertExactJson([]);
+        $this->getJson('/api/billingInfo?order='.$order->number.'&license_code=WRONG')->assertOk()->assertExactJson([]);
+    }
+
+    public function test_billing_info_accepts_the_licence_from_the_licenses_table(): void
+    {
+        $user = User::factory()->create(['email' => 'billing-lic-'.uniqid().'@test.local']);
+        $product = Product::factory()->create();
+        $license = License::create([
+            'product_id' => $product->id,
+            'user_id' => $user->id,
+            'license_code' => 'LICTABLE'.uniqid(),
+            'license_order_number' => 'LICORDER'.uniqid(),
+            'license_status' => 1,
+        ]);
+
+        $this->getJson('/api/billingInfo?order='.$license->license_order_number.'&license_code='.$license->license_code)
+            ->assertOk()->assertExactJson(['billing_client_email' => $user->email]);
+    }
+
+    public function test_plugin_info_refuses_an_unknown_licence(): void
+    {
+        $user = User::factory()->create(['email' => 'plugin-unknown-'.uniqid().'@test.local']);
+        $product = Product::factory()->create(['product_type' => 'addon']);
+        Order::factory()->create(['client' => $user->id, 'product' => $product->id, 'serial_key' => 'SECRETADDON'.uniqid()]);
+
+        $response = $this->get('/api/pluginInfo?client='.$user->email.'&license=none&product_id=1');
+
+        $this->assertSame('[]', $response->getContent());
+    }
+
+    public function test_plugin_info_ignores_a_client_email_that_does_not_own_the_licence(): void
+    {
+        $owner = User::factory()->create(['email' => 'plugin-owner-'.uniqid().'@test.local']);
+        $victim = User::factory()->create(['email' => 'plugin-victim-'.uniqid().'@test.local']);
+        $coreProduct = Product::factory()->create();
+        $addonProduct = Product::factory()->create(['product_type' => 'addon']);
+        PluginCompatibleWithProducts::create(['product_id' => $coreProduct->id, 'plugin_id' => $addonProduct->id]);
+
+        $ownerCore = Order::factory()->create(['client' => $owner->id, 'product' => $coreProduct->id, 'serial_key' => 'OWNERCORE'.uniqid()]);
+        $victimAddon = Order::factory()->create(['client' => $victim->id, 'product' => $addonProduct->id, 'serial_key' => 'VICTIMADDON'.uniqid()]);
+        $victimLicense = License::create([
+            'product_id' => $addonProduct->id,
+            'user_id' => $victim->id,
+            'license_code' => $victimAddon->serial_key,
+            'license_status' => 1,
+        ]);
+        LicensePlugin::create(['license_id' => $victimLicense->id, 'product_id' => $addonProduct->id]);
+
+        $response = $this->get('/api/pluginInfo?client='.$victim->email.'&license='.$ownerCore->serial_key.'&product_id='.$coreProduct->id);
+
+        $this->assertStringNotContainsString($victimAddon->serial_key, (string) $response->getContent());
     }
 
     // =========================================================================
@@ -460,9 +524,10 @@ class HomeControllerTest extends DBTestCase
             'client' => $user->id,
             'order_status' => 'executed',
             'number' => 'BILLING-'.uniqid(),
+            'serial_key' => 'BILLINGKEY'.uniqid(),
         ]);
 
-        $response = $this->getJson('/api/billingInfo?order='.$order->number);
+        $response = $this->getJson('/api/billingInfo?order='.$order->number.'&license_code='.$order->serial_key);
 
         $response->assertStatus(200);
         $data = $response->json();

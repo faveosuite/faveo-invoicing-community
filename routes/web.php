@@ -122,8 +122,9 @@ Route::get('verify/third-party-token', [TenantController::class, 'verifyThirdPar
 // --- Pricing feed for the marketing (WordPress) site ---
 Route::get('pricing/data', [HomeController::class, 'getPricingData']);
 
-Route::get('api/billingInfo', [HomeController::class, 'getDetailedBillingInfo']);
-Route::get('api/pluginInfo', [HomeController::class, 'getDetailsForAClient']);
+// Both require the caller's own licence code (see HomeController); throttled against guessing.
+Route::get('api/billingInfo', [HomeController::class, 'getDetailedBillingInfo'])->middleware('throttle:60,1');
+Route::get('api/pluginInfo', [HomeController::class, 'getDetailsForAClient'])->middleware('throttle:60,1');
 Route::get('api/billingRelease', [HomeController::class, 'getProductRelease']);
 
 Route::get('/product/detail', [BaseProductController::class, 'getProductUsingLicenseCode']);
