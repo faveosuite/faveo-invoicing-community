@@ -20,6 +20,7 @@ use App\Console\Commands\RenewalCron;
 use App\Console\Commands\ReoonLogsDeletion;
 use App\Console\Commands\SendCloudInstanceEmails;
 use App\Console\Commands\SetupTestEnv;
+use App\Console\Commands\SuggestOrganizations;
 use App\Console\Commands\SyncDatabaseToLatestVersion;
 use App\Jobs\DeleteExpiredCloudInstances;
 use App\Model\Mailjob\Condition;
@@ -52,6 +53,7 @@ class Kernel extends ConsoleKernel
         GenerateSeoFiles::class,
         CleanupActivityLogs::class,
         SendCloudInstanceEmails::class,
+        SuggestOrganizations::class,
     ];
 
     #[Override]

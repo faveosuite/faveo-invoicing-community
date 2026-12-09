@@ -229,6 +229,7 @@
 
                     </div>
                 </div>
+                <UserOrganizationsCard v-if="user.role !== 'admin'" :userId="userId" :componentName="COMPONENT" />
             </div>
 
             <!-- ── Right content ───────────────────────────────────────────── -->
@@ -446,6 +447,7 @@ import BulkActionIcons              from '@/components/Reusable/BulkActionIcons.
 import PaymentTableActions          from './components/PaymentTableActions.vue'
 import InvoiceTableActions          from '../invoices/components/InvoiceTableActions.vue'
 import OrderTableActions            from '../orders/components/OrderTableActions.vue'
+import UserOrganizationsCard        from '../organizations/components/UserOrganizationsCard.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter, invoiceTypeBadge } from '@/helpers/tableUtils'
 import { useTableSelection } from '@/core/composables/useTableSelection'

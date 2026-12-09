@@ -640,6 +640,10 @@
       "_vue.esm-bundler-BtBz4Xsg.js"
     ]
   },
+  "_organizationUtils-BFrmTBRR.js": {
+    "file": "assets/organizationUtils-BFrmTBRR.js",
+    "name": "organizationUtils"
+  },
   "_pageValidations-3Nyd11lS.js": {
     "file": "assets/pageValidations-3Nyd11lS.js",
     "name": "pageValidations",
@@ -3388,7 +3392,7 @@
     "src": "node_modules/intl-tel-input/dist/img/flags@2x.webp"
   },
   "resources/assets/js/admin.js": {
-    "file": "assets/admin-DxIt8vV8.js",
+    "file": "assets/admin-Ci6YNUcv.js",
     "name": "admin",
     "src": "resources/assets/js/admin.js",
     "isEntry": true,
@@ -3419,6 +3423,10 @@
       "resources/assets/js/pages/admin/users/UserPaymentCreate.vue",
       "resources/assets/js/pages/admin/users/UserPaymentEdit.vue",
       "resources/assets/js/pages/admin/users/Suspended.vue",
+      "resources/assets/js/pages/admin/organizations/OrganizationIndex.vue",
+      "resources/assets/js/pages/admin/organizations/OrganizationCreateEdit.vue",
+      "resources/assets/js/pages/admin/organizations/OrganizationSuggestions.vue",
+      "resources/assets/js/pages/admin/organizations/OrganizationShow.vue",
       "resources/assets/js/pages/admin/orders/OrderIndex.vue",
       "resources/assets/js/pages/admin/orders/OrderRenew.vue",
       "resources/assets/js/pages/admin/orders/OrderShow.vue",
@@ -4410,6 +4418,63 @@
     ],
     "css": [
       "assets/OrderShow-D_ZEggYz.css"
+    ]
+  },
+  "resources/assets/js/pages/admin/organizations/OrganizationCreateEdit.vue": {
+    "file": "assets/OrganizationCreateEdit-CmI4RrH5.js",
+    "name": "OrganizationCreateEdit",
+    "src": "resources/assets/js/pages/admin/organizations/OrganizationCreateEdit.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_useApi-CROJJdhE-5avX0zOJ.js",
+      "_axios-BIxxD1sG.js",
+      "_responseHandler-vDJw8A0p.js",
+      "_organizationUtils-BFrmTBRR.js"
+    ]
+  },
+  "resources/assets/js/pages/admin/organizations/OrganizationIndex.vue": {
+    "file": "assets/OrganizationIndex-Be7PpPz9.js",
+    "name": "OrganizationIndex",
+    "src": "resources/assets/js/pages/admin/organizations/OrganizationIndex.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_vue-router-BM_Dc6Zs.js",
+      "_useDateTime-CXVkuMUc.js",
+      "_DeleteModal-DKz9oC0W.js",
+      "_tableUtils-0tiGi2IX.js",
+      "_BulkActionIcons-CRrFIall.js",
+      "_useTableSelection-C9yfQGf1.js"
+    ]
+  },
+  "resources/assets/js/pages/admin/organizations/OrganizationShow.vue": {
+    "file": "assets/OrganizationShow-D1e7b6g1.js",
+    "name": "OrganizationShow",
+    "src": "resources/assets/js/pages/admin/organizations/OrganizationShow.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_useApi-CROJJdhE-5avX0zOJ.js",
+      "_vue-router-BM_Dc6Zs.js",
+      "_axios-BIxxD1sG.js",
+      "_useDateTime-CXVkuMUc.js",
+      "_responseHandler-vDJw8A0p.js",
+      "_DeleteModal-DKz9oC0W.js",
+      "_organizationUtils-BFrmTBRR.js"
+    ]
+  },
+  "resources/assets/js/pages/admin/organizations/OrganizationSuggestions.vue": {
+    "file": "assets/OrganizationSuggestions-BQgvymDA.js",
+    "name": "OrganizationSuggestions",
+    "src": "resources/assets/js/pages/admin/organizations/OrganizationSuggestions.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_vue-router-BM_Dc6Zs.js",
+      "_axios-BIxxD1sG.js",
+      "_responseHandler-vDJw8A0p.js",
+      "_organizationUtils-BFrmTBRR.js"
     ]
   },
   "resources/assets/js/pages/admin/pages/FrontendPageCreate.vue": {
@@ -5901,7 +5966,7 @@
     ]
   },
   "resources/assets/js/pages/admin/users/UserShow.vue": {
-    "file": "assets/UserShow-MA8H0J_B.js",
+    "file": "assets/UserShow-BJCxHtsG.js",
     "name": "UserShow",
     "src": "resources/assets/js/pages/admin/users/UserShow.vue",
     "isDynamicEntry": true,
@@ -5922,10 +5987,11 @@
       "_BulkActionIcons-CRrFIall.js",
       "_useTableSelection-C9yfQGf1.js",
       "_OrderTableActions-B-KBeycB.js",
+      "_organizationUtils-BFrmTBRR.js",
       "_asset-zXt-qbdy.js"
     ],
     "css": [
-      "assets/UserShow-CTDXIo5y.css"
+      "assets/UserShow-DJ8LZl3G.css"
     ]
   },
   "resources/assets/js/pages/client/auth/ForgotPassword.vue": {
@@ -6417,7 +6483,7 @@
     ]
   },
   "resources/assets/js/themes/adminlte/index.js": {
-    "file": "assets/adminlte-D27wf6A3.js",
+    "file": "assets/adminlte-DpTShcz2.js",
     "name": "adminlte",
     "src": "resources/assets/js/themes/adminlte/index.js",
     "isDynamicEntry": true,

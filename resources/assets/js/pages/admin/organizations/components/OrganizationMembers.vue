@@ -1,0 +1,143 @@
+<template>
+    <div>
+        <div class="row g-2 align-items-end mb-3" data-test="add-members">
+            <div class="col-md-5">
+                <DynamicSelect
+                    name="clients"
+                    :label="__('organizations.search_clients')"
+                    apiEndpoint="/users"
+                    :apiParams="{ role: 'user', limit: 20 }"
+                    optionLabel="email"
+                    :multiple="true"
+                    :value="pickedClients"
+                    :onChange="(val) => pickedClients = val ?? []"
+                />
+            </div>
+            <div class="col-md-4">
+                <TextField name="emails" type="textarea" :rows="1" :label="__('organizations.add_by_email')" :value="emailText" :onChange="(v) => emailText = v" placeholder="jane@acme.test" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-bold" for="member-role">{{ __('organizations.role') }}</label>
+                <select id="member-role" v-model="newRole" class="form-select mb-3">
+                    <option v-for="role in ORGANIZATION_ROLES" :key="role" :value="role">{{ roleLabel(role) }}</option>
+                </select>
+            </div>
+            <div class="col-md-1 mb-3">
+                <action-button action="save" :iconOnly="true" :label="__('organizations.add_members')" :loading="adding" data-test="add-members-btn" @click="addMembers" />
+            </div>
+        </div>
+
+        <DataTable ref="dtRef" :url="`/organizations/${organizationId}/members`" :dataColumns="['name', 'email', 'role', 'is_primary', 'action']" :option="options" />
+
+        <DeleteModal
+            v-if="removing"
+            :showModal="true"
+            :onClose="() => removing = null"
+            :deleteUrl="`/organizations/${organizationId}/members/${removing.user_id}`"
+            :title="__('organizations.remove_member')"
+            :btnLabel="__('organizations.remove_member')"
+            :message="__('organizations.remove_member_confirm', { name: removing.name || removing.email })"
+            :componentName="componentName"
+            @deleted="() => { removing = null; refresh() }"
+        />
+    </div>
+</template>
+
+<script setup>
+import { h, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import http from '@/plugins/axios'
+import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { useDateTime } from '@/core/composables/useDateTime'
+import DeleteModal from '@/components/Reusable/DeleteModal.vue'
+import { ORGANIZATION_ROLES, roleLabel } from '../organizationUtils.js'
+
+const props = defineProps({
+    organizationId: { type: Number, required: true },
+    componentName: { type: String, default: 'organization-show' },
+})
+const emit = defineEmits(['changed'])
+
+const { formatDate } = useDateTime()
+const dtRef = ref(null)
+const pickedClients = ref([])
+const emailText = ref('')
+const newRole = ref('member')
+const adding = ref(false)
+const removing = ref(null)
+
+function refresh() {
+    dtRef.value?.refresh?.()
+    emit('changed')
+}
+
+async function addMembers() {
+    const userIds = pickedClients.value.map(c => c.id)
+    const emails = emailText.value.split(/[\s,;]+/).map(e => e.trim()).filter(Boolean)
+    if (!userIds.length && !emails.length) return
+
+    adding.value = true
+    try {
+        const payload = { role: newRole.value }
+        if (userIds.length) payload.user_ids = userIds
+        if (emails.length) payload.emails = emails
+        const res = await http.post(`/organizations/${props.organizationId}/members`, payload)
+        successHandler(res, props.componentName)
+        pickedClients.value = []
+        emailText.value = ''
+        refresh()
+    } catch (e) {
+        errorHandler(e, props.componentName)
+    } finally {
+        adding.value = false
+    }
+}
+
+async function updateMember(row, data) {
+    try {
+        const res = await http.patch(`/organizations/${props.organizationId}/members/${row.user_id}`, data)
+        successHandler(res, props.componentName)
+        refresh()
+    } catch (e) {
+        errorHandler(e, props.componentName)
+    }
+}
+
+const options = {
+    headings: {
+        name: __('message.name'),
+        email: __('message.email'),
+        role: __('organizations.role'),
+        is_primary: __('organizations.primary'),
+        joined_at: __('organizations.joined'),
+        action: __('message.actions'),
+    },
+    templates: {
+        name: (f, row) => h(RouterLink, { to: `/users/${row.user_id}` }, () => row.name || '—'),
+        role: (f, row) => h('select', {
+            class: 'form-select form-select-sm',
+            style: 'min-width: 9.5rem',
+            value: row.role,
+            'aria-label': __('organizations.role'),
+            onChange: (e) => updateMember(row, { role: e.target.value }),
+        }, ORGANIZATION_ROLES.map(role => h('option', { value: role, selected: role === row.role }, roleLabel(role)))),
+        is_primary: (f, row) => row.is_primary
+            ? h('i', { class: 'fas fa-star text-warning', title: __('organizations.primary') })
+            : h('button', {
+                class: 'btn btn-xs btn-light',
+                type: 'button',
+                title: __('organizations.make_primary'),
+                onClick: () => updateMember(row, { is_primary: true }),
+            }, h('i', { class: 'far fa-star' })),
+        joined_at: (f, row) => row.joined_at ? formatDate(row.joined_at) : '—',
+        action: (f, row) => h('button', {
+            class: 'btn btn-light table_btn',
+            type: 'button',
+            title: __('organizations.remove_member'),
+            onClick: () => { removing.value = row },
+        }, h('i', { class: 'fas fa-user-minus' })),
+    },
+    sortable: [],
+    filterable: true,
+}
+</script>

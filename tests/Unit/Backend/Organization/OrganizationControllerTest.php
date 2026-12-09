@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Backend\Organization;
+
+use App\Events\Organization\OrganizationChanged;
+use App\Model\Order\Invoice;
+use App\Model\Order\Order;
+use App\Model\Order\Payment;
+use App\Model\Organization\Organization;
+use App\Services\Helpdesk\HelpdeskScopes;
+use App\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Tests\Concerns\InteractsWithV3Api;
+use Tests\DBTestCase;
+
+class OrganizationControllerTest extends DBTestCase
+{
+    use InteractsWithV3Api;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->admin = User::factory()->create(['role' => 'admin']);
+    }
+
+    private function client(string $email): User
+    {
+        return User::factory()->create(['role' => 'user', 'email' => $email]);
+    }
+
+    public function test_admin_creates_an_organisation_with_normalised_domains(): void
+    {
+        Event::fake([OrganizationChanged::class]);
+        $this->actingAs($this->admin);
+
+        $response = $this->postJson('/organizations', [
+            'name' => 'Acme Ltd',
+            'domains' => ['https://www.Acme.test/about', 'acme-group.test'],
+            'notes' => 'Reseller',
+        ])->assertCreated();
+
+        $response->assertJsonPath('data.name', 'Acme Ltd')
+            ->assertJsonPath('data.slug', 'acme-ltd')
+            ->assertJsonPath('data.domains', ['acme-group.test', 'acme.test'])
+            ->assertJsonPath('data.source', 'manual')
+            ->assertJsonPath('data.members_count', 0);
+
+        Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::CREATED);
+        $this->assertDatabaseHas('activity_log', ['log_name' => 'organization', 'description' => 'Organisation created']);
+    }
+
+    public function test_validation_uses_412_and_refuses_free_mail_invalid_and_taken_domains(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->postJson('/organizations', ['domains' => ['acme.test']])->assertStatus(412)->assertJsonStructure(['message' => ['name']]);
+        $this->postJson('/organizations', ['name' => 'X Co', 'domains' => ['gmail.com']])->assertStatus(412)->assertJsonStructure(['message' => ['domains.0']]);
+        $this->postJson('/organizations', ['name' => 'X Co', 'domains' => ['not a domain']])->assertStatus(412);
+
+        $this->postJson('/organizations', ['name' => 'Acme', 'domains' => ['acme.test']])->assertCreated();
+        $this->postJson('/organizations', ['name' => 'Other', 'domains' => ['ACME.test']])->assertStatus(412)->assertJsonStructure(['message' => ['domains']]);
+    }
+
+    public function test_update_partial_and_domain_released_after_delete(): void
+    {
+        $this->actingAs($this->admin);
+        $id = $this->postJson('/organizations', ['name' => 'Acme', 'domains' => ['acme.test']])->json('data.id');
+
+        $this->patchJson('/organizations/'.$id, ['notes' => 'VIP'])->assertOk()
+            ->assertJsonPath('data.notes', 'VIP')->assertJsonPath('data.domains', ['acme.test']);
+        $this->patchJson('/organizations/'.$id, ['name' => 'Acme Group', 'domains' => []])->assertOk()
+            ->assertJsonPath('data.slug', 'acme-group')->assertJsonPath('data.domains', []);
+        $this->patchJson('/organizations/'.$id, ['domains' => ['acme.test']])->assertOk();
+
+        $this->deleteJson('/organizations/'.$id)->assertOk();
+        $this->assertSoftDeleted('organizations', ['id' => $id]);
+        $this->getJson('/organizations/'.$id)->assertNotFound();
+
+        // The deleted organisation no longer holds its domain.
+        $this->postJson('/organizations', ['name' => 'New Acme', 'domains' => ['acme.test']])->assertCreated();
+    }
+
+    public function test_list_filters_search_and_sort(): void
+    {
+        $this->actingAs($this->admin);
+        $a = $this->postJson('/organizations', ['name' => 'Alpha Systems', 'domains' => ['alpha.test']])->json('data.id');
+        $this->postJson('/organizations', ['name' => 'Beta Labs', 'domains' => ['beta.test']])->assertCreated();
+        $this->putJson("/organizations/{$a}/external-refs/faveo", ['external_id' => '1207'])->assertOk();
+
+        $this->getJson('/organizations?search-query=alpha')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.id', $a);
+        $this->getJson('/organizations?domain=www.beta.test')->assertOk()->assertJsonPath('data.data.0.name', 'Beta Labs');
+        $this->getJson('/organizations?external_system=faveo&external_id=1207')->assertOk()->assertJsonPath('data.total', 1);
+        $this->getJson('/organizations?has_external=1')->assertOk()->assertJsonPath('data.total', 1);
+        $this->getJson('/organizations?has_external=0&search-query=a')->assertOk()->assertJsonPath('data.data.0.name', 'Beta Labs');
+        $this->getJson('/organizations?sort-field=name&sort-order=desc&limit=1')->assertOk()
+            ->assertJsonPath('data.data.0.name', 'Beta Labs')->assertJsonPath('data.per_page', 1);
+    }
+
+    public function test_members_add_by_id_and_email_roles_primary_and_removal(): void
+    {
+        Event::fake([OrganizationChanged::class]);
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane@acme.test');
+        $john = $this->client('john@acme.test');
+        $org = Organization::factory()->create(['name' => 'Acme']);
+        $other = Organization::factory()->create(['name' => 'Acme Group']);
+
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'role' => 'billing_contact'])
+            ->assertOk()->assertJsonPath('data.added', [$jane->id]);
+        $this->postJson("/organizations/{$org->id}/members", ['emails' => ['JOHN@acme.test']])->assertOk()->assertJsonPath('data.members_count', 2);
+        $this->postJson("/organizations/{$org->id}/members", ['emails' => ['nobody@acme.test']])->assertStatus(412);
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$this->admin->id]])->assertStatus(412);
+
+        // A client may belong to several organisations; the first one is primary.
+        $this->postJson("/organizations/{$other->id}/members", ['user_ids' => [$jane->id]])->assertOk();
+        $this->assertTrue((bool) DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $jane->id])->value('is_primary'));
+        $this->assertFalse((bool) DB::table('organization_user')->where(['organization_id' => $other->id, 'user_id' => $jane->id])->value('is_primary'));
+
+        $this->patchJson("/organizations/{$other->id}/members/{$jane->id}", ['is_primary' => true, 'role' => 'owner'])
+            ->assertOk()->assertJsonPath('data.is_primary', true)->assertJsonPath('data.role', 'owner');
+        $this->assertSame(1, DB::table('organization_user')->where('user_id', $jane->id)->where('is_primary', true)->count());
+
+        $this->getJson("/organizations/{$org->id}/members")->assertOk()->assertJsonPath('data.total', 2)
+            ->assertJsonFragment(['email' => 'jane@acme.test', 'role' => 'billing_contact']);
+        $this->getJson("/users/{$jane->id}/organizations")->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.id', $other->id);
+
+        $this->deleteJson("/organizations/{$org->id}/members/{$john->id}")->assertOk();
+        $this->deleteJson("/organizations/{$org->id}/members/{$john->id}")->assertNotFound();
+
+        Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::MEMBER_ADDED && $e->member['email'] === 'jane@acme.test');
+        Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::MEMBER_REMOVED && $e->member['user_id'] === $john->id);
+    }
+
+    public function test_external_refs_link_conflict_and_unlink(): void
+    {
+        $this->actingAs($this->admin);
+        $a = Organization::factory()->create();
+        $b = Organization::factory()->create();
+
+        $this->putJson("/organizations/{$a->id}/external-refs/faveo", ['external_id' => '1207', 'external_url' => 'https://helpdesk.example.test/organizations/1207'])
+            ->assertOk()->assertJsonPath('data.linked_by', 'admin:'.$this->admin->id);
+        $this->putJson("/organizations/{$b->id}/external-refs/faveo", ['external_id' => '1207'])
+            ->assertStatus(409)->assertJsonPath('code', 'external_ref_taken')->assertJsonPath('data.organization_id', $a->id);
+        // Re-linking the same organisation to another id moves its link.
+        $this->putJson("/organizations/{$a->id}/external-refs/faveo", ['external_id' => '1300'])->assertOk();
+        $this->assertDatabaseCount('organization_external_refs', 1);
+
+        $this->getJson("/organizations/{$a->id}")->assertJsonPath('data.external_refs.0.external_id', '1300');
+        $this->deleteJson("/organizations/{$a->id}/external-refs/faveo")->assertOk();
+        $this->deleteJson("/organizations/{$a->id}/external-refs/faveo")->assertNotFound();
+    }
+
+    public function test_rollups_sum_across_members_and_currencies(): void
+    {
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane@acme.test');
+        $john = $this->client('john@acme.test');
+        $outsider = $this->client('x@else.test');
+        $org = Organization::factory()->create();
+        $org->members()->attach([$jane->id => ['role' => 'member'], $john->id => ['role' => 'member']]);
+
+        $paidInvoice = Invoice::factory()->create(['user_id' => $jane->id, 'grand_total' => '100.00', 'currency' => 'USD', 'status' => 'success']);
+        Invoice::factory()->create(['user_id' => $john->id, 'grand_total' => '50.00', 'currency' => 'USD', 'status' => 'pending']);
+        Invoice::factory()->create(['user_id' => $john->id, 'grand_total' => '1000.00', 'currency' => 'INR', 'status' => 'pending']);
+        Invoice::factory()->create(['user_id' => $outsider->id, 'grand_total' => '999.00', 'currency' => 'USD']);
+        $payment = Payment::factory()->create(['user_id' => $jane->id, 'amount' => '100.00', 'payment_status' => 'success', 'currency' => 'USD']);
+        DB::table('payment_invoice')->insert(['payment_id' => $payment->id, 'invoice_id' => $paidInvoice->id, 'amount' => '100.00', 'created_at' => now(), 'updated_at' => now()]);
+        Order::factory()->create(['client' => $jane->id]);
+
+        $summary = $this->getJson("/organizations/{$org->id}/summary")->assertOk();
+        $summary->assertJsonPath('data.members_count', 2)
+            ->assertJsonPath('data.invoice_count', 3)
+            ->assertJsonPath('data.order_count', 1)
+            ->assertJsonPath('data.overdue_invoice_count', 2);
+        $usd = collect($summary->json('data.currencies'))->firstWhere('currency', 'USD');
+        $this->assertSame(['currency' => 'USD', 'invoice_total' => '150.00', 'amount_paid' => '100.00', 'balance' => '50.00'], $usd);
+
+        $this->getJson("/organizations/{$org->id}/invoices")->assertOk()->assertJsonPath('data.total', 3)
+            ->assertJsonStructure(['data' => ['data' => [['id', 'number', 'status', 'grand_total', 'paid', 'balance', 'currency', 'client' => ['id', 'email']]]]]);
+        $this->getJson("/organizations/{$org->id}/payments")->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.invoices.0.id', $paidInvoice->id);
+        $orders = $this->getJson("/organizations/{$org->id}/orders")->assertOk()->assertJsonPath('data.total', 1);
+        $this->assertArrayNotHasKey('serial_key', $orders->json('data.data.0'));
+        $this->assertStringStartsWith('XXXX-XXXX-XXXX-', (string) $orders->json('data.data.0.licence_code_masked'));
+    }
+
+    public function test_activity_trail(): void
+    {
+        $this->actingAs($this->admin);
+        $id = $this->postJson('/organizations', ['name' => 'Acme'])->json('data.id');
+        $this->patchJson('/organizations/'.$id, ['notes' => 'x']);
+
+        $this->getJson("/organizations/{$id}/activity")->assertOk()->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.data.0.description', 'Organisation updated');
+    }
+
+    public function test_tokens_need_organisation_scopes(): void
+    {
+        $this->registerV3Routes();
+        $org = Organization::factory()->create();
+        $read = $this->issueToken($this->admin, [HelpdeskScopes::ORGANIZATIONS_READ], HelpdeskScopes::TOKEN_PREFIX.'R');
+        $write = $this->issueToken($this->admin, [HelpdeskScopes::ORGANIZATIONS_WRITE], HelpdeskScopes::TOKEN_PREFIX.'W');
+
+        $this->withHeaders($this->bearer($read))->getJson('/v3/organizations/'.$org->id)->assertOk();
+        $this->withHeaders($this->bearer($read))->patchJson('/v3/organizations/'.$org->id, ['notes' => 'x'])->assertForbidden();
+        $this->withHeaders($this->bearer($read))->getJson('/v3/organization-suggestions')->assertForbidden();
+        $this->withHeaders($this->bearer($write))->patchJson('/v3/organizations/'.$org->id, ['notes' => 'x'])->assertOk();
+        $this->withHeaders($this->bearer($write))->putJson("/v3/organizations/{$org->id}/external-refs/faveo", ['external_id' => '9'])
+            ->assertOk()->assertJsonPath('data.linked_by', fn ($v): bool => str_starts_with((string) $v, 'api:token:'));
+
+        $created = $this->withHeaders($this->bearer($write))->postJson('/v3/organizations', ['name' => 'Via API', 'external_refs' => ['faveo' => '77']])->assertCreated();
+        $created->assertJsonPath('data.source', 'api')->assertJsonPath('data.external_refs.0.external_id', '77');
+    }
+}

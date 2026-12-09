@@ -30,6 +30,11 @@ return [
     'users/*/payments/create' => ['title' => 'message.create-payment', 'description' => 'Record a new payment for this user.'],
     'users/*/payments/*/edit' => ['title' => 'message.edit-payment', 'description' => 'Edit a recorded payment for this user.'],
     'users/suspended' => ['title' => 'message.suspended_users', 'description' => 'View suspended user accounts.'],
+    'organizations' => ['title' => 'organizations.all_organizations', 'description' => 'Manage organisations (staff only).'],
+    'organizations/create' => ['title' => 'organizations.create', 'description' => 'Create an organisation.'],
+    'organizations/suggestions' => ['title' => 'organizations.suggestions', 'description' => 'Review suggested organisations.'],
+    'organizations/*' => ['title' => 'organizations.details', 'description' => "View an organisation's members and totals."],
+    'organizations/*/edit' => ['title' => 'organizations.edit', 'description' => 'Edit an organisation.'],
 
     'orders' => ['title' => 'message.orders', 'description' => 'View and manage customer orders.'],
     'orders/*/renew' => ['title' => 'message.renew_order', 'description' => "Renew a customer's order."],

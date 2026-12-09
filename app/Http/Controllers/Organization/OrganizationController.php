@@ -1,0 +1,423 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Organization;
+
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\Helpdesk\Concerns\HelpdeskResponses;
+use App\Model\Organization\Organization;
+use App\Services\Organization\DomainNormalizer;
+use App\Services\Organization\ExternalRefTakenException;
+use App\Services\Organization\OrganizationMatcher;
+use App\Services\Organization\OrganizationPresenter;
+use App\Services\Organization\OrganizationRollup;
+use App\Services\Organization\OrganizationService;
+use App\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Spatie\Activitylog\Models\Activity;
+
+/**
+ * Staff-only organisations (admin SPA at /organizations*, Faveo Helpdesk at /v3/organizations*).
+ * Never reachable by clients: auth + admin here, and nothing in the client panel calls it.
+ */
+class OrganizationController extends Controller
+{
+    use HelpdeskResponses;
+
+    private const SORTS = ['name', 'created_at', 'members_count', 'updated_at'];
+
+    public function __construct(
+        private readonly OrganizationService $service,
+        private readonly OrganizationMatcher $matcher,
+        private readonly OrganizationRollup $rollup,
+    ) {
+        $this->middleware('auth');
+        $this->middleware('admin');
+    }
+
+    /**
+     * GET organizations
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $sortField = in_array($request->input('sort-field'), self::SORTS, true) ? (string) $request->input('sort-field') : 'name';
+        $sortOrder = strtolower((string) $request->input('sort-order', $sortField === 'name' ? 'asc' : 'desc')) === 'desc' ? 'desc' : 'asc';
+        $search = trim((string) $request->input('search-query', ''));
+        $domain = DomainNormalizer::normalize($request->input('domain'));
+        $linked = $request->input('has_external');
+
+        $paginator = Organization::query()
+            ->with(OrganizationPresenter::WITH)
+            ->withCount('members')
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('name', 'like', likePattern($search))
+                ->orWhereHas('domains', fn ($d) => $d->where('domain', 'like', likePattern(strtolower($search))))))
+            ->when($request->filled('domain'), fn ($q) => $q->whereHas('domains', fn ($d) => $d->where('domain', (string) $domain)))
+            ->when($request->filled('external_id'), fn ($q) => $q->whereHas('externalRefs', fn ($r) => $r
+                ->where('system', strtolower((string) $request->input('external_system', 'faveo')))
+                ->where('external_id', (string) $request->input('external_id'))))
+            ->when($linked !== null && $linked !== '', fn ($q) => filter_var($linked, FILTER_VALIDATE_BOOLEAN)
+                ? $q->whereHas('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', strtolower((string) $request->input('external_system')))))
+                : $q->whereDoesntHave('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', strtolower((string) $request->input('external_system'))))))
+            ->when($request->filled('account_manager_id'), fn ($q) => $q->where('account_manager_id', (int) $request->input('account_manager_id')))
+            ->orderBy($sortField, $sortOrder)
+            ->orderBy('id')
+            ->paginate($this->limit($request));
+
+        return $this->ok($paginator->through(fn (Organization $o): array => OrganizationPresenter::present($o)));
+    }
+
+    /**
+     * POST organizations
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate($this->rules(true));
+
+        $organization = $this->service->create(
+            $data,
+            $this->actor($request),
+            $request->bearerToken() !== null ? 'api' : 'manual',
+            $this->linkedBy($request),
+        );
+
+        return $this->ok($this->presentFresh($organization), __('organizations.created'), 201);
+    }
+
+    /**
+     * GET organizations/{id}
+     */
+    public function show(int $id): JsonResponse
+    {
+        $organization = Organization::with([...OrganizationPresenter::WITH, 'creator:id,first_name,last_name'])->withCount('members')->findOrFail($id);
+        $creator = $organization->creator;
+
+        return $this->ok(OrganizationPresenter::present($organization) + [
+            'created_by' => $creator instanceof User ? ['id' => $creator->id, 'name' => trim($creator->first_name.' '.$creator->last_name)] : null,
+        ]);
+    }
+
+    /**
+     * PATCH organizations/{id}
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $organization = Organization::findOrFail($id);
+        $data = $request->validate($this->rules(false));
+
+        $this->service->update($organization, $data, $this->actor($request));
+
+        return $this->ok($this->presentFresh($organization), __('organizations.updated'));
+    }
+
+    /**
+     * DELETE organizations/{id} (soft delete; ids[] for bulk from the list page).
+     */
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $this->service->delete(Organization::findOrFail($id), $this->actor($request));
+
+        return $this->ok([], __('organizations.deleted'));
+    }
+
+    /**
+     * DELETE organizations {ids: []}
+     */
+    public function destroyMany(Request $request): JsonResponse
+    {
+        $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:200'], 'ids.*' => ['integer']])['ids'];
+        $organizations = Organization::whereIn('id', $ids)->get();
+        foreach ($organizations as $organization) {
+            $this->service->delete($organization, $this->actor($request));
+        }
+
+        return $this->ok(['deleted' => $organizations->count()], __('organizations.deleted'));
+    }
+
+    /**
+     * GET organizations/{id}/members
+     */
+    public function members(Request $request, int $id): JsonResponse
+    {
+        $organization = Organization::findOrFail($id);
+        $search = trim((string) $request->input('search-query', ''));
+
+        $paginator = $organization->members()
+            ->select('users.id', 'users.first_name', 'users.last_name', 'users.email', 'users.company', 'users.deleted_at')
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('users.email', 'like', likePattern($search))
+                ->orWhere(DB::raw("CONCAT(users.first_name, ' ', users.last_name)"), 'like', likePattern($search))))
+            ->orderByDesc('organization_user.is_primary')
+            ->orderBy('users.first_name')
+            ->paginate($this->limit($request, 20));
+
+        return $this->ok($paginator->through(fn (User $user): array => $this->presentMember($user)));
+    }
+
+    /**
+     * POST organizations/{id}/members {user_ids[]|emails[], role}
+     */
+    public function addMembers(Request $request, int $id): JsonResponse
+    {
+        $organization = Organization::findOrFail($id);
+        $data = $request->validate([
+            'user_ids' => ['required_without:emails', 'array', 'max:500'],
+            'user_ids.*' => ['integer'],
+            'emails' => ['required_without:user_ids', 'array', 'max:500'],
+            'emails.*' => ['string', 'email'],
+            'role' => ['nullable', Rule::in(Organization::ROLES)],
+        ]);
+
+        $userIds = array_map('intval', $data['user_ids'] ?? []);
+        $notFound = [];
+        if (! empty($data['emails'])) {
+            $emails = array_map(fn (string $e): string => strtolower(trim($e)), $data['emails']);
+            $found = User::whereIn(DB::raw('LOWER(email)'), $emails)->pluck('id', 'email')->mapWithKeys(fn ($id, $email) => [strtolower((string) $email) => (int) $id]);
+            $notFound = array_values(array_diff($emails, $found->keys()->all()));
+            $userIds = array_merge($userIds, $found->values()->all());
+        }
+
+        if ($notFound !== []) {
+            return errorResponse(['emails' => __('organizations.emails_not_found', ['emails' => implode(', ', $notFound)])], 412);
+        }
+
+        $added = $this->service->addMembers($organization, array_values(array_unique($userIds)), $data['role'] ?? 'member', $this->actor($request));
+
+        return $this->ok(['added' => $added, 'members_count' => $organization->members()->count()], __('organizations.members_added'));
+    }
+
+    /**
+     * PATCH organizations/{id}/members/{userId} {role?, is_primary?}
+     */
+    public function updateMember(Request $request, int $id, int $userId): JsonResponse
+    {
+        $organization = Organization::findOrFail($id);
+        $user = $organization->members()->where('users.id', $userId)->firstOrFail();
+        $data = $request->validate([
+            'role' => ['sometimes', Rule::in(Organization::ROLES)],
+            'is_primary' => ['sometimes', 'boolean'],
+        ]);
+        if (array_key_exists('is_primary', $data)) {
+            $data['is_primary'] = (bool) $data['is_primary'];
+        }
+
+        $this->service->updateMember($organization, $user, $data, $this->actor($request));
+
+        return $this->ok($this->presentMember($organization->members()->where('users.id', $userId)->firstOrFail()), __('organizations.updated'));
+    }
+
+    /**
+     * DELETE organizations/{id}/members/{userId}
+     */
+    public function removeMember(Request $request, int $id, int $userId): JsonResponse
+    {
+        $organization = Organization::findOrFail($id);
+        $user = $organization->members()->where('users.id', $userId)->firstOrFail();
+
+        $this->service->removeMember($organization, $user, $this->actor($request));
+
+        return $this->ok([], __('organizations.member_removed'));
+    }
+
+    /**
+     * PUT organizations/{id}/external-refs/{system} {external_id, external_url?, meta?}
+     */
+    public function putExternalRef(Request $request, int $id, string $system): JsonResponse
+    {
+        $organization = Organization::findOrFail($id);
+        abort_unless((bool) preg_match('/^[a-z0-9_-]{1,32}$/i', $system), 404);
+        $data = $request->validate([
+            'external_id' => ['required', 'string', 'max:191'],
+            'external_url' => ['nullable', 'url', 'max:512'],
+            'meta' => ['nullable', 'array'],
+        ]);
+
+        try {
+            $ref = $this->service->setExternalRef($organization, $system, $data, $this->linkedBy($request));
+        } catch (ExternalRefTakenException $e) {
+            return $this->fail(__('organizations.external_ref_taken'), 'external_ref_taken', 409, ['organization_id' => $e->organizationId]);
+        }
+
+        return $this->ok([
+            'system' => $ref->system,
+            'external_id' => $ref->external_id,
+            'external_url' => $ref->external_url,
+            'linked_by' => $ref->linked_by,
+            'organization_id' => $organization->id,
+        ], __('organizations.linked'));
+    }
+
+    /**
+     * DELETE organizations/{id}/external-refs/{system}
+     */
+    public function deleteExternalRef(Request $request, int $id, string $system): JsonResponse
+    {
+        $organization = Organization::findOrFail($id);
+        if (! $this->service->removeExternalRef($organization, $system, $this->actor($request))) {
+            return $this->fail(__('message.record_not_found'), 'not_found', 404);
+        }
+
+        return $this->ok([], __('organizations.unlinked'));
+    }
+
+    /**
+     * GET organizations/lookup?email=|domain=|external_system=&external_id=|name=
+     */
+    public function lookup(Request $request): JsonResponse
+    {
+        $query = $request->validate([
+            'email' => ['nullable', 'string', 'max:255'],
+            'domain' => ['nullable', 'string', 'max:255'],
+            'external_system' => ['nullable', 'string', 'max:32'],
+            'external_id' => ['nullable', 'string', 'max:191'],
+            'name' => ['nullable', 'string', 'max:191'],
+        ]);
+        if (array_filter($query) === [] || (count(array_filter($query)) === 1 && ! empty($query['external_system']))) {
+            return errorResponse(['email' => __('organizations.lookup_needs_input')], 412);
+        }
+
+        return $this->ok(['matches' => $this->matcher->lookup($query)]);
+    }
+
+    /**
+     * POST organizations/match {items: [{key, external_id, name, domains[], member_emails[]}]} (≤ 100)
+     */
+    public function match(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'external_system' => ['nullable', 'string', 'max:32'],
+            'items' => ['required', 'array', 'min:1', 'max:'.OrganizationMatcher::MAX_BATCH],
+            'items.*.key' => ['nullable', 'string', 'max:191'],
+            'items.*.external_id' => ['nullable', 'string', 'max:191'],
+            'items.*.name' => ['nullable', 'string', 'max:191'],
+            'items.*.domains' => ['nullable'],
+            'items.*.member_emails' => ['nullable', 'array', 'max:'.OrganizationMatcher::MAX_MEMBER_EMAILS],
+        ]);
+
+        $results = array_map(
+            fn (array $item): array => $this->matcher->match($item + ['external_system' => $data['external_system'] ?? 'faveo']),
+            $data['items'],
+        );
+
+        return $this->ok(['results' => $results]);
+    }
+
+    /**
+     * GET organizations/{id}/summary
+     */
+    public function summary(int $id): JsonResponse
+    {
+        return $this->ok($this->rollup->summary(Organization::findOrFail($id)));
+    }
+
+    /**
+     * GET organizations/{id}/orders
+     */
+    public function orders(Request $request, int $id): JsonResponse
+    {
+        return $this->ok($this->rollup->orders(Organization::findOrFail($id), $this->limit($request), (int) $request->input('page', 1)));
+    }
+
+    /**
+     * GET organizations/{id}/invoices
+     */
+    public function invoices(Request $request, int $id): JsonResponse
+    {
+        return $this->ok($this->rollup->invoices(Organization::findOrFail($id), $this->limit($request), (int) $request->input('page', 1)));
+    }
+
+    /**
+     * GET organizations/{id}/payments
+     */
+    public function payments(Request $request, int $id): JsonResponse
+    {
+        return $this->ok($this->rollup->payments(Organization::findOrFail($id), $this->limit($request), (int) $request->input('page', 1)));
+    }
+
+    /**
+     * GET organizations/{id}/activity — the organisation's audit trail.
+     */
+    public function activity(Request $request, int $id): JsonResponse
+    {
+        $organization = Organization::withTrashed()->findOrFail($id);
+        $paginator = Activity::query()
+            ->where('subject_type', $organization->getMorphClass())
+            ->where('subject_id', $organization->id)
+            ->with('causer:id,first_name,last_name')
+            ->latest('id')
+            ->paginate($this->limit($request, 20));
+
+        return $this->ok($paginator->through(fn ($a): array => [
+            'id' => $a->id,
+            'description' => $a->description,
+            'properties' => $a->properties,
+            'causer' => $a->causer instanceof User ? trim($a->causer->first_name.' '.$a->causer->last_name) : null,
+            'created_at' => $a->created_at,
+        ]));
+    }
+
+    /**
+     * GET users/{id}/organizations — a client's organisations (admin user page, Helpdesk).
+     */
+    public function userOrganizations(int $id): JsonResponse
+    {
+        $user = User::withTrashed()->findOrFail($id);
+        $organizations = $user->organizations()->with('externalRefs')->orderByDesc('organization_user.is_primary')->orderBy('name')->get();
+
+        return $this->ok($organizations->map(fn (Organization $o): array => OrganizationPresenter::brief($o) + [
+            'role' => $o->getRelationValue('pivot')?->role,
+            'is_primary' => (bool) $o->getRelationValue('pivot')?->is_primary,
+        ])->values()->all());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rules(bool $creating): array
+    {
+        $required = $creating ? 'required' : 'sometimes';
+
+        return [
+            'name' => [$required, 'string', 'min:2', 'max:191'],
+            'domains' => ['sometimes', 'array', 'max:50'],
+            'domains.*' => ['nullable', 'string', 'max:255'],
+            'account_manager_id' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')->where('role', 'admin')],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'external_refs' => $creating ? ['sometimes', 'array'] : ['prohibited'],
+            'external_refs.*' => ['string', 'max:191'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentFresh(Organization $organization): array
+    {
+        $fresh = Organization::with(OrganizationPresenter::WITH)->withCount('members')->findOrFail($organization->id);
+
+        return OrganizationPresenter::present($fresh);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentMember(User $user): array
+    {
+        $pivot = $user->getRelationValue('pivot');
+
+        return [
+            'user_id' => $user->id,
+            'name' => trim($user->first_name.' '.$user->last_name),
+            'email' => $user->email,
+            'company' => $user->company,
+            'role' => $pivot?->role,
+            'is_primary' => (bool) $pivot?->is_primary,
+            'joined_at' => $pivot?->created_at,
+            'suspended' => $user->deleted_at !== null,
+        ];
+    }
+}

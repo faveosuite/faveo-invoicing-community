@@ -50,5 +50,9 @@ return [
         'proton.me', 'protonmail.com', 'gmx.com', 'gmx.de', 'mail.com', 'yandex.com', 'yandex.ru', 'zoho.com',
         'zohomail.com', 'rediffmail.com', 'qq.com', '163.com', '126.com', 'web.de', 'mail.ru', 'inbox.com',
         'fastmail.com', 'tutanota.com', 'hey.com', 'example.com',
+        // Disposable / test inboxes.
+        'mailinator.com', 'yopmail.com', 'guerrillamail.com', 'sharklasers.com', '10minutemail.com',
+        'temp-mail.org', 'tempmail.com', 'trashmail.com', 'maildrop.cc', 'dispostable.com', 'getnada.com',
+        'mailnesia.com', 'mohmal.com', 'emailondeck.com',
     ],
 ];

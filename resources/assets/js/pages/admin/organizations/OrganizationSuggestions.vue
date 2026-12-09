@@ -1,0 +1,174 @@
+<template>
+    <div>
+        <AppAlert :componentName="COMPONENT" />
+        <div class="card card-light">
+            <div class="card-header">
+                <h4 class="card-title">{{ __('organizations.suggestions') }}</h4>
+                <div class="card-tools">
+                    <button class="btn btn-tool" type="button" data-test="refresh" :disabled="refreshing" v-tooltip="__('organizations.refresh_suggestions')" @click="refresh">
+                        <i class="fas fa-sync" :class="{ 'fa-spin': refreshing }"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">{{ __('organizations.suggestions_intro') }}</p>
+
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <select v-model="status" class="form-select form-select-sm w-auto" :aria-label="__('message.status')" data-test="status" @change="load(1)">
+                        <option value="pending">{{ __('organizations.status_pending') }}</option>
+                        <option value="accepted">{{ __('organizations.status_accepted') }}</option>
+                        <option value="ignored">{{ __('organizations.status_ignored') }}</option>
+                    </select>
+                    <select v-model="strength" class="form-select form-select-sm w-auto" :aria-label="__('organizations.strength')" data-test="strength" @change="load(1)">
+                        <option value="">{{ __('organizations.any') }}</option>
+                        <option value="strong">{{ __('organizations.strength_strong') }}</option>
+                        <option value="medium">{{ __('organizations.strength_medium') }}</option>
+                        <option value="weak">{{ __('organizations.strength_weak') }}</option>
+                    </select>
+                    <input v-model="search" class="form-control form-control-sm w-auto" type="search" :placeholder="__('message.search')" :aria-label="__('message.search')" @keydown.enter="load(1)">
+                </div>
+
+                <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+                <p v-else-if="!rows.length" class="text-muted" data-test="empty">{{ __('organizations.no_suggestions') }}</p>
+                <div v-else class="table-responsive">
+                    <table class="table align-middle" data-test="suggestions">
+                        <thead>
+                            <tr>
+                                <th>{{ __('organizations.name') }}</th>
+                                <th>{{ __('organizations.domains') }}</th>
+                                <th>{{ __('organizations.strength') }}</th>
+                                <th>{{ __('organizations.members') }}</th>
+                                <th v-if="status === 'pending'" class="text-end">{{ __('message.actions') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in rows" :key="row.id" :data-test="`suggestion-${row.id}`">
+                                <td>
+                                    <input v-if="status === 'pending'" v-model="names[row.id]" class="form-control form-control-sm" style="min-width: 12rem" :aria-label="__('organizations.name')">
+                                    <RouterLink v-else-if="row.organization_id" :to="`/organizations/${row.organization_id}`">{{ row.name }}</RouterLink>
+                                    <span v-else>{{ row.name }}</span>
+                                </td>
+                                <td>{{ row.domain || '—' }}</td>
+                                <td><span :class="strengthBadge(row.strength)">{{ __(`organizations.strength_${row.strength}`) }}</span></td>
+                                <td class="small">
+                                    <div v-for="m in row.members" :key="m.id">
+                                        <RouterLink :to="`/users/${m.id}`">{{ m.name || m.email }}</RouterLink>
+                                        <span class="text-muted"> &lt;{{ m.email }}&gt;</span>
+                                    </div>
+                                    <div v-if="row.members_count > row.members.length" class="text-muted">{{ __('organizations.more_members', { count: row.members_count - row.members.length }) }}</div>
+                                </td>
+                                <td v-if="status === 'pending'" class="text-end text-nowrap">
+                                    <button class="btn btn-xs btn-primary me-1" type="button" :data-test="`accept-${row.id}`" :disabled="busy === row.id" @click="accept(row)">{{ __('organizations.accept') }}</button>
+                                    <button class="btn btn-xs btn-light me-1" type="button" :data-test="`merge-${row.id}`" :disabled="busy === row.id" @click="mergeRow = row">{{ __('organizations.merge') }}</button>
+                                    <button class="btn btn-xs btn-light" type="button" :data-test="`ignore-${row.id}`" :disabled="busy === row.id" @click="ignore(row)">{{ __('organizations.ignore') }}</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div v-if="lastPage > 1" class="d-flex justify-content-end gap-2 align-items-center">
+                    <button class="btn btn-sm btn-light" type="button" :disabled="page <= 1" @click="load(page - 1)">&lsaquo;</button>
+                    <span class="small">{{ page }} / {{ lastPage }}</span>
+                    <button class="btn btn-sm btn-light" type="button" :disabled="page >= lastPage" @click="load(page + 1)">&rsaquo;</button>
+                </div>
+            </div>
+        </div>
+
+        <AppModal :showModal="Boolean(mergeRow)" :onClose="() => { mergeRow = null; mergeTarget = null }" :showCloseBtn="false">
+            <template #title><h4>{{ __('organizations.merge_into') }}</h4></template>
+            <template #fields>
+                <DynamicSelect
+                    name="merge_target"
+                    :label="__('organizations.select_organization')"
+                    apiEndpoint="/organizations"
+                    optionLabel="name"
+                    :value="mergeTarget"
+                    :onChange="(val) => mergeTarget = val"
+                />
+            </template>
+            <template #controls>
+                <action-button action="save" :label="__('organizations.merge_into')" :disabled="!mergeTarget" :loading="busy === mergeRow?.id" data-test="confirm-merge" @click="merge" />
+            </template>
+        </AppModal>
+    </div>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import http from '@/plugins/axios'
+import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { strengthBadge } from './organizationUtils.js'
+
+const COMPONENT = 'organization-suggestions'
+const API = '/organization-suggestions'
+
+const loading = ref(true)
+const refreshing = ref(false)
+const rows = ref([])
+const names = reactive({})
+const status = ref('pending')
+const strength = ref('')
+const search = ref('')
+const page = ref(1)
+const lastPage = ref(1)
+const busy = ref(null)
+const mergeRow = ref(null)
+const mergeTarget = ref(null)
+
+async function load(p = page.value) {
+    loading.value = true
+    try {
+        const res = await http.get(API, { params: { status: status.value, strength: strength.value || undefined, 'search-query': search.value || undefined, page: p } })
+        const data = res.data?.data ?? {}
+        rows.value = data.data ?? []
+        page.value = data.current_page ?? 1
+        lastPage.value = data.last_page ?? 1
+        rows.value.forEach(r => { names[r.id] = r.name })
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    } finally {
+        loading.value = false
+    }
+}
+
+async function refresh() {
+    refreshing.value = true
+    try {
+        successHandler(await http.post(`${API}/refresh`), COMPONENT)
+        await load(1)
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    } finally {
+        refreshing.value = false
+    }
+}
+
+async function act(row, path, payload = {}) {
+    busy.value = row.id
+    try {
+        successHandler(await http.post(`${API}/${row.id}/${path}`, payload), COMPONENT)
+        await load()
+        return true
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+        return false
+    } finally {
+        busy.value = null
+    }
+}
+
+const accept = (row) => act(row, 'accept', { name: (names[row.id] || row.name).trim() })
+const ignore = (row) => act(row, 'ignore')
+
+async function merge() {
+    if (!mergeRow.value || !mergeTarget.value) return
+    if (await act(mergeRow.value, 'merge', { organization_id: mergeTarget.value.id })) {
+        mergeRow.value = null
+        mergeTarget.value = null
+    }
+}
+
+onMounted(() => load(1))
+</script>

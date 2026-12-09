@@ -55,6 +55,8 @@ use App\Http\Controllers\Order\ExtendedOrderController;
 use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Controllers\Order\RenewController;
+use App\Http\Controllers\Organization\OrganizationController;
+use App\Http\Controllers\Organization\OrganizationSuggestionController;
 use App\Http\Controllers\Payment\CurrencyController;
 use App\Http\Controllers\Payment\OpenPaymentController;
 use App\Http\Controllers\Payment\PromotionController;
@@ -427,6 +429,45 @@ Route::middleware('installAgora')->group(function (): void {
     Route::post('user/{id}/comments', [User\ClientController::class, 'storeUserComment'])->middleware('token.scope:'.HelpdeskScopes::NOTES);
     Route::put('user/{id}/comments/{commentId}', [User\ClientController::class, 'updateUserComment']);
     Route::delete('user/{id}/comments/{commentId}', [User\ClientController::class, 'deleteUserComment']);
+
+    // --------------------------------------------------------
+    // Organisations (staff only; never part of the client panel)
+    // --------------------------------------------------------
+    $orgRead = 'token.scope:'.HelpdeskScopes::ORGANIZATIONS_READ.','.HelpdeskScopes::READ;
+    $orgWrite = 'token.scope:'.HelpdeskScopes::ORGANIZATIONS_WRITE;
+    Route::prefix('organizations')->group(function () use ($orgRead, $orgWrite): void {
+        Route::get('/', [OrganizationController::class, 'index'])->middleware($orgRead);
+        Route::post('/', [OrganizationController::class, 'store'])->middleware($orgWrite);
+        Route::delete('/', [OrganizationController::class, 'destroyMany']);
+        Route::get('lookup', [OrganizationController::class, 'lookup'])->middleware($orgRead);
+        Route::post('match', [OrganizationController::class, 'match'])->middleware($orgRead);
+        Route::whereNumber(['id', 'userId'])->group(function () use ($orgRead, $orgWrite): void {
+            Route::get('{id}', [OrganizationController::class, 'show'])->middleware($orgRead);
+            Route::patch('{id}', [OrganizationController::class, 'update'])->middleware($orgWrite);
+            Route::delete('{id}', [OrganizationController::class, 'destroy'])->middleware($orgWrite);
+            Route::get('{id}/members', [OrganizationController::class, 'members'])->middleware($orgRead);
+            Route::post('{id}/members', [OrganizationController::class, 'addMembers'])->middleware($orgWrite);
+            Route::patch('{id}/members/{userId}', [OrganizationController::class, 'updateMember'])->middleware($orgWrite);
+            Route::delete('{id}/members/{userId}', [OrganizationController::class, 'removeMember'])->middleware($orgWrite);
+            Route::put('{id}/external-refs/{system}', [OrganizationController::class, 'putExternalRef'])->middleware($orgWrite);
+            Route::delete('{id}/external-refs/{system}', [OrganizationController::class, 'deleteExternalRef'])->middleware($orgWrite);
+            Route::get('{id}/summary', [OrganizationController::class, 'summary'])->middleware($orgRead);
+            Route::get('{id}/orders', [OrganizationController::class, 'orders'])->middleware($orgRead);
+            Route::get('{id}/invoices', [OrganizationController::class, 'invoices'])->middleware($orgRead);
+            Route::get('{id}/payments', [OrganizationController::class, 'payments'])->middleware($orgRead);
+            Route::get('{id}/activity', [OrganizationController::class, 'activity']);
+        });
+    });
+    Route::get('users/{id}/organizations', [OrganizationController::class, 'userOrganizations'])->whereNumber('id')->middleware($orgRead);
+
+    // Organisation suggestions (backfill review) — admin session only
+    Route::prefix('organization-suggestions')->group(function (): void {
+        Route::get('/', [OrganizationSuggestionController::class, 'index']);
+        Route::post('refresh', [OrganizationSuggestionController::class, 'refresh']);
+        Route::post('{id}/accept', [OrganizationSuggestionController::class, 'accept'])->whereNumber('id');
+        Route::post('{id}/merge', [OrganizationSuggestionController::class, 'merge'])->whereNumber('id');
+        Route::post('{id}/ignore', [OrganizationSuggestionController::class, 'ignore'])->whereNumber('id');
+    });
 
     // Soft-delete / restore
     Route::get('soft-delete', [SoftDeleteController::class, 'softDeletedUsers'])->name('soft-delete');

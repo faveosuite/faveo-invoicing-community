@@ -1,0 +1,148 @@
+<template>
+    <div>
+        <AppAlert :componentName="COMPONENT" />
+        <div class="card card-light">
+            <div class="card-header">
+                <h4 class="card-title">{{ isEdit ? __('organizations.edit') : __('organizations.create') }}</h4>
+            </div>
+
+            <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+
+            <template v-else>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <TextField name="name" :label="__('organizations.name')" :required="true" :value="form.name" :onChange="onChange" :error="errors.name" placeholder="Acme Ltd" />
+                        </div>
+                        <div class="col-md-6">
+                            <DynamicSelect
+                                name="account_manager"
+                                :label="__('organizations.account_manager')"
+                                apiEndpoint="/search-admins"
+                                optionLabel="name"
+                                :value="form.account_manager"
+                                :error="errors.account_manager_id"
+                                :onChange="onChange"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="mb-3" data-test="domains">
+                        <label class="form-label fw-bold" for="domain-input">{{ __('organizations.domains') }}</label>
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            <span v-for="(domain, i) in form.domains" :key="domain" class="badge bg-secondary d-inline-flex align-items-center">
+                                {{ domain }}
+                                <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .6rem" :aria-label="__('message.delete')" @click="form.domains.splice(i, 1)"></button>
+                            </span>
+                        </div>
+                        <div class="input-group">
+                            <input id="domain-input" v-model="domainInput" class="form-control" :class="{ 'is-invalid': domainError }" placeholder="acme.test" @keydown.enter.prevent="addDomain">
+                            <button class="btn btn-outline-secondary" type="button" data-test="add-domain" @click="addDomain">{{ __('organizations.add_domain') }}</button>
+                        </div>
+                        <div v-if="domainError" class="invalid-feedback d-block">{{ domainError }}</div>
+                        <div class="form-text">{{ __('organizations.domains_help') }}</div>
+                    </div>
+
+                    <TextField name="notes" type="textarea" :rows="3" :label="__('organizations.notes')" :value="form.notes" :onChange="onChange" :error="errors.notes" />
+                </div>
+                <div class="card-footer">
+                    <action-button :action="isEdit ? 'update' : 'save'" :loading="saving" data-test="submit" @click="submit" />
+                </div>
+            </template>
+        </div>
+    </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import http from '@/plugins/axios'
+import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { normaliseDomain } from './organizationUtils.js'
+
+const COMPONENT = 'organization-form'
+
+const route = useRoute()
+const router = useRouter()
+const id = route.params.id
+const isEdit = computed(() => Boolean(id))
+
+const loading = ref(isEdit.value)
+const saving = ref(false)
+const domainInput = ref('')
+const domainError = ref('')
+
+const form = reactive({ name: '', domains: [], account_manager: null, notes: '' })
+const errors = reactive({})
+
+function onChange(value, name) {
+    form[name] = value
+    errors[name === 'account_manager' ? 'account_manager_id' : name] = undefined
+}
+
+function addDomain() {
+    const raw = domainInput.value
+    if (!raw.trim()) return
+    const domain = normaliseDomain(raw)
+    if (!domain) {
+        domainError.value = __('organizations.domain_invalid', { domain: raw })
+        return
+    }
+    if (!form.domains.includes(domain)) form.domains.push(domain)
+    domainInput.value = ''
+    domainError.value = ''
+}
+
+async function load() {
+    try {
+        const res = await http.get(`/organizations/${id}`)
+        const org = res.data?.data ?? {}
+        Object.assign(form, {
+            name: org.name ?? '',
+            domains: org.domains ?? [],
+            account_manager: org.account_manager ? { id: org.account_manager.id, name: org.account_manager.name } : null,
+            notes: org.notes ?? '',
+        })
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    } finally {
+        loading.value = false
+    }
+}
+
+async function submit() {
+    if (domainInput.value.trim()) addDomain()
+    if (domainError.value) return
+    if (!form.name.trim()) {
+        errors.name = __('validation.required', { attribute: __('organizations.name') })
+        return
+    }
+
+    saving.value = true
+    const payload = {
+        name: form.name.trim(),
+        domains: form.domains,
+        account_manager_id: form.account_manager?.id ?? null,
+        notes: form.notes || null,
+    }
+    try {
+        const res = isEdit.value ? await http.patch(`/organizations/${id}`, payload) : await http.post('/organizations', payload)
+        successHandler(res, COMPONENT)
+        const newId = res.data?.data?.id ?? id
+        router.push(`/organizations/${newId}`)
+    } catch (e) {
+        errorHandler(e, COMPONENT, {
+            setErrors: (errs) => {
+                Object.entries(errs ?? {}).forEach(([key, msg]) => {
+                    if (key.startsWith('domains')) domainError.value = msg
+                    else errors[key] = msg
+                })
+            },
+        })
+    } finally {
+        saving.value = false
+    }
+}
+
+onMounted(() => { if (isEdit.value) load() })
+</script>

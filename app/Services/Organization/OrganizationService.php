@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Organization;
+
+use App\Events\Organization\OrganizationChanged;
+use App\Model\Organization\Organization;
+use App\Model\Organization\OrganizationDomain;
+use App\Model\Organization\OrganizationExternalRef;
+use App\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Writes to organisations, their domains, members and external references. Every change is
+ * recorded in the activity log and announced with OrganizationChanged (after commit).
+ */
+class OrganizationService
+{
+    /**
+     * @param  array<string, mixed>  $data  name, domains[], account_manager_id, notes, external_refs{system: id}
+     */
+    public function create(array $data, ?User $actor, string $source = 'manual', ?string $linkedBy = null): Organization
+    {
+        $domains = $this->validatedDomains($data['domains'] ?? []);
+
+        $organization = DB::transaction(function () use ($data, $actor, $source, $domains, $linkedBy): Organization {
+            $organization = Organization::create([
+                'name' => trim($data['name']),
+                'slug' => Organization::uniqueSlug($data['name']),
+                'account_manager_id' => $data['account_manager_id'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $actor?->id,
+                'source' => in_array($source, Organization::SOURCES, true) ? $source : 'manual',
+            ]);
+
+            $this->syncDomains($organization, $domains);
+
+            foreach ($data['external_refs'] ?? [] as $system => $externalId) {
+                $this->setExternalRef($organization, (string) $system, ['external_id' => (string) $externalId], $linkedBy ?? $this->linkedBy($actor), false);
+            }
+
+            return $organization;
+        });
+
+        $this->log($organization, $actor, 'Organisation created', ['source' => $organization->source]);
+        OrganizationChanged::dispatch(OrganizationChanged::CREATED, $organization);
+
+        return $organization;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data  any of name, domains[], account_manager_id, notes
+     */
+    public function update(Organization $organization, array $data, ?User $actor): Organization
+    {
+        $domains = array_key_exists('domains', $data) ? $this->validatedDomains($data['domains'] ?? [], $organization->id) : null;
+        $changed = [];
+
+        DB::transaction(function () use ($organization, $data, $domains, &$changed): void {
+            if (array_key_exists('name', $data) && trim((string) $data['name']) !== $organization->name) {
+                $organization->name = trim((string) $data['name']);
+                $organization->slug = Organization::uniqueSlug($organization->name, $organization->id);
+            }
+            if (array_key_exists('account_manager_id', $data)) {
+                $organization->account_manager_id = $data['account_manager_id'];
+            }
+            if (array_key_exists('notes', $data)) {
+                $organization->notes = $data['notes'];
+            }
+            $changed = array_keys($organization->getDirty());
+            $organization->save();
+
+            if ($domains !== null) {
+                $before = $organization->domains()->pluck('domain')->sort()->values()->all();
+                $this->syncDomains($organization, $domains);
+                $after = collect($domains)->sort()->values()->all();
+                if ($before !== $after) {
+                    $changed[] = 'domains';
+                }
+            }
+        });
+
+        $changed = array_values(array_diff(array_unique($changed), ['updated_at']));
+        if ($changed !== []) {
+            $this->log($organization, $actor, 'Organisation updated', ['changed' => $changed]);
+            OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, $changed);
+        }
+
+        return $organization;
+    }
+
+    public function delete(Organization $organization, ?User $actor): void
+    {
+        $organization->delete();
+        $this->log($organization, $actor, 'Organisation deleted');
+        OrganizationChanged::dispatch(OrganizationChanged::DELETED, $organization);
+    }
+
+    /**
+     * Adds clients (role=user) to the organisation. Existing members get the new role.
+     *
+     * @param  list<int>  $userIds
+     * @return list<int> ids that were added (not those already members)
+     */
+    public function addMembers(Organization $organization, array $userIds, string $role, ?User $actor): array
+    {
+        $users = User::whereIn('id', $userIds)->get(['id', 'email', 'role']);
+        $staff = $users->filter(fn (User $u): bool => $u->role === 'admin');
+        if ($staff->isNotEmpty() || $users->count() !== count(array_unique($userIds))) {
+            throw ValidationException::withMessages(['user_ids' => __('organizations.only_clients_can_be_members')]);
+        }
+
+        $existing = $organization->members()->whereIn('users.id', $userIds)->pluck('users.id')->map(fn ($id): int => (int) $id)->all();
+        $added = [];
+
+        DB::transaction(function () use ($organization, $users, $existing, $role, $actor, &$added): void {
+            foreach ($users as $user) {
+                if (in_array($user->id, $existing, true)) {
+                    $organization->members()->updateExistingPivot($user->id, ['role' => $role]);
+
+                    continue;
+                }
+                $organization->members()->attach($user->id, [
+                    'role' => $role,
+                    // The first organisation a client joins becomes their primary one.
+                    'is_primary' => ! DB::table('organization_user')->where('user_id', $user->id)->where('is_primary', true)->exists(),
+                    'added_by' => $actor?->id,
+                ]);
+                $added[] = $user->id;
+            }
+        });
+
+        foreach ($users->whereIn('id', $added) as $user) {
+            $this->log($organization, $actor, 'Organisation member added', ['user_id' => $user->id, 'role' => $role]);
+            OrganizationChanged::dispatch(OrganizationChanged::MEMBER_ADDED, $organization, ['user_id' => $user->id, 'email' => $user->email, 'role' => $role]);
+        }
+
+        return $added;
+    }
+
+    /**
+     * @param  array{role?: string, is_primary?: bool}  $data
+     */
+    public function updateMember(Organization $organization, User $user, array $data, ?User $actor): void
+    {
+        DB::transaction(function () use ($organization, $user, $data): void {
+            $pivot = [];
+            if (isset($data['role'])) {
+                $pivot['role'] = $data['role'];
+            }
+            if (array_key_exists('is_primary', $data)) {
+                if ($data['is_primary']) {
+                    // A client has at most one primary organisation.
+                    DB::table('organization_user')->where('user_id', $user->id)->update(['is_primary' => false]);
+                }
+                $pivot['is_primary'] = (bool) $data['is_primary'];
+            }
+            if ($pivot !== []) {
+                $organization->members()->updateExistingPivot($user->id, $pivot);
+            }
+        });
+
+        $this->log($organization, $actor, 'Organisation member updated', ['user_id' => $user->id] + $data);
+        OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['members']);
+    }
+
+    public function removeMember(Organization $organization, User $user, ?User $actor): void
+    {
+        $role = (string) $organization->members()->where('users.id', $user->id)->value('organization_user.role');
+        $organization->members()->detach($user->id);
+
+        $this->log($organization, $actor, 'Organisation member removed', ['user_id' => $user->id]);
+        OrganizationChanged::dispatch(OrganizationChanged::MEMBER_REMOVED, $organization, ['user_id' => $user->id, 'email' => $user->email, 'role' => $role]);
+    }
+
+    /**
+     * Links the organisation to a record in another system. One organisation per (system, id).
+     *
+     * @param  array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null}  $data
+     *
+     * @throws ExternalRefTakenException
+     */
+    public function setExternalRef(Organization $organization, string $system, array $data, string $linkedBy, bool $announce = true): OrganizationExternalRef
+    {
+        $system = strtolower($system);
+        $taken = OrganizationExternalRef::where('system', $system)
+            ->where('external_id', $data['external_id'])
+            ->where('organization_id', '!=', $organization->id)
+            ->first();
+        if ($taken) {
+            throw new ExternalRefTakenException($taken->organization_id);
+        }
+
+        $ref = OrganizationExternalRef::updateOrCreate(
+            ['organization_id' => $organization->id, 'system' => $system],
+            [
+                'external_id' => $data['external_id'],
+                'external_url' => $data['external_url'] ?? null,
+                'meta' => $data['meta'] ?? null,
+                'linked_by' => $linkedBy,
+            ],
+        );
+
+        if ($announce) {
+            activity('organization')->performedOn($organization)
+                ->withProperties(['system' => $system, 'external_id' => $data['external_id'], 'linked_by' => $linkedBy])
+                ->log('Organisation linked to '.$system);
+            OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['external_refs']);
+        }
+
+        return $ref;
+    }
+
+    public function removeExternalRef(Organization $organization, string $system, ?User $actor): bool
+    {
+        $deleted = $organization->externalRefs()->where('system', strtolower($system))->delete() > 0;
+        if ($deleted) {
+            $this->log($organization, $actor, 'Organisation unlinked from '.strtolower($system));
+            OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['external_refs']);
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Normalises domains and refuses invalid, free-mail and already-taken ones (412).
+     *
+     * @param  array<int, mixed>  $domains
+     * @return list<string>
+     */
+    public function validatedDomains(array $domains, ?int $organizationId = null): array
+    {
+        $errors = [];
+        $clean = [];
+        foreach (array_values($domains) as $i => $raw) {
+            $domain = DomainNormalizer::normalize(is_string($raw) ? $raw : null);
+            if ($domain === null) {
+                $errors['domains.'.$i] = __('organizations.domain_invalid', ['domain' => (string) (is_scalar($raw) ? $raw : '')]);
+            } elseif (DomainNormalizer::isFreeMail($domain)) {
+                $errors['domains.'.$i] = __('organizations.domain_free_mail', ['domain' => $domain]);
+            } else {
+                $clean[] = $domain;
+            }
+        }
+        $clean = array_values(array_unique($clean));
+
+        if ($errors === [] && $clean !== []) {
+            $taken = OrganizationDomain::query()
+                ->whereIn('domain', $clean)
+                ->when($organizationId, fn ($q) => $q->where('organization_id', '!=', $organizationId))
+                ->whereHas('organization')
+                ->with('organization:id,name')
+                ->first();
+            if ($taken) {
+                $errors['domains'] = __('organizations.domain_taken', ['domain' => $taken->domain, 'name' => $taken->organization->name ?? '']);
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $clean;
+    }
+
+    public function linkedBy(?User $actor, ?string $tokenId = null): string
+    {
+        return $tokenId !== null ? 'api:token:'.$tokenId : 'admin:'.($actor->id ?? 0);
+    }
+
+    /**
+     * @param  list<string>  $domains
+     */
+    private function syncDomains(Organization $organization, array $domains): void
+    {
+        $organization->domains()->whereNotIn('domain', $domains)->delete();
+        // A domain left behind by a soft-deleted organisation is released.
+        OrganizationDomain::whereIn('domain', $domains)
+            ->where('organization_id', '!=', $organization->id)
+            ->whereDoesntHave('organization')
+            ->delete();
+        $existing = $organization->domains()->pluck('domain')->all();
+        foreach (array_diff($domains, $existing) as $domain) {
+            $organization->domains()->create(['domain' => $domain]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $properties
+     */
+    private function log(Organization $organization, ?User $actor, string $message, array $properties = []): void
+    {
+        activity('organization')
+            ->performedOn($organization)
+            ->causedBy($actor)
+            ->withProperties($properties + ['name' => $organization->name])
+            ->log($message);
+    }
+}
