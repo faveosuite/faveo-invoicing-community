@@ -23,6 +23,7 @@ use App\Model\Order\UserCreditBalance;
 use App\Model\Product\Product;
 use App\Model\User\AccountActivate;
 use App\ReportColumn;
+use App\Services\Organization\DomainNormalizer;
 use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\UnappliedPaymentService;
 use App\Traits\PaymentsAndInvoices;
@@ -306,6 +307,11 @@ class ClientController extends AdvanceSearchController
         $limit = $request->input('limit', 10);
 
         $query = User::select('id', 'first_name', 'last_name', 'email', 'mobile', 'mobile_code', 'country', 'created_at', 'email_verified', 'mobile_verified', 'is_2fa_enabled');
+
+        // Exact lookups (Helpdesk) may include suspended clients; they then carry deleted_at.
+        if ($request->boolean('with_trashed')) {
+            $query->withTrashed()->addSelect('deleted_at');
+        }
 
         $query = $this->applyUsersFilters($query, $request); // @phpstan-ignore argument.type
 
@@ -749,6 +755,7 @@ class ClientController extends AdvanceSearchController
                 ->map(fn ($c): array => [
                     'id' => $c->id,
                     'description' => $c->description,
+                    'meta' => $c->meta,
                     'created_at' => $c->created_at,
                     'updated_at' => $c->updated_at,
                     'author' => $c->user
@@ -772,15 +779,25 @@ class ClientController extends AdvanceSearchController
                 return errorResponse(__('message.user_not_found'), 404);
             }
 
+            // Optional origin of the note, e.g. {"source": "faveo_helpdesk", "reference": "Ticket #123"}.
+            $meta = array_filter([
+                'source' => $request->filled('source') ? Str::limit(trim((string) $request->input('source')), 64, '') : null,
+                'reference' => $request->filled('reference') ? Str::limit(trim((string) $request->input('reference')), 255, '') : null,
+                'reference_url' => filter_var($request->input('reference_url'), FILTER_VALIDATE_URL) && preg_match('#^https?://#i', (string) $request->input('reference_url'))
+                    ? Str::limit((string) $request->input('reference_url'), 512, '') : null,
+            ]);
+
             $comment = Comment::create([
                 'user_id' => $id,
                 'updated_by_user_id' => auth()->id(),
                 'description' => $request->input('description'),
+                'meta' => $meta === [] ? null : $meta,
             ]);
 
             return successResponse(__('message.saved-successfully'), [
                 'id' => $comment->id,
                 'description' => $comment->description,
+                'meta' => $comment->meta,
                 'created_at' => $comment->created_at,
                 'updated_at' => $comment->updated_at,
                 'author' => trim(auth()->user() instanceof User ? auth()->user()->first_name.' '.auth()->user()->last_name : ''),
@@ -852,6 +869,27 @@ class ClientController extends AdvanceSearchController
             )
             ->when($request->filled('is_2fa_enabled'), fn ($q) => $q->where('is_2fa_enabled', $request->is_2fa_enabled)
             )
+            // Exact lookups for integrations; search-query stays a substring search.
+            ->when($request->filled('email'), fn ($q) => $q->where(DB::raw('LOWER(email)'), Str::lower(trim((string) $request->input('email')))))
+            ->when($request->filled('email_domain'), function ($q) use ($request): void {
+                $domain = DomainNormalizer::normalize((string) $request->input('email_domain'));
+                $domain === null
+                    ? $q->whereRaw('1 = 0')
+                    : $q->where('email', 'like', '%@'.addcslashes($domain, '%_\\'));
+            })
+            ->when($request->filled('mobile'), function ($q) use ($request): void {
+                $digits = (string) preg_replace('/\D+/', '', (string) $request->input('mobile'));
+                if (strlen($digits) < 6) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->where(fn ($q) => $q
+                    ->whereRaw("REGEXP_REPLACE(mobile, '[^0-9]', '') = ?", [$digits])
+                    ->orWhereRaw("CONCAT(REGEXP_REPLACE(COALESCE(mobile_code, ''), '[^0-9]', ''), REGEXP_REPLACE(mobile, '[^0-9]', '')) = ?", [$digits]));
+            })
+            ->when($request->filled('organization_id'), fn ($q) => $q->whereIn('id', DB::table('organization_user')
+                ->where('organization_id', (int) $request->input('organization_id'))->select('user_id')))
             ->when($request->hasAny(['reg_from', 'reg_till']), function ($q) use ($request): void {
                 $from = $request->filled('reg_from')
                     ? userDayStart($request->input('reg_from'))

@@ -391,6 +391,11 @@
                                                         </div>
                                                     </div>
                                                     <p v-else class="mb-0 mt-1 comment-text">{{ comment.description }}</p>
+                                                    <p v-if="comment.meta?.reference" class="mb-0 small text-muted" data-test="comment-reference">
+                                                        <i class="fas fa-link me-1"></i>
+                                                        <a v-if="/^https?:\/\//i.test(comment.meta.reference_url || '')" :href="comment.meta.reference_url" target="_blank" rel="noopener noreferrer">{{ comment.meta.reference }}</a>
+                                                        <span v-else>{{ comment.meta.reference }}</span>
+                                                    </p>
                                                 </div>
                                             </div>
                                         </div>

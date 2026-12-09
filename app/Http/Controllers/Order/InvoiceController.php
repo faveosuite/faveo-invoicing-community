@@ -245,10 +245,14 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                     // Same rule as executeInvoice(): only an unfulfilled purchase.
                     'is_executed' => $invoice->order_relation_count > 0 || $invoice->type !== 'purchase',
                     'type' => $invoice->type,
+                    'currency' => $invoice->currency,
+                    'updated_at' => $invoice->updated_at,
                 ];
             });
 
             return successResponse('', $invoice);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            throw $exception; // 412 with the field error (e.g. a bad updated_since)
         } catch (Exception $exception) {
             \Logger::exception($exception);
 

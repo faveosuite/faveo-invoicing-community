@@ -22,6 +22,7 @@ use App\Model\Product\Subscription;
 use App\Payment_log;
 use App\Policies\OrderPolicy;
 use App\Services\Helpdesk\LicenceMask;
+use App\Services\Helpdesk\RecordPresenter;
 use App\User;
 use Auth;
 use Exception;
@@ -165,7 +166,9 @@ class OrderController extends BaseOrderController
 
             $paginated = $query->paginate($limit);
 
-            $paginated->getCollection()->transform(function (Order $order): array {
+            $includeSubscription = in_array('subscription', explode(',', (string) $request->input('include', '')), true);
+
+            $paginated->getCollection()->transform(function (Order $order) use ($includeSubscription): array {
                 $user = $order->user;
                 if ($user && $user->country) {
                     $name = getCountryByCode($user->country) ?? $user->country;
@@ -209,6 +212,9 @@ class OrderController extends BaseOrderController
                     // ponytail: one invoice query per row — fine at page sizes; batch it if lists grow.
                     ...$this->renewFlags($order),
                     'user' => $user,
+                    // Recognisable but unusable: the full code is only on order/{id} for licence-rights callers.
+                    'licence_code_masked' => LicenceMask::mask($order->serial_key),
+                    ...($includeSubscription ? ['subscription' => $order->subscription ? RecordPresenter::subscription($order->subscription) : null] : []),
                 ];
             });
 

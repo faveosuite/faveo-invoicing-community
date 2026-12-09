@@ -6,10 +6,14 @@ use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
 use App\Services\Payment\CreditBalanceService;
+use Carbon\Exceptions\InvalidFormatException;
 use Exception;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 // ////////////////////////////////////////////////////////////////////////////
 // ADVANCE SEARCH FOR INVOICE AND COUPON CODE CALCULATION
@@ -33,8 +37,19 @@ trait CoupCodeAndInvoiceSearch
                     $q->whereRaw('CONCAT(first_name, " ", last_name) LIKE ?', [likePattern($name)]);
                 });
             })
-            ->when($request->invoice_no, fn ($query, $invoice_no) => $query->where('number', $invoice_no)
+            ->when($request->invoice_no_exact ?: $request->invoice_no, fn ($query, $invoice_no) => $query->where('number', $invoice_no)
             )
+            ->when($request->client, fn ($query, $client) => $query->where('user_id', $client))
+            // Invoices of every client in a (staff-only) organisation.
+            ->when($request->organization_id, fn ($query, $organizationId) => $query->whereIn('user_id', DB::table('organization_user')
+                ->where('organization_id', (int) $organizationId)->select('user_id')))
+            ->when($request->updated_since, function ($query, $since): void {
+                try {
+                    $query->where('updated_at', '>=', Date::parse((string) $since));
+                } catch (InvalidFormatException) {
+                    throw ValidationException::withMessages(['updated_since' => __('validation.date', ['attribute' => 'updated_since'])]);
+                }
+            })
             ->when($request->status, fn ($query, $status) => $query->where('status', $status)
             )
             ->when($request->currency, fn ($query, $currency) => $query->where('currency', $currency)

@@ -38,7 +38,7 @@ class OrderSearchController extends Controller
             },
         ]);
 
-        $this->filterOrderNum($query, $request->order_no);
+        $this->filterOrderNum($query, $request->filled('order_no_exact') ? $request->order_no_exact : $request->order_no);
         $this->filterProduct($query, $request->product_id);
         $this->filterDateRange($query, $request);
         $this->filterDomain($query, $request->domain);
@@ -47,6 +47,11 @@ class OrderSearchController extends Controller
         $this->filterVersion($query, $request->version);
         if ($request->filled('client')) {
             $query->where('client', $request->client);
+        }
+        // Orders of every client in a (staff-only) organisation.
+        if ($request->filled('organization_id')) {
+            $query->whereIn('client', DB::table('organization_user')
+                ->where('organization_id', (int) $request->organization_id)->select('user_id'));
         }
 
         if (in_array($request->renewal, ['expiring_subscription', 'expired_subscription'])) {
