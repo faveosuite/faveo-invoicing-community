@@ -38,9 +38,9 @@ class NotifyManagerChange implements ShouldQueue
         }
 
         $manager = [
-            'manager_first_name' => $newManager->first_name,
-            'manager_last_name' => $newManager->last_name,
-            'manager_email' => $newManager->email,
+            'manager_first_name' => e((string) $newManager->first_name),
+            'manager_last_name' => e((string) $newManager->last_name),
+            'manager_email' => e((string) $newManager->email),
             'manager_code' => '+'.$newManager->mobile_code,
             'manager_mobile' => $newManager->mobile,
             'manager_skype' => $newManager->skype,

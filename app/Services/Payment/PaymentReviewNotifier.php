@@ -36,7 +36,11 @@ class PaymentReviewNotifier
             $amount = $captured !== null ? Money::fromMinor((int) $captured, $currency) : (float) $invoice->grand_total;
 
             PostPaymentService::sendFailedPaymenttoAdmin($invoice, $amount, "{$reason}. Gateway charge {$result->reference}. The invoice was not changed: refund the charge from the gateway dashboard, or apply it to the invoice by hand.", $user, 'Payment needs review');
-            Notifier::send('payment_under_review', $user, ['number' => $invoice->number, 'total' => currencyFormat($amount, $currency)]);
+            Notifier::send('payment_under_review', $user, [
+                'number' => $invoice->number,
+                'total' => currencyFormat($amount, $currency),
+                'url' => url('my-invoice/'.$invoice->id),
+            ]);
         } catch (Throwable $e) {
             Log::error('Payment review email failed', ['invoice' => $invoice->id, 'error' => $e->getMessage()]);
         }

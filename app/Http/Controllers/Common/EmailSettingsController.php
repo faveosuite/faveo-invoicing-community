@@ -12,6 +12,7 @@ use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Mail;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Throwable;
@@ -103,7 +104,7 @@ class EmailSettingsController extends Controller
 
     public function getLayout(): JsonResponse
     {
-        return successResponse('', Setting::firstOrFail()->only(['email_brand_color', 'email_custom_layout']));
+        return successResponse('', Setting::firstOrFail()->only(['email_style', 'email_brand_color', 'email_footer_text', 'email_custom_layout']));
     }
 
     public function updateLayout(Request $request): JsonResponse
@@ -117,19 +118,22 @@ class EmailSettingsController extends Controller
     public function previewLayout(Request $request): JsonResponse
     {
         $setting = Setting::firstOrFail()->fill($this->validateLayout($request));
-        $values = Notifier::commonValues($setting, 'Ann Lee', 'ann@example.com');
+        $values = Notifier::commonValues($setting, 'Ann Lee', 'ann@example.com', firstName: 'Ann');
 
-        return successResponse('', ['html' => EmailLayout::render(Notifier::fill(EmailLayout::sample(), $values), $values, false, $setting)['html']]);
+        return successResponse('', ['html' => EmailLayout::render(Notifier::fill(EmailLayout::sample(), $values), $values, false, $setting, __('message.email_layout_sample_title'))['html']]);
     }
 
-    /** @return array{email_brand_color: string, email_custom_layout: ?string} */
+    /** @return array{email_style: string, email_brand_color: string, email_footer_text: ?string, email_custom_layout: ?string} */
     private function validateLayout(Request $request): array
     {
-        /** @var array{email_brand_color: string, email_custom_layout: ?string} */
+        /** @var array{email_style: string, email_brand_color: string, email_footer_text: ?string, email_custom_layout: ?string} */
         return $request->validate([
+            'email_style' => ['required', Rule::in(EmailLayout::STYLES)],
             'email_brand_color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'email_custom_layout' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail): void {
-                if (trim((string) $value) !== '' && ! str_contains((string) $value, '{{body}}')) {
+            'email_footer_text' => ['nullable', 'string', 'max:500'],
+            // the custom style needs {{body}}, or every customer email would lose its message
+            'email_custom_layout' => ['nullable', 'string', 'required_if:email_style,custom', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                if ($request->input('email_style') === 'custom' && ! str_contains((string) $value, '{{body}}')) {
                     $fail(__('message.email_custom_layout_needs_body'));
                 }
             }],
@@ -206,8 +210,9 @@ class EmailSettingsController extends Controller
             $protocolName = $this->emailConfig->sending_protocol;
 
             // sending a text message. If no exception is thrown, connection is considered to be successful
-            Mail::raw(sprintf('This is a test mail for successful %s connection', $protocolName), function ($message): void {
-                $message->to($this->emailConfig->email_address);
+            Mail::raw(__('message.email_connection_test_body', ['transport' => $protocolName]), function ($message): void {
+                $message->to($this->emailConfig->email_address)
+                    ->subject(__('message.email_connection_test_subject'));
             });
 
             return true;

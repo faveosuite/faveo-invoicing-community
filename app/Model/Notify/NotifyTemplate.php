@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class NotifyTemplate extends Model
 {
-    protected $fillable = ['subject', 'content', 'reply_to', 'template_id', 'set_id'];
+    protected $fillable = ['subject', 'content', 'template_id', 'set_id'];
 
     /**
      * @return BelongsTo<NotifyTemplateDraft, $this>

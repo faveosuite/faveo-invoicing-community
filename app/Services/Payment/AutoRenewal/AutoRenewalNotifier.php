@@ -12,6 +12,7 @@ use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Payment_log;
+use App\Services\EmailLayout;
 use App\Services\Notifier;
 use App\Services\Payment\PaymentReceipt;
 use App\Services\Payment\PostPaymentService;
@@ -26,7 +27,14 @@ class AutoRenewalNotifier
     {
         match ($row->status) {
             AutoRenewalStatus::Active => in_array($from, [null, AutoRenewalStatus::SettingUp], true) ? $this->customer($row, 'auto_renewal_on') : null,
-            AutoRenewalStatus::ActionRequired => $this->customer($row, 'auto_renewal_action_required', ['url' => $row->action_url ?: $this->orderUrl($row->order_id)]),
+            AutoRenewalStatus::ActionRequired => $this->customer($row, 'auto_renewal_action_required', [
+                'url' => $row->action_url ?: $this->orderUrl($row->order_id),
+                'guidance' => e(match (true) {
+                    filled($row->action_url) => __('message.email_renewal_approve_provider'),
+                    $row->status_reason === AutoRenewalManager::CARD_CONFIRMATION_REASON => __('message.email_renewal_confirm_card'),
+                    default => __('message.email_renewal_check_order'),
+                }),
+            ]),
             AutoRenewalStatus::PastDue => $this->pastDue($row),
             AutoRenewalStatus::Cancelled => $this->cancelled($row),
             default => null,
@@ -73,7 +81,10 @@ class AutoRenewalNotifier
     {
         $user = User::find($order->client);
         if ($user instanceof User) {
-            Notifier::send('auto_renewal_cancelled', $user, $this->placeholders($order, null) + ['reason' => $reason]);
+            Notifier::send('auto_renewal_cancelled', $user, [
+                ...$this->placeholders($order, null),
+                'reason' => e(trim(__('message.email_renewal_setup_incomplete').' '.$reason)),
+            ]);
         }
     }
 
@@ -89,7 +100,7 @@ class AutoRenewalNotifier
 
     private function pastDue(AutoRenewal $row): void
     {
-        $this->customer($row, 'auto_renewal_payment_failed', ['reason' => (string) $row->status_reason]);
+        $this->customer($row, 'auto_renewal_payment_failed', ['reason' => e((string) $row->status_reason)]);
         $this->admin($row, 'Auto-renewal payment failed', (string) ($row->status_reason ?: 'The gateway will retry.'));
     }
 
@@ -101,14 +112,14 @@ class AutoRenewalNotifier
         $reason = match ($row->cancel_reason) {
             'customer' => 'You turned it off.',
             'admin' => 'Our team turned it off.',
-            'gateway_gave_up' => 'The payment did not go through after several tries.',
-            'setup_expired' => 'It was not approved in time.',
-            'gateway_disabled' => 'This payment method is no longer available.',
+            'gateway_gave_up' => 'The renewal payment didn’t go through after several attempts.',
+            'setup_expired' => 'The payment approval expired before setup was completed.',
+            'gateway_disabled' => 'The selected payment method is no longer available for auto-renewal.',
             'price_zero' => 'There is nothing to charge for the next period.',
             'order_closed' => 'The order was closed.',
             default => (string) $row->status_reason,
         };
-        $this->customer($row, 'auto_renewal_cancelled', ['reason' => $reason]);
+        $this->customer($row, 'auto_renewal_cancelled', ['reason' => e($reason)]);
         $this->admin($row, 'Auto-renewal turned off', 'Reason: '.($row->cancel_reason ?? 'unknown').'.');
     }
 
@@ -127,16 +138,27 @@ class AutoRenewalNotifier
     {
         $quote = $row?->quote !== null ? RenewalQuote::fromArray($row->quote) : null;
         $date = $row?->current_period_end;
+        $formattedDate = $date !== null ? getDateHtml($date->toDateTimeString()) : '';
+        $total = $quote !== null ? currencyFormat($quote->total, $quote->currency) : '';
+        $method = (string) ($row->payment_method_label ?? ucfirst((string) $row?->gateway));
 
         return [
             'number' => (string) $order->number,
-            'product' => (string) Product::where('id', $order->product)->value('name'),
-            'date' => $date !== null ? getDateHtml($date->toDateTimeString()) : '',
+            'product' => e((string) Product::where('id', $order->product)->value('name')),
+            'date' => $formattedDate,
             'deadline' => $date !== null ? getDateHtml($date->copy()->addDays(StatusSetting::autoRenewalGraceDays())->toDateTimeString()) : '',
-            'total' => $quote !== null ? currencyFormat($quote->total, $quote->currency) : '',
-            'method' => (string) ($row->payment_method_label ?? ucfirst((string) $row?->gateway)),
+            'total' => $total,
+            'method' => e($method),
             'url' => $this->orderUrl($order->id),
             'reason' => '',
+            'details' => EmailLayout::details([
+                __('message.order') => $order->number,
+                __('message.email_expected_renewal_date') => $formattedDate,
+                __('message.email_renewal_total') => $total,
+                __('message.email_renewal_tax') => $quote !== null && $quote->taxAmount > 0 ? currencyFormat($quote->taxAmount, $quote->currency) : null,
+                __('message.email_renewal_fee') => $quote !== null && $quote->feeAmount > 0 ? currencyFormat($quote->feeAmount, $quote->currency) : null,
+                __('message.email_payment_method') => $method,
+            ]),
         ];
     }
 

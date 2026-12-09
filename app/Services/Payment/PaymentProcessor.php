@@ -69,12 +69,10 @@ class PaymentProcessor
                 // The customer left the payment page before the charge failed: tell them to pay again.
                 if ($invoice->user instanceof User) {
                     Notifier::send('payment_failed', $invoice->user, [
-                        'product' => 'Invoice '.$invoice->number,
-                        'total' => currencyFormat((float) $invoice->grand_total, (string) $invoice->currency),
+                        'total' => currencyFormat($invoice->outstanding(), (string) $invoice->currency),
                         'number' => $invoice->number,
-                        'expiry' => '',
-                        'exception' => $event->reason ?? 'Payment failed',
-                        'url' => url('my-invoices'),
+                        'exception' => e($event->reason ?? 'Payment failed'),
+                        'url' => url('my-invoice/'.$invoice->id),
                     ]);
                 }
             }
@@ -114,6 +112,7 @@ class PaymentProcessor
                 'details' => EmailLayout::details([
                     __('message.invoice') => $invoice->number,
                     __('message.email_refund_amount') => $total,
+                    __('message.email_reference') => $event->refundId,
                     __('message.date') => now()->format('M d, Y'),
                 ]),
                 'url' => url('my-invoice/'.$invoice->id),

@@ -52,7 +52,7 @@ class MoneyEmailsTest extends DBTestCase
 
         [$mail] = $this->mails();
         $this->assertSame($invoice->user->email, $mail['to']);
-        $this->assertStringStartsWith('Payment received:', $mail['subject']);
+        $this->assertStringStartsWith('Payment receipt for ', $mail['subject']);
         $this->assertStringContainsString('Invoice '.$invoice->number, $mail['replace']['details']);
         $this->assertStringContainsString('Still due on '.$invoice->number, $mail['replace']['details']);
         $this->assertSame(url('my-invoice/'.$invoice->id), $mail['replace']['url']);
@@ -66,7 +66,7 @@ class MoneyEmailsTest extends DBTestCase
         resolve(InvoiceController::class)->sendMail($invoice->user_id, $invoice->id);
 
         [$mail] = $this->mails();
-        $this->assertSame('Invoice '.$invoice->number.' is ready to pay', $mail['subject']);
+        $this->assertSame('Invoice '.$invoice->number.' is ready', $mail['subject']);
         $this->assertStringContainsString('Help &amp; Desk', $mail['replace']['content']);
     }
 
@@ -80,7 +80,7 @@ class MoneyEmailsTest extends DBTestCase
         Artisan::call('invoice:reminders');
 
         $this->assertSame([$due->user->email], array_column($this->mails(), 'to'));
-        $this->assertSame('Reminder: invoice '.$due->number.' is unpaid', $this->mails()[0]['subject']);
+        $this->assertSame('Invoice reminder for '.$due->number, $this->mails()[0]['subject']);
     }
 
     public function test_credit_added_tells_the_customer_the_new_balance(): void

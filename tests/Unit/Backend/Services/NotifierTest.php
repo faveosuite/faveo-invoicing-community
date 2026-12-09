@@ -144,14 +144,16 @@ class NotifierTest extends DBTestCase
         $this->assertSame('Deutsch', $this->sent()['subject']);
     }
 
-    public function test_replies_go_to_the_templates_own_reply_address_when_it_has_one(): void
+    public function test_replies_go_to_the_company_email_unless_the_caller_gives_one(): void
     {
-        $draft = $this->makeDraft('n_reply');
-        $this->makeTemplate($draft, $this->defaultSet())->update(['reply_to' => 'billing@test.local']);
+        $this->makeTemplate($this->makeDraft('n_reply'), $this->defaultSet());
 
         Notifier::send('n_reply', $this->user());
+        $this->assertSame('admin@test.local', $this->sent()['replace']['reply_email']);
 
-        $this->assertSame('billing@test.local', $this->sent()['replace']['reply_email']);
+        Bus::fake();
+        Notifier::send('n_reply', $this->user(), ['reply_email' => 'visitor@test.local']); // contact forms
+        $this->assertSame('visitor@test.local', $this->sent()['replace']['reply_email']);
     }
 
     public function test_fill_replaces_given_scalar_values_and_keeps_unknown_placeholders(): void

@@ -33,6 +33,8 @@ class AutoRenewalManager
 {
     public const MIN_DAYS_BEFORE_EXPIRY = 2;
 
+    public const string CARD_CONFIRMATION_REASON = 'Your bank needs you to confirm your card. Use "Change payment method" on your order.';
+
     private const LIVE_OR_SETUP = ['setting_up', 'active', 'action_required', 'past_due'];
 
     public function __construct(
@@ -206,7 +208,7 @@ class AutoRenewalManager
         if ($result->approval !== null) {
             // The saved card needs the customer's bank again: "Change payment method" on the order saves it with that step.
             $row->update(['status' => AutoRenewalStatus::ActionRequired, 'action_url' => null,
-                'status_reason' => 'Your bank needs you to confirm your card. Use "Change payment method" on your order.']);
+                'status_reason' => self::CARD_CONFIRMATION_REASON]);
             $row->mirrorToSubscription();
             $this->notifier->stateChanged($row, AutoRenewalStatus::Active);
         }

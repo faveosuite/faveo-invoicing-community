@@ -187,19 +187,24 @@ class BaseOrderController extends ExtendedOrderController
             return;
         }
 
-        $rows = $orders->map(function (Order $order): string {
+        $rows = $orders->map(function (Order $order): array {
             $end = resolve(OrderController::class)->expiry($order->id);
 
-            return '<tr><td>'.e((string) Product::whereKey($order->product)->value('name')).'</td>'
-                .'<td><a href="'.e(url('my-order/'.$order->id)).'">'.e((string) $order->number).'</a></td>'
-                .'<td>'.e((string) $order->serial_key).'</td>'
-                .'<td>'.($end ? Date::parse($end)->format('M d, Y') : __('message.email_no_expiry')).'</td></tr>';
+            return [
+                'product' => '<td>'.e((string) Product::whereKey($order->product)->value('name')).'</td>',
+                'order' => '<td><a href="'.e(url('my-order/'.$order->id)).'">'.e((string) $order->number).'</a></td>',
+                'license' => '<td>'.e((string) $order->serial_key).'</td>',
+                'end' => '<td>'.($end ? Date::parse($end)->format('M d, Y') : __('message.email_no_expiry')).'</td>',
+            ];
         });
+        $orderDetails = $rows->map(fn (array $row): string => '<tr>'.$row['product'].$row['order'].'</tr>')->implode('');
 
         $knowledgeBase = Setting::where('id', 1)->value('knowledge_base_url');
 
         Notifier::send('order_confirmed', $user, [
-            'orders' => $rows->implode(''),
+            'orders' => $rows->map(fn (array $row): string => '<tr>'.implode('', $row).'</tr>')->implode(''), // existing custom templates
+            'order_details' => '<table class="details"><thead><tr><th scope="col">'.e(__('message.product')).'</th>'
+                .'<th scope="col">'.e(__('message.order')).'</th></tr></thead><tbody>'.$orderDetails.'</tbody></table>',
             'url' => url($orders->count() === 1 ? 'my-order/'.$orders->first()?->id : 'my-orders'),
             'invoiceurl' => url('my-invoice/'.$invoice->id),
             'number' => $invoice->number,

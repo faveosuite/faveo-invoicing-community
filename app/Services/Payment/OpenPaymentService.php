@@ -178,11 +178,16 @@ class OpenPaymentService
         $amount = currencyFormat($order->amount, $order->currency);
 
         Notifier::send('open_payment_success', $order->email, [
-            'name' => $order->name,
-            'transaction_id' => $order->transaction_id,
+            'name' => e((string) $order->name),
+            'transaction_id' => e((string) $order->transaction_id),
             'amount' => $amount,
-            'gateway' => $order->gateway,
+            'gateway' => e((string) $order->gateway),
             'date' => $date,
+            'details' => EmailLayout::details([
+                __('message.date') => $date,
+                __('message.email_paid_with') => $order->gateway,
+                __('message.email_reference') => $order->transaction_id,
+            ]),
         ], ['to_name' => (string) $order->name]);
 
         $rows = [
