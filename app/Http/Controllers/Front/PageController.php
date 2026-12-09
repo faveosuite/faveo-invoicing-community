@@ -16,6 +16,7 @@ use App\Model\Common\StatusSetting;
 use App\Model\Front\FrontendPage;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
+use App\Services\EmailLayout;
 use App\Services\Notifier;
 use App\Services\Seo\SeoFileGenerator;
 use App\Services\Seo\SeoTemplateFormatter;
@@ -196,9 +197,6 @@ class PageController extends Controller
                 return errorResponse(__('message.spam_detected'));
             }
 
-            $set = new Setting;
-            $set = $set->findOrFail(1);
-
             Notifier::send('contact_us', null, [
                 // Visitor text goes into an HTML email: escape it, and keep the message's line breaks.
                 'name' => e($request->input('conName')),
@@ -206,10 +204,10 @@ class PageController extends Controller
                 'message' => nl2br(e($request->input('conmessage'))),
                 'mobile' => e($request->input('country_code').' '.$request->input('Mobile')),
                 'ip_address' => $request->ip(),
-                'title' => $set->title,
                 'request_url' => e($this->formPageUrl($request)),
                 'reply_email' => $request->input('email'),
-            ], ['from_name' => (string) $request->input('conName')]);
+                'details' => $this->contactDetails($request, 'conName', 'email', 'Mobile'),
+            ]);
             $this->acknowledge((string) $request->input('email'), (string) $request->input('conName'));
 
             return successResponse(__('message.message_sent_successfully_400'));
@@ -222,11 +220,25 @@ class PageController extends Controller
         }
     }
 
-    /** Tells the visitor their message arrived. */
-    private function acknowledge(string $email, string $name): void
+    private function contactDetails(ContactRequest $request, string $name, string $email, string $phone): string
+    {
+        return EmailLayout::details([
+            __('message.name') => $request->input($name),
+            __('message.email') => $request->input($email),
+            __('message.mobile') => $request->filled($phone) ? trim($request->input('country_code').' '.$request->input($phone)) : null,
+            __('message.email_form_source') => $this->formPageUrl($request),
+        ]);
+    }
+
+    /** Confirms receipt with standard copy for the form, without echoing visitor input. */
+    private function acknowledge(string $email, string $name, bool $demo = false): void
     {
         if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            Notifier::send('contact_received', $email, ['name' => e($name)], ['to_name' => $name]);
+            Notifier::send('contact_received', $email, [
+                'name' => e($name),
+                'request_type' => e(__('message.'.($demo ? 'email_form_demo_request' : 'email_form_contact_message'))),
+                'guidance' => e(__('message.'.($demo ? 'email_form_demo_followup' : 'email_form_contact_followup'))),
+            ], ['to_name' => $name]);
         }
     }
 
@@ -291,9 +303,6 @@ class PageController extends Controller
                 return errorResponse(__('message.spam_detected'));
             }
 
-            $set = new Setting;
-            $set = $set->findOrFail(1);
-
             Notifier::send('demo_request', null, [
                 // Visitor text goes into an HTML email: escape it, and keep the message's line breaks.
                 'name' => e($request->input('demoname')),
@@ -301,12 +310,12 @@ class PageController extends Controller
                 'message' => nl2br(e($request->input('demomessage'))),
                 'mobile' => e($request->input('country_code').' '.$request->input('Mobile')),
                 'ip_address' => $request->ip(),
-                'title' => $set->title,
                 'request_url' => e($this->formPageUrl($request)),
                 'reply_email' => $request->input('demoemail'),
                 'product' => e($request->input('product') != 'online' ? $request->input('product') : 'our product'),
-            ], ['from_name' => (string) $request->input('demoname')]);
-            $this->acknowledge((string) $request->input('demoemail'), (string) $request->input('demoname'));
+                'details' => $this->contactDetails($request, 'demoname', 'demoemail', 'mobile'),
+            ]);
+            $this->acknowledge((string) $request->input('demoemail'), (string) $request->input('demoname'), demo: true);
 
             return successResponse(__('message.message_sent_successfully_400'));
         } catch (ModelNotFoundException $exception) {

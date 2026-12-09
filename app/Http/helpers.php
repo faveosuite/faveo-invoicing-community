@@ -661,7 +661,10 @@ function getContactData(): array
     }
 
     $countryCode = Country::where('country_code_char2', $setting->country)->value('phonecode');
-    $logo = '<img style="max-width: 20%;height: auto;" src="'.$setting->logo.'" />';
+    $name = e($setting->company ?: $setting->title);
+    $logo = $setting->logo
+        ? '<img src="'.e($setting->logo).'" alt="'.$name.'" style="display:block;width:auto;height:auto;max-width:180px;max-height:38px;border:0;margin:0 0 24px;">'
+        : '<p style="margin:0 0 24px;font-size:18px;font-weight:700;">'.$name.'</p>';
     $billingContact = '
     <table border="0" width="100%" cellspacing="0" cellpadding="0" style="font-family: Arial, sans-serif; font-size: 11px; color: #333; padding-left: 25px;">
             <tr>

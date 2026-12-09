@@ -23,7 +23,7 @@ class JobFailedAlertTest extends DBTestCase
         $job = Mockery::mock(Job::class);
         $job->shouldReceive('resolveName')->andReturn($name);
         $job->shouldReceive('getQueue')->andReturn('default');
-        $job->shouldReceive('getRawBody')->andReturn('{"displayName":"'.$name.'"}');
+        $job->shouldReceive('getJobId')->andReturn('42');
 
         return new JobFailed('database', $job, new RuntimeException('boom'));
     }
@@ -41,6 +41,7 @@ class JobFailedAlertTest extends DBTestCase
 
         Bus::assertDispatchedTimes(SendEmail::class, 1);
         Bus::assertDispatched(SendEmail::class, fn (SendEmail $job): bool => (fn (): bool => $this->to === 'admin@test.local'
-            && str_contains((string) ($this->replace['message'] ?? ''), 'boom'))->call($job));
+            && str_contains((string) ($this->replace['message'] ?? ''), 'RuntimeException')
+            && ! str_contains((string) ($this->replace['message'] ?? ''), 'boom'))->call($job));
     }
 }

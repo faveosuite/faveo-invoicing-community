@@ -82,7 +82,7 @@ class ExpiredCloudInstanceCleaner
         $destroy = new TenantController(new Client, new FaveoCloud)->destroyTenant(new Request([
             'id' => $domain,
             'orderId' => $subscription->order_id,
-            'reason' => __('message.email_cloud_deleted_expired', ['date' => Date::parse((string) $subscription->update_ends_at)->format('M d, Y')]),
+            'reason' => __('message.email_cloud_deleted_expired', ['date' => Date::parse((string) $subscription->ends_at)->format('M d, Y')]),
         ]));
         if ($destroy->status() != 200) {
             return;

@@ -77,10 +77,10 @@ final class Notifier
 
         $values = [
             ...self::commonValues($setting, $isUser ? trim(ucfirst((string) $to->first_name).' '.ucfirst((string) $to->last_name)) : '', $isUser ? (string) $to->email : ''),
-            // the template's own reply-to (in the recipient's language) wins over the company address
-            'reply_email' => $notifyTemplate->reply_to ?: $setting->company_email,
             ...$data,
         ];
+        $firstName = $isUser ? e(trim((string) $to->first_name)) : (string) $values['name'];
+        $values['greeting'] = self::greeting($firstName, $language);
 
         (new PhpMailController)->sendEmail(
             (string) $setting->email,
@@ -105,13 +105,14 @@ final class Notifier
      *
      * @return array<string, mixed>
      */
-    public static function commonValues(Setting $setting, string $name = '', string $username = ''): array
+    public static function commonValues(Setting $setting, string $name = '', string $username = '', ?string $firstName = null): array
     {
         $contact = getContactData();
 
         return [
             // typed by the user: escaped, as the email is HTML
             'name' => e($name),
+            'greeting' => self::greeting(e($firstName ?? $name)),
             'username' => e($username),
             'logo' => $contact['logo'],
             'contact' => $contact['contact'],
@@ -121,6 +122,13 @@ final class Notifier
             'contact_url' => url('/contact-us'),
             'app_name' => $setting->title,
         ];
+    }
+
+    private static function greeting(string $escapedName, ?string $language = null): string
+    {
+        return trim($escapedName) === ''
+            ? __('message.email_greeting', [], $language)
+            : __('message.email_greeting_name', ['name' => $escapedName], $language);
     }
 
     /**

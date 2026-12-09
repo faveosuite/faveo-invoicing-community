@@ -23,3 +23,12 @@ export const templateEditSchema = yup.object({
     subject: yup.string().required(() => __('message.field_required')),
     content: yup.string().required(() => __('message.field_required')),
 })
+
+export const emailLayoutSchema = yup.object({
+    email_brand_color: yup.string().matches(/^#[0-9a-fA-F]{6}$/, () => __('message.email_color_invalid')),
+    // the custom design needs {{body}}, or every customer email would lose its message
+    email_custom_layout: yup.string().when('email_style', {
+        is: 'custom',
+        then: s => s.test('body', () => __('message.email_custom_layout_needs_body'), v => (v ?? '').includes('{{body}}')),
+    }),
+})

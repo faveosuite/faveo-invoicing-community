@@ -39,7 +39,7 @@ final class PaymentReceipt
                 /** @var Order $order */
                 $end = $order->subscription?->update_ends_at;
                 if ($end) {
-                    $rows[__('message.email_order_active_until', ['number' => $order->number])] = Date::parse($end)->format('M d, Y');
+                    $rows[__('message.email_order_updates_until', ['number' => $order->number])] = Date::parse($end)->format('M d, Y');
                 }
             }
             if ($invoice->outstanding() > 0) {

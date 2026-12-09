@@ -611,7 +611,9 @@ class CloudExtraActivities extends Controller
                 $reason = sprintf('Cloud plan change failed for %s (order %d → %d), apply it manually: %s', $installationPath, $terminatedOrderId, $newActiveOrderId, json_encode($result));
                 Logger::exception(new Exception($reason));
                 if ($newOrder) {
-                    OrderEmails::send('cloud_failed', $newOrder);
+                    OrderEmails::send('cloud_failed', $newOrder, [
+                        'status' => e(__('message.email_cloud_plan_incomplete', ['number' => $newOrder->number])),
+                    ]);
                 }
                 Notifier::send('system_alert', null, ['heading' => 'Cloud plan change failed', 'message' => '<p>'.e($reason).'</p>']);
 

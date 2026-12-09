@@ -26,10 +26,12 @@ final class JobFailedAlert
             'message' => EmailLayout::details([
                 'Job' => $job,
                 'Queue' => $event->connectionName.' / '.$event->job->getQueue(),
-                'Error' => $e->getMessage(),
+                'Job ID' => $event->job->getJobId(),
+                'Failed at' => now()->format('M d, Y H:i T'),
+                'Error' => class_basename($e).': '.$e->getMessage(),
                 'Where' => $e->getFile().':'.$e->getLine(),
-            ]).'<pre style="white-space:pre-wrap;font-size:12px;">'.e($e->getTraceAsString()).'</pre>'
-            .'<p><strong>Job data</strong></p><pre style="white-space:pre-wrap;font-size:12px;">'.e($event->job->getRawBody()).'</pre>',
+            ]).'<h2>Stack trace</h2><pre style="white-space:pre-wrap;font-size:12px;">'.e($e->getTraceAsString()).'</pre>'
+            .'<h2>Job data</h2><pre style="white-space:pre-wrap;font-size:12px;">'.e($event->job->getRawBody()).'</pre>',
         ]);
     }
 }

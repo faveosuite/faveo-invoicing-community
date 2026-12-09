@@ -166,7 +166,7 @@ class PhpMailController extends Controller
                 $from,
                 $to,
                 $subject,
-                EmailLayout::render(Notifier::fill($content, $replace), $replace, $toAdmin, $setting),
+                EmailLayout::render(Notifier::fill($content, $replace), $replace, $toAdmin, $setting, $subject),
                 $fromName,
                 $replyTo,
                 $toName,

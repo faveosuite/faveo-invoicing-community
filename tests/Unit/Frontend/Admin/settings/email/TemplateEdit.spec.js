@@ -20,7 +20,7 @@ describe('TemplateEdit.vue', () => {
     beforeEach(async () => {
         globalThis.mockHttp.onGet('/notify/templates/7').reply(200, {
             data: {
-                template: { id: 7, subject: 'Willkommen', content: '<p>Hallo</p>', reply_to: '', set_id: 2, template: 'verify_email' },
+                template: { id: 7, subject: 'Willkommen', content: '<p>Hallo</p>', set_id: 2, template: 'verify_email' },
                 set: { id: 2, name: 'German', template_language: 'de' },
                 shortcodes: [{ shortcode: '{{name}}', desc_lang_key: 'message.shortcode_name' }],
                 default: { subject: 'Welcome', content: '<p>Hello</p>' },
@@ -47,7 +47,7 @@ describe('TemplateEdit.vue', () => {
         await wrapper.vm.save()
         await flushPromises()
 
-        expect(JSON.parse(globalThis.mockHttp.history.patch[0].data)).toEqual({ subject: 'Willkommen', reply_to: '', content: '<p>Hallo</p>' })
+        expect(JSON.parse(globalThis.mockHttp.history.patch[0].data)).toEqual({ subject: 'Willkommen', content: '<p>Hallo</p>' })
         expect(successHandler).toHaveBeenCalled()
     })
 

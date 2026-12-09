@@ -730,6 +730,15 @@ class DatabaseSeeder extends Seeder
             $draft->delete();
         }
 
+        // Replies always go to the company email (the visitor, for contact forms): no per-template reply-to.
+        NotifyTemplate::whereNotNull('reply_to')->update(['reply_to' => null]);
+
+        $this->refreshEmailDefaults();
+    }
+
+    /** Refresh defaults for the catalog while preserving customized template sets. */
+    public function refreshEmailDefaults(): void
+    {
         foreach (array_keys(EmailCatalog::EMAILS) as $key) {
             $this->seedCatalogEmail($key);
         }
@@ -775,8 +784,12 @@ class DatabaseSeeder extends Seeder
 
         // Templates still holding the old default text were never edited: they get the new one.
         if ($before) {
-            $draft->templates()->where('subject', $before->subject)->where('content', $before->long_message)
-                ->update(['subject' => $subject, 'content' => $html]);
+            $defaults = $draft->templates()->where('subject', $before->subject)->where('content', $before->long_message)
+                ->get(['id', 'subject', 'content'])
+                ->filter(fn (NotifyTemplate $existing): bool => $existing->subject === $before->subject
+                    && $existing->content === $before->long_message);
+
+            $draft->templates()->whereKey($defaults->modelKeys())->update(['subject' => $subject, 'content' => $html]);
         }
         foreach (NotifyTemplateSet::all() as $set) {
             $set->templatesOfSet()->firstOrCreate(['template_id' => $draft->id], ['subject' => $subject, 'content' => $html]);
@@ -823,7 +836,6 @@ class DatabaseSeeder extends Seeder
             isset(EmailCatalog::EMAILS[$key])
                 ? $this->seedCatalogEmail($key)
                 : $this->seedTemplate($key, 'other', (string) $old->name, [], (string) $old->data);
-            NotifyTemplate::whereHas('draft', fn ($q) => $q->where('template', $key))->update(['reply_to' => $old->reply_to ?: null]);
         }
 
         Schema::disableForeignKeyConstraints();
@@ -858,7 +870,9 @@ class DatabaseSeeder extends Seeder
     private function linkShortcodes(NotifyTemplateDraft $draft, array $listed): void
     {
         preg_match_all('/\{\{([\w-]+)\}\}/', $draft->subject.' '.$draft->long_message, $used);
-        $ids = collect([...$listed, ...$used[1]])->unique()->map(fn (string $key): int => NotifyShortcode::firstOrCreate(
+        // Notifier fills these in every email (see Notifier::commonValues), so every list shows them.
+        $common = ['greeting', 'name', 'username', 'app_name', 'website_url', 'contact_url', 'company_email'];
+        $ids = collect([...$listed, ...$used[1], ...$common])->unique()->map(fn (string $key): int => NotifyShortcode::firstOrCreate(
             ['key_name' => $key],
             ['shortcode' => '{{'.$key.'}}', 'desc_lang_key' => 'message.shortcode_'.$key]
         )->id);

@@ -82,6 +82,7 @@ class OrderExtrasController extends Controller
                 'date' => $ends ? $ends->format('M d, Y') : '',
                 'details' => EmailLayout::details([
                     __('message.email_extra') => $item->label,
+                    __('message.email_expected_renewal_date') => $ends?->format('M d, Y'),
                     __('message.email_extra_now') => $extra->quantity,
                     __('message.email_extra_next') => $extra->renew_quantity,
                 ]),

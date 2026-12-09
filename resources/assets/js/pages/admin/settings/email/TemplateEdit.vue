@@ -42,14 +42,9 @@
                         </div>
                     </div>
 
-                    <div class="row">
-                        <div class="col-md-8">
-                            <TextField name="subject" :label="__('message.template_subject')" :required="true"
-                                       :value="form.subject" :onChange="onChange" :error="errors.subject" />
-                        </div>
-                        <div class="col-md-4">
-                            <TextField name="reply_to" :label="__('message.reply_email')" :value="form.reply_to" :onChange="onChange" />
-                        </div>
+                    <div class="mb-3">
+                        <TextField name="subject" :label="__('message.template_subject')" :required="true"
+                                   :value="form.subject" :onChange="onChange" :error="errors.subject" />
                     </div>
 
                     <div class="mb-3">
@@ -101,7 +96,7 @@ const saving = ref(false)
 const shortcodesCollapsed = ref(false)
 const editorKey = ref(0) // remount TinyMCE when the content is replaced from outside
 
-const form = reactive({ subject: '', reply_to: '', content: '' })
+const form = reactive({ subject: '', content: '' })
 const template = ref('')
 const set = ref(null)
 const shortcodes = ref([])
@@ -131,7 +126,7 @@ onMounted(async () => {
     try {
         const res = await http.get(`/notify/templates/${id}`)
         const d = res.data?.data ?? {}
-        Object.assign(form, { subject: d.template?.subject ?? '', reply_to: d.template?.reply_to ?? '', content: d.template?.content ?? '' })
+        Object.assign(form, { subject: d.template?.subject ?? '', content: d.template?.content ?? '' })
         template.value = d.template?.template ?? ''
         set.value = d.set
         shortcodes.value = d.shortcodes ?? []

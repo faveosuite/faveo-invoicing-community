@@ -54,16 +54,16 @@ class NotifyTemplateControllerTest extends DBTestCase
         $this->getJson('/notify/templates/999999')->assertStatus(400);
     }
 
-    public function test_update_saves_subject_content_and_reply_to_only(): void
+    public function test_update_saves_subject_and_content_only(): void
     {
         $template = $this->makeTemplate($this->makeDraft(), $this->defaultSet());
         $otherSet = $this->makeSet('de');
 
-        $this->patchJson("/notify/templates/{$template->id}", ['subject' => 'New', 'content' => '<p>New</p>', 'reply_to' => 'a@b.c', 'set_id' => $otherSet->id])
+        $this->patchJson("/notify/templates/{$template->id}", ['subject' => 'New', 'content' => '<p>New</p>', 'set_id' => $otherSet->id])
             ->assertOk();
 
         $fresh = $template->fresh();
-        $this->assertSame(['New', '<p>New</p>', 'a@b.c', $this->defaultSet()->id], [$fresh->subject, $fresh->content, $fresh->reply_to, $fresh->set_id]);
+        $this->assertSame(['New', '<p>New</p>', $this->defaultSet()->id], [$fresh->subject, $fresh->content, $fresh->set_id]);
     }
 
     public function test_update_requires_subject_and_content(): void

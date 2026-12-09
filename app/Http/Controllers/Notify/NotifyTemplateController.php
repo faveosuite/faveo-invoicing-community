@@ -53,7 +53,7 @@ class NotifyTemplateController extends Controller
         $set = $template->set;
 
         return successResponse('', [
-            'template' => $template->only(['id', 'subject', 'content', 'reply_to', 'set_id']) + ['template' => $template->draft->template],
+            'template' => $template->only(['id', 'subject', 'content', 'set_id']) + ['template' => $template->draft->template],
             'set' => $set ? $set->only(['id', 'name', 'template_language']) + ['language_name' => trim((string) Language::where('locale', $set->template_language)->value('name'))] : null,
             'shortcodes' => $template->draft->shortcodes->map(fn (NotifyShortcode $code): array => $code->only(['shortcode', 'desc_lang_key']))->values(),
             'default' => ['subject' => $template->draft->subject, 'content' => $template->draft->long_message],
@@ -75,11 +75,14 @@ class NotifyTemplateController extends Controller
         }
 
         $setting = Setting::firstOrFail();
-        $values = Notifier::commonValues($setting, 'Ann Lee', 'ann@example.com');
+        $values = Notifier::commonValues($setting, 'Ann Lee', 'ann@example.com', firstName: 'Ann');
+
+        $subject = Notifier::fill((string) $request->input('subject'), $values);
+        $title = html_entity_decode($subject, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         return successResponse('', [
-            'subject' => Notifier::fill((string) $request->input('subject'), $values),
-            'html' => EmailLayout::render(Notifier::fill((string) $request->input('content'), $values), $values, $template->draft->audience === 'admin', $setting)['html'],
+            'subject' => $title,
+            'html' => EmailLayout::render(Notifier::fill((string) $request->input('content'), $values), $values, $template->draft->audience === 'admin', $setting, $title)['html'],
         ]);
     }
 
@@ -88,7 +91,6 @@ class NotifyTemplateController extends Controller
         $request->validate([
             'subject' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string'],
-            'reply_to' => ['nullable', 'string', 'max:255'],
         ]);
 
         $template = NotifyTemplate::find($id);
@@ -96,7 +98,7 @@ class NotifyTemplateController extends Controller
             return errorResponse(__('message.template_not_found'));
         }
 
-        $template->update($request->only(['subject', 'content', 'reply_to']));
+        $template->update($request->only(['subject', 'content']));
 
         return successResponse(__('message.template_saved'), $template);
     }

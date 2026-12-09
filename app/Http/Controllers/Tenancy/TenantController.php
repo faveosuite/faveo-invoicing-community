@@ -315,8 +315,8 @@ class TenantController extends Controller
                 'url' => $address,
                 'details' => EmailLayout::details([
                     __('message.email_cloud_address') => $address,
+                    __('message.order') => $order->number,
                     __('message.email_cloud_sign_in') => $userEmail,
-                    __('message.password') => __('message.email_cloud_password'),
                 ]),
             ]);
 
@@ -377,7 +377,7 @@ class TenantController extends Controller
                 if (! empty($request->orderId)) {
                     $this->statusChange($request->orderId);
                     if ($request->boolean('notify', true)) {
-                        $this->deletedEmail((int) $request->orderId, (string) $request->input('reason', ''));
+                        $this->deletedEmail((int) $request->orderId, (string) $request->input('id'), (string) $request->input('reason', ''));
                     }
                 }
 
@@ -545,7 +545,7 @@ class TenantController extends Controller
                 $this->reissueCloudLicense($order_id);
                 // Only the instance goes; the order stays, marked the same way the admin delete does.
                 $this->statusChange($order_id);
-                $this->deletedEmail($order_id, __('message.email_cloud_deleted_by_you'));
+                $this->deletedEmail($order_id, (string) $installation_path, __('message.email_cloud_deleted_by_you'));
                 DB::table('free_trial_allowed')->where('domain', $installation_path)->delete();
 
                 $loggingUser = Auth::check()
@@ -624,18 +624,27 @@ class TenantController extends Controller
         }
     }
 
-    private function deletedEmail(int $orderId, string $reason): void
+    private function deletedEmail(int $orderId, string $domain, string $reason): void
     {
         $order = Order::find($orderId);
         if ($order) {
-            OrderEmails::send('cloud_deleted', $order, ['reason' => e($reason)]);
+            OrderEmails::send('cloud_deleted', $order, [
+                'reason' => e($reason),
+                'details' => EmailLayout::details([
+                    __('message.email_cloud_address') => $domain,
+                    __('message.date') => now()->format('M d, Y'),
+                    __('message.email_deletion_reason') => $reason,
+                ]),
+            ]);
         }
     }
 
-    /** The customer has paid: tell them we're on it, and tell the admin what broke. */
+    /** Report what failed to the customer and give the administrator diagnostic context. */
     private function cloudFailed(Order $order, string $domain, string $reason): void
     {
-        OrderEmails::send('cloud_failed', $order);
+        OrderEmails::send('cloud_failed', $order, [
+            'status' => e(__('message.email_cloud_setup_incomplete', ['number' => $order->number])),
+        ]);
         Notifier::send('system_alert', null, [
             'heading' => 'Cloud instance setup failed',
             'message' => EmailLayout::details(['Order' => $order->number, 'Domain' => $domain, 'Reason' => $reason]),
