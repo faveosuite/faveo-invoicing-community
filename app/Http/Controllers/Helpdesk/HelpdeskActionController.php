@@ -12,6 +12,7 @@ use App\Model\Common\TemplateType;
 use App\Model\Helpdesk\InvoicePaymentLink;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
+use App\Model\Product\Subscription;
 use App\Services\Helpdesk\HelpdeskActionException;
 use App\Services\Helpdesk\HelpdeskActor;
 use App\Services\Helpdesk\PaymentLinkService;
@@ -19,6 +20,7 @@ use App\Services\Helpdesk\RecordPresenter;
 use App\Services\Helpdesk\RenewalInvoiceService;
 use App\Services\Helpdesk\SubscriptionActions;
 use App\Services\Payment\InvoicePaymentService;
+use App\Services\Webhooks\HelpdeskWebhooks;
 use App\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -239,6 +241,10 @@ class HelpdeskActionController extends Controller
         }
 
         $reason = $data['reason'] ?? 'customer_request';
+        $cancelled = $order->subscription()->first();
+        if ($cancelled instanceof Subscription) {
+            resolve(HelpdeskWebhooks::class)->subscriptionCancelled($cancelled, 'helpdesk', $reason);
+        }
         HelpdeskActor::note($request, (int) $order->client, __('helpdesk.note_cancelled_'.$data['when'], ['order' => $order->number, 'reason' => $reason])
             .(empty($data['note']) ? '' : ' '.$data['note']));
         HelpdeskActor::audit($request, 'subscription_cancelled', $order, [

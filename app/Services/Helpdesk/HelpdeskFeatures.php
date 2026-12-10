@@ -28,6 +28,7 @@ final class HelpdeskFeatures
             'idempotency' => true,
             'payment_links' => (bool) config('helpdesk.payment_links.enabled', true),
             'immediate_cancel' => (bool) config('helpdesk.allow_immediate_cancel', false),
+            'webhooks' => true,
         ];
     }
 }

@@ -108,6 +108,7 @@ return [
     'settings/api/recaptcha' => ['title' => 'message.recaptcha', 'description' => 'Configure reCAPTCHA settings.'],
     'settings/api/third-party' => ['title' => 'message.third_party_integrations', 'description' => 'Configure third-party integrations.'],
     'settings/helpdesk-connections' => ['title' => 'Helpdesk connections', 'description' => 'Issue and revoke scoped API tokens for Faveo Helpdesk.'],
+    'settings/helpdesk-webhooks' => ['title' => 'Webhooks', 'description' => 'Signed event notifications for Faveo Helpdesk and other systems.'],
     'settings/api/msg91' => ['title' => 'message.msg91_heading', 'description' => 'Configure MSG91 SMS settings.'],
     'settings/api/github' => ['title' => 'message.github_settings', 'description' => 'Configure GitHub integration settings.'],
     'settings/api/mailchimp' => ['title' => 'message.mailchimp', 'description' => 'Configure Mailchimp integration settings.'],

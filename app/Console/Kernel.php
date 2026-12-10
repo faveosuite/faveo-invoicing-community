@@ -10,6 +10,9 @@ use App\Console\Commands\DropTables;
 use App\Console\Commands\ExpiryCron;
 use App\Console\Commands\FailedMessageDelivery;
 use App\Console\Commands\GenerateSeoFiles;
+use App\Console\Commands\HelpdeskPrune;
+use App\Console\Commands\HelpdeskSubscriptionExpiryEvents;
+use App\Console\Commands\HelpdeskWebhooksDeliver;
 use App\Console\Commands\Inspire;
 use App\Console\Commands\Install;
 use App\Console\Commands\InstallDB;
@@ -54,6 +57,9 @@ class Kernel extends ConsoleKernel
         CleanupActivityLogs::class,
         SendCloudInstanceEmails::class,
         SuggestOrganizations::class,
+        HelpdeskWebhooksDeliver::class,
+        HelpdeskSubscriptionExpiryEvents::class,
+        HelpdeskPrune::class,
     ];
 
     #[Override]
@@ -66,6 +72,11 @@ class Kernel extends ConsoleKernel
 
         // Background: each domain check can take up to 10s and must not hold up the tasks after it.
         $schedule->command('cloud:send-instance-emails')->everyFiveMinutes()->withoutOverlapping(60)->runInBackground();
+
+        // Helpdesk integration: webhook retries, expiry events, housekeeping.
+        $schedule->command('helpdesk:webhooks-deliver')->everyMinute()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('helpdesk:subscription-expiry-events')->dailyAt('06:00')->onOneServer();
+        $schedule->command('helpdesk:prune')->dailyAt('03:30')->onOneServer();
 
         $this->scheduleConfigurableTasks($schedule);
     }

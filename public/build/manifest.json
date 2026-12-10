@@ -3414,7 +3414,7 @@
     "src": "node_modules/intl-tel-input/dist/img/flags@2x.webp"
   },
   "resources/assets/js/admin.js": {
-    "file": "assets/admin-LpwUx4Zn.js",
+    "file": "assets/admin-q6D5RVg4.js",
     "name": "admin",
     "src": "resources/assets/js/admin.js",
     "isEntry": true,
@@ -3512,6 +3512,7 @@
       "resources/assets/js/pages/admin/settings/api/Pipedrive.vue",
       "resources/assets/js/pages/admin/settings/api/Recaptcha.vue",
       "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskConnections.vue",
+      "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue",
       "resources/assets/js/pages/admin/settings/api/ThirdPartyIntegrations.vue",
       "resources/assets/js/pages/admin/settings/api/Msg91Settings.vue",
       "resources/assets/js/pages/admin/settings/api/GithubSettings.vue",
@@ -4900,7 +4901,7 @@
     ]
   },
   "resources/assets/js/pages/admin/settings/SettingsIndex.vue": {
-    "file": "assets/SettingsIndex-D1Gh344m.js",
+    "file": "assets/SettingsIndex-XqTxmm8X.js",
     "name": "SettingsIndex",
     "src": "resources/assets/js/pages/admin/settings/SettingsIndex.vue",
     "isDynamicEntry": true,
@@ -4911,7 +4912,7 @@
       "__plugin-vue_export-helper-BDNMzG2s.js"
     ],
     "css": [
-      "assets/SettingsIndex-DzDe_MXx.css"
+      "assets/SettingsIndex-HptEv6GT.css"
     ]
   },
   "resources/assets/js/pages/admin/settings/api/EmailValidationLogs.vue": {
@@ -5347,6 +5348,17 @@
     "file": "assets/HelpdeskConnections-CuUZkWka.js",
     "name": "HelpdeskConnections",
     "src": "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskConnections.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_axios-BIxxD1sG.js",
+      "_responseHandler-vDJw8A0p.js"
+    ]
+  },
+  "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue": {
+    "file": "assets/HelpdeskWebhooks-DWO8iruA.js",
+    "name": "HelpdeskWebhooks",
+    "src": "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue",
     "isDynamicEntry": true,
     "imports": [
       "_vue.esm-bundler-BtBz4Xsg.js",

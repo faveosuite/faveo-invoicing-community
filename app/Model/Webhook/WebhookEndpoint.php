@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Model\Webhook;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * A URL that receives signed event notifications (outbound webhooks).
+ *
+ * @property int $id
+ * @property string $url
+ * @property string $secret
+ * @property list<string> $events
+ * @property bool $active
+ * @property string|null $description
+ * @property int|null $created_by
+ * @property string|null $token_id
+ * @property int $failure_count
+ * @property Carbon|null $disabled_at
+ * @property Carbon|null $last_success_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+class WebhookEndpoint extends Model
+{
+    protected $table = 'webhook_endpoints';
+
+    protected $fillable = ['url', 'secret', 'events', 'active', 'description', 'created_by', 'token_id', 'failure_count', 'disabled_at', 'last_success_at'];
+
+    protected $hidden = ['secret'];
+
+    protected $casts = [
+        'secret' => 'encrypted',
+        'events' => 'array',
+        'active' => 'boolean',
+        'failure_count' => 'integer',
+        'created_by' => 'integer',
+        'disabled_at' => 'datetime',
+        'last_success_at' => 'datetime',
+    ];
+
+    /**
+     * @return HasMany<WebhookDelivery, $this>
+     */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(WebhookDelivery::class, 'endpoint_id');
+    }
+
+    public function listensTo(string $event): bool
+    {
+        return in_array('*', $this->events, true) || in_array($event, $this->events, true);
+    }
+}

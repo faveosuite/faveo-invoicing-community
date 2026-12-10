@@ -1,0 +1,135 @@
+jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
+
+import { mount } from '@vue/test-utils'
+import { createTestingPinia } from '@pinia/testing'
+import HelpdeskWebhooks from '@/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue'
+
+const ENDPOINT = {
+    id: 5, url: 'https://hooks.example.test/in', events: ['invoice.paid', 'payment.failed'], description: 'Desk',
+    active: true, failure_count: 2, connection: true,
+}
+const LIST = { data: { endpoints: [ENDPOINT] } }
+const EVENTS = { data: { events: [
+    { event: 'invoice.paid', description: 'Paid' },
+    { event: 'payment.failed', description: 'Failed' },
+] } }
+
+function mountPage() {
+    return mount(HelpdeskWebhooks, {
+        global: {
+            plugins: [createTestingPinia()],
+            stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+            directives: { tooltip: {} },
+        },
+    })
+}
+
+describe('HelpdeskWebhooks.vue', () => {
+    beforeEach(() => {
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks$/).reply(200, LIST)
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/events$/).reply(200, EVENTS)
+    })
+
+    it('lists endpoints with their events, status and failures', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+
+        const row = wrapper.find('[data-test="endpoint-5"]')
+        expect(row.text()).toContain('https://hooks.example.test/in')
+        expect(row.text()).toContain('invoice.paid')
+        expect(row.text()).toContain('helpdesk.webhook_active')
+        expect(row.text()).toContain('2')
+    })
+
+    it('validates the form before posting', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+
+        wrapper.vm.openCreate()
+        wrapper.vm.form.url = ''
+        wrapper.vm.form.events = []
+        await wrapper.vm.createEndpoint()
+
+        expect(wrapper.vm.errors.url).toBeTruthy()
+        expect(wrapper.vm.errors.events).toBeTruthy()
+        expect(globalThis.mockHttp.history.post.length).toBe(0)
+    })
+
+    it('creates an endpoint with an Idempotency-Key and shows the secret once', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks$/).reply(201, { data: { ...ENDPOINT, id: 6, secret: 'whsec_test_value' } })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        wrapper.vm.openCreate()
+        wrapper.vm.form.url = 'https://hooks.example.test/new'
+        wrapper.vm.form.events = ['*', 'invoice.paid']
+        await wrapper.vm.createEndpoint()
+        await flushPromises()
+
+        const post = globalThis.mockHttp.history.post[0]
+        expect(JSON.parse(post.data)).toEqual({ url: 'https://hooks.example.test/new', description: null, events: ['*'] })
+        expect(post.headers['Idempotency-Key']).toBeTruthy()
+        expect(wrapper.find('[data-test="issued-secret"] input').element.value).toBe('whsec_test_value')
+    })
+
+    it('shows the SSRF refusal on the URL field', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks$/).reply(422, { success: false, code: 'url_not_allowed', message: 'Private address' })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        wrapper.vm.openCreate()
+        wrapper.vm.form.url = 'https://10.0.0.1/in'
+        await wrapper.vm.createEndpoint()
+        await flushPromises()
+
+        expect(wrapper.vm.errors.url).toBe('Private address')
+        expect(wrapper.vm.showCreate).toBe(true)
+    })
+
+    it('loads the delivery log, filters it and redelivers', async () => {
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/5\/deliveries/).reply(200, { data: { data: [
+            { id: 91, event: 'invoice.paid', status: 'failed', attempt: 7, response_code: 500, created_at: '2026-12-10T00:00:00Z' },
+        ] } })
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/deliveries\/91\/redeliver$/).reply(200, { data: {} })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        await wrapper.find('[data-test="endpoint-5"] [data-test="deliveries"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('[data-test="delivery-91"]').text()).toContain('failed')
+
+        wrapper.vm.statusFilter = 'failed'
+        await wrapper.vm.loadDeliveries()
+        const last = globalThis.mockHttp.history.get.at(-1)
+        expect(last.params).toEqual({ status: 'failed', limit: 50 })
+
+        await wrapper.find('[data-test="delivery-91"] [data-test="redeliver"]').trigger('click')
+        await flushPromises()
+        const post = globalThis.mockHttp.history.post.find(r => r.url.endsWith('/deliveries/91/redeliver'))
+        expect(post.headers['Idempotency-Key']).toBeTruthy()
+    })
+
+    it('turns an endpoint off and sends a test', async () => {
+        globalThis.mockHttp.onPatch(/\/helpdesk\/webhooks\/5$/).reply(200, { data: {} })
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/test$/).reply(200, { data: { delivered: true } })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        await wrapper.find('[data-test="endpoint-5"] [data-test="toggle"]').trigger('click')
+        await wrapper.find('[data-test="endpoint-5"] [data-test="test"]').trigger('click')
+        await flushPromises()
+
+        expect(JSON.parse(globalThis.mockHttp.history.patch[0].data)).toEqual({ active: false })
+        expect(globalThis.mockHttp.history.post.some(r => r.url.endsWith('/5/test'))).toBe(true)
+    })
+
+    it('shows the empty state', async () => {
+        globalThis.mockHttp.reset()
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks$/).reply(200, { data: { endpoints: [] } })
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/events$/).reply(200, EVENTS)
+        const wrapper = mountPage()
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="empty"]').exists()).toBe(true)
+    })
+})

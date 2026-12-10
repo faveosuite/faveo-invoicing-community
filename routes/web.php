@@ -47,6 +47,7 @@ use App\Http\Controllers\Helpdesk\HelpdeskActionController;
 use App\Http\Controllers\Helpdesk\HelpdeskContextController;
 use App\Http\Controllers\Helpdesk\HelpdeskPingController;
 use App\Http\Controllers\Helpdesk\HelpdeskTokenController;
+use App\Http\Controllers\Helpdesk\HelpdeskWebhookController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Jobs\QueueController;
 use App\Http\Controllers\LanguageController;
@@ -965,6 +966,18 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('orders/{id}/cancel-subscription', [HelpdeskActionController::class, 'cancelSubscription'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
         Route::post('orders/{id}/extend', [HelpdeskActionController::class, 'extend'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
         Route::post('orders/{id}/reissue-licence', [HelpdeskActionController::class, 'reissueLicence'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
+
+        // Outbound webhook endpoints and their delivery log (also Settings › Webhooks).
+        $webhooks = 'token.scope:'.HelpdeskScopes::WEBHOOKS;
+        Route::get('webhooks', [HelpdeskWebhookController::class, 'index'])->middleware($webhooks);
+        Route::get('webhooks/events', [HelpdeskWebhookController::class, 'events'])->middleware($webhooks);
+        Route::post('webhooks', [HelpdeskWebhookController::class, 'store'])->middleware([$webhooks, ...$idempotent]);
+        Route::patch('webhooks/{id}', [HelpdeskWebhookController::class, 'update'])->whereNumber('id')->middleware($webhooks);
+        Route::delete('webhooks/{id}', [HelpdeskWebhookController::class, 'destroy'])->whereNumber('id')->middleware($webhooks);
+        Route::post('webhooks/{id}/test', [HelpdeskWebhookController::class, 'test'])->whereNumber('id')->middleware([$webhooks, ...$idempotent]);
+        Route::post('webhooks/{id}/rotate-secret', [HelpdeskWebhookController::class, 'rotateSecret'])->whereNumber('id')->middleware([$webhooks, ...$idempotent]);
+        Route::get('webhooks/{id}/deliveries', [HelpdeskWebhookController::class, 'deliveries'])->whereNumber('id')->middleware($webhooks);
+        Route::post('webhooks/deliveries/{id}/redeliver', [HelpdeskWebhookController::class, 'redeliver'])->whereNumber('id')->middleware([$webhooks, ...$idempotent]);
     });
 
     // ==========================================================

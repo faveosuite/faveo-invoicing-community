@@ -1,0 +1,382 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Backend\Helpdesk;
+
+use App\Events\OrderPlacedEvent;
+use App\Model\Order\Invoice;
+use App\Model\Order\Order;
+use App\Model\Order\OrderInvoiceRelation;
+use App\Model\Product\Subscription;
+use App\Model\Webhook\WebhookDelivery;
+use App\Model\Webhook\WebhookEndpoint;
+use App\Services\Helpdesk\HelpdeskScopes;
+use App\Services\Organization\OrganizationService;
+use App\Services\Payment\PostPaymentService;
+use App\Services\Payment\WebhookDispatcher as GatewayWebhookDispatcher;
+use App\Services\SubscriptionRenewalService;
+use App\Services\Webhooks\HelpdeskWebhooks;
+use App\Services\Webhooks\WebhookEvents;
+use App\Services\Webhooks\WebhookSigner;
+use App\Services\Webhooks\WebhookUrlGuard;
+use App\User;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use RuntimeException;
+use Tests\Concerns\InteractsWithV3Api;
+use Tests\DBTestCase;
+
+class WebhooksTest extends DBTestCase
+{
+    use InteractsWithV3Api;
+
+    private const RECEIVER = 'https://hooks.example.test/faveo-invoicing/inbound';
+
+    private User $admin;
+
+    private string $hookToken;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->registerV3Routes();
+        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->hookToken = $this->issueToken($this->admin, [HelpdeskScopes::WEBHOOKS], HelpdeskScopes::TOKEN_PREFIX.'Hooks');
+        Http::preventStrayRequests();
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function hookPost(string $uri, array $body = [], ?string $token = null): TestResponse
+    {
+        return $this->withHeaders($this->bearer($token ?? $this->hookToken) + ['Idempotency-Key' => (string) Str::uuid()])->postJson($uri, $body);
+    }
+
+    /**
+     * @param  list<string>  $events
+     * @return array{0: WebhookEndpoint, 1: string}
+     */
+    private function endpoint(array $events = ['*']): array
+    {
+        $secret = WebhookSigner::newSecret();
+        $endpoint = WebhookEndpoint::create(['url' => self::RECEIVER, 'secret' => $secret, 'events' => $events, 'active' => true]);
+
+        return [$endpoint, $secret];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function sentPayloads(string $event): array
+    {
+        return Http::recorded()
+            ->filter(fn (array $pair): bool => $pair[0]->header('X-Faveo-Event')[0] === $event)
+            ->map(fn (array $pair): array => json_decode($pair[0]->body(), true))
+            ->values()->all();
+    }
+
+    // ── Registration and SSRF guard ────────────────────────────────────────────
+
+    public function test_register_shows_the_secret_once_and_stores_it_encrypted(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => false]);
+        $guard = new WebhookUrlGuard(fn (string $host): array => ['93.184.216.34']);
+        $this->app->instance(WebhookUrlGuard::class, $guard);
+
+        $response = $this->hookPost('/v3/helpdesk/webhooks', ['url' => self::RECEIVER, 'events' => ['invoice.paid', 'payment.failed'], 'description' => 'Helpdesk'])
+            ->assertStatus(201)->assertJsonPath('data.events', ['invoice.paid', 'payment.failed'])->assertJsonPath('data.connection', true)->assertJsonPath('data.failure_count', 0);
+
+        $secret = (string) $response->json('data.secret');
+        $this->assertStringStartsWith('whsec_', $secret);
+        $id = (int) $response->json('data.id');
+        $this->assertNotSame($secret, DB::table('webhook_endpoints')->where('id', $id)->value('secret'));
+
+        $list = $this->withHeaders($this->bearer($this->hookToken))->getJson('/v3/helpdesk/webhooks')->assertOk();
+        $this->assertStringNotContainsString($secret, (string) $list->getContent());
+
+        // One endpoint per Helpdesk connection.
+        $this->hookPost('/v3/helpdesk/webhooks', ['url' => self::RECEIVER, 'events' => ['*']])
+            ->assertStatus(409)->assertJsonPath('code', 'endpoint_exists')->assertJsonPath('data.id', $id);
+    }
+
+    public function test_private_loopback_metadata_and_plain_http_targets_are_refused(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => false]);
+        $this->app->instance(WebhookUrlGuard::class, new WebhookUrlGuard(fn (string $host): array => $host === 'internal.example.test' ? ['10.0.0.8'] : []));
+
+        foreach ([
+            'http://hooks.example.test/in' => 'https_required',
+            'https://127.0.0.1/in' => 'private_address',
+            'https://10.1.2.3/in' => 'private_address',
+            'https://172.16.5.4/in' => 'private_address',
+            'https://169.254.169.254/latest/meta-data' => 'private_address',
+            'https://[::1]/in' => 'private_address',
+            'https://100.64.0.1/in' => 'private_address',
+            'https://internal.example.test/in' => 'private_address',
+            'https://nowhere.example.test/in' => 'unresolvable_host',
+            'https://user:pass@hooks.example.test/in' => 'invalid_url',
+            'ftp://hooks.example.test/in' => 'invalid_url',
+        ] as $url => $reason) {
+            $this->hookPost('/v3/helpdesk/webhooks', ['url' => $url, 'events' => ['*']])
+                ->assertStatus(422)->assertJsonPath('code', 'url_not_allowed')->assertJsonPath('data.reason', $reason);
+        }
+        $this->assertSame(0, WebhookEndpoint::count());
+    }
+
+    public function test_webhook_routes_need_the_webhooks_scope_and_staff(): void
+    {
+        $read = $this->issueToken($this->admin, [HelpdeskScopes::READ], HelpdeskScopes::TOKEN_PREFIX.'Read');
+        $this->withHeaders($this->bearer($read))->getJson('/v3/helpdesk/webhooks')->assertStatus(403);
+
+        $client = $this->issueToken(User::factory()->create(['role' => 'user']));
+        $this->assertNotSame(200, $this->withHeaders($this->bearer($client))->getJson('/v3/helpdesk/webhooks')->status());
+        $this->assertNotSame(201, $this->hookPost('/v3/helpdesk/webhooks', ['url' => self::RECEIVER, 'events' => ['*']], $client)->status());
+    }
+
+    // ── Signing and dispatch ───────────────────────────────────────────────────
+
+    public function test_an_event_is_delivered_signed_and_verifiable(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint, $secret] = $this->endpoint();
+        Http::fake([self::RECEIVER => Http::response(['ok' => true])]);
+
+        $client = User::factory()->create(['role' => 'user', 'email' => 'jane.doe@acme-hooks.test']);
+        $invoice = Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending', 'grand_total' => '1180.00', 'currency' => 'USD']);
+
+        Http::assertSent(function (HttpRequest $request) use ($secret, $invoice): bool {
+            if ($request->header('X-Faveo-Event')[0] !== 'invoice.created') {
+                return false;
+            }
+            $payload = json_decode($request->body(), true);
+
+            return WebhookSigner::verify($secret, $request->header('X-Faveo-Timestamp')[0], $request->body(), $request->header('X-Faveo-Signature')[0])
+                && $request->header('User-Agent')[0] === 'FaveoInvoicing-Webhooks/1.0'
+                && Str::isUuid($request->header('X-Faveo-Delivery')[0])
+                && $payload['type'] === 'invoice.created'
+                && str_starts_with($payload['id'], 'evt_')
+                && $payload['data']['invoice']['id'] === $invoice->id
+                && $payload['data']['invoice']['balance'] === '1180.00'
+                && $payload['data']['client']['email'] === 'jane.doe@acme-hooks.test';
+        });
+
+        $delivery = WebhookDelivery::where('endpoint_id', $endpoint->id)->where('event', 'invoice.created')->firstOrFail();
+        $this->assertSame(WebhookDelivery::SUCCESS, $delivery->status);
+        $this->assertSame(200, $delivery->response_code);
+        $this->assertFalse(WebhookSigner::verify($secret, (string) (time() - 600), '{}', WebhookSigner::sign($secret, time() - 600, '{}')));
+    }
+
+    public function test_nothing_is_sent_when_the_transaction_rolls_back_or_nobody_listens(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        Http::fake();
+        $client = User::factory()->create(['role' => 'user']);
+
+        Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending']); // no endpoint yet
+        $this->endpoint(['invoice.paid']);
+        Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending']); // not subscribed
+
+        $this->endpoint(['invoice.created']);
+        try {
+            DB::transaction(function () use ($client): void {
+                Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending']);
+
+                throw new RuntimeException('rollback');
+            });
+        } catch (RuntimeException) {
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame(0, WebhookDelivery::count());
+    }
+
+    public function test_domain_events_produce_deliveries(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        $this->endpoint();
+        Http::fake([self::RECEIVER => Http::response('', 204)]);
+
+        $client = User::factory()->create(['role' => 'user', 'email' => 'events@acme-hooks.test', 'company' => 'Acme Ltd']);
+        $client->update(['company' => 'Acme Holdings']);
+        User::factory()->create(['role' => 'admin']); // staff: no client event
+
+        // invoice.paid once, even when the payment is reported twice.
+        $invoice = Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending', 'grand_total' => '50.00', 'currency' => 'USD']);
+        resolve(PostPaymentService::class)->recordPayment($invoice, 'Cash');
+        resolve(HelpdeskWebhooks::class)->invoiceStatusChanged($invoice->fresh());
+
+        $partial = Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending']);
+        $partial->update(['status' => 'partially paid']);
+
+        // order.created from the existing OrderPlacedEvent.
+        $order = Order::factory()->create(['client' => $client->id, 'order_status' => 'executed', 'serial_key' => 'SECRETLICENCE00000001']);
+        OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
+        event(new OrderPlacedEvent($invoice));
+
+        // subscription.renewed from the shared date-extension path.
+        $sub = Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $client->id]);
+        resolve(SubscriptionRenewalService::class)->extendDates($sub, 30);
+
+        // organization.* from the organisation module.
+        $org = resolve(OrganizationService::class)->create(['name' => 'Acme Hooks Ltd', 'domains' => ['acme-hooks.test']], $this->admin);
+
+        // payment.failed from a gateway failure webhook.
+        $unpaid = Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending']);
+        GatewayWebhookDispatcher::stripe()->dispatch('payment_intent.payment_failed', ['data' => ['object' => [
+            'metadata' => ['invoice_id' => (string) $unpaid->id],
+            'last_payment_error' => ['message' => 'Your card was declined.'],
+        ]]]);
+
+        $this->assertCount(1, collect($this->sentPayloads('client.created'))->where('data.client.email', 'events@acme-hooks.test'));
+        $this->assertSame(['company'], $this->sentPayloads('client.updated')[0]['data']['changed']);
+        $this->assertCount(1, $this->sentPayloads('invoice.paid'));
+        $this->assertSame('Cash', $this->sentPayloads('invoice.paid')[0]['data']['payment']['method']);
+        $this->assertCount(1, $this->sentPayloads('invoice.partially_paid'));
+        $this->assertSame((string) $order->number, $this->sentPayloads('order.created')[0]['data']['order']['number']);
+        $this->assertSame($sub->order_id, $this->sentPayloads('subscription.renewed')[0]['data']['order']['id']);
+        $this->assertSame(['acme-hooks.test'], $this->sentPayloads('organization.created')[0]['data']['organization']['domains']);
+        $this->assertSame($org->id, $this->sentPayloads('organization.created')[0]['data']['organization']['id']);
+        $failed = $this->sentPayloads('payment.failed')[0]['data'];
+        $this->assertSame('stripe', $failed['gateway']);
+        $this->assertSame('Your card was declined.', $failed['reason']);
+
+        foreach (Http::recorded() as [$request]) {
+            $this->assertStringNotContainsString('SECRETLICENCE00000001', $request->body());
+        }
+    }
+
+    public function test_expiry_events_fire_once_per_threshold(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        $this->endpoint(['subscription.expiring', 'subscription.expired']);
+        Http::fake([self::RECEIVER => Http::response('', 200)]);
+
+        $soon = Subscription::factory()->create(['ends_at' => now()->addDays(5)]);
+        Order::whereKey($soon->order_id)->update(['order_status' => 'executed']);
+        $ended = Subscription::factory()->create(['ends_at' => now()->subDay()]);
+        Order::whereKey($ended->order_id)->update(['order_status' => 'executed']);
+        $far = Subscription::factory()->create(['ends_at' => now()->addDays(90)]);
+        Order::whereKey($far->order_id)->update(['order_status' => 'executed']);
+
+        $this->artisan('helpdesk:subscription-expiry-events')->assertSuccessful();
+        $this->artisan('helpdesk:subscription-expiry-events')->assertSuccessful();
+
+        $expiring = collect($this->sentPayloads('subscription.expiring'))->filter(fn (array $p): bool => in_array($p['data']['order']['id'], [$soon->order_id, $far->order_id], true))->values();
+        $this->assertCount(1, $expiring);
+        $this->assertSame(7, $expiring[0]['data']['threshold']);
+        $this->assertSame($soon->order_id, $expiring[0]['data']['order']['id']);
+        $this->assertCount(1, collect($this->sentPayloads('subscription.expired'))->where('data.order.id', $ended->order_id));
+    }
+
+    // ── Retries, auto-disable, redelivery, test ────────────────────────────────
+
+    public function test_failed_deliveries_retry_with_backoff_then_give_up(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        Http::fake([self::RECEIVER => Http::response('down', 503)]);
+
+        User::factory()->create(['role' => 'user']);
+        $delivery = WebhookDelivery::where('endpoint_id', $endpoint->id)->firstOrFail();
+        $this->assertSame(WebhookDelivery::PENDING, $delivery->status);
+        $this->assertSame(1, $delivery->attempt);
+        $this->assertSame(503, $delivery->response_code);
+        $this->assertEqualsWithDelta(now()->addMinute()->timestamp, $delivery->next_attempt_at?->timestamp, 5);
+
+        // Not due yet: nothing happens.
+        $this->artisan('helpdesk:webhooks-deliver')->assertSuccessful();
+        $this->assertSame(1, $delivery->fresh()?->attempt);
+
+        foreach ([5, 30, 120, 360, 720] as $expectedWait) {
+            $this->travelTo($delivery->fresh()?->next_attempt_at?->copy()->addSecond());
+            $this->artisan('helpdesk:webhooks-deliver')->assertSuccessful();
+            $this->assertEqualsWithDelta(now()->addMinutes($expectedWait)->timestamp, $delivery->fresh()?->next_attempt_at?->timestamp, 5);
+        }
+
+        $this->travelTo($delivery->fresh()?->next_attempt_at?->copy()->addSecond());
+        $this->artisan('helpdesk:webhooks-deliver')->assertSuccessful();
+        $final = $delivery->fresh();
+        $this->assertSame(7, $final?->attempt);
+        $this->assertSame(WebhookDelivery::FAILED, $final?->status);
+        $this->assertNull($final?->next_attempt_at);
+        $this->assertSame(7, $endpoint->fresh()?->failure_count);
+    }
+
+    public function test_a_retry_that_succeeds_resets_the_failure_count(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        Http::fakeSequence(self::RECEIVER)->push('down', 500)->push('ok', 200);
+
+        User::factory()->create(['role' => 'user']);
+        $delivery = WebhookDelivery::where('endpoint_id', $endpoint->id)->firstOrFail();
+        $this->travel(2)->minutes();
+        $this->artisan('helpdesk:webhooks-deliver')->assertSuccessful();
+
+        $this->assertSame(WebhookDelivery::SUCCESS, $delivery->fresh()?->status);
+        $this->assertSame(0, $endpoint->fresh()?->failure_count);
+        $this->assertNotNull($endpoint->fresh()?->last_success_at);
+    }
+
+    public function test_an_endpoint_that_keeps_failing_is_switched_off(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        $endpoint->forceFill(['failure_count' => 49])->save();
+        Http::fake([self::RECEIVER => Http::response('down', 500)]);
+
+        User::factory()->create(['role' => 'user']);
+
+        $endpoint->refresh();
+        $this->assertFalse($endpoint->active);
+        $this->assertNotNull($endpoint->disabled_at);
+
+        // Re-enabling clears the counter.
+        $this->withHeaders($this->bearer($this->hookToken))->patchJson("/v3/helpdesk/webhooks/{$endpoint->id}", ['active' => true])
+            ->assertOk()->assertJsonPath('data.active', true)->assertJsonPath('data.failure_count', 0);
+    }
+
+    public function test_redeliver_and_test_ping(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint, $secret] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        Http::fake([self::RECEIVER => Http::response('', 200)]);
+        User::factory()->create(['role' => 'user']);
+        $original = WebhookDelivery::where('endpoint_id', $endpoint->id)->firstOrFail();
+
+        $this->hookPost("/v3/helpdesk/webhooks/deliveries/{$original->id}/redeliver")->assertOk();
+        $copies = WebhookDelivery::where('event_id', $original->event_id)->get();
+        $this->assertCount(2, $copies);
+        $this->assertCount(2, $copies->pluck('delivery_id')->unique());
+
+        $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")
+            ->assertOk()->assertJsonPath('data.delivered', true)->assertJsonPath('data.delivery.event', 'ping');
+        Http::assertSent(fn (HttpRequest $r): bool => $r->header('X-Faveo-Event')[0] === 'ping'
+            && WebhookSigner::verify($secret, $r->header('X-Faveo-Timestamp')[0], $r->body(), $r->header('X-Faveo-Signature')[0]));
+
+        $this->withHeaders($this->bearer($this->hookToken))->getJson("/v3/helpdesk/webhooks/{$endpoint->id}/deliveries?status=success")
+            ->assertOk()->assertJsonPath('data.total', 3);
+
+        $rotated = (string) $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/rotate-secret")->assertOk()->json('data.secret');
+        $this->assertNotSame($secret, $rotated);
+        $this->assertSame($rotated, $endpoint->fresh()?->secret);
+    }
+
+    public function test_a_disabled_endpoint_receives_nothing(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint();
+        $endpoint->update(['active' => false]);
+        Http::fake();
+
+        User::factory()->create(['role' => 'user']);
+
+        Http::assertNothingSent();
+        $this->assertSame(0, WebhookDelivery::count());
+    }
+}

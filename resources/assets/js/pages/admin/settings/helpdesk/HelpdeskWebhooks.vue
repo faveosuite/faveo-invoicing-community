@@ -1,0 +1,351 @@
+<template>
+    <div>
+        <AppAlert :componentName="COMPONENT" />
+        <div class="card card-light">
+            <div class="card-header">
+                <h4 class="card-title">{{ __('helpdesk.webhooks') }}</h4>
+                <div class="card-tools">
+                    <button class="btn btn-tool" data-test="new-webhook" v-tooltip="__('helpdesk.new_webhook')" @click="openCreate">
+                        <i class="fas fa-plus fw-bold"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <p class="text-muted">{{ __('helpdesk.webhooks_intro') }}</p>
+
+                <div v-if="issuedSecret" class="alert alert-success" data-test="issued-secret">
+                    <p class="mb-2">{{ __('helpdesk.webhook_secret_once') }}</p>
+                    <div class="input-group">
+                        <input class="form-control font-monospace" readonly :value="issuedSecret" :aria-label="__('helpdesk.webhook_secret')">
+                        <button class="btn btn-outline-secondary" type="button" @click="copySecret">
+                            {{ copied ? __('helpdesk.copied') : __('helpdesk.copy') }}
+                        </button>
+                    </div>
+                </div>
+
+                <spinner-loader v-if="loading" />
+                <p v-else-if="!endpoints.length" class="text-muted" data-test="empty">{{ __('helpdesk.webhook_no_endpoints') }}</p>
+                <div v-else class="table-responsive">
+                    <table class="table table-striped align-middle" data-test="endpoints">
+                        <thead>
+                            <tr>
+                                <th>{{ __('helpdesk.webhook_url') }}</th>
+                                <th>{{ __('helpdesk.webhook_events') }}</th>
+                                <th>{{ __('helpdesk.webhook_status') }}</th>
+                                <th>{{ __('helpdesk.webhook_failures') }}</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="endpoint in endpoints" :key="endpoint.id" :data-test="`endpoint-${endpoint.id}`">
+                                <td class="text-break">
+                                    <code>{{ endpoint.url }}</code>
+                                    <div v-if="endpoint.description" class="small text-muted">{{ endpoint.description }}</div>
+                                </td>
+                                <td>
+                                    <span v-if="endpoint.events.includes('*')" class="badge bg-info">{{ __('helpdesk.webhook_all_events') }}</span>
+                                    <span v-for="event in endpoint.events.filter(e => e !== '*')" v-else :key="event" class="badge bg-secondary me-1">{{ event }}</span>
+                                </td>
+                                <td>
+                                    <span class="badge" :class="endpoint.active ? 'bg-success' : 'bg-danger'">
+                                        {{ endpoint.active ? __('helpdesk.webhook_active') : __('helpdesk.webhook_inactive') }}
+                                    </span>
+                                </td>
+                                <td>{{ endpoint.failure_count }}</td>
+                                <td class="text-end text-nowrap">
+                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_test')" data-test="test" @click="sendTest(endpoint)">
+                                        <i class="fas fa-paper-plane"></i>
+                                    </button>
+                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_deliveries')" data-test="deliveries" @click="showDeliveries(endpoint)">
+                                        <i class="fas fa-list"></i>
+                                    </button>
+                                    <button class="btn btn-light table_btn me-1" :title="endpoint.active ? __('helpdesk.webhook_turn_off') : __('helpdesk.webhook_turn_on')" data-test="toggle" @click="toggle(endpoint)">
+                                        <i class="fas" :class="endpoint.active ? 'fa-pause' : 'fa-play'"></i>
+                                    </button>
+                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_rotate')" data-test="rotate" @click="rotate(endpoint)">
+                                        <i class="fas fa-key"></i>
+                                    </button>
+                                    <button class="btn btn-light table_btn" :title="__('message.delete')" @click="deleteId = endpoint.id">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="selected" class="card card-light" data-test="delivery-log">
+            <div class="card-header">
+                <h4 class="card-title">{{ __('helpdesk.webhook_deliveries') }}: <code>{{ selected.url }}</code></h4>
+                <div class="card-tools">
+                    <select v-model="statusFilter" class="form-select form-select-sm" :aria-label="__('helpdesk.webhook_status')" data-test="status-filter" @change="loadDeliveries">
+                        <option value="">—</option>
+                        <option value="pending">pending</option>
+                        <option value="success">success</option>
+                        <option value="failed">failed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="card-body">
+                <spinner-loader v-if="loadingDeliveries" />
+                <p v-else-if="!deliveries.length" class="text-muted">{{ __('helpdesk.webhook_no_deliveries') }}</p>
+                <div v-else class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th>{{ __('helpdesk.webhook_events') }}</th>
+                                <th>{{ __('helpdesk.webhook_status') }}</th>
+                                <th>{{ __('helpdesk.webhook_attempts') }}</th>
+                                <th>{{ __('helpdesk.webhook_response') }}</th>
+                                <th>{{ __('helpdesk.webhook_next_attempt') }}</th>
+                                <th>{{ __('helpdesk.created') }}</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="delivery in deliveries" :key="delivery.id" :data-test="`delivery-${delivery.id}`">
+                                <td><code>{{ delivery.event }}</code></td>
+                                <td>
+                                    <span class="badge" :class="{ 'bg-success': delivery.status === 'success', 'bg-danger': delivery.status === 'failed', 'bg-warning text-dark': delivery.status === 'pending' }">{{ delivery.status }}</span>
+                                </td>
+                                <td>{{ delivery.attempt }}</td>
+                                <td>{{ delivery.response_code || delivery.error || '—' }}</td>
+                                <td>{{ formatDateTime(delivery.next_attempt_at) }}</td>
+                                <td>{{ formatDateTime(delivery.created_at) }}</td>
+                                <td class="text-end">
+                                    <button v-if="delivery.event !== 'ping'" class="btn btn-light table_btn" :title="__('helpdesk.webhook_redeliver')" data-test="redeliver" @click="redeliver(delivery)">
+                                        <i class="fas fa-redo"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <AppModal :showModal="showCreate" :onClose="closeCreate" :showCloseBtn="false">
+            <template #title>
+                <h4>{{ __('helpdesk.new_webhook') }}</h4>
+            </template>
+            <template #fields>
+                <TextField
+                    name="url"
+                    :label="__('helpdesk.webhook_url')"
+                    :value="form.url"
+                    :onChange="(val) => { errors.url = undefined; form.url = val }"
+                    placeholder="https://helpdesk.example.com/webhooks/invoicing"
+                    :error="errors.url"
+                />
+                <TextField
+                    name="description"
+                    :label="__('helpdesk.webhook_description')"
+                    :value="form.description"
+                    :onChange="(val) => { form.description = val }"
+                />
+                <fieldset class="mt-3">
+                    <legend class="form-label fs-6">{{ __('helpdesk.webhook_events') }}</legend>
+                    <div class="form-check">
+                        <input id="event-all" v-model="form.events" class="form-check-input" type="checkbox" value="*">
+                        <label class="form-check-label" for="event-all">{{ __('helpdesk.webhook_all_events') }}</label>
+                    </div>
+                    <div v-for="item in catalogue" :key="item.event" class="form-check">
+                        <input
+                            :id="`event-${item.event}`"
+                            v-model="form.events"
+                            class="form-check-input"
+                            type="checkbox"
+                            :value="item.event"
+                            :disabled="form.events.includes('*')"
+                        >
+                        <label class="form-check-label" :for="`event-${item.event}`">
+                            <code>{{ item.event }}</code> — {{ item.description }}
+                        </label>
+                    </div>
+                    <div v-if="errors.events" class="text-danger small mt-1">{{ errors.events }}</div>
+                </fieldset>
+            </template>
+            <template #controls>
+                <action-button action="save" type="button" :loading="saving" @click="createEndpoint" />
+            </template>
+        </AppModal>
+
+        <DeleteModal
+            v-if="deleteId !== null"
+            :showModal="deleteId !== null"
+            :onClose="() => deleteId = null"
+            :deleteUrl="`${API}/${deleteId}`"
+            :message="__('helpdesk.webhook_delete_confirm')"
+            :componentName="COMPONENT"
+            @deleted="onDeleted"
+        />
+    </div>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import http from '@/plugins/axios'
+import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+
+const COMPONENT = 'helpdesk-webhooks'
+const API = '/helpdesk/webhooks'
+
+const loading = ref(true)
+const saving = ref(false)
+const endpoints = ref([])
+const catalogue = ref([])
+const issuedSecret = ref('')
+const copied = ref(false)
+const deleteId = ref(null)
+
+const selected = ref(null)
+const deliveries = ref([])
+const statusFilter = ref('')
+const loadingDeliveries = ref(false)
+
+const showCreate = ref(false)
+const form = reactive({ url: '', description: '', events: [] })
+const errors = reactive({ url: undefined, events: undefined })
+
+// Every POST under helpdesk/* needs an Idempotency-Key (one per click).
+function idempotent() {
+    const key = globalThis.crypto?.randomUUID
+        ? globalThis.crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    return { headers: { 'Idempotency-Key': key } }
+}
+
+async function load() {
+    loading.value = true
+    try {
+        const [list, events] = await Promise.all([http.get(API), http.get(`${API}/events`)])
+        endpoints.value = list.data?.data?.endpoints ?? []
+        catalogue.value = events.data?.data?.events ?? []
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    } finally {
+        loading.value = false
+    }
+}
+
+function openCreate() {
+    Object.assign(form, { url: '', description: '', events: ['*'] })
+    Object.assign(errors, { url: undefined, events: undefined })
+    showCreate.value = true
+}
+
+function closeCreate() {
+    showCreate.value = false
+}
+
+async function createEndpoint() {
+    errors.url = form.url.trim() ? undefined : __('helpdesk.webhook_url_required')
+    errors.events = form.events.length ? undefined : __('helpdesk.webhook_event_required')
+    if (errors.url || errors.events) return
+
+    const events = form.events.includes('*') ? ['*'] : form.events
+    saving.value = true
+    try {
+        const res = await http.post(API, { url: form.url.trim(), description: form.description || null, events }, idempotent())
+        issuedSecret.value = res.data?.data?.secret ?? ''
+        copied.value = false
+        successHandler(res, COMPONENT)
+        closeCreate()
+        await load()
+    } catch (e) {
+        const message = e?.response?.data?.code === 'url_not_allowed' ? e.response.data.message : undefined
+        if (message) {
+            errors.url = message
+        } else {
+            errorHandler(e, COMPONENT, { setErrors: (errs) => Object.assign(errors, errs) })
+        }
+    } finally {
+        saving.value = false
+    }
+}
+
+async function sendTest(endpoint) {
+    try {
+        const res = await http.post(`${API}/${endpoint.id}/test`, {}, idempotent())
+        successHandler(res, COMPONENT)
+        if (selected.value?.id === endpoint.id) await loadDeliveries()
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    }
+}
+
+async function toggle(endpoint) {
+    try {
+        const res = await http.patch(`${API}/${endpoint.id}`, { active: !endpoint.active })
+        successHandler(res, COMPONENT)
+        await load()
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    }
+}
+
+async function rotate(endpoint) {
+    if (!globalThis.confirm(__('helpdesk.webhook_rotate_confirm'))) return
+    try {
+        const res = await http.post(`${API}/${endpoint.id}/rotate-secret`, {}, idempotent())
+        issuedSecret.value = res.data?.data?.secret ?? ''
+        copied.value = false
+        successHandler(res, COMPONENT)
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    }
+}
+
+async function showDeliveries(endpoint) {
+    selected.value = endpoint
+    statusFilter.value = ''
+    await loadDeliveries()
+}
+
+async function loadDeliveries() {
+    if (!selected.value) return
+    loadingDeliveries.value = true
+    try {
+        const res = await http.get(`${API}/${selected.value.id}/deliveries`, {
+            params: { status: statusFilter.value || undefined, limit: 50 },
+        })
+        deliveries.value = res.data?.data?.data ?? []
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    } finally {
+        loadingDeliveries.value = false
+    }
+}
+
+async function redeliver(delivery) {
+    try {
+        const res = await http.post(`${API}/deliveries/${delivery.id}/redeliver`, {}, idempotent())
+        successHandler(res, COMPONENT)
+        await loadDeliveries()
+    } catch (e) {
+        errorHandler(e, COMPONENT)
+    }
+}
+
+async function copySecret() {
+    try {
+        await navigator.clipboard.writeText(issuedSecret.value)
+        copied.value = true
+    } catch { /* clipboard blocked: the field stays selectable */ }
+}
+
+function onDeleted() {
+    if (selected.value?.id === deleteId.value) selected.value = null
+    deleteId.value = null
+    load()
+}
+
+function formatDateTime(value) {
+    return value ? new Date(value).toLocaleString() : '—'
+}
+
+onMounted(load)
+</script>
