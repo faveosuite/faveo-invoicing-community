@@ -71,6 +71,26 @@ describe('OrganizationSuggestions.vue', () => {
         expect(wrapper.vm.mergeRow).toBeNull()
     })
 
+    it('offers only a merge into the organisation that already owns the domain', async () => {
+        globalThis.mockHttp.reset()
+        const matched = { ...PAGE.data.data[0], id: 6, matches_organization: { id: 11, name: 'Acme Again' } }
+        globalThis.mockHttp.onGet(/\/organization-suggestions/).reply(200, { data: { ...PAGE.data, data: [matched] } })
+        globalThis.mockHttp.onPost(/\/6\/merge$/).reply(200, { message: 'ok' })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        const row = wrapper.find('[data-test="suggestion-6"]')
+        expect(row.find('[data-test="matches-6"]').text()).toContain('organizations.matches_organization')
+        expect(row.find('[data-test="accept-6"]').exists()).toBe(false)
+        expect(row.find('[data-test="merge-6"]').exists()).toBe(false)
+        expect(row.find('[data-test="ignore-6"]').exists()).toBe(true)
+
+        await row.find('[data-test="merge-match-6"]').trigger('click')
+        await flushPromises()
+        expect(globalThis.mockHttp.history.post[0].url).toMatch(/\/6\/merge$/)
+        expect(JSON.parse(globalThis.mockHttp.history.post[0].data)).toEqual({ organization_id: 11 })
+    })
+
     it('shows the empty state', async () => {
         globalThis.mockHttp.reset()
         globalThis.mockHttp.onGet(/\/organization-suggestions/).reply(200, { data: { data: [], current_page: 1, last_page: 1 } })

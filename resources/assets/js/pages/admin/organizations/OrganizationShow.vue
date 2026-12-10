@@ -150,7 +150,7 @@ import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 import OrganizationMembers from './components/OrganizationMembers.vue'
-import { externalRefLabel, formatAmount, sourceLabel } from './organizationUtils.js'
+import { externalRefLabel, formatAmount, sourceLabel, statusBadgeClass, statusLabel } from './organizationUtils.js'
 
 const COMPONENT = 'organization-show'
 const route = useRoute()
@@ -187,6 +187,8 @@ function safeUrl(url) {
     return typeof url === 'string' && /^https?:\/\//i.test(url)
 }
 
+const statusCell = (f, row) => row.status ? h('span', { class: statusBadgeClass(row.status) }, statusLabel(row.status)) : '—'
+
 const clientLink = (row) => row.client ? h(RouterLink, { to: `/users/${row.client.id}` }, () => row.client.name || row.client.email) : '—'
 
 const ordersOptions = {
@@ -195,6 +197,7 @@ const ordersOptions = {
         number: (f, row) => h(RouterLink, { to: `/orders/${row.id}` }, () => `#${row.number}`),
         client: (f, row) => clientLink(row),
         product: (f, row) => row.product || '—',
+        status: statusCell,
         expiry: (f, row) => row.subscription?.ends_at ? formatDate(row.subscription.ends_at) : '—',
     },
     sortable: [],
@@ -207,6 +210,7 @@ const invoicesOptions = {
         number: (f, row) => h(RouterLink, { to: `/invoices/${row.id}` }, () => row.number),
         client: (f, row) => clientLink(row),
         date: (f, row) => row.date ? formatDate(row.date) : '—',
+        status: statusCell,
         grand_total: (f, row) => formatAmount(row.grand_total, row.currency),
         balance: (f, row) => formatAmount(row.balance, row.currency),
     },
@@ -219,6 +223,7 @@ const paymentsOptions = {
     templates: {
         date: (f, row) => row.date ? formatDate(row.date) : '—',
         client: (f, row) => clientLink(row),
+        status: statusCell,
         amount: (f, row) => formatAmount(row.amount, row.currency),
     },
     sortable: [],

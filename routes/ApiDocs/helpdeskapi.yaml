@@ -654,7 +654,7 @@ paths:
     post:
       tags: [Webhooks]
       summary: Send a delivery again
-      description: Queues the same event (same `id` in the body) as a new delivery with a new `X-Faveo-Delivery`. Scope `webhooks.manage`.
+      description: Queues the same event (same `id` in the body) as a new delivery with a new `X-Faveo-Delivery`. Only a delivered (`success`) or `failed` event can be sent again; while a delivery of the same event is still `pending` the call returns 409 `delivery_pending`. Scope `webhooks.manage`.
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -667,6 +667,12 @@ paths:
                 $ref: "#/components/schemas/Envelope"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`delivery_pending`: the event is still waiting to be delivered (`data.delivery_id`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           description: "`endpoint_disabled`"
           content:

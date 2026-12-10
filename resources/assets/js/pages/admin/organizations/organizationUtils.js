@@ -38,6 +38,22 @@ export function sourceLabel(source) {
     return label === key ? humanise(source) : label
 }
 
+const STATUS_BADGES = {
+    paid: 'bg-success', success: 'bg-success', executed: 'bg-success', active: 'bg-success',
+    'partially paid': 'bg-info text-dark',
+    pending: 'bg-warning text-dark', unpaid: 'bg-warning text-dark',
+    failed: 'bg-danger', terminated: 'bg-danger', expired: 'bg-secondary',
+}
+
+/** An order, invoice or payment status in words, as the rest of the admin shows it ("success" → "Success"). */
+export function statusLabel(status) {
+    return status ? humanise(status) : '—'
+}
+
+export function statusBadgeClass(status) {
+    return `badge ${STATUS_BADGES[String(status ?? '').toLowerCase().replace(/[_-]+/g, ' ')] ?? 'bg-secondary'}`
+}
+
 export function strengthBadge(strength) {
     return {
         strong: 'badge bg-success',

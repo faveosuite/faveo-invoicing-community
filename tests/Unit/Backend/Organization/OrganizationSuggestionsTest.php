@@ -146,6 +146,39 @@ class OrganizationSuggestionsTest extends DBTestCase
         $this->postJson("/organization-suggestions/{$strong->id}/accept")->assertCreated();
     }
 
+    public function test_a_suggestion_whose_domain_an_organisation_owns_is_merged_not_duplicated(): void
+    {
+        $this->actingAs($this->admin);
+        // Created by hand after (or before) the backfill ran: it owns the suggestion's domain.
+        $ownerId = $this->postJson('/organizations', ['name' => 'Acme Again', 'domains' => ['acme-suggest.test']])
+            ->assertSuccessful()->json('data.id');
+        $this->artisan('organizations:suggest')->assertSuccessful();
+        $strong = OrganizationSuggestion::where('key', 'domain:acme-suggest.test')->firstOrFail();
+
+        // The list says which organisation it matches, so staff merge instead of creating another.
+        $row = collect($this->getJson('/organization-suggestions')->assertOk()->json('data.data'))->firstWhere('id', $strong->id);
+        $this->assertSame(['id' => $ownerId, 'name' => 'Acme Again'], $row['matches_organization']);
+        $globex = collect($this->getJson('/organization-suggestions')->json('data.data'))->firstWhere('domain', 'globex-suggest.test');
+        $this->assertNull($globex['matches_organization']);
+
+        $organisations = Organization::count();
+        $this->postJson("/organization-suggestions/{$strong->id}/accept")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'domain_taken')
+            ->assertJsonPath('data.organization.id', $ownerId)
+            ->assertJsonPath('data.organization.name', 'Acme Again');
+        $this->assertSame($organisations, Organization::count());
+        $this->assertSame('pending', $strong->fresh()?->status);
+
+        // Auto-accept leaves it for staff too.
+        $this->artisan('organizations:suggest', ['--auto-accept-strong' => true])->assertSuccessful();
+        $this->assertSame($organisations, Organization::count());
+
+        $this->postJson("/organization-suggestions/{$strong->id}/merge", ['organization_id' => $ownerId])->assertOk();
+        $this->assertSame(2, Organization::findOrFail($ownerId)->members()->count());
+        $this->assertSame('merged', $strong->fresh()?->status);
+    }
+
     public function test_refresh_endpoint_and_client_cannot_reach_suggestions(): void
     {
         $this->actingAs($this->admin);

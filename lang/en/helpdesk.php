@@ -82,6 +82,7 @@ return [
     'webhook_test_failed' => 'The test delivery failed.',
     'webhook_redeliver' => 'Redeliver',
     'webhook_redelivery_queued' => 'Redelivery queued.',
+    'webhook_delivery_pending' => 'This event is still waiting to be delivered. Redeliver it once that delivery has succeeded or failed.',
     'webhook_deliveries' => 'Deliveries',
     'webhook_no_endpoints' => 'No webhook endpoints yet.',
     'webhook_no_deliveries' => 'No deliveries yet.',

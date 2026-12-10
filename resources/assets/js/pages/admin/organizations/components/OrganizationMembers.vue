@@ -24,7 +24,7 @@
                 </select>
             </div>
             <div class="col-auto mb-3">
-                <action-button action="save" :iconOnly="true" :label="__('organizations.add_members')" :loading="adding" data-test="add-members-btn" @click="addMembers" />
+                <action-button action="add" :iconOnly="false" :label="__('organizations.add_members')" :loading="adding" data-test="add-members-btn" @click="addMembers" />
             </div>
         </div>
 

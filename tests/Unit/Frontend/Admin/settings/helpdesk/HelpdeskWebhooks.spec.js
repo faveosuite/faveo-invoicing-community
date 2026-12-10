@@ -134,6 +134,30 @@ describe('HelpdeskWebhooks.vue', () => {
         expect(post.headers['Idempotency-Key']).toBeTruthy()
     })
 
+    it('offers no redelivery for a delivery that is still pending, and uses the configured date format', async () => {
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/5\/deliveries/).reply(200, { data: { data: [
+            { id: 92, event: 'client.created', status: 'pending', attempt: 0, created_at: '2026-12-10T13:14:55Z' },
+            { id: 93, event: 'client.created', status: 'success', attempt: 1, response_code: 200, created_at: '2026-12-10T13:14:55Z' },
+        ] } })
+        const wrapper = mountPage()
+        await flushPromises()
+        await wrapper.find('[data-test="endpoint-5"] [data-test="deliveries"]').trigger('click')
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="delivery-92"] [data-test="redeliver"]').exists()).toBe(false)
+        expect(wrapper.find('[data-test="delivery-93"] [data-test="redeliver"]').attributes('aria-label')).toBe('helpdesk.webhook_redeliver')
+        // d/m/Y H:i (the store's default), not the browser locale's "12/10/2026, 1:14:55 PM".
+        expect(wrapper.find('[data-test="delivery-93"]').text()).toContain('10/12/2026 13:14')
+    })
+
+    it('names the icon-only Add endpoint button', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+        const btn = wrapper.find('[data-test="new-webhook"]')
+        expect(btn.attributes('aria-label')).toBe('helpdesk.new_webhook')
+        expect(btn.attributes('type')).toBe('button')
+    })
+
     it('turns an endpoint off and sends a test', async () => {
         globalThis.mockHttp.onPatch(/\/helpdesk\/webhooks\/5$/).reply(200, { data: {} })
         globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/test$/).reply(200, { data: { delivered: true } })

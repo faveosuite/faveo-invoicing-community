@@ -45,7 +45,14 @@
                         <tbody>
                             <tr v-for="row in rows" :key="row.id" :data-test="`suggestion-${row.id}`">
                                 <td>
-                                    <input v-if="status === 'pending'" v-model="names[row.id]" class="form-control form-control-sm" style="min-width: 12rem" :aria-label="__('organizations.name')">
+                                    <template v-if="status === 'pending' && row.matches_organization">
+                                        <span>{{ row.name }}</span>
+                                        <div class="small" :data-test="`matches-${row.id}`">
+                                            <span class="badge bg-info text-dark">{{ __('organizations.matches_organization', { name: row.matches_organization.name }) }}</span>
+                                            <RouterLink :to="`/organizations/${row.matches_organization.id}`" class="ms-1">{{ __('message.view') }}</RouterLink>
+                                        </div>
+                                    </template>
+                                    <input v-else-if="status === 'pending'" v-model="names[row.id]" class="form-control form-control-sm" style="min-width: 10rem" :aria-label="__('organizations.name')">
                                     <RouterLink v-else-if="row.organization_id" :to="`/organizations/${row.organization_id}`">{{ row.name }}</RouterLink>
                                     <span v-else>{{ row.name }}</span>
                                 </td>
@@ -54,14 +61,21 @@
                                 <td class="small">
                                     <div v-for="m in row.members" :key="m.id">
                                         <RouterLink :to="`/users/${m.id}`">{{ m.name || m.email }}</RouterLink>
-                                        <span class="text-muted"> &lt;{{ m.email }}&gt;</span>
+                                        <span class="text-muted text-break"> &lt;{{ m.email }}&gt;</span>
                                     </div>
                                     <div v-if="row.members_count > row.members.length" class="text-muted">{{ __('organizations.more_members', { count: row.members_count - row.members.length }) }}</div>
                                 </td>
-                                <td v-if="status === 'pending'" class="text-end text-nowrap">
-                                    <button class="btn btn-xs btn-primary me-1" type="button" :data-test="`accept-${row.id}`" :disabled="busy === row.id" @click="accept(row)">{{ __('organizations.accept') }}</button>
-                                    <button class="btn btn-xs btn-light me-1" type="button" :data-test="`merge-${row.id}`" :disabled="busy === row.id" @click="mergeRow = row">{{ __('organizations.merge') }}</button>
-                                    <button class="btn btn-xs btn-light" type="button" :data-test="`ignore-${row.id}`" :disabled="busy === row.id" @click="ignore(row)">{{ __('organizations.ignore') }}</button>
+                                <td v-if="status === 'pending'" class="text-end">
+                                    <!-- Stacked, so all three actions fit the card at laptop widths. -->
+                                    <div class="d-flex flex-column align-items-end gap-1">
+                                        <!-- The domain already belongs to an organisation: merge into it, never create a second one. -->
+                                        <button v-if="row.matches_organization" class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`merge-match-${row.id}`" :disabled="busy === row.id" @click="mergeInto(row, row.matches_organization)">{{ __('organizations.merge_into_name', { name: row.matches_organization.name }) }}</button>
+                                        <template v-else>
+                                            <button class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`accept-${row.id}`" :disabled="busy === row.id" @click="accept(row)">{{ __('organizations.accept') }}</button>
+                                            <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`merge-${row.id}`" :disabled="busy === row.id" @click="mergeRow = row">{{ __('organizations.merge') }}</button>
+                                        </template>
+                                        <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`ignore-${row.id}`" :disabled="busy === row.id" @click="ignore(row)">{{ __('organizations.ignore') }}</button>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>
@@ -163,9 +177,11 @@ async function act(row, path, payload = {}) {
 const accept = (row) => act(row, 'accept', { name: (names[row.id] || row.name).trim() })
 const ignore = (row) => act(row, 'ignore')
 
+const mergeInto = (row, organization) => act(row, 'merge', { organization_id: organization.id })
+
 async function merge() {
     if (!mergeRow.value || !mergeTarget.value) return
-    if (await act(mergeRow.value, 'merge', { organization_id: mergeTarget.value.id })) {
+    if (await mergeInto(mergeRow.value, mergeTarget.value)) {
         mergeRow.value = null
         mergeTarget.value = null
     }

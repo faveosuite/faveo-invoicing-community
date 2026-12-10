@@ -126,6 +126,7 @@ class OrganizationClientInvisibilityTest extends DBTestCase
             '/v3/users/'.$this->client->id.'/organizations',
             '/v3/helpdesk/ping',
             '/v3/helpdesk/customer-context?email=member@zyxwvut.test',
+            '/v3/settings/helpdesk-tokens',
         ];
 
         foreach ([$legacyToken, $scopedToken] as $bearer) {
@@ -134,7 +135,10 @@ class OrganizationClientInvisibilityTest extends DBTestCase
                     $this->app['auth']->forgetGuards();
                     $response = $this->withHeaders([...$this->bearer($bearer), 'Accept' => $accept])->get($uri);
                     $response->assertStatus(403);
-                    $response->assertJson(['success' => false, 'code' => 'not_staff']);
+                    $response->assertJson(['success' => false]);
+                    // Token settings accept no Helpdesk scope at all, so a scoped token is refused before the role check.
+                    $codes = str_starts_with($uri, '/v3/settings/') && $bearer === $scopedToken ? ['token_scope_insufficient'] : ['not_staff'];
+                    $this->assertContains($response->json('code'), $codes, "$uri ($accept)");
                     $this->assertNoOrganisationData((string) $response->getContent(), $uri);
                 }
             }

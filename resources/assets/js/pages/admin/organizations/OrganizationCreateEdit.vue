@@ -54,7 +54,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -81,18 +81,23 @@ function onChange(value, name) {
     errors[name === 'account_manager' ? 'account_manager_id' : name] = undefined
 }
 
+// Returns false when the typed text is not a domain (the message is shown under the input).
 function addDomain() {
     const raw = domainInput.value
-    if (!raw.trim()) return
+    if (!raw.trim()) return true
     const domain = normaliseDomain(raw)
     if (!domain) {
         domainError.value = __('organizations.domain_invalid', { domain: raw })
-        return
+        return false
     }
     if (!form.domains.includes(domain)) form.domains.push(domain)
     domainInput.value = ''
     domainError.value = ''
+    return true
 }
+
+// Editing or clearing the domain input makes the old message stale; it must not linger (or block Save).
+watch(domainInput, () => { domainError.value = '' })
 
 // Removing a chip may remove the domain the server refused, so the old message no longer applies
 // (and must not keep blocking Save); the server checks the remaining domains again.
@@ -119,8 +124,9 @@ async function load() {
 }
 
 async function submit() {
-    if (domainInput.value.trim()) addDomain()
-    if (domainError.value) return
+    // Only text still in the domain input that is not a domain stops the save; a message from an
+    // earlier attempt does not (the server checks the domains again).
+    if (!addDomain()) return
     if (!form.name.trim()) {
         errors.name = __('validation.required', { attribute: __('organizations.name') })
         return

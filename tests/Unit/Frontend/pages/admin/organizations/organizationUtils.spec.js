@@ -1,4 +1,4 @@
-import { normaliseDomain, roleLabel, strengthBadge, formatAmount, externalRefLabel, sourceLabel } from '@/pages/admin/organizations/organizationUtils.js'
+import { normaliseDomain, roleLabel, strengthBadge, formatAmount, externalRefLabel, sourceLabel, statusLabel, statusBadgeClass } from '@/pages/admin/organizations/organizationUtils.js'
 
 describe('organizationUtils', () => {
     it('normalises domains like the server', () => {
@@ -30,5 +30,16 @@ describe('organizationUtils', () => {
         } finally {
             globalThis.__ = original
         }
+    })
+
+    it('shows order, invoice and payment statuses in words with a matching badge', () => {
+        expect(statusLabel('pending')).toBe('Pending')
+        expect(statusLabel('success')).toBe('Success')
+        expect(statusLabel('partially_paid')).toBe('Partially Paid')
+        expect(statusLabel(null)).toBe('—')
+        expect(statusBadgeClass('success')).toBe('badge bg-success')
+        expect(statusBadgeClass('Partially Paid')).toBe('badge bg-info text-dark')
+        expect(statusBadgeClass('pending')).toBe('badge bg-warning text-dark')
+        expect(statusBadgeClass('something')).toBe('badge bg-secondary')
     })
 })

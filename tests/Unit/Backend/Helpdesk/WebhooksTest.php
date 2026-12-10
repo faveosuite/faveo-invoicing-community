@@ -437,6 +437,29 @@ class WebhooksTest extends DBTestCase
         $this->assertSame($rotated, $endpoint->fresh()?->secret);
     }
 
+    public function test_a_pending_delivery_is_not_redelivered(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        Http::fake([self::RECEIVER => Http::response('', 200)]);
+        User::factory()->create(['role' => 'user']);
+        $original = WebhookDelivery::where('endpoint_id', $endpoint->id)->firstOrFail();
+        $original->update(['status' => WebhookDelivery::PENDING, 'delivered_at' => null]);
+
+        // Still on its way: a second copy would reach the receiver twice.
+        $this->hookPost("/v3/helpdesk/webhooks/deliveries/{$original->id}/redeliver")
+            ->assertStatus(409)->assertJsonPath('code', 'delivery_pending')->assertJsonPath('data.delivery_id', $original->delivery_id);
+        $this->assertSame(1, WebhookDelivery::where('event_id', $original->event_id)->count());
+
+        // Once it failed it can be sent again, but only once while that copy is pending.
+        $original->update(['status' => WebhookDelivery::FAILED]);
+        $copy = WebhookDelivery::where('event_id', $original->event_id)->count();
+        $this->hookPost("/v3/helpdesk/webhooks/deliveries/{$original->id}/redeliver")->assertOk();
+        WebhookDelivery::where('event_id', $original->event_id)->where('id', '!=', $original->id)->update(['status' => WebhookDelivery::PENDING]);
+        $this->hookPost("/v3/helpdesk/webhooks/deliveries/{$original->id}/redeliver")->assertStatus(409);
+        $this->assertSame($copy + 1, WebhookDelivery::where('event_id', $original->event_id)->count());
+    }
+
     public function test_a_disabled_endpoint_receives_nothing(): void
     {
         config(['helpdesk.webhooks.allow_private' => true]);

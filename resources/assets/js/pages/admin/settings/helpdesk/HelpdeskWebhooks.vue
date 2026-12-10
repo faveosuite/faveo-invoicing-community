@@ -5,8 +5,8 @@
             <div class="card-header">
                 <h4 class="card-title">{{ __('helpdesk.webhooks') }}</h4>
                 <div class="card-tools">
-                    <button class="btn btn-tool" data-test="new-webhook" v-tooltip="__('helpdesk.new_webhook')" @click="openCreate">
-                        <i class="fas fa-plus fw-bold"></i>
+                    <button type="button" class="btn btn-tool" data-test="new-webhook" :aria-label="__('helpdesk.new_webhook')" v-tooltip="__('helpdesk.new_webhook')" @click="openCreate">
+                        <i class="fas fa-plus fw-bold" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
@@ -122,8 +122,9 @@
                                 <td>{{ formatDateTime(delivery.next_attempt_at) }}</td>
                                 <td>{{ formatDateTime(delivery.created_at) }}</td>
                                 <td class="text-end">
-                                    <button v-if="delivery.event !== 'ping'" class="btn btn-light table_btn" :title="__('helpdesk.webhook_redeliver')" data-test="redeliver" @click="redeliver(delivery)">
-                                        <i class="fas fa-redo"></i>
+                                    <!-- A pending delivery is still on its way: sending it again would deliver the event twice. -->
+                                    <button v-if="delivery.event !== 'ping' && delivery.status !== 'pending'" type="button" class="btn btn-light table_btn" :title="__('helpdesk.webhook_redeliver')" :aria-label="__('helpdesk.webhook_redeliver')" data-test="redeliver" @click="redeliver(delivery)">
+                                        <i class="fas fa-redo" aria-hidden="true"></i>
                                     </button>
                                 </td>
                             </tr>
@@ -207,6 +208,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { useDateTime } from '@/core/composables/useDateTime'
 
 const COMPONENT = 'helpdesk-webhooks'
 const API = '/helpdesk/webhooks'
@@ -374,8 +376,11 @@ function onDeleted() {
     load()
 }
 
+// The admin's configured date/time format and timezone, as on every other admin page.
+const { formatDateTime: formatConfiguredDateTime } = useDateTime()
+
 function formatDateTime(value) {
-    return value ? new Date(value).toLocaleString() : '—'
+    return value ? formatConfiguredDateTime(value) : '—'
 }
 
 onMounted(load)

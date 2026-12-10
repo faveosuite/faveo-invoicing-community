@@ -33,6 +33,13 @@ describe('OrganizationMembers.vue', () => {
         expect(wrapper.vm.pickedClients).toEqual([])
     })
 
+    it('labels Add members as an add action with visible text, not an icon-only save', () => {
+        const btn = mountMembers().find('[data-test="add-members-btn"]')
+        expect(btn.attributes('action')).toBe('add')
+        expect(btn.attributes('icononly')).toBe('false')
+        expect(btn.attributes('label')).toBe('organizations.add_members')
+    })
+
     it('does nothing without input', async () => {
         const wrapper = mountMembers()
         await wrapper.vm.addMembers()

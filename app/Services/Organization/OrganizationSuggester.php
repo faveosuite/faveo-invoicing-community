@@ -42,7 +42,6 @@ class OrganizationSuggester
             ->join('organizations', 'organizations.id', '=', 'organization_user.organization_id')
             ->whereNull('organizations.deleted_at')
             ->pluck('organization_user.user_id')->flip();
-        $takenDomains = OrganizationDomain::whereHas('organization')->pluck('domain')->flip();
 
         /** @var array<string, list<array{id: int, company: string, norm: string}>> $byDomain */
         $byDomain = [];
@@ -77,7 +76,9 @@ class OrganizationSuggester
         $covered = [];
 
         foreach ($byDomain as $domain => $rows) {
-            if (count($rows) < $minMembers || $takenDomains->has($domain)) {
+            // A domain an organisation already owns is still proposed (its clients are not members
+            // yet); the admin page shows it as matching that organisation, to be merged into it.
+            if (count($rows) < $minMembers) {
                 continue;
             }
             $norms = collect($rows)->pluck('norm')->filter()->countBy()->sortDesc();
@@ -143,14 +144,18 @@ class OrganizationSuggester
      * Creates an organisation from the suggestion (optionally renamed / with fewer members).
      *
      * @param  list<int>|null  $userIds
+     *
+     * @throws SuggestionDomainTakenException when another organisation already owns the domain
      */
     public function accept(OrganizationSuggestion $suggestion, ?User $actor, ?string $name = null, ?array $userIds = null): Organization
     {
         return DB::transaction(function () use ($suggestion, $actor, $name, $userIds): Organization {
-            $domains = $suggestion->domain !== null && ! OrganizationDomain::where('domain', $suggestion->domain)->whereHas('organization')->exists()
-                ? [$suggestion->domain] : [];
+            $owner = $this->domainOwner($suggestion->domain);
+            if ($owner !== null) {
+                throw new SuggestionDomainTakenException((string) $suggestion->domain, $owner);
+            }
             $organization = $this->organizations->create(
-                ['name' => $name ?: $suggestion->name, 'domains' => $domains],
+                ['name' => $name ?: $suggestion->name, 'domains' => $suggestion->domain !== null ? [$suggestion->domain] : []],
                 $actor,
                 'backfill',
             );
@@ -194,10 +199,43 @@ class OrganizationSuggester
     {
         $created = [];
         foreach (OrganizationSuggestion::where('status', OrganizationSuggestion::PENDING)->where('score', '>=', OrganizationSuggestion::STRONG)->get() as $suggestion) {
+            // Suggestions matching an existing organisation are left for staff to merge.
+            if ($this->domainOwner($suggestion->domain) !== null) {
+                continue;
+            }
             $created[] = $this->accept($suggestion, $actor);
         }
 
         return $created;
+    }
+
+    /**
+     * The (not deleted) organisation that owns the domain, if any.
+     */
+    public function domainOwner(?string $domain): ?Organization
+    {
+        return $domain === null ? null : $this->domainOwners([$domain])[$domain] ?? null;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $domains  domains (null / empty entries are skipped)
+     * @return array<string, Organization> domain => owning organisation
+     */
+    public function domainOwners(array $domains): array
+    {
+        $domains = array_values(array_unique(array_filter($domains, fn ($d): bool => is_string($d) && $d !== '')));
+        if ($domains === []) {
+            return [];
+        }
+
+        $owners = [];
+        foreach (OrganizationDomain::whereIn('domain', $domains)->whereHas('organization')->with('organization:id,name')->get() as $row) {
+            if ($row->organization instanceof Organization) {
+                $owners[$row->domain] = $row->organization;
+            }
+        }
+
+        return $owners;
     }
 
     /**

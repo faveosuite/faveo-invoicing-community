@@ -245,6 +245,15 @@ class HelpdeskWebhookController extends Controller
         if (! $original->endpoint->active) {
             return $this->fail(__('helpdesk.webhook_disabled'), 'endpoint_disabled');
         }
+        // The event is still on its way (the original or an earlier redelivery is pending): another
+        // copy would reach the receiver twice.
+        $pending = WebhookDelivery::where('endpoint_id', $original->endpoint_id)
+            ->where('event_id', $original->event_id)
+            ->where('status', WebhookDelivery::PENDING)
+            ->value('delivery_id');
+        if ($pending !== null) {
+            return $this->fail(__('helpdesk.webhook_delivery_pending'), 'delivery_pending', 409, ['delivery_id' => $pending]);
+        }
 
         $delivery = $dispatcher->queue($original->endpoint, $original->payload);
         HelpdeskActor::audit($request, 'webhook_redelivered', $original->endpoint, ['delivery_id' => $original->delivery_id, 'new_delivery_id' => $delivery->delivery_id]);

@@ -5,8 +5,8 @@
             <div class="card-header">
                 <h4 class="card-title">{{ __('helpdesk.helpdesk_connections') }}</h4>
                 <div class="card-tools">
-                    <button class="btn btn-tool" data-test="new-connection" v-tooltip="__('helpdesk.new_connection')" @click="openCreate">
-                        <i class="fas fa-plus fw-bold"></i>
+                    <button type="button" class="btn btn-tool" data-test="new-connection" :aria-label="__('helpdesk.new_connection')" v-tooltip="__('helpdesk.new_connection')" @click="openCreate">
+                        <i class="fas fa-plus fw-bold" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
@@ -116,6 +116,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
+import { useDateTime } from '@/core/composables/useDateTime'
 
 const COMPONENT = 'helpdesk-connections'
 const API = '/settings/helpdesk-tokens'
@@ -191,8 +192,11 @@ function onRevoked() {
     load()
 }
 
+// The admin's configured date format and timezone, as on every other admin page.
+const { formatDate: formatConfiguredDate } = useDateTime()
+
 function formatDate(value) {
-    return value ? new Date(value).toLocaleDateString() : '—'
+    return value ? formatConfiguredDate(value) : '—'
 }
 
 onMounted(load)

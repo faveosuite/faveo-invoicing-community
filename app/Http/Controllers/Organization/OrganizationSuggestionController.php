@@ -9,6 +9,7 @@ use App\Http\Controllers\Helpdesk\Concerns\HelpdeskResponses;
 use App\Model\Organization\Organization;
 use App\Model\Organization\OrganizationSuggestion;
 use App\Services\Organization\OrganizationSuggester;
+use App\Services\Organization\SuggestionDomainTakenException;
 use App\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,6 +50,10 @@ class OrganizationSuggestionController extends Controller
 
         $userIds = $paginator->getCollection()->flatMap(fn (OrganizationSuggestion $s): array => array_slice($s->user_ids, 0, 10))->unique();
         $users = User::whereIn('id', $userIds)->get(['id', 'first_name', 'last_name', 'email', 'company'])->keyBy('id');
+        // Pending suggestions whose domain an organisation owns are to be merged into it.
+        $owners = $status === OrganizationSuggestion::PENDING
+            ? $this->suggester->domainOwners($paginator->getCollection()->pluck('domain')->all())
+            : [];
 
         return $this->ok($paginator->through(fn (OrganizationSuggestion $s): array => [
             'id' => $s->id,
@@ -65,6 +70,9 @@ class OrganizationSuggestionController extends Controller
                     'email' => $u->email,
                     'company' => $u->company,
                 ])->values()->all(),
+            'matches_organization' => isset($owners[(string) $s->domain])
+                ? ['id' => $owners[(string) $s->domain]->id, 'name' => $owners[(string) $s->domain]->name]
+                : null,
             'status' => $s->status,
             'organization_id' => $s->organization_id,
             'resolved_at' => $s->resolved_at,
@@ -83,6 +91,7 @@ class OrganizationSuggestionController extends Controller
 
     /**
      * POST organization-suggestions/{id}/accept {name?, user_ids?}
+     * 409 {code: domain_taken} when another organisation owns the suggestion's domain (merge instead).
      */
     public function accept(Request $request, int $id): JsonResponse
     {
@@ -93,7 +102,14 @@ class OrganizationSuggestionController extends Controller
             'user_ids.*' => ['integer'],
         ]);
 
-        $organization = $this->suggester->accept($suggestion, $this->actor($request), $data['name'] ?? null, isset($data['user_ids']) ? array_values(array_map('intval', $data['user_ids'])) : null);
+        try {
+            $organization = $this->suggester->accept($suggestion, $this->actor($request), $data['name'] ?? null, isset($data['user_ids']) ? array_values(array_map('intval', $data['user_ids'])) : null);
+        } catch (SuggestionDomainTakenException $e) {
+            return $this->fail($e->getMessage(), 'domain_taken', 409, [
+                'domain' => $e->domain,
+                'organization' => ['id' => $e->organization->id, 'name' => $e->organization->name],
+            ]);
+        }
 
         return $this->ok(['organization_id' => $organization->id], __('organizations.suggestion_accepted'), 201);
     }

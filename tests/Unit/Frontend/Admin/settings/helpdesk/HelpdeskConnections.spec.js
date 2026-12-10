@@ -77,6 +77,16 @@ describe('HelpdeskConnections.vue', () => {
         expect(successHandler).not.toHaveBeenCalled()
     })
 
+    it('names the icon-only New connection button', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+        const btn = wrapper.find('[data-test="new-connection"]')
+        expect(btn.attributes('aria-label')).toBe('helpdesk.new_connection')
+        expect(btn.attributes('type')).toBe('button')
+        // The admin's date format (store default d/m/Y), not the browser locale.
+        expect(wrapper.text()).toContain('09/12/2026')
+    })
+
     it('shows the empty state when there are no tokens', async () => {
         globalThis.mockHttp.reset()
         globalThis.mockHttp.onGet(/\/settings\/helpdesk-tokens$/).reply(200, { data: { scopes: [], tokens: [] } })

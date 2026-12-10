@@ -107,4 +107,38 @@ describe('OrganizationCreateEdit.vue', () => {
         expect(JSON.parse(globalThis.mockHttp.history.post[1].data).domains).toEqual(['acme-qa.example.test'])
         expect(mockPush).toHaveBeenCalledWith('/organizations/42')
     })
+
+    it('clears an invalid-domain message once the domain input is cleared, and saves', async () => {
+        globalThis.mockHttp.reset()
+        globalThis.mockHttp.onPost(/\/organizations$/).replyOnce(201, { data: { id: 43 } })
+        const wrapper = mountPage()
+
+        await wrapper.find('#domain-input').setValue('not a domain')
+        await wrapper.find('#domain-input').trigger('keydown.enter')
+        expect(wrapper.vm.domainError).toBeTruthy()
+        expect(wrapper.find('.invalid-feedback').exists()).toBe(true)
+
+        await wrapper.find('#domain-input').setValue('')
+        expect(wrapper.vm.domainError).toBe('')
+        expect(wrapper.find('.invalid-feedback').exists()).toBe(false)
+
+        wrapper.vm.form.name = 'Acme Ltd'
+        await wrapper.vm.submit()
+        await flushPromises()
+
+        expect(globalThis.mockHttp.history.post.length).toBe(1)
+        expect(JSON.parse(globalThis.mockHttp.history.post[0].data).domains).toEqual([])
+        expect(mockPush).toHaveBeenCalledWith('/organizations/43')
+    })
+
+    it('still stops the save while the domain input holds something that is not a domain', async () => {
+        globalThis.mockHttp.reset()
+        const wrapper = mountPage()
+        wrapper.vm.form.name = 'Acme Ltd'
+        await wrapper.find('#domain-input').setValue('not a domain')
+        await wrapper.vm.submit()
+        await flushPromises()
+        expect(wrapper.vm.domainError).toBeTruthy()
+        expect(globalThis.mockHttp.history.post.length).toBe(0)
+    })
 })
