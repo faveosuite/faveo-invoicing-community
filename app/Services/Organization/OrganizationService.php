@@ -112,8 +112,13 @@ class OrganizationService
     {
         $users = User::whereIn('id', $userIds)->get(['id', 'email', 'role']);
         $staff = $users->filter(fn (User $u): bool => $u->role === 'admin');
-        if ($staff->isNotEmpty() || $users->count() !== count(array_unique($userIds))) {
-            throw ValidationException::withMessages(['user_ids' => __('organizations.only_clients_can_be_members')]);
+        if ($staff->isNotEmpty()) {
+            // Name the accounts, so staff know which of several entries to remove.
+            throw ValidationException::withMessages(['user_ids' => __('organizations.staff_not_members', ['emails' => $staff->pluck('email')->implode(', ')])]);
+        }
+        $missing = array_values(array_diff(array_unique($userIds), $users->pluck('id')->map(fn ($id): int => (int) $id)->all()));
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['user_ids' => __('organizations.users_not_found', ['ids' => implode(', ', $missing)])]);
         }
 
         $existing = $organization->members()->whereIn('users.id', $userIds)->pluck('users.id')->map(fn ($id): int => (int) $id)->all();

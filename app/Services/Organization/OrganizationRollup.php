@@ -9,9 +9,9 @@ use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Organization\Organization;
 use App\Model\Product\Subscription;
+use App\Services\Helpdesk\InvoiceTotals;
 use App\Services\Helpdesk\RecordPresenter;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Totals and listings across all members of an organisation.
@@ -32,31 +32,14 @@ class OrganizationRollup
             ];
         }
 
-        $totals = DB::table('invoices')->whereIn('user_id', $memberIds)
-            ->groupBy('currency')
-            ->selectRaw('currency, SUM(CAST(grand_total AS DECIMAL(20,2))) as invoice_total, COUNT(*) as invoices')
-            ->get()->keyBy('currency');
+        $totals = InvoiceTotals::byCurrency($memberIds);
 
-        $paid = DB::table('payment_invoice')
-            ->join('payments', 'payments.id', '=', 'payment_invoice.payment_id')
-            ->join('invoices', 'invoices.id', '=', 'payment_invoice.invoice_id')
-            ->whereIn('invoices.user_id', $memberIds)
-            ->where('payments.payment_status', 'success')
-            ->groupBy('invoices.currency')
-            ->selectRaw('invoices.currency as currency, SUM(CAST(payment_invoice.amount AS DECIMAL(20,2))) as paid')
-            ->pluck('paid', 'currency');
-
-        $currencies = $totals->map(function ($row, $currency) use ($paid): array {
-            $total = (float) $row->invoice_total;
-            $amountPaid = (float) ($paid[$currency] ?? 0);
-
-            return [
-                'currency' => (string) $currency,
-                'invoice_total' => RecordPresenter::money($total),
-                'amount_paid' => RecordPresenter::money($amountPaid),
-                'balance' => RecordPresenter::money(max(0, $total - $amountPaid)),
-            ];
-        })->values()->all();
+        $currencies = $totals->map(fn (array $row): array => [
+            'currency' => $row['currency'],
+            'invoice_total' => RecordPresenter::money($row['invoice_total']),
+            'amount_paid' => RecordPresenter::money($row['amount_paid']),
+            'balance' => RecordPresenter::money($row['balance']),
+        ])->values()->all();
 
         $orderIds = Order::whereIn('client', $memberIds)->pluck('id');
         $activeSubs = Subscription::whereIn('order_id', $orderIds)->where('ends_at', '>=', now());

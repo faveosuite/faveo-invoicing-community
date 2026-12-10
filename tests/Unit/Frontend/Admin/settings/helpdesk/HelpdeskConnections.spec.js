@@ -39,7 +39,10 @@ describe('HelpdeskConnections.vue', () => {
 
         expect(wrapper.find('[data-test="base-url"]').text()).toBe('https://billing.test/v3')
         expect(wrapper.find('[data-test="tokens"]').text()).toContain('Desk')
-        expect(wrapper.find('[data-test="tokens"]').text()).toContain('helpdesk.read')
+        // Scopes read in plain words (the dialog's descriptions); the raw key is the tooltip.
+        const scopes = wrapper.findAll('[data-test="token-scopes"] li')
+        expect(scopes.map(li => li.text())).toEqual(['Read'])
+        expect(scopes[0].attributes('title')).toBe('helpdesk.read')
     })
 
     it('requires a name and at least one scope before posting', async () => {
@@ -94,5 +97,23 @@ describe('HelpdeskConnections.vue', () => {
         await flushPromises()
 
         expect(wrapper.find('[data-test="empty"]').exists()).toBe(true)
+    })
+
+    it('names each Revoke button after its connection', async () => {
+        const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+        globalThis.mockHttp.reset()
+        globalThis.mockHttp.onGet(/\/settings\/helpdesk-tokens$/).reply(200, { data: { ...LIST.data, tokens: [LIST.data.tokens[0], { ...LIST.data.tokens[0], id: 'def', name: 'Second desk' }] } })
+        const wrapper = mount(HelpdeskConnections, {
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                directives: { tooltip: {} },
+                mocks: { __: tr },
+            },
+        })
+        await flushPromises()
+
+        expect(wrapper.findAll('[data-test="revoke"]').map(b => b.attributes('aria-label')))
+            .toEqual(['helpdesk.revoke_named|Desk', 'helpdesk.revoke_named|Second desk'])
     })
 })

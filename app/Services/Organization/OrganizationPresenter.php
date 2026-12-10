@@ -65,14 +65,22 @@ final class OrganizationPresenter
     /**
      * Short form used inside other payloads: {id, name, external_refs: {system: id}}.
      *
-     * @return array{id: int, name: string, external_refs: array<string, string>}
+     * @return array{id: int, name: string, external_refs: object}
      */
     public static function brief(Organization $organization): array
     {
         return [
             'id' => $organization->id,
             'name' => $organization->name,
-            'external_refs' => $organization->externalRefs->pluck('external_id', 'system')->map(fn ($v): string => (string) $v)->all(),
+            'external_refs' => self::externalRefMap($organization),
         ];
+    }
+
+    /**
+     * {system: external_id}, always a JSON object — an empty PHP array would encode as [].
+     */
+    public static function externalRefMap(Organization $organization): object
+    {
+        return (object) $organization->externalRefs->pluck('external_id', 'system')->map(fn ($v): string => (string) $v)->all();
     }
 }

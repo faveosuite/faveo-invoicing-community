@@ -142,6 +142,26 @@ class HelpdeskContextTest extends DBTestCase
         $this->assertLessThanOrEqual($few + 8 * 2, $many);
     }
 
+    public function test_invoices_marked_paid_without_allocations_read_as_paid_and_empty_refs_stay_an_object(): void
+    {
+        Invoice::factory()->create(['user_id' => $this->client->id, 'grand_total' => '236.00', 'currency' => 'USD', 'status' => 'success']);
+        Invoice::factory()->create(['user_id' => $this->client->id, 'grand_total' => '50.00', 'currency' => 'USD', 'status' => 'pending']);
+        $org = Organization::factory()->create(['name' => 'Acme Ltd']);
+        $org->members()->attach($this->client->id, ['role' => 'member', 'is_primary' => true]);
+
+        $response = $this->api('/v3/helpdesk/customer-context?email=jane.doe@acme-context.test')->assertOk();
+
+        $response->assertJsonPath('data.summary.invoice_total', '286.00')
+            ->assertJsonPath('data.summary.amount_paid', '236.00')
+            ->assertJsonPath('data.summary.balance', '50.00');
+        $settled = collect($response->json('data.invoices'))->firstWhere('status', 'success');
+        $this->assertSame(['236.00', '0.00'], [$settled['paid'], $settled['balance']]);
+
+        // external_refs is a {system: id} map: an organisation with no links sends {}, not [].
+        $this->assertStringContainsString('"external_refs":{}', (string) $response->getContent());
+        $this->assertStringNotContainsString('"external_refs":[]', (string) $response->getContent());
+    }
+
     public function test_organization_context_by_id_and_external_ref(): void
     {
         $org = Organization::factory()->create(['name' => 'Acme Ltd']);

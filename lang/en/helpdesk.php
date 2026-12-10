@@ -15,6 +15,9 @@ return [
     'created' => 'Created',
     'expires' => 'Expires',
     'revoke' => 'Revoke',
+    'revoke_named' => 'Revoke :name',
+    // An icon button's name with the row it acts on, e.g. "Send test: https://hooks.example.test/in".
+    'row_action' => ':action: :target',
     'revoke_confirm' => 'Revoke this token? Faveo Helpdesk will stop working with it immediately.',
     'token_created' => 'Connection created. Copy the token now: it is shown only once.',
     'token_revoked' => 'Token revoked.',

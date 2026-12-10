@@ -78,7 +78,7 @@ final class RecordPresenter
      */
     public static function invoice(Invoice $invoice, bool $withClient = false): array
     {
-        $paid = $invoice->paidTotal();
+        $amounts = $invoice->reportedAmounts();
 
         $row = [
             'id' => $invoice->id,
@@ -87,8 +87,8 @@ final class RecordPresenter
             'type' => $invoice->type,
             'status' => strtolower((string) $invoice->status),
             'grand_total' => self::money($invoice->grand_total),
-            'paid' => self::money($paid),
-            'balance' => self::money(max(0, round((float) $invoice->grand_total - $paid, 2))),
+            'paid' => self::money($amounts['paid']),
+            'balance' => self::money($amounts['balance']),
             'currency' => $invoice->currency,
             // Invoices have no due date in this release; the key is kept (always null) so the row
             // matches the published contract and a later due date stays an additive change.

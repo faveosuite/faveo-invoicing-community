@@ -438,6 +438,58 @@ class WebhooksTest extends DBTestCase
         $this->assertNull($endpoint->fresh()?->failing_since);
     }
 
+    public function test_a_dead_endpoints_backlog_does_not_hold_back_other_endpoints(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$dead] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        $live = WebhookEndpoint::create(['url' => 'https://other.example.test/inbound', 'secret' => WebhookSigner::newSecret(), 'events' => ['*'], 'active' => true]);
+        // The dead endpoint's backlog is older than the live endpoint's delivery and larger than --limit.
+        foreach (range(1, 30) as $i) {
+            WebhookDelivery::create([
+                'endpoint_id' => $dead->id, 'delivery_id' => (string) Str::uuid(), 'event_id' => 'evt_dead_'.$i,
+                'event' => WebhookEvents::CLIENT_CREATED, 'payload' => ['n' => $i], 'attempt' => 0,
+                'status' => WebhookDelivery::PENDING, 'next_attempt_at' => now()->subHour(),
+            ]);
+        }
+        $waiting = WebhookDelivery::create([
+            'endpoint_id' => $live->id, 'delivery_id' => (string) Str::uuid(), 'event_id' => 'evt_live',
+            'event' => WebhookEvents::ORGANIZATION_UPDATED, 'payload' => ['n' => 'live'], 'attempt' => 0,
+            'status' => WebhookDelivery::PENDING, 'next_attempt_at' => now()->subMinute(),
+        ]);
+        Http::fake([
+            self::RECEIVER => Http::response('down', 503),
+            'https://other.example.test/*' => Http::response('ok', 200),
+        ]);
+
+        $this->artisan('helpdesk:webhooks-deliver', ['--limit' => 20])
+            ->expectsOutput('2 due deliveries attempted, 1 delivered, 29 deferred.')
+            ->assertSuccessful();
+
+        $this->assertSame(WebhookDelivery::SUCCESS, $waiting->fresh()?->status);
+        $this->assertSame(1, $dead->fresh()?->failure_count);
+        Http::assertSentCount(2);
+    }
+
+    public function test_empty_external_refs_go_out_as_a_json_object(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        $this->endpoint([WebhookEvents::ORGANIZATION_UPDATED]);
+        Http::fake([self::RECEIVER => Http::response('ok', 200)]);
+        $organization = app(OrganizationService::class)->create(['name' => 'Acme Ltd'], $this->admin);
+
+        app(OrganizationService::class)->update($organization, ['notes' => 'Reseller'], $this->admin);
+
+        $bodies = Http::recorded()->map(fn (array $pair): string => $pair[0]->body())
+            ->filter(fn (string $body): bool => str_contains($body, '"organization.updated"'))->values();
+        $this->assertNotEmpty($bodies);
+        $this->assertStringContainsString('"external_refs":{}', $bodies[0]);
+
+        // A redelivery keeps the object too.
+        $delivery = WebhookDelivery::where('event', WebhookEvents::ORGANIZATION_UPDATED)->firstOrFail();
+        $this->assertStringContainsString('"external_refs":{}', $delivery->body());
+        $this->assertSame('{}', json_encode($delivery->envelope()['data']->organization->external_refs));
+    }
+
     public function test_redeliver_and_test_ping(): void
     {
         config(['helpdesk.webhooks.allow_private' => true]);

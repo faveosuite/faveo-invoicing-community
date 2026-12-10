@@ -118,7 +118,14 @@ class OrganizationControllerTest extends DBTestCase
         $invalid = $this->postJson("/organizations/{$org->id}/members", ['emails' => ['john@acme.test', 'nobody@acme.test', 'not-an-email']])->assertStatus(412);
         $this->assertContains('"not-an-email" is not a valid e-mail address.', array_values((array) $invalid->json('message')));
         $this->assertStringNotContainsString('emails.2 must', (string) $invalid->getContent());
-        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$this->admin->id]])->assertStatus(412);
+        // A staff account is named, against the box it was typed into, so staff know which entry to remove.
+        $this->admin->forceFill(['email' => 'staff@acme.test'])->save();
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'emails' => ['john@acme.test', 'Staff@acme.test']])
+            ->assertStatus(412)->assertJsonPath('message.emails', 'Only clients can be organisation members. Remove these staff accounts: staff@acme.test');
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$this->admin->id]])
+            ->assertStatus(412)->assertJsonPath('message.user_ids', 'Only clients can be organisation members. Remove these staff accounts: staff@acme.test');
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id, 987654]])
+            ->assertStatus(412)->assertJsonPath('message.user_ids', 'No client with these ids: 987654');
 
         // A client may belong to several organisations; the first one is primary.
         $this->postJson("/organizations/{$other->id}/members", ['user_ids' => [$jane->id]])->assertOk();
@@ -197,6 +204,34 @@ class OrganizationControllerTest extends DBTestCase
         $orders = $this->getJson("/organizations/{$org->id}/orders")->assertOk()->assertJsonPath('data.total', 1);
         $this->assertArrayNotHasKey('serial_key', $orders->json('data.data.0'));
         $this->assertStringStartsWith('XXXX-XXXX-XXXX-', (string) $orders->json('data.data.0.licence_code_masked'));
+    }
+
+    public function test_invoices_marked_paid_without_allocations_owe_nothing(): void
+    {
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane@acme.test');
+        $org = Organization::factory()->create();
+        $org->members()->attach([$jane->id => ['role' => 'member']]);
+
+        // Marked paid with no payment_invoice rows (older invoices, or paid outside the allocation flow).
+        $settled = Invoice::factory()->create(['user_id' => $jane->id, 'grand_total' => '236.00', 'currency' => 'USD', 'status' => 'success', 'date' => now()->subDays(2)]);
+        // Partly allocated and still open.
+        $open = Invoice::factory()->create(['user_id' => $jane->id, 'grand_total' => '100.00', 'currency' => 'USD', 'status' => 'partially paid', 'date' => now()->subDay()]);
+        // Overpaid: its extra does not reduce what the open invoice owes.
+        $overpaid = Invoice::factory()->create(['user_id' => $jane->id, 'grand_total' => '10.00', 'currency' => 'USD', 'status' => 'success', 'date' => now()]);
+        $payment = Payment::factory()->create(['user_id' => $jane->id, 'amount' => '55.00', 'payment_status' => 'success', 'currency' => 'USD']);
+        DB::table('payment_invoice')->insert([
+            ['payment_id' => $payment->id, 'invoice_id' => $open->id, 'amount' => '40.00', 'created_at' => now(), 'updated_at' => now()],
+            ['payment_id' => $payment->id, 'invoice_id' => $overpaid->id, 'amount' => '15.00', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $usd = collect($this->getJson("/organizations/{$org->id}/summary")->assertOk()->json('data.currencies'))->firstWhere('currency', 'USD');
+        $this->assertSame(['currency' => 'USD', 'invoice_total' => '346.00', 'amount_paid' => '291.00', 'balance' => '60.00'], $usd);
+
+        $rows = collect($this->getJson("/organizations/{$org->id}/invoices")->assertOk()->json('data.data'))->keyBy('id');
+        $this->assertSame(['success', '236.00', '0.00'], [$rows[$settled->id]['status'], $rows[$settled->id]['paid'], $rows[$settled->id]['balance']]);
+        $this->assertSame(['partially paid', '40.00', '60.00'], [$rows[$open->id]['status'], $rows[$open->id]['paid'], $rows[$open->id]['balance']]);
+        $this->assertSame(['15.00', '0.00'], [$rows[$overpaid->id]['paid'], $rows[$overpaid->id]['balance']]);
     }
 
     public function test_activity_trail(): void

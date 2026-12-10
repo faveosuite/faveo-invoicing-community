@@ -45,13 +45,15 @@
                             <tr v-for="token in tokens" :key="token.id">
                                 <td>{{ token.name }}</td>
                                 <td>
-                                    <span v-for="scope in token.scopes" :key="scope" class="badge bg-secondary me-1">{{ scope }}</span>
+                                    <ul class="list-unstyled small mb-0" data-test="token-scopes">
+                                        <li v-for="scope in token.scopes" :key="scope" :title="scope">{{ scopeLabel(scope) }}</li>
+                                    </ul>
                                 </td>
                                 <td>{{ token.owner?.name || '—' }}</td>
                                 <td>{{ formatDate(token.created_at) }}</td>
                                 <td>{{ formatDate(token.expires_at) }}</td>
                                 <td class="text-end">
-                                    <button class="btn btn-light table_btn" :title="__('helpdesk.revoke')" @click="revokeId = token.id">
+                                    <button class="btn btn-light table_btn" :title="__('helpdesk.revoke_named', { name: token.name })" :aria-label="__('helpdesk.revoke_named', { name: token.name })" data-test="revoke" @click="revokeId = token.id">
                                         <i class="fas fa-ban"></i>
                                     </button>
                                 </td>
@@ -147,6 +149,12 @@ async function load() {
     } finally {
         loading.value = false
     }
+}
+
+// The table shows what each scope allows, in the words of the New connection dialog; the raw
+// key stays in the tooltip.
+function scopeLabel(scope) {
+    return scopes.value.find(item => item.scope === scope)?.description ?? scope
 }
 
 function openCreate() {

@@ -265,7 +265,7 @@ class HelpdeskWebhookController extends Controller
             return $this->fail(__('helpdesk.webhook_delivery_pending'), 'delivery_pending', 409, ['delivery_id' => $pending]);
         }
 
-        $delivery = $dispatcher->queue($original->endpoint, $original->payload);
+        $delivery = $dispatcher->queue($original->endpoint, $original->envelope());
         HelpdeskActor::audit($request, 'webhook_redelivered', $original->endpoint, ['delivery_id' => $original->delivery_id, 'new_delivery_id' => $delivery->delivery_id]);
 
         return $this->ok($this->presentDelivery($delivery), __('helpdesk.webhook_redelivery_queued'));
@@ -361,7 +361,7 @@ class HelpdeskWebhookController extends Controller
             'next_attempt_at' => $delivery->next_attempt_at?->toJSON(),
             'delivered_at' => $delivery->delivered_at?->toJSON(),
             'created_at' => $delivery->created_at?->toJSON(),
-            'payload' => $delivery->payload,
+            'payload' => $delivery->envelope(),
         ];
     }
 }

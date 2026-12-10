@@ -246,6 +246,34 @@ class Invoice extends BaseModel
         return max(0, round((float) $this->grand_total - $this->paidTotal(), 2));
     }
 
+    /** Statuses that mean the invoice is fully paid (checkout flow vs. manual recording). */
+    public const SETTLED_STATUSES = ['success', 'paid'];
+
+    /**
+     * Marked fully paid. Invoices paid before allocations were recorded, or marked paid by
+     * hand, carry no payment_invoice rows, so the status is the authority here.
+     */
+    public function isSettled(): bool
+    {
+        return in_array(strtolower((string) $this->getRawOriginal('status')), self::SETTLED_STATUSES, true);
+    }
+
+    /**
+     * Paid and balance as reported to staff and integrations: a settled invoice owes nothing
+     * and counts as paid in full even when it has no allocation rows.
+     *
+     * @return array{paid: float, balance: float}
+     */
+    public function reportedAmounts(): array
+    {
+        $paid = $this->paidTotal();
+        if ($this->isSettled()) {
+            return ['paid' => max($paid, round((float) $this->grand_total, 2)), 'balance' => 0.0];
+        }
+
+        return ['paid' => $paid, 'balance' => max(0, round((float) $this->grand_total - $paid, 2))];
+    }
+
     /**
      * grand_total is a varchar column, so it is cast to sort by amount, not as text.
      *

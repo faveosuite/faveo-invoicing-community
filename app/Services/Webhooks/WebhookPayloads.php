@@ -10,6 +10,7 @@ use App\Model\Order\Payment;
 use App\Model\Organization\Organization;
 use App\Model\Product\Subscription;
 use App\Services\Helpdesk\RecordPresenter;
+use App\Services\Organization\OrganizationPresenter;
 use App\User;
 use Illuminate\Support\Carbon;
 
@@ -49,7 +50,7 @@ final class WebhookPayloads
             ->map(fn (Organization $org): array => [
                 'id' => $org->id,
                 'name' => $org->name,
-                'external_refs' => $org->externalRefs->pluck('external_id', 'system')->all(),
+                'external_refs' => OrganizationPresenter::externalRefMap($org),
             ])->all());
     }
 
@@ -59,7 +60,7 @@ final class WebhookPayloads
     public static function invoice(Invoice $invoice): array
     {
         $invoice->loadMissing('orders');
-        $paid = $invoice->paidTotal();
+        $amounts = $invoice->reportedAmounts();
 
         return [
             'id' => $invoice->id,
@@ -67,8 +68,8 @@ final class WebhookPayloads
             'status' => strtolower((string) $invoice->status),
             'type' => $invoice->type,
             'grand_total' => self::money($invoice->grand_total),
-            'paid' => self::money($paid),
-            'balance' => self::money(max(0, round((float) $invoice->grand_total - $paid, 2))),
+            'paid' => self::money($amounts['paid']),
+            'balance' => self::money($amounts['balance']),
             'currency' => $invoice->currency,
             'order_numbers' => $invoice->orders->pluck('number')->map(fn ($n): string => (string) $n)->values()->all(),
             'admin_url' => RecordPresenter::adminUrl('invoices/'.$invoice->id),

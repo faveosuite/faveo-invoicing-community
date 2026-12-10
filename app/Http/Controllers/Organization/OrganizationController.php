@@ -180,9 +180,15 @@ class OrganizationController extends Controller
         $notFound = [];
         if (! empty($data['emails'])) {
             $emails = array_map(fn (string $e): string => strtolower(trim($e)), $data['emails']);
-            $found = User::whereIn(DB::raw('LOWER(email)'), $emails)->pluck('id', 'email')->mapWithKeys(fn ($id, $email) => [strtolower((string) $email) => (int) $id]);
+            $users = User::whereIn(DB::raw('LOWER(email)'), $emails)->get(['id', 'email', 'role']);
+            $found = $users->mapWithKeys(fn (User $u) => [strtolower((string) $u->email) => (int) $u->id]);
             $notFound = array_values(array_diff($emails, $found->keys()->all()));
             $userIds = array_merge($userIds, $found->values()->all());
+            // Staff typed into the e-mail box: report it against that box, naming the address.
+            $staffEmails = $users->filter(fn (User $u): bool => $u->role === 'admin')->map(fn (User $u): string => strtolower((string) $u->email))->values()->all();
+            if ($staffEmails !== []) {
+                return errorResponse(['emails' => __('organizations.staff_not_members', ['emails' => implode(', ', $staffEmails)])], 412);
+            }
         }
 
         if ($notFound !== []) {

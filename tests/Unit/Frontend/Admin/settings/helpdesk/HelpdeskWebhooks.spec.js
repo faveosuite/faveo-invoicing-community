@@ -36,7 +36,10 @@ describe('HelpdeskWebhooks.vue', () => {
 
         const row = wrapper.find('[data-test="endpoint-5"]')
         expect(row.text()).toContain('https://hooks.example.test/in')
-        expect(row.text()).toContain('invoice.paid')
+        // Events read in plain words; the raw key is the tooltip.
+        const events = row.findAll('[data-test="endpoint-events"] li')
+        expect(events.map(li => li.text())).toEqual(['Paid', 'Failed'])
+        expect(events.map(li => li.attributes('title'))).toEqual(['invoice.paid', 'payment.failed'])
         expect(row.text()).toContain('helpdesk.webhook_active')
         expect(row.text()).toContain('2')
     })
@@ -212,5 +215,36 @@ describe('HelpdeskWebhooks.vue', () => {
         const labels = wrapper.findAll('[data-test="status-filter"] option').map(o => o.text())
         expect(labels).toEqual(['helpdesk.webhook_status_all', 'helpdesk.webhook_status_pending', 'helpdesk.webhook_status_success', 'helpdesk.webhook_status_failed'])
         expect(labels).not.toContain('—')
+    })
+
+    it('names each row\'s icon buttons after its endpoint', async () => {
+        const original = globalThis.__
+        const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+        globalThis.__ = tr
+        try {
+            globalThis.mockHttp.reset()
+            globalThis.mockHttp.onGet(/\/helpdesk\/webhooks$/).reply(200, { data: { endpoints: [ENDPOINT, { ...ENDPOINT, id: 6, url: 'https://hooks.example.test/other' }] } })
+            globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/events$/).reply(200, EVENTS)
+            const wrapper = mount(HelpdeskWebhooks, {
+                global: {
+                    plugins: [createTestingPinia()],
+                    stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                    directives: { tooltip: {} },
+                    mocks: { __: tr },
+                },
+            })
+            await flushPromises()
+
+            for (const test of ['test', 'deliveries', 'toggle', 'rotate', 'delete']) {
+                const names = wrapper.findAll(`[data-test="${test}"]`).map(b => b.attributes('aria-label'))
+                expect(names).toHaveLength(2)
+                expect(new Set(names).size).toBe(2)
+                expect(names[1]).toContain('https://hooks.example.test/other')
+            }
+            expect(wrapper.find('[data-test="endpoint-6"] [data-test="delete"]').attributes('aria-label'))
+                .toBe('helpdesk.row_action|message.delete|https://hooks.example.test/other')
+        } finally {
+            globalThis.__ = original
+        }
     })
 })

@@ -51,7 +51,9 @@
                                 </td>
                                 <td>
                                     <span v-if="endpoint.events.includes('*')" class="badge bg-info">{{ __('helpdesk.webhook_all_events') }}</span>
-                                    <span v-for="event in endpoint.events.filter(e => e !== '*')" v-else :key="event" class="badge bg-secondary me-1">{{ event }}</span>
+                                    <ul v-else class="list-unstyled small mb-0" data-test="endpoint-events">
+                                        <li v-for="event in endpoint.events" :key="event" :title="event">{{ eventLabel(event) }}</li>
+                                    </ul>
                                 </td>
                                 <td>
                                     <span class="badge" :class="endpoint.active ? 'bg-success' : 'bg-danger'">
@@ -60,19 +62,19 @@
                                 </td>
                                 <td>{{ endpoint.failure_count }}</td>
                                 <td class="text-end text-nowrap">
-                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_test')" data-test="test" @click="sendTest(endpoint)">
+                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_test')" :aria-label="rowLabel('helpdesk.webhook_test', endpoint)" data-test="test" @click="sendTest(endpoint)">
                                         <i class="fas fa-paper-plane"></i>
                                     </button>
-                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_deliveries')" data-test="deliveries" @click="showDeliveries(endpoint)">
+                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_deliveries')" :aria-label="rowLabel('helpdesk.webhook_deliveries', endpoint)" data-test="deliveries" @click="showDeliveries(endpoint)">
                                         <i class="fas fa-list"></i>
                                     </button>
-                                    <button class="btn btn-light table_btn me-1" :title="endpoint.active ? __('helpdesk.webhook_turn_off') : __('helpdesk.webhook_turn_on')" data-test="toggle" @click="toggle(endpoint)">
+                                    <button class="btn btn-light table_btn me-1" :title="endpoint.active ? __('helpdesk.webhook_turn_off') : __('helpdesk.webhook_turn_on')" :aria-label="rowLabel(endpoint.active ? 'helpdesk.webhook_turn_off' : 'helpdesk.webhook_turn_on', endpoint)" data-test="toggle" @click="toggle(endpoint)">
                                         <i class="fas" :class="endpoint.active ? 'fa-pause' : 'fa-play'"></i>
                                     </button>
-                                    <button type="button" class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_rotate')" data-test="rotate" @click="rotateTarget = endpoint">
+                                    <button type="button" class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_rotate')" :aria-label="rowLabel('helpdesk.webhook_rotate', endpoint)" data-test="rotate" @click="rotateTarget = endpoint">
                                         <i class="fas fa-key"></i>
                                     </button>
-                                    <button class="btn btn-light table_btn" :title="__('message.delete')" @click="deleteId = endpoint.id">
+                                    <button class="btn btn-light table_btn" :title="__('message.delete')" :aria-label="rowLabel('message.delete', endpoint)" data-test="delete" @click="deleteId = endpoint.id">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </td>
@@ -252,6 +254,16 @@ async function load() {
     } finally {
         loading.value = false
     }
+}
+
+// The table lists events in the words of the Add endpoint dialog; the raw key stays in the tooltip.
+function eventLabel(event) {
+    return catalogue.value.find(item => item.event === event)?.description ?? event
+}
+
+// Icon buttons are named after the endpoint they act on, so each row's buttons are distinct.
+function rowLabel(key, endpoint) {
+    return __('helpdesk.row_action', { action: __(key), target: endpoint.url })
 }
 
 function openCreate() {

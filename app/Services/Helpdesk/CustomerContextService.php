@@ -17,7 +17,6 @@ use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\UnappliedPaymentService;
 use App\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -126,19 +125,18 @@ class CustomerContextService
     public function clientSummary(User $client): array
     {
         $id = $client->id;
-        $invoiceTotal = (float) DB::table('invoices')->where('user_id', $id)->sum(DB::raw('CAST(grand_total AS DECIMAL(20,2))'));
-        $paid = (float) DB::table('payment_invoice')
-            ->join('payments', 'payments.id', '=', 'payment_invoice.payment_id')
-            ->join('invoices', 'invoices.id', '=', 'payment_invoice.invoice_id')
-            ->where('invoices.user_id', $id)
-            ->where('payments.payment_status', 'success')
-            ->sum(DB::raw('CAST(payment_invoice.amount AS DECIMAL(20,2))'));
+        // Summed across currencies to match the admin client summary; the organisation roll-up
+        // keeps the per-currency split.
+        $totals = InvoiceTotals::byCurrency([$id]);
+        $invoiceTotal = $totals->sum('invoice_total');
+        $paid = $totals->sum('amount_paid');
+        $balance = $totals->sum('balance');
 
         return [
             'currency' => getCurrencyForClient((string) $client->country),
             'invoice_total' => RecordPresenter::money($invoiceTotal),
             'amount_paid' => RecordPresenter::money($paid),
-            'balance' => RecordPresenter::money(max(0, $invoiceTotal - $paid)),
+            'balance' => RecordPresenter::money($balance),
             'credit_balance' => RecordPresenter::money(app(CreditBalanceService::class)->balance($id)),
             'unapplied_balance' => RecordPresenter::money(app(UnappliedPaymentService::class)->balance($id)),
             'invoice_count' => Invoice::where('user_id', $id)->count(),

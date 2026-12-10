@@ -78,6 +78,8 @@ paths:
         Exactly one of `email`, `mobile` or `client_id`. Not found is `200` with `client: null`. A phone
         number shared by several clients answers `match.ambiguous: true` with up to 5 `candidates`.
         Staff accounts are never returned. Licence codes are masked.
+        An invoice with status `success` (paid) has `balance` 0 and counts as paid in full, also in
+        `summary`; each invoice's balance is worked out on its own.
         Scope `helpdesk.read`.
       parameters:
         - { in: query, name: email, schema: { type: string, format: email }, description: Exact, case-insensitive }

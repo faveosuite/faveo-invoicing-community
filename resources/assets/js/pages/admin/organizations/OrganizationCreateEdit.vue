@@ -32,7 +32,7 @@
                         <div class="d-flex flex-wrap gap-1 mb-2">
                             <span v-for="(domain, i) in form.domains" :key="domain" class="badge bg-secondary d-inline-flex align-items-center">
                                 {{ domain }}
-                                <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .6rem" :aria-label="__('message.delete')" data-test="remove-domain" @click="removeDomain(i)"></button>
+                                <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .6rem" :aria-label="__('organizations.remove_domain', { domain })" :title="__('organizations.remove_domain', { domain })" data-test="remove-domain" @click="removeDomain(i)"></button>
                             </span>
                         </div>
                         <div class="input-group">

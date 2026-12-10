@@ -10,6 +10,7 @@ use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Product\Subscription;
 use App\Model\Organization\Organization;
+use App\Services\Organization\OrganizationPresenter;
 use App\User;
 use Illuminate\Support\Str;
 
@@ -158,7 +159,7 @@ class HelpdeskWebhooks
                     'id' => $org->id,
                     'name' => $org->name,
                     'domains' => $org->domains->pluck('domain')->values()->all(),
-                    'external_refs' => $org->externalRefs->pluck('external_id', 'system')->all(),
+                    'external_refs' => OrganizationPresenter::externalRefMap($org),
                     'deleted' => $change->type === OrganizationChanged::DELETED,
                 ],
                 'member' => $change->member,

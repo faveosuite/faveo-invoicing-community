@@ -55,4 +55,22 @@ describe('OrganizationMembers.vue', () => {
 
         expect(JSON.parse(globalThis.mockHttp.history.patch[0].data)).toEqual({ is_primary: true })
     })
+
+    it('names each row\'s role select and buttons after the member', () => {
+        const original = globalThis.__
+        globalThis.__ = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+        try {
+            const { templates } = mountMembers().vm.options
+            const jane = { user_id: 7, name: 'Jane Example', email: 'jane@acme.test', role: 'member', is_primary: false }
+            const noName = { user_id: 8, name: '', email: 'ann@acme.test', role: 'member', is_primary: false }
+
+            expect(templates.role(null, jane).props['aria-label']).toBe('organizations.role_of|Jane Example (jane@acme.test)')
+            expect(templates.role(null, noName).props['aria-label']).toBe('organizations.role_of|ann@acme.test')
+            expect(templates.action(null, jane).props['aria-label']).toBe('organizations.remove_member_named|Jane Example (jane@acme.test)')
+            expect(templates.is_primary(null, jane).props['aria-label']).toBe('organizations.make_primary_for|Jane Example (jane@acme.test)')
+        } finally {
+            globalThis.__ = original
+        }
+    })
 })
+

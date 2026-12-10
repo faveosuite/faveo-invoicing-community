@@ -104,6 +104,13 @@ async function updateMember(row, data) {
     }
 }
 
+// Per-row controls are named after the member, so a screen reader can tell the rows apart (the
+// e-mail too, since two clients can share a name).
+function memberName(row) {
+    if (row.name && row.email) return `${row.name} (${row.email})`
+    return row.name || row.email || ''
+}
+
 const options = {
     headings: {
         name: __('message.name'),
@@ -119,7 +126,7 @@ const options = {
             class: 'form-select form-select-sm',
             style: 'min-width: 9.5rem',
             value: row.role,
-            'aria-label': __('organizations.role'),
+            'aria-label': __('organizations.role_of', { name: memberName(row) }),
             onChange: (e) => updateMember(row, { role: e.target.value }),
         }, ORGANIZATION_ROLES.map(role => h('option', { value: role, selected: role === row.role }, roleLabel(role)))),
         is_primary: (f, row) => row.is_primary
@@ -128,6 +135,7 @@ const options = {
                 class: 'btn btn-xs btn-light',
                 type: 'button',
                 title: __('organizations.make_primary'),
+                'aria-label': __('organizations.make_primary_for', { name: memberName(row) }),
                 onClick: () => updateMember(row, { is_primary: true }),
             }, h('i', { class: 'far fa-star' })),
         joined_at: (f, row) => row.joined_at ? formatDate(row.joined_at) : '—',
@@ -135,6 +143,7 @@ const options = {
             class: 'btn btn-light table_btn',
             type: 'button',
             title: __('organizations.remove_member'),
+            'aria-label': __('organizations.remove_member_named', { name: memberName(row) }),
             onClick: () => { removing.value = row },
         }, h('i', { class: 'fas fa-user-minus' })),
     },

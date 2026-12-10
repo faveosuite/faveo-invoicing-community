@@ -141,4 +141,24 @@ describe('OrganizationCreateEdit.vue', () => {
         expect(wrapper.vm.domainError).toBeTruthy()
         expect(globalThis.mockHttp.history.post.length).toBe(0)
     })
+
+    it('names each domain chip\'s remove button after its domain', async () => {
+        const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+        const wrapper = mount(OrganizationCreateEdit, {
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'TextField', 'DynamicSelect', 'action-button', 'loader'],
+                directives: { tooltip: {} },
+                mocks: { __: tr },
+            },
+        })
+        await flushPromises()
+
+        wrapper.vm.form.domains = ['acme.test', 'acme-labs.test']
+        await wrapper.vm.$nextTick()
+
+        expect(wrapper.findAll('[data-test="remove-domain"]').map(b => b.attributes('aria-label')))
+            .toEqual(['organizations.remove_domain|acme.test', 'organizations.remove_domain|acme-labs.test'])
+    })
 })
+

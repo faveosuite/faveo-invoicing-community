@@ -100,7 +100,7 @@ class WebhookDeliverer
 
     private function attempt(WebhookDelivery $delivery, WebhookEndpoint $endpoint): void
     {
-        $body = (string) json_encode($delivery->payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $body = $delivery->body();
         $result = $this->send($endpoint, $delivery->delivery_id, $delivery->event, $body);
         $attempt = $delivery->attempt + 1;
 
