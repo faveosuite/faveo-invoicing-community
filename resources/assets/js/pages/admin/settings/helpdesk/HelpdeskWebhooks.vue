@@ -14,10 +14,16 @@
             <div class="card-body">
                 <p class="text-muted">{{ __('helpdesk.webhooks_intro') }}</p>
 
-                <div v-if="issuedSecret" class="alert alert-success" data-test="issued-secret">
-                    <p class="mb-2">{{ __('helpdesk.webhook_secret_once') }}</p>
+                <div v-if="issued" class="alert alert-success" data-test="issued-secret">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <p class="mb-2">
+                            {{ __('helpdesk.webhook_secret_once') }}
+                            <br><strong data-test="issued-secret-endpoint">{{ __('helpdesk.webhook_secret_for', { url: issued.url }) }}</strong>
+                        </p>
+                        <button type="button" class="btn-close" :aria-label="__('message.close')" @click="issued = null"></button>
+                    </div>
                     <div class="input-group">
-                        <input class="form-control font-monospace" readonly :value="issuedSecret" :aria-label="__('helpdesk.webhook_secret')">
+                        <input class="form-control font-monospace" readonly :value="issued.secret" :aria-label="__('helpdesk.webhook_secret')">
                         <button class="btn btn-outline-secondary" type="button" @click="copySecret">
                             {{ copied ? __('helpdesk.copied') : __('helpdesk.copy') }}
                         </button>
@@ -209,7 +215,8 @@ const loading = ref(true)
 const saving = ref(false)
 const endpoints = ref([])
 const catalogue = ref([])
-const issuedSecret = ref('')
+// The secret shown once, with the endpoint it belongs to ({ id, url, secret }).
+const issued = ref(null)
 const copied = ref(false)
 const deleteId = ref(null)
 
@@ -264,8 +271,7 @@ async function createEndpoint() {
     saving.value = true
     try {
         const res = await http.post(API, { url: form.url.trim(), description: form.description || null, events }, idempotent())
-        issuedSecret.value = res.data?.data?.secret ?? ''
-        copied.value = false
+        showIssued(res.data?.data)
         successHandler(res, COMPONENT)
         closeCreate()
         await load()
@@ -307,8 +313,7 @@ async function rotate(endpoint) {
     rotating.value = true
     try {
         const res = await http.post(`${API}/${endpoint.id}/rotate-secret`, {}, idempotent())
-        issuedSecret.value = res.data?.data?.secret ?? ''
-        copied.value = false
+        showIssued({ ...endpoint, ...res.data?.data })
         successHandler(res, COMPONENT)
     } catch (e) {
         errorHandler(e, COMPONENT)
@@ -349,15 +354,22 @@ async function redeliver(delivery) {
     }
 }
 
+function showIssued(data) {
+    issued.value = data?.secret ? { id: data.id ?? null, url: data.url ?? '', secret: data.secret } : null
+    copied.value = false
+}
+
 async function copySecret() {
     try {
-        await navigator.clipboard.writeText(issuedSecret.value)
+        await navigator.clipboard.writeText(issued.value?.secret ?? '')
         copied.value = true
     } catch { /* clipboard blocked: the field stays selectable */ }
 }
 
 function onDeleted() {
     if (selected.value?.id === deleteId.value) selected.value = null
+    // A deleted endpoint's secret is useless: stop showing it.
+    if (issued.value?.id === deleteId.value) issued.value = null
     deleteId.value = null
     load()
 }

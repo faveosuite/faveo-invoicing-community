@@ -4,6 +4,7 @@ return [
     // Tokens / scopes
     'token_scope_missing' => 'This token needs one of these scopes: :scopes.',
     'token_scope_route_not_allowed' => 'This Helpdesk token cannot use this endpoint.',
+    'staff_only' => 'Only staff accounts can use this endpoint.',
     'session_only' => 'Manage Helpdesk connections from the admin panel, not with an API token.',
     'helpdesk_connections' => 'Helpdesk connections',
     'helpdesk_connections_intro' => 'Connect Faveo Helpdesk with a scoped API token. The token belongs to you, works without your password or turning off 2FA, and can only use the scopes you pick.',
@@ -63,6 +64,7 @@ return [
     'webhook_all_events' => 'All events',
     'webhook_description' => 'Description',
     'webhook_secret' => 'Signing secret',
+    'webhook_secret_for' => 'Endpoint: :url',
     'webhook_secret_once' => 'Copy the signing secret now: it is shown only once. Use it to verify the X-Faveo-Signature header.',
     'webhook_created' => 'Webhook endpoint added.',
     'webhook_updated' => 'Webhook endpoint updated.',

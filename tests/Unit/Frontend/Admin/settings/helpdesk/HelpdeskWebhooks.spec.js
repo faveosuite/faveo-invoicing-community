@@ -70,6 +70,31 @@ describe('HelpdeskWebhooks.vue', () => {
         expect(JSON.parse(post.data)).toEqual({ url: 'https://hooks.example.test/new', description: null, events: ['*'] })
         expect(post.headers['Idempotency-Key']).toBeTruthy()
         expect(wrapper.find('[data-test="issued-secret"] input').element.value).toBe('whsec_test_value')
+        expect(wrapper.vm.issued).toEqual({ id: 6, url: 'https://hooks.example.test/in', secret: 'whsec_test_value' })
+        expect(wrapper.find('[data-test="issued-secret-endpoint"]').exists()).toBe(true)
+    })
+
+    it('stops showing the secret once its endpoint is deleted, but keeps another endpoint\'s', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks$/).reply(201, { data: { ...ENDPOINT, id: 6, secret: 'whsec_test_value' } })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        wrapper.vm.openCreate()
+        wrapper.vm.form.url = 'https://hooks.example.test/new'
+        wrapper.vm.form.events = ['*']
+        await wrapper.vm.createEndpoint()
+        await flushPromises()
+
+        // Deleting a different endpoint leaves the box alone.
+        wrapper.vm.deleteId = 5
+        wrapper.vm.onDeleted()
+        await flushPromises()
+        expect(wrapper.find('[data-test="issued-secret"]').exists()).toBe(true)
+
+        wrapper.vm.deleteId = 6
+        wrapper.vm.onDeleted()
+        await flushPromises()
+        expect(wrapper.find('[data-test="issued-secret"]').exists()).toBe(false)
     })
 
     it('shows the SSRF refusal on the URL field', async () => {
@@ -148,7 +173,7 @@ describe('HelpdeskWebhooks.vue', () => {
 
         expect(confirmSpy).not.toHaveBeenCalled()
         expect(globalThis.mockHttp.history.post[0].url).toMatch(/\/helpdesk\/webhooks\/5\/rotate-secret$/)
-        expect(wrapper.vm.issuedSecret).toBe('whsec_rotated')
+        expect(wrapper.vm.issued).toEqual({ id: 5, url: 'https://hooks.example.test/in', secret: 'whsec_rotated' })
         expect(wrapper.vm.rotateTarget).toBeNull()
         confirmSpy.mockRestore()
     })

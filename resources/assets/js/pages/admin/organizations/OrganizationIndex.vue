@@ -67,6 +67,7 @@ import BulkActionIcons from '@/components/Reusable/BulkActionIcons.vue'
 import { useTableSelection } from '@/core/composables/useTableSelection'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
+import { externalRefLabel } from './organizationUtils.js'
 
 const COMPONENT = 'organizations-index'
 const { formatDate } = useDateTime()
@@ -109,7 +110,7 @@ const tableOptions = reactive({
         members_count: (f, row) => String(row.members_count ?? 0),
         account_manager: (f, row) => row.account_manager?.name || '—',
         linked: (f, row) => row.external_refs?.length
-            ? h('span', { class: 'badge bg-success' }, row.external_refs.map(r => `${r.system} #${r.external_id}`).join(', '))
+            ? h('span', { class: 'badge bg-success' }, row.external_refs.map(externalRefLabel).join(', '))
             : h('span', { class: 'badge bg-secondary' }, __('organizations.not_linked')),
         created_at: (f, row) => row.created_at ? formatDate(row.created_at) : '—',
     },

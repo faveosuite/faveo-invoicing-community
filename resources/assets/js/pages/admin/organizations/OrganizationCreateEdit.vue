@@ -61,6 +61,7 @@ import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { normaliseDomain } from './organizationUtils.js'
 
 const COMPONENT = 'organization-form'
+const SHOW_COMPONENT = 'organization-show'
 
 const route = useRoute()
 const router = useRouter()
@@ -134,7 +135,8 @@ async function submit() {
     }
     try {
         const res = isEdit.value ? await http.patch(`/organizations/${id}`, payload) : await http.post('/organizations', payload)
-        successHandler(res, COMPONENT)
+        // Handed to the detail page's alert: this form's own alert unmounts with the redirect.
+        successHandler(res, SHOW_COMPONENT)
         const newId = res.data?.data?.id ?? id
         router.push(`/organizations/${newId}`)
     } catch (e) {

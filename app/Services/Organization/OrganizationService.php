@@ -8,6 +8,7 @@ use App\Events\Organization\OrganizationChanged;
 use App\Model\Organization\Organization;
 use App\Model\Organization\OrganizationDomain;
 use App\Model\Organization\OrganizationExternalRef;
+use App\Model\Organization\OrganizationSuggestion;
 use App\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -93,7 +94,10 @@ class OrganizationService
 
     public function delete(Organization $organization, ?User $actor): void
     {
-        $organization->delete();
+        DB::transaction(function () use ($organization): void {
+            $organization->delete();
+            self::reopenSuggestionsOf([$organization->id]);
+        });
         $this->log($organization, $actor, 'Organisation deleted');
         OrganizationChanged::dispatch(OrganizationChanged::DELETED, $organization);
     }
@@ -145,6 +149,8 @@ class OrganizationService
      */
     public function updateMember(Organization $organization, User $user, array $data, ?User $actor): void
     {
+        $before = DB::table('organization_user')->where(['organization_id' => $organization->id, 'user_id' => $user->id])->first(['role']);
+
         DB::transaction(function () use ($organization, $user, $data): void {
             $pivot = [];
             if (isset($data['role'])) {
@@ -162,7 +168,10 @@ class OrganizationService
             }
         });
 
-        $this->log($organization, $actor, 'Organisation member updated', ['user_id' => $user->id] + $data);
+        // The trail records what changed (old and new role, primary flag), not only that it did.
+        $this->log($organization, $actor, 'Organisation member updated', ['user_id' => $user->id] + $data + array_filter([
+            'previous_role' => isset($data['role']) && $before !== null && $before->role !== $data['role'] ? $before->role : null,
+        ]));
         OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['members']);
     }
 
@@ -285,6 +294,20 @@ class OrganizationService
         foreach (array_diff($domains, $existing) as $domain) {
             $organization->domains()->create(['domain' => $domain]);
         }
+    }
+
+    /**
+     * Backfill suggestions that were accepted into, or merged with, an organisation that no longer
+     * exists go back to "pending", so their clients can be suggested and placed again.
+     *
+     * @param  list<int>  $organizationIds
+     */
+    public static function reopenSuggestionsOf(array $organizationIds): int
+    {
+        return OrganizationSuggestion::query()
+            ->whereIn('organization_id', $organizationIds)
+            ->whereIn('status', [OrganizationSuggestion::ACCEPTED, OrganizationSuggestion::MERGED])
+            ->update(['status' => OrganizationSuggestion::PENDING, 'organization_id' => null, 'resolved_by' => null, 'resolved_at' => null]);
     }
 
     /**

@@ -87,6 +87,16 @@ final class HelpdeskScopes
         return $scopes;
     }
 
+    /**
+     * /v3 paths added for the Helpdesk integration (helpdesk/*, organisations and their suggestions, a client's
+     * organisations). They are machine-to-machine: errors are JSON, never a redirect.
+     * Other /v3 routes keep their existing behaviour.
+     */
+    public static function isHelpdeskApiPath(Request $request): bool
+    {
+        return $request->is('v3/helpdesk', 'v3/helpdesk/*', 'v3/organizations', 'v3/organizations/*', 'v3/organization-suggestions', 'v3/organization-suggestions/*', 'v3/users/*/organizations');
+    }
+
     public static function isRestricted(Request $request): bool
     {
         return self::restrictedScopes($request) !== null;

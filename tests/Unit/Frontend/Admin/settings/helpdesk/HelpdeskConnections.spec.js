@@ -3,6 +3,7 @@ jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), error
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import HelpdeskConnections from '@/pages/admin/settings/helpdesk/HelpdeskConnections.vue'
+import { successHandler } from '@/helpers/responseHandler'
 
 const LIST = {
     data: {
@@ -72,6 +73,8 @@ describe('HelpdeskConnections.vue', () => {
         expect(body).toEqual({ name: 'Support', scopes: ['helpdesk.read'] })
         expect(wrapper.find('[data-test="issued-token"] input').element.value).toBe('eyJ.secret.token')
         expect(wrapper.vm.showCreate).toBe(false)
+        // The token box is the confirmation; the same message is not repeated in an alert.
+        expect(successHandler).not.toHaveBeenCalled()
     })
 
     it('shows the empty state when there are no tokens', async () => {

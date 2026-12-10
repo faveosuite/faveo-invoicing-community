@@ -21,6 +21,23 @@ export function roleLabel(role) {
     return label === key ? role : label
 }
 
+function humanise(value) {
+    return String(value ?? '').replace(/[_-]+/g, ' ').trim().replace(/\b\w/g, c => c.toUpperCase())
+}
+
+/** "Faveo Helpdesk #42": the readable system name (server's system_label) and the external id. */
+export function externalRefLabel(ref) {
+    return `${ref?.system_label || humanise(ref?.system)} #${ref?.external_id ?? ''}`.trim()
+}
+
+/** How the organisation was created, in plain words ("manual" → "Added by staff"). */
+export function sourceLabel(source) {
+    if (!source) return '—'
+    const key = `organizations.source_${source}`
+    const label = __(key)
+    return label === key ? humanise(source) : label
+}
+
 export function strengthBadge(strength) {
     return {
         strong: 'badge bg-success',

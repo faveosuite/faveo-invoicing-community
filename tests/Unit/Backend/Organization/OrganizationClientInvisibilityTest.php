@@ -97,7 +97,9 @@ class OrganizationClientInvisibilityTest extends DBTestCase
             if (str_starts_with($route->uri(), 'v3/')) {
                 foreach ([$token, $legacyToken] as $bearer) {
                     $response = $this->withHeaders($this->bearer($bearer))->json($method, $uri, ['name' => 'Hacked', 'user_ids' => [$this->client->id], 'external_id' => '1']);
-                    $this->assertContains($response->status(), [302, 401, 403], "$method $uri answered {$response->status()} to a client token");
+                    // Machine-to-machine: a JSON 401/403, never a redirect to the client panel.
+                    $this->assertContains($response->status(), [401, 403], "$method $uri answered {$response->status()} to a client token");
+                    $this->assertFalse($response->json('success') ?? false, $uri);
                     $this->assertNoOrganisationData((string) $response->getContent(), $uri);
                 }
             } else {
@@ -110,6 +112,33 @@ class OrganizationClientInvisibilityTest extends DBTestCase
 
         $this->assertSame(self::ORG_NAME, $this->org->fresh()?->name);
         $this->assertSame(1, $this->org->members()->count());
+    }
+
+    public function test_client_token_gets_json_403_from_helpdesk_endpoints_whatever_the_accept_header(): void
+    {
+        $this->registerV3Routes();
+        $legacyToken = $this->issueToken($this->client);
+        $scopedToken = $this->issueToken($this->client, HelpdeskScopes::all(), HelpdeskScopes::TOKEN_PREFIX.'Client');
+
+        $uris = [
+            '/v3/organizations',
+            '/v3/organizations/'.$this->org->id,
+            '/v3/users/'.$this->client->id.'/organizations',
+            '/v3/helpdesk/ping',
+            '/v3/helpdesk/customer-context?email=member@zyxwvut.test',
+        ];
+
+        foreach ([$legacyToken, $scopedToken] as $bearer) {
+            foreach ($uris as $uri) {
+                foreach (['application/json', 'text/html'] as $accept) {
+                    $this->app['auth']->forgetGuards();
+                    $response = $this->withHeaders([...$this->bearer($bearer), 'Accept' => $accept])->get($uri);
+                    $response->assertStatus(403);
+                    $response->assertJson(['success' => false, 'code' => 'not_staff']);
+                    $this->assertNoOrganisationData((string) $response->getContent(), $uri);
+                }
+            }
+        }
     }
 
     public function test_user_model_never_serialises_organisations(): void

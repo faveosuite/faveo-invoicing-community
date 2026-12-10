@@ -662,8 +662,8 @@
       "_vue.esm-bundler-BtBz4Xsg.js"
     ]
   },
-  "_organizationUtils-BFrmTBRR.js": {
-    "file": "assets/organizationUtils-BFrmTBRR.js",
+  "_organizationUtils-DKGwyb8g.js": {
+    "file": "assets/organizationUtils-DKGwyb8g.js",
     "name": "organizationUtils"
   },
   "_pageValidations-3Nyd11lS.js": {
@@ -3414,7 +3414,7 @@
     "src": "node_modules/intl-tel-input/dist/img/flags@2x.webp"
   },
   "resources/assets/js/admin.js": {
-    "file": "assets/admin-DFxlgbBI.js",
+    "file": "assets/admin-CQ9ai_CA.js",
     "name": "admin",
     "src": "resources/assets/js/admin.js",
     "isEntry": true,
@@ -4445,7 +4445,7 @@
     ]
   },
   "resources/assets/js/pages/admin/organizations/OrganizationCreateEdit.vue": {
-    "file": "assets/OrganizationCreateEdit-B4Ppa4iQ.js",
+    "file": "assets/OrganizationCreateEdit-CsJ9eSOA.js",
     "name": "OrganizationCreateEdit",
     "src": "resources/assets/js/pages/admin/organizations/OrganizationCreateEdit.vue",
     "isDynamicEntry": true,
@@ -4454,11 +4454,11 @@
       "_useApi-CROJJdhE-5avX0zOJ.js",
       "_axios-BIxxD1sG.js",
       "_responseHandler-vDJw8A0p.js",
-      "_organizationUtils-BFrmTBRR.js"
+      "_organizationUtils-DKGwyb8g.js"
     ]
   },
   "resources/assets/js/pages/admin/organizations/OrganizationIndex.vue": {
-    "file": "assets/OrganizationIndex-Be7PpPz9.js",
+    "file": "assets/OrganizationIndex-Ca3VakJc.js",
     "name": "OrganizationIndex",
     "src": "resources/assets/js/pages/admin/organizations/OrganizationIndex.vue",
     "isDynamicEntry": true,
@@ -4469,11 +4469,12 @@
       "_DeleteModal-DKz9oC0W.js",
       "_tableUtils-0tiGi2IX.js",
       "_BulkActionIcons-CRrFIall.js",
-      "_useTableSelection-C9yfQGf1.js"
+      "_useTableSelection-C9yfQGf1.js",
+      "_organizationUtils-DKGwyb8g.js"
     ]
   },
   "resources/assets/js/pages/admin/organizations/OrganizationShow.vue": {
-    "file": "assets/OrganizationShow-DYlNDrmq.js",
+    "file": "assets/OrganizationShow-BycJb2Vp.js",
     "name": "OrganizationShow",
     "src": "resources/assets/js/pages/admin/organizations/OrganizationShow.vue",
     "isDynamicEntry": true,
@@ -4485,11 +4486,11 @@
       "_useDateTime-CXVkuMUc.js",
       "_responseHandler-vDJw8A0p.js",
       "_DeleteModal-DKz9oC0W.js",
-      "_organizationUtils-BFrmTBRR.js"
+      "_organizationUtils-DKGwyb8g.js"
     ]
   },
   "resources/assets/js/pages/admin/organizations/OrganizationSuggestions.vue": {
-    "file": "assets/OrganizationSuggestions-BoT2Jr1N.js",
+    "file": "assets/OrganizationSuggestions-hHzyG0d6.js",
     "name": "OrganizationSuggestions",
     "src": "resources/assets/js/pages/admin/organizations/OrganizationSuggestions.vue",
     "isDynamicEntry": true,
@@ -4498,7 +4499,7 @@
       "_vue-router-BM_Dc6Zs.js",
       "_axios-BIxxD1sG.js",
       "_responseHandler-vDJw8A0p.js",
-      "_organizationUtils-BFrmTBRR.js"
+      "_organizationUtils-DKGwyb8g.js"
     ]
   },
   "resources/assets/js/pages/admin/pages/FrontendPageCreate.vue": {
@@ -5345,7 +5346,7 @@
     ]
   },
   "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskConnections.vue": {
-    "file": "assets/HelpdeskConnections-CuUZkWka.js",
+    "file": "assets/HelpdeskConnections-DaYRDcti.js",
     "name": "HelpdeskConnections",
     "src": "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskConnections.vue",
     "isDynamicEntry": true,
@@ -5356,7 +5357,7 @@
     ]
   },
   "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue": {
-    "file": "assets/HelpdeskWebhooks-DGoQZGWj.js",
+    "file": "assets/HelpdeskWebhooks-DyibueXd.js",
     "name": "HelpdeskWebhooks",
     "src": "resources/assets/js/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue",
     "isDynamicEntry": true,
@@ -6001,7 +6002,7 @@
     ]
   },
   "resources/assets/js/pages/admin/users/UserShow.vue": {
-    "file": "assets/UserShow-zjY-NQ24.js",
+    "file": "assets/UserShow-BlWOTcXL.js",
     "name": "UserShow",
     "src": "resources/assets/js/pages/admin/users/UserShow.vue",
     "isDynamicEntry": true,
@@ -6022,7 +6023,7 @@
       "_BulkActionIcons-CRrFIall.js",
       "_useTableSelection-C9yfQGf1.js",
       "_OrderTableActions-B-KBeycB.js",
-      "_organizationUtils-BFrmTBRR.js",
+      "_organizationUtils-DKGwyb8g.js",
       "_asset-zXt-qbdy.js"
     ],
     "css": [

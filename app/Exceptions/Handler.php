@@ -3,6 +3,7 @@
 namespace App\Exceptions;
 
 use App\Enums\FaveoStatusCode;
+use App\Services\Helpdesk\HelpdeskScopes;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -223,19 +224,10 @@ class Handler extends ExceptionHandler
     {
         // The Helpdesk integration endpoints are machine-to-machine: a missing or bad token is a
         // 401, never a redirect to the login page, whatever the client's Accept header says.
-        if ($request->expectsJson() || self::isHelpdeskApi($request)) {
+        if ($request->expectsJson() || HelpdeskScopes::isHelpdeskApiPath($request)) {
             return response()->json(['error' => __('message.unauthenticated')], 401);
         }
 
         return redirect()->guest(route('login'));
-    }
-
-    /**
-     * /v3 paths added for the Helpdesk integration (helpdesk/*, organisations, a client's
-     * organisations). Other /v3 routes keep their existing behaviour.
-     */
-    private static function isHelpdeskApi(Request $request): bool
-    {
-        return $request->is('v3/helpdesk', 'v3/helpdesk/*', 'v3/organizations', 'v3/organizations/*', 'v3/users/*/organizations');
     }
 }

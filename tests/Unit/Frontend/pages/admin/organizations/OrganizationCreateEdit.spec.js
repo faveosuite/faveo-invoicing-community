@@ -10,7 +10,7 @@ jest.mock('vue-router', () => ({
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import OrganizationCreateEdit from '@/pages/admin/organizations/OrganizationCreateEdit.vue'
-import { errorHandler } from '@/helpers/responseHandler'
+import { errorHandler, successHandler } from '@/helpers/responseHandler'
 
 function mountPage() {
     return mount(OrganizationCreateEdit, {
@@ -65,6 +65,8 @@ describe('OrganizationCreateEdit.vue', () => {
 
         expect(JSON.parse(globalThis.mockHttp.history.post[0].data)).toEqual({ name: 'Acme Ltd', domains: ['acme.test'], account_manager_id: 3, notes: null })
         expect(mockPush).toHaveBeenCalledWith('/organizations/41')
+        // The confirmation goes to the detail page's alert, which survives the redirect.
+        expect(successHandler).toHaveBeenCalledWith(expect.anything(), 'organization-show')
     })
 
     it('loads and patches an existing organisation', async () => {

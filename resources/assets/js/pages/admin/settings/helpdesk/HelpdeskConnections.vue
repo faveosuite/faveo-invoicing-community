@@ -115,7 +115,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import http from '@/plugins/axios'
-import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { errorHandler } from '@/helpers/responseHandler.js'
 
 const COMPONENT = 'helpdesk-connections'
 const API = '/settings/helpdesk-tokens'
@@ -166,9 +166,9 @@ async function createToken() {
     saving.value = true
     try {
         const res = await http.post(API, { name: form.name.trim(), scopes: form.scopes })
+        // The issued-token box carries the "created, copy it now" message: no second alert.
         issued.value = res.data?.data ?? null
         copied.value = false
-        successHandler(res, COMPONENT)
         closeCreate()
         await load()
     } catch (e) {

@@ -1,4 +1,4 @@
-import { normaliseDomain, roleLabel, strengthBadge, formatAmount } from '@/pages/admin/organizations/organizationUtils.js'
+import { normaliseDomain, roleLabel, strengthBadge, formatAmount, externalRefLabel, sourceLabel } from '@/pages/admin/organizations/organizationUtils.js'
 
 describe('organizationUtils', () => {
     it('normalises domains like the server', () => {
@@ -14,5 +14,21 @@ describe('organizationUtils', () => {
         expect(strengthBadge('strong')).toContain('bg-success')
         expect(strengthBadge('unknown')).toContain('bg-secondary')
         expect(formatAmount('12.5', 'USD')).toBe('USD 12.50')
+    })
+
+    it('labels external references and sources in plain words', () => {
+        expect(externalRefLabel({ system: 'faveo_helpdesk', system_label: 'Faveo Helpdesk', external_id: '42' })).toBe('Faveo Helpdesk #42')
+        expect(externalRefLabel({ system: 'zendesk_eu', external_id: 7 })).toBe('Zendesk Eu #7')
+        expect(sourceLabel(null)).toBe('—')
+        // An unknown source (no translation) is still shown in words, never as a raw key.
+        expect(sourceLabel('import_job')).toBe('Import Job')
+
+        const original = globalThis.__
+        globalThis.__ = (key) => ({ 'organizations.source_api': 'Created through the API' })[key] ?? key
+        try {
+            expect(sourceLabel('api')).toBe('Created through the API')
+        } finally {
+            globalThis.__ = original
+        }
     })
 })

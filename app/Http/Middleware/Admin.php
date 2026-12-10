@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\DefaultPage;
+use App\Services\Helpdesk\HelpdeskScopes;
 use App\User;
 use Auth;
 use Closure;
@@ -38,6 +39,16 @@ class Admin
         $authUser = Auth::user();
         if ($authUser->role == 'admin') {
             return $next($request);
+        }
+
+        // The Helpdesk integration endpoints are staff-only and machine-to-machine: a client's
+        // token gets a JSON 403, never a redirect to the client panel.
+        if (HelpdeskScopes::isHelpdeskApiPath($request)) {
+            return response()->json([
+                'success' => false,
+                'message' => __('helpdesk.staff_only'),
+                'code' => 'not_staff',
+            ], 403);
         }
 
         if ($authUser->role == 'user') {

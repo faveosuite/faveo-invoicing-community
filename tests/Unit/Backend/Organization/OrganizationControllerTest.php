@@ -114,6 +114,10 @@ class OrganizationControllerTest extends DBTestCase
             ->assertOk()->assertJsonPath('data.added', [$jane->id]);
         $this->postJson("/organizations/{$org->id}/members", ['emails' => ['JOHN@acme.test']])->assertOk()->assertJsonPath('data.members_count', 2);
         $this->postJson("/organizations/{$org->id}/members", ['emails' => ['nobody@acme.test']])->assertStatus(412);
+        // A malformed address is named in the message, not as the array key "emails.2".
+        $invalid = $this->postJson("/organizations/{$org->id}/members", ['emails' => ['john@acme.test', 'nobody@acme.test', 'not-an-email']])->assertStatus(412);
+        $this->assertContains('"not-an-email" is not a valid e-mail address.', array_values((array) $invalid->json('message')));
+        $this->assertStringNotContainsString('emails.2 must', (string) $invalid->getContent());
         $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$this->admin->id]])->assertStatus(412);
 
         // A client may belong to several organisations; the first one is primary.
@@ -216,6 +220,8 @@ class OrganizationControllerTest extends DBTestCase
         $this->getJson("/organizations/{$id}")->assertOk()
             ->assertJsonPath('data.external_refs.0.system', 'faveo_helpdesk')
             ->assertJsonPath('data.external_refs.0.system_label', 'Faveo Helpdesk');
+        $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['role' => 'technical_contact'])->assertOk();
+        $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['is_primary' => true])->assertOk();
         $this->deleteJson("/organizations/{$id}/external-refs/faveo_helpdesk")->assertOk();
         $this->deleteJson("/organizations/{$id}/members/{$jane->id}")->assertOk();
 
@@ -223,6 +229,9 @@ class OrganizationControllerTest extends DBTestCase
 
         $this->assertContains('Member added: Jane Doe <jane.doe@acme-words.test>', $summaries);
         $this->assertContains('Member removed: Jane Doe <jane.doe@acme-words.test>', $summaries);
+        // A member update says what changed.
+        $this->assertContains('Member updated: Jane Doe <jane.doe@acme-words.test> (role: Member → Technical contact)', $summaries);
+        $this->assertContains('Member updated: Jane Doe <jane.doe@acme-words.test> (set as primary organisation)', $summaries);
         $this->assertContains('Linked to Faveo Helpdesk', $summaries);
         $this->assertContains('Unlinked from Faveo Helpdesk', $summaries);
         $this->assertStringNotContainsString('faveo_helpdesk', implode(' ', $summaries));

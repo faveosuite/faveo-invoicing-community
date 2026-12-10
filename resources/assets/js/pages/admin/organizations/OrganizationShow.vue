@@ -19,7 +19,7 @@
                                 <strong>{{ __('organizations.account_manager') }}</strong><span>{{ org.account_manager?.name || '—' }}</span>
                             </li>
                             <li class="list-group-item d-flex justify-content-between">
-                                <strong>{{ __('organizations.source') }}</strong><span>{{ org.source }}</span>
+                                <strong>{{ __('organizations.source') }}</strong><span data-test="org-source">{{ sourceLabel(org.source) }}</span>
                             </li>
                             <li class="list-group-item d-flex justify-content-between">
                                 <strong>{{ __('message.created_at') }}</strong><span>{{ formatDate(org.created_at) }}</span>
@@ -33,9 +33,8 @@
                         <ul v-else class="list-unstyled small mb-0" data-test="external-refs">
                             <li v-for="ref in org.external_refs" :key="ref.system" class="d-flex justify-content-between align-items-center mb-1">
                                 <span>
-                                    <span class="badge bg-success me-1">{{ ref.system_label || ref.system }}</span>
-                                    <a v-if="safeUrl(ref.external_url)" :href="ref.external_url" target="_blank" rel="noopener noreferrer">#{{ ref.external_id }}</a>
-                                    <span v-else>#{{ ref.external_id }}</span>
+                                    <a v-if="safeUrl(ref.external_url)" class="badge bg-success text-decoration-none" :href="ref.external_url" target="_blank" rel="noopener noreferrer">{{ externalRefLabel(ref) }}</a>
+                                    <span v-else class="badge bg-success">{{ externalRefLabel(ref) }}</span>
                                 </span>
                                 <button class="btn btn-xs btn-light" type="button" @click="unlinkRef = ref">{{ __('organizations.unlink') }}</button>
                             </li>
@@ -151,7 +150,7 @@ import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 import OrganizationMembers from './components/OrganizationMembers.vue'
-import { formatAmount } from './organizationUtils.js'
+import { externalRefLabel, formatAmount, sourceLabel } from './organizationUtils.js'
 
 const COMPONENT = 'organization-show'
 const route = useRoute()

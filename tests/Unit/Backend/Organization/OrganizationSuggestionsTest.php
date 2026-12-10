@@ -116,6 +116,36 @@ class OrganizationSuggestionsTest extends DBTestCase
         $this->assertSame(0, OrganizationSuggestion::where('status', 'pending')->count());
     }
 
+    public function test_deleting_an_organisation_reopens_its_accepted_and_merged_suggestions(): void
+    {
+        $this->artisan('organizations:suggest')->assertSuccessful();
+        $this->actingAs($this->admin);
+        $strong = OrganizationSuggestion::where('key', 'domain:acme-suggest.test')->firstOrFail();
+        $medium = OrganizationSuggestion::where('key', 'domain:globex-suggest.test')->firstOrFail();
+        $weak = OrganizationSuggestion::where('key', 'company:initech solutions')->firstOrFail();
+
+        $orgId = $this->postJson("/organization-suggestions/{$strong->id}/accept")->assertCreated()->json('data.organization_id');
+        $this->postJson("/organization-suggestions/{$medium->id}/merge", ['organization_id' => $orgId])->assertOk();
+        $this->postJson("/organization-suggestions/{$weak->id}/ignore")->assertOk();
+
+        $this->deleteJson("/organizations/{$orgId}")->assertOk();
+
+        foreach ([$strong, $medium] as $suggestion) {
+            $fresh = $suggestion->fresh();
+            $this->assertSame('pending', $fresh?->status);
+            $this->assertNull($fresh?->organization_id);
+            $this->assertNull($fresh?->resolved_at);
+        }
+        // An ignored suggestion is a staff decision unrelated to the organisation: it stays.
+        $this->assertSame('ignored', $weak->fresh()?->status);
+        $this->getJson('/organization-suggestions?status=accepted')->assertOk()->assertJsonPath('data.total', 0);
+
+        // The deleted organisation's former members are suggested again, and can be accepted again.
+        $this->artisan('organizations:suggest')->assertSuccessful();
+        $this->assertSame(2, OrganizationSuggestion::where('status', 'pending')->count());
+        $this->postJson("/organization-suggestions/{$strong->id}/accept")->assertCreated();
+    }
+
     public function test_refresh_endpoint_and_client_cannot_reach_suggestions(): void
     {
         $this->actingAs($this->admin);

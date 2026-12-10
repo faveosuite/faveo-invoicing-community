@@ -10,7 +10,9 @@ info:
     `Authorization: Bearer <token>` to `https://<your-billing-domain>/v3/...`. A connection token belongs
     to the admin who issued it, needs no password or 2FA change, and can only reach the endpoints its
     scopes allow (any other endpoint answers `403 token_scope_insufficient`). Tokens without scopes
-    (issued before connections existed, or by `POST /api/login`) keep working unchanged.
+    (issued before connections existed, or by `POST /api/login`) keep working unchanged. Only staff
+    (admin) accounts can use this API: a client account's token gets `403 not_staff` (JSON, never a
+    redirect).
 
     **Scopes.** `helpdesk.read`, `helpdesk.notes`, `helpdesk.invoices`, `helpdesk.subscriptions`,
     `helpdesk.payments`, `organizations.read`, `organizations.write`, `webhooks.manage`.
@@ -1131,7 +1133,7 @@ paths:
               type: object
               required: [description]
               properties:
-                description: { type: string }
+                description: { type: string, minLength: 1, maxLength: 2000 }
                 source: { type: string, maxLength: 64, example: faveo_helpdesk }
                 reference: { type: string, maxLength: 255, example: "Ticket #123" }
                 reference_url: { type: string, format: uri }
@@ -1142,6 +1144,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
 
 components:
   securitySchemes:

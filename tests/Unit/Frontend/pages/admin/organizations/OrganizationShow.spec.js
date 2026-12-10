@@ -39,8 +39,22 @@ describe('OrganizationShow.vue', () => {
         await flushPromises()
 
         const refs = wrapper.find('[data-test="external-refs"]').text()
-        expect(refs).toContain('Faveo Helpdesk')
+        expect(refs).toContain('Faveo Helpdesk #1207')
         expect(refs).not.toContain('faveo_helpdesk')
+    })
+
+    it('shows how the organisation was created without the raw source key', async () => {
+        globalThis.mockHttp.onGet(/\/organizations\/41$/).reply(200, { data: { ...organization, source: 'api' } })
+        const original = globalThis.__
+        globalThis.__ = (key) => ({ 'organizations.source_api': 'Created through the API' })[key] ?? key
+        try {
+            const wrapper = mountPage()
+            await flushPromises()
+
+            expect(wrapper.find('[data-test="org-source"]').text()).toBe('Created through the API')
+        } finally {
+            globalThis.__ = original
+        }
     })
 
     it('asks to unlink using the readable name and deletes by the system id', async () => {

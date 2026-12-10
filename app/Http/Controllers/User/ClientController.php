@@ -49,6 +49,9 @@ use ZipArchive;
 
 class ClientController extends AdvanceSearchController
 {
+    /** comments.description is a varchar(2000). */
+    private const COMMENT_RULES = ['description' => ['required', 'string', 'max:2000']];
+
     use PaymentsAndInvoices;
 
     /**
@@ -773,6 +776,9 @@ class ClientController extends AdvanceSearchController
 
     public function storeUserComment(int $id, Request $request): JsonResponse
     {
+        // An empty note is never saved (a 412 names the missing field).
+        $request->validate(self::COMMENT_RULES);
+
         try {
             $user = User::find($id);
             if (! $user) {
@@ -811,6 +817,8 @@ class ClientController extends AdvanceSearchController
 
     public function updateUserComment(int $id, int $commentId, Request $request): JsonResponse
     {
+        $request->validate(self::COMMENT_RULES);
+
         try {
             $comment = Comment::where('id', $commentId)->where('user_id', $id)->firstOrFail();
             $comment->description = $request->input('description');

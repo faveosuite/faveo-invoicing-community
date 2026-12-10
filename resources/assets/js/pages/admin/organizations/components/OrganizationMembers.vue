@@ -1,7 +1,7 @@
 <template>
     <div>
         <div class="row g-2 align-items-end mb-3" data-test="add-members">
-            <div class="col-md-5">
+            <div class="col-lg-4 col-md-6">
                 <DynamicSelect
                     name="clients"
                     :label="__('organizations.search_clients')"
@@ -13,16 +13,17 @@
                     :onChange="(val) => pickedClients = val ?? []"
                 />
             </div>
-            <div class="col-md-4">
+            <div class="col-lg-4 col-md-6">
                 <TextField name="emails" type="textarea" :rows="1" :label="__('organizations.add_by_email')" :value="emailText" :onChange="(v) => emailText = v" placeholder="jane@acme.test" />
             </div>
-            <div class="col-md-2">
+            <!-- Wide enough for the longest role ("Technical contact") at any width. -->
+            <div class="col-lg col-md" style="min-width: 12rem" data-test="member-role-col">
                 <label class="form-label fw-bold" for="member-role">{{ __('organizations.role') }}</label>
                 <select id="member-role" v-model="newRole" class="form-select mb-3">
                     <option v-for="role in ORGANIZATION_ROLES" :key="role" :value="role">{{ roleLabel(role) }}</option>
                 </select>
             </div>
-            <div class="col-md-1 mb-3">
+            <div class="col-auto mb-3">
                 <action-button action="save" :iconOnly="true" :label="__('organizations.add_members')" :loading="adding" data-test="add-members-btn" @click="addMembers" />
             </div>
         </div>

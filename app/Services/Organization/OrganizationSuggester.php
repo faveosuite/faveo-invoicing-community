@@ -37,7 +37,11 @@ class OrganizationSuggester
     public function build(int $minMembers = 2, bool $dryRun = false): array
     {
         $minMembers = max(2, $minMembers);
-        $members = DB::table('organization_user')->pluck('user_id')->flip();
+        // Members of a deleted organisation are free to be suggested again.
+        $members = DB::table('organization_user')
+            ->join('organizations', 'organizations.id', '=', 'organization_user.organization_id')
+            ->whereNull('organizations.deleted_at')
+            ->pluck('organization_user.user_id')->flip();
         $takenDomains = OrganizationDomain::whereHas('organization')->pluck('domain')->flip();
 
         /** @var array<string, list<array{id: int, company: string, norm: string}>> $byDomain */

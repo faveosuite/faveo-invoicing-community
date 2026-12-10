@@ -170,6 +170,10 @@ class OrganizationController extends Controller
             'emails' => ['required_without:user_ids', 'array', 'max:500'],
             'emails.*' => ['string', 'email'],
             'role' => ['nullable', Rule::in(Organization::ROLES)],
+        ], [
+            // Name the address the staff member typed, not the array index ("emails.2").
+            'emails.*.string' => __('organizations.email_invalid'),
+            'emails.*.email' => __('organizations.email_invalid'),
         ]);
 
         $userIds = array_map('intval', $data['user_ids'] ?? []);
@@ -384,7 +388,10 @@ class OrganizationController extends Controller
                 ? trim(trim($member->first_name.' '.$member->last_name).' <'.$member->email.'>')
                 : __('organizations.a_removed_client');
 
-            return __($memberKeys[$description], ['member' => $name]);
+            $summary = __($memberKeys[$description], ['member' => $name]);
+            $changes = $description === 'Organisation member updated' ? $this->memberChanges($properties) : [];
+
+            return $changes === [] ? $summary : $summary.' ('.implode('; ', $changes).')';
         }
 
         foreach (['Organisation linked to ' => 'organizations.activity_linked', 'Organisation unlinked from ' => 'organizations.activity_unlinked'] as $prefix => $key) {
@@ -396,6 +403,28 @@ class OrganizationController extends Controller
         }
 
         return $description;
+    }
+
+    /**
+     * What a member update changed, in plain words: "role: Member → Owner", "set as primary organisation".
+     *
+     * @param  array<string, mixed>  $properties
+     * @return list<string>
+     */
+    private function memberChanges(array $properties): array
+    {
+        $role = fn (mixed $key): string => is_string($key) && in_array($key, Organization::ROLES, true) ? (string) __('organizations.roles.'.$key) : (string) $key;
+        $changes = [];
+        if (isset($properties['role'])) {
+            $changes[] = isset($properties['previous_role'])
+                ? __('organizations.activity_role_changed', ['from' => $role($properties['previous_role']), 'to' => $role($properties['role'])])
+                : __('organizations.activity_role_set', ['role' => $role($properties['role'])]);
+        }
+        if (array_key_exists('is_primary', $properties)) {
+            $changes[] = $properties['is_primary'] ? __('organizations.activity_primary_set') : __('organizations.activity_primary_unset');
+        }
+
+        return array_map('strval', $changes);
     }
 
     /**
