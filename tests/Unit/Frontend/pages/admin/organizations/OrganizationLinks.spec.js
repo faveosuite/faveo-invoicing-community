@@ -11,6 +11,7 @@ import { createTestingPinia } from '@pinia/testing'
 import OrganizationChips from '@/pages/admin/organizations/components/OrganizationChips.vue'
 import ClientOrganizations from '@/pages/admin/organizations/components/ClientOrganizations.vue'
 import UserOrganizationsCard from '@/pages/admin/organizations/components/UserOrganizationsCard.vue'
+import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import { successHandler } from '@/helpers/responseHandler'
 
 // Translations with their parameters visible, so tests can tell rows apart.
@@ -226,5 +227,52 @@ describe('UserOrganizationsCard.vue', () => {
         await wrapper.find('[data-test="create-form"]').trigger('submit')
         await flushPromises()
         expect(globalThis.mockHttp.history.post).toHaveLength(0)
+    })
+
+    describe('keeps keyboard focus on the card', () => {
+        // The real combobox: its search box is where focus must land.
+        globalThis.IntersectionObserver ??= class { observe() {} disconnect() {} }
+        function mountAttached() {
+            return mount(UserOrganizationsCard, {
+                props: { userId: 7, company: 'Acme Ltd' },
+                attachTo: document.body,
+                global: { ...globalConfig({ DynamicSelect: false, ToolTip: true }), components: { DynamicSelect } },
+            })
+        }
+
+        it('returns focus to the organisation search box, list closed, after Add', async () => {
+            globalThis.mockHttp.onGet(/\/users\/7\/organizations$/).reply(200, { data: [] })
+            globalThis.mockHttp.onPost(/\/organizations\/42\/members$/).reply(200, { data: { added: [7] } })
+            const wrapper = mountAttached()
+            await flushPromises()
+
+            wrapper.vm.target = { id: 42, name: 'Globex' }
+            await wrapper.vm.$nextTick()
+            wrapper.find('[data-test="add-to-org"]').element.focus()
+            await wrapper.vm.add()
+            await flushPromises()
+
+            const search = wrapper.find('#add_to_organization')
+            expect(document.activeElement).toBe(search.element)
+            expect(wrapper.find('.vs__dropdown-toggle').attributes('aria-expanded')).toBe('false')
+            wrapper.unmount()
+        })
+
+        it('returns focus to "Create new" after the inline form creates and adds', async () => {
+            globalThis.mockHttp.onGet(/\/users\/7\/organizations$/).reply(200, { data: [] })
+            globalThis.mockHttp.onPost(/\/organizations$/).reply(201, { data: { id: 50, name: 'Acme Ltd' } })
+            globalThis.mockHttp.onPost(/\/organizations\/50\/members$/).reply(200, { data: { added: [7] } })
+            const wrapper = mountAttached()
+            await flushPromises()
+
+            await wrapper.find('[data-test="show-create"]').trigger('click')
+            await flushPromises()
+            wrapper.find('[data-test="create-and-add"]').element.focus()
+            await wrapper.find('[data-test="create-form"]').trigger('submit')
+            await flushPromises()
+
+            expect(document.activeElement).toBe(wrapper.find('[data-test="show-create"]').element)
+            wrapper.unmount()
+        })
     })
 })

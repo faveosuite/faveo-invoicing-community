@@ -163,3 +163,37 @@ describe('TextField.vue label', () => {
         expect(wrapper.find('label').attributes('for')).toBe('org-name')
     })
 })
+
+describe('TextField.vue errors', () => {
+    const mountWithError = (props = {}) => mount(TextField, {
+        props: { name: 'name', label: 'Name', value: '', onChange: jest.fn(), ...props },
+        global: { stubs: { ToolTip: true } },
+    })
+
+    it.each(['text', 'textarea', 'password'])('ties the error to the %s input and announces it', (type) => {
+        const wrapper = mountWithError({ type, error: 'Give the connection a name.' })
+        const input = wrapper.find(type === 'textarea' ? 'textarea' : 'input')
+        expect(input.attributes('aria-invalid')).toBe('true')
+        expect(input.attributes('aria-describedby')).toBe('text-field-name-error')
+        const error = wrapper.find('#text-field-name-error')
+        expect(error.text()).toBe('Give the connection a name.')
+        expect(error.attributes('role')).toBe('alert')
+    })
+
+    it('ties the error of a suffixed input with its own id', () => {
+        const wrapper = mountWithError({ id: 'subdomain', suffix: '.example.test', error: 'Taken.' })
+        expect(wrapper.find('input').attributes('aria-describedby')).toBe('subdomain-error')
+        expect(wrapper.find('#subdomain-error').text()).toBe('Taken.')
+    })
+
+    it('marks nothing invalid while there is no error', async () => {
+        const wrapper = mountWithError()
+        expect(wrapper.find('input').attributes('aria-invalid')).toBeUndefined()
+        expect(wrapper.find('input').attributes('aria-describedby')).toBeUndefined()
+        await wrapper.setProps({ error: 'Required.' })
+        expect(wrapper.find('input').attributes('aria-invalid')).toBe('true')
+        await wrapper.setProps({ error: undefined })
+        expect(wrapper.find('input').attributes('aria-invalid')).toBeUndefined()
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+})

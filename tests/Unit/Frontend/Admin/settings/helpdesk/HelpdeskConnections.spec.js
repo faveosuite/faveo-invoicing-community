@@ -4,6 +4,8 @@ import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import HelpdeskConnections from '@/pages/admin/settings/helpdesk/HelpdeskConnections.vue'
 import { successHandler } from '@/helpers/responseHandler'
+import AppModal from '@/themes/adminlte/components/common/Modal.vue'
+import TextField from '@/components/Reusable/FormField/TextField.vue'
 
 const LIST = {
     data: {
@@ -23,6 +25,19 @@ function mountPage() {
         global: {
             plugins: [createTestingPinia()],
             stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+            directives: { tooltip: {} },
+        },
+    })
+}
+
+// The real dialog and text field: what screen readers get depends on their focus handling and markup.
+function mountWithDialog() {
+    return mount(HelpdeskConnections, {
+        attachTo: document.body,
+        global: {
+            plugins: [createTestingPinia()],
+            components: { AppModal, TextField },
+            stubs: ['AppAlert', 'action-button', 'DeleteModal', 'spinner-loader'],
             directives: { tooltip: {} },
         },
     })
@@ -148,5 +163,66 @@ describe('HelpdeskConnections.vue', () => {
         // A unique name stays short.
         expect(labels[4]).toBe('helpdesk.revoke_named|Desk')
         expect(wrapper.findAll('[data-test="revoke"]').every(b => b.attributes('title') === b.attributes('aria-label'))).toBe(true)
+    })
+
+    it('moves focus to the token shown once, which reads the "copy it now" message with it', async () => {
+        globalThis.mockHttp.onPost(/\/settings\/helpdesk-tokens$/).reply(201, {
+            data: { id: 'new', name: 'Support', scopes: ['helpdesk.read'], token: 'eyJ.secret.token' },
+        })
+        const wrapper = mountWithDialog()
+        await flushPromises()
+
+        const opener = wrapper.find('[data-test="new-connection"]')
+        opener.element.focus()
+        await opener.trigger('click')
+        await flushPromises()
+        await wrapper.find('#text-field-name').setValue('Support')
+        await wrapper.vm.createToken()
+        await flushPromises()
+
+        const box = wrapper.find('[data-test="issued-token"]')
+        const input = wrapper.find('[data-test="issued-token-value"]')
+        expect(box.attributes('role')).toBe('status')
+        // Not handed back to "+ New connection" by the closing dialog.
+        expect(document.activeElement).toBe(input.element)
+        expect(document.getElementById(input.attributes('aria-describedby')).textContent).toContain('helpdesk.token_created')
+        wrapper.unmount()
+    })
+
+    it('ties each error to its field, announces it, focuses the field and clears the scope error once one is ticked', async () => {
+        const wrapper = mountWithDialog()
+        await flushPromises()
+        await wrapper.find('[data-test="new-connection"]').trigger('click')
+        await flushPromises()
+
+        // Empty name.
+        await wrapper.vm.createToken()
+        await flushPromises()
+        const name = wrapper.find('#text-field-name')
+        expect(name.attributes('aria-invalid')).toBe('true')
+        const nameError = document.getElementById(name.attributes('aria-describedby'))
+        expect(nameError.textContent).toBe('helpdesk.name_required')
+        expect(nameError.getAttribute('role')).toBe('alert')
+        expect(document.activeElement).toBe(name.element)
+
+        // Named, but no scope.
+        await name.setValue('Support')
+        expect(name.attributes('aria-invalid')).toBeUndefined()
+        expect(name.attributes('aria-describedby')).toBeUndefined()
+        await wrapper.find('#scope-helpdesk\\.read').setValue(false)
+        await wrapper.vm.createToken()
+        await flushPromises()
+        const fieldset = wrapper.find('fieldset')
+        const scopesError = document.getElementById(fieldset.attributes('aria-describedby'))
+        expect(scopesError.textContent).toBe('helpdesk.select_scopes')
+        expect(scopesError.getAttribute('role')).toBe('alert')
+        expect(document.activeElement).toBe(wrapper.find('#scope-helpdesk\\.read').element)
+
+        // Ticking a scope answers the message: it goes at once, not at the next Save.
+        await wrapper.find('#scope-helpdesk\\.notes').setValue(true)
+        expect(wrapper.find('#scopes-error').exists()).toBe(false)
+        expect(fieldset.attributes('aria-describedby')).toBeUndefined()
+        expect(globalThis.mockHttp.history.post.length).toBe(0)
+        wrapper.unmount()
     })
 })

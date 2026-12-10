@@ -3,7 +3,7 @@
         <AppAlert :componentName="COMPONENT" />
         <div class="card card-light">
             <div class="card-header">
-                <h4 class="card-title">{{ __('organizations.suggestions') }}</h4>
+                <h4 ref="titleEl" class="card-title focus-target" tabindex="-1">{{ __('organizations.suggestions') }}</h4>
                 <div class="card-tools">
                     <button class="btn btn-tool" type="button" data-test="refresh" :disabled="refreshing" :aria-label="__('organizations.refresh_suggestions')" v-tooltip="__('organizations.refresh_suggestions')" @click="refresh">
                         <i class="fas fa-sync" :class="{ 'fa-spin': refreshing }"></i>
@@ -17,7 +17,7 @@
                 <div v-if="lastAction" class="alert alert-success d-flex flex-wrap align-items-center gap-2 py-2" role="status" data-test="last-action">
                     <i class="fas fa-check-circle" aria-hidden="true"></i>
                     <span>{{ lastAction.message }}</span>
-                    <button type="button" class="btn btn-xs btn-light ms-auto" :disabled="busy === lastAction.row.id" :aria-label="__('organizations.undo_named', { name: lastAction.row.name })" data-test="undo-last" @click="undo(lastAction.row)">
+                    <button ref="undoLastEl" type="button" class="btn btn-xs btn-light ms-auto" :disabled="busy === lastAction.row.id" :aria-label="__('organizations.undo_named', { name: lastAction.row.name })" data-test="undo-last" @click="undo(lastAction.row)">
                         <i class="fas fa-undo me-1" aria-hidden="true"></i>{{ __('organizations.undo') }}
                     </button>
                 </div>
@@ -133,7 +133,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -155,6 +155,17 @@ const busy = ref(null)
 const mergeRow = ref(null)
 const mergeTarget = ref(null)
 const lastAction = ref(null)
+const titleEl = ref(null)
+const undoLastEl = ref(null)
+
+// The row (or banner) an action was taken from re-renders or goes away, which would drop focus to
+// the page. Focus moves on instead: to the new Undo button after an action, to the list's heading
+// after an undo, and back to the button that was pressed when the request failed.
+async function moveFocus(target, opener = null) {
+    await nextTick()
+    const el = target?.value ?? (opener?.isConnected ? opener : null)
+    el?.focus()
+}
 
 async function load(p = page.value) {
     loading.value = true
@@ -184,47 +195,60 @@ async function refresh() {
     }
 }
 
-async function act(row, path, payload = {}) {
+async function act(row, path, payload = {}, opener = document.activeElement) {
     busy.value = row.id
     try {
         const res = await http.post(`${API}/${row.id}/${path}`, payload)
         // Shown in the undo banner rather than the page alert, so it carries its Undo button.
         lastAction.value = { row: { id: row.id, name: payload.name || row.name }, message: res.data?.message ?? '' }
         await load()
+        busy.value = null
+        await moveFocus(undoLastEl)
         return true
     } catch (e) {
         errorHandler(e, COMPONENT)
-        return false
-    } finally {
         busy.value = null
+        await moveFocus(null, opener)
+        return false
     }
 }
 
 async function undo(row) {
+    const opener = document.activeElement
     busy.value = row.id
     try {
         successHandler(await http.post(`${API}/${row.id}/undo`), COMPONENT)
         lastAction.value = null
         await load()
+        busy.value = null
+        await moveFocus(titleEl)
     } catch (e) {
         errorHandler(e, COMPONENT)
-    } finally {
         busy.value = null
+        await moveFocus(null, opener)
     }
 }
 
 const accept = (row) => act(row, 'accept', { name: (names[row.id] || row.name).trim() })
 const ignore = (row) => act(row, 'ignore')
 
-const mergeInto = (row, organization) => act(row, 'merge', { organization_id: organization.id })
+const mergeInto = (row, organization, opener) => act(row, 'merge', { organization_id: organization.id }, opener)
 
+// From the dialog: once it has closed (it hands focus back to the row's Merge button, which is gone
+// by then), focus goes to the new Undo button.
 async function merge() {
     if (!mergeRow.value || !mergeTarget.value) return
-    if (await mergeInto(mergeRow.value, mergeTarget.value)) {
+    if (await mergeInto(mergeRow.value, mergeTarget.value, document.activeElement)) {
         mergeRow.value = null
         mergeTarget.value = null
+        await moveFocus(undoLastEl)
     }
 }
 
 onMounted(() => load(1))
 </script>
+
+<style scoped>
+/* Focus is moved to the heading by script only (tabindex -1): no outline box around it. */
+.focus-target:focus { outline: none; }
+</style>

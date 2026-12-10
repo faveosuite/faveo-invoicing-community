@@ -186,4 +186,50 @@ describe('OrganizationCreateEdit.vue', () => {
         expect(links.map(a => a.attributes('href'))).toEqual(['/organizations/3'])
         expect(wrapper.find('[data-test="duplicate-organization-use"]').exists()).toBe(false)
     })
+
+    it('moves focus to the next chip\'s Remove button, the previous one, then the domain input as chips are removed', async () => {
+        const wrapper = mount(OrganizationCreateEdit, {
+            attachTo: document.body,
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { AppAlert: true, TextField: true, DynamicSelect: true, 'action-button': true, loader: true, RouterLink: false, 'router-link': false },
+                directives: { tooltip: {} },
+            },
+        })
+        await flushPromises()
+        for (const domain of ['a.test', 'b.test', 'c.test']) {
+            await wrapper.find('#domain-input').setValue(domain)
+            await wrapper.find('[data-test="add-domain"]').trigger('click')
+        }
+        const removeButton = (domain) => wrapper.findAll('[data-test="domains"] .badge').find(chip => chip.text() === domain).find('[data-test="remove-domain"]')
+        const press = async (btn) => {
+            btn.element.focus()
+            await btn.trigger('click')
+            await flushPromises()
+        }
+
+        await press(removeButton('a.test')) // first chip: focus goes to the new first (b.test)
+        expect(document.activeElement).toBe(removeButton('b.test').element)
+        await press(removeButton('c.test')) // last chip: focus goes to the previous one (b.test)
+        expect(document.activeElement).toBe(removeButton('b.test').element)
+        await press(removeButton('b.test')) // no chip left: the domain input
+        expect(wrapper.vm.form.domains).toEqual([])
+        expect(document.activeElement).toBe(wrapper.find('#domain-input').element)
+        wrapper.unmount()
+    })
+
+    it('ties the invalid-domain message to the domain input and announces it', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+        const input = wrapper.find('#domain-input')
+        expect(input.attributes('aria-invalid')).toBeUndefined()
+
+        await input.setValue('nope')
+        await wrapper.find('[data-test="add-domain"]').trigger('click')
+
+        expect(input.attributes('aria-invalid')).toBe('true')
+        const error = wrapper.find(`#${input.attributes('aria-describedby')}`)
+        expect(error.text()).toBe('organizations.domain_invalid')
+        expect(error.attributes('role')).toBe('alert')
+    })
 })

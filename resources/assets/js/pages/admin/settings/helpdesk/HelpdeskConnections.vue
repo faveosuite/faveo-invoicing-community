@@ -17,10 +17,11 @@
                     <strong>{{ __('helpdesk.base_url') }}:</strong> <code data-test="base-url">{{ baseUrl }}</code>
                 </p>
 
-                <div v-if="issued" class="alert alert-success" data-test="issued-token">
-                    <p class="mb-2">{{ __('helpdesk.token_created') }}</p>
+                <!-- Shown only once: focus moves to the token and the message is read with it. -->
+                <div v-if="issued" class="alert alert-success" role="status" data-test="issued-token">
+                    <p id="issued-token-message" class="mb-2">{{ __('helpdesk.token_created') }}</p>
                     <div class="input-group">
-                        <input class="form-control font-monospace" readonly :value="issued.token" :aria-label="__('helpdesk.token')" data-test="issued-token-value">
+                        <input ref="issuedInput" class="form-control font-monospace" readonly :value="issued.token" :aria-label="__('helpdesk.token')" aria-describedby="issued-token-message" data-test="issued-token-value">
                         <button class="btn btn-outline-secondary" type="button" @click="copyToken">
                             {{ copied ? __('helpdesk.copied') : __('helpdesk.copy') }}
                         </button>
@@ -77,7 +78,7 @@
                     :placeholder="'Faveo Helpdesk'"
                     :error="errors.name"
                 />
-                <fieldset class="mt-3">
+                <fieldset ref="scopesFieldset" class="mt-3" :aria-describedby="errors.scopes ? 'scopes-error' : undefined">
                     <legend class="form-label fs-6">{{ __('helpdesk.scopes') }}</legend>
                     <div v-for="item in scopes" :key="item.scope" class="form-check">
                         <input
@@ -91,7 +92,7 @@
                             <code>{{ item.scope }}</code> — {{ item.description }}
                         </label>
                     </div>
-                    <div v-if="errors.scopes" class="text-danger small mt-1">{{ errors.scopes }}</div>
+                    <div v-if="errors.scopes" id="scopes-error" class="text-danger small mt-1" role="alert">{{ errors.scopes }}</div>
                 </fieldset>
             </template>
             <template #controls>
@@ -115,7 +116,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
@@ -129,12 +130,17 @@ const tokens   = ref([])
 const scopes   = ref([])
 const baseUrl  = ref('')
 const issued   = ref(null)
+const issuedInput = ref(null)
+const scopesFieldset = ref(null)
 const copied   = ref(false)
 const revokeId = ref(null)
 
 const showCreate = ref(false)
 const form   = reactive({ name: '', scopes: [] })
 const errors = reactive({ name: undefined, scopes: undefined })
+
+// Ticking a scope answers "Pick at least one scope": the message must not linger until the next Save.
+watch(() => form.scopes.length, (count) => { if (count) errors.scopes = undefined })
 
 async function load() {
     loading.value = true
@@ -170,7 +176,10 @@ function closeCreate() {
 async function createToken() {
     errors.name = form.name.trim() ? undefined : __('helpdesk.name_required')
     errors.scopes = form.scopes.length ? undefined : __('helpdesk.select_scopes')
-    if (errors.name || errors.scopes) return
+    if (errors.name || errors.scopes) {
+        await focusFirstError()
+        return
+    }
 
     saving.value = true
     try {
@@ -179,12 +188,29 @@ async function createToken() {
         issued.value = res.data?.data ?? null
         copied.value = false
         closeCreate()
+        await focusIssued()
         await load()
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors: (errs) => Object.assign(errors, errs) })
+        await focusFirstError()
     } finally {
         saving.value = false
     }
+}
+
+// Keyboard and screen-reader users land on the field that needs fixing.
+async function focusFirstError() {
+    await nextTick()
+    if (errors.name) document.getElementById('text-field-name')?.focus()
+    else if (errors.scopes) scopesFieldset.value?.querySelector('input')?.focus()
+}
+
+// The dialog hands focus back to "+ New connection" as it closes; the token, shown only once, is
+// what the user needs next, so focus moves there (after the dialog has closed).
+async function focusIssued() {
+    await nextTick()
+    issuedInput.value?.focus()
+    issuedInput.value?.select()
 }
 
 async function copyToken() {

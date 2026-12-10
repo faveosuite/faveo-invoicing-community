@@ -3,6 +3,7 @@ jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), error
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import OrganizationMembers from '@/pages/admin/organizations/components/OrganizationMembers.vue'
+import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 
 function mountMembers() {
     return mount(OrganizationMembers, {
@@ -77,5 +78,58 @@ describe('OrganizationMembers.vue', () => {
             globalThis.__ = original
         }
     })
-})
 
+    describe('keeps keyboard focus on the page', () => {
+        // The table stands in for DataTable: a row's button, which a refresh removes (as a redrawn row is).
+        const TableStub = {
+            template: '<div><button v-if="!refreshed" type="button" data-test="row-button">Row</button></div>',
+            data: () => ({ refreshed: false }),
+            methods: { refresh() { this.refreshed = true } },
+        }
+        function mountAttached() {
+            return mount(OrganizationMembers, {
+                props: { organizationId: 41 },
+                attachTo: document.body,
+                global: {
+                    plugins: [createTestingPinia()],
+                    components: { DeleteModal },
+                    stubs: { DataTable: TableStub, DynamicSelect: true, TextField: true, 'action-button': true, Teleport: { template: '<div><slot /></div>' }, AppAlert: true },
+                    directives: { tooltip: {} },
+                },
+            })
+        }
+
+        it('moves focus to the members table after Remove member, not to the page', async () => {
+            globalThis.mockHttp.onDelete(/\/organizations\/41\/members\/7$/).reply(200, { message: 'Member removed.' })
+            const wrapper = mountAttached()
+            const rowButton = wrapper.find('[data-test="row-button"]')
+            rowButton.element.focus()
+            wrapper.vm.removing = { user_id: 7, name: 'Jane Doe', email: 'jane@acme.test' }
+            await flushPromises()
+
+            // Confirm in the real dialog.
+            await wrapper.find('.modal-footer action-button-stub').trigger('click')
+            await flushPromises()
+
+            expect(wrapper.find('.modal').exists()).toBe(false)
+            expect(wrapper.find('[data-test="row-button"]').exists()).toBe(false)
+            const table = wrapper.find('[data-test="members-table"]')
+            expect(document.activeElement).toBe(table.element)
+            expect(table.attributes('role')).toBe('region')
+            expect(table.attributes('aria-label')).toBe('organizations.members')
+            wrapper.unmount()
+        })
+
+        it('moves focus to the members table after Make primary (the button becomes the star)', async () => {
+            globalThis.mockHttp.onPatch(/\/organizations\/41\/members\/7$/).reply(200, { message: 'ok' })
+            const wrapper = mountAttached()
+            wrapper.find('[data-test="row-button"]').element.focus()
+
+            await wrapper.vm.updateMember({ user_id: 7 }, { is_primary: true })
+            await flushPromises()
+
+            expect(document.activeElement).toBe(wrapper.find('[data-test="members-table"]').element)
+            wrapper.unmount()
+        })
+    })
+})

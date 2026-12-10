@@ -22,7 +22,8 @@ info:
     where an empty list is `[]`; a response with nothing to return sends `{}`). Errors: `{"success": false, "message": "...", "code": "snake_case_code"}`. Validation errors
     are HTTP 412 with `message` = `{field: first error}`. On `helpdesk/*`, `organizations/*` and
     `organization-suggestions/*` an empty string counts as `null`: `"role": ""` when adding members
-    means no role was sent, and `"events": ""` or `"active": ""` on a webhook is refused.
+    means no role was sent, and `"events": ""` or `"active": ""` on a webhook is refused. On every
+    endpoint a missing, invalid, expired or revoked token is HTTP 401 with code `unauthenticated`.
 
     **Idempotency.** Every `POST` under `helpdesk/*` needs an `Idempotency-Key` header (a UUID per user
     action). A retry with the same key and body gets the stored response again with
@@ -1208,7 +1209,15 @@ components:
 
   responses:
     Unauthenticated:
-      description: Missing or invalid token
+      description: "`unauthenticated`: the token is missing, invalid, expired or revoked. Issue a new one under Settings > Helpdesk connections."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            success: false
+            message: Unauthenticated.
+            code: unauthenticated
     NotFound:
       description: "`not_found`"
       content:

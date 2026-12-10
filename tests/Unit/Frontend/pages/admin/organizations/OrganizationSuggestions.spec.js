@@ -4,6 +4,7 @@ import { mount, RouterLinkStub } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import OrganizationSuggestions from '@/pages/admin/organizations/OrganizationSuggestions.vue'
 import { successHandler } from '@/helpers/responseHandler'
+import AppModal from '@/themes/adminlte/components/common/Modal.vue'
 
 const PAGE = {
     data: {
@@ -173,5 +174,74 @@ describe('OrganizationSuggestions.vue', () => {
         await flushPromises()
 
         expect(wrapper.find('[data-test="empty"]').exists()).toBe(true)
+    })
+
+    describe('keeps keyboard focus on the page', () => {
+        // Real focus needs the page in the document; the merge dialog is the real one, so its own
+        // "focus back to the opener" runs too.
+        function mountAttached() {
+            return mount(OrganizationSuggestions, {
+                attachTo: document.body,
+                global: {
+                    plugins: [createTestingPinia()],
+                    components: { AppModal },
+                    stubs: { AppAlert: true, DynamicSelect: true, 'action-button': true, loader: true, RouterLink: RouterLinkStub },
+                    directives: { tooltip: {} },
+                },
+            })
+        }
+        const press = async (wrapper, selector) => {
+            const btn = wrapper.find(selector)
+            btn.element.focus()
+            await btn.trigger('click')
+            await flushPromises()
+        }
+
+        it.each([
+            ['accept', /\/5\/accept$/],
+            ['ignore', /\/5\/ignore$/],
+        ])('moves focus to the Undo button after %s', async (action, url) => {
+            globalThis.mockHttp.onPost(url).reply(200, { message: 'Done.' })
+            const wrapper = mountAttached()
+            await flushPromises()
+
+            await press(wrapper, `[data-test="${action}-5"]`)
+
+            expect(document.activeElement).toBe(wrapper.find('[data-test="undo-last"]').element)
+            wrapper.unmount()
+        })
+
+        it('moves focus to the Undo button after a merge from the dialog', async () => {
+            globalThis.mockHttp.onPost(/\/5\/merge$/).reply(200, { message: 'Merged.' })
+            const wrapper = mountAttached()
+            await flushPromises()
+
+            await press(wrapper, '[data-test="merge-5"]')
+            wrapper.vm.mergeTarget = { id: 41, name: 'Acme Group' }
+            await wrapper.vm.merge()
+            await flushPromises()
+
+            expect(wrapper.vm.mergeRow).toBeNull()
+            expect(document.activeElement).toBe(wrapper.find('[data-test="undo-last"]').element)
+            wrapper.unmount()
+        })
+
+        it('moves focus to the list heading after Undo, and back to the button when an action fails', async () => {
+            globalThis.mockHttp.onPost(/\/5\/ignore$/).replyOnce(500, {}).onPost(/\/5\/ignore$/).reply(200, { message: 'Ignored.' })
+            globalThis.mockHttp.onPost(/\/5\/undo$/).reply(200, { message: 'Undone.' })
+            const wrapper = mountAttached()
+            await flushPromises()
+
+            await press(wrapper, '[data-test="ignore-5"]')
+            expect(document.activeElement).toBe(wrapper.find('[data-test="ignore-5"]').element)
+
+            await press(wrapper, '[data-test="ignore-5"]')
+            await press(wrapper, '[data-test="undo-last"]')
+
+            expect(wrapper.find('[data-test="last-action"]').exists()).toBe(false)
+            expect(document.activeElement).toBe(wrapper.find('h4.card-title').element)
+            expect(document.activeElement).not.toBe(document.body)
+            wrapper.unmount()
+        })
     })
 })

@@ -28,7 +28,10 @@
             </div>
         </div>
 
-        <DataTable ref="dtRef" :url="`/organizations/${organizationId}/members`" :dataColumns="['name', 'email', 'role', 'is_primary', 'action']" :option="options" />
+        <!-- Focus lands here when the row a control belonged to is removed or redrawn. -->
+        <div ref="tableEl" class="members-table" tabindex="-1" role="region" :aria-label="__('organizations.members')" data-test="members-table">
+            <DataTable ref="dtRef" :url="`/organizations/${organizationId}/members`" :dataColumns="['name', 'email', 'role', 'is_primary', 'action']" :option="options" />
+        </div>
 
         <DeleteModal
             v-if="removing"
@@ -39,13 +42,13 @@
             :btnLabel="__('organizations.remove_member')"
             :message="__('organizations.remove_member_confirm', { name: removing.name || removing.email })"
             :componentName="componentName"
-            @deleted="() => { removing = null; refresh() }"
+            @deleted="onRemoved"
         />
     </div>
 </template>
 
 <script setup>
-import { h, ref } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -66,6 +69,7 @@ const emailText = ref('')
 const newRole = ref('member')
 const adding = ref(false)
 const removing = ref(null)
+const tableEl = ref(null)
 
 function refresh() {
     dtRef.value?.refresh?.()
@@ -94,10 +98,21 @@ async function addMembers() {
     }
 }
 
+// The removed member's row, and the Remove button the dialog would hand focus back to, are gone:
+// focus moves to the members table instead of falling to the page (after the dialog has closed).
+async function onRemoved() {
+    removing.value = null
+    refresh()
+    await nextTick()
+    tableEl.value?.focus()
+}
+
 async function updateMember(row, data) {
     try {
         const res = await http.patch(`/organizations/${props.organizationId}/members/${row.user_id}`, data)
         successHandler(res, props.componentName)
+        // "Make primary" turns into the star, so the button that had focus goes away.
+        if ('is_primary' in data) tableEl.value?.focus()
         refresh()
     } catch (e) {
         errorHandler(e, props.componentName)
@@ -155,3 +170,8 @@ const options = {
     filterable: true,
 }
 </script>
+
+<style scoped>
+/* Focus is moved here by script only (tabindex -1): no outline box around the whole table. */
+.members-table:focus { outline: none; }
+</style>

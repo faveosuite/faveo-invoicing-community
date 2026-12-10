@@ -72,7 +72,16 @@ export function strengthBadge(strength) {
     }[strength] ?? 'badge bg-secondary'
 }
 
+/**
+ * Money as the client profile and invoices show it: currency symbol and separators ("₹1,500.00").
+ * An unknown currency code falls back to "XYZ 1500.00".
+ */
 export function formatAmount(value, currency) {
-    const n = Number(value ?? 0)
+    const n = Number.parseFloat(value) || 0
+    if (currency) {
+        try {
+            return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(n)
+        } catch { /* not an ISO currency code */ }
+    }
     return `${currency ?? ''} ${n.toFixed(2)}`.trim()
 }

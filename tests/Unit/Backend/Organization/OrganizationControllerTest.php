@@ -471,6 +471,31 @@ class OrganizationControllerTest extends DBTestCase
             ->assertJsonPath('data.data.0.description', 'Organisation updated');
     }
 
+    public function test_member_update_says_what_changed_for_the_member_not_organisation_updated(): void
+    {
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane.doe@acme-member-msg.test');
+        $jane->forceFill(['first_name' => 'Jane', 'last_name' => 'Doe'])->save();
+        $id = $this->postJson('/organizations', ['name' => 'Acme Ltd'])->json('data.id');
+        $this->postJson("/organizations/{$id}/members", ['user_ids' => [$jane->id]])->assertOk();
+
+        $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['role' => 'billing_contact'])->assertOk()
+            ->assertJsonPath('message', 'Role changed: Jane Doe is now Billing contact.');
+        $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['is_primary' => true])->assertOk()
+            ->assertJsonPath('message', 'Acme Ltd is now the primary organisation of Jane Doe.');
+        $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['is_primary' => false])->assertOk()
+            ->assertJsonPath('message', 'Acme Ltd is no longer the primary organisation of Jane Doe.');
+        $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['role' => 'owner', 'is_primary' => true])->assertOk()
+            ->assertJsonPath('message', 'Membership of Jane Doe updated.');
+
+        // A member without a name is named by e-mail.
+        $nameless = $this->client('nameless@acme-member-msg.test');
+        $nameless->forceFill(['first_name' => '', 'last_name' => ''])->save();
+        $this->postJson("/organizations/{$id}/members", ['user_ids' => [$nameless->id]])->assertOk();
+        $this->patchJson("/organizations/{$id}/members/{$nameless->id}", ['role' => 'owner'])->assertOk()
+            ->assertJsonPath('message', 'Role changed: nameless@acme-member-msg.test is now Owner.');
+    }
+
     public function test_activity_and_external_refs_read_in_plain_words(): void
     {
         $this->actingAs($this->admin);

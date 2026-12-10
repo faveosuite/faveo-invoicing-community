@@ -132,13 +132,16 @@ class Handler extends ExceptionHandler
     }
 
     /**
-     * Response for an unauthenticated API request. Mirrors unauthenticated()'s JSON
-     * branch directly (rather than calling it) since that method can also return a
-     * RedirectResponse, which would violate this method's JsonResponse return type.
+     * Response for an unauthenticated API request (no token, or one that is invalid, expired or
+     * revoked). Same body as unauthenticated()'s JSON branch: the usual success/message/code error
+     * shape, so an integration can tell a revoked token by its `unauthenticated` code. `error` is
+     * kept for clients written against the older body.
      */
     private function unauthenticatedResponse(): JsonResponse
     {
-        return response()->json(['error' => __('message.unauthenticated')], 401);
+        $message = __('message.unauthenticated');
+
+        return response()->json(['success' => false, 'message' => $message, 'code' => 'unauthenticated', 'error' => $message], 401);
     }
 
     /**
@@ -226,7 +229,7 @@ class Handler extends ExceptionHandler
         // The Helpdesk integration endpoints are machine-to-machine: a missing or bad token is a
         // 401, never a redirect to the login page, whatever the client's Accept header says.
         if ($request->expectsJson() || HelpdeskScopes::isHelpdeskApiPath($request)) {
-            return response()->json(['error' => __('message.unauthenticated')], 401);
+            return $this->unauthenticatedResponse();
         }
 
         return redirect()->guest(route('login'));

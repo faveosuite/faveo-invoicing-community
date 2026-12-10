@@ -92,7 +92,7 @@ describe('OrganizationShow.vue', () => {
 
     it('labels the roll-up columns and explains the totals', async () => {
         globalThis.mockHttp.onGet(/\/organizations\/41\/summary$/).reply(200, { data: {
-            currencies: [{ currency: 'USD', invoice_total: '346.00', amount_paid: '291.00', payments_received: '55.00', balance: '60.00' }],
+            currencies: [{ currency: 'USD', invoice_total: '1346.00', amount_paid: '291.00', payments_received: '55.00', balance: '60.00' }],
             order_count: 1, invoice_count: 3, payment_count: 1, active_order_count: 1, overdue_invoice_count: 1,
         } })
         const wrapper = mountPage()
@@ -101,10 +101,12 @@ describe('OrganizationShow.vue', () => {
         const table = wrapper.find('[data-test="currency-totals"]')
         // Both figures, so they match the member's profile: recorded payments, and settled (marked paid).
         expect(table.findAll('th').map(th => th.text())).toEqual(['message.currency', 'organizations.invoice_total', 'organizations.payments_received', 'organizations.amount_settled', 'organizations.outstanding'])
-        expect(table.find('[data-test="payments-received"]').text()).toBe('55.00')
-        expect(table.find('td.text-success').text()).toBe('291.00')
-        expect(table.text()).toContain('60.00')
-        expect(table.find('td.text-danger').text()).toBe('60.00')
+        // Money as the member's profile shows it (symbol and separators), not raw numbers.
+        const money = (n) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(n)
+        expect(table.findAll('tbody td').map(td => td.text())).toEqual(['USD', money(1346), money(55), money(291), money(60)])
+        expect(table.find('[data-test="payments-received"]').text()).toBe(money(55))
+        expect(table.find('td.text-success').text()).toBe(money(291))
+        expect(table.find('td.text-danger').text()).toBe(money(60))
         // Scrolls inside its own box at phone width instead of widening the page.
         expect(table.element.parentElement.classList.contains('table-responsive')).toBe(true)
         expect(wrapper.text()).toContain('organizations.rollup_explained')

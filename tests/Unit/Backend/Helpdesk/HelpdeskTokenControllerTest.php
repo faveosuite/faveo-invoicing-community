@@ -69,6 +69,21 @@ class HelpdeskTokenControllerTest extends DBTestCase
         $this->withHeaders($this->bearer($plain))->getJson('/v3/users')->assertUnauthorized();
     }
 
+    public function test_a_revoked_token_gets_the_documented_error_body_with_an_unauthenticated_code(): void
+    {
+        $this->actingAs($this->admin);
+        $created = $this->postJson('/settings/helpdesk-tokens', ['name' => 'Desk', 'scopes' => [HelpdeskScopes::ORGANIZATIONS_READ]])->assertCreated();
+        $plain = (string) $created->json('data.token');
+        $this->deleteJson('/settings/helpdesk-tokens/'.$created->json('data.id'))->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $expected = ['success' => false, 'message' => 'Unauthenticated.', 'code' => 'unauthenticated'];
+        // With and without an Accept header (the two ways the exception handler answers).
+        $this->withHeaders($this->bearer($plain))->getJson('/v3/organizations/1')->assertUnauthorized()->assertJson($expected);
+        $this->withHeaders($this->bearer($plain))->get('/v3/organizations/1')->assertUnauthorized()->assertJson($expected);
+        $this->withHeaders($this->bearer($plain))->getJson('/v3/helpdesk/ping')->assertUnauthorized()->assertJson($expected);
+    }
+
     public function test_only_helpdesk_tokens_can_be_revoked_here(): void
     {
         $this->actingAs($this->admin);

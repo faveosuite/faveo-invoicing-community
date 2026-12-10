@@ -228,7 +228,32 @@ class OrganizationController extends Controller
 
         $this->service->updateMember($organization, $user, $data, $this->actor($request));
 
-        return $this->ok($this->presentMember($organization->members()->where('users.id', $userId)->firstOrFail()), __('organizations.updated'));
+        return $this->ok($this->presentMember($organization->members()->where('users.id', $userId)->firstOrFail()), $this->memberUpdatedMessage($organization, $user, $data));
+    }
+
+    /**
+     * Says what changed for the member (their role, or which organisation is their primary one),
+     * not "Organisation updated.": the organisation itself did not change.
+     *
+     * @param  array{role?: string, is_primary?: bool}  $data
+     */
+    private function memberUpdatedMessage(Organization $organization, User $user, array $data): string
+    {
+        $name = trim($user->first_name.' '.$user->last_name) ?: (string) $user->email;
+        $changesRole = array_key_exists('role', $data);
+        $changesPrimary = array_key_exists('is_primary', $data);
+
+        if ($changesRole && ! $changesPrimary) {
+            $key = 'organizations.roles.'.$data['role'];
+            $role = __($key);
+
+            return __('organizations.member_role_changed', ['name' => $name, 'role' => $role === $key ? $data['role'] : $role]);
+        }
+        if ($changesPrimary && ! $changesRole) {
+            return __($data['is_primary'] ? 'organizations.member_primary_set' : 'organizations.member_primary_unset', ['name' => $name, 'organization' => $organization->name]);
+        }
+
+        return __('organizations.member_updated', ['name' => $name]);
     }
 
     /**

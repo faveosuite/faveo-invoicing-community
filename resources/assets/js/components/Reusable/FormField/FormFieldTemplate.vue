@@ -35,7 +35,8 @@
                     <em v-html="getHint(hint)"></em> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
                 </div>
             </template>
-            <div v-if="error" class="invalid-feedback d-block">{{ error }}</div>
+            <!-- Announced as it appears, and named by the input's aria-describedby (see TextField). -->
+            <div v-if="error" :id="inputId ? `${inputId}-error` : undefined" class="invalid-feedback d-block" role="alert">{{ error }}</div>
             <button v-if="actionBtn" class="btn btn-light form-field-action-button"
                     @click="() => actionBtn.action()">
                 <span>{{ lang(actionBtn.text) }}</span>

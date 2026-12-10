@@ -113,10 +113,10 @@
                                             <tbody>
                                                 <tr v-for="row in summary.currencies" :key="row.currency">
                                                     <td>{{ row.currency }}</td>
-                                                    <td class="text-end">{{ row.invoice_total }}</td>
-                                                    <td class="text-end" data-test="payments-received">{{ row.payments_received }}</td>
-                                                    <td class="text-end text-success">{{ row.amount_paid }}</td>
-                                                    <td class="text-end" :class="{ 'text-danger': Number(row.balance) > 0 }">{{ row.balance }}</td>
+                                                    <td class="text-end">{{ formatAmount(row.invoice_total, row.currency) }}</td>
+                                                    <td class="text-end" data-test="payments-received">{{ formatAmount(row.payments_received, row.currency) }}</td>
+                                                    <td class="text-end text-success">{{ formatAmount(row.amount_paid, row.currency) }}</td>
+                                                    <td class="text-end" :class="{ 'text-danger': Number(row.balance) > 0 }">{{ formatAmount(row.balance, row.currency) }}</td>
                                                 </tr>
                                             </tbody>
                                         </table>

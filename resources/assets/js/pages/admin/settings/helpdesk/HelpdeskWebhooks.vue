@@ -14,16 +14,17 @@
             <div class="card-body">
                 <p class="text-muted">{{ __('helpdesk.webhooks_intro') }}</p>
 
-                <div v-if="issued" class="alert alert-success" data-test="issued-secret">
+                <!-- Shown only once: focus moves to the secret and the message is read with it. -->
+                <div v-if="issued" class="alert alert-success" role="status" data-test="issued-secret">
                     <div class="d-flex justify-content-between align-items-start gap-2">
-                        <p class="mb-2">
+                        <p id="issued-secret-message" class="mb-2">
                             {{ __('helpdesk.webhook_secret_once') }}
                             <br><strong data-test="issued-secret-endpoint">{{ __('helpdesk.webhook_secret_for', { url: issued.url }) }}</strong>
                         </p>
                         <button type="button" class="btn-close" :aria-label="__('message.close')" @click="issued = null"></button>
                     </div>
                     <div class="input-group">
-                        <input class="form-control font-monospace" readonly :value="issued.secret" :aria-label="__('helpdesk.webhook_secret')">
+                        <input ref="issuedInput" class="form-control font-monospace" readonly :value="issued.secret" :aria-label="__('helpdesk.webhook_secret')" aria-describedby="issued-secret-message" data-test="issued-secret-value">
                         <button class="btn btn-outline-secondary" type="button" @click="copySecret">
                             {{ copied ? __('helpdesk.copied') : __('helpdesk.copy') }}
                         </button>
@@ -160,7 +161,7 @@
                     :value="form.description"
                     :onChange="(val) => { form.description = val }"
                 />
-                <fieldset class="mt-3">
+                <fieldset ref="eventsFieldset" class="mt-3" :aria-describedby="errors.events ? 'events-error' : undefined">
                     <legend class="form-label fs-6">{{ __('helpdesk.webhook_events') }}</legend>
                     <div class="form-check">
                         <input id="event-all" v-model="form.events" class="form-check-input" type="checkbox" value="*">
@@ -179,7 +180,7 @@
                             <code>{{ item.event }}</code> — {{ item.description }}
                         </label>
                     </div>
-                    <div v-if="errors.events" class="text-danger small mt-1">{{ errors.events }}</div>
+                    <div v-if="errors.events" id="events-error" class="text-danger small mt-1" role="alert">{{ errors.events }}</div>
                 </fieldset>
             </template>
             <template #controls>
@@ -212,7 +213,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
@@ -227,6 +228,8 @@ const endpoints = ref([])
 const catalogue = ref([])
 // The secret shown once, with the endpoint it belongs to ({ id, url, secret }).
 const issued = ref(null)
+const issuedInput = ref(null)
+const eventsFieldset = ref(null)
 const copied = ref(false)
 const deleteId = ref(null)
 
@@ -240,6 +243,9 @@ const loadingDeliveries = ref(false)
 const showCreate = ref(false)
 const form = reactive({ url: '', description: '', events: [] })
 const errors = reactive({ url: undefined, events: undefined })
+
+// Ticking an event answers "Pick at least one event": the message must not linger until the next Save.
+watch(() => form.events.length, (count) => { if (count) errors.events = undefined })
 
 // Every POST under helpdesk/* needs an Idempotency-Key (one per click).
 function idempotent() {
@@ -292,7 +298,10 @@ function closeCreate() {
 async function createEndpoint() {
     errors.url = form.url.trim() ? undefined : __('helpdesk.webhook_url_required')
     errors.events = form.events.length ? undefined : __('helpdesk.webhook_event_required')
-    if (errors.url || errors.events) return
+    if (errors.url || errors.events) {
+        await focusFirstError()
+        return
+    }
 
     const events = form.events.includes('*') ? ['*'] : form.events
     saving.value = true
@@ -301,13 +310,16 @@ async function createEndpoint() {
         showIssued(res.data?.data)
         successHandler(res, COMPONENT)
         closeCreate()
+        await focusIssued()
         await load()
     } catch (e) {
         const message = e?.response?.data?.code === 'url_not_allowed' ? e.response.data.message : undefined
         if (message) {
             errors.url = message
+            await focusFirstError()
         } else {
             errorHandler(e, COMPONENT, { setErrors: (errs) => Object.assign(errors, errs) })
+            await focusFirstError()
         }
     } finally {
         saving.value = false
@@ -345,16 +357,19 @@ async function toggle(endpoint) {
 async function rotate(endpoint) {
     if (!endpoint || rotating.value) return
     rotating.value = true
+    let rotated = false
     try {
         const res = await http.post(`${API}/${endpoint.id}/rotate-secret`, {}, idempotent())
         showIssued({ ...endpoint, ...res.data?.data })
         successHandler(res, COMPONENT)
+        rotated = Boolean(issued.value)
     } catch (e) {
         errorHandler(e, COMPONENT)
     } finally {
         rotating.value = false
         rotateTarget.value = null
     }
+    if (rotated) await focusIssued()
 }
 
 async function showDeliveries(endpoint) {
@@ -391,6 +406,21 @@ async function redeliver(delivery) {
 function showIssued(data) {
     issued.value = data?.secret ? { id: data.id ?? null, url: data.url ?? '', secret: data.secret } : null
     copied.value = false
+}
+
+// Keyboard and screen-reader users land on the field that needs fixing.
+async function focusFirstError() {
+    await nextTick()
+    if (errors.url) document.getElementById('text-field-url')?.focus()
+    else if (errors.events) eventsFieldset.value?.querySelector('input:not([disabled])')?.focus()
+}
+
+// The dialog hands focus back to the button that opened it as it closes; the secret, shown only
+// once, is what the user needs next, so focus moves there (after the dialog has closed).
+async function focusIssued() {
+    await nextTick()
+    issuedInput.value?.focus()
+    issuedInput.value?.select()
 }
 
 async function copySecret() {

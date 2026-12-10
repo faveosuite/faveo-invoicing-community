@@ -31,17 +31,17 @@
 
                     <div class="mb-3" data-test="domains">
                         <label class="form-label fw-bold" for="domain-input">{{ __('organizations.domains') }}</label>
-                        <div class="d-flex flex-wrap gap-1 mb-2">
+                        <div ref="chipsEl" class="d-flex flex-wrap gap-1 mb-2">
                             <span v-for="(domain, i) in form.domains" :key="domain" class="badge bg-secondary d-inline-flex align-items-center">
                                 {{ domain }}
                                 <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .6rem" :aria-label="__('organizations.remove_domain', { domain })" :title="__('organizations.remove_domain', { domain })" data-test="remove-domain" @click="removeDomain(i)"></button>
                             </span>
                         </div>
                         <div class="input-group">
-                            <input id="domain-input" v-model="domainInput" class="form-control" :class="{ 'is-invalid': domainError }" placeholder="acme.test" @keydown.enter.prevent="addDomain">
+                            <input id="domain-input" ref="domainInputEl" v-model="domainInput" class="form-control" :class="{ 'is-invalid': domainError }" :aria-invalid="domainError ? 'true' : undefined" :aria-describedby="domainError ? 'domain-input-error' : undefined" placeholder="acme.test" @keydown.enter.prevent="addDomain">
                             <button class="btn btn-outline-secondary" type="button" data-test="add-domain" @click="addDomain">{{ __('organizations.add_domain') }}</button>
                         </div>
-                        <div v-if="domainError" class="invalid-feedback d-block">{{ domainError }}</div>
+                        <div v-if="domainError" id="domain-input-error" class="invalid-feedback d-block" role="alert">{{ domainError }}</div>
                         <div class="form-text">{{ __('organizations.domains_help') }}</div>
                     </div>
 
@@ -56,7 +56,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -75,6 +75,8 @@ const loading = ref(isEdit.value)
 const saving = ref(false)
 const domainInput = ref('')
 const domainError = ref('')
+const chipsEl = ref(null)
+const domainInputEl = ref(null)
 
 const form = reactive({ name: '', domains: [], account_manager: null, notes: '' })
 // The saved name of the organisation being edited (empty when creating).
@@ -106,9 +108,15 @@ watch(domainInput, () => { domainError.value = '' })
 
 // Removing a chip may remove the domain the server refused, so the old message no longer applies
 // (and must not keep blocking Save); the server checks the remaining domains again.
-function removeDomain(index) {
+// The pressed Remove button goes with its chip, so focus moves to the next chip's (the previous one
+// for the last chip), or to the domain input when no chip is left.
+async function removeDomain(index) {
     form.domains.splice(index, 1)
     domainError.value = ''
+    await nextTick()
+    const buttons = chipsEl.value?.querySelectorAll('[data-test="remove-domain"]') ?? []
+    const next = buttons[Math.min(index, buttons.length - 1)] ?? domainInputEl.value
+    next?.focus()
 }
 
 async function load() {

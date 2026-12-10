@@ -26,6 +26,7 @@
                 <div class="d-flex gap-2 align-items-end">
                     <div class="flex-grow-1 min-w-0">
                         <DynamicSelect
+                            ref="selectRef"
                             name="add_to_organization"
                             :label="__('organizations.add_to_organization')"
                             :placeholder="__('organizations.search_organizations')"
@@ -48,7 +49,7 @@
                 <!-- …or create one on the spot -->
                 <div v-if="!creating" class="small">
                     <span class="text-muted">{{ __('organizations.or') }}</span>
-                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-test="show-create" @click="openCreate">
+                    <button ref="showCreateEl" type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-test="show-create" @click="openCreate">
                         <i class="fas fa-plus me-1" aria-hidden="true"></i>{{ __('organizations.create_new') }}
                     </button>
                 </div>
@@ -61,7 +62,7 @@
                         <button type="submit" class="btn btn-primary btn-sm" :disabled="newName.trim().length < 2 || saving" data-test="create-and-add">
                             <i class="fas fa-plus me-1" aria-hidden="true"></i>{{ __('organizations.create_and_add') }}
                         </button>
-                        <button type="button" class="btn btn-light btn-sm" @click="creating = false">{{ __('message.cancel') }}</button>
+                        <button type="button" class="btn btn-light btn-sm" @click="closeCreate">{{ __('message.cancel') }}</button>
                     </div>
                 </form>
             </template>
@@ -93,6 +94,8 @@ const target = ref(null)
 const creating = ref(false)
 const newName = ref('')
 const nameInput = ref(null)
+const selectRef = ref(null)
+const showCreateEl = ref(null)
 
 // The icon-only Add button says which organisation it adds to.
 const addLabel = computed(() => target.value
@@ -126,6 +129,11 @@ async function add() {
     try {
         await addTo(target.value, __('organizations.added_to', { name: target.value.name }))
         target.value = null
+        saving.value = false
+        // The Add button is disabled once the choice is cleared: focus goes back to the search box,
+        // ready for another organisation, instead of falling to the page.
+        await nextTick()
+        selectRef.value?.focus()
     } catch (e) {
         errorHandler(e, props.componentName)
     } finally {
@@ -137,13 +145,20 @@ async function addInstead(organization) {
     saving.value = true
     try {
         await addTo(organization, __('organizations.added_to', { name: organization.name }))
-        creating.value = false
         newName.value = ''
+        await closeCreate()
     } catch (e) {
         errorHandler(e, props.componentName)
     } finally {
         saving.value = false
     }
+}
+
+// The form, and the button that had focus in it, go away: focus returns to "Create new".
+async function closeCreate() {
+    creating.value = false
+    await nextTick()
+    showCreateEl.value?.focus()
 }
 
 function openCreate() {
@@ -160,8 +175,8 @@ async function createAndAdd() {
         const res = await http.post('/organizations', { name })
         const organization = res.data?.data
         await addTo(organization, __('organizations.created_and_added', { name: organization.name }))
-        creating.value = false
         newName.value = ''
+        await closeCreate()
     } catch (e) {
         errorHandler(e, props.componentName)
     } finally {

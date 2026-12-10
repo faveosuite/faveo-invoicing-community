@@ -5,6 +5,8 @@ import { createTestingPinia } from '@pinia/testing'
 import HelpdeskWebhooks from '@/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue'
 import { useAlertStore } from '@/core/stores/alert.js'
 import { successHandler } from '@/helpers/responseHandler'
+import AppModal from '@/themes/adminlte/components/common/Modal.vue'
+import TextField from '@/components/Reusable/FormField/TextField.vue'
 
 const ENDPOINT = {
     id: 5, url: 'https://hooks.example.test/in', events: ['invoice.paid', 'payment.failed'], description: 'Desk',
@@ -23,6 +25,19 @@ function mountPage(mocks = {}) {
             stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
             directives: { tooltip: {} },
             mocks,
+        },
+    })
+}
+
+// The real dialog and text field: what screen readers get depends on their focus handling and markup.
+function mountWithDialog() {
+    return mount(HelpdeskWebhooks, {
+        attachTo: document.body,
+        global: {
+            plugins: [createTestingPinia()],
+            components: { AppModal, TextField },
+            stubs: ['AppAlert', 'action-button', 'DeleteModal', 'spinner-loader'],
+            directives: { tooltip: {} },
         },
     })
 }
@@ -291,5 +306,94 @@ describe('HelpdeskWebhooks.vue', () => {
         } finally {
             globalThis.__ = original
         }
+    })
+
+    it('moves focus to a new endpoint\'s secret, shown once, which reads the message with it', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks$/).reply(201, { data: { id: 9, url: 'https://new.example.test/hook', secret: 'whsec_new' } })
+        const wrapper = mountWithDialog()
+        await flushPromises()
+
+        const opener = wrapper.find('[data-test="new-webhook"]')
+        opener.element.focus()
+        await opener.trigger('click')
+        await flushPromises()
+        await wrapper.find('#text-field-url').setValue('https://new.example.test/hook')
+        await wrapper.vm.createEndpoint()
+        await flushPromises()
+
+        const box = wrapper.find('[data-test="issued-secret"]')
+        const input = wrapper.find('[data-test="issued-secret-value"]')
+        expect(box.attributes('role')).toBe('status')
+        expect(document.activeElement).toBe(input.element)
+        expect(document.getElementById(input.attributes('aria-describedby')).textContent).toContain('helpdesk.webhook_secret_once')
+        wrapper.unmount()
+    })
+
+    it('moves focus to the rotated secret once the confirmation dialog has closed', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/rotate-secret$/).reply(200, { data: { id: 5, secret: 'whsec_rotated' } })
+        const wrapper = mountWithDialog()
+        await flushPromises()
+
+        const rotate = wrapper.find('[data-test="rotate"]')
+        rotate.element.focus()
+        await rotate.trigger('click')
+        await flushPromises()
+        await wrapper.vm.rotate(wrapper.vm.rotateTarget)
+        await flushPromises()
+
+        expect(document.activeElement).toBe(wrapper.find('[data-test="issued-secret-value"]').element)
+        wrapper.unmount()
+    })
+
+    it('does not move focus when rotating fails', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/rotate-secret$/).reply(500, {})
+        const wrapper = mountWithDialog()
+        await flushPromises()
+
+        const rotate = wrapper.find('[data-test="rotate"]')
+        rotate.element.focus()
+        await rotate.trigger('click')
+        await flushPromises()
+        await wrapper.vm.rotate(wrapper.vm.rotateTarget)
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="issued-secret"]').exists()).toBe(false)
+        expect(document.activeElement).toBe(rotate.element)
+        wrapper.unmount()
+    })
+
+    it('ties the URL and event errors to their fields and clears the event error once one is ticked', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks$/).reply(422, { success: false, code: 'url_not_allowed', message: 'Give a public https URL.' })
+        const wrapper = mountWithDialog()
+        await flushPromises()
+        await wrapper.find('[data-test="new-webhook"]').trigger('click')
+        await flushPromises()
+
+        // Refused by the server.
+        await wrapper.find('#text-field-url').setValue('notaurl')
+        await wrapper.vm.createEndpoint()
+        await flushPromises()
+        const url = wrapper.find('#text-field-url')
+        expect(url.attributes('aria-invalid')).toBe('true')
+        const urlError = document.getElementById(url.attributes('aria-describedby'))
+        expect(urlError.textContent).toBe('Give a public https URL.')
+        expect(urlError.getAttribute('role')).toBe('alert')
+        expect(document.activeElement).toBe(url.element)
+
+        // No event picked.
+        await url.setValue('https://ok.example.test/hook')
+        await wrapper.find('#event-all').setValue(false)
+        await wrapper.vm.createEndpoint()
+        await flushPromises()
+        const fieldset = wrapper.find('fieldset')
+        const eventsError = document.getElementById(fieldset.attributes('aria-describedby'))
+        expect(eventsError.textContent).toBe('helpdesk.webhook_event_required')
+        expect(eventsError.getAttribute('role')).toBe('alert')
+        expect(document.activeElement).toBe(wrapper.find('#event-all').element)
+
+        await wrapper.find('#event-invoice\\.paid').setValue(true)
+        expect(wrapper.find('#events-error').exists()).toBe(false)
+        expect(fieldset.attributes('aria-describedby')).toBeUndefined()
+        wrapper.unmount()
     })
 })

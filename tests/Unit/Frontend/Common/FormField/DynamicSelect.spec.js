@@ -211,3 +211,63 @@ describe('DynamicSelect.vue accessible name', () => {
         wrapper.unmount()
     })
 })
+
+describe('DynamicSelect.vue focus after a choice', () => {
+    const ORGS = [{ id: 1, name: 'Acme Ltd' }, { id: 2, name: 'Globex Ltd' }]
+    const mountReal = (props = {}) => mount(DynamicSelect, {
+        props: { name: 'add_to_organization', label: 'Add to organisation', elements: ORGS, onChange: jest.fn(), ...props },
+        global: { stubs: { loader: true, ToolTip: true } },
+        attachTo: document.body,
+    })
+    const key = (el, k, keyCode) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode, bubbles: true }))
+    // The combobox says whether its list is open (the menu itself may still be fading out).
+    const isOpen = (wrapper) => wrapper.find('.vs__dropdown-toggle').attributes('aria-expanded') === 'true'
+
+    it('keeps focus on the combobox, with the list closed, after Enter picks an option', async () => {
+        const onChange = jest.fn()
+        const wrapper = mountReal({ onChange })
+        const search = wrapper.find('.vs__search').element
+        search.focus()
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(true)
+
+        key(search, 'ArrowDown', 40)
+        key(search, 'Enter', 13)
+        await nextTick()
+        await nextTick()
+
+        expect(onChange).toHaveBeenCalledWith(ORGS[0], 'add_to_organization')
+        expect(document.activeElement).toBe(search)
+        expect(isOpen(wrapper)).toBe(false)
+
+        // Typing or an arrow key opens the list again.
+        key(search, 'ArrowDown', 40)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(true)
+        wrapper.unmount()
+    })
+
+    it('Tab after a choice leaves the list closed', async () => {
+        const wrapper = mountReal()
+        const search = wrapper.find('.vs__search').element
+        search.focus()
+        await nextTick()
+        key(search, 'ArrowDown', 40)
+        key(search, 'Enter', 13)
+        await nextTick()
+        await nextTick()
+        key(search, 'Tab', 9)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('focus() puts focus in the combobox without opening the list', async () => {
+        const wrapper = mountReal()
+        wrapper.vm.focus()
+        await nextTick()
+        expect(document.activeElement).toBe(wrapper.find('.vs__search').element)
+        expect(isOpen(wrapper)).toBe(false)
+        wrapper.unmount()
+    })
+})
