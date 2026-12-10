@@ -101,6 +101,8 @@ describe('OrganizationShow.vue', () => {
         expect(table.findAll('th').map(th => th.text())).toEqual(['message.currency', 'organizations.invoice_total', 'organizations.amount_paid', 'organizations.outstanding'])
         expect(table.text()).toContain('60.00')
         expect(table.find('td.text-danger').text()).toBe('60.00')
+        // Scrolls inside its own box at phone width instead of widening the page.
+        expect(table.element.parentElement.classList.contains('table-responsive')).toBe(true)
         expect(wrapper.text()).toContain('organizations.rollup_explained')
         expect(wrapper.find('[data-test="members-in-client-list"]').exists()).toBe(true)
     })

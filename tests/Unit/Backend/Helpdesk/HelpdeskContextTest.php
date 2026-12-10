@@ -212,6 +212,8 @@ class HelpdeskContextTest extends DBTestCase
         $url = (string) $this->api('/v3/helpdesk/invoices/'.$invoice->id.'/pdf-link')->assertOk()->json('data.url');
 
         $this->assertStringContainsString('/helpdesk/invoice-pdf/'.$invoice->id, $url);
+        // An unknown invoice is a 404 with the documented code, like every other Helpdesk 404.
+        $this->api('/v3/helpdesk/invoices/987654321/pdf-link')->assertNotFound()->assertJsonPath('code', 'not_found');
         $this->assertStringNotContainsString('/v3/', $url);
         $this->assertTrue(URL::hasValidSignature(Request::create($url)));
 

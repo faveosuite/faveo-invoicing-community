@@ -95,20 +95,25 @@ class OrganizationService
     public function delete(Organization $organization, ?User $actor): void
     {
         DB::transaction(function () use ($organization): void {
+            $memberIds = $organization->memberIds();
             $organization->delete();
             self::reopenSuggestionsOf([$organization->id]);
+            // Clients whose primary organisation this was get another one of theirs as primary.
+            self::settlePrimary($memberIds);
         });
         $this->log($organization, $actor, 'Organisation deleted');
         OrganizationChanged::dispatch(OrganizationChanged::DELETED, $organization);
     }
 
     /**
-     * Adds clients (role=user) to the organisation. Existing members get the new role.
+     * Adds clients (role=user) to the organisation. With a role, existing members are given that
+     * role (and the change is logged); without one, new members join as "member" and existing
+     * members keep the role they have.
      *
      * @param  list<int>  $userIds
      * @return list<int> ids that were added (not those already members)
      */
-    public function addMembers(Organization $organization, array $userIds, string $role, ?User $actor): array
+    public function addMembers(Organization $organization, array $userIds, ?string $role, ?User $actor): array
     {
         $users = User::whereIn('id', $userIds)->get(['id', 'email', 'role']);
         $staff = $users->filter(fn (User $u): bool => $u->role === 'admin');
@@ -121,29 +126,42 @@ class OrganizationService
             throw ValidationException::withMessages(['user_ids' => __('organizations.users_not_found', ['ids' => implode(', ', $missing)])]);
         }
 
-        $existing = $organization->members()->whereIn('users.id', $userIds)->pluck('users.id')->map(fn ($id): int => (int) $id)->all();
+        // user id => current role, for the clients who are already members.
+        $existing = DB::table('organization_user')->where('organization_id', $organization->id)
+            ->whereIn('user_id', $userIds)->pluck('role', 'user_id')->mapWithKeys(fn ($r, $id): array => [(int) $id => (string) $r])->all();
         $added = [];
+        $changed = [];
 
-        DB::transaction(function () use ($organization, $users, $existing, $role, $actor, &$added): void {
+        DB::transaction(function () use ($organization, $users, $existing, $role, $actor, &$added, &$changed): void {
             foreach ($users as $user) {
-                if (in_array($user->id, $existing, true)) {
-                    $organization->members()->updateExistingPivot($user->id, ['role' => $role]);
+                if (array_key_exists($user->id, $existing)) {
+                    if ($role !== null && $existing[$user->id] !== $role) {
+                        $organization->members()->updateExistingPivot($user->id, ['role' => $role]);
+                        $changed[$user->id] = $existing[$user->id];
+                    }
 
                     continue;
                 }
                 $organization->members()->attach($user->id, [
-                    'role' => $role,
-                    // The first organisation a client joins becomes their primary one.
-                    'is_primary' => ! DB::table('organization_user')->where('user_id', $user->id)->where('is_primary', true)->exists(),
+                    'role' => $role ?? 'member',
+                    'is_primary' => false,
                     'added_by' => $actor?->id,
                 ]);
                 $added[] = $user->id;
             }
+            // The first organisation a client joins becomes their primary one.
+            self::settlePrimary($added);
         });
 
         foreach ($users->whereIn('id', $added) as $user) {
-            $this->log($organization, $actor, 'Organisation member added', ['user_id' => $user->id, 'role' => $role]);
-            OrganizationChanged::dispatch(OrganizationChanged::MEMBER_ADDED, $organization, ['user_id' => $user->id, 'email' => $user->email, 'role' => $role]);
+            $this->log($organization, $actor, 'Organisation member added', ['user_id' => $user->id, 'role' => $role ?? 'member']);
+            OrganizationChanged::dispatch(OrganizationChanged::MEMBER_ADDED, $organization, ['user_id' => $user->id, 'email' => $user->email, 'role' => $role ?? 'member']);
+        }
+        foreach ($changed as $userId => $previousRole) {
+            $this->log($organization, $actor, 'Organisation member updated', ['user_id' => $userId, 'role' => $role, 'previous_role' => $previousRole]);
+        }
+        if ($changed !== []) {
+            OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['members']);
         }
 
         return $added;
@@ -183,7 +201,11 @@ class OrganizationService
     public function removeMember(Organization $organization, User $user, ?User $actor): void
     {
         $role = (string) $organization->members()->where('users.id', $user->id)->value('organization_user.role');
-        $organization->members()->detach($user->id);
+        DB::transaction(function () use ($organization, $user): void {
+            $organization->members()->detach($user->id);
+            // Leaving the primary organisation hands the flag to another of the client's organisations.
+            self::settlePrimary([(int) $user->id]);
+        });
 
         $this->log($organization, $actor, 'Organisation member removed', ['user_id' => $user->id]);
         OrganizationChanged::dispatch(OrganizationChanged::MEMBER_REMOVED, $organization, ['user_id' => $user->id, 'email' => $user->email, 'role' => $role]);
@@ -298,6 +320,46 @@ class OrganizationService
         $existing = $organization->domains()->pluck('domain')->all();
         foreach (array_diff($domains, $existing) as $domain) {
             $organization->domains()->create(['domain' => $domain]);
+        }
+    }
+
+    /**
+     * Gives each of these clients one primary organisation among the live ones they belong to: a
+     * flag left on a deleted organisation is cleared, and a client with live organisations but no
+     * primary one gets the organisation they joined first. A client who already has a live primary
+     * organisation keeps it.
+     *
+     * @param  list<int>  $userIds
+     */
+    public static function settlePrimary(array $userIds): void
+    {
+        foreach (array_chunk(array_values(array_unique($userIds)), 500) as $chunk) {
+            DB::table('organization_user')
+                ->whereIn('user_id', $chunk)
+                ->where('is_primary', true)
+                ->whereIn('organization_id', Organization::onlyTrashed()->select('id'))
+                ->update(['is_primary' => false]);
+
+            $live = DB::table('organization_user')
+                ->join('organizations', 'organizations.id', '=', 'organization_user.organization_id')
+                ->whereNull('organizations.deleted_at')
+                ->whereIn('organization_user.user_id', $chunk);
+
+            $withPrimary = (clone $live)->where('organization_user.is_primary', true)
+                ->distinct()->pluck('organization_user.user_id')->map(fn ($id): int => (int) $id)->all();
+            $needing = array_diff($chunk, $withPrimary);
+            if ($needing === []) {
+                continue;
+            }
+
+            // The earliest live membership of each client who has none flagged.
+            $firstRows = (clone $live)->whereIn('organization_user.user_id', $needing)
+                ->orderBy('organization_user.created_at')->orderBy('organization_user.id')
+                ->get(['organization_user.id', 'organization_user.user_id'])
+                ->unique('user_id')->pluck('id')->all();
+            if ($firstRows !== []) {
+                DB::table('organization_user')->whereIn('id', $firstRows)->update(['is_primary' => true]);
+            }
         }
     }
 

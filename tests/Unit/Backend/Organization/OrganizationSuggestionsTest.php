@@ -252,6 +252,25 @@ class OrganizationSuggestionsTest extends DBTestCase
         $this->assertSame('pending', $weak->fresh()?->status);
     }
 
+    public function test_merging_keeps_the_role_of_a_client_who_is_already_a_member(): void
+    {
+        $this->artisan('organizations:suggest')->assertSuccessful();
+        $this->actingAs($this->admin);
+        $medium = OrganizationSuggestion::where('key', 'domain:globex-suggest.test')->firstOrFail();
+        $owner = User::where('email', 'a@globex-suggest.test')->firstOrFail();
+        $targetId = $this->postJson('/organizations', ['name' => 'Globex'])->assertCreated()->json('data.id');
+        $this->postJson("/organizations/{$targetId}/members", ['user_ids' => [$owner->id], 'role' => 'owner'])->assertOk();
+        $role = fn (): string => (string) DB::table('organization_user')->where(['organization_id' => $targetId, 'user_id' => $owner->id])->value('role');
+
+        $this->postJson("/organization-suggestions/{$medium->id}/merge", ['organization_id' => $targetId])->assertOk();
+        $this->assertSame('owner', $role());
+        $this->assertNotContains($owner->id, (array) $medium->fresh()?->resolution['added_user_ids']);
+
+        // Undo removes only the clients the merge added; the owner stays, still an owner.
+        $this->postJson("/organization-suggestions/{$medium->id}/undo")->assertOk();
+        $this->assertSame('owner', $role());
+    }
+
     public function test_undo_refuses_to_delete_an_organisation_changed_since(): void
     {
         $this->artisan('organizations:suggest')->assertSuccessful();

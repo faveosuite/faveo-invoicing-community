@@ -2,10 +2,14 @@ jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), error
 
 const mockPush = jest.fn()
 let mockRouteParams = {}
-jest.mock('vue-router', () => ({
-    useRoute: () => ({ params: mockRouteParams, query: {} }),
-    useRouter: () => ({ push: mockPush }),
-}))
+jest.mock('vue-router', () => {
+    const { h } = require('vue')
+    return {
+        useRoute: () => ({ params: mockRouteParams, query: {} }),
+        useRouter: () => ({ push: mockPush }),
+        RouterLink: { name: 'RouterLink', props: ['to'], render() { return h('a', { href: String(this.to) }, this.$slots.default?.()) } },
+    }
+})
 
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
@@ -16,7 +20,7 @@ function mountPage() {
     return mount(OrganizationCreateEdit, {
         global: {
             plugins: [createTestingPinia()],
-            stubs: ['AppAlert', 'TextField', 'DynamicSelect', 'action-button', 'loader'],
+            stubs: { AppAlert: true, TextField: true, DynamicSelect: true, 'action-button': true, loader: true, RouterLink: false, 'router-link': false },
             directives: { tooltip: {} },
         },
     })
@@ -147,7 +151,7 @@ describe('OrganizationCreateEdit.vue', () => {
         const wrapper = mount(OrganizationCreateEdit, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['AppAlert', 'TextField', 'DynamicSelect', 'action-button', 'loader'],
+                stubs: { AppAlert: true, TextField: true, DynamicSelect: true, 'action-button': true, loader: true, RouterLink: false, 'router-link': false },
                 directives: { tooltip: {} },
                 mocks: { __: tr },
             },
@@ -160,5 +164,26 @@ describe('OrganizationCreateEdit.vue', () => {
         expect(wrapper.findAll('[data-test="remove-domain"]').map(b => b.attributes('aria-label')))
             .toEqual(['organizations.remove_domain|acme.test', 'organizations.remove_domain|acme-labs.test'])
     })
-})
 
+    it('warns when a new name matches an existing organisation, but not about the one being edited', async () => {
+        globalThis.mockHttp.onGet(/\/organizations\/lookup/).reply(200, { data: { matches: [
+            { organization: { id: 3, name: 'Sena' }, matched_by: 'name', confidence: 'low' },
+            { organization: { id: 9, name: 'Sena Ltd' }, matched_by: 'name', confidence: 'low' },
+        ] } })
+        mockRouteParams = { id: '9' }
+        globalThis.mockHttp.onGet(/\/organizations\/9$/).reply(200, { data: { id: 9, name: 'Sena Ltd', domains: [] } })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        // The saved name is not checked.
+        expect(wrapper.findComponent({ name: 'DuplicateOrganizationNotice' }).exists()).toBe(false)
+
+        wrapper.vm.onChange('Sena', 'name')
+        await new Promise(resolve => setTimeout(resolve, 400))
+        await flushPromises()
+
+        const links = wrapper.findAll('[data-test="duplicate-organization-link"]')
+        expect(links.map(a => a.attributes('href'))).toEqual(['/organizations/3'])
+        expect(wrapper.find('[data-test="duplicate-organization-use"]').exists()).toBe(false)
+    })
+})

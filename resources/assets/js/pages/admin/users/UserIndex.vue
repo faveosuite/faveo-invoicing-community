@@ -88,7 +88,7 @@
 
 <script setup>
 import { h, ref, reactive, watch, withDirectives } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { vTooltip } from 'floating-vue'
 
 import http from '@/plugins/axios'
@@ -111,6 +111,7 @@ const COMPONENT = 'users-index'
 const baseUrl = useBaseUrl()
 const apiUrl = `/users`
 const route = useRoute()
+const router = useRouter()
 
 const dtRef = ref(null)
 const { selected: selectedUsers, allSelected, toggleRow, toggleAll } = useTableSelection(dtRef)
@@ -136,10 +137,23 @@ watch(() => route.query, (newQuery) => {
     dtRef.value?.refresh()
 }, { deep: true })
 
-function onFilterApply(params) {
+// The address bar follows the filters (so it never claims a filter the list no longer applies);
+// when it changes, the route watcher above reloads the table, otherwise reload it here.
+function setFilters(params) {
     activeFilters.value = params
-    showFilter.value = false
+    const filters = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
+    const others = Object.fromEntries(Object.entries(route.query).filter(([k]) => !allowedUserFilters.includes(k)))
+    const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
+    if (!same(parseUserQuery(route.query), parseUserQuery(filters))) {
+        router.replace({ query: { ...others, ...filters } })
+        return
+    }
     dtRef.value?.refresh()
+}
+
+function onFilterApply(params) {
+    showFilter.value = false
+    setFilters(params)
 }
 
 // The name of the organisation the list is narrowed to (from the filter or an organisation page link).
@@ -158,13 +172,11 @@ watch(() => activeFilters.value.organization_id, async (id) => {
 function clearOrganizationFilter() {
     const rest = { ...activeFilters.value }
     delete rest.organization_id
-    activeFilters.value = rest
-    dtRef.value?.refresh()
+    setFilters(rest)
 }
 
 function onFilterReset() {
-    activeFilters.value = {}
-    dtRef.value?.refresh()
+    setFilters({})
 }
 
 async function exportAll() {

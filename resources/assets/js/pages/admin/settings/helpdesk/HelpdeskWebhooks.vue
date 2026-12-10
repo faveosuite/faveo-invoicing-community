@@ -55,10 +55,15 @@
                                         <li v-for="event in endpoint.events" :key="event" :title="event">{{ eventLabel(event) }}</li>
                                     </ul>
                                 </td>
-                                <td>
-                                    <span class="badge" :class="endpoint.active ? 'bg-success' : 'bg-danger'">
-                                        {{ endpoint.active ? __('helpdesk.webhook_active') : __('helpdesk.webhook_inactive') }}
-                                    </span>
+                                <td data-test="endpoint-status">
+                                    <span class="badge" :class="statusBadge(endpoint).class">{{ statusBadge(endpoint).label }}</span>
+                                    <!-- An endpoint that keeps failing is not healthy, even while it is switched on. -->
+                                    <div v-if="endpoint.failing_since" class="small text-danger mt-1" data-test="failing-since">
+                                        {{ __('helpdesk.webhook_failing_since', { time: formatDateTime(endpoint.failing_since) }) }}
+                                    </div>
+                                    <div class="small text-muted" data-test="last-success">
+                                        {{ endpoint.last_success_at ? __('helpdesk.webhook_last_success', { time: formatDateTime(endpoint.last_success_at) }) : __('helpdesk.webhook_never_delivered') }}
+                                    </div>
                                 </td>
                                 <td>{{ endpoint.failure_count }}</td>
                                 <td class="text-end text-nowrap">
@@ -211,6 +216,7 @@ import { onMounted, reactive, ref } from 'vue'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
+import { useAlertStore } from '@/core/stores/alert.js'
 
 const COMPONENT = 'helpdesk-webhooks'
 const API = '/helpdesk/webhooks'
@@ -266,6 +272,13 @@ function rowLabel(key, endpoint) {
     return __('helpdesk.row_action', { action: __(key), target: endpoint.url })
 }
 
+// Off (red), on but failing (amber), or on and healthy (green).
+function statusBadge(endpoint) {
+    if (!endpoint.active) return { class: 'bg-danger', label: __('helpdesk.webhook_inactive') }
+    if (endpoint.failing_since) return { class: 'bg-warning text-dark', label: __('helpdesk.webhook_failing') }
+    return { class: 'bg-success', label: __('helpdesk.webhook_active') }
+}
+
 function openCreate() {
     Object.assign(form, { url: '', description: '', events: ['*'] })
     Object.assign(errors, { url: undefined, events: undefined })
@@ -301,10 +314,17 @@ async function createEndpoint() {
     }
 }
 
+// A failed test still answers 200 (delivered: false); it is shown as an error, with the reason the
+// server gives (HTTP status or connection error), and the row is refreshed to show the new failure.
 async function sendTest(endpoint) {
     try {
         const res = await http.post(`${API}/${endpoint.id}/test`, {}, idempotent())
-        successHandler(res, COMPONENT)
+        if (res.data?.data?.delivered === false) {
+            useAlertStore().setAlert({ type: 'danger', message: res.data?.message || __('helpdesk.webhook_test_failed_because', { reason: __('helpdesk.webhook_no_response') }), component_name: COMPONENT })
+        } else {
+            successHandler(res, COMPONENT)
+        }
+        await load()
         if (selected.value?.id === endpoint.id) await loadDeliveries()
     } catch (e) {
         errorHandler(e, COMPONENT)

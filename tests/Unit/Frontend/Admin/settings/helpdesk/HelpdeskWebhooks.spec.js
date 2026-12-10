@@ -3,6 +3,8 @@ jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), error
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import HelpdeskWebhooks from '@/pages/admin/settings/helpdesk/HelpdeskWebhooks.vue'
+import { useAlertStore } from '@/core/stores/alert.js'
+import { successHandler } from '@/helpers/responseHandler'
 
 const ENDPOINT = {
     id: 5, url: 'https://hooks.example.test/in', events: ['invoice.paid', 'payment.failed'], description: 'Desk',
@@ -173,6 +175,43 @@ describe('HelpdeskWebhooks.vue', () => {
 
         expect(JSON.parse(globalThis.mockHttp.history.patch[0].data)).toEqual({ active: false })
         expect(globalThis.mockHttp.history.post.some(r => r.url.endsWith('/5/test'))).toBe(true)
+    })
+
+    it('shows a failed test as an error with the reason, not as a success', async () => {
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/test$/).reply(200, {
+            success: true, message: 'The test delivery failed: HTTP 500.', data: { delivered: false, response_code: 500 },
+        })
+        const wrapper = mountPage()
+        await flushPromises()
+        successHandler.mockClear()
+
+        await wrapper.find('[data-test="endpoint-5"] [data-test="test"]').trigger('click')
+        await flushPromises()
+
+        expect(successHandler).not.toHaveBeenCalled()
+        expect(useAlertStore().setAlert).toHaveBeenCalledWith({ type: 'danger', message: 'The test delivery failed: HTTP 500.', component_name: 'helpdesk-webhooks' })
+    })
+
+    it('marks an endpoint that keeps failing, with when it started and its last success', async () => {
+        globalThis.mockHttp.reset()
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks$/).reply(200, { data: { endpoints: [
+            { ...ENDPOINT, failure_count: 33, failing_since: '2026-01-05T08:12:00Z', last_success_at: '2026-01-04T10:00:00Z' },
+            { ...ENDPOINT, id: 6, failure_count: 0, failing_since: null, last_success_at: null },
+        ] } })
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/events$/).reply(200, EVENTS)
+        const wrapper = mountPage()
+        await flushPromises()
+
+        const failing = wrapper.find('[data-test="endpoint-5"] [data-test="endpoint-status"]')
+        expect(failing.find('.badge').text()).toBe('helpdesk.webhook_failing')
+        expect(failing.find('.badge').classes()).toContain('bg-warning')
+        expect(failing.find('[data-test="failing-since"]').exists()).toBe(true)
+        expect(failing.find('[data-test="last-success"]').text()).toBe('helpdesk.webhook_last_success')
+
+        const healthy = wrapper.find('[data-test="endpoint-6"] [data-test="endpoint-status"]')
+        expect(healthy.find('.badge').text()).toBe('helpdesk.webhook_active')
+        expect(healthy.find('[data-test="failing-since"]').exists()).toBe(false)
+        expect(healthy.find('[data-test="last-success"]').text()).toBe('helpdesk.webhook_never_delivered')
     })
 
     it('shows the empty state', async () => {

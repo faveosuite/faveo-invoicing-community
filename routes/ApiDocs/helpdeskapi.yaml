@@ -606,7 +606,7 @@ paths:
     post:
       tags: [Webhooks]
       summary: Send a test ping now
-      description: Reports the receiver's status code. Scope `webhooks.manage`.
+      description: "Reports the receiver's status code. A failed test is still a 200: `data.delivered` is false and `message` gives the reason (HTTP status or connection error). Scope `webhooks.manage`."
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -730,7 +730,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Envelope"
         "409":
-          description: "`external_ref_taken`"
+          description: "`external_ref_taken`: one of `external_refs` is already linked to another organisation (`data.organization_id`). Nothing is created."
           content:
             application/json:
               schema:
@@ -814,14 +814,14 @@ paths:
     patch:
       tags: [Organisations]
       summary: Update an organisation
-      description: Scope `organizations.write`.
+      description: Send only the fields to change. External references are not changed here (sending `external_refs` is a 412); use PUT or DELETE `/organizations/{id}/external-refs/{system}`. Scope `organizations.write`.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/OrganizationInput"
+              $ref: "#/components/schemas/OrganizationUpdate"
       responses:
         "200":
           description: Updated
@@ -868,7 +868,7 @@ paths:
     post:
       tags: [Organisations]
       summary: Add members
-      description: Clients only (staff accounts are refused). Scope `organizations.write`.
+      description: "Clients only (staff accounts are refused). New members join with `role` (default `member`). Clients who are already members keep their role unless `role` is sent, and are listed in `data.already_members`; `data.added` lists only the new members. A client's first organisation becomes their primary one. Scope `organizations.write`."
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -1265,6 +1265,14 @@ components:
           type: object
           additionalProperties: { type: string }
           example: { faveo: "1207" }
+    OrganizationUpdate:
+      type: object
+      description: Any of the fields; `external_refs` is not accepted here.
+      properties:
+        name: { type: string, minLength: 2, maxLength: 191 }
+        domains: { type: array, maxItems: 50, items: { type: string } }
+        account_manager_id: { type: integer, nullable: true }
+        notes: { type: string, nullable: true }
     WebhookEventName:
       type: string
       enum:

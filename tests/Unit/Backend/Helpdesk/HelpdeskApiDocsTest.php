@@ -128,6 +128,20 @@ class HelpdeskApiDocsTest extends TestCase
     }
 
     /**
+     * PATCH /organizations/{id} refuses external_refs (412), so its documented body must not offer them.
+     */
+    public function test_organisation_update_body_does_not_offer_external_refs(): void
+    {
+        $content = (string) file_get_contents(base_path(self::DOC));
+        $this->assertMatchesRegularExpression('#summary: Update an organisation\n(?:.*\n){1,10}?\s+\$ref: "\#/components/schemas/OrganizationUpdate"#', $content);
+
+        preg_match('/^    OrganizationUpdate:\n((?: {6,}.*\n)+)/m', $content, $m);
+        $this->assertNotEmpty($m, 'OrganizationUpdate schema missing');
+        $this->assertStringContainsString('name:', $m[1]);
+        $this->assertStringNotContainsString('external_refs:', $m[1]);
+    }
+
+    /**
      * Create endpoints answer 201 (HelpdeskResponses::ok(..., 201)); the document must say so.
      */
     public function test_create_endpoints_document_201(): void

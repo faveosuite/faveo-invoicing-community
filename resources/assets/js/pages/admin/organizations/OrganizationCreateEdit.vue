@@ -13,6 +13,8 @@
                     <div class="row">
                         <div class="col-md-6">
                             <TextField name="name" :label="__('organizations.name')" :required="true" :value="form.name" :onChange="onChange" :error="errors.name" placeholder="Acme Ltd" />
+                            <!-- Checked only for a new name, so editing an organisation's notes does not nag. -->
+                            <DuplicateOrganizationNotice v-if="form.name.trim() !== originalName" :name="form.name" :excludeId="id ?? null" />
                         </div>
                         <div class="col-md-6">
                             <DynamicSelect
@@ -59,6 +61,7 @@ import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { normaliseDomain } from './organizationUtils.js'
+import DuplicateOrganizationNotice from './components/DuplicateOrganizationNotice.vue'
 
 const COMPONENT = 'organization-form'
 const SHOW_COMPONENT = 'organization-show'
@@ -74,6 +77,8 @@ const domainInput = ref('')
 const domainError = ref('')
 
 const form = reactive({ name: '', domains: [], account_manager: null, notes: '' })
+// The saved name of the organisation being edited (empty when creating).
+const originalName = ref('')
 const errors = reactive({})
 
 function onChange(value, name) {
@@ -116,6 +121,7 @@ async function load() {
             account_manager: org.account_manager ? { id: org.account_manager.id, name: org.account_manager.name } : null,
             notes: org.notes ?? '',
         })
+        originalName.value = form.name.trim()
     } catch (e) {
         errorHandler(e, COMPONENT)
     } finally {

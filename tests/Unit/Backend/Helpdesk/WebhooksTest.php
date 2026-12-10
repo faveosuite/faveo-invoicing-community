@@ -21,6 +21,7 @@ use App\Services\Webhooks\WebhookEvents;
 use App\Services\Webhooks\WebhookSigner;
 use App\Services\Webhooks\WebhookUrlGuard;
 use App\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -514,6 +515,22 @@ class WebhooksTest extends DBTestCase
         $rotated = (string) $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/rotate-secret")->assertOk()->json('data.secret');
         $this->assertNotSame($secret, $rotated);
         $this->assertSame($rotated, $endpoint->fresh()?->secret);
+    }
+
+    public function test_a_failed_test_ping_says_why(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        Http::fake([self::RECEIVER => Http::response('down', 500)]);
+
+        $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")
+            ->assertOk()->assertJsonPath('data.delivered', false)->assertJsonPath('data.response_code', 500)
+            ->assertJsonPath('message', 'The test delivery failed: HTTP 500.');
+
+        Http::fake([self::RECEIVER => fn () => throw new ConnectionException('Connection refused')]);
+        $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")
+            ->assertOk()->assertJsonPath('data.delivered', false)->assertJsonPath('data.response_code', null)
+            ->assertJsonPath('message', 'The test delivery failed: Connection refused.');
     }
 
     public function test_a_pending_delivery_is_not_redelivered(): void

@@ -68,6 +68,11 @@ describe('OrganizationMembers.vue', () => {
             expect(templates.role(null, noName).props['aria-label']).toBe('organizations.role_of|ann@acme.test')
             expect(templates.action(null, jane).props['aria-label']).toBe('organizations.remove_member_named|Jane Example (jane@acme.test)')
             expect(templates.is_primary(null, jane).props['aria-label']).toBe('organizations.make_primary_for|Jane Example (jane@acme.test)')
+
+            // The primary member's star is not an empty cell to a screen reader.
+            const star = mount({ render: () => templates.is_primary(null, { ...jane, is_primary: true }) })
+            expect(star.find('i.fa-star').attributes('aria-hidden')).toBe('true')
+            expect(star.find('.visually-hidden').text()).toBe('organizations.primary_organization_of|Jane Example (jane@acme.test)')
         } finally {
             globalThis.__ = original
         }

@@ -163,6 +163,7 @@
 
 <script setup>
 import { reactive, watch } from 'vue'
+import http from '@/plugins/axios'
 import TextField from '@/components/Reusable/FormField/TextField.vue'
 
 const props = defineProps({
@@ -227,11 +228,28 @@ function resolveForm(values, current = {}) {
 
 const form = reactive(resolveForm(props.initialValues))
 
+// A list opened with ?organization_id= (from an organisation page) has only the id. Fetch the
+// organisation so the field shows it and Apply keeps the filter instead of silently dropping it.
+async function resolveOrganization(id) {
+    if (id == null || id === '' || form.organization_id) return
+    try {
+        const res = await http.get(`/organizations/${id}`)
+        const org = res.data?.data
+        if (org && String(props.initialValues.organization_id) === String(id)) {
+            form.organization_id = { id: org.id, name: org.name }
+        }
+    } catch {
+        // Unknown or deleted organisation: the field stays empty.
+    }
+}
+resolveOrganization(props.initialValues.organization_id)
+
 // The route can navigate /users -> /users?... without remounting this
 // component (RouterView isn't keyed on the route), so the form built once
 // above goes stale on a second "View all" visit unless we re-map it here.
 watch(() => props.initialValues, (values) => {
     Object.assign(form, resolveForm(values, form))
+    resolveOrganization(values.organization_id)
 })
 
 function apply() {

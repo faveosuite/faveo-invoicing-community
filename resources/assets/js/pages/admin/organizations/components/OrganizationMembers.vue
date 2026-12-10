@@ -129,15 +129,19 @@ const options = {
             'aria-label': __('organizations.role_of', { name: memberName(row) }),
             onChange: (e) => updateMember(row, { role: e.target.value }),
         }, ORGANIZATION_ROLES.map(role => h('option', { value: role, selected: role === row.role }, roleLabel(role)))),
+        // The primary member's star is named for screen readers, as the other rows' buttons are.
         is_primary: (f, row) => row.is_primary
-            ? h('i', { class: 'fas fa-star text-warning', title: __('organizations.primary') })
+            ? h('span', { title: __('organizations.primary'), 'data-test': 'primary-marker' }, [
+                h('i', { class: 'fas fa-star text-warning', 'aria-hidden': 'true' }),
+                h('span', { class: 'visually-hidden' }, __('organizations.primary_organization_of', { name: memberName(row) })),
+            ])
             : h('button', {
                 class: 'btn btn-xs btn-light',
                 type: 'button',
                 title: __('organizations.make_primary'),
                 'aria-label': __('organizations.make_primary_for', { name: memberName(row) }),
                 onClick: () => updateMember(row, { is_primary: true }),
-            }, h('i', { class: 'far fa-star' })),
+            }, h('i', { class: 'far fa-star', 'aria-hidden': 'true' })),
         joined_at: (f, row) => row.joined_at ? formatDate(row.joined_at) : '—',
         action: (f, row) => h('button', {
             class: 'btn btn-light table_btn',

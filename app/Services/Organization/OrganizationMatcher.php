@@ -111,6 +111,9 @@ class OrganizationMatcher
                 ->whereNull('organizations.deleted_at')
                 ->where(DB::raw('LOWER(users.email)'), $email)
                 ->orderByDesc('organization_user.is_primary')
+                // Stable order for the rest: the organisation the client joined first comes next.
+                ->orderBy('organization_user.created_at')
+                ->orderBy('organization_user.id')
                 ->pluck('organization_user.organization_id')->map(fn ($id): int => (int) $id);
             if ($byMember->isNotEmpty()) {
                 return $this->hydrate($byMember->map(fn (int $id): array => ['id' => $id, 'matched_by' => 'member', 'confidence' => 'exact'])->values()->all());

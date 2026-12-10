@@ -10,6 +10,7 @@ use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Organization\Organization;
 use App\Services\Helpdesk\HelpdeskScopes;
+use App\Services\Organization\OrganizationService;
 use App\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -170,6 +171,137 @@ class OrganizationControllerTest extends DBTestCase
         $this->getJson("/organizations/{$a->id}")->assertJsonPath('data.external_refs.0.external_id', '1300');
         $this->deleteJson("/organizations/{$a->id}/external-refs/faveo")->assertOk();
         $this->deleteJson("/organizations/{$a->id}/external-refs/faveo")->assertNotFound();
+    }
+
+    public function test_creating_with_an_external_ref_linked_elsewhere_is_409_and_creates_nothing(): void
+    {
+        $this->registerV3Routes();
+        $owner = Organization::factory()->create(['name' => 'Acme Ltd']);
+        app(OrganizationService::class)->setExternalRef($owner, 'faveo', ['external_id' => '1207'], 'admin:1');
+        $write = $this->issueToken($this->admin, [HelpdeskScopes::ORGANIZATIONS_WRITE], HelpdeskScopes::TOKEN_PREFIX.'W');
+
+        $this->withHeaders($this->bearer($write))->postJson('/v3/organizations', ['name' => 'Acme Copy', 'external_refs' => ['faveo' => '1207']])
+            ->assertStatus(409)->assertJsonPath('success', false)->assertJsonPath('code', 'external_ref_taken')->assertJsonPath('data.organization_id', $owner->id);
+        $this->actingAs($this->admin)->postJson('/organizations', ['name' => 'Acme Copy', 'external_refs' => ['FAVEO' => '1207']])
+            ->assertStatus(409)->assertJsonPath('code', 'external_ref_taken');
+
+        // The transaction rolled back: no organisation (not even a soft-deleted one) and no extra link.
+        $this->assertSame(0, Organization::withTrashed()->where('name', 'Acme Copy')->count());
+        $this->assertDatabaseCount('organization_external_refs', 1);
+    }
+
+    public function test_an_unknown_record_404_carries_the_not_found_code(): void
+    {
+        $this->registerV3Routes();
+        $read = $this->issueToken($this->admin, [HelpdeskScopes::ORGANIZATIONS_READ], HelpdeskScopes::TOKEN_PREFIX.'R');
+
+        $this->withHeaders($this->bearer($read))->getJson('/v3/organizations/987654')
+            ->assertNotFound()->assertJsonPath('success', false)->assertJsonPath('code', 'not_found')->assertJsonPath('message', __('message.record_not_found'));
+        $this->actingAs($this->admin)->getJson('/organizations/987654/summary')->assertNotFound()->assertJsonPath('code', 'not_found');
+    }
+
+    public function test_external_refs_are_not_changed_through_patch(): void
+    {
+        $this->actingAs($this->admin);
+        $org = Organization::factory()->create();
+
+        $this->patchJson("/organizations/{$org->id}", ['external_refs' => ['faveo' => '1']])
+            ->assertStatus(412)->assertJsonStructure(['message' => ['external_refs']]);
+        $this->assertDatabaseCount('organization_external_refs', 0);
+    }
+
+    public function test_the_primary_flag_moves_on_when_the_primary_organisation_is_deleted_or_left(): void
+    {
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane@primary.test');
+        [$first, $second, $third] = [Organization::factory()->create(['name' => 'B First']), Organization::factory()->create(['name' => 'C Second']), Organization::factory()->create(['name' => 'A Third'])];
+        foreach ([$first, $second, $third] as $org) {
+            $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id]])->assertOk();
+        }
+        $primaryOf = fn (): array => DB::table('organization_user')->where('user_id', $jane->id)->where('is_primary', true)->pluck('organization_id')->map(fn ($id): int => (int) $id)->all();
+        $this->assertSame([$first->id], $primaryOf());
+
+        // Deleting the primary organisation hands the flag to the organisation joined next.
+        $this->deleteJson("/organizations/{$first->id}")->assertOk();
+        $this->assertSame([$second->id], $primaryOf());
+        $this->getJson("/users/{$jane->id}/organizations")->assertOk()
+            ->assertJsonPath('data.0.id', $second->id)->assertJsonPath('data.0.is_primary', true)->assertJsonPath('data.1.is_primary', false);
+
+        // Leaving it does the same.
+        $this->deleteJson("/organizations/{$second->id}/members/{$jane->id}")->assertOk();
+        $this->assertSame([$third->id], $primaryOf());
+
+        // A later organisation does not take the flag from a live primary one.
+        $fourth = Organization::factory()->create();
+        $this->postJson("/organizations/{$fourth->id}/members", ['user_ids' => [$jane->id]])->assertOk();
+        $this->assertSame([$third->id], $primaryOf());
+
+        // Leaving the last organisation leaves no flag behind.
+        $this->deleteJson("/organizations/{$third->id}/members/{$jane->id}")->assertOk();
+        $this->deleteJson("/organizations/{$fourth->id}/members/{$jane->id}")->assertOk();
+        $this->assertSame([], $primaryOf());
+    }
+
+    public function test_a_client_whose_primary_flag_sits_on_a_deleted_organisation_gets_a_live_one(): void
+    {
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane@stale-primary.test');
+        // State left by the old behaviour: the flag on a deleted organisation, a live one without it.
+        $gone = Organization::factory()->create();
+        $gone->members()->attach($jane->id, ['role' => 'member', 'is_primary' => true]);
+        $gone->delete();
+        $live = Organization::factory()->create();
+        $live->members()->attach($jane->id, ['role' => 'member', 'is_primary' => false]);
+
+        $new = Organization::factory()->create();
+        $this->postJson("/organizations/{$new->id}/members", ['user_ids' => [$jane->id]])->assertOk()->assertJsonPath('data.added', [$jane->id]);
+
+        $flags = DB::table('organization_user')->where('user_id', $jane->id)->pluck('is_primary', 'organization_id')->map(fn ($v): bool => (bool) $v)->all();
+        $this->assertSame([$gone->id => false, $live->id => true, $new->id => false], $flags);
+    }
+
+    public function test_the_repair_migration_gives_clients_without_a_live_primary_one(): void
+    {
+        $jane = $this->client('jane@repair.test');
+        $john = $this->client('john@repair.test');
+        $gone = Organization::factory()->create();
+        $gone->members()->attach([$jane->id => ['role' => 'member', 'is_primary' => true]]);
+        $gone->delete();
+        $a = Organization::factory()->create();
+        $b = Organization::factory()->create();
+        $a->members()->attach([$jane->id => ['role' => 'member', 'is_primary' => false], $john->id => ['role' => 'member', 'is_primary' => false]]);
+        $b->members()->attach([$jane->id => ['role' => 'member', 'is_primary' => false], $john->id => ['role' => 'member', 'is_primary' => true]]);
+
+        (require base_path('database/migrations/2026_12_10_000006_settle_primary_organizations.php'))->up();
+
+        $primary = fn (User $u): array => DB::table('organization_user')->where('user_id', $u->id)->where('is_primary', true)->pluck('organization_id')->map(fn ($id): int => (int) $id)->all();
+        $this->assertSame([$a->id], $primary($jane));
+        // A client who has a live primary organisation keeps it.
+        $this->assertSame([$b->id], $primary($john));
+    }
+
+    public function test_adding_an_existing_member_keeps_their_role_unless_a_role_is_sent(): void
+    {
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane.doe@role-keep.test');
+        $jane->forceFill(['first_name' => 'Jane', 'last_name' => 'Doe'])->save();
+        $org = Organization::factory()->create(['name' => 'Acme Role']);
+        $role = fn (): string => (string) DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $jane->id])->value('role');
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'role' => 'billing_contact'])->assertOk();
+
+        // The client profile's "Add to organisation" sends no role: nothing changes and it says so.
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id]])->assertOk()
+            ->assertJsonPath('data.added', [])->assertJsonPath('data.already_members', [$jane->id])
+            ->assertJsonPath('message', __('organizations.already_members'));
+        $this->assertSame('billing_contact', $role());
+
+        // An explicit role is applied, and the trail records the change.
+        Event::fake([OrganizationChanged::class]);
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'role' => 'owner'])->assertOk()->assertJsonPath('data.added', []);
+        $this->assertSame('owner', $role());
+        Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::UPDATED && $e->changed === ['members']);
+        $summaries = collect($this->getJson("/organizations/{$org->id}/activity")->assertOk()->json('data.data'))->pluck('summary')->all();
+        $this->assertContains('Member updated: Jane Doe <jane.doe@role-keep.test> (role: Billing contact → Owner)', $summaries);
     }
 
     public function test_rollups_sum_across_members_and_currencies(): void

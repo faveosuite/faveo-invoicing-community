@@ -55,6 +55,8 @@
                 <form v-else class="border rounded p-2" data-test="create-form" @submit.prevent="createAndAdd">
                     <label class="form-label fw-bold small" for="new-organization-name">{{ __('organizations.new_organization_name') }}</label>
                     <input id="new-organization-name" ref="nameInput" v-model="newName" class="form-control form-control-sm mb-2" maxlength="191" required data-test="new-org-name">
+                    <!-- The prefilled company often names an organisation that already exists: offer it. -->
+                    <DuplicateOrganizationNotice :name="newName" useLabel="organizations.add_instead" @use="addInstead" />
                     <div class="d-flex flex-wrap gap-2">
                         <button type="submit" class="btn btn-primary btn-sm" :disabled="newName.trim().length < 2 || saving" data-test="create-and-add">
                             <i class="fas fa-plus me-1" aria-hidden="true"></i>{{ __('organizations.create_and_add') }}
@@ -73,6 +75,7 @@ import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { roleLabel } from '../organizationUtils.js'
 import OrganizationChips from './OrganizationChips.vue'
+import DuplicateOrganizationNotice from './DuplicateOrganizationNotice.vue'
 
 const props = defineProps({
     userId: { type: [Number, String], required: true },
@@ -108,9 +111,12 @@ async function load() {
     }
 }
 
+// No role is sent: a client who is already a member keeps the role they have, and is told so.
 async function addTo(organization, message) {
     const res = await http.post(`/organizations/${organization.id}/members`, { user_ids: [Number(props.userId)] })
-    successHandler({ ...res, data: { ...res.data, message } }, props.componentName)
+    const added = (res.data?.data?.added ?? []).map(Number).includes(Number(props.userId))
+    const text = added ? message : __('organizations.already_member_of', { name: organization.name })
+    successHandler({ ...res, data: { ...res.data, message: text } }, props.componentName)
     await load()
 }
 
@@ -120,6 +126,19 @@ async function add() {
     try {
         await addTo(target.value, __('organizations.added_to', { name: target.value.name }))
         target.value = null
+    } catch (e) {
+        errorHandler(e, props.componentName)
+    } finally {
+        saving.value = false
+    }
+}
+
+async function addInstead(organization) {
+    saving.value = true
+    try {
+        await addTo(organization, __('organizations.added_to', { name: organization.name }))
+        creating.value = false
+        newName.value = ''
     } catch (e) {
         errorHandler(e, props.componentName)
     } finally {

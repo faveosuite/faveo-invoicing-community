@@ -96,17 +96,19 @@
                                         <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">{{ __('organizations.next_expiry') }}</div><div class="fw-bold">{{ summary.next_expiry ? formatDate(summary.next_expiry) : '—' }}</div></div></div>
                                     </div>
                                     <p v-if="summary.currencies.length" class="text-muted small mb-1">{{ __('organizations.rollup_explained') }}</p>
-                                    <table v-if="summary.currencies.length" class="table table-sm" data-test="currency-totals">
-                                        <thead><tr><th scope="col">{{ __('message.currency') }}</th><th scope="col" class="text-end">{{ __('organizations.invoice_total') }}</th><th scope="col" class="text-end">{{ __('organizations.amount_paid') }}</th><th scope="col" class="text-end">{{ __('organizations.outstanding') }}</th></tr></thead>
-                                        <tbody>
-                                            <tr v-for="row in summary.currencies" :key="row.currency">
-                                                <td>{{ row.currency }}</td>
-                                                <td class="text-end">{{ row.invoice_total }}</td>
-                                                <td class="text-end text-success">{{ row.amount_paid }}</td>
-                                                <td class="text-end" :class="{ 'text-danger': Number(row.balance) > 0 }">{{ row.balance }}</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
+                                    <div v-if="summary.currencies.length" class="table-responsive" data-test="currency-totals-wrap">
+                                        <table class="table table-sm" data-test="currency-totals">
+                                            <thead><tr><th scope="col">{{ __('message.currency') }}</th><th scope="col" class="text-end">{{ __('organizations.invoice_total') }}</th><th scope="col" class="text-end">{{ __('organizations.amount_paid') }}</th><th scope="col" class="text-end">{{ __('organizations.outstanding') }}</th></tr></thead>
+                                            <tbody>
+                                                <tr v-for="row in summary.currencies" :key="row.currency">
+                                                    <td>{{ row.currency }}</td>
+                                                    <td class="text-end">{{ row.invoice_total }}</td>
+                                                    <td class="text-end text-success">{{ row.amount_paid }}</td>
+                                                    <td class="text-end" :class="{ 'text-danger': Number(row.balance) > 0 }">{{ row.balance }}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </template>
                             </div>
 

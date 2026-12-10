@@ -159,19 +159,20 @@ class Handler extends ExceptionHandler
     }
 
     /**
-     * Response for a missing record.
+     * Response for a missing record. Carries the machine-readable code every 404 of the
+     * Helpdesk API documents, alongside the usual success/message pair.
      */
     private function notFoundResponse(): JsonResponse
     {
-        return errorResponse(__('message.record_not_found'), FaveoStatusCode::NotFound->value);
+        return response()->json(['success' => false, 'message' => __('message.record_not_found'), 'code' => 'not_found'], FaveoStatusCode::NotFound->value);
     }
 
     /**
-     * Response for an invalid API endpoint.
+     * Response for an invalid API endpoint (or abort(404)).
      */
     private function invalidEndpointResponse(): JsonResponse
     {
-        return errorResponse(__('message.invalid-api-endpoint'), FaveoStatusCode::NotFound->value);
+        return response()->json(['success' => false, 'message' => __('message.invalid-api-endpoint'), 'code' => 'not_found'], FaveoStatusCode::NotFound->value);
     }
 
     /**

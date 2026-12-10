@@ -78,12 +78,17 @@ class OrganizationController extends Controller
     {
         $data = $request->validate($this->rules(true));
 
-        $organization = $this->service->create(
-            $data,
-            $this->actor($request),
-            $request->bearerToken() !== null ? 'api' : 'manual',
-            $this->linkedBy($request),
-        );
+        try {
+            $organization = $this->service->create(
+                $data,
+                $this->actor($request),
+                $request->bearerToken() !== null ? 'api' : 'manual',
+                $this->linkedBy($request),
+            );
+        } catch (ExternalRefTakenException $e) {
+            // Same answer as PUT external-refs/{system}; the transaction left nothing behind.
+            return $this->fail(__('organizations.external_ref_taken'), 'external_ref_taken', 409, ['organization_id' => $e->organizationId]);
+        }
 
         return $this->ok($this->presentFresh($organization), __('organizations.created'), 201);
     }
@@ -195,9 +200,15 @@ class OrganizationController extends Controller
             return errorResponse(['emails' => __('organizations.emails_not_found', ['emails' => implode(', ', $notFound)])], 412);
         }
 
-        $added = $this->service->addMembers($organization, array_values(array_unique($userIds)), $data['role'] ?? 'member', $this->actor($request));
+        // No role given: new members join as "member" and existing members keep the role they have.
+        $userIds = array_values(array_unique($userIds));
+        $added = $this->service->addMembers($organization, $userIds, $data['role'] ?? null, $this->actor($request));
+        $already = array_values(array_diff($userIds, $added));
 
-        return $this->ok(['added' => $added, 'members_count' => $organization->members()->count()], __('organizations.members_added'));
+        return $this->ok(
+            ['added' => $added, 'already_members' => $already, 'members_count' => $organization->members()->count()],
+            $added === [] && $already !== [] ? __('organizations.already_members') : __('organizations.members_added'),
+        );
     }
 
     /**

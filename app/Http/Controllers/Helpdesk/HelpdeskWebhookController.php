@@ -214,7 +214,10 @@ class HelpdeskWebhookController extends Controller
             'response_code' => $result['status'],
             'error' => $result['error'],
             'delivery' => $this->presentDelivery($delivery),
-        ], $result['ok'] ? __('helpdesk.webhook_test_ok') : __('helpdesk.webhook_test_failed'));
+        ], $result['ok'] ? __('helpdesk.webhook_test_ok') : __('helpdesk.webhook_test_failed_because', [
+            // Why it failed, in the words the delivery log uses: the HTTP status, or the connection error.
+            'reason' => $result['status'] ? 'HTTP '.$result['status'] : ($result['error'] ?: __('helpdesk.webhook_no_response')),
+        ]));
     }
 
     /**

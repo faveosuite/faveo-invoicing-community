@@ -165,6 +165,43 @@ describe('UserOrganizationsCard.vue', () => {
         expect(wrapper.find('[data-test="create-form"]').exists()).toBe(false)
     })
 
+    it('says when the client is already a member, instead of claiming they were added', async () => {
+        globalThis.mockHttp.onGet(/\/users\/7\/organizations$/).reply(200, { data: [ACME] })
+        globalThis.mockHttp.onPost(/\/organizations\/41\/members$/).reply(200, { message: 'Already members.', data: { added: [], already_members: [7] } })
+        const wrapper = mountCard()
+        await flushPromises()
+
+        wrapper.vm.target = { id: 41, name: 'Acme Ltd' }
+        await wrapper.vm.add()
+        await flushPromises()
+
+        // No role is sent, so the server keeps the client's role.
+        expect(JSON.parse(globalThis.mockHttp.history.post[0].data)).toEqual({ user_ids: [7] })
+        expect(successHandler.mock.calls.at(-1)[0].data.message).toBe('organizations.already_member_of|Acme Ltd')
+    })
+
+    it('warns that the prefilled name already exists and offers to add the client to it instead', async () => {
+        globalThis.mockHttp.onGet(/\/users\/7\/organizations$/).reply(200, { data: [] })
+        globalThis.mockHttp.onGet(/\/organizations\/lookup/).reply(200, { data: { matches: [{ organization: { id: 41, name: 'Acme Ltd' }, matched_by: 'name', confidence: 'low' }] } })
+        globalThis.mockHttp.onPost(/\/organizations\/41\/members$/).reply(200, { message: 'Members added.', data: { added: [7] } })
+        const wrapper = mountCard()
+        await flushPromises()
+
+        await wrapper.find('[data-test="show-create"]').trigger('click')
+        await new Promise(resolve => setTimeout(resolve, 400))
+        await flushPromises()
+
+        expect(globalThis.mockHttp.history.get.find(r => r.url.endsWith('/organizations/lookup')).params).toEqual({ name: 'Acme Ltd' })
+        const notice = wrapper.find('[data-test="duplicate-organization"]')
+        expect(notice.find('a').attributes('href')).toBe('/organizations/41')
+        await notice.find('[data-test="duplicate-organization-use"]').trigger('click')
+        await flushPromises()
+
+        expect(globalThis.mockHttp.history.post.map(r => r.url)).toEqual(['/organizations/41/members'])
+        expect(successHandler.mock.calls.at(-1)[0].data.message).toBe('organizations.added_to|Acme Ltd')
+        expect(wrapper.find('[data-test="create-form"]').exists()).toBe(false)
+    })
+
     it('will not create an organisation with a one-letter name', async () => {
         globalThis.mockHttp.onGet(/\/users\/7\/organizations$/).reply(200, { data: [] })
         const wrapper = mountCard({ company: '' })

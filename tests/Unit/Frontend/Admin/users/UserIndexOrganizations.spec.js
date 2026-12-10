@@ -1,8 +1,9 @@
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
+const mockReplace = jest.fn()
 jest.mock('vue-router', () => {
     const { h } = require('vue')
     return {
-        useRouter: () => ({ push: jest.fn() }),
+        useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
         useRoute: () => ({ path: '/users', params: {}, query: { organization_id: '41' } }),
         RouterLink: { name: 'RouterLink', props: ['to'], render() { return h('a', { href: String(this.to) }, this.$slots.default?.()) } },
     }
@@ -51,6 +52,8 @@ describe('UserIndex.vue organisations', () => {
         await wrapper.find('[data-test="clear-org-filter"]').trigger('click')
         expect(wrapper.find('[data-test="org-filter-banner"]').exists()).toBe(false)
         expect(wrapper.vm.tableOptions.requestAdapter({ page: 1 }).organization_id).toBeUndefined()
+        // The address bar drops it too, so it no longer claims a filter the list does not apply.
+        expect(mockReplace).toHaveBeenLastCalledWith({ query: {} })
     })
 
     it('shows organisation chips under the client name', () => {

@@ -159,7 +159,7 @@ class OrganizationSuggester
                 $actor,
                 'backfill',
             );
-            $added = $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), 'member', $actor);
+            $added = $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), null, $actor);
             $this->resolve($suggestion, OrganizationSuggestion::ACCEPTED, $actor, $organization->id, [
                 'created_organization' => true,
                 'added_user_ids' => $added,
@@ -183,7 +183,7 @@ class OrganizationSuggester
                 $this->organizations->update($organization, ['domains' => $domains], $actor);
                 $addedDomain = $suggestion->domain;
             }
-            $added = $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), 'member', $actor);
+            $added = $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), null, $actor);
             $this->resolve($suggestion, OrganizationSuggestion::MERGED, $actor, $organization->id, [
                 'added_user_ids' => $added,
                 'added_domain' => $addedDomain,
