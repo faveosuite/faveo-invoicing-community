@@ -140,7 +140,7 @@ class OrganizationController extends Controller
             $this->service->delete($organization, $this->actor($request));
         }
 
-        return $this->ok(['deleted' => $organizations->count()], __('organizations.deleted'));
+        return $this->ok(['deleted' => $organizations->count()], trans_choice('organizations.deleted_count', $organizations->count(), ['count' => $organizations->count()]));
     }
 
     /**

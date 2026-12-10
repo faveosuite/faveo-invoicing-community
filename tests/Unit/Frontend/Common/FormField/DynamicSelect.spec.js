@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
+import { nextTick } from 'vue'
 
 // jsdom does not implement IntersectionObserver
 globalThis.IntersectionObserver = class {
@@ -172,5 +173,41 @@ describe('DynamicSelect.vue', () => {
         await flushPromises()
         expect(wrapper.vm.listElements.map(e => e.id)).toEqual([20])
         expect(wrapper.vm.isLoading).toBe(false)
+    })
+})
+
+describe('DynamicSelect.vue accessible name', () => {
+    // The real vue-select names its combobox "Search for option" and points the search box at it.
+    const mountReal = (props = {}) => mount(DynamicSelect, {
+        props: { name: 'add_to_organization', label: 'Add to organisation', onChange: jest.fn(), ...props },
+        global: { stubs: { loader: true, ToolTip: true } },
+        attachTo: document.body,
+    })
+
+    it('names the combobox and the search box by the visible label', async () => {
+        const wrapper = mountReal()
+        await nextTick()
+        const label = wrapper.find('label')
+        expect(label.attributes('id')).toBe('add_to_organization-label')
+        expect(label.attributes('for')).toBe('add_to_organization')
+        expect(wrapper.find('.vs__search').attributes('id')).toBe('add_to_organization')
+        expect(wrapper.find('.vs__search').attributes('aria-labelledby')).toBe('add_to_organization-label')
+        expect(wrapper.find('.vs__dropdown-toggle').attributes('aria-labelledby')).toBe('add_to_organization-label')
+        wrapper.unmount()
+    })
+
+    it('keeps the label after the value changes', async () => {
+        const wrapper = mountReal({ elements: [{ id: 1, name: 'Acme Ltd' }] })
+        await wrapper.setProps({ value: { id: 1, name: 'Acme Ltd' } })
+        await nextTick()
+        expect(wrapper.find('.vs__search').attributes('aria-labelledby')).toBe('add_to_organization-label')
+        wrapper.unmount()
+    })
+
+    it('leaves vue-select alone when there is no label', async () => {
+        const wrapper = mountReal({ label: '' })
+        await nextTick()
+        expect(wrapper.find('.vs__search').attributes('aria-labelledby')).toMatch(/__combobox$/)
+        wrapper.unmount()
     })
 })

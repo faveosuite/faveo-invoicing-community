@@ -212,6 +212,27 @@ class HelpdeskContextTest extends DBTestCase
         $this->api('/v3/helpdesk/search?q=x')->assertStatus(412);
     }
 
+    public function test_name_search_matches_any_word_and_lists_names_that_start_with_it_first(): void
+    {
+        $jane = User::factory()->create(['role' => 'user', 'first_name' => 'Jane', 'last_name' => 'Wordsearch', 'email' => 'jane@wordsearch-one.test', 'company' => 'Example Traders']);
+        $starts = Organization::factory()->create(['name' => 'Wordsearch Holdings']);
+        $middle = Organization::factory()->create(['name' => 'Acme Wordsearch Ltd']);
+        Organization::factory()->create(['name' => 'Acmewordsearch Ltd']);
+
+        // A surname (or any later word) finds the client, not only the start of the full name.
+        $clients = $this->api('/v3/helpdesk/search?q=wordsearch&types=client')->assertOk()->json('data.results');
+        $this->assertSame([$jane->id], array_column($clients, 'id'));
+
+        // Later words of an organisation name match; names starting with the text come first; a
+        // match inside a word does not count.
+        $orgs = $this->api('/v3/helpdesk/search?q=Wordsearch&types=organization')->assertOk()->json('data.results');
+        $this->assertSame([$starts->id, $middle->id], array_column($orgs, 'id'));
+
+        // A company's later word finds the client too, and "%" is a literal character.
+        $this->assertSame([$jane->id], array_column($this->api('/v3/helpdesk/search?q=Traders&types=client')->assertOk()->json('data.results'), 'id'));
+        $this->assertSame([], $this->api('/v3/helpdesk/search?q='.urlencode('%ordsearch').'&types=client,organization')->assertOk()->json('data.results'));
+    }
+
     public function test_pdf_link_is_signed_and_expires(): void
     {
         $invoice = Invoice::factory()->create(['user_id' => $this->client->id]);

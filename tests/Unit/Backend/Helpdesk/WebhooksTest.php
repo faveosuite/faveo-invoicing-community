@@ -133,6 +133,29 @@ class WebhooksTest extends DBTestCase
         $this->patchJson("/helpdesk/webhooks/{$first}", ['url' => self::RECEIVER, 'description' => 'Same URL, own endpoint'])->assertOk();
     }
 
+    public function test_an_update_with_empty_values_is_refused_and_changes_nothing(): void
+    {
+        [$endpoint] = $this->endpoint(['invoice.paid']);
+        $patch = fn (array $body): TestResponse => $this->withHeaders($this->bearer($this->hookToken))->patchJson("/v3/helpdesk/webhooks/{$endpoint->id}", $body);
+
+        // Same message as on create, never a server error.
+        $patch(['events' => ''])->assertStatus(412)->assertJsonPath('message.events', 'The events field is required.');
+        $patch(['events' => 'invoice.paid'])->assertStatus(412)->assertJsonStructure(['message' => ['events']]);
+        $patch(['url' => ''])->assertStatus(412)->assertJsonStructure(['message' => ['url']]);
+        // "" is not "off": switching an endpoint off takes an explicit false.
+        $patch(['active' => ''])->assertStatus(412)->assertJsonStructure(['message' => ['active']]);
+
+        $endpoint->refresh();
+        $this->assertTrue((bool) $endpoint->active);
+        $this->assertSame(['invoice.paid'], $endpoint->events);
+        $this->assertSame(self::RECEIVER, $endpoint->url);
+
+        // An empty description clears it; false switches the endpoint off.
+        $endpoint->update(['description' => 'Old']);
+        $patch(['description' => '', 'active' => false])->assertOk()->assertJsonPath('data.active', false);
+        $this->assertNull($endpoint->fresh()?->description);
+    }
+
     public function test_private_loopback_metadata_and_plain_http_targets_are_refused(): void
     {
         config(['helpdesk.webhooks.allow_private' => false]);

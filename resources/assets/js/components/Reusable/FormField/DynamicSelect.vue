@@ -1,6 +1,6 @@
 <template>
     <div class="mb-3">
-        <label v-if="label" class="form-label fw-bold" :for="name">
+        <label v-if="label" :id="labelId" class="form-label fw-bold" :for="name">
             {{ label }}<span v-if="required" class="text-danger ms-1">*</span>
             <ToolTip v-if="tooltip" :message="tooltip" size="small" />
         </label>
@@ -123,8 +123,20 @@ let   page          = 1
 let   initialLoaded = false
 
 const hasNextPage = computed(() => Boolean(nextPageUrl.value && props.apiEndpoint))
+const labelId     = computed(() => `${props.name}-label`)
+
+// vue-select names its combobox "Search for option" and points the search box's aria-labelledby
+// at it, which hides the visible label from screen readers. Name both by the label instead.
+function nameControlsByLabel() {
+    const root = vsRef.value?.$el
+    if (!props.label || !root?.querySelectorAll) return
+    root.querySelectorAll('.vs__dropdown-toggle, .vs__search').forEach(el => el.setAttribute('aria-labelledby', labelId.value))
+}
+
+watch(() => props.label, () => nextTick(nameControlsByLabel))
 
 onMounted(() => {
+    nameControlsByLabel()
     observer = new IntersectionObserver(([{ isIntersecting, target }]) => {
         if (!isIntersecting || isLoading.value || !hasNextPage.value) return
 

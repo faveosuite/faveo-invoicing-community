@@ -4,7 +4,8 @@
          :id="label">
 
         <div :class="{ 'col-md-2 flex break': isInlineForm }">
-            <label class="form-label" :for="label" :style="labelStyle">{{ label }}</label>
+            <!-- Tied to the field when the field passes its input id; screen readers then read the label, not the placeholder. -->
+            <label class="form-label" :for="inputId || label" :style="labelStyle">{{ label }}</label>
             <span class="is-danger d-inline-block fw-semibold" :style="[{ marginBottom: '5px' }, labelStyle]" v-if="required">*</span>
             <ToolTip v-if="hint !== '' && !tipRule" :message="getHint(hint)" size="small" />
             <slot name="word-limit-counter"></slot>
@@ -66,6 +67,8 @@ const props = defineProps({
     tipRule:       { type: [Number, Boolean],                    default: false },
     newBtnName:    { type: String,                               default: '' },
     error:         { type: String,                               default: undefined },
+    // id of the input this label names (falls back to the label text, as before).
+    inputId:       { type: String,                               default: '' },
 })
 
 function clickEvent(name) {

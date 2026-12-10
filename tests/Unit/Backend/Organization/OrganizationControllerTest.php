@@ -14,6 +14,7 @@ use App\Services\Organization\OrganizationService;
 use App\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\InteractsWithV3Api;
 use Tests\DBTestCase;
 
@@ -302,6 +303,98 @@ class OrganizationControllerTest extends DBTestCase
         Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::UPDATED && $e->changed === ['members']);
         $summaries = collect($this->getJson("/organizations/{$org->id}/activity")->assertOk()->json('data.data'))->pluck('summary')->all();
         $this->assertContains('Member updated: Jane Doe <jane.doe@role-keep.test> (role: Billing contact → Owner)', $summaries);
+    }
+
+    public function test_an_empty_role_or_flag_is_never_saved_for_a_member(): void
+    {
+        $this->registerV3Routes();
+        $write = $this->bearer($this->issueToken($this->admin, [HelpdeskScopes::ORGANIZATIONS_WRITE], HelpdeskScopes::TOKEN_PREFIX.'W'));
+        $jane = $this->client('jane@empty-role.test');
+        $john = $this->client('john@empty-role.test');
+        $org = Organization::factory()->create(['name' => 'Acme Empty Role']);
+        $pivot = fn (User $u): ?object => DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $u->id])->first(['role', 'is_primary']);
+
+        // Adding with "role": "" is the same as sending no role: new members join as "member".
+        $this->withHeaders($write)->postJson("/v3/organizations/{$org->id}/members", ['emails' => ['jane@empty-role.test'], 'role' => ''])
+            ->assertOk()->assertJsonPath('data.added', [$jane->id]);
+        $this->assertSame('member', $pivot($jane)?->role);
+
+        // ...and existing members keep the role they have.
+        $this->withHeaders($write)->patchJson("/v3/organizations/{$org->id}/members/{$jane->id}", ['role' => 'owner'])->assertOk();
+        $this->withHeaders($write)->postJson("/v3/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'role' => ''])->assertOk();
+        $this->assertSame('owner', $pivot($jane)?->role);
+
+        // Changing a member to an empty role, or the primary flag to "", is refused and changes nothing.
+        $this->withHeaders($write)->patchJson("/v3/organizations/{$org->id}/members/{$jane->id}", ['role' => ''])
+            ->assertStatus(412)->assertJsonStructure(['message' => ['role']]);
+        $this->withHeaders($write)->patchJson("/v3/organizations/{$org->id}/members/{$jane->id}", ['is_primary' => ''])
+            ->assertStatus(412)->assertJsonStructure(['message' => ['is_primary']]);
+        $this->assertSame('owner', $pivot($jane)?->role);
+        $this->assertSame(1, (int) $pivot($jane)?->is_primary);
+
+        // The same refusal on the admin screen's session routes.
+        $this->actingAs($this->admin);
+        $this->patchJson("/organizations/{$org->id}/members/{$jane->id}", ['role' => ''])->assertStatus(412);
+        $this->assertSame('owner', $pivot($jane)?->role);
+        $this->assertNull($pivot($john));
+    }
+
+    public function test_the_service_refuses_a_role_outside_the_list(): void
+    {
+        $service = app(OrganizationService::class);
+        $jane = $this->client('jane@service-role.test');
+        $org = Organization::factory()->create(['name' => 'Acme Service Role']);
+
+        foreach (['', 'admin'] as $role) {
+            try {
+                $service->addMembers($org, [$jane->id], $role, $this->admin);
+                $this->fail("addMembers accepted role '{$role}'");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('role', $e->errors());
+            }
+        }
+        $this->assertSame([], $org->members()->pluck('users.id')->all());
+
+        $service->addMembers($org, [$jane->id], null, $this->admin);
+        $member = $org->members()->where('users.id', $jane->id)->firstOrFail();
+        foreach (['', null, 'admin'] as $role) {
+            try {
+                $service->updateMember($org, $member, ['role' => $role], $this->admin);
+                $this->fail('updateMember accepted role '.var_export($role, true));
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('role', $e->errors());
+            }
+        }
+        $this->assertSame('member', (string) DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $jane->id])->value('role'));
+    }
+
+    public function test_empty_strings_on_organisation_writes_are_refused_not_saved_or_crashing(): void
+    {
+        $this->actingAs($this->admin);
+        $org = Organization::factory()->create(['name' => 'Acme Blank']);
+
+        $this->patchJson("/organizations/{$org->id}", ['name' => ''])->assertStatus(412)->assertJsonStructure(['message' => ['name']]);
+        $this->patchJson("/organizations/{$org->id}", ['domains' => ''])->assertStatus(412)->assertJsonStructure(['message' => ['domains']]);
+        $this->postJson('/organizations', ['name' => 'Acme Blank Refs', 'external_refs' => ''])->assertStatus(412)->assertJsonStructure(['message' => ['external_refs']]);
+        $this->assertSame('Acme Blank', $org->fresh()?->name);
+
+        // An empty optional field clears it.
+        $org->forceFill(['notes' => 'Old note'])->save();
+        $this->patchJson("/organizations/{$org->id}", ['notes' => ''])->assertOk();
+        $this->assertNull($org->fresh()?->notes);
+    }
+
+    public function test_bulk_delete_says_how_many_were_deleted(): void
+    {
+        $this->actingAs($this->admin);
+        $one = Organization::factory()->create(['name' => 'Acme Bulk One']);
+        $two = Organization::factory()->create(['name' => 'Acme Bulk Two']);
+        $three = Organization::factory()->create(['name' => 'Acme Bulk Three']);
+
+        $this->deleteJson('/organizations', ['ids' => [$one->id, $two->id]])->assertOk()
+            ->assertJsonPath('data.deleted', 2)->assertJsonPath('message', '2 organisations deleted.');
+        $this->deleteJson('/organizations', ['ids' => [$three->id]])->assertOk()
+            ->assertJsonPath('data.deleted', 1)->assertJsonPath('message', 'Organisation deleted.');
     }
 
     public function test_rollups_sum_across_members_and_currencies(): void

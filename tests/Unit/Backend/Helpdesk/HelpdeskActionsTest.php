@@ -375,6 +375,18 @@ class HelpdeskActionsTest extends DBTestCase
         $this->assertSame($ends->copy()->addDays(14)->toDateString(), \Illuminate\Support\Carbon::parse($sub->fresh()?->ends_at)->toDateString());
     }
 
+    public function test_empty_optional_action_fields_count_as_not_sent(): void
+    {
+        [$order] = $this->licensedOrder(['Generate License Expiry Date', 'Generate Updates Expiry Date']);
+
+        // "fields": "" is the same as leaving fields out (every date), never a server error.
+        $omitted = $this->action("/v3/helpdesk/orders/{$order->id}/extend", ['days' => 3]);
+        $empty = $this->action("/v3/helpdesk/orders/{$order->id}/extend", ['days' => 3, 'fields' => '', 'reason' => '']);
+        $this->assertNotSame(500, $empty->status());
+        $this->assertSame($omitted->status(), $empty->status());
+        $this->assertSame($omitted->json('code'), $empty->json('code'));
+    }
+
     public function test_extend_refuses_dates_the_licence_type_does_not_allow_and_large_values(): void
     {
         [$order, $sub] = $this->licensedOrder(['Generate License Expiry Date']);

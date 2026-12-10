@@ -86,6 +86,7 @@ use App\License\Controllers\Admin\Views\InstallationViewController;
 use App\Model\Order\Order;
 use App\Services\Helpdesk\HelpdeskScopes;
 use Illuminate\Contracts\View\Factory;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -452,7 +453,10 @@ Route::middleware('installAgora')->group(function (): void {
     // --------------------------------------------------------
     $orgRead = 'token.scope:'.HelpdeskScopes::ORGANIZATIONS_READ.','.HelpdeskScopes::READ;
     $orgWrite = 'token.scope:'.HelpdeskScopes::ORGANIZATIONS_WRITE;
-    Route::prefix('organizations')->group(function () use ($orgRead, $orgWrite): void {
+    // These endpoints treat "" like a missing value, as standard Laravel apps do: the app-wide
+    // ConvertEmptyStringsToNull is off, and an empty string would otherwise skip rules such as
+    // in/boolean/array and be saved as a blank role, a false flag or a string where a list belongs.
+    Route::prefix('organizations')->middleware(ConvertEmptyStringsToNull::class)->group(function () use ($orgRead, $orgWrite): void {
         Route::get('/', [OrganizationController::class, 'index'])->middleware($orgRead);
         Route::post('/', [OrganizationController::class, 'store'])->middleware($orgWrite);
         Route::delete('/', [OrganizationController::class, 'destroyMany']);
@@ -481,7 +485,7 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('admin-search', [AdminSearchController::class, 'search']);
 
     // Organisation suggestions (backfill review) — admin session only
-    Route::prefix('organization-suggestions')->group(function (): void {
+    Route::prefix('organization-suggestions')->middleware(ConvertEmptyStringsToNull::class)->group(function (): void {
         Route::get('/', [OrganizationSuggestionController::class, 'index']);
         Route::post('refresh', [OrganizationSuggestionController::class, 'refresh']);
         Route::post('{id}/accept', [OrganizationSuggestionController::class, 'accept'])->whereNumber('id');
@@ -950,7 +954,8 @@ Route::middleware('installAgora')->group(function (): void {
     // (Settings › Helpdesk connections). Staff only; never used by the client panel.
     // ==========================================================
 
-    Route::prefix('helpdesk')->group(function (): void {
+    // "" counts as a missing value here too (see the organisations group).
+    Route::prefix('helpdesk')->middleware(ConvertEmptyStringsToNull::class)->group(function (): void {
         Route::get('ping', HelpdeskPingController::class)->middleware('token.scope:'.implode(',', HelpdeskScopes::all()));
         Route::get('customer-context', [HelpdeskContextController::class, 'customer'])->middleware('token.scope:'.HelpdeskScopes::READ);
         Route::get('organization-context', [HelpdeskContextController::class, 'organization'])->middleware('token.scope:'.HelpdeskScopes::READ.','.HelpdeskScopes::ORGANIZATIONS_READ);

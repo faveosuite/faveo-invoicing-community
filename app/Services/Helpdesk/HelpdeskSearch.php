@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Unified "find anything" for the helpdesk: exact order number, exact invoice number, full
- * licence code (answered masked), exact e-mail, domain, then a name prefix.
+ * licence code (answered masked), exact e-mail, domain, then any word of a name.
  */
 class HelpdeskSearch
 {
@@ -98,14 +98,22 @@ class HelpdeskSearch
             }
         }
 
-        // Name prefix (at least two characters), only when nothing exact matched.
+        // Any word of a name (at least two characters), only when nothing exact matched: "smith" finds
+        // Jane Smith and "widgets" finds Acme Widgets Ltd. Names that start with the text come first.
         if ($results === [] && mb_strlen($q) >= 2 && ! str_contains($q, '@')) {
-            $prefix = addcslashes($q, '%_\\').'%';
+            $escaped = addcslashes($q, '%_\\');
+            $prefix = $escaped.'%';
+            $word = '% '.$escaped.'%';
             if ($want('client')) {
+                $fullName = "CONCAT(first_name, ' ', last_name)";
                 $clients = User::where('role', '!=', 'admin')
-                    ->where(fn ($w) => $w->where(DB::raw("CONCAT(first_name, ' ', last_name)"), 'like', $prefix)
+                    ->where(fn ($w) => $w->where(DB::raw($fullName), 'like', $prefix)
+                        ->orWhere(DB::raw($fullName), 'like', $word)
+                        ->orWhere('last_name', 'like', $prefix)
                         ->orWhere('company', 'like', $prefix)
+                        ->orWhere('company', 'like', $word)
                         ->orWhere('email', 'like', $prefix))
+                    ->orderByRaw("CASE WHEN {$fullName} LIKE ? OR company LIKE ? OR email LIKE ? THEN 0 ELSE 1 END", [$prefix, $prefix, $prefix])
                     ->orderBy('first_name')->limit($limit)->get();
                 foreach ($clients as $user) {
                     $push($this->clientRow($user));
@@ -115,7 +123,9 @@ class HelpdeskSearch
                 // "acme" finds Acme Ltd by its name or by a domain such as acme.test.
                 $orgs = Organization::with('domains')
                     ->where(fn ($w) => $w->where('name', 'like', $prefix)
+                        ->orWhere('name', 'like', $word)
                         ->orWhereHas('domains', fn ($d) => $d->where('domain', 'like', strtolower($prefix))))
+                    ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$prefix])
                     ->orderBy('name')->limit($limit)->get();
                 foreach ($orgs as $org) {
                     $push($this->organizationRow($org));

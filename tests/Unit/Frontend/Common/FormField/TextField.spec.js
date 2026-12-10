@@ -141,3 +141,25 @@ describe('TextField.vue', () => {
         expect(wrapper.find('input').attributes('required')).toBeDefined()
     })
 })
+
+describe('TextField.vue label', () => {
+    // The real template: its label must name the input, or a screen reader reads the placeholder.
+    const mountWithLabel = (props = {}) => mount(TextField, {
+        props: { name: 'name', label: 'Name', value: '', placeholder: 'Acme Ltd', onChange: jest.fn(), ...props },
+        global: { stubs: { ToolTip: true } },
+    })
+
+    it.each(['text', 'textarea', 'password'])('ties the label to the %s input', (type) => {
+        const wrapper = mountWithLabel({ type })
+        const input = wrapper.find(type === 'textarea' ? 'textarea' : 'input')
+        expect(input.attributes('id')).toBe('text-field-name')
+        expect(wrapper.find('label').attributes('for')).toBe('text-field-name')
+    })
+
+    it('ties the label to the suffixed input and to a given id', () => {
+        expect(mountWithLabel({ suffix: '.example.test' }).find('label').attributes('for')).toBe('text-field-name')
+        const wrapper = mountWithLabel({ id: 'org-name' })
+        expect(wrapper.find('input').attributes('id')).toBe('org-name')
+        expect(wrapper.find('label').attributes('for')).toBe('org-name')
+    })
+})

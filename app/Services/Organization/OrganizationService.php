@@ -115,6 +115,7 @@ class OrganizationService
      */
     public function addMembers(Organization $organization, array $userIds, ?string $role, ?User $actor): array
     {
+        self::assertRole($role);
         $users = User::whereIn('id', $userIds)->get(['id', 'email', 'role']);
         $staff = $users->filter(fn (User $u): bool => $u->role === 'admin');
         if ($staff->isNotEmpty()) {
@@ -172,11 +173,14 @@ class OrganizationService
      */
     public function updateMember(Organization $organization, User $user, array $data, ?User $actor): void
     {
+        if (array_key_exists('role', $data)) {
+            self::assertRole($data['role'], required: true);
+        }
         $before = DB::table('organization_user')->where(['organization_id' => $organization->id, 'user_id' => $user->id])->first(['role']);
 
         DB::transaction(function () use ($organization, $user, $data): void {
             $pivot = [];
-            if (isset($data['role'])) {
+            if (array_key_exists('role', $data)) {
                 $pivot['role'] = $data['role'];
             }
             if (array_key_exists('is_primary', $data)) {
@@ -196,6 +200,20 @@ class OrganizationService
             'previous_role' => isset($data['role']) && $before !== null && $before->role !== $data['role'] ? $before->role : null,
         ]));
         OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['members']);
+    }
+
+    /**
+     * A member role is one of Organization::ROLES; never "" or another blank value.
+     *
+     * @throws ValidationException
+     */
+    private static function assertRole(mixed $role, bool $required = false): void
+    {
+        if (($role === null && ! $required) || in_array($role, Organization::ROLES, true)) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['role' => __('validation.in', ['attribute' => 'role'])]);
     }
 
     public function removeMember(Organization $organization, User $user, ?User $actor): void

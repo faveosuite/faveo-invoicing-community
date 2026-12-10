@@ -117,8 +117,9 @@ class HelpdeskWebhookController extends Controller
         }
 
         $data = $request->validate([
-            'url' => ['sometimes', 'string', 'max:2048'],
-            'events' => ['sometimes', 'array', 'min:1'],
+            // Sent but empty is refused with the same message as on create.
+            'url' => ['sometimes', 'required', 'string', 'max:2048'],
+            'events' => ['sometimes', 'required', 'array', 'min:1'],
             'events.*' => ['string', 'distinct', Rule::in([...WebhookEvents::all(), '*'])],
             'description' => ['sometimes', 'nullable', 'string', 'max:191'],
             'active' => ['sometimes', 'boolean'],

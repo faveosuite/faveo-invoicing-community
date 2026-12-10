@@ -20,7 +20,9 @@ info:
     **Envelope.** Success: `{"success": true, "message"?: "...", "data": {...}}` (`data` is always present on
     `helpdesk/*`; it is an object, or an array for list endpoints such as `GET /users/{id}/organizations`,
     where an empty list is `[]`; a response with nothing to return sends `{}`). Errors: `{"success": false, "message": "...", "code": "snake_case_code"}`. Validation errors
-    are HTTP 412 with `message` = `{field: first error}`.
+    are HTTP 412 with `message` = `{field: first error}`. On `helpdesk/*`, `organizations/*` and
+    `organization-suggestions/*` an empty string counts as `null`: `"role": ""` when adding members
+    means no role was sent, and `"events": ""` or `"active": ""` on a webhook is refused.
 
     **Idempotency.** Every `POST` under `helpdesk/*` needs an `Idempotency-Key` header (a UUID per user
     action). A retry with the same key and body gets the stored response again with
@@ -143,7 +145,8 @@ paths:
       summary: Unified search
       description: |
         Recognises an exact order number, invoice number, full licence code (answered masked), e-mail,
-        domain, then a name prefix. An exact e-mail also finds a suspended client (`suspended: true`);
+        domain, then the start of any word in a client's name, company or e-mail, or an organisation's
+        name or domain ("smith" finds Jane Smith). An exact e-mail also finds a suspended client (`suspended: true`);
         their `links.admin_url` opens the suspended clients list filtered to that address, since a
         suspended client has no profile page. Scope `helpdesk.read`.
       parameters:

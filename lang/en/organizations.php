@@ -62,6 +62,7 @@ return [
     'created' => 'Organisation created.',
     'updated' => 'Organisation updated.',
     'deleted' => 'Organisation deleted.',
+    'deleted_count' => '{0} No organisations deleted.|{1} Organisation deleted.|[2,*] :count organisations deleted.',
     'delete_confirm' => 'Delete this organisation? Its clients, orders and invoices are not affected.',
     'delete_selected_confirm' => 'Delete :count organisations? Their clients, orders and invoices are not affected.',
     'delete_selected_confirm_one' => 'Delete this organisation? Its clients, orders and invoices are not affected.',
