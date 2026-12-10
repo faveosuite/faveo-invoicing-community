@@ -8,6 +8,7 @@ use App\Http\Middleware\AddJsonAcceptHeader;
 use App\Http\Middleware\Admin;
 use App\Http\Middleware\BlockFailedVerifications;
 use App\Http\Middleware\CheckPulseEnabled;
+use App\Http\Middleware\HelpdeskIdempotency;
 use App\Http\Middleware\Install;
 use App\Http\Middleware\IsInstalled;
 use App\Http\Middleware\LanguageMiddleware;
@@ -113,5 +114,6 @@ class Kernel extends HttpKernel
         'force.json' => AddJsonAcceptHeader::class,
         'password.confirm' => RequirePassword::class,
         RequireTokenScope::ALIAS => RequireTokenScope::class,
+        HelpdeskIdempotency::ALIAS => HelpdeskIdempotency::class,
     ];
 }

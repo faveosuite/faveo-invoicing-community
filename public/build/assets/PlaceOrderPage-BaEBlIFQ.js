@@ -1,0 +1,1 @@
+import{t as e}from"./PlaceOrderPage-sF1nKHb7.js";export{e as default};

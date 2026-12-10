@@ -24,6 +24,10 @@ final class HelpdeskFeatures
             'organizations' => true,
             'customer_context' => true,
             'search' => true,
+            'actions' => true,
+            'idempotency' => true,
+            'payment_links' => (bool) config('helpdesk.payment_links.enabled', true),
+            'immediate_cancel' => (bool) config('helpdesk.allow_immediate_cancel', false),
         ];
     }
 }

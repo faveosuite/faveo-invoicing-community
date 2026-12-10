@@ -27,6 +27,25 @@ final class SignedLink
         return $url.'&signature='.hash_hmac('sha256', $url, self::key());
     }
 
+    /**
+     * True when $signature was made by make() for this path and query and has not expired.
+     *
+     * @param  array<string, scalar|null>  $query  the signed parameters, including "expires"
+     */
+    public static function verify(string $path, array $query, string $signature): bool
+    {
+        $expires = (int) ($query['expires'] ?? 0);
+        if ($signature === '' || $expires < time()) {
+            return false;
+        }
+
+        $query = array_map(strval(...), $query);
+        ksort($query);
+        $expected = hash_hmac('sha256', url($path).'?'.http_build_query($query), self::key());
+
+        return hash_equals($expected, $signature);
+    }
+
     private static function key(): string
     {
         return (string) config('app.key');

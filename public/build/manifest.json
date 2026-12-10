@@ -328,6 +328,28 @@
       "assets/flags@2x-QBzdwbZ8.webp"
     ]
   },
+  "_PlaceOrderPage-C5PHledV.css": {
+    "file": "assets/PlaceOrderPage-C5PHledV.css",
+    "src": "_PlaceOrderPage-C5PHledV.css"
+  },
+  "_PlaceOrderPage-sF1nKHb7.js": {
+    "file": "assets/PlaceOrderPage-sF1nKHb7.js",
+    "name": "PlaceOrderPage",
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_i18n-Bd1yVWrJ.js",
+      "_useApi-CROJJdhE-5avX0zOJ.js",
+      "_useBaseUrl-DlWVe4QL.js",
+      "_axios-BIxxD1sG.js",
+      "_loader-Dc9S3VNf.js",
+      "__plugin-vue_export-helper-BDNMzG2s.js",
+      "_alert-CFhrHwp_.js",
+      "_cart-CWZz-zn-.js"
+    ],
+    "css": [
+      "assets/PlaceOrderPage-C5PHledV.css"
+    ]
+  },
   "_PlanCard-BIjsXydh.js": {
     "file": "assets/PlanCard-BIjsXydh.js",
     "name": "PlanCard",
@@ -3545,7 +3567,7 @@
     ]
   },
   "resources/assets/js/client.js": {
-    "file": "assets/client-vy0st04Z.js",
+    "file": "assets/client-D3jQg3sR.js",
     "name": "client",
     "src": "resources/assets/js/client.js",
     "isEntry": true,
@@ -3588,6 +3610,7 @@
       "resources/assets/js/pages/client/pages/ContactUsPage.vue",
       "resources/assets/js/pages/client/pages/PageView.vue",
       "resources/assets/js/pages/client/open-payment/OpenPaymentPage.vue",
+      "resources/assets/js/pages/client/checkout/GuestInvoicePayPage.vue",
       "resources/assets/js/pages/client/errors/NotFound.vue",
       "resources/assets/js/pages/client/errors/Forbidden.vue",
       "resources/assets/js/pages/client/errors/ServerError.vue"
@@ -6154,6 +6177,17 @@
       "assets/CheckoutPage-DyLAZpR3.css"
     ]
   },
+  "resources/assets/js/pages/client/checkout/GuestInvoicePayPage.vue": {
+    "file": "assets/GuestInvoicePayPage-Dw0eU9Lj.js",
+    "name": "GuestInvoicePayPage",
+    "src": "resources/assets/js/pages/client/checkout/GuestInvoicePayPage.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "_vue.esm-bundler-BtBz4Xsg.js",
+      "_useApi-CROJJdhE-5avX0zOJ.js",
+      "_PlaceOrderPage-sF1nKHb7.js"
+    ]
+  },
   "resources/assets/js/pages/client/checkout/PaymentSuccessPage.vue": {
     "file": "assets/PaymentSuccessPage-IFExbDPo.js",
     "name": "PaymentSuccessPage",
@@ -6174,23 +6208,12 @@
     ]
   },
   "resources/assets/js/pages/client/checkout/PlaceOrderPage.vue": {
-    "file": "assets/PlaceOrderPage-B2xZSx0D.js",
+    "file": "assets/PlaceOrderPage-BaEBlIFQ.js",
     "name": "PlaceOrderPage",
     "src": "resources/assets/js/pages/client/checkout/PlaceOrderPage.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_vue.esm-bundler-BtBz4Xsg.js",
-      "_i18n-Bd1yVWrJ.js",
-      "_useApi-CROJJdhE-5avX0zOJ.js",
-      "_useBaseUrl-DlWVe4QL.js",
-      "_axios-BIxxD1sG.js",
-      "_loader-Dc9S3VNf.js",
-      "__plugin-vue_export-helper-BDNMzG2s.js",
-      "_alert-CFhrHwp_.js",
-      "_cart-CWZz-zn-.js"
-    ],
-    "css": [
-      "assets/PlaceOrderPage-BJuLNTzL.css"
+      "_PlaceOrderPage-sF1nKHb7.js"
     ]
   },
   "resources/assets/js/pages/client/dashboard/DashboardIndex.vue": {

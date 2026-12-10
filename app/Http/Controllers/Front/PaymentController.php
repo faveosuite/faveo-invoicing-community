@@ -320,7 +320,7 @@ class PaymentController extends Controller
             : errorResponse('Invalid signature', 400);
     }
 
-    private function authorizedInvoice(Request $request, int $invoiceId): Invoice
+    protected function authorizedInvoice(Request $request, int $invoiceId): Invoice
     {
         $invoice = Invoice::find($invoiceId);
         abort_if(! $invoice, 404, __('message.invoice_not_found'));

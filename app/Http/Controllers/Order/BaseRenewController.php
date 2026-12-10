@@ -216,7 +216,7 @@ class BaseRenewController extends Controller
      * to look only at lines on the plan just picked, so after a plan switch it showed the full
      * plan price while the invoice charged for the real agent count.
      */
-    protected function orderAgents(int $orderId): mixed
+    public function orderAgents(int $orderId): mixed
     {
         return InvoiceItem::whereHas('invoice', fn (Builder $q) => $q->whereHas('orders', fn (Builder $q) => $q->where('orders.id', $orderId))) // @phpstan-ignore argument.templateType
             ->orderByDesc('id')

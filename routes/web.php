@@ -36,12 +36,14 @@ use App\Http\Controllers\Front\Cart\CartApiController;
 use App\Http\Controllers\Front\ClientController;
 use App\Http\Controllers\Front\NewsletterController;
 use App\Http\Controllers\Front\PageController;
+use App\Http\Controllers\Front\GuestInvoicePaymentController;
 use App\Http\Controllers\Front\PaymentController;
 use App\Http\Controllers\Front\ProfileVerificationController;
 use App\Http\Controllers\Front\StoreController;
 use App\Http\Controllers\Front\WidgetController;
 use App\Http\Controllers\Github\GithubController;
 use App\Http\Controllers\Google2FAController;
+use App\Http\Controllers\Helpdesk\HelpdeskActionController;
 use App\Http\Controllers\Helpdesk\HelpdeskContextController;
 use App\Http\Controllers\Helpdesk\HelpdeskPingController;
 use App\Http\Controllers\Helpdesk\HelpdeskTokenController;
@@ -77,6 +79,7 @@ use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\SoftDeleteController;
 use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\WhatsappController;
+use App\Http\Middleware\HelpdeskIdempotency;
 use App\License\Controllers\Admin\Views\InstallationViewController;
 use App\Model\Order\Order;
 use App\Services\Helpdesk\HelpdeskScopes;
@@ -307,6 +310,17 @@ Route::middleware('installAgora')->group(function (): void {
             ->middleware('throttle:20,1');
         Route::post('webhook/stripe', [PaymentController::class, 'stripeWebhook'])->name('webhook.stripe');
         Route::post('webhook/razorpay', [PaymentController::class, 'razorpayWebhook'])->name('webhook.razorpay');
+
+        // Paying one invoice through a signed guest payment link sent by staff (no login, no
+        // credit). The page itself is /pay/invoice/{invoice} in the client SPA.
+        Route::prefix('invoice/{invoice}')->whereNumber('invoice')->middleware('throttle:30,1')->group(function (): void {
+            Route::get('pay-init', [GuestInvoicePaymentController::class, 'payInit'])->name('invoice.guest-pay.init');
+            Route::get('pay-success', [GuestInvoicePaymentController::class, 'paySuccess'])->name('invoice.guest-pay.success');
+            Route::post('stripe/session', [GuestInvoicePaymentController::class, 'stripeSession'])->name('invoice.guest-pay.stripe.session');
+            Route::post('stripe/confirm', [GuestInvoicePaymentController::class, 'stripeConfirm'])->name('invoice.guest-pay.stripe.confirm');
+            Route::post('razorpay/order', [GuestInvoicePaymentController::class, 'razorpayOrder'])->name('invoice.guest-pay.razorpay.order');
+            Route::post('razorpay/confirm', [GuestInvoicePaymentController::class, 'razorpayConfirm'])->name('invoice.guest-pay.razorpay.confirm');
+        });
     });
 
     // Admin-only open-payment order list. Deliberately registered OUTSIDE the
@@ -938,6 +952,19 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('invoices/{id}/pdf-link', [HelpdeskContextController::class, 'pdfLink'])->whereNumber('id')->middleware('token.scope:'.HelpdeskScopes::READ);
         // Opened by the agent's browser: no login, only a valid 5-minute signature.
         Route::get('invoice-pdf/{id}', [HelpdeskContextController::class, 'signedPdf'])->whereNumber('id')->middleware(['signed', 'throttle:30,1']);
+
+        // Agent actions. Every POST needs an Idempotency-Key header (replayed, never repeated).
+        $invoices = 'token.scope:'.HelpdeskScopes::INVOICES;
+        $subscriptions = 'token.scope:'.HelpdeskScopes::SUBSCRIPTIONS;
+        $idempotent = ['auth', 'admin', HelpdeskIdempotency::ALIAS];
+        Route::post('invoices/{id}/send', [HelpdeskActionController::class, 'sendInvoice'])->whereNumber('id')->middleware([$invoices, ...$idempotent]);
+        Route::post('invoices/{id}/payment-link', [HelpdeskActionController::class, 'createPaymentLink'])->whereNumber('id')->middleware([$invoices, ...$idempotent]);
+        Route::get('invoices/{id}/payment-links', [HelpdeskActionController::class, 'paymentLinks'])->whereNumber('id')->middleware($invoices);
+        Route::delete('payment-links/{id}', [HelpdeskActionController::class, 'revokePaymentLink'])->whereNumber('id')->middleware($invoices);
+        Route::post('orders/{id}/renewal-invoice', [HelpdeskActionController::class, 'renewalInvoice'])->whereNumber('id')->middleware([$invoices, ...$idempotent]);
+        Route::post('orders/{id}/cancel-subscription', [HelpdeskActionController::class, 'cancelSubscription'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
+        Route::post('orders/{id}/extend', [HelpdeskActionController::class, 'extend'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
+        Route::post('orders/{id}/reissue-licence', [HelpdeskActionController::class, 'reissueLicence'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
     });
 
     // ==========================================================
