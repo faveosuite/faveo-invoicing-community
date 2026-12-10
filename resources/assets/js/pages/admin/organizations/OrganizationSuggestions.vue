@@ -5,7 +5,7 @@
             <div class="card-header">
                 <h4 class="card-title">{{ __('organizations.suggestions') }}</h4>
                 <div class="card-tools">
-                    <button class="btn btn-tool" type="button" data-test="refresh" :disabled="refreshing" v-tooltip="__('organizations.refresh_suggestions')" @click="refresh">
+                    <button class="btn btn-tool" type="button" data-test="refresh" :disabled="refreshing" :aria-label="__('organizations.refresh_suggestions')" v-tooltip="__('organizations.refresh_suggestions')" @click="refresh">
                         <i class="fas fa-sync" :class="{ 'fa-spin': refreshing }"></i>
                     </button>
                 </div>

@@ -76,6 +76,7 @@ return [
     'webhook_not_found' => 'Webhook endpoint not found.',
     'webhook_delivery_not_found' => 'Delivery not found.',
     'webhook_disabled' => 'This endpoint is turned off. Turn it on before redelivering.',
+    'webhook_url_exists' => 'A webhook endpoint with this URL already exists. Change that endpoint instead.',
     'webhook_exists_for_token' => 'This Helpdesk connection already has a webhook endpoint. Update or delete it instead.',
     'webhook_test' => 'Send test',
     'webhook_test_ok' => 'Test delivered.',

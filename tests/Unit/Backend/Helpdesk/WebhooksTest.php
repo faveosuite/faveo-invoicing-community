@@ -104,6 +104,33 @@ class WebhooksTest extends DBTestCase
             ->assertStatus(409)->assertJsonPath('code', 'endpoint_exists')->assertJsonPath('data.id', $id);
     }
 
+    public function test_a_url_that_another_endpoint_already_has_is_refused(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => false]);
+        $this->app->instance(WebhookUrlGuard::class, new WebhookUrlGuard(fn (string $host): array => ['93.184.216.34']));
+        $this->actingAs($this->admin);
+        $post = fn (string $url): TestResponse => $this->withHeaders(['Idempotency-Key' => (string) Str::uuid()])
+            ->postJson('/helpdesk/webhooks', ['url' => $url, 'events' => ['*']]);
+
+        $first = (int) $post(self::RECEIVER)->assertStatus(201)->json('data.id');
+
+        // The admin panel (no connection token) may add several endpoints, but not the same receiver twice,
+        // also when only the host case, a default port or a trailing slash differs.
+        foreach ([self::RECEIVER, ' '.self::RECEIVER.'/ ', 'HTTPS://Hooks.Example.TEST:443/faveo-invoicing/inbound'] as $same) {
+            $post($same)->assertStatus(409)->assertJsonPath('code', 'url_exists')->assertJsonPath('data.id', $first);
+        }
+        $this->assertSame(1, WebhookEndpoint::count());
+
+        // A connection token cannot register a receiver the panel already has either.
+        $this->hookPost('/v3/helpdesk/webhooks', ['url' => self::RECEIVER, 'events' => ['*']])
+            ->assertStatus(409)->assertJsonPath('code', 'url_exists');
+
+        $second = (int) $post('https://hooks.example.test/faveo-invoicing/other')->assertStatus(201)->json('data.id');
+        $this->patchJson("/helpdesk/webhooks/{$second}", ['url' => self::RECEIVER.'/'])
+            ->assertStatus(409)->assertJsonPath('code', 'url_exists')->assertJsonPath('data.id', $first);
+        $this->patchJson("/helpdesk/webhooks/{$first}", ['url' => self::RECEIVER, 'description' => 'Same URL, own endpoint'])->assertOk();
+    }
+
     public function test_private_loopback_metadata_and_plain_http_targets_are_refused(): void
     {
         config(['helpdesk.webhooks.allow_private' => false]);

@@ -1,11 +1,12 @@
 <template>
     <transition name="modal">
-        <div v-if="showModal" class="modal-mask" @keyup.esc="onClose">
+        <div v-if="showModal" class="modal-mask" @keydown.esc.stop="onClose" @keydown.tab="trapTab">
             <div class="modal-wrapper" :class="classname">
-                <div class="modal-content common-modal" :style="containerStyle">
+                <div ref="dialogEl" class="modal-content common-modal" :style="containerStyle"
+                     role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId">
 
                     <div class="modal-header">
-                        <slot name="title"></slot>
+                        <div :id="titleId" class="flex-grow-1"><slot name="title"></slot></div>
                         <button type="button" @click="onClose" :aria-label="__('message.close')"
                                 class="btn-close ms-auto">
                         </button>
@@ -33,7 +34,7 @@
 </template>
 
 <script setup>
-import { watch } from 'vue'
+import { watch, ref, nextTick, onBeforeUnmount, useId } from 'vue'
 
 const props = defineProps({
     showModal:      { type: Boolean,  default: false },
@@ -47,9 +48,62 @@ const props = defineProps({
     footerClass:    { type: String,   default: '' },
 })
 
-watch(() => props.showModal, (val) => {
+const titleId = `app-modal-title-${useId()}`
+const dialogEl = ref(null)
+let lastFocused = null
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+// Hidden controls (e.g. a select's clear button with display:none) can't take focus; counting one as the
+// last control would let Tab slip out of the dialog.
+const isShown = (el) => (typeof el.checkVisibility === 'function'
+    ? el.checkVisibility({ visibilityProperty: true })
+    : !el.closest('[hidden], [style*="display: none"]'))
+const focusables = () => [...(dialogEl.value?.querySelectorAll(FOCUSABLE) ?? [])].filter(isShown)
+
+// Keyboard users: focus moves into the dialog when it opens, Tab stays inside it,
+// Escape closes it, and focus goes back to the control that opened it.
+watch(() => props.showModal, async (val) => {
     document.body.style.overflow = val ? 'hidden' : 'auto'
+    if (val) {
+        lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        await nextTick()
+        // The dialog itself, not its first field: focusing a select pops its list open.
+        dialogEl.value?.focus()
+    } else {
+        restoreFocus()
+    }
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+    if (props.showModal) {
+        document.body.style.overflow = 'auto'
+        restoreFocus()
+    }
 })
+
+function restoreFocus() {
+    if (lastFocused?.isConnected) lastFocused.focus()
+    lastFocused = null
+}
+
+function trapTab(e) {
+    const els = focusables()
+    if (!els.length) {
+        e.preventDefault()
+        return
+    }
+    const first = els[0]
+    const last = els[els.length - 1]
+    const active = document.activeElement
+    const outside = !dialogEl.value?.contains(active) || active === dialogEl.value
+    if (e.shiftKey && (active === first || outside)) {
+        e.preventDefault()
+        last.focus()
+    } else if (!e.shiftKey && (active === last || (outside && active !== dialogEl.value))) {
+        e.preventDefault()
+        first.focus()
+    }
+}
 </script>
 
 <style>
@@ -71,6 +125,8 @@ watch(() => props.showModal, (val) => {
     vertical-align: middle;
     padding: 0 15px;
 }
+
+.modal-content.common-modal:focus { outline: none; }
 
 .modal-content.common-modal {
     max-width: 600px;

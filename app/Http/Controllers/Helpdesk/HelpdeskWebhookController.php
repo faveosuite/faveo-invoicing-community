@@ -75,6 +75,7 @@ class HelpdeskWebhookController extends Controller
             'events.*' => ['string', 'distinct', Rule::in([...WebhookEvents::all(), '*'])],
             'description' => ['nullable', 'string', 'max:191'],
         ]);
+        $data['url'] = trim((string) $data['url']);
 
         if ($refused = $this->refusedUrl((string) $data['url'])) {
             return $refused;
@@ -83,6 +84,9 @@ class HelpdeskWebhookController extends Controller
         $tokenId = HelpdeskScopes::tokenId($request);
         if ($tokenId !== null && ($existing = WebhookEndpoint::where('token_id', $tokenId)->first())) {
             return $this->fail(__('helpdesk.webhook_exists_for_token'), 'endpoint_exists', 409, ['id' => $existing->id]);
+        }
+        if ($duplicate = $this->duplicateUrl((string) $data['url'])) {
+            return $duplicate;
         }
 
         $secret = WebhookSigner::newSecret();
@@ -118,9 +122,15 @@ class HelpdeskWebhookController extends Controller
             'description' => ['sometimes', 'nullable', 'string', 'max:191'],
             'active' => ['sometimes', 'boolean'],
         ]);
+        if (isset($data['url'])) {
+            $data['url'] = trim((string) $data['url']);
+        }
 
         if (isset($data['url']) && ($refused = $this->refusedUrl((string) $data['url']))) {
             return $refused;
+        }
+        if (isset($data['url']) && ($duplicate = $this->duplicateUrl((string) $data['url'], $endpoint->id))) {
+            return $duplicate;
         }
 
         if (array_key_exists('active', $data)) {
@@ -259,6 +269,44 @@ class HelpdeskWebhookController extends Controller
         HelpdeskActor::audit($request, 'webhook_redelivered', $original->endpoint, ['delivery_id' => $original->delivery_id, 'new_delivery_id' => $delivery->delivery_id]);
 
         return $this->ok($this->presentDelivery($delivery), __('helpdesk.webhook_redelivery_queued'));
+    }
+
+    /**
+     * Two endpoints with the same URL would sign and deliver every event twice to one receiver.
+     */
+    private function duplicateUrl(string $url, ?int $exceptId = null): ?JsonResponse
+    {
+        $wanted = self::comparableUrl($url);
+        $existing = WebhookEndpoint::query()
+            ->when($exceptId !== null, fn ($q) => $q->whereKeyNot($exceptId))
+            ->get(['id', 'url'])
+            ->first(fn (WebhookEndpoint $endpoint): bool => self::comparableUrl((string) $endpoint->url) === $wanted);
+
+        return $existing instanceof WebhookEndpoint
+            ? $this->fail(__('helpdesk.webhook_url_exists'), 'url_exists', 409, ['id' => $existing->id])
+            : null;
+    }
+
+    /**
+     * Scheme and host are case-insensitive, a default port and a trailing slash change nothing.
+     */
+    private static function comparableUrl(string $url): string
+    {
+        $url = trim($url);
+        $parts = parse_url($url);
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return strtolower($url);
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $port = $parts['port'] ?? null;
+        if (($scheme === 'https' && $port === 443) || ($scheme === 'http' && $port === 80)) {
+            $port = null;
+        }
+
+        return $scheme.'://'.strtolower($parts['host']).($port !== null ? ':'.$port : '')
+            .rtrim($parts['path'] ?? '', '/')
+            .(isset($parts['query']) ? '?'.$parts['query'] : '');
     }
 
     private function refusedUrl(string $url): ?JsonResponse

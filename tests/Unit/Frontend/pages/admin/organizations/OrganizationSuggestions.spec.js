@@ -41,6 +41,15 @@ describe('OrganizationSuggestions.vue', () => {
         expect(globalThis.mockHttp.history.get[0].params.status).toBe('pending')
     })
 
+    it('gives the icon-only Refresh button an accessible name', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+
+        const btn = wrapper.find('[data-test="refresh"]')
+        expect(btn.attributes('aria-label')).toBe('organizations.refresh_suggestions')
+        expect(btn.attributes('type')).toBe('button')
+    })
+
     it('accepts with the edited name', async () => {
         globalThis.mockHttp.onPost(/\/organization-suggestions\/5\/accept$/).reply(201, { message: 'ok', data: { organization_id: 9 } })
         const wrapper = mountPage()

@@ -69,7 +69,7 @@
                                     <button class="btn btn-light table_btn me-1" :title="endpoint.active ? __('helpdesk.webhook_turn_off') : __('helpdesk.webhook_turn_on')" data-test="toggle" @click="toggle(endpoint)">
                                         <i class="fas" :class="endpoint.active ? 'fa-pause' : 'fa-play'"></i>
                                     </button>
-                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_rotate')" data-test="rotate" @click="rotateTarget = endpoint">
+                                    <button type="button" class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_rotate')" data-test="rotate" @click="rotateTarget = endpoint">
                                         <i class="fas fa-key"></i>
                                     </button>
                                     <button class="btn btn-light table_btn" :title="__('message.delete')" @click="deleteId = endpoint.id">

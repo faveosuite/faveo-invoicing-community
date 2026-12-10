@@ -486,7 +486,8 @@ paths:
       summary: Register a webhook endpoint
       description: |
         The URL must be https and resolve to public addresses only. The signing `secret` is returned once.
-        A connection token may own one endpoint (`409 endpoint_exists` with `data.id`). Scope `webhooks.manage`.
+        A connection token may own one endpoint (`409 endpoint_exists` with `data.id`). Each URL may be
+        registered once (`409 url_exists` with `data.id` of the endpoint that has it). Scope `webhooks.manage`.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -512,7 +513,7 @@ paths:
                 $ref: "#/components/schemas/Envelope"
               example: { success: true, data: { id: 5, url: "https://helpdesk.example.com/webhooks/faveo-invoicing/abc123", events: [invoice.paid], active: true, failure_count: 0, secret: whsec_... } }
         "409":
-          description: "`endpoint_exists`, or an idempotency conflict"
+          description: "`endpoint_exists`, `url_exists`, or an idempotency conflict"
           content:
             application/json:
               schema:
@@ -571,6 +572,12 @@ paths:
                 $ref: "#/components/schemas/Envelope"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`url_exists`: another endpoint already has this URL (`data.id`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           description: "`url_not_allowed`"
           content:
