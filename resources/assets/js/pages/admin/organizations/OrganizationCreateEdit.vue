@@ -32,7 +32,7 @@
                         <div class="d-flex flex-wrap gap-1 mb-2">
                             <span v-for="(domain, i) in form.domains" :key="domain" class="badge bg-secondary d-inline-flex align-items-center">
                                 {{ domain }}
-                                <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .6rem" :aria-label="__('message.delete')" @click="form.domains.splice(i, 1)"></button>
+                                <button type="button" class="btn-close btn-close-white ms-1" style="font-size: .6rem" :aria-label="__('message.delete')" data-test="remove-domain" @click="removeDomain(i)"></button>
                             </span>
                         </div>
                         <div class="input-group">
@@ -90,6 +90,13 @@ function addDomain() {
     }
     if (!form.domains.includes(domain)) form.domains.push(domain)
     domainInput.value = ''
+    domainError.value = ''
+}
+
+// Removing a chip may remove the domain the server refused, so the old message no longer applies
+// (and must not keep blocking Save); the server checks the remaining domains again.
+function removeDomain(index) {
+    form.domains.splice(index, 1)
     domainError.value = ''
 }
 

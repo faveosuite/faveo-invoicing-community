@@ -63,7 +63,23 @@ class GuestInvoicePaymentTest extends DBTestCase
             ->assertOk()
             ->assertJsonPath('data.invoice.id', $this->invoice->id)
             ->assertJsonPath('data.amount', currencyFormat(250, 'USD', includeSymbol: false))
-            ->assertJsonPath('data.credit_applied', currencyFormat(0, 'USD', includeSymbol: false));
+            ->assertJsonPath('data.credit_applied', currencyFormat(0, 'USD', includeSymbol: false))
+            ->assertJsonPath('data.credit_allowed', false)
+            ->assertJsonMissingPath('data.available_credit')
+            ->assertJsonPath('data.invoice.number', (string) $this->invoice->number)
+            ->assertJsonStructure(['data' => ['invoice' => ['date'], 'gateways']]);
+    }
+
+    public function test_gateway_configuration_errors_are_not_shown_to_the_guest(): void
+    {
+        ['params' => $params] = $this->link();
+        $payments = Mockery::mock(PaymentService::class);
+        $payments->shouldReceive('startCardPayment')->andThrow(new \RuntimeException('Stripe secret key is not configured.'));
+        $this->app->instance(PaymentService::class, $payments);
+
+        $response = $this->postJson("/pay/invoice/{$this->invoice->id}/stripe/session", $params)->assertStatus(400)
+            ->assertJsonPath('message', __('message.online_payment_unavailable'));
+        $this->assertStringNotContainsString('secret key', (string) $response->getContent());
     }
 
     public function test_a_tampered_expired_revoked_or_foreign_link_is_refused(): void

@@ -48,9 +48,23 @@ final class DomainNormalizer
         return str_contains($email, '@') ? self::normalize($email) : null;
     }
 
+    /**
+     * True for personal / disposable mailbox domains: an exact entry of helpdesk.free_mail_domains,
+     * or a helpdesk.free_mail_providers name under any country domain (hotmail.fr, yahoo.co.id,
+     * outlook.com.br). Such domains never become organisation domains.
+     */
     public static function isFreeMail(string $domain): bool
     {
-        return in_array($domain, (array) config('helpdesk.free_mail_domains', []), true);
+        $domain = strtolower($domain);
+
+        if (in_array($domain, (array) config('helpdesk.free_mail_domains', []), true)) {
+            return true;
+        }
+
+        $providers = array_map(fn ($p): string => preg_quote(strtolower((string) $p), '/'), (array) config('helpdesk.free_mail_providers', []));
+
+        return $providers !== []
+            && preg_match('/^(?:'.implode('|', $providers).')\.[a-z]{2,3}(?:\.[a-z]{2})?$/', $domain) === 1;
     }
 
     /**

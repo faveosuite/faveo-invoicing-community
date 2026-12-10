@@ -171,8 +171,14 @@ function disconnectObserver() {
     if (observer) observer.disconnect()
 }
 
+// Each request gets a number; only the latest one may update the list. A refresh (new search
+// or first open) never waits for a request in flight: otherwise a search typed while the first
+// page was loading was dropped, and the unfiltered first page then replaced what was typed.
+let requestSeq = 0
+
 function loadPage(isRefresh = false) {
-    if (!props.apiEndpoint || isLoading.value) return Promise.resolve(false)
+    if (!props.apiEndpoint || (isLoading.value && !isRefresh)) return Promise.resolve(false)
+    const seq = ++requestSeq
     isLoading.value = true
 
     return http.get(props.apiEndpoint, {
@@ -184,6 +190,7 @@ function loadPage(isRefresh = false) {
         },
     })
     .then(res => {
+        if (seq !== requestSeq) return false
         const resData     = res.data?.data ?? {}
         const key         = props.dataKey ?? 'data'
         const items       = resData[key] ?? resData.data ?? []
@@ -193,10 +200,10 @@ function loadPage(isRefresh = false) {
         return true
     })
     .catch(() => {
-        nextPageUrl.value = null
+        if (seq === requestSeq) nextPageUrl.value = null
         return false
     })
-    .finally(() => { isLoading.value = false })
+    .finally(() => { if (seq === requestSeq) isLoading.value = false })
 }
 
 function onValueChange(val) {
@@ -224,6 +231,7 @@ function reset() {
     searchQuery.value  = ''
     isLoading.value    = false
     initialLoaded      = false
+    requestSeq++ // drop answers to requests made before the reset
 }
 
 watch(() => props.value,    (val) => { selectedValue.value = val })

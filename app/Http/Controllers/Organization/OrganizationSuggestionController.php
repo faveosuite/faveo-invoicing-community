@@ -29,11 +29,11 @@ class OrganizationSuggestionController extends Controller
     }
 
     /**
-     * GET organization-suggestions?status=pending&strength=strong|medium|weak&search-query=
+     * GET organization-suggestions?status=pending|accepted|merged|ignored&strength=strong|medium|weak&search-query=
      */
     public function index(Request $request): JsonResponse
     {
-        $status = in_array($request->input('status'), [OrganizationSuggestion::PENDING, OrganizationSuggestion::ACCEPTED, OrganizationSuggestion::IGNORED], true)
+        $status = in_array($request->input('status'), [OrganizationSuggestion::PENDING, OrganizationSuggestion::ACCEPTED, OrganizationSuggestion::MERGED, OrganizationSuggestion::IGNORED], true)
             ? (string) $request->input('status') : OrganizationSuggestion::PENDING;
         $score = ['strong' => OrganizationSuggestion::STRONG, 'medium' => OrganizationSuggestion::MEDIUM, 'weak' => OrganizationSuggestion::WEAK][(string) $request->input('strength')] ?? null;
         $search = trim((string) $request->input('search-query', ''));
@@ -127,7 +127,7 @@ class OrganizationSuggestionController extends Controller
     {
         $this->suggester->ignore($this->pending($id), $this->actor($request));
 
-        return $this->ok([], __('organizations.suggestion_ignored'));
+        return $this->ok(null, __('organizations.suggestion_ignored'));
     }
 
     private function pending(int $id): OrganizationSuggestion

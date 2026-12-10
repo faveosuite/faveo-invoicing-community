@@ -130,4 +130,12 @@ class ScopedTokenTest extends DBTestCase
 
         $this->assertContains($response->status(), [302, 401, 403]);
     }
+
+    public function test_unauthenticated_helpdesk_requests_get_401_without_an_accept_header(): void
+    {
+        $this->get('/v3/helpdesk/ping')->assertStatus(401);
+        $this->withHeaders(['Authorization' => 'Bearer not-a-real-token'])->get('/v3/helpdesk/ping')->assertStatus(401);
+        $this->get('/v3/organizations')->assertStatus(401);
+        $this->getJson('/v3/helpdesk/ping')->assertStatus(401);
+    }
 }

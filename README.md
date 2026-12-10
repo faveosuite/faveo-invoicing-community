@@ -69,7 +69,7 @@ Faveo Invoicing has an API for helpdesks: agents see a client's balance, orders,
 3. Optional: register the helpdesk's webhook URL (from the helpdesk, with `POST /v3/helpdesk/webhooks`, or in **Settings › Webhooks**). Keep the signing secret to verify `X-Faveo-Signature: v1=hex(hmac_sha256(secret, timestamp + "." + body))`.
 4. Run the scheduler (`php artisan schedule:run` every minute): it retries webhook deliveries and sends the daily `subscription.expiring` / `subscription.expired` events.
 
-Organisations (Contacts › Organisations) are staff-only and never shown to clients. The full contract is in [`routes/ApiDocs/helpdeskapi.yaml`](routes/ApiDocs/helpdeskapi.yaml). Settings: `HELPDESK_RATE_LIMIT` (300/min), `HELPDESK_ALLOW_IMMEDIATE_CANCEL` (off), `HELPDESK_MAX_EXTEND_DAYS` (90), `HELPDESK_PAYMENT_LINKS` (on), `WEBHOOKS_ALLOW_PRIVATE` (off; development only).
+Organisations (Contacts › Organisations) are staff-only and never shown to clients. The full contract is in [`routes/ApiDocs/helpdeskapi.yaml`](routes/ApiDocs/helpdeskapi.yaml). Settings: `HELPDESK_RATE_LIMIT` (300/min), `HELPDESK_ALLOW_IMMEDIATE_CANCEL` (off), `HELPDESK_MAX_EXTEND_DAYS` (90), `HELPDESK_PAYMENT_LINKS` (on), `WEBHOOKS_ALLOW_PRIVATE` (off; development only: allows plain http and LAN/loopback receivers, never link-local metadata addresses).
 
 ---
 

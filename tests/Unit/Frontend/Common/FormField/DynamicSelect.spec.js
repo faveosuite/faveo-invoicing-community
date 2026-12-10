@@ -146,4 +146,31 @@ describe('DynamicSelect.vue', () => {
         wrapper = mountDynamic({ createOption })
         expect(wrapper.props('createOption')).toBe(createOption)
     })
+
+    it('keeps the search results when the first page answers after the search', async () => {
+        let releaseFirstPage
+        globalThis.mockHttp.onGet('/api/staff').reply((config) => {
+            if (config.params['search-query']) {
+                return [200, { data: { data: [{ id: 20, name: 'Local Admin' }], next_page_url: null } }]
+            }
+            return new Promise((resolve) => {
+                releaseFirstPage = () => resolve([200, { data: { data: [{ id: 11, name: 'First Page Staff' }], next_page_url: null } }])
+            })
+        })
+        wrapper = mountDynamic({ apiEndpoint: '/api/staff' })
+
+        // Open (first page requested, still loading), then type before it answers.
+        const opening = wrapper.vm.onOpen()
+        wrapper.vm.onSearch('Local')
+        wrapper.vm.onSearch.flush()
+        await flushPromises()
+        expect(wrapper.vm.listElements.map(e => e.id)).toEqual([20])
+
+        // The slow first page arrives last and must not replace the search results.
+        releaseFirstPage()
+        await opening
+        await flushPromises()
+        expect(wrapper.vm.listElements.map(e => e.id)).toEqual([20])
+        expect(wrapper.vm.isLoading).toBe(false)
+    })
 })

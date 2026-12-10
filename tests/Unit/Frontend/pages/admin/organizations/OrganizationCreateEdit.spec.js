@@ -10,6 +10,7 @@ jest.mock('vue-router', () => ({
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import OrganizationCreateEdit from '@/pages/admin/organizations/OrganizationCreateEdit.vue'
+import { errorHandler } from '@/helpers/responseHandler'
 
 function mountPage() {
     return mount(OrganizationCreateEdit, {
@@ -78,5 +79,30 @@ describe('OrganizationCreateEdit.vue', () => {
         await flushPromises()
 
         expect(JSON.parse(globalThis.mockHttp.history.patch[0].data).domains).toEqual(['globex.test'])
+    })
+
+    it('saves again after the domain the server refused is removed', async () => {
+        errorHandler.mockImplementationOnce((e, component, { setErrors }) => setErrors({ 'domains.0': 'taken.test already belongs to Other Ltd.' }))
+        globalThis.mockHttp.onPost(/\/organizations$/).replyOnce(412, { success: false, message: { 'domains.0': 'taken' } })
+        globalThis.mockHttp.onPost(/\/organizations$/).replyOnce(201, { success: true, data: { id: 42 } })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        wrapper.vm.form.name = 'Acme QA Ltd'
+        wrapper.vm.form.domains = ['taken.test', 'acme-qa.example.test']
+        await wrapper.vm.submit()
+        await flushPromises()
+        expect(wrapper.vm.domainError).toBeTruthy()
+
+        await wrapper.findAll('[data-test="remove-domain"]')[0].trigger('click')
+        expect(wrapper.vm.domainError).toBe('')
+        expect(wrapper.vm.form.domains).toEqual(['acme-qa.example.test'])
+
+        await wrapper.vm.submit()
+        await flushPromises()
+
+        expect(globalThis.mockHttp.history.post.length).toBe(2)
+        expect(JSON.parse(globalThis.mockHttp.history.post[1].data).domains).toEqual(['acme-qa.example.test'])
+        expect(mockPush).toHaveBeenCalledWith('/organizations/42')
     })
 })

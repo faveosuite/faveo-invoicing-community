@@ -21,6 +21,10 @@
 
         <!-- Items -->
         <div class="col-lg-7 mb-4 mb-lg-0">
+          <!-- Guest link: say which invoice is being paid -->
+          <p v-if="guest" class="text-color-dark text-4 font-weight-semi-bold mb-3" data-test="guest-invoice">
+            {{ invoice.date ? __('message.invoice_dated', { number: invoice.number, date: formatInvoiceDate(invoice.date) }) : invoice.number }}
+          </p>
           <div class="table-responsive">
             <table class="shop_table cart">
               <thead>
@@ -96,6 +100,23 @@
               <div class="d-flex justify-content-between py-3 border-bottom">
                 <strong class="text-color-dark text-4">{{ __('message.total') }}</strong>
                 <strong class="text-color-dark text-4">{{ symbol }}{{ payable }}</strong>
+              </div>
+
+              <!-- Guest link: there is no checkout step before this page, so the gateway is chosen here -->
+              <div v-if="guest && amountDueNumber > 0 && gateways.length > 1" class="pt-3 border-bottom" data-test="guest-gateways">
+                <strong class="d-block text-color-dark text-uppercase mb-3">{{ __('message.payment_methods') }}</strong>
+                <div v-for="gateway in gateways" :key="gateway.name" class="mb-3">
+                  <label class="d-flex align-items-center mb-0 clickable" :for="`gw_${gateway.name}`">
+                    <input :id="`gw_${gateway.name}`" v-model="selectedGateway" type="radio"
+                           class="me-2" name="payment_gateway" :value="gateway.name" />
+                    <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" :alt="gateway.name" height="22"
+                         @error="onLogoError($event, gateway.name)" />
+                  </label>
+                  <p v-if="selectedGateway === gateway.name && gateway.processing_fee"
+                     class="text-color-grey text-2 mt-2 mb-0 ms-4">
+                    {{ __('message.processing_fee_note', { fee: gateway.processing_fee }) }}
+                  </p>
+                </div>
               </div>
 
               <div class="py-3">
@@ -229,6 +250,23 @@ const selectedGateway = ref(route.query.gateway ?? null)
 
 // Money fields from the backend are currency-formatted for display (e.g. "3,000.00")
 // — strip thousands separators before treating them as numbers.
+// Invoice date for the guest heading, in the visitor's locale ("1 Dec 2026"); raw text if unparsable.
+function formatInvoiceDate(value) {
+  const text = String(value ?? '')
+  const parsed = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+  return Number.isNaN(parsed.getTime())
+    ? text
+    : parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+// Gateway logo missing: show its name instead.
+function onLogoError(event, name) {
+  const span = document.createElement('span')
+  span.className = 'font-weight-bold text-color-dark'
+  span.textContent = name
+  event.target.replaceWith(span)
+}
+
 function toNumber(v) {
   return parseFloat(String(v).replace(/,/g, '')) || 0
 }

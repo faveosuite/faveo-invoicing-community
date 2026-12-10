@@ -39,6 +39,7 @@ final class OrganizationPresenter
             'source' => $organization->source,
             'external_refs' => $organization->externalRefs->map(fn (OrganizationExternalRef $ref): array => [
                 'system' => $ref->system,
+                'system_label' => self::systemLabel($ref->system),
                 'external_id' => $ref->external_id,
                 'external_url' => $ref->external_url,
                 'linked_at' => $ref->created_at,
@@ -48,6 +49,17 @@ final class OrganizationPresenter
             'created_at' => $organization->created_at,
             'updated_at' => $organization->updated_at,
         ];
+    }
+
+    /**
+     * Readable name of an external system id: "faveo" / "faveo_helpdesk" → "Faveo Helpdesk",
+     * anything else with "_" / "-" as spaces and words capitalised ("zendesk_eu" → "Zendesk Eu").
+     */
+    public static function systemLabel(string $system): string
+    {
+        $known = ['faveo' => 'Faveo Helpdesk', 'faveo_helpdesk' => 'Faveo Helpdesk', 'faveo-helpdesk' => 'Faveo Helpdesk'];
+
+        return $known[strtolower($system)] ?? ucwords(str_replace(['_', '-'], ' ', strtolower($system)));
     }
 
     /**

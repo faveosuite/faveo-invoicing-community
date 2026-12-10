@@ -103,4 +103,36 @@ class HelpdeskApiDocsTest extends TestCase
 
         $this->assertSame([], $undocumented, 'Routed but not documented: '.implode(', ', $undocumented));
     }
+
+    /**
+     * The first (success) status code documented for one operation.
+     */
+    private function documentedSuccessStatus(string $method, string $path): ?string
+    {
+        $lines = file(base_path(self::DOC), FILE_IGNORE_NEW_LINES) ?: [];
+        $inPath = false;
+        $inOperation = false;
+
+        foreach ($lines as $line) {
+            if (preg_match('#^  (/\S+):$#', $line, $m)) {
+                $inPath = $m[1] === $path;
+                $inOperation = false;
+            } elseif ($inPath && preg_match('/^    (get|post|put|patch|delete):$/', $line, $m)) {
+                $inOperation = $m[1] === $method;
+            } elseif ($inOperation && preg_match('/^        "(\d{3})":$/', $line, $m)) {
+                return $m[1];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Create endpoints answer 201 (HelpdeskResponses::ok(..., 201)); the document must say so.
+     */
+    public function test_create_endpoints_document_201(): void
+    {
+        $this->assertSame('201', $this->documentedSuccessStatus('post', '/organizations'));
+        $this->assertSame('201', $this->documentedSuccessStatus('post', '/helpdesk/webhooks'));
+    }
 }

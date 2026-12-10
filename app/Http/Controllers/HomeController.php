@@ -600,7 +600,8 @@ class HomeController extends BaseHomeController
      * Faveo installs call this with the order number they got for their own licence code. The caller
      * must prove it holds that licence: the order number alone is guessable and used to leak the
      * client's email to anyone. Without a matching licence the answer is the same empty object as for
-     * an unknown order, so older callers keep working (they just store nothing).
+     * an unknown order. Older callers that send only the order number keep working: they store no
+     * email, and api/pluginInfo then lists the add-ons of the licence they present (see below).
      */
     public function getDetailedBillingInfo(Request $request): JsonResponse
     {
@@ -611,8 +612,11 @@ class HomeController extends BaseHomeController
             return response()->json([]);
         }
 
-        $clientId = Order::where('number', $orderNumber)->where('serial_key', $licenseCode)->value('client')
-            ?? License::where('license_order_number', $orderNumber)->where('license_code', $licenseCode)->value('user_id');
+        // orders.serial_key is stored encrypted, so compare the decrypted value rather than in SQL.
+        $order = Order::where('number', $orderNumber)->first();
+        $clientId = $order && hash_equals((string) $order->serial_key, $licenseCode)
+            ? $order->client
+            : License::where('license_order_number', $orderNumber)->where('license_code', $licenseCode)->value('user_id');
 
         $email = $clientId ? User::where('id', $clientId)->value('email') : null;
 
@@ -634,8 +638,10 @@ class HomeController extends BaseHomeController
             return null;
         }
 
-        $owner = Order::where('serial_key', $licenseCode)->value('client')
-            ?? License::where('license_code', $licenseCode)->value('user_id');
+        // licenses.license_code is plain text; orders.serial_key is normally encrypted, so the orders
+        // fallback only finds legacy rows that still hold the key unencrypted.
+        $owner = License::where('license_code', $licenseCode)->value('user_id')
+            ?? Order::where('serial_key', $licenseCode)->value('client');
 
         return $owner !== null ? (int) $owner : null;
     }
@@ -648,9 +654,11 @@ class HomeController extends BaseHomeController
 
         $product_id = $request->input('product_id');
 
-        // The caller must hold a real licence. The client's other add-on licences are only added
-        // when that licence belongs to the client named in the request, so an email address alone
-        // no longer lists someone's licences.
+        // The caller must hold a real licence. Holding it is the proof: the add-on licences listed are
+        // always those of the licence's owner, never of whoever the client email names, so an email
+        // address alone no longer lists someone's licences. A caller that sends no client (installs
+        // whose api/billingInfo call returned nothing) gets the owner's add-ons; a client email that is
+        // not the owner's gets only the licence itself.
         $ownerId = $this->licenseOwnerId($license);
 
         if ($ownerId === null) {
@@ -658,7 +666,7 @@ class HomeController extends BaseHomeController
         }
 
         $ownerEmail = (string) User::where('id', $ownerId)->value('email');
-        $user = $client !== '' && strcasecmp($ownerEmail, $client) === 0 ? $ownerId : null;
+        $user = $client === '' || strcasecmp($ownerEmail, $client) === 0 ? $ownerId : null;
 
         $products = Product::where('product_type', 'addon')->pluck('id')->toArray();
 

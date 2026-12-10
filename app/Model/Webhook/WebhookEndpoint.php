@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $created_by
  * @property string|null $token_id
  * @property int $failure_count
+ * @property Carbon|null $failing_since
  * @property Carbon|null $disabled_at
  * @property Carbon|null $last_success_at
  * @property Carbon|null $created_at
@@ -29,7 +30,7 @@ class WebhookEndpoint extends Model
 {
     protected $table = 'webhook_endpoints';
 
-    protected $fillable = ['url', 'secret', 'events', 'active', 'description', 'created_by', 'token_id', 'failure_count', 'disabled_at', 'last_success_at'];
+    protected $fillable = ['url', 'secret', 'events', 'active', 'description', 'created_by', 'token_id', 'failure_count', 'failing_since', 'disabled_at', 'last_success_at'];
 
     protected $hidden = ['secret'];
 
@@ -39,6 +40,7 @@ class WebhookEndpoint extends Model
         'active' => 'boolean',
         'failure_count' => 'integer',
         'created_by' => 'integer',
+        'failing_since' => 'datetime',
         'disabled_at' => 'datetime',
         'last_success_at' => 'datetime',
     ];

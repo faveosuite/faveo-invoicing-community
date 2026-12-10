@@ -9,7 +9,9 @@ use Closure;
 /**
  * SSRF guard for webhook URLs. A target must be https and resolve only to public addresses;
  * private, loopback, link-local and reserved ranges are refused (cloud metadata endpoints
- * included). helpdesk.webhooks.allow_private lifts both rules for local development.
+ * included). helpdesk.webhooks.allow_private lifts both rules for local development, except
+ * that link-local addresses (169.254.0.0/16, fe80::/10 — where cloud metadata services live)
+ * are refused even then.
  *
  * The check runs when an endpoint is saved and again before every delivery, and the delivery
  * is pinned to the address that passed, so a DNS answer that changes in between cannot point
@@ -48,11 +50,19 @@ class WebhookUrlGuard
 
         $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
 
+        $ips = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : ($this->resolver)($host);
+
         if ($allowPrivate) {
-            return ['ok' => true, 'host' => $host, 'port' => $port];
+            // LAN and loopback receivers are fine in development; metadata endpoints never are.
+            foreach ($ips as $ip) {
+                if (self::isLinkLocal($ip)) {
+                    return ['ok' => false, 'code' => 'private_address'];
+                }
+            }
+
+            return $ips === [] ? ['ok' => true, 'host' => $host, 'port' => $port] : ['ok' => true, 'host' => $host, 'port' => $port, 'ip' => $ips[0]];
         }
 
-        $ips = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : ($this->resolver)($host);
         if ($ips === []) {
             return ['ok' => false, 'code' => 'unresolvable_host'];
         }
@@ -82,6 +92,22 @@ class WebhookUrlGuard
         $lower = strtolower($ip);
 
         return ! str_starts_with($lower, '::ffff:') && ! str_starts_with($lower, '64:ff9b:');
+    }
+
+    /**
+     * 169.254.0.0/16 and fe80::/10 (including IPv4-mapped forms of the former).
+     */
+    public static function isLinkLocal(string $ip): bool
+    {
+        $lower = strtolower($ip);
+        if (str_starts_with($lower, '::ffff:')) {
+            $lower = substr($lower, 7);
+        }
+        if (self::inCidr($lower, '169.254.0.0/16')) {
+            return true;
+        }
+
+        return filter_var($lower, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false && (bool) preg_match('/^fe[89ab][0-9a-f]:/', $lower);
     }
 
     private static function inCidr(string $ip, string $cidr): bool

@@ -132,6 +132,12 @@ class OrganizationControllerTest extends DBTestCase
         $this->deleteJson("/organizations/{$org->id}/members/{$john->id}")->assertOk();
         $this->deleteJson("/organizations/{$org->id}/members/{$john->id}")->assertNotFound();
 
+        // A list endpoint keeps its type when empty: data is [] (not {}).
+        $this->assertSame('[]', json_encode($this->getJson("/users/{$john->id}/organizations")->assertOk()->json('data')));
+        $this->assertStringContainsString('"data":[]', (string) $this->getJson("/users/{$john->id}/organizations")->getContent());
+        // A response without data still sends an object.
+        $this->assertStringContainsString('"data":{}', (string) $this->deleteJson("/organizations/{$other->id}/members/{$jane->id}")->assertOk()->getContent());
+
         Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::MEMBER_ADDED && $e->member['email'] === 'jane@acme.test');
         Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::MEMBER_REMOVED && $e->member['user_id'] === $john->id);
     }
@@ -197,6 +203,29 @@ class OrganizationControllerTest extends DBTestCase
 
         $this->getJson("/organizations/{$id}/activity")->assertOk()->assertJsonPath('data.total', 2)
             ->assertJsonPath('data.data.0.description', 'Organisation updated');
+    }
+
+    public function test_activity_and_external_refs_read_in_plain_words(): void
+    {
+        $this->actingAs($this->admin);
+        $jane = $this->client('jane.doe@acme-words.test');
+        $jane->forceFill(['first_name' => 'Jane', 'last_name' => 'Doe'])->save();
+        $id = $this->postJson('/organizations', ['name' => 'Acme Ltd'])->json('data.id');
+        $this->postJson("/organizations/{$id}/members", ['user_ids' => [$jane->id]])->assertOk();
+        $this->putJson("/organizations/{$id}/external-refs/faveo_helpdesk", ['external_id' => '1207'])->assertOk();
+        $this->getJson("/organizations/{$id}")->assertOk()
+            ->assertJsonPath('data.external_refs.0.system', 'faveo_helpdesk')
+            ->assertJsonPath('data.external_refs.0.system_label', 'Faveo Helpdesk');
+        $this->deleteJson("/organizations/{$id}/external-refs/faveo_helpdesk")->assertOk();
+        $this->deleteJson("/organizations/{$id}/members/{$jane->id}")->assertOk();
+
+        $summaries = collect($this->getJson("/organizations/{$id}/activity")->assertOk()->json('data.data'))->pluck('summary')->all();
+
+        $this->assertContains('Member added: Jane Doe <jane.doe@acme-words.test>', $summaries);
+        $this->assertContains('Member removed: Jane Doe <jane.doe@acme-words.test>', $summaries);
+        $this->assertContains('Linked to Faveo Helpdesk', $summaries);
+        $this->assertContains('Unlinked from Faveo Helpdesk', $summaries);
+        $this->assertStringNotContainsString('faveo_helpdesk', implode(' ', $summaries));
     }
 
     public function test_tokens_need_organisation_scopes(): void

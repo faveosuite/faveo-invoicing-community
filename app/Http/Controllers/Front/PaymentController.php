@@ -64,6 +64,7 @@ class PaymentController extends Controller
             'invoice' => [
                 'id' => $model->id,
                 'number' => $model->number,
+                'date' => $model->date,
                 'grand_total' => currencyFormat($model->grand_total, $model->currency, includeSymbol: false),
                 'currency' => $model->currency,
                 'status' => $model->status,

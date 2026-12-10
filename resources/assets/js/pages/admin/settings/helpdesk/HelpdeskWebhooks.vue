@@ -63,7 +63,7 @@
                                     <button class="btn btn-light table_btn me-1" :title="endpoint.active ? __('helpdesk.webhook_turn_off') : __('helpdesk.webhook_turn_on')" data-test="toggle" @click="toggle(endpoint)">
                                         <i class="fas" :class="endpoint.active ? 'fa-pause' : 'fa-play'"></i>
                                     </button>
-                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_rotate')" data-test="rotate" @click="rotate(endpoint)">
+                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_rotate')" data-test="rotate" @click="rotateTarget = endpoint">
                                         <i class="fas fa-key"></i>
                                     </button>
                                     <button class="btn btn-light table_btn" :title="__('message.delete')" @click="deleteId = endpoint.id">
@@ -82,10 +82,10 @@
                 <h4 class="card-title">{{ __('helpdesk.webhook_deliveries') }}: <code>{{ selected.url }}</code></h4>
                 <div class="card-tools">
                     <select v-model="statusFilter" class="form-select form-select-sm" :aria-label="__('helpdesk.webhook_status')" data-test="status-filter" @change="loadDeliveries">
-                        <option value="">—</option>
-                        <option value="pending">pending</option>
-                        <option value="success">success</option>
-                        <option value="failed">failed</option>
+                        <option value="">{{ __('helpdesk.webhook_status_all') }}</option>
+                        <option value="pending">{{ __('helpdesk.webhook_status_pending') }}</option>
+                        <option value="success">{{ __('helpdesk.webhook_status_success') }}</option>
+                        <option value="failed">{{ __('helpdesk.webhook_status_failed') }}</option>
                     </select>
                 </div>
             </div>
@@ -109,7 +109,7 @@
                             <tr v-for="delivery in deliveries" :key="delivery.id" :data-test="`delivery-${delivery.id}`">
                                 <td><code>{{ delivery.event }}</code></td>
                                 <td>
-                                    <span class="badge" :class="{ 'bg-success': delivery.status === 'success', 'bg-danger': delivery.status === 'failed', 'bg-warning text-dark': delivery.status === 'pending' }">{{ delivery.status }}</span>
+                                    <span class="badge" :class="{ 'bg-success': delivery.status === 'success', 'bg-danger': delivery.status === 'failed', 'bg-warning text-dark': delivery.status === 'pending' }">{{ __(`helpdesk.webhook_status_${delivery.status}`) }}</span>
                                 </td>
                                 <td>{{ delivery.attempt }}</td>
                                 <td>{{ delivery.response_code || delivery.error || '—' }}</td>
@@ -173,6 +173,18 @@
             </template>
         </AppModal>
 
+        <AppModal :showModal="rotateTarget !== null" :onClose="() => rotateTarget = null" :showCloseBtn="false" data-test="rotate-modal">
+            <template #title>
+                <h4>{{ __('helpdesk.webhook_rotate') }}</h4>
+            </template>
+            <template #fields>
+                <p class="mb-0">{{ __('helpdesk.webhook_rotate_confirm') }}</p>
+            </template>
+            <template #controls>
+                <action-button action="confirm" :label="__('helpdesk.webhook_rotate')" type="button" :loading="rotating" data-test="rotate-confirm" @click="rotate(rotateTarget)" />
+            </template>
+        </AppModal>
+
         <DeleteModal
             v-if="deleteId !== null"
             :showModal="deleteId !== null"
@@ -204,6 +216,8 @@ const deleteId = ref(null)
 const selected = ref(null)
 const deliveries = ref([])
 const statusFilter = ref('')
+const rotateTarget = ref(null)
+const rotating = ref(false)
 const loadingDeliveries = ref(false)
 
 const showCreate = ref(false)
@@ -287,8 +301,10 @@ async function toggle(endpoint) {
     }
 }
 
+// Asked in the app's own modal (rotateTarget), like every other confirmation in the admin panel.
 async function rotate(endpoint) {
-    if (!globalThis.confirm(__('helpdesk.webhook_rotate_confirm'))) return
+    if (!endpoint || rotating.value) return
+    rotating.value = true
     try {
         const res = await http.post(`${API}/${endpoint.id}/rotate-secret`, {}, idempotent())
         issuedSecret.value = res.data?.data?.secret ?? ''
@@ -296,6 +312,9 @@ async function rotate(endpoint) {
         successHandler(res, COMPONENT)
     } catch (e) {
         errorHandler(e, COMPONENT)
+    } finally {
+        rotating.value = false
+        rotateTarget.value = null
     }
 }
 

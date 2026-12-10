@@ -221,10 +221,21 @@ class Handler extends ExceptionHandler
     #[Override]
     protected function unauthenticated($request, AuthenticationException $exception)
     {
-        if ($request->expectsJson()) {
+        // The Helpdesk integration endpoints are machine-to-machine: a missing or bad token is a
+        // 401, never a redirect to the login page, whatever the client's Accept header says.
+        if ($request->expectsJson() || self::isHelpdeskApi($request)) {
             return response()->json(['error' => __('message.unauthenticated')], 401);
         }
 
         return redirect()->guest(route('login'));
+    }
+
+    /**
+     * /v3 paths added for the Helpdesk integration (helpdesk/*, organisations, a client's
+     * organisations). Other /v3 routes keep their existing behaviour.
+     */
+    private static function isHelpdeskApi(Request $request): bool
+    {
+        return $request->is('v3/helpdesk', 'v3/helpdesk/*', 'v3/organizations', 'v3/organizations/*', 'v3/users/*/organizations');
     }
 }

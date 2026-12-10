@@ -17,6 +17,7 @@
                     <select v-model="status" class="form-select form-select-sm w-auto" :aria-label="__('message.status')" data-test="status" @change="load(1)">
                         <option value="pending">{{ __('organizations.status_pending') }}</option>
                         <option value="accepted">{{ __('organizations.status_accepted') }}</option>
+                        <option value="merged">{{ __('organizations.status_merged') }}</option>
                         <option value="ignored">{{ __('organizations.status_ignored') }}</option>
                     </select>
                     <select v-model="strength" class="form-select form-select-sm w-auto" :aria-label="__('organizations.strength')" data-test="strength" @change="load(1)">

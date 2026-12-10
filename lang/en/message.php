@@ -4227,4 +4227,6 @@ return [
     'payment_link_invalid' => 'This payment link has expired or is no longer valid. Ask us for a new one.',
     'pay_invoice' => 'Pay invoice',
     'invoice_paid_thank_you' => 'This invoice is paid. Thank you!',
+    'online_payment_unavailable' => 'Online payment is not available right now. Please try another payment method or contact us.',
+    'invoice_dated' => 'Invoice :number dated :date',
 ];

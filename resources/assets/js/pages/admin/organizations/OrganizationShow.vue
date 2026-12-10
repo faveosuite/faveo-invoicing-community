@@ -33,11 +33,11 @@
                         <ul v-else class="list-unstyled small mb-0" data-test="external-refs">
                             <li v-for="ref in org.external_refs" :key="ref.system" class="d-flex justify-content-between align-items-center mb-1">
                                 <span>
-                                    <span class="badge bg-success me-1">{{ ref.system }}</span>
+                                    <span class="badge bg-success me-1">{{ ref.system_label || ref.system }}</span>
                                     <a v-if="safeUrl(ref.external_url)" :href="ref.external_url" target="_blank" rel="noopener noreferrer">#{{ ref.external_id }}</a>
                                     <span v-else>#{{ ref.external_id }}</span>
                                 </span>
-                                <button class="btn btn-xs btn-light" type="button" @click="unlinkSystem = ref.system">{{ __('organizations.unlink') }}</button>
+                                <button class="btn btn-xs btn-light" type="button" @click="unlinkRef = ref">{{ __('organizations.unlink') }}</button>
                             </li>
                         </ul>
                     </div>
@@ -107,7 +107,7 @@
                                 <div v-if="loadingActivity" class="row justify-content-center py-3"><loader /></div>
                                 <ul v-else class="list-unstyled small" data-test="activity">
                                     <li v-for="item in activity" :key="item.id" class="border-bottom py-1">
-                                        <strong>{{ item.description }}</strong>
+                                        <strong>{{ item.summary || item.description }}</strong>
                                         <span class="text-muted"> — {{ item.causer || 'API' }}, {{ formatDate(item.created_at) }}</span>
                                     </li>
                                     <li v-if="!activity.length" class="text-muted">—</li>
@@ -129,16 +129,16 @@
             @deleted="() => router.push('/organizations')"
         />
         <DeleteModal
-            v-if="unlinkSystem"
+            v-if="unlinkRef"
             :showModal="true"
-            :onClose="() => unlinkSystem = null"
-            :deleteUrl="`/organizations/${id}/external-refs/${unlinkSystem}`"
+            :onClose="() => unlinkRef = null"
+            :deleteUrl="`/organizations/${id}/external-refs/${unlinkRef.system}`"
             :title="__('organizations.unlink')"
             :btnLabel="__('organizations.unlink')"
             btnIcon="fa-unlink"
-            :message="__('organizations.unlink_confirm', { system: unlinkSystem })"
+            :message="__('organizations.unlink_confirm', { system: unlinkRef.system_label || unlinkRef.system })"
             :componentName="COMPONENT"
-            @deleted="() => { unlinkSystem = null; reload() }"
+            @deleted="() => { unlinkRef = null; reload() }"
         />
     </div>
 </template>
@@ -165,7 +165,7 @@ const summary = ref(null)
 const activity = ref([])
 const loadingActivity = ref(false)
 const showDelete = ref(false)
-const unlinkSystem = ref(null)
+const unlinkRef = ref(null)
 const activeTab = ref('overview')
 const mounted = reactive({ members: false, orders: false, invoices: false, payments: false })
 

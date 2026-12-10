@@ -70,6 +70,8 @@ class HelpdeskContextTest extends DBTestCase
             ->assertJsonPath('data.invoices.0.status', 'pending')
             ->assertJsonPath('data.invoices.0.balance', '1180.00')
             ->assertJsonPath('data.invoices.0.order_numbers', ['93744120'])
+            ->assertJsonPath('data.invoices.0.due_at', null)
+            ->assertJsonStructure(['data' => ['invoices' => [['id', 'number', 'date', 'status', 'grand_total', 'paid', 'balance', 'currency', 'due_at', 'updated_at', 'links']]]])
             ->assertJsonPath('data.payments.0.amount', '10.00')
             ->assertJsonPath('data.has_more.orders', false);
         $this->assertStringNotContainsString('ABCDEFGHIJKL0025', (string) $response->getContent());

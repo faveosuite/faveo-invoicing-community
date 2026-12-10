@@ -11,18 +11,19 @@ use Illuminate\Http\Request;
 
 /**
  * Envelope for the Helpdesk integration endpoints. Same shape as successResponse/errorResponse,
- * but "data" is always present (an empty object stays {}) so JSONPath outputs have stable keys,
- * and errors carry a machine-readable "code".
+ * but "data" is always present so JSONPath outputs have stable keys, and errors carry a
+ * machine-readable "code". No data (null) is sent as {}; an empty list stays [] so list
+ * endpoints keep their type when there is nothing to list.
  */
 trait HelpdeskResponses
 {
-    protected function ok(mixed $data = [], string $message = '', int $status = 200): JsonResponse
+    protected function ok(mixed $data = null, string $message = '', int $status = 200): JsonResponse
     {
         $body = ['success' => true];
         if ($message !== '') {
             $body['message'] = $message;
         }
-        $body['data'] = $data === [] ? new \stdClass : $data;
+        $body['data'] = $data ?? new \stdClass;
 
         return response()->json($body, $status);
     }

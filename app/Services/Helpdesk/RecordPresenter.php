@@ -90,6 +90,9 @@ final class RecordPresenter
             'paid' => self::money($paid),
             'balance' => self::money(max(0, round((float) $invoice->grand_total - $paid, 2))),
             'currency' => $invoice->currency,
+            // Invoices have no due date in this release; the key is kept (always null) so the row
+            // matches the published contract and a later due date stays an additive change.
+            'due_at' => null,
             'updated_at' => $invoice->updated_at,
             'links' => ['admin_url' => self::adminUrl('invoices/'.$invoice->id)],
         ];

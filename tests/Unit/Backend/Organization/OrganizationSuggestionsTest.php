@@ -54,6 +54,20 @@ class OrganizationSuggestionsTest extends DBTestCase
         $this->assertNull(OrganizationSuggestion::where('key', 'like', '%solo%')->first());
     }
 
+    public function test_regional_free_mail_providers_are_never_suggested(): void
+    {
+        foreach (['hotmail.fr', 'libero.it', 'yahoo.co.id', 'outlook.com.br', 'mvrht.net'] as $domain) {
+            User::factory()->create(['email' => 'one@'.$domain, 'company' => 'Freelance']);
+            User::factory()->create(['email' => 'two@'.$domain, 'company' => 'n/a']);
+        }
+
+        $this->artisan('organizations:suggest')->assertSuccessful();
+
+        foreach (['hotmail.fr', 'libero.it', 'yahoo.co.id', 'outlook.com.br', 'mvrht.net'] as $domain) {
+            $this->assertNull(OrganizationSuggestion::where('key', 'domain:'.$domain)->first(), $domain.' must not be suggested');
+        }
+    }
+
     public function test_dry_run_saves_nothing_and_auto_accept_creates_strong_only(): void
     {
         $this->artisan('organizations:suggest', ['--dry-run' => true])->assertSuccessful();
@@ -88,6 +102,10 @@ class OrganizationSuggestionsTest extends DBTestCase
         $org = Organization::findOrFail($orgId);
         $this->assertSame(4, $org->members()->count());
         $this->assertEqualsCanonicalizing(['acme-suggest.test', 'globex-suggest.test'], $org->domains()->pluck('domain')->all());
+        // A merge is told apart from an accepted suggestion.
+        $this->assertSame('merged', $medium->fresh()?->status);
+        $this->getJson('/organization-suggestions?status=merged')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.id', $medium->id);
+        $this->getJson('/organization-suggestions?status=accepted')->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.id', $strong->id);
 
         $this->postJson("/organization-suggestions/{$weak->id}/ignore")->assertOk();
         $this->assertSame('ignored', $weak->fresh()?->status);

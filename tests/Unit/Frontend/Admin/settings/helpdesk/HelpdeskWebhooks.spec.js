@@ -132,4 +132,36 @@ describe('HelpdeskWebhooks.vue', () => {
 
         expect(wrapper.find('[data-test="empty"]').exists()).toBe(true)
     })
+
+    it('asks before rotating the secret in the app modal, not window.confirm', async () => {
+        const confirmSpy = jest.spyOn(globalThis, 'confirm').mockImplementation(() => true)
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/rotate-secret$/).reply(200, { data: { id: 5, secret: 'whsec_rotated' } })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        await wrapper.find('[data-test="rotate"]').trigger('click')
+        expect(wrapper.vm.rotateTarget?.id).toBe(5)
+        expect(globalThis.mockHttp.history.post.length).toBe(0)
+
+        await wrapper.vm.rotate(wrapper.vm.rotateTarget)
+        await flushPromises()
+
+        expect(confirmSpy).not.toHaveBeenCalled()
+        expect(globalThis.mockHttp.history.post[0].url).toMatch(/\/helpdesk\/webhooks\/5\/rotate-secret$/)
+        expect(wrapper.vm.issuedSecret).toBe('whsec_rotated')
+        expect(wrapper.vm.rotateTarget).toBeNull()
+        confirmSpy.mockRestore()
+    })
+
+    it('labels every delivery status filter option', async () => {
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/5\/deliveries/).reply(200, { data: { data: [] } })
+        const wrapper = mountPage()
+        await flushPromises()
+        await wrapper.vm.showDeliveries(ENDPOINT)
+        await flushPromises()
+
+        const labels = wrapper.findAll('[data-test="status-filter"] option').map(o => o.text())
+        expect(labels).toEqual(['helpdesk.webhook_status_all', 'helpdesk.webhook_status_pending', 'helpdesk.webhook_status_success', 'helpdesk.webhook_status_failed'])
+        expect(labels).not.toContain('—')
+    })
 })

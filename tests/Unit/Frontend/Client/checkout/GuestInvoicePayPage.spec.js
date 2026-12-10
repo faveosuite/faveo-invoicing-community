@@ -108,4 +108,39 @@ describe('GuestInvoicePayPage.vue', () => {
 
         expect(wrapper.text()).toContain('This payment link has expired or is no longer valid.')
     })
+
+    it('names the invoice being paid and lets the guest choose the gateway', async () => {
+        const data = payInit()
+        data.data.invoice.date = '2026-12-01 10:00:00'
+        data.data.gateways = [
+            { name: 'Stripe', processing_fee: 5, fee_amount: '6.00', payable: '126.00' },
+            { name: 'Razorpay', processing_fee: 7, fee_amount: '8.40', payable: '128.40' },
+        ]
+        axiosMock.onGet('/pay/invoice/77/pay-init').reply(200, data)
+        axiosMock.onPost('/pay/invoice/77/razorpay/order').reply(500)
+        const wrapper = mountPage()
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="guest-invoice"]').text()).toContain('message.invoice_dated')
+        expect(wrapper.findComponent(PlaceOrderPage).vm.formatInvoiceDate('2026-12-01 10:00:00')).toMatch(/2026/)
+
+        const radios = wrapper.findAll('[data-test="guest-gateways"] input[type="radio"]')
+        expect(radios.length).toBe(2)
+        await radios[1].setValue(true)
+        expect(wrapper.text()).toContain('128.40')
+
+        await wrapper.findComponent(PlaceOrderPage).vm.continuePay()
+        await flushPromises()
+
+        expect(axiosMock.history.post.some(r => r.url === '/pay/invoice/77/razorpay/order')).toBe(true)
+        expect(axiosMock.history.post.some(r => r.url === '/pay/invoice/77/stripe/session')).toBe(false)
+    })
+
+    it('shows no gateway picker when there is a single gateway', async () => {
+        axiosMock.onGet('/pay/invoice/77/pay-init').reply(200, payInit())
+        const wrapper = mountPage()
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="guest-gateways"]').exists()).toBe(false)
+    })
 })

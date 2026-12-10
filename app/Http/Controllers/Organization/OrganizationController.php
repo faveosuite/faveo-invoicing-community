@@ -121,7 +121,7 @@ class OrganizationController extends Controller
     {
         $this->service->delete(Organization::findOrFail($id), $this->actor($request));
 
-        return $this->ok([], __('organizations.deleted'));
+        return $this->ok(null, __('organizations.deleted'));
     }
 
     /**
@@ -220,7 +220,7 @@ class OrganizationController extends Controller
 
         $this->service->removeMember($organization, $user, $this->actor($request));
 
-        return $this->ok([], __('organizations.member_removed'));
+        return $this->ok(null, __('organizations.member_removed'));
     }
 
     /**
@@ -261,7 +261,7 @@ class OrganizationController extends Controller
             return $this->fail(__('message.record_not_found'), 'not_found', 404);
         }
 
-        return $this->ok([], __('organizations.unlinked'));
+        return $this->ok(null, __('organizations.unlinked'));
     }
 
     /**
@@ -351,13 +351,51 @@ class OrganizationController extends Controller
             ->latest('id')
             ->paginate($this->limit($request, 20));
 
+        $memberIds = $paginator->getCollection()->map(fn ($a): int => (int) ($a->properties['user_id'] ?? 0))->filter()->unique();
+        $members = User::withTrashed()->whereIn('id', $memberIds)->get(['id', 'first_name', 'last_name', 'email'])->keyBy('id');
+
         return $this->ok($paginator->through(fn ($a): array => [
             'id' => $a->id,
             'description' => $a->description,
+            'summary' => $this->activitySummary((string) $a->description, $a->properties?->all() ?? [], $members),
             'properties' => $a->properties,
             'causer' => $a->causer instanceof User ? trim($a->causer->first_name.' '.$a->causer->last_name) : null,
             'created_at' => $a->created_at,
         ]));
+    }
+
+    /**
+     * The activity line staff read: names the member and the external system in plain words
+     * instead of "Organisation member added" / "Organisation linked to faveo_helpdesk".
+     *
+     * @param  array<string, mixed>  $properties
+     * @param  \Illuminate\Support\Collection<int, User>  $members
+     */
+    private function activitySummary(string $description, array $properties, \Illuminate\Support\Collection $members): string
+    {
+        $memberKeys = [
+            'Organisation member added' => 'organizations.activity_member_added',
+            'Organisation member removed' => 'organizations.activity_member_removed',
+            'Organisation member updated' => 'organizations.activity_member_updated',
+        ];
+        if (isset($memberKeys[$description])) {
+            $member = $members->get((int) ($properties['user_id'] ?? 0));
+            $name = $member instanceof User
+                ? trim(trim($member->first_name.' '.$member->last_name).' <'.$member->email.'>')
+                : __('organizations.a_removed_client');
+
+            return __($memberKeys[$description], ['member' => $name]);
+        }
+
+        foreach (['Organisation linked to ' => 'organizations.activity_linked', 'Organisation unlinked from ' => 'organizations.activity_unlinked'] as $prefix => $key) {
+            if (str_starts_with($description, $prefix)) {
+                $system = (string) ($properties['system'] ?? substr($description, strlen($prefix)));
+
+                return __($key, ['system' => OrganizationPresenter::systemLabel($system)]);
+            }
+        }
+
+        return $description;
     }
 
     /**

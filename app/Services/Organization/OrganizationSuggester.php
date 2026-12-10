@@ -170,7 +170,7 @@ class OrganizationSuggester
                 $this->organizations->update($organization, ['domains' => $domains], $actor);
             }
             $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), 'member', $actor);
-            $this->resolve($suggestion, OrganizationSuggestion::ACCEPTED, $actor, $organization->id);
+            $this->resolve($suggestion, OrganizationSuggestion::MERGED, $actor, $organization->id);
 
             return $organization;
         });

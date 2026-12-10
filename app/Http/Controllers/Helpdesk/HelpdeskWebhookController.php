@@ -126,7 +126,7 @@ class HelpdeskWebhookController extends Controller
         if (array_key_exists('active', $data)) {
             $data['active'] = (bool) $data['active'];
             if ($data['active'] && ! $endpoint->active) {
-                $data += ['failure_count' => 0, 'disabled_at' => null];
+                $data += ['failure_count' => 0, 'failing_since' => null, 'disabled_at' => null];
             }
         }
         if (isset($data['events'])) {
@@ -152,7 +152,7 @@ class HelpdeskWebhookController extends Controller
         HelpdeskActor::audit($request, 'webhook_deleted', null, ['webhook_id' => $endpoint->id, 'url' => $endpoint->url]);
         $endpoint->delete();
 
-        return $this->ok([], __('helpdesk.webhook_deleted'));
+        return $this->ok(null, __('helpdesk.webhook_deleted'));
     }
 
     /**
@@ -276,6 +276,7 @@ class HelpdeskWebhookController extends Controller
             'description' => $endpoint->description,
             'active' => $endpoint->active,
             'failure_count' => $endpoint->failure_count,
+            'failing_since' => $endpoint->failing_since?->toJSON(),
             'disabled_at' => $endpoint->disabled_at?->toJSON(),
             'last_success_at' => $endpoint->last_success_at?->toJSON(),
             'connection' => $endpoint->token_id !== null,

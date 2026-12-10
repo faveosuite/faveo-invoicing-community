@@ -14,7 +14,8 @@ use Throwable;
 /**
  * Sends one delivery attempt and records the outcome. Failed attempts are retried by
  * helpdesk:webhooks-deliver on the backoff in helpdesk.webhooks.backoff_minutes (7 attempts in
- * all); an endpoint that keeps failing is switched off after disable_after_failures in a row.
+ * all); an endpoint that keeps failing is switched off after disable_after_failures in a row,
+ * and only once it has been failing for disable_after_hours (a short outage never disables it).
  */
 class WebhookDeliverer
 {
@@ -108,7 +109,7 @@ class WebhookDeliverer
                 'attempt' => $attempt, 'status' => WebhookDelivery::SUCCESS, 'response_code' => $result['status'],
                 'response_body' => $result['body'], 'error' => null, 'next_attempt_at' => null, 'delivered_at' => now(),
             ]);
-            $endpoint->forceFill(['failure_count' => 0, 'last_success_at' => now()])->save();
+            $endpoint->forceFill(['failure_count' => 0, 'failing_since' => null, 'last_success_at' => now()])->save();
 
             return;
         }
@@ -126,8 +127,15 @@ class WebhookDeliverer
         ]);
 
         $endpoint->increment('failure_count');
+        $failingSince = $endpoint->failing_since;
+        if ($failingSince === null) {
+            $failingSince = now();
+            $endpoint->forceFill(['failing_since' => $failingSince])->save();
+        }
+
         $limit = (int) config('helpdesk.webhooks.disable_after_failures', 50);
-        if ($endpoint->failure_count >= $limit && $endpoint->active) {
+        $failingLongEnough = $failingSince->lte(now()->subHours((int) config('helpdesk.webhooks.disable_after_hours', 24)));
+        if ($endpoint->failure_count >= $limit && $failingLongEnough && $endpoint->active) {
             $endpoint->forceFill(['active' => false, 'disabled_at' => now()])->save();
             activity('helpdesk')->performedOn($endpoint)
                 ->withProperties(['source' => 'webhooks', 'failure_count' => $endpoint->failure_count])

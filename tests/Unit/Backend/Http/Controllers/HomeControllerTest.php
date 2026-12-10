@@ -316,6 +316,56 @@ class HomeControllerTest extends DBTestCase
         $this->assertStringNotContainsString($victimAddon->serial_key, (string) $response->getContent());
     }
 
+    public function test_billing_info_matches_an_encrypted_order_serial_key(): void
+    {
+        $user = User::factory()->create(['email' => 'billing-enc-'.uniqid().'@test.local']);
+        $order = Order::factory()->create(['client' => $user->id]);
+        $order->forceFill(['serial_key' => \Illuminate\Support\Facades\Crypt::encrypt('ENCRYPTEDKEY0001')])->save();
+
+        $this->getJson('/api/billingInfo?order='.$order->number.'&license_code=ENCRYPTEDKEY0001')
+            ->assertOk()->assertExactJson(['billing_client_email' => $user->email]);
+        $this->getJson('/api/billingInfo?order='.$order->number.'&license_code=ENCRYPTEDKEY0002')
+            ->assertOk()->assertExactJson([]);
+    }
+
+    /**
+     * Installs that call api/billingInfo with only ?order= store no client email and then call
+     * api/pluginInfo with an empty client: they must still receive their own add-on licences.
+     */
+    public function test_plugin_info_with_an_empty_client_lists_the_licence_owners_addons(): void
+    {
+        $owner = User::factory()->create(['email' => 'plugin-empty-'.uniqid().'@test.local']);
+        $coreProduct = Product::factory()->create();
+        $addonProduct = Product::factory()->create(['product_type' => 'addon']);
+        PluginCompatibleWithProducts::create(['product_id' => $coreProduct->id, 'plugin_id' => $addonProduct->id]);
+
+        $coreLicense = License::create([
+            'product_id' => $coreProduct->id,
+            'user_id' => $owner->id,
+            'license_code' => 'COREEMPTY'.uniqid(),
+            'license_order_number' => 'ORDEMPTY'.uniqid(),
+            'license_status' => 1,
+        ]);
+        $addonOrder = Order::factory()->create(['client' => $owner->id, 'product' => $addonProduct->id]);
+        $addonOrder->forceFill(['serial_key' => \Illuminate\Support\Facades\Crypt::encrypt('ADDONEMPTY000001')])->save();
+        $addonLicense = License::create([
+            'product_id' => $addonProduct->id,
+            'user_id' => $owner->id,
+            'license_code' => 'ADDONEMPTY000001',
+            'license_status' => 1,
+        ]);
+        LicensePlugin::create(['license_id' => $addonLicense->id, 'product_id' => $addonProduct->id]);
+
+        // Step 1 of the old caller: order number only — no email.
+        $this->getJson('/api/billingInfo?order='.$coreLicense->license_order_number)->assertOk()->assertExactJson([]);
+
+        // Step 2: licence plus the empty client it stored.
+        $response = $this->get('/api/pluginInfo?license='.$coreLicense->license_code.'&client=&product_id='.$coreProduct->id);
+        $products = json_decode((string) $response->getContent(), true);
+
+        $this->assertContains($addonProduct->id, array_column($products, 'product_id'));
+    }
+
     // =========================================================================
     // BaseHomeController::getDomain – pure string parsing
     // =========================================================================

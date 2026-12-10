@@ -16,7 +16,8 @@ info:
     `helpdesk.payments`, `organizations.read`, `organizations.write`, `webhooks.manage`.
 
     **Envelope.** Success: `{"success": true, "message"?: "...", "data": {...}}` (`data` is always present on
-    `helpdesk/*`). Errors: `{"success": false, "message": "...", "code": "snake_case_code"}`. Validation errors
+    `helpdesk/*`; it is an object, or an array for list endpoints such as `GET /users/{id}/organizations`,
+    where an empty list is `[]`; a response with nothing to return sends `{}`). Errors: `{"success": false, "message": "...", "code": "snake_case_code"}`. Validation errors
     are HTTP 412 with `message` = `{field: first error}`.
 
     **Idempotency.** Every `POST` under `helpdesk/*` needs an `Idempotency-Key` header (a UUID per user
@@ -99,7 +100,7 @@ paths:
                   organizations: [{ id: 41, name: Acme Ltd, role: billing_contact, is_primary: true, external_refs: { faveo: "1207" } }]
                   summary: { currency: USD, invoice_total: "4720.00", amount_paid: "3540.00", balance: "1180.00", overdue_invoice_count: 1 }
                   orders: [{ id: 2201, number: "93744120", product: Helpdesk Enterprise, licence_code_masked: XXXX-XXXX-XXXX-0025, can_renew: true, can_reissue: true }]
-                  invoices: [{ id: 5531, number: "INV-0331", status: pending, grand_total: "1180.00", balance: "1180.00", currency: USD }]
+                  invoices: [{ id: 5531, number: "INV-0331", date: "2026-12-01T00:00:00.000000Z", type: renew, status: pending, grand_total: "1180.00", paid: "0.00", balance: "1180.00", currency: USD, due_at: null, updated_at: "2026-12-01T00:00:00.000000Z", order_numbers: ["93744120"], links: { admin_url: "https://billing.example.com/admin/invoices/5531" } }]
                   payments: []
                   has_more: { orders: false, invoices: true, payments: false }
         "412":
@@ -540,7 +541,11 @@ paths:
     patch:
       tags: [Webhooks]
       summary: Change an endpoint
-      description: Turning an endpoint back on clears its failure count. Scope `webhooks.manage`.
+      description: |
+        An endpoint is switched off after 50 failed attempts in a row once it has also been failing for
+        24 hours (a short outage never disables it); while a receiver is down each delivery run tries it
+        once and keeps its other deliveries for the next run. Turning an endpoint back on clears its
+        failure count. Scope `webhooks.manage`.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -701,7 +706,7 @@ paths:
             schema:
               $ref: "#/components/schemas/OrganizationInput"
       responses:
-        "200":
+        "201":
           description: Created
           content:
             application/json:
@@ -1196,7 +1201,8 @@ components:
       properties:
         success: { type: boolean }
         message: { type: string }
-        data: { type: object }
+        data:
+          description: An object, or an array for list endpoints (an empty list is `[]`, never `{}`).
     Error:
       type: object
       required: [success, message]

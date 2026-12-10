@@ -31,16 +31,70 @@ class GuestInvoicePaymentController extends PaymentController
         parent::__construct($invoices, $webhooks);
     }
 
+    /**
+     * The pay page data, minus the account's credit balance: credit is never offered to whoever
+     * holds the link, so its amount is not shown to them either.
+     */
+    #[\Override]
+    public function payInit(Request $request, int $invoice): JsonResponse
+    {
+        $response = parent::payInit($request, $invoice);
+        $body = $response->getData(true);
+
+        if (is_array($body['data'] ?? null)) {
+            unset($body['data']['available_credit']);
+            $body['data']['credit_allowed'] = false;
+            $response->setData($body);
+        }
+
+        return $response;
+    }
+
+    #[\Override]
+    public function stripeSession(Request $request, int $invoice): JsonResponse
+    {
+        return $this->customerFacing(parent::stripeSession($request, $invoice));
+    }
+
+    #[\Override]
+    public function razorpayOrder(Request $request, int $invoice): JsonResponse
+    {
+        return $this->customerFacing(parent::razorpayOrder($request, $invoice));
+    }
+
     #[\Override]
     public function stripeConfirm(Request $request, int $invoice): JsonResponse
     {
-        return $this->markUsedWhenPaid(parent::stripeConfirm($request, $invoice));
+        return $this->markUsedWhenPaid($this->customerFacing(parent::stripeConfirm($request, $invoice)));
     }
 
     #[\Override]
     public function razorpayConfirm(Request $request, int $invoice): JsonResponse
     {
-        return $this->markUsedWhenPaid(parent::razorpayConfirm($request, $invoice));
+        return $this->markUsedWhenPaid($this->customerFacing(parent::razorpayConfirm($request, $invoice)));
+    }
+
+    /**
+     * A guest is a customer, not an admin: gateway and configuration errors ("Stripe secret key
+     * is not configured.") are logged and replaced by a plain message. A declined payment keeps
+     * its own message, which tells the customer what to do.
+     */
+    private function customerFacing(JsonResponse $response): JsonResponse
+    {
+        $body = $response->getData(true);
+        if (($body['success'] ?? true) !== false) {
+            return $response;
+        }
+
+        $message = $body['message'] ?? '';
+        $keep = [__('message.payment_declined_try_other_gateway'), __('message.payment_link_invalid'), __('message.invoice_not_found')];
+        if (is_string($message) && ! in_array($message, $keep, true)) {
+            \Logger::exception(new \RuntimeException('Guest invoice payment failed: '.$message));
+            $body['message'] = __('message.online_payment_unavailable');
+            $response->setData($body);
+        }
+
+        return $response;
     }
 
     #[\Override]

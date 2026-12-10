@@ -128,6 +128,27 @@ class WebhooksTest extends DBTestCase
         $this->assertSame(0, WebhookEndpoint::count());
     }
 
+    public function test_allow_private_still_refuses_link_local_metadata_addresses(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        $this->app->instance(WebhookUrlGuard::class, new WebhookUrlGuard(fn (string $host): array => match ($host) {
+            'metadata.example.test' => ['169.254.169.254'],
+            'lan.example.test' => ['10.20.30.40'],
+            default => [],
+        }));
+
+        foreach (['http://169.254.169.254/latest/meta-data', 'http://[fe80::1]/in', 'http://[::ffff:169.254.169.254]/in', 'http://metadata.example.test/in'] as $url) {
+            $this->hookPost('/v3/helpdesk/webhooks', ['url' => $url, 'events' => ['*']])
+                ->assertStatus(422)->assertJsonPath('data.reason', 'private_address');
+        }
+
+        // LAN and loopback receivers stay allowed for local development.
+        $guard = $this->app->make(WebhookUrlGuard::class);
+        $this->assertTrue($guard->inspect('http://lan.example.test/in')['ok']);
+        $this->assertTrue($guard->inspect('http://127.0.0.1:8080/in')['ok']);
+        $this->assertSame(0, WebhookEndpoint::count());
+    }
+
     public function test_webhook_routes_need_the_webhooks_scope_and_staff(): void
     {
         $read = $this->issueToken($this->admin, [HelpdeskScopes::READ], HelpdeskScopes::TOKEN_PREFIX.'Read');
@@ -327,7 +348,8 @@ class WebhooksTest extends DBTestCase
     {
         config(['helpdesk.webhooks.allow_private' => true]);
         [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
-        $endpoint->forceFill(['failure_count' => 49])->save();
+        // 49 failures in a row, failing for more than disable_after_hours (24).
+        $endpoint->forceFill(['failure_count' => 49, 'failing_since' => now()->subHours(25)])->save();
         Http::fake([self::RECEIVER => Http::response('down', 500)]);
 
         User::factory()->create(['role' => 'user']);
@@ -338,7 +360,55 @@ class WebhooksTest extends DBTestCase
 
         // Re-enabling clears the counter.
         $this->withHeaders($this->bearer($this->hookToken))->patchJson("/v3/helpdesk/webhooks/{$endpoint->id}", ['active' => true])
-            ->assertOk()->assertJsonPath('data.active', true)->assertJsonPath('data.failure_count', 0);
+            ->assertOk()->assertJsonPath('data.active', true)->assertJsonPath('data.failure_count', 0)->assertJsonPath('data.failing_since', null);
+    }
+
+    public function test_many_failures_within_a_short_outage_do_not_switch_the_endpoint_off(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        $endpoint->forceFill(['failure_count' => 60, 'failing_since' => now()->subHour()])->save();
+        Http::fake([self::RECEIVER => Http::response('down', 500)]);
+
+        User::factory()->create(['role' => 'user']);
+
+        $endpoint->refresh();
+        $this->assertTrue($endpoint->active);
+        $this->assertSame(61, $endpoint->failure_count);
+    }
+
+    public function test_a_backlog_against_a_dead_receiver_costs_one_attempt_per_run(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        foreach (range(1, 60) as $i) {
+            WebhookDelivery::create([
+                'endpoint_id' => $endpoint->id, 'delivery_id' => (string) Str::uuid(), 'event_id' => 'evt_backlog_'.$i,
+                'event' => WebhookEvents::CLIENT_CREATED, 'payload' => ['n' => $i], 'attempt' => 0,
+                'status' => WebhookDelivery::PENDING, 'next_attempt_at' => now()->subMinute(),
+            ]);
+        }
+        $receiverUp = false;
+        Http::fake([self::RECEIVER => function () use (&$receiverUp) {
+            return $receiverUp ? Http::response('ok', 200) : Http::response('down', 503);
+        }]);
+
+        $this->artisan('helpdesk:webhooks-deliver')->assertSuccessful();
+
+        Http::assertSentCount(1);
+        $endpoint->refresh();
+        $this->assertTrue($endpoint->active);
+        $this->assertSame(1, $endpoint->failure_count);
+        $this->assertNotNull($endpoint->failing_since);
+        $this->assertSame(59, WebhookDelivery::where('endpoint_id', $endpoint->id)->where('attempt', 0)->where('status', WebhookDelivery::PENDING)->count());
+
+        // The receiver is back: the next run drains the backlog and clears the failure streak.
+        $receiverUp = true;
+        $this->artisan('helpdesk:webhooks-deliver')->assertSuccessful();
+
+        $this->assertSame(59, WebhookDelivery::where('endpoint_id', $endpoint->id)->where('status', WebhookDelivery::SUCCESS)->count());
+        $this->assertSame(0, $endpoint->fresh()?->failure_count);
+        $this->assertNull($endpoint->fresh()?->failing_since);
     }
 
     public function test_redeliver_and_test_ping(): void

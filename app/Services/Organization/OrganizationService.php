@@ -217,7 +217,7 @@ class OrganizationService
     {
         $deleted = $organization->externalRefs()->where('system', strtolower($system))->delete() > 0;
         if ($deleted) {
-            $this->log($organization, $actor, 'Organisation unlinked from '.strtolower($system));
+            $this->log($organization, $actor, 'Organisation unlinked from '.strtolower($system), ['system' => strtolower($system)]);
             OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['external_refs']);
         }
 

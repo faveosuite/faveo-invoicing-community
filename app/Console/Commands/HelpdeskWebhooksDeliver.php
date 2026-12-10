@@ -20,21 +20,35 @@ class HelpdeskWebhooksDeliver extends Command
 
     public function handle(WebhookDeliverer $deliverer): int
     {
-        $ids = WebhookDelivery::where('status', WebhookDelivery::PENDING)
+        $due = WebhookDelivery::where('status', WebhookDelivery::PENDING)
             ->where(fn ($q) => $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now()))
             ->orderBy('next_attempt_at')
             ->limit(max(1, (int) $this->option('limit')))
-            ->pluck('id');
+            ->get(['id', 'endpoint_id', 'attempt']);
 
+        // Once an endpoint fails in this run, its other due deliveries wait for the next run: a
+        // receiver that is down costs one timeout per run, not one per queued delivery, and a
+        // backlog does not run up the endpoint's failure count in a single pass.
+        $failedEndpoints = [];
+        $attempted = 0;
         $sent = 0;
-        foreach ($ids as $id) {
-            $delivery = $deliverer->deliver((int) $id);
-            if ($delivery?->status === WebhookDelivery::SUCCESS) {
+        foreach ($due as $row) {
+            if (isset($failedEndpoints[$row->endpoint_id])) {
+                continue;
+            }
+            $delivery = $deliverer->deliver((int) $row->id);
+            if ($delivery === null || $delivery->attempt <= $row->attempt) {
+                continue; // claimed by another worker, or not sent (endpoint disabled)
+            }
+            $attempted++;
+            if ($delivery->status === WebhookDelivery::SUCCESS) {
                 $sent++;
+            } else {
+                $failedEndpoints[$row->endpoint_id] = true;
             }
         }
 
-        $this->info(sprintf('%d due deliveries attempted, %d delivered.', $ids->count(), $sent));
+        $this->info(sprintf('%d due deliveries attempted, %d delivered, %d deferred.', $attempted, $sent, $due->count() - $attempted));
 
         return self::SUCCESS;
     }

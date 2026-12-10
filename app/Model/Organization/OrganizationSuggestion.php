@@ -28,6 +28,9 @@ class OrganizationSuggestion extends Model
 
     public const ACCEPTED = 'accepted';
 
+    /** Its clients were added to an existing organisation instead of a new one. */
+    public const MERGED = 'merged';
+
     public const IGNORED = 'ignored';
 
     public const STRONG = 3;
