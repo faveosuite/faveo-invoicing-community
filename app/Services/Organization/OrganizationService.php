@@ -312,7 +312,7 @@ class OrganizationService
         return OrganizationSuggestion::query()
             ->whereIn('organization_id', $organizationIds)
             ->whereIn('status', [OrganizationSuggestion::ACCEPTED, OrganizationSuggestion::MERGED])
-            ->update(['status' => OrganizationSuggestion::PENDING, 'organization_id' => null, 'resolved_by' => null, 'resolved_at' => null]);
+            ->update(['status' => OrganizationSuggestion::PENDING, 'organization_id' => null, 'resolved_by' => null, 'resolved_at' => null, 'resolution' => null]);
     }
 
     /**

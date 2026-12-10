@@ -159,8 +159,11 @@ class OrganizationSuggester
                 $actor,
                 'backfill',
             );
-            $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), 'member', $actor);
-            $this->resolve($suggestion, OrganizationSuggestion::ACCEPTED, $actor, $organization->id);
+            $added = $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), 'member', $actor);
+            $this->resolve($suggestion, OrganizationSuggestion::ACCEPTED, $actor, $organization->id, [
+                'created_organization' => true,
+                'added_user_ids' => $added,
+            ]);
 
             return $organization;
         });
@@ -174,12 +177,17 @@ class OrganizationSuggester
     public function merge(OrganizationSuggestion $suggestion, Organization $organization, ?User $actor, ?array $userIds = null): Organization
     {
         return DB::transaction(function () use ($suggestion, $organization, $actor, $userIds): Organization {
+            $addedDomain = null;
             if ($suggestion->domain !== null && ! OrganizationDomain::where('domain', $suggestion->domain)->whereHas('organization')->exists()) {
                 $domains = $organization->domains()->pluck('domain')->push($suggestion->domain)->unique()->values()->all();
                 $this->organizations->update($organization, ['domains' => $domains], $actor);
+                $addedDomain = $suggestion->domain;
             }
-            $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), 'member', $actor);
-            $this->resolve($suggestion, OrganizationSuggestion::MERGED, $actor, $organization->id);
+            $added = $this->organizations->addMembers($organization, $this->eligible($suggestion, $userIds), 'member', $actor);
+            $this->resolve($suggestion, OrganizationSuggestion::MERGED, $actor, $organization->id, [
+                'added_user_ids' => $added,
+                'added_domain' => $addedDomain,
+            ]);
 
             return $organization;
         });
@@ -188,6 +196,77 @@ class OrganizationSuggester
     public function ignore(OrganizationSuggestion $suggestion, ?User $actor): void
     {
         $this->resolve($suggestion, OrganizationSuggestion::IGNORED, $actor);
+    }
+
+    /**
+     * Takes back an accept, merge or ignore: the clients it added leave the organisation again (an
+     * organisation it created is deleted, a domain it added is removed) and the suggestion is
+     * pending once more.
+     *
+     * @throws SuggestionUndoException when the organisation it created has changed since
+     */
+    public function undo(OrganizationSuggestion $suggestion, ?User $actor): void
+    {
+        DB::transaction(function () use ($suggestion, $actor): void {
+            $resolution = $suggestion->resolution ?? [];
+            $organization = $suggestion->organization_id !== null ? Organization::find($suggestion->organization_id) : null;
+            $added = array_map('intval', $resolution['added_user_ids'] ?? []);
+
+            if ($organization !== null && $suggestion->status !== OrganizationSuggestion::IGNORED) {
+                if (! empty($resolution['created_organization'])) {
+                    $others = $organization->members()->whereNotIn('users.id', $added)->exists();
+                    if ($others || $organization->externalRefs()->exists()) {
+                        throw new SuggestionUndoException($organization);
+                    }
+                }
+
+                foreach ($organization->members()->whereIn('users.id', $added)->get() as $member) {
+                    $this->organizations->removeMember($organization, $member, $actor);
+                }
+
+                if (! empty($resolution['created_organization'])) {
+                    $this->organizations->delete($organization, $actor);
+                } elseif (! empty($resolution['added_domain'])) {
+                    $domains = $organization->domains()->pluck('domain')->reject(fn (string $d): bool => $d === $resolution['added_domain'])->values()->all();
+                    $this->organizations->update($organization, ['domains' => $domains], $actor);
+                }
+            }
+
+            $suggestion->refresh()->update([
+                'status' => OrganizationSuggestion::PENDING,
+                'organization_id' => null,
+                'resolved_by' => null,
+                'resolved_at' => null,
+                'resolution' => null,
+            ]);
+        });
+    }
+
+    /**
+     * Why the clients were grouped, in plain words for the admin page.
+     *
+     * @return list<string>
+     */
+    public function reasons(OrganizationSuggestion $suggestion, ?Organization $owner = null): array
+    {
+        $count = count($suggestion->user_ids);
+        $reasons = [];
+
+        if ($suggestion->domain !== null) {
+            $reasons[] = __('organizations.reason_shared_domain', ['count' => $count, 'domain' => $suggestion->domain]);
+            $reasons[] = $suggestion->score >= OrganizationSuggestion::STRONG
+                ? __('organizations.reason_company_matches', ['name' => $suggestion->name])
+                : __('organizations.reason_name_from_domain');
+        } else {
+            $reasons[] = __('organizations.reason_same_company', ['count' => $count, 'name' => $suggestion->name]);
+            $reasons[] = __('organizations.reason_free_mail_only');
+        }
+
+        if ($owner !== null) {
+            $reasons[] = __('organizations.reason_domain_owned', ['domain' => (string) $suggestion->domain, 'name' => $owner->name]);
+        }
+
+        return array_map('strval', $reasons);
     }
 
     /**
@@ -251,13 +330,17 @@ class OrganizationSuggester
         return array_values(User::whereIn('id', $ids)->where('role', '!=', 'admin')->pluck('id')->map(fn ($id): int => (int) $id)->all());
     }
 
-    private function resolve(OrganizationSuggestion $suggestion, string $status, ?User $actor, ?int $organizationId = null): void
+    /**
+     * @param  array<string, mixed>|null  $resolution  what was changed, for undo()
+     */
+    private function resolve(OrganizationSuggestion $suggestion, string $status, ?User $actor, ?int $organizationId = null, ?array $resolution = null): void
     {
         $suggestion->update([
             'status' => $status,
             'organization_id' => $organizationId,
             'resolved_by' => $actor?->id,
             'resolved_at' => now(),
+            'resolution' => $resolution,
         ]);
     }
 

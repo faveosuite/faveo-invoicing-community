@@ -3,6 +3,7 @@ jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), error
 import { mount, RouterLinkStub } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import OrganizationSuggestions from '@/pages/admin/organizations/OrganizationSuggestions.vue'
+import { successHandler } from '@/helpers/responseHandler'
 
 const PAGE = {
     data: {
@@ -10,17 +11,21 @@ const PAGE = {
         last_page: 1,
         data: [
             { id: 5, name: 'Acme Ltd', domain: 'acme.test', strength: 'strong', members_count: 12, status: 'pending',
+              reasons: ['12 clients use e-mail addresses at acme.test', 'Their company name matches ("Acme Ltd")'],
               members: [{ id: 1, name: 'Jane Doe', email: 'jane@acme.test' }] },
         ],
     },
 }
 
-function mountPage() {
+const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+
+function mountPage(mocks = {}) {
     return mount(OrganizationSuggestions, {
         global: {
             plugins: [createTestingPinia()],
             stubs: { AppAlert: true, AppModal: true, DynamicSelect: true, 'action-button': true, loader: true, RouterLink: RouterLinkStub },
             directives: { tooltip: {} },
+            mocks,
         },
     })
 }
@@ -98,6 +103,65 @@ describe('OrganizationSuggestions.vue', () => {
         await flushPromises()
         expect(globalThis.mockHttp.history.post[0].url).toMatch(/\/6\/merge$/)
         expect(JSON.parse(globalThis.mockHttp.history.post[0].data)).toEqual({ organization_id: 11 })
+    })
+
+    it('says why each suggestion was made', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+
+        const reasons = wrapper.findAll('[data-test="reasons-5"] li').map(li => li.text())
+        expect(reasons).toEqual(['12 clients use e-mail addresses at acme.test', 'Their company name matches ("Acme Ltd")'])
+    })
+
+    it('gives every row action an accessible name that includes the suggestion', async () => {
+        globalThis.mockHttp.reset()
+        const second = { ...PAGE.data.data[0], id: 7, name: 'Globex', domain: 'globex.test' }
+        globalThis.mockHttp.onGet(/\/organization-suggestions/).reply(200, { data: { ...PAGE.data, data: [PAGE.data.data[0], second] } })
+        const wrapper = mountPage({ __: tr })
+        await flushPromises()
+
+        const names = ['accept', 'merge', 'ignore'].flatMap(action => [5, 7].map(id => wrapper.find(`[data-test="${action}-${id}"]`).attributes('aria-label')))
+        expect(new Set(names).size).toBe(names.length)
+        expect(wrapper.find('[data-test="accept-5"]').attributes('aria-label')).toBe('organizations.accept_named|Acme Ltd')
+        expect(wrapper.find('[data-test="ignore-7"]').attributes('aria-label')).toBe('organizations.ignore_named|Globex')
+        expect(wrapper.find('[data-test="name-7"]').attributes('aria-label')).toBe('organizations.suggestion_name_for|globex.test')
+    })
+
+    it('offers a one-click undo after acting', async () => {
+        globalThis.mockHttp.onPost(/\/5\/ignore$/).reply(200, { message: 'Suggestion ignored.' })
+        globalThis.mockHttp.onPost(/\/5\/undo$/).reply(200, { message: 'Undone.' })
+        const wrapper = mountPage({ __: tr })
+        await flushPromises()
+
+        await wrapper.find('[data-test="ignore-5"]').trigger('click')
+        await flushPromises()
+        const banner = wrapper.find('[data-test="last-action"]')
+        expect(banner.text()).toContain('Suggestion ignored.')
+        expect(banner.attributes('role')).toBe('status')
+        expect(wrapper.find('[data-test="undo-last"]').attributes('aria-label')).toBe('organizations.undo_named|Acme Ltd')
+
+        await wrapper.find('[data-test="undo-last"]').trigger('click')
+        await flushPromises()
+        expect(globalThis.mockHttp.history.post.at(-1).url).toMatch(/\/organization-suggestions\/5\/undo$/)
+        expect(successHandler).toHaveBeenCalled()
+        expect(wrapper.find('[data-test="last-action"]').exists()).toBe(false)
+    })
+
+    it('lists resolved suggestions with where they went and an undo button', async () => {
+        globalThis.mockHttp.reset()
+        const accepted = { ...PAGE.data.data[0], status: 'accepted', organization_id: 41, organization_name: 'Acme Ltd', can_undo: true }
+        globalThis.mockHttp.onGet(/\/organization-suggestions/).reply(200, { data: { ...PAGE.data, data: [accepted] } })
+        globalThis.mockHttp.onPost(/\/5\/undo$/).reply(200, { message: 'Undone.' })
+        const wrapper = mountPage()
+        await flushPromises()
+        await wrapper.find('[data-test="status"]').setValue('accepted')
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="resolved-5"]').text()).toBe('organizations.resolved_into')
+        expect(wrapper.find('[data-test="accept-5"]').exists()).toBe(false)
+        await wrapper.find('[data-test="undo-5"]').trigger('click')
+        await flushPromises()
+        expect(globalThis.mockHttp.history.post[0].url).toMatch(/\/5\/undo$/)
     })
 
     it('shows the empty state', async () => {

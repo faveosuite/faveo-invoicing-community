@@ -223,6 +223,11 @@
                                                     <div class="col-8">{{ order?.user?.email || '—' }}</div>
                                                 </div>
                                             </li>
+                                            <!-- Label above the chips: "Organisation" is too long for the narrow label column. -->
+                                            <li class="list-group-item py-3 px-3" data-test="order-organization">
+                                                <div class="fw-semibold mb-1">{{ __('organizations.client_organization') }}</div>
+                                                <ClientOrganizations :clientId="order?.user?.id" />
+                                            </li>
                                             <li class="list-group-item py-3 px-3">
                                                 <div class="row align-items-center">
                                                     <div class="col-4 fw-semibold">{{ __('message.mobile') }}</div>
@@ -454,6 +459,7 @@ import Tooltip from '@/components/Reusable/Tooltip.vue'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter, invoiceTypeBadge } from '@/helpers/tableUtils'
+import ClientOrganizations from '../organizations/components/ClientOrganizations.vue'
 
 const { formatDate } = useDateTime()
 

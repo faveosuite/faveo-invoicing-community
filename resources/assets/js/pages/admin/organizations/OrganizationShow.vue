@@ -9,7 +9,6 @@
                 <div class="card card-light card-outline">
                     <div class="card-body">
                         <h3 class="profile-username text-center" data-test="org-name">{{ org.name }}</h3>
-                        <p v-if="org.domains.length" class="text-muted text-center mb-3">{{ org.domains.join(', ') }}</p>
 
                         <ul class="list-group list-group-unbordered mb-3">
                             <li class="list-group-item d-flex justify-content-between">
@@ -28,21 +27,42 @@
 
                         <p v-if="org.notes" class="small text-pre-wrap">{{ org.notes }}</p>
 
-                        <h6 class="fw-bold mt-3">{{ __('organizations.external_refs') }}</h6>
-                        <p v-if="!org.external_refs.length" class="text-muted small mb-0">{{ __('organizations.not_linked') }}</p>
+                        <!-- Domains, with what they are for -->
+                        <h6 id="org-domains-title" class="fw-bold mt-3 mb-1">{{ __('organizations.domains') }}</h6>
+                        <template v-if="org.domains.length">
+                            <ul class="list-unstyled d-flex flex-wrap gap-1 mb-1" aria-labelledby="org-domains-title" data-test="org-domains">
+                                <li v-for="domain in org.domains" :key="domain"><span class="badge text-bg-light border fw-normal"><i class="fas fa-at me-1 text-muted" aria-hidden="true"></i>{{ domain }}</span></li>
+                            </ul>
+                            <p class="text-muted small mb-0" data-test="domains-explained">{{ __('organizations.domains_explained') }}</p>
+                        </template>
+                        <p v-else class="text-muted small mb-0" data-test="no-domains">
+                            {{ __('organizations.no_domains') }}
+                            <RouterLink :to="`/organizations/${id}/edit`">{{ __('organizations.add_domain') }}</RouterLink>
+                        </p>
+
+                        <!-- Helpdesk link, in words rather than system keys -->
+                        <h6 class="fw-bold mt-3 mb-1">{{ __('organizations.helpdesk_link') }}</h6>
+                        <p v-if="!org.external_refs.length" class="text-muted small mb-0" data-test="not-linked">{{ __('organizations.not_linked_explained') }}</p>
                         <ul v-else class="list-unstyled small mb-0" data-test="external-refs">
-                            <li v-for="ref in org.external_refs" :key="ref.system" class="d-flex justify-content-between align-items-center mb-1">
+                            <li v-for="ref in org.external_refs" :key="ref.system" class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                 <span>
-                                    <a v-if="safeUrl(ref.external_url)" class="badge bg-success text-decoration-none" :href="ref.external_url" target="_blank" rel="noopener noreferrer">{{ externalRefLabel(ref) }}</a>
-                                    <span v-else class="badge bg-success">{{ externalRefLabel(ref) }}</span>
+                                    <i class="fas fa-link text-success me-1" aria-hidden="true"></i>
+                                    <span data-test="external-ref-label">{{ linkedLabel(ref) }}</span>
+                                    <span v-if="ref.linked_at" class="d-block text-muted">{{ __('organizations.linked_on', { date: formatDate(ref.linked_at) }) }}</span>
+                                    <a v-if="safeUrl(ref.external_url)" class="d-block" :href="ref.external_url" target="_blank" rel="noopener noreferrer">
+                                        {{ __('organizations.open_in_system', { system: systemName(ref) }) }}<i class="fas fa-external-link-alt ms-1" aria-hidden="true"></i>
+                                    </a>
                                 </span>
-                                <button class="btn btn-xs btn-light" type="button" @click="unlinkRef = ref">{{ __('organizations.unlink') }}</button>
+                                <button class="btn btn-xs btn-light" type="button" :aria-label="__('organizations.unlink_named', { system: systemName(ref), id: ref.external_id })" data-test="unlink" @click="unlinkRef = ref">
+                                    <i class="fas fa-unlink me-1" aria-hidden="true"></i>{{ __('organizations.unlink') }}
+                                </button>
                             </li>
                         </ul>
                     </div>
-                    <div class="card-footer d-flex gap-2">
-                        <RouterLink :to="`/organizations/${id}/edit`" class="btn btn-xs btn-light"><i class="fas fa-edit me-1"></i>{{ __('message.edit') }}</RouterLink>
-                        <button class="btn btn-xs btn-light" type="button" @click="showDelete = true"><i class="fas fa-trash me-1"></i>{{ __('message.delete') }}</button>
+                    <div class="card-footer d-flex flex-wrap gap-2">
+                        <RouterLink :to="`/organizations/${id}/edit`" class="btn btn-xs btn-light"><i class="fas fa-edit me-1" aria-hidden="true"></i>{{ __('message.edit') }}</RouterLink>
+                        <RouterLink v-if="org.members_count" :to="{ path: '/users', query: { organization_id: id } }" class="btn btn-xs btn-light" data-test="members-in-client-list"><i class="fas fa-users me-1" aria-hidden="true"></i>{{ __('organizations.show_in_client_list') }}</RouterLink>
+                        <button class="btn btn-xs btn-light" type="button" @click="showDelete = true"><i class="fas fa-trash me-1" aria-hidden="true"></i>{{ __('message.delete') }}</button>
                     </div>
                 </div>
             </div>
@@ -52,8 +72,8 @@
                 <div class="card card-light card-outline">
                     <div class="card-body">
                         <ul class="nav nav-tabs" role="tablist">
-                            <li v-for="tab in tabs" :key="tab.key" class="nav-item">
-                                <a class="nav-link" :class="{ active: activeTab === tab.key }" href="javascript:;" role="tab" :data-test="`tab-${tab.key}`" @click="activate(tab.key)">
+                            <li v-for="tab in tabs" :key="tab.key" class="nav-item" role="presentation">
+                                <a class="nav-link" :class="{ active: activeTab === tab.key }" href="javascript:;" role="tab" :aria-selected="activeTab === tab.key ? 'true' : 'false'" :data-test="`tab-${tab.key}`" @click="activate(tab.key)">
                                     {{ tab.label }}
                                     <span v-if="tab.count != null" class="badge bg-primary">{{ tab.count }}</span>
                                 </a>
@@ -65,14 +85,19 @@
                             <div v-show="activeTab === 'overview'" data-test="overview">
                                 <div v-if="!summary" class="row justify-content-center py-3"><loader /></div>
                                 <template v-else>
+                                    <div v-if="!org.members_count" class="alert alert-light border" data-test="overview-no-members">
+                                        <i class="fas fa-info-circle me-1" aria-hidden="true"></i>{{ __('organizations.no_members_hint') }}
+                                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="activate('members')">{{ __('organizations.add_members') }}</button>
+                                    </div>
                                     <div class="row g-2 mb-3">
                                         <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">{{ __('organizations.active_orders') }}</div><div class="fw-bold">{{ summary.active_order_count }} / {{ summary.order_count }}</div></div></div>
                                         <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">{{ __('organizations.invoices') }}</div><div class="fw-bold">{{ summary.invoice_count }}</div></div></div>
                                         <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">{{ __('organizations.overdue_invoices') }}</div><div class="fw-bold" :class="{ 'text-danger': summary.overdue_invoice_count }">{{ summary.overdue_invoice_count }}</div></div></div>
                                         <div class="col-6 col-lg-3"><div class="border rounded p-2 text-center"><div class="small text-muted">{{ __('organizations.next_expiry') }}</div><div class="fw-bold">{{ summary.next_expiry ? formatDate(summary.next_expiry) : '—' }}</div></div></div>
                                     </div>
+                                    <p v-if="summary.currencies.length" class="text-muted small mb-1">{{ __('organizations.rollup_explained') }}</p>
                                     <table v-if="summary.currencies.length" class="table table-sm" data-test="currency-totals">
-                                        <thead><tr><th></th><th class="text-end">{{ __('organizations.invoice_total') }}</th><th class="text-end">{{ __('organizations.amount_paid') }}</th><th class="text-end">{{ __('organizations.balance') }}</th></tr></thead>
+                                        <thead><tr><th scope="col">{{ __('message.currency') }}</th><th scope="col" class="text-end">{{ __('organizations.invoice_total') }}</th><th scope="col" class="text-end">{{ __('organizations.amount_paid') }}</th><th scope="col" class="text-end">{{ __('organizations.outstanding') }}</th></tr></thead>
                                         <tbody>
                                             <tr v-for="row in summary.currencies" :key="row.currency">
                                                 <td>{{ row.currency }}</td>
@@ -92,13 +117,16 @@
 
                             <!-- Orders / invoices / payments -->
                             <div v-show="activeTab === 'orders'">
-                                <DataTable v-if="mounted.orders" :url="`/organizations/${id}/orders`" :dataColumns="['number', 'client', 'product', 'status', 'expiry']" :option="ordersOptions" />
+                                <p v-if="summary && !summary.order_count" class="text-muted" data-test="no-orders">{{ __('organizations.no_orders') }}</p>
+                                <DataTable v-else-if="mounted.orders" :url="`/organizations/${id}/orders`" :dataColumns="['number', 'client', 'product', 'status', 'expiry']" :option="ordersOptions" />
                             </div>
                             <div v-show="activeTab === 'invoices'">
-                                <DataTable v-if="mounted.invoices" :url="`/organizations/${id}/invoices`" :dataColumns="['number', 'client', 'date', 'status', 'grand_total', 'balance']" :option="invoicesOptions" />
+                                <p v-if="summary && !summary.invoice_count" class="text-muted" data-test="no-invoices">{{ __('organizations.no_invoices') }}</p>
+                                <DataTable v-else-if="mounted.invoices" :url="`/organizations/${id}/invoices`" :dataColumns="['number', 'client', 'date', 'status', 'grand_total', 'balance']" :option="invoicesOptions" />
                             </div>
                             <div v-show="activeTab === 'payments'">
-                                <DataTable v-if="mounted.payments" :url="`/organizations/${id}/payments`" :dataColumns="['date', 'client', 'method', 'status', 'amount']" :option="paymentsOptions" />
+                                <p v-if="summary && !summary.payment_count" class="text-muted" data-test="no-payments">{{ __('organizations.no_payments') }}</p>
+                                <DataTable v-else-if="mounted.payments" :url="`/organizations/${id}/payments`" :dataColumns="['date', 'client', 'method', 'status', 'amount']" :option="paymentsOptions" />
                             </div>
 
                             <!-- Activity -->
@@ -135,7 +163,7 @@
             :title="__('organizations.unlink')"
             :btnLabel="__('organizations.unlink')"
             btnIcon="fa-unlink"
-            :message="__('organizations.unlink_confirm', { system: unlinkRef.system_label || unlinkRef.system })"
+            :message="__('organizations.unlink_explained', { system: systemName(unlinkRef), id: unlinkRef.external_id })"
             :componentName="COMPONENT"
             @deleted="() => { unlinkRef = null; reload() }"
         />
@@ -150,7 +178,7 @@ import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 import OrganizationMembers from './components/OrganizationMembers.vue'
-import { externalRefLabel, formatAmount, sourceLabel, statusBadgeClass, statusLabel } from './organizationUtils.js'
+import { formatAmount, linkedLabel, sourceLabel, statusBadgeClass, statusLabel, systemName } from './organizationUtils.js'
 
 const COMPONENT = 'organization-show'
 const route = useRoute()
@@ -205,7 +233,7 @@ const ordersOptions = {
 }
 
 const invoicesOptions = {
-    headings: { number: __('message.invoice_number'), client: __('message.user'), date: __('message.date'), status: __('message.status'), grand_total: __('message.total'), balance: __('organizations.balance') },
+    headings: { number: __('message.invoice_number'), client: __('message.user'), date: __('message.date'), status: __('message.status'), grand_total: __('message.total'), balance: __('organizations.outstanding') },
     templates: {
         number: (f, row) => h(RouterLink, { to: `/invoices/${row.id}` }, () => row.number),
         client: (f, row) => clientLink(row),

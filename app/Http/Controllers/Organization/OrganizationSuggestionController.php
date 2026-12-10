@@ -10,6 +10,7 @@ use App\Model\Organization\Organization;
 use App\Model\Organization\OrganizationSuggestion;
 use App\Services\Organization\OrganizationSuggester;
 use App\Services\Organization\SuggestionDomainTakenException;
+use App\Services\Organization\SuggestionUndoException;
 use App\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,8 @@ class OrganizationSuggestionController extends Controller
             ->where('status', $status)
             ->when($score !== null, fn ($q) => $q->where('score', $score))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', likePattern($search))->orWhere('domain', 'like', likePattern($search))))
+            // Free-mail domains never identify a company, even if one was listed after a refresh.
+            ->where(fn ($q) => $q->whereNull('domain')->orWhereNotIn('domain', (array) config('helpdesk.free_mail_domains', [])))
             ->orderByDesc('score')
             ->orderByRaw('JSON_LENGTH(user_ids) DESC')
             ->orderBy('name')
@@ -55,11 +58,16 @@ class OrganizationSuggestionController extends Controller
             ? $this->suggester->domainOwners($paginator->getCollection()->pluck('domain')->all())
             : [];
 
+        $organizationNames = Organization::withTrashed()
+            ->whereIn('id', $paginator->getCollection()->pluck('organization_id')->filter()->unique())
+            ->get(['id', 'name', 'deleted_at'])->keyBy('id');
+
         return $this->ok($paginator->through(fn (OrganizationSuggestion $s): array => [
             'id' => $s->id,
             'name' => $s->name,
             'domain' => $s->domain,
             'strength' => OrganizationSuggestion::strength($s->score),
+            'reasons' => $this->suggester->reasons($s, $owners[(string) $s->domain] ?? null),
             'members_count' => count($s->user_ids),
             'members' => collect(array_slice($s->user_ids, 0, 10))
                 ->map(fn (int $id): ?User => $users->get($id))
@@ -75,7 +83,9 @@ class OrganizationSuggestionController extends Controller
                 : null,
             'status' => $s->status,
             'organization_id' => $s->organization_id,
+            'organization_name' => $organizationNames->get((int) $s->organization_id)?->name,
             'resolved_at' => $s->resolved_at,
+            'can_undo' => $s->status !== OrganizationSuggestion::PENDING,
         ]));
     }
 
@@ -144,6 +154,25 @@ class OrganizationSuggestionController extends Controller
         $this->suggester->ignore($this->pending($id), $this->actor($request));
 
         return $this->ok(null, __('organizations.suggestion_ignored'));
+    }
+
+    /**
+     * POST organization-suggestions/{id}/undo — takes back an accept, merge or ignore.
+     * 409 {code: undo_blocked} when the organisation it created has been changed since.
+     */
+    public function undo(Request $request, int $id): JsonResponse
+    {
+        $suggestion = OrganizationSuggestion::where('status', '!=', OrganizationSuggestion::PENDING)->findOrFail($id);
+
+        try {
+            $this->suggester->undo($suggestion, $this->actor($request));
+        } catch (SuggestionUndoException $e) {
+            return $this->fail($e->getMessage(), 'undo_blocked', 409, [
+                'organization' => ['id' => $e->organization->id, 'name' => $e->organization->name],
+            ]);
+        }
+
+        return $this->ok(null, __('organizations.suggestion_undone'));
     }
 
     private function pending(int $id): OrganizationSuggestion

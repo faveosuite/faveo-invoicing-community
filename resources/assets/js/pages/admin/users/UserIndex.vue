@@ -39,6 +39,14 @@
                 @reset="onFilterReset"
                 @close="showFilter = false"
             />
+            <div v-if="activeFilters.organization_id" class="alert alert-light border d-flex flex-wrap align-items-center gap-2 py-2" role="status" data-test="org-filter-banner">
+                <i class="fas fa-building text-muted" aria-hidden="true"></i>
+                <span>
+                    {{ __('organizations.showing_members_of') }}
+                    <RouterLink :to="`/organizations/${activeFilters.organization_id}`">{{ filterOrganizationName || `#${activeFilters.organization_id}` }}</RouterLink>
+                </span>
+                <button type="button" class="btn btn-xs btn-light ms-auto" data-test="clear-org-filter" @click="clearOrganizationFilter">{{ __('organizations.clear_organization_filter') }}</button>
+            </div>
             <DataTable
                 ref="dtRef"
                 :url="apiUrl"
@@ -94,6 +102,7 @@ import BulkActionIcons from '@/components/Reusable/BulkActionIcons.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { useTableSelection } from '@/core/composables/useTableSelection'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
+import OrganizationChips from '../organizations/components/OrganizationChips.vue'
 
 const { formatDate } = useDateTime()
 
@@ -107,7 +116,7 @@ const dtRef = ref(null)
 const { selected: selectedUsers, allSelected, toggleRow, toggleAll } = useTableSelection(dtRef)
 const showFilter = ref(false)
 
-const allowedUserFilters = ['company', 'country', 'role', 'position', 'reg_from', 'reg_till', 'actmanager', 'salesmanager', 'mobile_verified', 'email_verified', 'is_2fa_enabled']
+const allowedUserFilters = ['company', 'country', 'role', 'position', 'reg_from', 'reg_till', 'actmanager', 'salesmanager', 'mobile_verified', 'email_verified', 'is_2fa_enabled', 'organization_id']
 
 function parseUserQuery(query) {
     const params = {}
@@ -130,6 +139,26 @@ watch(() => route.query, (newQuery) => {
 function onFilterApply(params) {
     activeFilters.value = params
     showFilter.value = false
+    dtRef.value?.refresh()
+}
+
+// The name of the organisation the list is narrowed to (from the filter or an organisation page link).
+const filterOrganizationName = ref('')
+watch(() => activeFilters.value.organization_id, async (id) => {
+    filterOrganizationName.value = ''
+    if (!id) return
+    try {
+        const res = await http.get(`/organizations/${id}`)
+        filterOrganizationName.value = res.data?.data?.name ?? ''
+    } catch {
+        filterOrganizationName.value = ''
+    }
+}, { immediate: true })
+
+function clearOrganizationFilter() {
+    const rest = { ...activeFilters.value }
+    delete rest.organization_id
+    activeFilters.value = rest
     dtRef.value?.refresh()
 }
 
@@ -247,8 +276,10 @@ const tableOptions = reactive({
         }),
         name: (f, row) => {
             const fullName = `${row.first_name ?? ''} ${row.last_name ?? ''}`.trim()
-            if (fullName && row.id) return h(RouterLink, { to: '/users/' + row.id }, () => fullName)
-            return '—'
+            const link = fullName && row.id ? h(RouterLink, { to: '/users/' + row.id }, () => fullName) : '—'
+            // Staff list: the client's organisation(s) under the name, linking to each.
+            if (!row.organizations?.length) return link
+            return h('div', [link, h(OrganizationChips, { organizations: row.organizations, max: 2, class: 'mt-1' })])
         },
         email: (f, row) => {
             if (row.email && row.id) return h(RouterLink, { to: '/users/' + row.id }, () => row.email)
@@ -276,7 +307,7 @@ const tableOptions = reactive({
     sortable: ['name', 'email', 'mobile', 'country', 'created_at'],
     filterable: true,
 
-    requestAdapter: makeRequestAdapter('created_at', activeFilters),
+    requestAdapter: (data) => ({ ...makeRequestAdapter('created_at', activeFilters)(data), with_organizations: 1 }),
 
     orderBy: { column: 'created_at', ascending: false },
 })

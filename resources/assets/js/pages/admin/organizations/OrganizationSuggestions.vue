@@ -13,8 +13,17 @@
             <div class="card-body">
                 <p class="text-muted">{{ __('organizations.suggestions_intro') }}</p>
 
+                <!-- Last action, with a one-click undo -->
+                <div v-if="lastAction" class="alert alert-success d-flex flex-wrap align-items-center gap-2 py-2" role="status" data-test="last-action">
+                    <i class="fas fa-check-circle" aria-hidden="true"></i>
+                    <span>{{ lastAction.message }}</span>
+                    <button type="button" class="btn btn-xs btn-light ms-auto" :disabled="busy === lastAction.row.id" :aria-label="__('organizations.undo_named', { name: lastAction.row.name })" data-test="undo-last" @click="undo(lastAction.row)">
+                        <i class="fas fa-undo me-1" aria-hidden="true"></i>{{ __('organizations.undo') }}
+                    </button>
+                </div>
+
                 <div class="d-flex flex-wrap gap-2 mb-3">
-                    <select v-model="status" class="form-select form-select-sm w-auto" :aria-label="__('message.status')" data-test="status" @change="load(1)">
+                    <select v-model="status" class="form-select form-select-sm w-auto" :aria-label="__('message.status')" data-test="status" @change="lastAction = null; load(1)">
                         <option value="pending">{{ __('organizations.status_pending') }}</option>
                         <option value="accepted">{{ __('organizations.status_accepted') }}</option>
                         <option value="merged">{{ __('organizations.status_merged') }}</option>
@@ -37,9 +46,9 @@
                             <tr>
                                 <th>{{ __('organizations.name') }}</th>
                                 <th>{{ __('organizations.domains') }}</th>
-                                <th>{{ __('organizations.strength') }}</th>
+                                <th>{{ __('organizations.why_suggested') }}</th>
                                 <th>{{ __('organizations.members') }}</th>
-                                <th v-if="status === 'pending'" class="text-end">{{ __('message.actions') }}</th>
+                                <th class="text-end">{{ __('message.actions') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -52,12 +61,21 @@
                                             <RouterLink :to="`/organizations/${row.matches_organization.id}`" class="ms-1">{{ __('message.view') }}</RouterLink>
                                         </div>
                                     </template>
-                                    <input v-else-if="status === 'pending'" v-model="names[row.id]" class="form-control form-control-sm" style="min-width: 10rem" :aria-label="__('organizations.name')">
-                                    <RouterLink v-else-if="row.organization_id" :to="`/organizations/${row.organization_id}`">{{ row.name }}</RouterLink>
-                                    <span v-else>{{ row.name }}</span>
+                                    <input v-else-if="status === 'pending'" v-model="names[row.id]" class="form-control form-control-sm" style="min-width: 10rem" :aria-label="__('organizations.suggestion_name_for', { domain: row.domain || row.name })" :data-test="`name-${row.id}`">
+                                    <template v-else>
+                                        <span>{{ row.name }}</span>
+                                        <div v-if="row.organization_id && status !== 'ignored'" class="small" :data-test="`resolved-${row.id}`">
+                                            <RouterLink v-if="row.organization_name" :to="`/organizations/${row.organization_id}`">{{ __('organizations.resolved_into', { name: row.organization_name }) }}</RouterLink>
+                                        </div>
+                                    </template>
                                 </td>
                                 <td>{{ row.domain || '—' }}</td>
-                                <td><span :class="strengthBadge(row.strength)">{{ __(`organizations.strength_${row.strength}`) }}</span></td>
+                                <td class="small" style="min-width: 14rem">
+                                    <span :class="strengthBadge(row.strength)">{{ __(`organizations.strength_${row.strength}`) }}</span>
+                                    <ul v-if="row.reasons?.length" class="mb-0 mt-1 ps-3" :data-test="`reasons-${row.id}`">
+                                        <li v-for="(reason, i) in row.reasons" :key="i">{{ reason }}</li>
+                                    </ul>
+                                </td>
                                 <td class="small">
                                     <div v-for="m in row.members" :key="m.id">
                                         <RouterLink :to="`/users/${m.id}`">{{ m.name || m.email }}</RouterLink>
@@ -66,16 +84,21 @@
                                     <div v-if="row.members_count > row.members.length" class="text-muted">{{ __('organizations.more_members', { count: row.members_count - row.members.length }) }}</div>
                                 </td>
                                 <td v-if="status === 'pending'" class="text-end">
-                                    <!-- Stacked, so all three actions fit the card at laptop widths. -->
+                                    <!-- Stacked, so all three actions fit the card at laptop widths. Each names its row for screen readers. -->
                                     <div class="d-flex flex-column align-items-end gap-1">
                                         <!-- The domain already belongs to an organisation: merge into it, never create a second one. -->
-                                        <button v-if="row.matches_organization" class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`merge-match-${row.id}`" :disabled="busy === row.id" @click="mergeInto(row, row.matches_organization)">{{ __('organizations.merge_into_name', { name: row.matches_organization.name }) }}</button>
+                                        <button v-if="row.matches_organization" class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`merge-match-${row.id}`" :aria-label="__('organizations.merge_into_named', { suggestion: row.name, name: row.matches_organization.name })" :disabled="busy === row.id" @click="mergeInto(row, row.matches_organization)">{{ __('organizations.merge_into_name', { name: row.matches_organization.name }) }}</button>
                                         <template v-else>
-                                            <button class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`accept-${row.id}`" :disabled="busy === row.id" @click="accept(row)">{{ __('organizations.accept') }}</button>
-                                            <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`merge-${row.id}`" :disabled="busy === row.id" @click="mergeRow = row">{{ __('organizations.merge') }}</button>
+                                            <button class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`accept-${row.id}`" :aria-label="__('organizations.accept_named', { name: names[row.id] || row.name })" :disabled="busy === row.id" @click="accept(row)">{{ __('organizations.accept') }}</button>
+                                            <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`merge-${row.id}`" :aria-label="__('organizations.merge_named', { name: row.name })" :disabled="busy === row.id" @click="mergeRow = row">{{ __('organizations.merge') }}</button>
                                         </template>
-                                        <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`ignore-${row.id}`" :disabled="busy === row.id" @click="ignore(row)">{{ __('organizations.ignore') }}</button>
+                                        <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`ignore-${row.id}`" :aria-label="__('organizations.ignore_named', { name: row.name })" :disabled="busy === row.id" @click="ignore(row)">{{ __('organizations.ignore') }}</button>
                                     </div>
+                                </td>
+                                <td v-else class="text-end">
+                                    <button v-if="row.can_undo" class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`undo-${row.id}`" :aria-label="__('organizations.undo_named', { name: row.name })" :disabled="busy === row.id" @click="undo(row)">
+                                        <i class="fas fa-undo me-1" aria-hidden="true"></i>{{ __('organizations.undo') }}
+                                    </button>
                                 </td>
                             </tr>
                         </tbody>
@@ -131,6 +154,7 @@ const lastPage = ref(1)
 const busy = ref(null)
 const mergeRow = ref(null)
 const mergeTarget = ref(null)
+const lastAction = ref(null)
 
 async function load(p = page.value) {
     loading.value = true
@@ -163,12 +187,27 @@ async function refresh() {
 async function act(row, path, payload = {}) {
     busy.value = row.id
     try {
-        successHandler(await http.post(`${API}/${row.id}/${path}`, payload), COMPONENT)
+        const res = await http.post(`${API}/${row.id}/${path}`, payload)
+        // Shown in the undo banner rather than the page alert, so it carries its Undo button.
+        lastAction.value = { row: { id: row.id, name: payload.name || row.name }, message: res.data?.message ?? '' }
         await load()
         return true
     } catch (e) {
         errorHandler(e, COMPONENT)
         return false
+    } finally {
+        busy.value = null
+    }
+}
+
+async function undo(row) {
+    busy.value = row.id
+    try {
+        successHandler(await http.post(`${API}/${row.id}/undo`), COMPONENT)
+        lastAction.value = null
+        await load()
+    } catch (e) {
+        errorHandler(e, COMPONENT)
     } finally {
         busy.value = null
     }

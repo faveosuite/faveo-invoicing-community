@@ -14,14 +14,28 @@ const organization = {
     external_refs: [{ system: 'faveo_helpdesk', system_label: 'Faveo Helpdesk', external_id: '1207', external_url: null }],
 }
 
-function mountPage() {
+// Translations with their parameters visible, so tests can tell rows and values apart.
+const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+
+function mountPage(mocks = {}) {
     return mount(OrganizationShow, {
         global: {
             plugins: [createTestingPinia()],
             stubs: ['loader', 'DataTable', 'DeleteModal', 'OrganizationMembers', 'action-button', 'router-link'],
             directives: { tooltip: {} },
+            mocks,
         },
     })
+}
+
+async function withTranslator(fn) {
+    const original = globalThis.__
+    globalThis.__ = tr
+    try {
+        await fn()
+    } finally {
+        globalThis.__ = original
+    }
 }
 
 describe('OrganizationShow.vue', () => {
@@ -34,13 +48,71 @@ describe('OrganizationShow.vue', () => {
         ] } })
     })
 
-    it('shows the external system by its readable name', async () => {
+    it('says which helpdesk organisation it is linked to, in words', async () => {
+        await withTranslator(async () => {
+            const wrapper = mountPage({ __: tr })
+            await flushPromises()
+
+            const refs = wrapper.find('[data-test="external-refs"]')
+            expect(refs.find('[data-test="external-ref-label"]').text()).toBe('organizations.linked_to_system|Faveo Helpdesk|1207')
+            expect(refs.text()).not.toContain('faveo_helpdesk')
+            // The Unlink button names the link it removes.
+            expect(refs.find('[data-test="unlink"]').attributes('aria-label')).toBe('organizations.unlink_named|Faveo Helpdesk|1207')
+        })
+    })
+
+    it('explains what domains do, and what to do without one', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+        expect(wrapper.find('[data-test="org-domains"]').text()).toContain('acme.test')
+        expect(wrapper.find('[data-test="domains-explained"]').text()).toBe('organizations.domains_explained')
+
+        globalThis.mockHttp.onGet(/\/organizations\/41$/).reply(200, { data: { ...organization, domains: [], external_refs: [] } })
+        const bare = mountPage()
+        await flushPromises()
+        expect(bare.find('[data-test="no-domains"]').text()).toContain('organizations.no_domains')
+        expect(bare.find('[data-test="not-linked"]').text()).toBe('organizations.not_linked_explained')
+    })
+
+    it('guides staff when there are no members, orders or invoices yet', async () => {
+        globalThis.mockHttp.onGet(/\/organizations\/41$/).reply(200, { data: { ...organization, members_count: 0 } })
+        globalThis.mockHttp.onGet(/\/organizations\/41\/summary$/).reply(200, { data: { currencies: [], order_count: 0, invoice_count: 0, payment_count: 0 } })
         const wrapper = mountPage()
         await flushPromises()
 
-        const refs = wrapper.find('[data-test="external-refs"]').text()
-        expect(refs).toContain('Faveo Helpdesk #1207')
-        expect(refs).not.toContain('faveo_helpdesk')
+        expect(wrapper.find('[data-test="overview-no-members"]').text()).toContain('organizations.no_members_hint')
+        expect(wrapper.find('[data-test="members-in-client-list"]').exists()).toBe(false)
+        wrapper.vm.activate('orders')
+        await flushPromises()
+        expect(wrapper.find('[data-test="no-orders"]').text()).toBe('organizations.no_orders')
+        expect(wrapper.find('[data-test="no-invoices"]').exists()).toBe(true)
+        expect(wrapper.find('[data-test="no-payments"]').exists()).toBe(true)
+    })
+
+    it('labels the roll-up columns and explains the totals', async () => {
+        globalThis.mockHttp.onGet(/\/organizations\/41\/summary$/).reply(200, { data: {
+            currencies: [{ currency: 'USD', invoice_total: '346.00', amount_paid: '291.00', balance: '60.00' }],
+            order_count: 1, invoice_count: 3, payment_count: 1, active_order_count: 1, overdue_invoice_count: 1,
+        } })
+        const wrapper = mountPage()
+        await flushPromises()
+
+        const table = wrapper.find('[data-test="currency-totals"]')
+        expect(table.findAll('th').map(th => th.text())).toEqual(['message.currency', 'organizations.invoice_total', 'organizations.amount_paid', 'organizations.outstanding'])
+        expect(table.text()).toContain('60.00')
+        expect(table.find('td.text-danger').text()).toBe('60.00')
+        expect(wrapper.text()).toContain('organizations.rollup_explained')
+        expect(wrapper.find('[data-test="members-in-client-list"]').exists()).toBe(true)
+    })
+
+    it('marks the active tab for screen readers', async () => {
+        const wrapper = mountPage()
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="tab-overview"]').attributes('aria-selected')).toBe('true')
+        await wrapper.find('[data-test="tab-members"]').trigger('click')
+        expect(wrapper.find('[data-test="tab-members"]').attributes('aria-selected')).toBe('true')
+        expect(wrapper.find('[data-test="tab-overview"]').attributes('aria-selected')).toBe('false')
     })
 
     it('shows how the organisation was created without the raw source key', async () => {
@@ -61,7 +133,7 @@ describe('OrganizationShow.vue', () => {
         const wrapper = mountPage()
         await flushPromises()
 
-        await wrapper.find('[data-test="external-refs"] button').trigger('click')
+        await wrapper.find('[data-test="unlink"]').trigger('click')
         const modal = wrapper.findComponent({ name: 'DeleteModal' })
         expect(modal.attributes('deleteurl')).toBe('/organizations/41/external-refs/faveo_helpdesk')
         // __() returns the key in tests; the label passed to it is the readable one.

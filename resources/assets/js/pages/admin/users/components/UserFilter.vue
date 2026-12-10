@@ -139,6 +139,19 @@
                     />
                 </div>
             </div>
+            <div class="row">
+                <div class="col-md-4">
+                    <DynamicSelect
+                        name="organization_id"
+                        :label="__('organizations.filter_by_organization')"
+                        :placeholder="__('organizations.search_organizations')"
+                        apiEndpoint="/organizations"
+                        optionLabel="name"
+                        :value="form.organization_id"
+                        :onChange="(val) => form.organization_id = val"
+                    />
+                </div>
+            </div>
         </div>
         <div class="card-footer d-flex gap-2">
             <action-button action="apply" type="button" @click="apply" />
@@ -185,7 +198,7 @@ const empty = () => ({
     reg_from: null, reg_till: null,
     actmanager: null, salesmanager: null,
     mobile_verified: null, email_verified: null, is_2fa_enabled: null,
-    industry: null,
+    industry: null, organization_id: null,
 })
 
 // API-loaded selects only send back their id/code, which can't be turned back into a
@@ -200,6 +213,7 @@ function resolveForm(values, current = {}) {
         industry:        keep(current.industry, values.industry),
         actmanager:      keep(current.actmanager, values.actmanager),
         salesmanager:    keep(current.salesmanager, values.salesmanager),
+        organization_id: keep(current.organization_id, values.organization_id),
         company:         values.company ?? '',
         reg_from:        values.reg_from ?? null,
         reg_till:        values.reg_till ?? null,

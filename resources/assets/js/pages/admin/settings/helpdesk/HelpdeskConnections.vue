@@ -53,8 +53,8 @@
                                 <td>{{ formatDate(token.created_at) }}</td>
                                 <td>{{ formatDate(token.expires_at) }}</td>
                                 <td class="text-end">
-                                    <button class="btn btn-light table_btn" :title="__('helpdesk.revoke_named', { name: token.name })" :aria-label="__('helpdesk.revoke_named', { name: token.name })" data-test="revoke" @click="revokeId = token.id">
-                                        <i class="fas fa-ban"></i>
+                                    <button type="button" class="btn btn-light table_btn" :title="__('helpdesk.revoke_named', { name: revokeTargets[token.id] })" :aria-label="__('helpdesk.revoke_named', { name: revokeTargets[token.id] })" data-test="revoke" @click="revokeId = token.id">
+                                        <i class="fas fa-ban" aria-hidden="true"></i>
                                     </button>
                                 </td>
                             </tr>
@@ -115,7 +115,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
@@ -199,6 +199,27 @@ function onRevoked() {
     issued.value = null
     load()
 }
+
+// Each Revoke button names its own token. Two connections can share a name, so those also say
+// when they were created, and a number if even that is the same.
+const revokeTargets = computed(() => {
+    const byName = {}
+    tokens.value.forEach(token => { (byName[token.name] ??= []).push(token) })
+    const labels = {}
+    Object.values(byName).forEach(group => {
+        const seen = {}
+        group.forEach(token => {
+            let target = token.name
+            if (group.length > 1) target = `${token.name} (${__('helpdesk.created')} ${formatDate(token.created_at)})`
+            seen[target] = (seen[target] ?? 0) + 1
+            labels[token.id] = target
+        })
+        group.forEach((token, i) => {
+            if (seen[labels[token.id]] > 1) labels[token.id] = `${labels[token.id]} #${i + 1}`
+        })
+    })
+    return labels
+})
 
 // The admin's configured date format and timezone, as on every other admin page.
 const { formatDate: formatConfiguredDate } = useDateTime()

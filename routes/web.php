@@ -3,6 +3,7 @@
 // ============================================================
 // SECTION 1: USE IMPORTS
 // ============================================================
+use App\Http\Controllers\AdminSearchController;
 use App\Http\Controllers\Api\ApiController;
 use App\Http\Controllers\Auth;
 use App\Http\Controllers\Auth\AuthController;
@@ -476,6 +477,9 @@ Route::middleware('installAgora')->group(function (): void {
     });
     Route::get('users/{id}/organizations', [OrganizationController::class, 'userOrganizations'])->whereNumber('id')->middleware($orgRead);
 
+    // Admin "find anything" box (clients, organisations, orders, invoices) — admin session only
+    Route::get('admin-search', [AdminSearchController::class, 'search']);
+
     // Organisation suggestions (backfill review) — admin session only
     Route::prefix('organization-suggestions')->group(function (): void {
         Route::get('/', [OrganizationSuggestionController::class, 'index']);
@@ -483,6 +487,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('{id}/accept', [OrganizationSuggestionController::class, 'accept'])->whereNumber('id');
         Route::post('{id}/merge', [OrganizationSuggestionController::class, 'merge'])->whereNumber('id');
         Route::post('{id}/ignore', [OrganizationSuggestionController::class, 'ignore'])->whereNumber('id');
+        Route::post('{id}/undo', [OrganizationSuggestionController::class, 'undo'])->whereNumber('id');
     });
 
     // Soft-delete / restore

@@ -179,12 +179,108 @@ class OrganizationSuggestionsTest extends DBTestCase
         $this->assertSame('merged', $strong->fresh()?->status);
     }
 
+    public function test_each_suggestion_says_why_in_plain_words(): void
+    {
+        $this->actingAs($this->admin);
+        $ownerId = $this->postJson('/organizations', ['name' => 'Globex Group', 'domains' => ['globex-suggest.test']])->assertSuccessful()->json('data.id');
+        $this->artisan('organizations:suggest')->assertSuccessful();
+
+        $rows = collect($this->getJson('/organization-suggestions')->assertOk()->json('data.data'))->keyBy('domain');
+
+        $this->assertSame([
+            '2 clients use e-mail addresses at acme-suggest.test',
+            'Their company name matches ("Acme Ltd")',
+        ], $rows['acme-suggest.test']['reasons']);
+        $this->assertSame('2 clients use e-mail addresses at globex-suggest.test', $rows['globex-suggest.test']['reasons'][0]);
+        $this->assertStringContainsString('name comes from the domain', $rows['globex-suggest.test']['reasons'][1]);
+        $this->assertSame('globex-suggest.test already belongs to Globex Group, so these clients can join it', $rows['globex-suggest.test']['reasons'][2]);
+        $this->assertSame($ownerId, $rows['globex-suggest.test']['matches_organization']['id']);
+
+        $weak = collect($this->getJson('/organization-suggestions?strength=weak')->json('data.data'))->first();
+        $this->assertSame('2 clients give the company name "Initech Solutions"', $weak['reasons'][0]);
+        $this->assertStringContainsString('personal e-mail addresses', $weak['reasons'][1]);
+    }
+
+    public function test_free_mail_domains_are_never_listed_even_if_stored(): void
+    {
+        $this->actingAs($this->admin);
+        OrganizationSuggestion::create(['key' => 'domain:gmail.com', 'name' => 'Gmail', 'domain' => 'gmail.com', 'user_ids' => [1, 2], 'score' => OrganizationSuggestion::MEDIUM, 'status' => 'pending']);
+
+        $domains = collect($this->getJson('/organization-suggestions?search-query=gmail')->assertOk()->json('data.data'))->pluck('domain');
+
+        $this->assertNotContains('gmail.com', $domains);
+        $this->artisan('organizations:suggest')->assertSuccessful();
+        $this->assertNull(OrganizationSuggestion::where('domain', 'gmail.com')->first());
+    }
+
+    public function test_undo_takes_back_accept_merge_and_ignore(): void
+    {
+        $this->artisan('organizations:suggest')->assertSuccessful();
+        $this->actingAs($this->admin);
+        $strong = OrganizationSuggestion::where('key', 'domain:acme-suggest.test')->firstOrFail();
+        $medium = OrganizationSuggestion::where('key', 'domain:globex-suggest.test')->firstOrFail();
+        $weak = OrganizationSuggestion::where('key', 'company:initech solutions')->firstOrFail();
+
+        // Accept, then undo: the organisation it created goes away and the suggestion is pending.
+        $created = $this->postJson("/organization-suggestions/{$strong->id}/accept")->assertCreated()->json('data.organization_id');
+        $this->getJson('/organization-suggestions?status=accepted')->assertOk()
+            ->assertJsonPath('data.data.0.can_undo', true)
+            ->assertJsonPath('data.data.0.organization_name', 'Acme Ltd');
+        $this->postJson("/organization-suggestions/{$strong->id}/undo")->assertOk()->assertJsonPath('message', 'Undone. The suggestion is pending again.');
+        $this->assertSoftDeleted('organizations', ['id' => $created]);
+        $this->assertSame(0, DB::table('organization_user')->where('organization_id', $created)->count());
+        $this->assertSame('pending', $strong->fresh()?->status);
+        $this->assertNull($strong->fresh()?->resolution);
+        $this->postJson("/organization-suggestions/{$strong->id}/undo")->assertNotFound();
+
+        // Merge into an existing organisation, then undo: only what the merge added is removed.
+        $existing = User::factory()->create(['email' => 'boss@hooli-suggest.test']);
+        $targetId = $this->postJson('/organizations', ['name' => 'Hooli', 'domains' => ['hooli-suggest.test']])->assertSuccessful()->json('data.id');
+        $this->postJson("/organizations/{$targetId}/members", ['user_ids' => [$existing->id]])->assertOk();
+        $this->postJson("/organization-suggestions/{$medium->id}/merge", ['organization_id' => $targetId])->assertOk();
+        $target = Organization::findOrFail($targetId);
+        $this->assertSame(3, $target->members()->count());
+        $this->postJson("/organization-suggestions/{$medium->id}/undo")->assertOk();
+        $this->assertSame([$existing->id], $target->members()->pluck('users.id')->map(fn ($id): int => (int) $id)->all());
+        $this->assertSame(['hooli-suggest.test'], $target->domains()->pluck('domain')->all());
+        $this->assertNull($target->fresh()?->deleted_at);
+        $this->assertSame('pending', $medium->fresh()?->status);
+
+        // Ignore, then undo.
+        $this->postJson("/organization-suggestions/{$weak->id}/ignore")->assertOk();
+        $this->postJson("/organization-suggestions/{$weak->id}/undo")->assertOk();
+        $this->assertSame('pending', $weak->fresh()?->status);
+    }
+
+    public function test_undo_refuses_to_delete_an_organisation_changed_since(): void
+    {
+        $this->artisan('organizations:suggest')->assertSuccessful();
+        $this->actingAs($this->admin);
+        $strong = OrganizationSuggestion::where('key', 'domain:acme-suggest.test')->firstOrFail();
+        $created = $this->postJson("/organization-suggestions/{$strong->id}/accept")->assertCreated()->json('data.organization_id');
+        $newcomer = User::factory()->create(['email' => 'new@elsewhere-suggest.test']);
+        $this->postJson("/organizations/{$created}/members", ['user_ids' => [$newcomer->id]])->assertOk();
+
+        $this->postJson("/organization-suggestions/{$strong->id}/undo")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'undo_blocked')
+            ->assertJsonPath('data.organization.id', $created);
+        $this->assertNull(Organization::find($created)?->deleted_at);
+        $this->assertSame(3, Organization::findOrFail($created)->members()->count());
+        $this->assertSame('accepted', $strong->fresh()?->status);
+    }
+
     public function test_refresh_endpoint_and_client_cannot_reach_suggestions(): void
     {
         $this->actingAs($this->admin);
         $this->postJson('/organization-suggestions/refresh')->assertOk()->assertJsonPath('data.strong', 1);
 
+        $suggestion = OrganizationSuggestion::firstOrFail();
+        $this->postJson("/organization-suggestions/{$suggestion->id}/ignore")->assertOk();
+
         $this->actingAs(User::factory()->create(['role' => 'user']));
         $this->assertNotSame(200, $this->getJson('/organization-suggestions')->status());
+        $this->assertNotSame(200, $this->postJson("/organization-suggestions/{$suggestion->id}/undo")->status());
+        $this->assertSame('ignored', $suggestion->fresh()?->status);
     }
 }

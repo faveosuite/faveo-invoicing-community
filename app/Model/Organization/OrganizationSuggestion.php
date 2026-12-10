@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $organization_id
  * @property int|null $resolved_by
  * @property Carbon|null $resolved_at
+ * @property array{added_user_ids?: list<int>, added_domain?: string|null, created_organization?: bool}|null $resolution
  */
 class OrganizationSuggestion extends Model
 {
@@ -41,12 +42,13 @@ class OrganizationSuggestion extends Model
 
     protected $table = 'organization_suggestions';
 
-    protected $fillable = ['key', 'name', 'domain', 'user_ids', 'score', 'status', 'organization_id', 'resolved_by', 'resolved_at'];
+    protected $fillable = ['key', 'name', 'domain', 'user_ids', 'score', 'status', 'organization_id', 'resolved_by', 'resolved_at', 'resolution'];
 
     protected $casts = [
         'user_ids' => 'array',
         'score' => 'integer',
         'resolved_at' => 'datetime',
+        'resolution' => 'array',
     ];
 
     public static function strength(int $score): string

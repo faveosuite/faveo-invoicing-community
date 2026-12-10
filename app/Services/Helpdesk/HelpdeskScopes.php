@@ -94,7 +94,7 @@ final class HelpdeskScopes
      */
     public static function isHelpdeskApiPath(Request $request): bool
     {
-        return $request->is('v3/helpdesk', 'v3/helpdesk/*', 'v3/organizations', 'v3/organizations/*', 'v3/organization-suggestions', 'v3/organization-suggestions/*', 'v3/users/*/organizations', 'v3/settings/helpdesk-tokens', 'v3/settings/helpdesk-tokens/*');
+        return $request->is('v3/helpdesk', 'v3/helpdesk/*', 'v3/organizations', 'v3/organizations/*', 'v3/organization-suggestions', 'v3/organization-suggestions/*', 'v3/users/*/organizations', 'v3/admin-search', 'v3/settings/helpdesk-tokens', 'v3/settings/helpdesk-tokens/*');
     }
 
     public static function isRestricted(Request $request): bool

@@ -30,6 +30,16 @@ export function externalRefLabel(ref) {
     return `${ref?.system_label || humanise(ref?.system)} #${ref?.external_id ?? ''}`.trim()
 }
 
+/** "Faveo Helpdesk": the readable name of the system an organisation is linked to. */
+export function systemName(ref) {
+    return ref?.system_label || humanise(ref?.system)
+}
+
+/** "Linked to Faveo Helpdesk organisation #42": an external link in plain words. */
+export function linkedLabel(ref) {
+    return __('organizations.linked_to_system', { system: systemName(ref), id: ref?.external_id ?? '' })
+}
+
 /** How the organisation was created, in plain words ("manual" → "Added by staff"). */
 export function sourceLabel(source) {
     if (!source) return '—'

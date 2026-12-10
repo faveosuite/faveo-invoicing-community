@@ -116,4 +116,35 @@ describe('HelpdeskConnections.vue', () => {
         expect(wrapper.findAll('[data-test="revoke"]').map(b => b.attributes('aria-label')))
             .toEqual(['helpdesk.revoke_named|Desk', 'helpdesk.revoke_named|Second desk'])
     })
+
+    it('tells apart Revoke buttons of connections that share a name', async () => {
+        const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+        const token = LIST.data.tokens[0]
+        globalThis.mockHttp.reset()
+        globalThis.mockHttp.onGet(/\/settings\/helpdesk-tokens$/).reply(200, { data: { ...LIST.data, tokens: [
+            { ...token, id: 'a1', name: 'Local verification', created_at: '2026-12-10T05:17:59Z' },
+            { ...token, id: 'a2', name: 'Local verification', created_at: '2026-12-09T13:00:06Z' },
+            { ...token, id: 'a3', name: 'Twin', created_at: '2026-12-09T13:00:06Z' },
+            { ...token, id: 'a4', name: 'Twin', created_at: '2026-12-09T13:00:06Z' },
+            { ...token, id: 'a5', name: 'Desk' },
+        ] } })
+        const wrapper = mount(HelpdeskConnections, {
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                directives: { tooltip: {} },
+                mocks: { __: tr },
+            },
+        })
+        await flushPromises()
+
+        const labels = wrapper.findAll('[data-test="revoke"]').map(b => b.attributes('aria-label'))
+        expect(new Set(labels).size).toBe(5)
+        expect(labels[0]).toMatch(/^helpdesk\.revoke_named\|Local verification \(helpdesk\.created .+\)$/)
+        expect(labels[2]).toMatch(/#1$/)
+        expect(labels[3]).toMatch(/#2$/)
+        // A unique name stays short.
+        expect(labels[4]).toBe('helpdesk.revoke_named|Desk')
+        expect(wrapper.findAll('[data-test="revoke"]').every(b => b.attributes('title') === b.attributes('aria-label'))).toBe(true)
+    })
 })

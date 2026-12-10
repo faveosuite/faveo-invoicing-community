@@ -34,7 +34,8 @@ class HelpdeskSearch
             $results[$row['type'].':'.$row['id']] ??= $row;
         };
 
-        if ($want('order')) {
+        // orders.number is an integer column: MySQL would read "acme" as 0 and "12ab" as 12.
+        if ($want('order') && ctype_digit($q)) {
             foreach (Order::with(['productRelation:id,name', 'user:id,email'])->where('number', $q)->limit($limit)->get() as $order) {
                 $push($this->orderRow($order, 'order'));
             }
@@ -111,7 +112,12 @@ class HelpdeskSearch
                 }
             }
             if ($want('organization')) {
-                foreach (Organization::with('domains')->where('name', 'like', $prefix)->orderBy('name')->limit($limit)->get() as $org) {
+                // "acme" finds Acme Ltd by its name or by a domain such as acme.test.
+                $orgs = Organization::with('domains')
+                    ->where(fn ($w) => $w->where('name', 'like', $prefix)
+                        ->orWhereHas('domains', fn ($d) => $d->where('domain', 'like', strtolower($prefix))))
+                    ->orderBy('name')->limit($limit)->get();
+                foreach ($orgs as $org) {
                     $push($this->organizationRow($org));
                 }
             }

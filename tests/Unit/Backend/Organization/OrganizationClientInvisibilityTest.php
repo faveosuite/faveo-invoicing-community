@@ -84,7 +84,7 @@ class OrganizationClientInvisibilityTest extends DBTestCase
     {
         $this->registerV3Routes();
         $routes = collect(RouteFacade::getRoutes()->getRoutes())
-            ->filter(fn (Route $route): bool => (bool) preg_match('#^(v3/)?(organizations|organization-suggestions|users/\{id\}/organizations)#', $route->uri()));
+            ->filter(fn (Route $route): bool => (bool) preg_match('#^(v3/)?(organizations|organization-suggestions|users/\{id\}/organizations|admin-search)#', $route->uri()));
         $this->assertGreaterThan(20, $routes->count());
 
         $token = $this->issueToken($this->client, [HelpdeskScopes::ORGANIZATIONS_READ, HelpdeskScopes::ORGANIZATIONS_WRITE], HelpdeskScopes::TOKEN_PREFIX.'Client');
@@ -92,6 +92,9 @@ class OrganizationClientInvisibilityTest extends DBTestCase
 
         foreach ($routes as $route) {
             $uri = '/'.str_replace(['{id}', '{userId}', '{system}'], [(string) $this->org->id, (string) $this->client->id, 'faveo'], $route->uri());
+            if (str_ends_with($route->uri(), 'admin-search')) {
+                $uri .= '?q='.urlencode(self::ORG_NAME);
+            }
             $method = collect($route->methods())->reject(fn (string $m): bool => $m === 'HEAD')->first();
 
             if (str_starts_with($route->uri(), 'v3/')) {
@@ -141,6 +144,32 @@ class OrganizationClientInvisibilityTest extends DBTestCase
                     $this->assertContains($response->json('code'), $codes, "$uri ($accept)");
                     $this->assertNoOrganisationData((string) $response->getContent(), $uri);
                 }
+            }
+        }
+    }
+
+    public function test_client_cannot_list_clients_with_their_organisations(): void
+    {
+        $this->actingAs($this->client);
+
+        $response = $this->getJson('/users?search-query=zyxwvut&with_organizations=1');
+
+        $this->assertContains($response->status(), [302, 401, 403]);
+        $this->assertNoOrganisationData((string) $response->getContent(), '/users');
+    }
+
+    public function test_client_panel_navigation_and_pages_never_load_the_admin_organisation_widgets(): void
+    {
+        $adminOnly = ['OrganizationChips', 'ClientOrganizations', 'UserOrganizationsCard', 'GlobalSearch', 'admin-search'];
+        $files = (new Finder)->files()->in(array_filter([
+            resource_path('assets/js/pages/client'),
+            resource_path('assets/js/themes/porto'),
+            resource_path('assets/js/components'),
+        ], 'is_dir'))->name(['*.vue', '*.js']);
+
+        foreach ($files as $file) {
+            foreach ($adminOnly as $name) {
+                $this->assertStringNotContainsString($name, $file->getContents(), $file->getRelativePathname().' uses the staff-only '.$name);
             }
         }
     }

@@ -33,3 +33,21 @@ describe('client panel has no organisation references', () => {
         expect(source).not.toMatch(/organi[sz]ation/i)
     })
 })
+
+describe('staff-only organisation widgets stay out of shared code', () => {
+    // Shared components and composables are used by the client panel too.
+    const shared = [...files(path.join(root, 'components')), ...files(path.join(root, 'core')), ...files(path.join(root, 'helpers'))]
+    const widgets = ['OrganizationChips', 'ClientOrganizations', 'UserOrganizationsCard', 'GlobalSearch', 'admin-search', '/organizations']
+
+    it.each(shared.map(f => [path.relative(root, f), f]))('%s', (_name, file) => {
+        const source = fs.readFileSync(file, 'utf8')
+        widgets.forEach(widget => expect(source).not.toContain(widget))
+    })
+
+    it('mounts the admin search box only in the admin navbar', () => {
+        const users = [...files(path.join(root, 'themes')), ...files(path.join(root, 'pages'))]
+            .filter(f => /import GlobalSearch/.test(fs.readFileSync(f, 'utf8')))
+            .map(f => path.relative(root, f))
+        expect(users).toEqual([path.join('themes', 'adminlte', 'components', 'common', 'Navbar.vue')])
+    })
+})

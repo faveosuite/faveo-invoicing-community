@@ -1,62 +1,106 @@
 <template>
     <div class="card card-light card-outline" data-test="user-organizations">
         <div class="card-header">
-            <h5 class="card-title mb-0">{{ __('organizations.organizations') }}</h5>
+            <h5 id="user-organizations-title" class="card-title mb-0">{{ __('organizations.organizations') }}</h5>
         </div>
         <div class="card-body">
             <div v-if="loading" class="row justify-content-center py-2"><loader /></div>
             <template v-else>
-                <p v-if="!organizations.length" class="text-muted small mb-2">—</p>
-                <ul v-else class="list-unstyled mb-2">
-                    <li v-for="org in organizations" :key="org.id" class="d-flex justify-content-between align-items-center mb-1">
-                        <span>
-                            <i v-if="org.is_primary" class="fas fa-star text-warning me-1" :title="__('organizations.primary')"></i>
-                            <RouterLink :to="`/organizations/${org.id}`">{{ org.name }}</RouterLink>
+                <div v-if="!organizations.length" class="mb-3" data-test="user-orgs-empty">
+                    <p class="mb-1">{{ __('organizations.not_in_any') }}</p>
+                    <p class="text-muted small mb-0">{{ __('organizations.not_in_any_hint') }}</p>
+                </div>
+                <ul v-else class="list-unstyled mb-3" aria-labelledby="user-organizations-title" data-test="user-orgs-list">
+                    <li v-for="org in organizations" :key="org.id" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <OrganizationChips :organizations="[org]" />
+                        <span class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <span v-if="org.is_primary && organizations.length > 1" class="badge text-bg-warning" data-test="user-org-primary">
+                                <i class="fas fa-star me-1" aria-hidden="true"></i>{{ __('organizations.primary') }}
+                            </span>
+                            <span class="badge text-bg-light border">{{ roleLabel(org.role) }}</span>
                         </span>
-                        <span class="badge bg-light text-dark">{{ roleLabel(org.role) }}</span>
                     </li>
                 </ul>
+
+                <!-- Add to an existing organisation -->
                 <div class="d-flex gap-2 align-items-end">
-                    <div class="flex-grow-1">
+                    <div class="flex-grow-1 min-w-0">
                         <DynamicSelect
                             name="add_to_organization"
                             :label="__('organizations.add_to_organization')"
+                            :placeholder="__('organizations.search_organizations')"
                             apiEndpoint="/organizations"
                             optionLabel="name"
                             :value="target"
                             :onChange="(val) => target = val"
-                        />
+                        >
+                            <template #option="option">
+                                <span>{{ option.name }}</span>
+                                <span v-if="option.domains?.length" class="text-muted small ms-1">{{ option.domains.join(', ') }}</span>
+                            </template>
+                        </DynamicSelect>
                     </div>
                     <div class="mb-3">
-                        <action-button action="save" :iconOnly="true" :label="__('organizations.add_to_organization')" :disabled="!target" :loading="saving" @click="add" />
+                        <action-button action="add" :iconOnly="true" :label="addLabel" :disabled="!target" :loading="saving" data-test="add-to-org" @click="add" />
                     </div>
                 </div>
+
+                <!-- …or create one on the spot -->
+                <div v-if="!creating" class="small">
+                    <span class="text-muted">{{ __('organizations.or') }}</span>
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-test="show-create" @click="openCreate">
+                        <i class="fas fa-plus me-1" aria-hidden="true"></i>{{ __('organizations.create_new') }}
+                    </button>
+                </div>
+                <form v-else class="border rounded p-2" data-test="create-form" @submit.prevent="createAndAdd">
+                    <label class="form-label fw-bold small" for="new-organization-name">{{ __('organizations.new_organization_name') }}</label>
+                    <input id="new-organization-name" ref="nameInput" v-model="newName" class="form-control form-control-sm mb-2" maxlength="191" required data-test="new-org-name">
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary btn-sm" :disabled="newName.trim().length < 2 || saving" data-test="create-and-add">
+                            <i class="fas fa-plus me-1" aria-hidden="true"></i>{{ __('organizations.create_and_add') }}
+                        </button>
+                        <button type="button" class="btn btn-light btn-sm" @click="creating = false">{{ __('message.cancel') }}</button>
+                    </div>
+                </form>
             </template>
         </div>
     </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { roleLabel } from '../organizationUtils.js'
+import OrganizationChips from './OrganizationChips.vue'
 
 const props = defineProps({
     userId: { type: [Number, String], required: true },
+    // The client's free-text company, offered as the new organisation's name.
+    company: { type: String, default: '' },
     componentName: { type: String, default: 'user-show' },
 })
+
+const emit = defineEmits(['loaded'])
 
 const loading = ref(true)
 const saving = ref(false)
 const organizations = ref([])
 const target = ref(null)
+const creating = ref(false)
+const newName = ref('')
+const nameInput = ref(null)
+
+// The icon-only Add button says which organisation it adds to.
+const addLabel = computed(() => target.value
+    ? `${__('organizations.add_to_organization')}: ${target.value.name}`
+    : __('organizations.add_to_organization'))
 
 async function load() {
     try {
         const res = await http.get(`/users/${props.userId}/organizations`)
         organizations.value = res.data?.data ?? []
+        emit('loaded', organizations.value)
     } catch (e) {
         errorHandler(e, props.componentName)
     } finally {
@@ -64,14 +108,41 @@ async function load() {
     }
 }
 
+async function addTo(organization, message) {
+    const res = await http.post(`/organizations/${organization.id}/members`, { user_ids: [Number(props.userId)] })
+    successHandler({ ...res, data: { ...res.data, message } }, props.componentName)
+    await load()
+}
+
 async function add() {
     if (!target.value) return
     saving.value = true
     try {
-        const res = await http.post(`/organizations/${target.value.id}/members`, { user_ids: [Number(props.userId)] })
-        successHandler(res, props.componentName)
+        await addTo(target.value, __('organizations.added_to', { name: target.value.name }))
         target.value = null
-        await load()
+    } catch (e) {
+        errorHandler(e, props.componentName)
+    } finally {
+        saving.value = false
+    }
+}
+
+function openCreate() {
+    creating.value = true
+    newName.value = newName.value || (props.company ?? '').trim()
+    nextTick(() => nameInput.value?.focus())
+}
+
+async function createAndAdd() {
+    const name = newName.value.trim()
+    if (name.length < 2) return
+    saving.value = true
+    try {
+        const res = await http.post('/organizations', { name })
+        const organization = res.data?.data
+        await addTo(organization, __('organizations.created_and_added', { name: organization.name }))
+        creating.value = false
+        newName.value = ''
     } catch (e) {
         errorHandler(e, props.componentName)
     } finally {

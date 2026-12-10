@@ -327,17 +327,50 @@ class ClientController extends AdvanceSearchController
         }
 
         $users = $query->paginate($limit);
+        // Staff client list asks for each client's organisations; other callers keep the old shape.
+        $withOrganizations = $request->boolean('with_organizations');
+        $organizations = $withOrganizations ? $this->organizationsOf($users->getCollection()->pluck('id')->all()) : [];
 
-        $users->getCollection()->transform(function ($user) {
+        $users->getCollection()->transform(function ($user) use ($organizations, $withOrganizations) {
             if ($user->country) {
                 $name = getCountryByCode($user->country) ?? $user->country;
                 $user->setRawAttributes(array_merge($user->getAttributes(), ['country' => $name]), true);
+            }
+            if ($withOrganizations) {
+                $user->setAttribute('organizations', $organizations[(int) $user->id] ?? []);
             }
 
             return $user;
         });
 
         return successResponse('', $users);
+    }
+
+    /**
+     * {user id: [{id, name, is_primary}]} for the clients on one page of the list.
+     *
+     * @param  array<int, mixed>  $userIds
+     * @return array<int, list<array{id: int, name: string, is_primary: bool}>>
+     */
+    private function organizationsOf(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $byUser = [];
+        $rows = DB::table('organization_user')
+            ->join('organizations', 'organizations.id', '=', 'organization_user.organization_id')
+            ->whereNull('organizations.deleted_at')
+            ->whereIn('organization_user.user_id', $userIds)
+            ->orderByDesc('organization_user.is_primary')
+            ->orderBy('organizations.name')
+            ->get(['organization_user.user_id', 'organizations.id', 'organizations.name', 'organization_user.is_primary']);
+        foreach ($rows as $row) {
+            $byUser[(int) $row->user_id][] = ['id' => (int) $row->id, 'name' => (string) $row->name, 'is_primary' => (bool) $row->is_primary];
+        }
+
+        return $byUser;
     }
 
     public function deleteBulkUsers(Request $request): JsonResponse
