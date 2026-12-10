@@ -76,6 +76,19 @@ describe('ClientOrganizations.vue', () => {
         expect(wrapper.text()).toContain('Acme Ltd')
     })
 
+    it('gives the page a label worded for one organisation or several', async () => {
+        const label = { label: '<template #label="{ label }"><b data-test="label">{{ label }}</b></template>' }
+        globalThis.mockHttp.onGet(/\/users\/7\/organizations$/).reply(200, { data: [ACME] })
+        const one = mount(ClientOrganizations, { props: { clientId: 7 }, slots: label, global: globalConfig() })
+        await flushPromises()
+        expect(one.find('[data-test="label"]').text()).toBe('organizations.client_organization')
+
+        globalThis.mockHttp.onGet(/\/users\/8\/organizations$/).reply(200, { data: [ACME, GLOBEX] })
+        const several = mount(ClientOrganizations, { props: { clientId: 8 }, slots: label, global: globalConfig() })
+        await flushPromises()
+        expect(several.find('[data-test="label"]').text()).toBe('organizations.client_organizations')
+    })
+
     it('offers to add the client to one when there is none', async () => {
         globalThis.mockHttp.onGet(/\/users\/7\/organizations$/).reply(200, { data: [] })
         const wrapper = mount(ClientOrganizations, { props: { clientId: 7 }, global: globalConfig() })

@@ -46,6 +46,21 @@ describe('GlobalSearch.vue', () => {
         expect(wrapper.vm.query).toBe('')
     })
 
+    it('marks a suspended client and opens the suspended list, not a missing profile', async () => {
+        globalThis.mockHttp.onGet(/\/admin-search$/).reply(200, { data: { results: [
+            { type: 'client', id: 19, label: 'Sam Roe <sam.roe@example.test>', suspended: true, path: '/users/suspended?search=sam.roe%40example.test' },
+            { type: 'client', id: 7, label: 'Jane Doe <jane@acme.test>', suspended: false, path: '/users/7' },
+        ] } })
+        const wrapper = mountSearch()
+        await type(wrapper, 'sam.roe@example.test')
+
+        const suspended = wrapper.find('[data-test="global-search-result-client-19"]')
+        expect(suspended.find('[data-test="global-search-suspended"]').text()).toBe('organizations.result_suspended')
+        expect(wrapper.find('[data-test="global-search-result-client-7"] [data-test="global-search-suspended"]').exists()).toBe(false)
+        await wrapper.find('form').trigger('submit')
+        expect(mockPush).toHaveBeenCalledWith('/users/suspended?search=sam.roe%40example.test')
+    })
+
     it('is a keyboard-friendly combobox', async () => {
         globalThis.mockHttp.onGet(/\/admin-search$/).reply(200, { data: { results: RESULTS } })
         const wrapper = mountSearch()

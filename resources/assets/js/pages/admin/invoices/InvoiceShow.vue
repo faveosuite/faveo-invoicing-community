@@ -62,8 +62,9 @@
                                 <span v-if="to.gstin">{{ __('message.gstin') }}: {{ to.gstin }}<br></span>
                             </address>
                             <div v-if="clientId" class="mt-2 d-flex flex-wrap align-items-center gap-2" data-test="invoice-organization">
-                                <span class="text-muted small fw-bold">{{ __('organizations.client_organization') }}:</span>
-                                <ClientOrganizations :clientId="clientId" />
+                                <ClientOrganizations :clientId="clientId">
+                                    <template #label="{ label }"><span class="text-muted small fw-bold" data-test="invoice-organization-label">{{ label }}:</span></template>
+                                </ClientOrganizations>
                             </div>
                         </div>
                     </div>

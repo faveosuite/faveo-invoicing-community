@@ -38,6 +38,7 @@ class OrganizationRollup
             'currency' => $row['currency'],
             'invoice_total' => RecordPresenter::money($row['invoice_total']),
             'amount_paid' => RecordPresenter::money($row['amount_paid']),
+            'payments_received' => RecordPresenter::money($row['payments_received']),
             'balance' => RecordPresenter::money($row['balance']),
         ])->values()->all();
 

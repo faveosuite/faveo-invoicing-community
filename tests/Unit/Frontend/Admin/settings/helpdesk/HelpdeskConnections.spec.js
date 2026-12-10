@@ -75,6 +75,8 @@ describe('HelpdeskConnections.vue', () => {
         const body = JSON.parse(globalThis.mockHttp.history.post[0].data)
         expect(body).toEqual({ name: 'Support', scopes: ['helpdesk.read'] })
         expect(wrapper.find('[data-test="issued-token"] input').element.value).toBe('eyJ.secret.token')
+        // Named with the translated label, like the webhook secret box.
+        expect(wrapper.find('[data-test="issued-token-value"]').attributes('aria-label')).toBe('helpdesk.token')
         expect(wrapper.vm.showCreate).toBe(false)
         // The token box is the confirmation; the same message is not repeated in an alert.
         expect(successHandler).not.toHaveBeenCalled()

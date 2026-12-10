@@ -17,8 +17,9 @@ const organization = {
 // Translations with their parameters visible, so tests can tell rows and values apart.
 const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
 
-function mountPage(mocks = {}) {
+function mountPage(mocks = {}, options = {}) {
     return mount(OrganizationShow, {
+        ...options,
         global: {
             plugins: [createTestingPinia()],
             stubs: ['loader', 'DataTable', 'DeleteModal', 'OrganizationMembers', 'action-button', 'router-link'],
@@ -91,14 +92,17 @@ describe('OrganizationShow.vue', () => {
 
     it('labels the roll-up columns and explains the totals', async () => {
         globalThis.mockHttp.onGet(/\/organizations\/41\/summary$/).reply(200, { data: {
-            currencies: [{ currency: 'USD', invoice_total: '346.00', amount_paid: '291.00', balance: '60.00' }],
+            currencies: [{ currency: 'USD', invoice_total: '346.00', amount_paid: '291.00', payments_received: '55.00', balance: '60.00' }],
             order_count: 1, invoice_count: 3, payment_count: 1, active_order_count: 1, overdue_invoice_count: 1,
         } })
         const wrapper = mountPage()
         await flushPromises()
 
         const table = wrapper.find('[data-test="currency-totals"]')
-        expect(table.findAll('th').map(th => th.text())).toEqual(['message.currency', 'organizations.invoice_total', 'organizations.amount_paid', 'organizations.outstanding'])
+        // Both figures, so they match the member's profile: recorded payments, and settled (marked paid).
+        expect(table.findAll('th').map(th => th.text())).toEqual(['message.currency', 'organizations.invoice_total', 'organizations.payments_received', 'organizations.amount_settled', 'organizations.outstanding'])
+        expect(table.find('[data-test="payments-received"]').text()).toBe('55.00')
+        expect(table.find('td.text-success').text()).toBe('291.00')
         expect(table.text()).toContain('60.00')
         expect(table.find('td.text-danger').text()).toBe('60.00')
         // Scrolls inside its own box at phone width instead of widening the page.
@@ -115,6 +119,37 @@ describe('OrganizationShow.vue', () => {
         await wrapper.find('[data-test="tab-members"]').trigger('click')
         expect(wrapper.find('[data-test="tab-members"]').attributes('aria-selected')).toBe('true')
         expect(wrapper.find('[data-test="tab-overview"]').attributes('aria-selected')).toBe('false')
+    })
+
+    it('ties each tab to its panel and moves between tabs with the arrow keys', async () => {
+        const wrapper = mountPage({}, { attachTo: document.body })
+        await flushPromises()
+
+        const keys = ['overview', 'members', 'orders', 'invoices', 'payments', 'activity']
+        for (const key of keys) {
+            const tab = wrapper.find(`[data-test="tab-${key}"]`)
+            const panel = wrapper.find(`#org-panel-${key}`)
+            expect(tab.attributes('id')).toBe(`org-tab-${key}`)
+            expect(tab.attributes('aria-controls')).toBe(`org-panel-${key}`)
+            expect(panel.attributes('role')).toBe('tabpanel')
+            expect(panel.attributes('aria-labelledby')).toBe(`org-tab-${key}`)
+        }
+        // Only the selected tab is in the Tab order.
+        expect(wrapper.find('[data-test="tab-overview"]').attributes('tabindex')).toBe('0')
+        expect(wrapper.find('[data-test="tab-members"]').attributes('tabindex')).toBe('-1')
+
+        const list = wrapper.find('[role="tablist"]')
+        await list.trigger('keydown', { key: 'ArrowRight' })
+        await flushPromises()
+        expect(wrapper.find('[data-test="tab-members"]').attributes('aria-selected')).toBe('true')
+        expect(document.activeElement.id).toBe('org-tab-members')
+        await list.trigger('keydown', { key: 'End' })
+        expect(wrapper.find('[data-test="tab-activity"]').attributes('aria-selected')).toBe('true')
+        await list.trigger('keydown', { key: 'ArrowRight' })
+        expect(wrapper.find('[data-test="tab-overview"]').attributes('aria-selected')).toBe('true')
+        await list.trigger('keydown', { key: 'ArrowLeft' })
+        expect(wrapper.find('[data-test="tab-activity"]').attributes('aria-selected')).toBe('true')
+        wrapper.unmount()
     })
 
     it('shows how the organisation was created without the raw source key', async () => {

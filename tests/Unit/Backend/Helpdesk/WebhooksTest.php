@@ -17,6 +17,7 @@ use App\Services\Payment\PostPaymentService;
 use App\Services\Payment\WebhookDispatcher as GatewayWebhookDispatcher;
 use App\Services\SubscriptionRenewalService;
 use App\Services\Webhooks\HelpdeskWebhooks;
+use App\Services\Webhooks\WebhookErrors;
 use App\Services\Webhooks\WebhookEvents;
 use App\Services\Webhooks\WebhookSigner;
 use App\Services\Webhooks\WebhookUrlGuard;
@@ -525,12 +526,73 @@ class WebhooksTest extends DBTestCase
 
         $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")
             ->assertOk()->assertJsonPath('data.delivered', false)->assertJsonPath('data.response_code', 500)
-            ->assertJsonPath('message', 'The test delivery failed: HTTP 500.');
+            ->assertJsonPath('data.error', 'http_500')
+            ->assertJsonPath('message', 'The test delivery failed. The endpoint answered with HTTP 500.');
 
-        Http::fake([self::RECEIVER => fn () => throw new ConnectionException('Connection refused')]);
+        Http::fake([self::RECEIVER => fn () => throw new ConnectionException('cURL error 7: Failed to connect to hooks.example.test port 443: Connection refused')]);
         $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")
             ->assertOk()->assertJsonPath('data.delivered', false)->assertJsonPath('data.response_code', null)
-            ->assertJsonPath('message', 'The test delivery failed: Connection refused.');
+            ->assertJsonPath('data.error', 'connection_refused')
+            ->assertJsonPath('message', 'The test delivery failed. The endpoint refused the connection.');
+    }
+
+    public function test_transport_errors_are_shown_in_plain_words_never_raw(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true, 'helpdesk.webhooks.timeout' => 10]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        $raw = 'cURL error 28: Connection timed out after 10002 milliseconds (see https://curl.se/libcurl/c/libcurl-errors.html) for '.self::RECEIVER;
+        Http::fake([self::RECEIVER => fn () => throw new ConnectionException($raw)]);
+
+        $test = $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")->assertOk()
+            ->assertJsonPath('data.error', 'timeout')
+            ->assertJsonPath('data.error_message', 'The endpoint did not answer within 10 seconds.')
+            ->assertJsonPath('message', 'The test delivery failed. The endpoint did not answer within 10 seconds.');
+        $this->assertStringNotContainsString('cURL', (string) $test->getContent());
+        $this->assertSame('timeout', WebhookDelivery::where('endpoint_id', $endpoint->id)->latest('id')->value('error'));
+
+        // Rows written before codes were stored still read plainly in the log.
+        WebhookDelivery::where('endpoint_id', $endpoint->id)->update(['error' => $raw]);
+        $log = $this->withHeaders($this->bearer($this->hookToken))->getJson("/v3/helpdesk/webhooks/{$endpoint->id}/deliveries")->assertOk()
+            ->assertJsonPath('data.data.0.error_message', 'The endpoint did not answer within 10 seconds.');
+        $this->assertSame($raw, $log->json('data.data.0.error'));
+
+        $this->assertSame([
+            'unresolvable_host', 'tls_error', 'empty_reply', 'connection_failed',
+        ], array_map(WebhookErrors::fromTransport(...), [
+            'cURL error 6: Could not resolve host: hooks.example.test',
+            'cURL error 60: SSL certificate problem: unable to get local issuer certificate',
+            'cURL error 52: Empty reply from server',
+            'cURL error 56: Recv failure: Connection reset by peer',
+        ]));
+        $this->assertSame('The endpoint points to a private, loopback or reserved address, which is not allowed.', WebhookErrors::describe('blocked: private_address'));
+        $this->assertSame('Not sent: the endpoint was turned off.', WebhookErrors::describe('endpoint_disabled'));
+        $this->assertNull(WebhookErrors::describe(null));
+    }
+
+    public function test_a_delivered_test_clears_failing_and_records_the_success(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        $endpoint->forceFill(['failure_count' => 33, 'failing_since' => now()->subHours(3), 'last_success_at' => null])->save();
+
+        // A failed test is manual: it neither adds a failure nor clears the old ones.
+        Http::fakeSequence(self::RECEIVER)->push('down', 503)->push('', 200);
+        $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")->assertOk()->assertJsonPath('data.delivered', false);
+        $endpoint->refresh();
+        $this->assertSame(33, $endpoint->failure_count);
+        $this->assertNotNull($endpoint->failing_since);
+        $this->assertNull($endpoint->last_success_at);
+
+        // Once the receiver is fixed, a delivered test shows it as healthy.
+        $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/test")->assertOk()
+            ->assertJsonPath('data.delivered', true)
+            ->assertJsonPath('data.endpoint.failure_count', 0)
+            ->assertJsonPath('data.endpoint.failing_since', null);
+        $endpoint->refresh();
+        $this->assertSame(0, $endpoint->failure_count);
+        $this->assertNull($endpoint->failing_since);
+        $this->assertNotNull($endpoint->last_success_at);
+        $this->assertNotNull(collect($this->withHeaders($this->bearer($this->hookToken))->getJson('/v3/helpdesk/webhooks')->assertOk()->json('data.endpoints'))->firstWhere('id', $endpoint->id)['last_success_at']);
     }
 
     public function test_a_pending_delivery_is_not_redelivered(): void

@@ -1,4 +1,6 @@
 <template>
+    <!-- The page's label, worded for how many organisations the client has ("Organisation" / "Organisations"). -->
+    <slot name="label" :count="organizations.length" :label="organizations.length > 1 ? __('organizations.client_organizations') : __('organizations.client_organization')" />
     <span v-if="loading" class="text-muted small" data-test="client-orgs-loading">…</span>
     <OrganizationChips v-else-if="organizations.length" :organizations="organizations" />
     <span v-else class="text-muted" data-test="client-orgs-none">

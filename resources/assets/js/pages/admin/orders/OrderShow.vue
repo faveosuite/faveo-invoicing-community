@@ -225,8 +225,9 @@
                                             </li>
                                             <!-- Label above the chips: "Organisation" is too long for the narrow label column. -->
                                             <li class="list-group-item py-3 px-3" data-test="order-organization">
-                                                <div class="fw-semibold mb-1">{{ __('organizations.client_organization') }}</div>
-                                                <ClientOrganizations :clientId="order?.user?.id" />
+                                                <ClientOrganizations :clientId="order?.user?.id">
+                                                    <template #label="{ label }"><div class="fw-semibold mb-1" data-test="order-organization-label">{{ label }}</div></template>
+                                                </ClientOrganizations>
                                             </li>
                                             <li class="list-group-item py-3 px-3">
                                                 <div class="row align-items-center">

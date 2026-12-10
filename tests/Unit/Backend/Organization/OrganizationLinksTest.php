@@ -112,6 +112,24 @@ class OrganizationLinksTest extends DBTestCase
         $this->getJson('/admin-search?q=a')->assertStatus(412);
     }
 
+    public function test_a_suspended_client_is_labelled_and_opens_the_suspended_list(): void
+    {
+        $this->actingAs($this->admin);
+        $this->john->delete();
+
+        // A suspended client has no profile page (users/{id} is a 404): the result says so and
+        // links to the suspended list filtered to their address.
+        $this->getJson('/admin-search?q=john@qwertylinks.test')->assertOk()
+            ->assertJsonPath('data.results.0.type', 'client')
+            ->assertJsonPath('data.results.0.id', $this->john->id)
+            ->assertJsonPath('data.results.0.suspended', true)
+            ->assertJsonPath('data.results.0.path', '/users/suspended?search=john%40qwertylinks.test');
+
+        $this->getJson('/admin-search?q=jane@qwertylinks.test')->assertOk()
+            ->assertJsonPath('data.results.0.suspended', false)
+            ->assertJsonPath('data.results.0.path', '/users/'.$this->jane->id);
+    }
+
     public function test_clients_cannot_use_the_admin_search(): void
     {
         $this->actingAs($this->jane);

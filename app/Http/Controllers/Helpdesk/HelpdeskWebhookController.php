@@ -13,6 +13,7 @@ use App\Services\Helpdesk\HelpdeskFeatures;
 use App\Services\Helpdesk\HelpdeskScopes;
 use App\Services\Webhooks\WebhookDeliverer;
 use App\Services\Webhooks\WebhookDispatcher;
+use App\Services\Webhooks\WebhookErrors;
 use App\Services\Webhooks\WebhookEvents;
 use App\Services\Webhooks\WebhookSigner;
 use App\Services\Webhooks\WebhookUrlGuard;
@@ -209,14 +210,23 @@ class HelpdeskWebhookController extends Controller
             'delivered_at' => $result['ok'] ? now() : null,
         ]);
 
+        // A test that gets through shows the receiver works again: clear Failing and record it as
+        // the last successful delivery. A failed test leaves the health as it was (it is manual,
+        // not an event that was lost).
+        if ($result['ok']) {
+            $deliverer->recordSuccess($endpoint);
+        }
+
         return $this->ok([
             'delivered' => $result['ok'],
             'response_code' => $result['status'],
             'error' => $result['error'],
+            'error_message' => WebhookErrors::describe($result['error']),
             'delivery' => $this->presentDelivery($delivery),
+            'endpoint' => $this->present($endpoint->refresh()),
         ], $result['ok'] ? __('helpdesk.webhook_test_ok') : __('helpdesk.webhook_test_failed_because', [
-            // Why it failed, in the words the delivery log uses: the HTTP status, or the connection error.
-            'reason' => $result['status'] ? 'HTTP '.$result['status'] : ($result['error'] ?: __('helpdesk.webhook_no_response')),
+            // Why it failed, in the words the delivery log uses.
+            'reason' => WebhookErrors::describe($result['error']) ?? __('helpdesk.webhook_error_connection_failed'),
         ]));
     }
 
@@ -361,6 +371,7 @@ class HelpdeskWebhookController extends Controller
             'response_code' => $delivery->response_code,
             'response_body' => $delivery->response_body,
             'error' => $delivery->error,
+            'error_message' => WebhookErrors::describe($delivery->error),
             'next_attempt_at' => $delivery->next_attempt_at?->toJSON(),
             'delivered_at' => $delivery->delivered_at?->toJSON(),
             'created_at' => $delivery->created_at?->toJSON(),

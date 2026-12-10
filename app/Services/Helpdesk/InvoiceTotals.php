@@ -18,7 +18,10 @@ final class InvoiceTotals
 {
     /**
      * @param  list<int>  $userIds
-     * @return Collection<string, array{currency: string, invoices: int, invoice_total: float, amount_paid: float, balance: float}>
+     * amount_paid counts an invoice marked paid in full (settled); payments_received counts only
+     * the successful payments allocated to the invoices, as the client profile's "Paid" does.
+     *
+     * @return Collection<string, array{currency: string, invoices: int, invoice_total: float, amount_paid: float, balance: float, payments_received: float}>
      */
     public static function byCurrency(array $userIds): Collection
     {
@@ -46,7 +49,8 @@ final class InvoiceTotals
             ->selectRaw(
                 "invoices.currency as currency, COUNT(*) as invoices, SUM({$total}) as invoice_total, "
                 ."SUM(CASE WHEN {$settled} THEN GREATEST({$total}, {$paid}) ELSE {$paid} END) as amount_paid, "
-                ."SUM(CASE WHEN {$settled} THEN 0 ELSE GREATEST(0, {$total} - {$paid}) END) as balance"
+                ."SUM(CASE WHEN {$settled} THEN 0 ELSE GREATEST(0, {$total} - {$paid}) END) as balance, "
+                ."SUM({$paid}) as payments_received"
             )
             ->get()
             ->mapWithKeys(fn (object $row): array => [(string) $row->currency => [
@@ -55,6 +59,7 @@ final class InvoiceTotals
                 'invoice_total' => (float) $row->invoice_total,
                 'amount_paid' => (float) $row->amount_paid,
                 'balance' => (float) $row->balance,
+                'payments_received' => (float) $row->payments_received,
             ]]);
     }
 }

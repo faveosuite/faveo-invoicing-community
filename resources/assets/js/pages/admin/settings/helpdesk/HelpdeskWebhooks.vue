@@ -125,12 +125,12 @@
                                     <span class="badge" :class="{ 'bg-success': delivery.status === 'success', 'bg-danger': delivery.status === 'failed', 'bg-warning text-dark': delivery.status === 'pending' }">{{ __(`helpdesk.webhook_status_${delivery.status}`) }}</span>
                                 </td>
                                 <td>{{ delivery.attempt }}</td>
-                                <td>{{ delivery.response_code || delivery.error || '—' }}</td>
+                                <td>{{ delivery.response_code || delivery.error_message || '—' }}</td>
                                 <td>{{ formatDateTime(delivery.next_attempt_at) }}</td>
                                 <td>{{ formatDateTime(delivery.created_at) }}</td>
                                 <td class="text-end">
                                     <!-- A pending delivery is still on its way: sending it again would deliver the event twice. -->
-                                    <button v-if="delivery.event !== 'ping' && delivery.status !== 'pending'" type="button" class="btn btn-light table_btn" :title="__('helpdesk.webhook_redeliver')" :aria-label="__('helpdesk.webhook_redeliver')" data-test="redeliver" @click="redeliver(delivery)">
+                                    <button v-if="delivery.event !== 'ping' && delivery.status !== 'pending'" type="button" class="btn btn-light table_btn" :title="__('helpdesk.webhook_redeliver')" :aria-label="__('helpdesk.webhook_redeliver_named', { event: delivery.event, time: formatDateTime(delivery.created_at) })" data-test="redeliver" @click="redeliver(delivery)">
                                         <i class="fas fa-redo" aria-hidden="true"></i>
                                     </button>
                                 </td>
@@ -315,12 +315,12 @@ async function createEndpoint() {
 }
 
 // A failed test still answers 200 (delivered: false); it is shown as an error, with the reason the
-// server gives (HTTP status or connection error), and the row is refreshed to show the new failure.
+// server gives in plain words; the row is reloaded either way (a delivered test clears Failing).
 async function sendTest(endpoint) {
     try {
         const res = await http.post(`${API}/${endpoint.id}/test`, {}, idempotent())
         if (res.data?.data?.delivered === false) {
-            useAlertStore().setAlert({ type: 'danger', message: res.data?.message || __('helpdesk.webhook_test_failed_because', { reason: __('helpdesk.webhook_no_response') }), component_name: COMPONENT })
+            useAlertStore().setAlert({ type: 'danger', message: res.data?.message || __('helpdesk.webhook_test_failed_because', { reason: __('helpdesk.webhook_error_connection_failed') }), component_name: COMPONENT })
         } else {
             successHandler(res, COMPONENT)
         }

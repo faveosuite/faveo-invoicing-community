@@ -91,7 +91,14 @@ class HelpdeskContextTest extends DBTestCase
         $this->api('/v3/helpdesk/customer-context?email='.urlencode($this->admin->email))->assertOk()->assertJsonPath('data.client', null);
 
         $this->client->delete();
-        $this->api('/v3/helpdesk/customer-context?client_id='.$this->client->id)->assertOk()->assertJsonPath('data.client.suspended', true);
+        $suspendedList = url('admin/users/suspended?search='.urlencode((string) $this->client->email));
+        // A suspended client has no profile page: their admin link opens the suspended list.
+        $this->api('/v3/helpdesk/customer-context?client_id='.$this->client->id)->assertOk()
+            ->assertJsonPath('data.client.suspended', true)
+            ->assertJsonPath('data.client.links.admin_url', $suspendedList);
+        $this->api('/v3/helpdesk/search?q='.urlencode((string) $this->client->email))->assertOk()
+            ->assertJsonPath('data.results.0.suspended', true)
+            ->assertJsonPath('data.results.0.links.admin_url', $suspendedList);
     }
 
     public function test_mobile_lookup_reports_ambiguity(): void

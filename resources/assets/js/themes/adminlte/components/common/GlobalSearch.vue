@@ -49,7 +49,9 @@
                 >
                     <i :class="iconFor(item.type)" class="fa-fw" aria-hidden="true"></i>
                     <span class="text-truncate">{{ item.label }}</span>
-                    <span class="badge text-bg-light border ms-auto flex-shrink-0">{{ typeLabel(item.type) }}</span>
+                    <!-- A suspended client opens the suspended list, not a profile: say so before Enter. -->
+                    <span v-if="item.suspended" class="badge text-bg-warning ms-auto flex-shrink-0" data-test="global-search-suspended">{{ __('organizations.result_suspended') }}</span>
+                    <span class="badge text-bg-light border flex-shrink-0" :class="{ 'ms-auto': !item.suspended }">{{ typeLabel(item.type) }}</span>
                 </li>
             </ul>
             <div v-else id="global-search-results" class="px-3 py-2 text-muted small" role="status" data-test="global-search-empty">

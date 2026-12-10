@@ -60,7 +60,7 @@
             :onClose="() => pendingBulkDelete = null"
             deleteUrl="/organizations"
             :deleteData="pendingBulkDelete"
-            :message="__('organizations.delete_selected_confirm', { count: pendingBulkDelete.ids.length })"
+            :message="__(pendingBulkDelete.ids.length === 1 ? 'organizations.delete_selected_confirm_one' : 'organizations.delete_selected_confirm', { count: pendingBulkDelete.ids.length })"
             :componentName="COMPONENT"
             @deleted="() => { pendingBulkDelete = null; selected.splice(0); dtRef?.refresh() }"
         />

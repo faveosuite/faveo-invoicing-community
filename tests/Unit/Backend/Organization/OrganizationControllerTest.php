@@ -327,7 +327,7 @@ class OrganizationControllerTest extends DBTestCase
             ->assertJsonPath('data.order_count', 1)
             ->assertJsonPath('data.overdue_invoice_count', 2);
         $usd = collect($summary->json('data.currencies'))->firstWhere('currency', 'USD');
-        $this->assertSame(['currency' => 'USD', 'invoice_total' => '150.00', 'amount_paid' => '100.00', 'balance' => '50.00'], $usd);
+        $this->assertSame(['currency' => 'USD', 'invoice_total' => '150.00', 'amount_paid' => '100.00', 'payments_received' => '100.00', 'balance' => '50.00'], $usd);
 
         $this->getJson("/organizations/{$org->id}/invoices")->assertOk()->assertJsonPath('data.total', 3)
             ->assertJsonStructure(['data' => ['data' => [['id', 'number', 'status', 'grand_total', 'paid', 'balance', 'currency', 'client' => ['id', 'email']]]]]);
@@ -358,7 +358,9 @@ class OrganizationControllerTest extends DBTestCase
         ]);
 
         $usd = collect($this->getJson("/organizations/{$org->id}/summary")->assertOk()->json('data.currencies'))->firstWhere('currency', 'USD');
-        $this->assertSame(['currency' => 'USD', 'invoice_total' => '346.00', 'amount_paid' => '291.00', 'balance' => '60.00'], $usd);
+        // Settled (amount_paid) counts the invoice marked paid in full; payments_received only what
+        // was actually paid (40 + 15), as the client's profile shows it.
+        $this->assertSame(['currency' => 'USD', 'invoice_total' => '346.00', 'amount_paid' => '291.00', 'payments_received' => '55.00', 'balance' => '60.00'], $usd);
 
         $rows = collect($this->getJson("/organizations/{$org->id}/invoices")->assertOk()->json('data.data'))->keyBy('id');
         $this->assertSame(['success', '236.00', '0.00'], [$rows[$settled->id]['status'], $rows[$settled->id]['paid'], $rows[$settled->id]['balance']]);

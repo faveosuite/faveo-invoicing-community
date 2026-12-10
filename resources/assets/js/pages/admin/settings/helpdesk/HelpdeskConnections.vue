@@ -20,7 +20,7 @@
                 <div v-if="issued" class="alert alert-success" data-test="issued-token">
                     <p class="mb-2">{{ __('helpdesk.token_created') }}</p>
                     <div class="input-group">
-                        <input class="form-control font-monospace" readonly :value="issued.token" aria-label="token">
+                        <input class="form-control font-monospace" readonly :value="issued.token" :aria-label="__('helpdesk.token')" data-test="issued-token-value">
                         <button class="btn btn-outline-secondary" type="button" @click="copyToken">
                             {{ copied ? __('helpdesk.copied') : __('helpdesk.copy') }}
                         </button>

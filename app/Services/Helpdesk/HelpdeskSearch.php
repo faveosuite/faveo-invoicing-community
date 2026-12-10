@@ -153,7 +153,7 @@ class HelpdeskSearch
             'client_id' => $user->id,
             'client_email' => $user->email,
             'suspended' => $user->trashed(),
-            'links' => ['admin_url' => RecordPresenter::adminUrl('users/'.$user->id)],
+            'links' => ['admin_url' => RecordPresenter::adminUrl(RecordPresenter::clientAdminPath($user))],
         ];
     }
 

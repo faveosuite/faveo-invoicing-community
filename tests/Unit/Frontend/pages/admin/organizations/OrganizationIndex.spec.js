@@ -45,4 +45,18 @@ describe('OrganizationIndex.vue', () => {
         const links = wrapper.findAll('router-link-stub').map(l => l.attributes('aria-label'))
         expect(links).toEqual(expect.arrayContaining(['organizations.suggestions', 'organizations.create']))
     })
+
+    it('words the bulk delete question for one organisation or several', async () => {
+        globalThis.mockHttp.onGet(/\/organizations$/).reply(200, { data: { data: [{ id: 1 }], total: 3 } })
+        const wrapper = mountIndex()
+        await flushPromises()
+
+        wrapper.vm.$.setupState.pendingBulkDelete = { ids: [4] }
+        await flushPromises()
+        expect(wrapper.find('delete-modal-stub').attributes('message')).toBe('organizations.delete_selected_confirm_one')
+
+        wrapper.vm.$.setupState.pendingBulkDelete = { ids: [4, 5] }
+        await flushPromises()
+        expect(wrapper.find('delete-modal-stub').attributes('message')).toBe('organizations.delete_selected_confirm')
+    })
 })

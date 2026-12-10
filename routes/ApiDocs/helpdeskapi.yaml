@@ -116,7 +116,10 @@ paths:
       summary: Roll-up of one organisation
       description: |
         `organization_id`, or `external_system` (default `faveo`) + `external_id`. Not found is `200` with
-        `organization: null`. Scope `helpdesk.read` or `organizations.read`.
+        `organization: null`. Each `summary.currencies[]` row has `invoice_total`, `amount_paid`
+        (settled: an invoice marked paid counts in full even without a recorded payment),
+        `payments_received` (successful payments allocated to the invoices only) and `balance`.
+        Scope `helpdesk.read` or `organizations.read`.
       parameters:
         - { in: query, name: organization_id, schema: { type: integer } }
         - { in: query, name: external_system, schema: { type: string, default: faveo } }
@@ -140,7 +143,9 @@ paths:
       summary: Unified search
       description: |
         Recognises an exact order number, invoice number, full licence code (answered masked), e-mail,
-        domain, then a name prefix. Scope `helpdesk.read`.
+        domain, then a name prefix. An exact e-mail also finds a suspended client (`suspended: true`);
+        their `links.admin_url` opens the suspended clients list filtered to that address, since a
+        suspended client has no profile page. Scope `helpdesk.read`.
       parameters:
         - { in: query, name: q, required: true, schema: { type: string, minLength: 2, maxLength: 255 } }
         - { in: query, name: types, schema: { type: string, example: "order,invoice,client,licence,organization" } }
@@ -606,7 +611,12 @@ paths:
     post:
       tags: [Webhooks]
       summary: Send a test ping now
-      description: "Reports the receiver's status code. A failed test is still a 200: `data.delivered` is false and `message` gives the reason (HTTP status or connection error). Scope `webhooks.manage`."
+      description: |
+        Reports the receiver's status code. A failed test is still a 200: `data.delivered` is false,
+        `data.error` is a short code and `message` / `data.error_message` give the reason in plain words.
+        A delivered test counts as a successful delivery for the endpoint's health: its failure count
+        and `failing_since` are cleared and `last_success_at` is set (`data.endpoint`). A failed test
+        leaves the health unchanged. Scope `webhooks.manage`.
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -642,7 +652,11 @@ paths:
     get:
       tags: [Webhooks]
       summary: Delivery log
-      description: Paginated, newest first. Deliveries are kept 30 days. Scope `webhooks.manage`.
+      description: |
+        Paginated, newest first. Deliveries are kept 30 days. A failed attempt's `error` is a short
+        code: `http_<status>`, `timeout`, `unresolvable_host`, `connection_refused`, `tls_error`,
+        `empty_reply`, `connection_failed`, `endpoint_disabled` or `blocked: <reason>`;
+        `error_message` says the same in plain words. Scope `webhooks.manage`.
       parameters:
         - $ref: "#/components/parameters/Id"
         - { in: query, name: status, schema: { type: string, enum: [pending, success, failed] } }

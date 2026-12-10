@@ -58,7 +58,7 @@
                                         <span>{{ row.name }}</span>
                                         <div class="small" :data-test="`matches-${row.id}`">
                                             <span class="badge bg-info text-dark">{{ __('organizations.matches_organization', { name: row.matches_organization.name }) }}</span>
-                                            <RouterLink :to="`/organizations/${row.matches_organization.id}`" class="ms-1">{{ __('message.view') }}</RouterLink>
+                                            <RouterLink :to="`/organizations/${row.matches_organization.id}`" class="ms-1" :aria-label="__('organizations.view_named', { name: row.matches_organization.name })" :data-test="`matches-link-${row.id}`">{{ __('message.view') }}</RouterLink>
                                         </div>
                                     </template>
                                     <input v-else-if="status === 'pending'" v-model="names[row.id]" class="form-control form-control-sm" style="min-width: 10rem" :aria-label="__('organizations.suggestion_name_for', { domain: row.domain || row.name })" :data-test="`name-${row.id}`">

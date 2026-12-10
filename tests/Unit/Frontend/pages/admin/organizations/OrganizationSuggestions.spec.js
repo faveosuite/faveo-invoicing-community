@@ -95,6 +95,8 @@ describe('OrganizationSuggestions.vue', () => {
 
         const row = wrapper.find('[data-test="suggestion-6"]')
         expect(row.find('[data-test="matches-6"]').text()).toContain('organizations.matches_organization')
+        // The "View" link says where it goes.
+        expect(row.find('[data-test="matches-link-6"]').attributes('aria-label')).toBe('organizations.view_named')
         expect(row.find('[data-test="accept-6"]').exists()).toBe(false)
         expect(row.find('[data-test="merge-6"]').exists()).toBe(false)
         expect(row.find('[data-test="ignore-6"]').exists()).toBe(true)

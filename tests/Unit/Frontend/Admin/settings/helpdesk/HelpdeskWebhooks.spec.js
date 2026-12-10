@@ -16,12 +16,13 @@ const EVENTS = { data: { events: [
     { event: 'payment.failed', description: 'Failed' },
 ] } }
 
-function mountPage() {
+function mountPage(mocks = {}) {
     return mount(HelpdeskWebhooks, {
         global: {
             plugins: [createTestingPinia()],
             stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
             directives: { tooltip: {} },
+            mocks,
         },
     })
 }
@@ -143,14 +144,19 @@ describe('HelpdeskWebhooks.vue', () => {
         globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/5\/deliveries/).reply(200, { data: { data: [
             { id: 92, event: 'client.created', status: 'pending', attempt: 0, created_at: '2026-12-10T13:14:55Z' },
             { id: 93, event: 'client.created', status: 'success', attempt: 1, response_code: 200, created_at: '2026-12-10T13:14:55Z' },
+            { id: 94, event: 'client.created', status: 'failed', attempt: 7, response_code: null, error: 'timeout', error_message: 'The endpoint did not answer within 10 seconds.', created_at: '2026-12-10T13:20:00Z' },
         ] } })
-        const wrapper = mountPage()
+        const wrapper = mountPage({ __: (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key) })
         await flushPromises()
         await wrapper.find('[data-test="endpoint-5"] [data-test="deliveries"]').trigger('click')
         await flushPromises()
 
         expect(wrapper.find('[data-test="delivery-92"] [data-test="redeliver"]').exists()).toBe(false)
-        expect(wrapper.find('[data-test="delivery-93"] [data-test="redeliver"]').attributes('aria-label')).toBe('helpdesk.webhook_redeliver')
+        // Each Redeliver button says which delivery it resends: the event and when it was created.
+        expect(wrapper.find('[data-test="delivery-93"] [data-test="redeliver"]').attributes('aria-label')).toBe('helpdesk.webhook_redeliver_named|client.created|10/12/2026 13:14')
+        // The log shows why an attempt failed in plain words, never the stored code or cURL text.
+        expect(wrapper.find('[data-test="delivery-94"]').text()).toContain('The endpoint did not answer within 10 seconds.')
+        expect(wrapper.find('[data-test="delivery-94"]').text()).not.toContain('timeout')
         // d/m/Y H:i (the store's default), not the browser locale's "12/10/2026, 1:14:55 PM".
         expect(wrapper.find('[data-test="delivery-93"]').text()).toContain('10/12/2026 13:14')
     })

@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Helpdesk\Concerns\HelpdeskResponses;
 use App\Services\Helpdesk\HelpdeskSearch;
+use App\Services\Helpdesk\RecordPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -52,9 +53,24 @@ class AdminSearchController extends Controller
             'type' => $row['type'],
             'id' => $row['id'],
             'label' => $row['label'],
-            'path' => self::PATHS[$row['type']].$row['id'],
-        ], array_slice($ordered, 0, self::LIMIT));
+            'path' => $this->path($row),
+        ] + ($row['type'] === 'client' ? ['suspended' => (bool) ($row['suspended'] ?? false)] : []), array_slice($ordered, 0, self::LIMIT));
 
         return $this->ok(['query' => $q, 'results' => $results]);
+    }
+
+    /**
+     * A suspended (soft-deleted) client has no profile page; the suspended list, filtered to their
+     * e-mail address, is where staff restore or delete them.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function path(array $row): string
+    {
+        if ($row['type'] === 'client' && ! empty($row['suspended'])) {
+            return '/'.RecordPresenter::suspendedClientPath((string) ($row['client_email'] ?? ''));
+        }
+
+        return self::PATHS[$row['type']].$row['id'];
     }
 }

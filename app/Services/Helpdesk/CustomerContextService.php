@@ -115,7 +115,7 @@ class CustomerContextService
             'created_at' => $client->created_at,
             'account_manager' => RecordPresenter::clientBrief($accountManager),
             'sales_manager' => RecordPresenter::clientBrief($salesManager),
-            'links' => ['admin_url' => RecordPresenter::adminUrl('users/'.$client->id)],
+            'links' => ['admin_url' => RecordPresenter::adminUrl(RecordPresenter::clientAdminPath($client))],
         ];
     }
 

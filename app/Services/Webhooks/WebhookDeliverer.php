@@ -45,7 +45,7 @@ class WebhookDeliverer
 
         $endpoint = $delivery->endpoint;
         if (! $endpoint instanceof WebhookEndpoint || ! $endpoint->active) {
-            $delivery->update(['status' => WebhookDelivery::FAILED, 'error' => 'endpoint_disabled', 'next_attempt_at' => null]);
+            $delivery->update(['status' => WebhookDelivery::FAILED, 'error' => WebhookErrors::ENDPOINT_DISABLED, 'next_attempt_at' => null]);
 
             return $delivery;
         }
@@ -94,8 +94,17 @@ class WebhookDeliverer
                 'body' => Str::limit((string) $response->body(), 2048, ''),
             ];
         } catch (Throwable $throwable) {
-            return ['ok' => false, 'status' => null, 'error' => Str::limit($throwable->getMessage(), 250, ''), 'body' => null];
+            // A short code, not the raw cURL text: staff see it in plain words (WebhookErrors::describe).
+            return ['ok' => false, 'status' => null, 'error' => WebhookErrors::fromTransport($throwable->getMessage()), 'body' => null];
         }
+    }
+
+    /**
+     * The receiver answered 2xx (an event or a test ping): the endpoint is healthy again.
+     */
+    public function recordSuccess(WebhookEndpoint $endpoint): void
+    {
+        $endpoint->forceFill(['failure_count' => 0, 'failing_since' => null, 'last_success_at' => now()])->save();
     }
 
     private function attempt(WebhookDelivery $delivery, WebhookEndpoint $endpoint): void
@@ -109,7 +118,7 @@ class WebhookDeliverer
                 'attempt' => $attempt, 'status' => WebhookDelivery::SUCCESS, 'response_code' => $result['status'],
                 'response_body' => $result['body'], 'error' => null, 'next_attempt_at' => null, 'delivered_at' => now(),
             ]);
-            $endpoint->forceFill(['failure_count' => 0, 'failing_since' => null, 'last_success_at' => now()])->save();
+            $this->recordSuccess($endpoint);
 
             return;
         }

@@ -71,9 +71,20 @@
             <div class="col-md-8">
                 <div class="card card-light card-outline">
                     <div class="card-body">
-                        <ul class="nav nav-tabs" role="tablist">
+                        <ul class="nav nav-tabs" role="tablist" :aria-label="org.name" @keydown="onTabKey">
                             <li v-for="tab in tabs" :key="tab.key" class="nav-item" role="presentation">
-                                <a class="nav-link" :class="{ active: activeTab === tab.key }" href="javascript:;" role="tab" :aria-selected="activeTab === tab.key ? 'true' : 'false'" :data-test="`tab-${tab.key}`" @click="activate(tab.key)">
+                                <a
+                                    :id="`org-tab-${tab.key}`"
+                                    class="nav-link"
+                                    :class="{ active: activeTab === tab.key }"
+                                    href="javascript:;"
+                                    role="tab"
+                                    :aria-selected="activeTab === tab.key ? 'true' : 'false'"
+                                    :aria-controls="`org-panel-${tab.key}`"
+                                    :tabindex="activeTab === tab.key ? 0 : -1"
+                                    :data-test="`tab-${tab.key}`"
+                                    @click="activate(tab.key)"
+                                >
                                     {{ tab.label }}
                                     <span v-if="tab.count != null" class="badge bg-primary">{{ tab.count }}</span>
                                 </a>
@@ -82,7 +93,7 @@
 
                         <div class="mt-3">
                             <!-- Overview -->
-                            <div v-show="activeTab === 'overview'" data-test="overview">
+                            <div v-show="activeTab === 'overview'" id="org-panel-overview" role="tabpanel" aria-labelledby="org-tab-overview" tabindex="0" data-test="overview">
                                 <div v-if="!summary" class="row justify-content-center py-3"><loader /></div>
                                 <template v-else>
                                     <div v-if="!org.members_count" class="alert alert-light border" data-test="overview-no-members">
@@ -98,11 +109,12 @@
                                     <p v-if="summary.currencies.length" class="text-muted small mb-1">{{ __('organizations.rollup_explained') }}</p>
                                     <div v-if="summary.currencies.length" class="table-responsive" data-test="currency-totals-wrap">
                                         <table class="table table-sm" data-test="currency-totals">
-                                            <thead><tr><th scope="col">{{ __('message.currency') }}</th><th scope="col" class="text-end">{{ __('organizations.invoice_total') }}</th><th scope="col" class="text-end">{{ __('organizations.amount_paid') }}</th><th scope="col" class="text-end">{{ __('organizations.outstanding') }}</th></tr></thead>
+                                            <thead><tr><th scope="col">{{ __('message.currency') }}</th><th scope="col" class="text-end">{{ __('organizations.invoice_total') }}</th><th scope="col" class="text-end">{{ __('organizations.payments_received') }}</th><th scope="col" class="text-end">{{ __('organizations.amount_settled') }}</th><th scope="col" class="text-end">{{ __('organizations.outstanding') }}</th></tr></thead>
                                             <tbody>
                                                 <tr v-for="row in summary.currencies" :key="row.currency">
                                                     <td>{{ row.currency }}</td>
                                                     <td class="text-end">{{ row.invoice_total }}</td>
+                                                    <td class="text-end" data-test="payments-received">{{ row.payments_received }}</td>
                                                     <td class="text-end text-success">{{ row.amount_paid }}</td>
                                                     <td class="text-end" :class="{ 'text-danger': Number(row.balance) > 0 }">{{ row.balance }}</td>
                                                 </tr>
@@ -113,26 +125,26 @@
                             </div>
 
                             <!-- Members -->
-                            <div v-show="activeTab === 'members'">
+                            <div v-show="activeTab === 'members'" id="org-panel-members" role="tabpanel" aria-labelledby="org-tab-members" tabindex="0">
                                 <OrganizationMembers v-if="mounted.members" :organizationId="Number(id)" :componentName="COMPONENT" @changed="reload" />
                             </div>
 
                             <!-- Orders / invoices / payments -->
-                            <div v-show="activeTab === 'orders'">
+                            <div v-show="activeTab === 'orders'" id="org-panel-orders" role="tabpanel" aria-labelledby="org-tab-orders" tabindex="0">
                                 <p v-if="summary && !summary.order_count" class="text-muted" data-test="no-orders">{{ __('organizations.no_orders') }}</p>
                                 <DataTable v-else-if="mounted.orders" :url="`/organizations/${id}/orders`" :dataColumns="['number', 'client', 'product', 'status', 'expiry']" :option="ordersOptions" />
                             </div>
-                            <div v-show="activeTab === 'invoices'">
+                            <div v-show="activeTab === 'invoices'" id="org-panel-invoices" role="tabpanel" aria-labelledby="org-tab-invoices" tabindex="0">
                                 <p v-if="summary && !summary.invoice_count" class="text-muted" data-test="no-invoices">{{ __('organizations.no_invoices') }}</p>
                                 <DataTable v-else-if="mounted.invoices" :url="`/organizations/${id}/invoices`" :dataColumns="['number', 'client', 'date', 'status', 'grand_total', 'balance']" :option="invoicesOptions" />
                             </div>
-                            <div v-show="activeTab === 'payments'">
+                            <div v-show="activeTab === 'payments'" id="org-panel-payments" role="tabpanel" aria-labelledby="org-tab-payments" tabindex="0">
                                 <p v-if="summary && !summary.payment_count" class="text-muted" data-test="no-payments">{{ __('organizations.no_payments') }}</p>
                                 <DataTable v-else-if="mounted.payments" :url="`/organizations/${id}/payments`" :dataColumns="['date', 'client', 'method', 'status', 'amount']" :option="paymentsOptions" />
                             </div>
 
                             <!-- Activity -->
-                            <div v-show="activeTab === 'activity'">
+                            <div v-show="activeTab === 'activity'" id="org-panel-activity" role="tabpanel" aria-labelledby="org-tab-activity" tabindex="0">
                                 <div v-if="loadingActivity" class="row justify-content-center py-3"><loader /></div>
                                 <ul v-else class="list-unstyled small" data-test="activity">
                                     <li v-for="item in activity" :key="item.id" class="border-bottom py-1">
@@ -173,7 +185,7 @@
 </template>
 
 <script setup>
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, nextTick, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
@@ -211,6 +223,22 @@ function activate(key) {
     activeTab.value = key
     if (key in mounted) mounted[key] = true
     if (key === 'activity') loadActivity()
+}
+
+// Tab pattern: arrow keys (and Home / End) move between the tabs and show the focused one.
+function onTabKey(event) {
+    const keys = tabs.value.map(tab => tab.key)
+    const current = keys.indexOf(activeTab.value)
+    const next = {
+        ArrowRight: (current + 1) % keys.length,
+        ArrowLeft: (current - 1 + keys.length) % keys.length,
+        Home: 0,
+        End: keys.length - 1,
+    }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    activate(keys[next])
+    nextTick(() => document.getElementById(`org-tab-${keys[next]}`)?.focus())
 }
 
 function safeUrl(url) {

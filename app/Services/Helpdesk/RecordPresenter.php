@@ -153,4 +153,18 @@ final class RecordPresenter
     {
         return url('admin/'.ltrim($path, '/'));
     }
+
+    /**
+     * Admin SPA path of a client: the profile, or, for a suspended (soft-deleted) client who has
+     * no profile page, the suspended list filtered to their e-mail address.
+     */
+    public static function clientAdminPath(User $user): string
+    {
+        return $user->trashed() ? self::suspendedClientPath((string) $user->email) : 'users/'.$user->id;
+    }
+
+    public static function suspendedClientPath(string $email): string
+    {
+        return 'users/suspended?'.http_build_query(['search' => $email]);
+    }
 }
