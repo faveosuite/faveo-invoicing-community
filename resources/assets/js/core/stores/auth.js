@@ -13,6 +13,7 @@ export const useAuthStore = defineStore('auth', {
                 last_name: el?.dataset?.userLastName ?? '',
                 user_name: el?.dataset?.userUsername ?? '',
                 email: el?.dataset?.userEmail ?? '',
+                profile_pic: el?.dataset?.userAvatar ?? '',
                 role: el?.dataset?.userRole ?? '',
                 timezone: { name: el?.dataset?.userTimezone ?? '' }
             } : null,

@@ -3,6 +3,8 @@
         <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
 
         <form v-else @submit.prevent="submit" novalidate>
+            <!-- Lets password managers save the new password against the right account -->
+            <input type="email" name="username" autocomplete="username" :value="form.email" readonly hidden>
             <div class="position-relative">
                 <ClientField name="password" type="password" :label="__('message.new_password')" required
                              autocomplete="new-password"
@@ -57,6 +59,7 @@ const router  = useRouter()
 
 const { errors, setErrors, setFieldError } = useForm()
 const captchaRef = ref(null)
+let redirecting = false
 const form = reactive({ token: route.params.token, email: '', password: '', password_confirmation: '', honeypot: {} })
 
 const loading        = ref(true)
@@ -108,6 +111,7 @@ async function submit() {
         })
         successHandler(res, COMPONENT)
         const redirect = res.data?.data?.redirect
+        redirecting = true // keep the button disabled until the page changes: the link is used up
         setTimeout(() => { globalThis.location.href = redirect || `${baseUrl}/login` }, 1500)
     } catch (e) {
         if (e?.response?.data?.data?.show_v2_recaptcha) {
@@ -117,7 +121,7 @@ async function submit() {
         captchaRef.value?.reset()
         errorHandler(e, COMPONENT, { setErrors, excludeFields: ['honeypot'] })
     } finally {
-        saving.value = false
+        if (!redirecting) saving.value = false
     }
 }
 </script>

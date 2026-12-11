@@ -2,14 +2,19 @@
     <div>
         <!-- Monthly / Yearly toggle (only when switcher is enabled) -->
         <div v-if="switcher" class="d-flex justify-content-center align-items-center mb-5">
-            <div class="text-3 p-relative top-1">{{ __('message.monthly') }}</div>
+            <!-- Both words are clickable; the switch itself reads "Yearly billing, on/off" -->
+            <button type="button" class="btn btn-link p-0 text-3 text-decoration-none p-relative top-1"
+                    :class="isYearly ? 'text-color-grey' : 'text-color-dark fw-semibold'" aria-hidden="true" tabindex="-1"
+                    @click="isYearly = false">{{ __('message.monthly') }}</button>
             <div class="px-2">
                 <div class="form-check form-switch form-switch-md mb-0">
-                    <input type="checkbox" class="form-check-input" role="switch" v-model="isYearly"
-                           :aria-label="`${__('message.monthly')} / ${__('message.yearly')}`" />
+                    <input :id="switchId" type="checkbox" class="form-check-input" role="switch" v-model="isYearly" />
                 </div>
             </div>
-            <div class="text-3 p-relative top-1">{{ __('message.yearly') }}</div>
+            <label :for="switchId" class="text-3 p-relative top-1 mb-0 cur-pointer"
+                   :class="isYearly ? 'text-color-dark fw-semibold' : 'text-color-grey'">
+                {{ __('message.yearly') }}<span class="visually-hidden"> ({{ __('message.billing_cycle') }})</span>
+            </label>
         </div>
 
         <!-- Cards carousel with rounded navigation -->
@@ -31,7 +36,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, useId } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import PlanCard from './PlanCard.vue'
 import { useCarousel } from '../../composables/useCarousel.js'
 
@@ -46,7 +52,15 @@ const props = defineProps({
 
 useCarousel('.pricing-carousel')
 
-const isYearly     = ref(props.defaultCycle === 'yearly')
+const switchId = `cycle-${useId()}`
+// The chosen cycle lives in ?cycle=, so a reload or shared link shows the same prices
+const route  = useRoute()
+const router = useRouter()
+const isYearly = ref(route.query.cycle ? route.query.cycle === 'yearly' : props.defaultCycle === 'yearly')
+watch(isYearly, (yearly) => {
+    const cycle = yearly ? 'yearly' : 'monthly'
+    router.replace({ query: { ...route.query, cycle: cycle === props.defaultCycle ? undefined : cycle } })
+})
 const billingCycle = computed(() => isYearly.value ? 'yearly' : 'monthly')
 
 

@@ -1,56 +1,53 @@
 <template>
     <div>
 
-        <!-- Step 0: Server Type -->
-        <div class="row g-3 mb-3">
+        <!-- Step 0: Server Type — one choice, so a radio group (arrow keys move between the cards) -->
+        <div class="row g-3 mb-3" role="radiogroup" :aria-label="__('message.deploy')" :aria-describedby="modeError ? 'dw-mode-error' : undefined">
             <div class="col-md-6">
-                <div class="card border-radius-1 bg-color-light box-shadow-6 box-shadow-hover cur-pointer h-100"
-                     :class="{ 'border border-primary': form.deploy_mode === 'extract_only' }"
-                     role="button" tabindex="0"
-                     :aria-pressed="form.deploy_mode === 'extract_only'"
-                     @click="form.deploy_mode = 'extract_only'"
-                     @keydown.enter.space.prevent="form.deploy_mode = 'extract_only'">
-                    <div class="card-body p-relative zindex-1 p-3">
-                        <div class="feature-box feature-box-style-6 text-center d-block">
-                            <div class="feature-box-icon justify-content-center">
+                <label class="card dw-mode border-radius-1 bg-color-light box-shadow-6 box-shadow-hover cur-pointer h-100 mb-0"
+                       :class="{ 'border border-primary': form.deploy_mode === 'extract_only' }">
+                    <input type="radio" class="visually-hidden" name="deploy_mode" value="extract_only" v-model="form.deploy_mode"
+                           @change="modeError = ''">
+                    <span class="card-body p-relative zindex-1 p-3">
+                        <span class="feature-box feature-box-style-6 text-center d-block">
+                            <span class="feature-box-icon justify-content-center">
                                 <i class="fas fa-upload text-primary" aria-hidden="true"></i>
-                            </div>
-                            <div class="feature-box-info">
-                                <h4 class="text-4 mt-3 mb-2 text-color-grey">{{ __('message.deploy_on_existing_server') }}</h4>
-                                <p class="mb-0 text-2">{{ __('message.deploy_existing_server_desc') }}</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                            </span>
+                            <span class="feature-box-info d-block">
+                                <span class="d-block fw-semibold text-4 mt-3 mb-2 text-color-grey">{{ __('message.deploy_on_existing_server') }}</span>
+                                <span class="d-block mb-0 text-2">{{ __('message.deploy_existing_server_desc') }}</span>
+                            </span>
+                        </span>
+                    </span>
+                </label>
             </div>
             <div class="col-md-6">
-                <div class="card border-radius-1 bg-color-light box-shadow-6 box-shadow-hover cur-pointer h-100"
-                     :class="{ 'border border-primary': form.deploy_mode === 'fresh_install' }"
-                     role="button" tabindex="0"
-                     :aria-pressed="form.deploy_mode === 'fresh_install'"
-                     @click="form.deploy_mode = 'fresh_install'"
-                     @keydown.enter.space.prevent="form.deploy_mode = 'fresh_install'">
-                    <div class="card-body p-relative zindex-1 p-3">
-                        <div class="feature-box feature-box-style-6 text-center d-block">
-                            <div class="feature-box-icon justify-content-center">
+                <label class="card dw-mode border-radius-1 bg-color-light box-shadow-6 box-shadow-hover cur-pointer h-100 mb-0"
+                       :class="{ 'border border-primary': form.deploy_mode === 'fresh_install' }">
+                    <input type="radio" class="visually-hidden" name="deploy_mode" value="fresh_install" v-model="form.deploy_mode"
+                           @change="modeError = ''">
+                    <span class="card-body p-relative zindex-1 p-3">
+                        <span class="feature-box feature-box-style-6 text-center d-block">
+                            <span class="feature-box-icon justify-content-center">
                                 <i class="fas fa-server text-primary" aria-hidden="true"></i>
-                            </div>
-                            <div class="feature-box-info">
-                                <h4 class="text-4 mt-3 mb-2 text-color-grey">{{ __('message.deploy_on_fresh_server') }}</h4>
-                                <p class="mb-0 text-2">{{ __('message.deploy_fresh_server_desc') }}</p>
+                            </span>
+                            <span class="feature-box-info d-block">
+                                <span class="d-block fw-semibold text-4 mt-3 mb-2 text-color-grey">{{ __('message.deploy_on_fresh_server') }}</span>
+                                <span class="d-block mb-0 text-2">{{ __('message.deploy_fresh_server_desc') }}</span>
                                 <span class="badge bg-warning text-dark mt-2">{{ __('message.deploy_time_estimate') }}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                            </span>
+                        </span>
+                    </span>
+                </label>
             </div>
         </div>
+        <p v-if="modeError" id="dw-mode-error" class="text-danger small" role="alert">{{ modeError }}</p>
 
         <div class="dw-actions">
             <a v-if="manualGuideUrl" :href="manualGuideUrl" target="_blank" rel="noopener noreferrer" class="dw-guide">
                 {{ __('message.deploy_manual_guide_link') }}<i class="fas fa-external-link-alt ms-2" aria-hidden="true"></i>
             </a>
-            <button type="button" class="btn btn-primary btn-modern dw-btn ms-auto" :disabled="!form.deploy_mode" @click="openWizard">
+            <button type="button" class="btn btn-primary btn-modern dw-btn ms-auto" @click="onContinue">
                 {{ __('message.continue') }}
             </button>
         </div>
@@ -58,9 +55,9 @@
         <Modal :showModal="showModal" :onClose="closeModal" :showCloseBtn="false"
                :showControls="!(step === 3 && deploying)" classname="modal-lg">
             <template #title>
-                <h5 class="modal-title fw-bold">
+                <h2 class="modal-title h5 fw-bold">
                     {{ form.deploy_mode === 'fresh_install' ? __('message.deploy_on_fresh_server') : __('message.deploy_on_existing_server') }}
-                </h5>
+                </h2>
                 <p v-if="step <= 2" class="dw-subtitle mb-0">
                     {{ __('message.deploy_step_of', { current: step, total: 2, name: step === 1 ? __('message.connection') : __('message.installation_details') }) }}
                 </p>
@@ -110,9 +107,9 @@
 
                     <ClientField type="password" name="sudo_password"
                                  :label="`${__('message.deploy_sudo_password')} (${__('message.optional')})`"
-                                 v-model="form.sudo_password" autocomplete="new-password"
+                                 v-model="form.sudo_password" autocomplete="new-password" describedby="dw-sudo-hint"
                                  :error="errors.sudo_password" @update:modelValue="setFieldError('sudo_password', undefined)" />
-                    <p class="form-text dw-hint">{{ __('message.deploy_sudo_hint') }}</p>
+                    <p id="dw-sudo-hint" class="form-text dw-hint">{{ __('message.deploy_sudo_hint') }}</p>
 
                     <p class="dw-note mb-0">
                         <i class="fas fa-lock text-primary me-2" aria-hidden="true"></i>{{ __('message.deploy_credentials_notice') }}
@@ -208,7 +205,7 @@
                         <div v-for="row in rows" :key="row.key" :class="`is-${row.state}`">
                             <i class="dw-tl-icon" :class="ROW_ICONS[row.state]" aria-hidden="true"></i>
                             <div class="dw-tl-item">
-                                <span v-if="row.time" class="dw-tl-time"><i class="far fa-clock me-1" aria-hidden="true"></i>{{ row.time }}</span>
+                                <span v-if="row.time" class="dw-tl-time" aria-hidden="true"><i class="far fa-clock me-1" aria-hidden="true"></i>{{ row.time }}</span>
                                 <h3 class="dw-tl-header">{{ row.label }}<span class="visually-hidden"> — {{ ROW_STATE_TEXT[row.state] }}</span></h3>
                                 <div v-if="row.state === 'error'" class="dw-tl-body" role="alert">
                                     <strong class="d-block">{{ failure.reason || errorMessage }}</strong>
@@ -229,8 +226,11 @@
                             <button type="button" class="btn btn-link p-0 dw-link ms-auto" :disabled="!logLines.length" @click="copyLog">
                                 <i :class="copied ? 'fas fa-check' : 'far fa-copy'" class="me-1" aria-hidden="true"></i>{{ copied ? __('message.deploy_log_copied') : __('message.deploy_copy_log') }}
                             </button>
+                            <span class="visually-hidden" aria-live="polite">{{ copied ? __('message.deploy_log_copied') : '' }}</span>
                         </div>
-                        <div v-if="showLog" ref="terminal" class="dw-terminal p-3 rounded small mt-2" @scroll="onTerminalScroll">
+                        <!-- Focusable so keyboard users can scroll it; role=log but not live (screen readers would read every line) -->
+                        <div v-if="showLog" ref="terminal" class="dw-terminal p-3 rounded small mt-2" tabindex="0" role="log" aria-live="off"
+                             :aria-label="__('message.deploy_show_log')" @scroll="onTerminalScroll">
                             <p v-if="!logLines.length" class="dw-ansi-dim mb-0">{{ __('message.deploy_log_waiting') }}</p>
                             <p v-if="logLines.length > MAX_LINES" class="dw-ansi-dim mb-2">{{ __('message.deploy_log_truncated', { count: MAX_LINES }) }}</p>
                             <div v-for="(line, i) in logLines.slice(-MAX_LINES)" :key="i" class="dw-line"><span
@@ -243,7 +243,7 @@
                 <template v-else-if="step === 4">
                     <div class="text-center py-2">
                         <i class="fas fa-check-circle text-success fa-3x" aria-hidden="true"></i>
-                        <h4 class="text-4 mt-3 mb-1">{{ __('message.deploy_setup_complete') }}</h4>
+                        <h3 class="text-4 mt-3 mb-1">{{ __('message.deploy_setup_complete') }}</h3>
                         <p class="text-muted text-2">{{ __('message.deploy_success_desc') }}</p>
                     </div>
                     <template v-if="result.setup_url">
@@ -257,7 +257,7 @@
                     <template v-if="result.site_url">
                         <hr>
                         <p class="mb-1 fw-semibold">{{ __('message.deploy_detected_site_url') }}</p>
-                        <a :href="result.site_url" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-modern">{{ result.site_url }}</a>
+                        <a :href="result.site_url" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-modern text-break mw-100">{{ result.site_url }}</a>
                     </template>
                     <template v-if="result.credentials">
                         <hr>
@@ -333,8 +333,9 @@ const result          = ref({})
 const MAX_LINES      = 2000         // rendered; Copy log still has everything
 // Same icons and colours as the installer's timeline: check / spinner / cross
 const ROW_ICONS      = { ok: 'fas fa-check', running: 'fas fa-spinner fa-spin', error: 'fas fa-times', pending: 'far fa-circle' }
-const ROW_STATE_TEXT = { ok: __('message.done'), running: __('message.pending'), error: __('message.failed'), pending: __('message.pending') }
+const ROW_STATE_TEXT = { ok: __('message.done'), running: __('message.in_progress'), error: __('message.failed'), pending: __('message.pending') }
 
+// ponytail: re-parses the whole log each poll (a few ms at 2000 lines); parse only the new tail if logs grow far bigger
 const logLines  = computed(() => parseLog(liveLog.value))
 const stageList = computed(() => stages(logLines.value))
 const stageSeenAt = ref([])  // when each script stage first showed up — client clock, so ±1 poll
@@ -431,6 +432,13 @@ const plannedSteps = computed(() => form.deploy_mode === 'fresh_install'
 
 // Step 1 only checks the connection fields; Deploy checks the whole form.
 const connectSchema = deploySchema.pick(['host', 'port', 'username', 'password', 'private_key'])
+
+// Continue stays clickable; with nothing picked it says what's missing instead
+const modeError = ref('')
+function onContinue() {
+    if (!form.deploy_mode) { modeError.value = __('message.deploy_choose_mode'); return }
+    openWizard()
+}
 
 async function openWizard() {
     step.value      = 1
@@ -639,6 +647,7 @@ function resetWizard() {
 
 <style scoped>
 .dw-terminal {
+    overscroll-behavior: contain;
     background: #1e1e1e;
     color: #d4d4d4;
     max-height: 360px;
@@ -646,7 +655,8 @@ function resetWizard() {
     font-family: SFMono-Regular, Menlo, Consolas, monospace;
     line-height: 1.45;
 }
-.dw-line { white-space: pre-wrap; word-break: break-all; min-height: 1.45em; }
+/* Off-screen lines skip layout and paint: up to 2000 lines stay cheap without a virtual list */
+.dw-line { white-space: pre-wrap; word-break: break-all; min-height: 1.45em; content-visibility: auto; contain-intrinsic-size: auto 1.45em; }
 .dw-ansi-red    { color: #f48771; }
 .dw-ansi-green  { color: #89d185; }
 .dw-ansi-yellow { color: #e5c07b; }
@@ -662,12 +672,12 @@ function resetWizard() {
     gap: 1rem;
     padding-bottom: 1rem;
     margin-bottom: 1.25rem;
-    border-bottom: 1px solid #e9ecef;
+    border-bottom: 1px solid var(--c-line);
 }
-.dw-head-title { font-size: 1.05rem; font-weight: 600; color: #212529; }
-.dw-head-sub   { font-size: .85rem; color: #6c757d; }
-.dw-clock      { font-size: 1.05rem; font-weight: 600; color: #495057; font-variant-numeric: tabular-nums; }
-.dw-muted      { color: #6c757d; }
+.dw-head-title { font-size: 1.05rem; font-weight: 600; color: var(--c-ink); }
+.dw-head-sub   { font-size: .85rem; color: var(--c-muted); }
+.dw-clock      { font-size: 1.05rem; font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; }
+.dw-muted      { color: var(--c-muted); }
 
 /* AdminLTE's .timeline, as on the installer's database setup page — the client theme doesn't load AdminLTE */
 .dw-timeline { position: relative; margin: 0; }
@@ -679,7 +689,7 @@ function resetWizard() {
     left: 31px;
     width: 4px;
     border-radius: .375rem;
-    background-color: #dee2e6;
+    background-color: var(--c-line);
 }
 .dw-timeline > div { position: relative; margin-right: 10px; margin-bottom: 15px; }
 .dw-timeline > div:last-child { margin-bottom: 0; }
@@ -694,12 +704,12 @@ function resetWizard() {
     text-align: center;
     border-radius: 50%;
     color: #fff;
-    background-color: #adb5bd;
+    background-color: var(--c-subtle);
 }
-.is-ok .dw-tl-icon      { background-color: #198754; }
-.is-running .dw-tl-icon { background-color: #0dcaf0; color: #000; }
-.is-error .dw-tl-icon   { background-color: #dc3545; }
-.is-pending .dw-tl-icon { background-color: #e9ecef; color: #adb5bd; }
+.is-ok .dw-tl-icon      { background-color: var(--c-success); }
+.is-running .dw-tl-icon { background-color: var(--c-info); color: #000; }
+.is-error .dw-tl-icon   { background-color: var(--c-danger); }
+.is-pending .dw-tl-icon { background-color: var(--c-line); color: var(--c-subtle); }
 .dw-tl-item {
     position: relative;
     margin-left: 60px;
@@ -708,25 +718,25 @@ function resetWizard() {
     background-color: #fff;
     box-shadow: 0 0 1px rgba(33, 37, 41, .125), 0 1px 3px rgba(33, 37, 41, .2);
 }
-.dw-tl-time   { float: right; padding: 10px; font-size: 12px; color: #6c757d; font-variant-numeric: tabular-nums; }
+.dw-tl-time   { float: right; padding: 10px; font-size: 12px; color: var(--c-muted); font-variant-numeric: tabular-nums; }
 .dw-tl-header {
     margin: 0;
     padding: 10px;
     font-size: 16px;
     line-height: 1.1;
     font-weight: 400;
-    color: #6c757d;
+    color: var(--c-muted);
     overflow-wrap: anywhere;
     /* the client theme capitalises headings; the installer timeline does not */
     text-transform: none;
     letter-spacing: normal;
 }
-.is-running .dw-tl-header { color: #212529; font-weight: 600; }
-.is-error .dw-tl-header   { color: #b02a37; font-weight: 600; }
-.is-pending .dw-tl-header { color: #adb5bd; }
-.dw-tl-body { padding: 10px; font-size: .875rem; color: #842029; border-top: 1px solid #dee2e6; }
+.is-running .dw-tl-header { color: var(--c-ink); font-weight: 600; }
+.is-error .dw-tl-header   { color: var(--c-danger); font-weight: 600; }
+.is-pending .dw-tl-header { color: var(--c-subtle); }
+.dw-tl-body { padding: 10px; font-size: .875rem; color: var(--c-danger); border-top: 1px solid var(--c-line); }
 
-.dw-log { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid #e9ecef; }
+.dw-log { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid var(--c-line); }
 .dw-creds { line-height: 1.5; white-space: pre-wrap; }
 .dw-link { font-size: .875rem; text-decoration: none; }
 
@@ -738,23 +748,23 @@ function resetWizard() {
     gap: 1rem;
     margin-top: 1.5rem;
     padding-top: 1.5rem;
-    border-top: 1px solid #e9ecef;
+    border-top: 1px solid var(--c-line);
 }
 .dw-guide { font-weight: 500; }
 .dw-btn { font-size: .85rem; padding: .7rem 2rem; }
 
 /* Step line under the popup title */
-.dw-subtitle { font-size: .85rem; color: #6c757d; margin-top: .125rem; }
+.dw-subtitle { font-size: .85rem; color: var(--c-muted); margin-top: .125rem; }
 
 /* Password / Private key toggle in the theme colour */
 .dw-toggle .btn { min-width: 8rem; padding: .55rem 1.25rem; font-size: .9rem; }
-.dw-toggle .btn-outline-primary { color: #212529; border-color: #dee2e6; background: #fff; }
+.dw-toggle .btn-outline-primary { color: var(--c-ink); border-color: var(--c-line); background: #fff; }
 .dw-toggle .btn-check:checked + .btn-outline-primary {
     color: #fff;
-    background-color: var(--primary, #0088cc);
-    border-color: var(--primary, #0088cc);
+    background-color: var(--c-primary);
+    border-color: var(--c-primary);
 }
 
 .dw-hint { margin-top: -.75rem; margin-bottom: 1rem; }
-.dw-note { color: #6c757d; }
+.dw-note { color: var(--c-muted); }
 </style>

@@ -6,7 +6,8 @@
             <!-- Admin picks the form's side (form_position); the panel takes the other half. -->
             <aside v-if="brand.show" class="col-lg-6 d-none d-lg-flex flex-column bg-color-grey p-5"
                    :class="{ 'order-lg-last': brand.form_position !== 'right' }" :aria-label="appCompany || undefined">
-                <h2 class="fw-bold text-body-emphasis display-6 lh-sm mb-3">{{ brand.title || __('message.auth_brand_title') }}</h2>
+                <!-- A styled <p>, not a heading: it comes before the form's h1 in the page -->
+                <p class="fw-bold text-body-emphasis display-6 lh-sm mb-3" style="text-wrap: balance">{{ brand.title || __('message.auth_brand_title') }}</p>
                 <p class="fs-5 mb-0">{{ brand.description || __('message.auth_brand_description') }}</p>
                 <div class="flex-grow-1 d-flex align-items-center justify-content-center py-5">
                     <img :src="brand.image || `${baseUrl}/images/auth-brand.svg`" alt="" class="img-fluid" width="560" height="380">
@@ -19,8 +20,9 @@
                 <!-- Logo centred over the form; language switcher in the column's top-right corner. -->
                 <div class="position-relative d-flex justify-content-center align-items-center mb-5">
                     <RouterLink to="/" class="d-inline-flex text-decoration-none">
-                        <img v-if="logoUrl" :src="logoUrl" :alt="appCompany || __('message.logo')" height="56">
-                        <span v-else class="fw-bold text-body-emphasis fs-5">{{ appCompany }}</span>
+                        <img v-if="logoUrl" :src="logoUrl" :alt="appCompany || __('message.logo')" width="200" height="56"
+                             style="width: auto; max-width: 100%" fetchpriority="high">
+                        <span v-else class="fw-bold text-body-emphasis fs-5" translate="no">{{ appCompany }}</span>
                     </RouterLink>
 
                     <div v-if="languages.length" class="dropdown position-absolute top-0 end-0">
@@ -37,7 +39,7 @@
                                         :aria-current="isCurrent(lang) ? 'true' : undefined"
                                         @click="selectLang(lang)">
                                     <span :class="`fi fi-${flagCodeFor(lang.locale)}`" aria-hidden="true"></span>
-                                    <span class="flex-grow-1">{{ lang.name }}{{ lang.translation ? ` (${lang.translation})` : '' }}</span>
+                                    <span class="flex-grow-1">{{ lang.name }}<template v-if="lang.translation"> (<span translate="no" :lang="lang.locale">{{ lang.translation }}</span>)</template></span>
                                 </button>
                             </li>
                         </ul>

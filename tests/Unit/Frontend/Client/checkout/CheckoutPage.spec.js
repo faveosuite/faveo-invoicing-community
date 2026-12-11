@@ -329,13 +329,14 @@ describe('CheckoutPage.vue — removeCoupon() and remove()', () => {
         expect(cartStore.fetchCheckout).toHaveBeenCalled()
     })
 
-    it('remove(itemId) calls cartStore.removeItem and then fetchCheckout', async () => {
+    it('remove asks first, then calls cartStore.removeItem and fetchCheckout', async () => {
         const { useCartStore } = await import('@/core/stores/cart')
         const cartStore = useCartStore()
         cartStore.removeItem = jest.fn().mockResolvedValue()
         cartStore.fetchCheckout = jest.fn().mockResolvedValue()
 
-        await wrapper.vm.remove(1)
+        wrapper.vm.removingId = 1
+        await wrapper.vm.confirmRemove()
         await flushPromises()
 
         expect(cartStore.removeItem).toHaveBeenCalledWith(1)

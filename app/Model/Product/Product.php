@@ -2,6 +2,8 @@
 
 namespace App\Model\Product;
 
+use Illuminate\Support\Facades\Cache;
+
 use App\BaseModel;
 use App\Facades\Attach;
 use App\License\Models\Installation;
@@ -358,9 +360,17 @@ class Product extends BaseModel
     /** The uploaded image's URL, or null when none is set or its file is missing (no placeholder). */
     public static function imageUrl(?string $file): ?string
     {
+        if (! $file) {
+            return null;
+        }
         $path = 'common/images/'.$file;
 
-        return $file && Attach::exists($path) ? Attach::getUrlPath($path) : null;
+        // The existence check can hit remote storage (about a second each); lists show many
+        // products, so remember the answer for an hour. A new upload gets a new file name.
+        // '' = missing, so a miss is remembered too (the cache skips null).
+        $url = Cache::remember('product-image:'.$file, 3600, fn (): string => Attach::exists($path) ? (string) Attach::getUrlPath($path) : '');
+
+        return $url !== '' ? $url : null;
     }
 
     /**

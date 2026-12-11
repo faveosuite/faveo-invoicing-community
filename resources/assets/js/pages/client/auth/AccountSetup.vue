@@ -50,12 +50,15 @@
         </form>
 
         <p class="text-center small mt-4 mb-0">
-            <a :href="`${baseUrl}/auth/logout`" class="text-color-primary fw-medium text-decoration-none">{{ __('message.logout') }}</a>
+            <LogoutForm class="d-inline">
+                <button type="submit" class="btn btn-link p-0 text-color-primary fw-medium text-decoration-none">{{ __('message.logout') }}</button>
+            </LogoutForm>
         </p>
     </div>
 </template>
 
 <script setup>
+import LogoutForm from '@/themes/porto/components/common/LogoutForm.vue'
 import { reactive, ref, onMounted } from 'vue'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'

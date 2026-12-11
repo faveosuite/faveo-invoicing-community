@@ -15,31 +15,6 @@
         <main id="main-content" ref="mainEl" class="main" tabindex="-1">
 
             <!-- Page header with title + breadcrumb -->
-            <section v-if="pageTitle" class="page-header page-header-modern bg-color-grey page-header-lg">
-                <div class="container">
-                    <div class="row">
-                        <div class="col-md-12 align-self-center p-static order-2 text-center">
-                            <h1 class="font-weight-bold text-dark">{{ pageTitle }}</h1>
-                        </div>
-                        <div class="col-md-12 align-self-center order-1">
-                            <nav :aria-label="__('message.breadcrumb')">
-                            <ul class="breadcrumb d-block text-center">
-                                <li><a :href="homeUrl">{{ __('message.home') }}</a></li>
-                                <li v-for="(crumb, i) in breadcrumbs"
-                                    :key="i"
-                                    :class="{ active: crumb.isActive }"
-                                    :aria-current="crumb.isActive ? 'page' : undefined">
-                                    <RouterLink v-if="!crumb.isActive" :to="crumb.to">
-                                        {{ crumb.title }}
-                                    </RouterLink>
-                                    <span v-else>{{ crumb.title }}</span>
-                                </li>
-                            </ul>
-                            </nav>
-                        </div>
-                    </div>
-                </div>
-            </section>
 
             <!-- Notification toast -->
             <div v-if="notification.visible" class="container mt-3">
@@ -50,13 +25,22 @@
                 </div>
             </div>
 
-            <!-- Sidebar + content -->
-            <div class="container pt-3 pb-2">
-                <div class="row pt-2">
+            <!-- Full-width pages (meta.bare, e.g. the guest home page) draw their own layout -->
+            <template v-if="route.meta?.bare">
+                <div class="container"><AppAlert componentName="client-page" /></div>
+                <RouterView />
+            </template>
 
-                    <Sidebar v-if="showSidebar" />
-
-                    <div :class="showSidebar ? 'col-12 client-content-col' : 'col-12'">
+            <!-- Account pages get the account shell (header strip + menu); the rest render as before -->
+            <div v-else class="container pt-3 pb-2">
+                <component :is="showSidebar ? AccountShell : 'div'" :class="showSidebar ? 'pt-2 pb-3' : 'row pt-2'" >
+                    <div :class="{ 'col-12': !showSidebar }">
+                        <!-- Page title sits with the content (no grey band). Detail pages bring their
+                             own heading (meta.ownTitle) and get a back link to their list (meta.back). -->
+                        <RouterLink v-if="route.meta?.back" :to="route.meta.back.to" class="page-back-link">
+                            <i class="fas fa-arrow-left" aria-hidden="true"></i>{{ __(route.meta.back.titleKey) }}
+                        </RouterLink>
+                        <h1 v-if="pageTitle && !route.meta?.ownTitle" class="page-title" :class="{ 'text-center': route.meta?.centerTitle }">{{ pageTitle }}</h1>
                         <AppAlert componentName="client-page" />
                         <RouterView v-slot="{ Component }">
                             <Suspense>
@@ -69,8 +53,7 @@
                             </Suspense>
                         </RouterView>
                     </div>
-
-                </div>
+                </component>
             </div>
 
         </main>
@@ -95,7 +78,7 @@ import { useStickyHeader }           from '../composables/useStickyHeader.js'
 import { useAnalyticsScripts }       from '@/core/composables/useAnalyticsScripts.js'
 import { RecaptchaProvider }         from '@recaptcha'
 import AuthLayout                    from './AuthLayout.vue'
-import { useBaseUrl }                from '@/core/composables/useBaseUrl'
+import AccountShell                  from '../components/common/AccountShell.vue'
 
 useStickyHeader()
 useAnalyticsScripts()
@@ -103,11 +86,10 @@ useAnalyticsScripts()
 const route        = useRoute()
 const alertStore   = useAlertStore()
 const notification = reactive(useNotification())
-const { pageTitle, breadcrumbs } = useBreadcrumb()
+const { pageTitle } = useBreadcrumb()
 
 const showSidebar  = computed(() => route.meta?.sidebar !== false)
 const isStandalone = computed(() => route.meta?.standalone === true)
-const homeUrl      = useBaseUrl() || '/'
 
 watch(() => route.path, () => alertStore.unsetAlert())
 
@@ -126,6 +108,31 @@ const focusMain = () => mainEl.value?.focus()
 </script>
 
 <style scoped>
+/* Page title in the content area */
+.page-title {
+    margin: .75rem 0 1.25rem;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -.01em;
+    color: var(--c-ink);
+}
+.page-back-link {
+    margin-top: .75rem;
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: 1rem;
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--c-muted);
+    text-decoration: none !important;
+}
+.page-back-link:hover, .page-back-link:focus { color: var(--c-primary); }
+@media (max-width: 575.98px) {
+    .page-title { font-size: 1.375rem; margin-bottom: 1rem; }
+}
+
 .skip-link {
     position: absolute;
     top: 0.5rem;
@@ -133,7 +140,7 @@ const focusMain = () => mainEl.value?.focus()
     z-index: 10000;
     padding: 0.5rem 1rem;
     background: #fff;
-    color: #212529;
+    color: var(--c-ink);
     border-radius: 4px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }

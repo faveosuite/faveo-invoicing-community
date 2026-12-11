@@ -12,6 +12,7 @@ import i18n from './plugins/i18n.js'
 import VueProgressBarModule from '@aacassandra/vue3-progressbar'
 const VueProgressBar = VueProgressBarModule.default ?? VueProgressBarModule
 import { ServerTable } from 'v-tables-3'
+import SkeletonRows from '@/pages/client/components/SkeletonRows.vue'
 import mitt from 'mitt'
 
 import { components as themeComponents } from './themes/porto/index.js'
@@ -56,7 +57,7 @@ app.component('spinner-loader', Loader)
 
 app.use(pinia)
 app.use(DateTimePlugin)
-app.use(ServerTable, {}, 'bootstrap4', {})
+app.use(ServerTable, {}, 'bootstrap4', { noResultsRow: SkeletonRows }) // lists load with placeholder rows
 
 app.use(clientRouter)
 globalThis.__router = clientRouter

@@ -5,6 +5,7 @@
       <div v-else-if="error" class="text-center py-6">
         <i class="fas fa-triangle-exclamation fa-3x text-color-grey-lighten mb-3 d-block" aria-hidden="true"></i>
         <p class="text-color-grey mb-0">{{ error }}</p>
+        <RouterLink to="/my-invoices" class="btn btn-light mt-3">{{ __('message.back_to_invoices') }}</RouterLink>
       </div>
 
       <template v-else>
@@ -36,6 +37,7 @@
                             v-tooltip="copied ? __('message.copied') : __('message.copy')" @click="copyNumber">
                       <i :class="copied ? 'fas fa-check text-success' : 'far fa-copy'" aria-hidden="true"></i>
                     </button>
+                    <span class="visually-hidden" aria-live="polite">{{ copied ? __('message.copied') : '' }}</span>
                   </dd>
                 </div>
                 <div><dt class="co-note fw-normal">{{ __('message.date') }}</dt><dd class="fw-semibold text-color-dark mb-0">{{ formatDate(invoice.date) }}</dd></div>
@@ -53,7 +55,7 @@
                     <i v-else class="fas fa-box"></i>
                   </span>
                   <div class="flex-grow-1 min-w-0 item-name">
-                    <div class="fw-semibold text-color-dark">{{ o.product_name }}<template v-if="o.qty > 1"> × {{ o.qty }}</template></div>
+                    <div class="fw-semibold text-color-dark text-break">{{ o.product_name }}<template v-if="o.qty > 1"> × {{ o.qty }}</template></div>
                     <div class="co-note">{{ __('message.order_number') }}: <router-link :to="`/my-order/${o.id}`" class="co-link">{{ o.number }}</router-link></div>
                   </div>
                   <!-- Price + download: beside the name, or on their own line on phones -->
@@ -182,15 +184,15 @@ onMounted(async () => {
 .min-w-0 { min-width: 0; }
 /* The SVG has empty space around its circle: pull the neighbours in so the gaps look even */
 .ok-anim { display: block; margin: -2.5rem auto -3.75rem; }
-.ok-icon { display: none; width: 72px; height: 72px; border-radius: 50%; align-items: center; justify-content: center; background: #d1e7dd; color: #0f5132; box-shadow: 0 0 0 10px rgba(25, 135, 84, .08); }
+.ok-icon { display: none; width: 72px; height: 72px; border-radius: 50%; align-items: center; justify-content: center; background: var(--c-success-soft); color: var(--c-success); box-shadow: 0 0 0 10px rgba(25, 135, 84, .08); }
 @media (prefers-reduced-motion: reduce) {
   .ok-anim { display: none; }
   .ok-icon { display: inline-flex; }
 }
 .ok-hero { margin-bottom: 2.5rem; }
 .ok-message { margin-top: 1.25rem; font-size: 1.125rem; font-weight: 500; line-height: 1.5; color: var(--dark); }
-.ok-pill { display: inline-flex; align-items: center; gap: .5rem; margin-top: 1rem; padding: .4rem 1rem; border-radius: 999px; background: #e3f3ea; color: #0f5132; font-size: .875rem; font-weight: 600; }
-.ok-dot { width: 8px; height: 8px; border-radius: 50%; background: #198754; }
+.ok-pill { display: inline-flex; align-items: center; gap: .5rem; margin-top: 1rem; padding: .4rem 1rem; border-radius: var(--c-radius-pill); background: var(--c-success-soft); color: var(--c-success); font-size: .875rem; font-weight: 600; }
+.ok-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-success); }
 @media (max-width: 575px) {
   .item-name { flex-basis: calc(100% - 72px); }
   .item-actions { flex-basis: 100%; justify-content: space-between; padding-left: 72px; }

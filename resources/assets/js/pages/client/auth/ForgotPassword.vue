@@ -3,10 +3,10 @@
         <!-- Sent: same wording whether or not the account exists (the server never says). -->
         <div v-if="sentTo" class="text-center" role="status">
             <i class="fas fa-envelope-open-text text-color-primary fs-1 mb-3" aria-hidden="true"></i>
-            <h1 class="fw-bold text-body-emphasis fs-4 mb-2">{{ __('message.check_your_email') }}</h1>
+            <h1 ref="sentHeading" tabindex="-1" class="fw-bold text-body-emphasis fs-4 mb-2">{{ __('message.check_your_email') }}</h1>
             <p class="mb-1">{{ __('message.reset_link_sent_to', { email: sentTo }) }}</p>
             <p class="small mb-4">{{ __('message.otp_check_spam') }}</p>
-            <button type="button" class="btn btn-primary w-100 py-2 fw-medium" @click="sentTo = ''">
+            <button type="button" class="btn btn-primary w-100 py-2 fw-medium" @click="sendAgain">
                 {{ __('message.resend_link') }}
             </button>
         </div>
@@ -43,7 +43,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { nextTick, reactive, ref } from 'vue'
 import { useForm } from 'vee-validate'
 import { validateForm } from '@/helpers/formUtils.js'
 import http from '@/plugins/axios'
@@ -62,6 +62,12 @@ const saving = ref(false)
 const hpReady = ref(false)
 // Email the link was requested for; set = show the "Check your email" state.
 const sentTo = ref('')
+const sentHeading = ref(null)
+// Back to the form with focus in the email field (the button that had focus is gone)
+function sendAgain() {
+    sentTo.value = ''
+    nextTick(() => document.querySelector('input[name="email"]')?.focus())
+}
 
 async function submit() {
     if (!await validateForm(forgotSchema, form, setErrors)) return
@@ -79,6 +85,7 @@ async function submit() {
         })
         // Keep form.email so "Resend link" goes back to a prefilled form.
         sentTo.value = form.email
+        nextTick(() => sentHeading.value?.focus()) // the form is gone; keep focus on the page
     } catch (e) {
         if (e?.response?.data?.data?.show_v2_recaptcha) {
             captchaRef.value?.triggerFallback()

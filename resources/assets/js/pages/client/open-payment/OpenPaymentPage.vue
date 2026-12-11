@@ -34,11 +34,11 @@
 
       <!-- Steps: form (details + payment), then summary (review), then result. A single
            transition wraps all three so its out-in mode actually plays them one after another. -->
-      <transition name="op-slide" mode="out-in">
+      <transition name="op-slide" mode="out-in" @after-enter="onStepShown">
         <div v-if="step === 'form'" key="form" class="card shadow border-0 rounded-3">
 
           <div class="card-header bg-white border-bottom px-4 py-3">
-            <h5 class="op-card-title mb-0" aria-level="2">{{ __('message.op_payment_details') }}</h5>
+            <h5 class="op-card-title mb-0" role="heading" aria-level="2" tabindex="-1">{{ __('message.op_payment_details') }}</h5>
             <p class="text-muted mb-0 mt-1">{{ __('message.op_pay_for', { app: appTitle }) }}</p>
           </div>
 
@@ -51,13 +51,13 @@
 
                   <p class="op-section-label text-uppercase fw-semibold text-muted mb-3">{{ __('message.op_personal_info') }}</p>
 
-                  <ClientField name="name" :label="__('message.full_name')" placeholder="John Doe" autocomplete="name"
+                  <ClientField name="name" :label="__('message.full_name')" placeholder="John Doe…" autocomplete="name"
                                v-model="form.name" :error="errors.name" :required="true"
                                @update:modelValue="setFieldError('name', undefined)" />
 
                   <div class="row g-3">
                     <div class="col-md-6">
-                      <ClientField name="email" type="email" :label="__('message.email')" placeholder="john@example.com" autocomplete="email" :spellcheck="false"
+                      <ClientField name="email" type="email" :label="__('message.email')" placeholder="john@example.com…" autocomplete="email" :spellcheck="false"
                                    v-model="form.email" :error="errors.email" :required="true"
                                    @update:modelValue="setFieldError('email', undefined)" />
                     </div>
@@ -118,7 +118,7 @@
 
                   <p class="op-section-label text-uppercase fw-semibold text-muted mb-3">{{ __('message.op_payment_info') }}</p>
 
-                  <ClientField name="amount" type="number" :label="__('message.amount')" placeholder="0.00"
+                  <ClientField name="amount" type="text" inputmode="decimal" autocomplete="off" :label="__('message.amount')" placeholder="0.00…"
                                v-model="form.amount" :error="errors.amount" :required="true"
                                @update:modelValue="setFieldError('amount', undefined)" />
 
@@ -137,7 +137,7 @@
                       <label class="d-flex align-items-center mb-0 clickable" :for="`gw_${gw.name}`">
                         <input :id="`gw_${gw.name}`" v-model="form.gateway" type="radio"
                                class="me-2" name="payment_gateway" :value="gw.name" />
-                        <img :src="`${baseUrl}/images/logo/${gw.name}.png`" :alt="gw.name" height="22"
+                        <img :src="`${baseUrl}/images/logo/${gw.name}.png`" :alt="gw.name" width="92" height="22" style="width: auto; max-width: 100%"
                              @error="onLogoError($event, gw.name)" />
                       </label>
                       <p v-if="form.gateway === gw.name && gw.processing_fee"
@@ -164,7 +164,7 @@
         <div v-else-if="step === 'summary'" key="summary" class="card shadow border-0 rounded-3">
 
           <div class="card-header bg-white border-bottom px-4 py-3">
-            <h5 class="op-card-title mb-0" aria-level="2">{{ __('message.op_review_order') }}</h5>
+            <h5 class="op-card-title mb-0" role="heading" aria-level="2" tabindex="-1">{{ __('message.op_review_order') }}</h5>
             <p class="text-muted mb-0 mt-1">{{ __('message.op_confirm_details') }}</p>
           </div>
 
@@ -176,7 +176,7 @@
 
                 <!-- Profile row -->
                 <div class="d-flex align-items-center gap-3 mb-4">
-                  <div class="op-avatar flex-shrink-0">{{ avatarInitials }}</div>
+                  <div class="op-avatar flex-shrink-0" aria-hidden="true">{{ avatarInitials }}</div>
                   <div>
                     <div class="fw-bold fs-5 text-dark">{{ form.name }}</div>
                     <div class="text-muted">{{ form.email }}</div>
@@ -384,7 +384,7 @@
   >
     <template #title>
       <div class="d-flex align-items-center justify-content-between w-100 me-3">
-        <h5 class="modal-title fw-bold">{{ __('message.enter_card_details') }}</h5>
+        <h2 class="modal-title h5 fw-bold">{{ __('message.enter_card_details') }}</h2>
         <div class="d-flex gap-1">
           <img :src="`${baseUrl}/images/logo/cards/visa.svg`" alt="Visa" height="20" width="30">
           <img :src="`${baseUrl}/images/logo/cards/mastercard.svg`" alt="Mastercard" height="20" width="30">
@@ -446,7 +446,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { scrollToFirstError } from '@/helpers/formUtils.js'
 import { useForm } from 'vee-validate'
 import { validateForm } from '@/helpers/formUtils.js'
 import http from '@/plugins/axios'
@@ -473,6 +475,27 @@ const alertStore  = useAlertStore()
 const loaderStore = useLoaderStore()
 const { errors, setErrors, setFieldError } = useForm()
 const stepIndex  = computed(() => steps.value.findIndex(s => s.key === step.value))
+
+// The review step is a history entry, so browser Back returns to the form instead of
+// leaving the page. The receipt replaces it (no going "back" into a paid review).
+const route  = useRoute()
+const router = useRouter()
+if (route.query.step) router.replace({ query: { ...route.query, step: undefined } }) // a reload starts over
+watch(step, (s) => {
+  if ((route.query.step ?? 'form') === s) return
+  const query = { ...route.query, step: s === 'form' ? undefined : s }
+  s === 'summary' ? router.push({ query }) : router.replace({ query })
+})
+watch(() => route.query.step, (q) => { if (!q && step.value === 'summary') step.value = 'form' })
+
+// New step on screen: put focus on its heading (the old button is gone)
+function onStepShown(el) {
+  const errorField = el.querySelector('.is-invalid')
+  if (errorField) return scrollToFirstError()
+  el.querySelector('.op-card-title, h1, h2, h3')?.focus({ preventScroll: true })
+  const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+}
 const progressSteps = computed(() => steps.value.map((s, i) => ({
   ...s,
   active: stepIndex.value === i,
@@ -678,6 +701,7 @@ const payNow = async () => { // NOSONAR - client payment flow (money), kept as i
           const map = Object.fromEntries(Object.entries(fieldErrors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]))
           setErrors(map)
           step.value = 'form'
+          scrollToFirstError() // after the form is back on screen
           // Fields without their own error slot (currency, gateway, description…) surface here.
           const unshown = Object.entries(map).filter(([k]) => !INLINE_ERROR_FIELDS.includes(k)).map(([, v]) => v)
           if (unshown.length) {
@@ -904,12 +928,12 @@ onMounted(async () => {
 
 /* Card / modal titles were plain body text — bump weight and darken so
    they read as headings rather than blending into the body copy. */
-.op-card-title { font-weight: 700; color: #111827; }
+.op-card-title { font-weight: 700; color: var(--c-ink); }
 
-.op-right-bg     { background: #f8f9ff; }
+.op-right-bg     { background: var(--c-bg); }
 .op-section-label { font-size: 0.7rem; letter-spacing: 0.08em; }
 .op-detail-label  { font-size: 0.65rem; letter-spacing: 0.08em; }
-.op-note-text     { color: #374151; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.op-note-text     { color: var(--c-text); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ── Page ───────────────────────────────────────────────────────── */
 .op-page {
@@ -936,7 +960,7 @@ onMounted(async () => {
 .op-avatar {
   width: 52px; height: 52px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--c-primary);
   color: white;
   font-weight: 700;
   font-size: 1.1rem;
@@ -955,7 +979,7 @@ onMounted(async () => {
 
 /* ── Mobile ─────────────────────────────────────────────────────── */
 @media (max-width: 767px) {
-  .border-end { border-right: none !important; border-bottom: 1px solid #dee2e6 !important; }
+  .border-end { border-right: none !important; border-bottom: 1px solid var(--c-line) !important; }
 }
 
 </style>

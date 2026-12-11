@@ -4,6 +4,143 @@
  * cross-component rules here — not admin styles (those live in app.css).
  * ──────────────────────────────────────────────────────────────────────────── */
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * CLIENT DESIGN TOKENS: the only place client colours, corners, shadows and
+ * button sizes are defined. Every page and component uses var(--c-…); never a
+ * raw value. The admin sets --c-brand (Settings > Company). Exceptions on purpose: social-network brand colours and the
+ * deploy log's terminal colours.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+    /* Brand: the Faveo logo blue. --c-brand is the ONE value to change;
+       everything else (hover, tints, Porto's own --primary shades) is mixed from it. */
+    --c-brand:         #3da6d7;
+    --c-primary:       var(--c-brand);
+    --c-primary-hover: color-mix(in srgb, var(--c-brand) 83%, #000);
+    --c-primary-soft:  color-mix(in srgb, var(--c-brand) 10%, #fff);
+
+    /* Text: headings → body → secondary → hints/icons */
+    --c-ink:         #12344d;
+    --c-text:        #475867;
+    --c-muted:       #5f6f84;
+    --c-subtle:      #94a3b1;
+    --c-placeholder: #5f6f84;   /* 4.5:1 on white, readable (WCAG AA) */
+
+    /* Grounds & lines: grey page, white cards, a slightly deeper footer */
+    --c-page:        #f3f5f6;
+    --c-surface:     #fff;
+    --c-bg:          #f1f5f9;   /* hover / soft fill on white */
+    --c-footer:      #e9eff4;
+    --c-line:        #ebeff3;   /* card borders, dividers */
+    --c-line-strong: #cfd7df;   /* field borders, secondary buttons */
+
+    /* Status sets: text colour, soft background, border */
+    --c-success: #166534;  --c-success-soft: #f0fdf4;  --c-success-line: #bbf7d0;
+    --c-warning: #92400e;  --c-warning-soft: #fffbeb;  --c-warning-line: #fde68a;
+    --c-danger:  #b91c1c;  --c-danger-soft:  #fef2f2;  --c-danger-line:  #fecaca;
+    --c-danger-solid: #dc2626;   /* error borders */
+    --c-due:     #c2410c;        /* amount due: needs attention, but it's not an error */
+    --c-violet:  #6d28d9;  --c-violet-soft:  #f3effe;
+    --c-info:    #0b8f8a;  --c-info-soft:    #e3f5f4;  --c-info-line:    #b7e4e1;
+
+    /* Corners */
+    --c-radius-sm:   4px;    /* small chips, menu items */
+    --c-radius:      6px;    /* buttons, fields, dropdowns */
+    --c-radius-lg:   8px;    /* cards, panels */
+    --c-radius-pill: 999px;
+
+    /* Shadows: cards are flat (border only); shadows for hover and floating things */
+    --c-shadow-sm: none;
+    --c-shadow:    0 2px 8px rgba(18, 52, 77, .10);
+    --c-shadow-lg: 0 12px 32px rgba(18, 52, 77, .13);
+
+    /* Buttons: one size scale for the whole panel.
+       One 6px corner for every button */
+    --c-btn-h-sm: 32px;   --c-btn-px-sm: .75rem;  --c-btn-font-sm: .8125rem;
+    --c-btn-h:    40px;   --c-btn-px:    1.5rem;  --c-btn-font:    .875rem;
+    --c-btn-h-lg: 48px;   --c-btn-px-lg: 2rem;    --c-btn-font-lg: 1rem;
+    --c-btn-radius: var(--c-radius);
+    --c-btn-weight: 500;
+    --c-btn-gap:    .75rem;   /* space between buttons side by side */
+
+    /* Porto theme + Bootstrap follow the brand too (links, .text-primary, badges...) */
+    --primary:         var(--c-brand);
+    --primary-100:     var(--c-primary-hover);
+    --primary-200:     color-mix(in srgb, var(--c-brand) 78%, #000);
+    --primary-300:     color-mix(in srgb, var(--c-brand) 72%, #000);
+    --primary--100:    color-mix(in srgb, var(--c-brand) 88%, #fff);
+    --primary-rgba-10: color-mix(in srgb, var(--c-brand) 10%, transparent);
+    --primary-rgba-20: color-mix(in srgb, var(--c-brand) 20%, transparent);
+    --primary-rgba-30: color-mix(in srgb, var(--c-brand) 30%, transparent);
+    --primary-rgba-50: color-mix(in srgb, var(--c-brand) 50%, transparent);
+    --bs-primary:      var(--c-brand);
+    --bs-link-color:   var(--c-brand);
+    --bs-link-hover-color: var(--c-primary-hover);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * PAGE & CARDS: grey page, white cards (8px, thin border, no shadow).
+ * .c-card / .c-card-title for new markup; Bootstrap .card gets the same look.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+#app-client #main-content { background: var(--c-page); }
+#app-client #footer { background: var(--c-footer) !important; border-top-color: var(--c-line) !important; }
+#app-client :is(.c-card, .card) {
+    border: 1px solid var(--c-line);
+    border-radius: var(--c-radius-lg);
+    background: var(--c-surface);
+    box-shadow: none;
+}
+#app-client .c-card { padding: 1rem; }
+#app-client .c-card-title {
+    display: flex; align-items: center; gap: .5rem;
+    margin: 0 0 .75rem; padding-bottom: .5625rem;
+    border-bottom: 1px solid var(--c-brand);
+    font-size: .9375rem; font-weight: 600; line-height: 1.25rem; color: var(--c-ink);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * BUTTONS: every .btn in the client panel and its popups.
+ * Sizes: .btn-sm / default / .btn-lg. Kinds: primary (main action),
+ * light / outline-secondary (secondary, white), outline-primary, dark,
+ * success, danger, outline-danger, warning, link. Change looks here, not per page.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+:is(#app-client, .modal) .btn:not(.btn-close) {
+    display: inline-flex; align-items: center; justify-content: center; gap: .375rem;
+    min-height: var(--c-btn-h); padding: .45rem var(--c-btn-px);
+    border: 1px solid transparent; border-radius: var(--c-btn-radius);
+    font-size: var(--c-btn-font); font-weight: var(--c-btn-weight); line-height: 1.25;
+    letter-spacing: 0; text-transform: none; box-shadow: none;
+    transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s;
+}
+:is(#app-client, .modal) .btn.btn-sm { min-height: var(--c-btn-h-sm); padding: .3rem var(--c-btn-px-sm); font-size: var(--c-btn-font-sm); }
+:is(#app-client, .modal) .btn.btn-lg { min-height: var(--c-btn-h-lg); padding: .6rem var(--c-btn-px-lg); font-size: var(--c-btn-font-lg); }
+/* The gap above spaces icon and label; icons' own margin classes (me-1, me-2...) would double it */
+:is(#app-client, .modal) .btn:not(.btn-close) > :is(i, svg, .fa, .fas, .far, .fab, .spinner-border) { margin: 0 !important; }
+:is(#app-client, .modal) .btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; box-shadow: none; }
+:is(#app-client, .modal) .btn:disabled, :is(#app-client, .modal) .btn.disabled { opacity: .55; }
+
+:is(#app-client, .modal) .btn-primary { background: var(--c-primary) !important; border-color: var(--c-primary) !important; color: #fff !important; }
+:is(#app-client, .modal) .btn-primary:hover:not(:disabled) { background: var(--c-primary-hover) !important; border-color: var(--c-primary-hover) !important; }
+
+:is(#app-client, .modal) :is(.btn-light, .btn-outline-secondary, .btn-secondary, .btn-default) { background: var(--c-surface) !important; border-color: var(--c-line) !important; color: var(--c-ink) !important; }
+:is(#app-client, .modal) :is(.btn-light, .btn-outline-secondary, .btn-secondary, .btn-default):hover:not(:disabled) { background: var(--c-bg) !important; border-color: var(--c-line-strong) !important; }
+
+:is(#app-client, .modal) .btn-outline-primary { background: var(--c-surface) !important; border-color: var(--c-primary) !important; color: var(--c-primary) !important; }
+:is(#app-client, .modal) .btn-outline-primary:hover:not(:disabled) { background: var(--c-primary) !important; color: #fff !important; }
+
+:is(#app-client, .modal) :is(.btn-dark, .btn-outline-dark) { background: var(--c-ink) !important; border-color: var(--c-ink) !important; color: #fff !important; }
+:is(#app-client, .modal) :is(.btn-dark, .btn-outline-dark):hover:not(:disabled) { background: #000 !important; border-color: #000 !important; }
+
+:is(#app-client, .modal) .btn-success { background: var(--c-success) !important; border-color: var(--c-success) !important; color: #fff !important; }
+:is(#app-client, .modal) .btn-danger { background: var(--c-danger) !important; border-color: var(--c-danger) !important; color: #fff !important; }
+:is(#app-client, .modal) .btn-outline-danger { background: var(--c-surface) !important; border-color: var(--c-danger) !important; color: var(--c-danger) !important; }
+:is(#app-client, .modal) .btn-outline-danger:hover:not(:disabled) { background: var(--c-danger-soft) !important; }
+:is(#app-client, .modal) .btn-warning { background: var(--c-warning-soft) !important; border-color: var(--c-warning-soft) !important; color: var(--c-warning) !important; }
+:is(#app-client, .modal) :is(.btn-success, .btn-danger, .btn-dark):hover:not(:disabled) { filter: brightness(.92); }
+
+:is(#app-client, .modal) .btn-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--c-primary); text-decoration: none; }
+:is(#app-client, .modal) .btn-link:hover { color: var(--c-primary-hover); text-decoration: underline; }
+
+
 /* Remove Bootstrap's validation icon / extra padding so invalid fields show
    only the red border + feedback message (and don't collide with input-group
    buttons such as the password show/hide toggle). */
@@ -23,11 +160,23 @@
     bottom: 14px !important;
 }
 /* Porto's #999 muted text is 2.8:1 on white and fails WCAG AA; Bootstrap's #6c757d passes (4.7:1). */
-html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
+html:not(.dark) #app-client .text-muted { color: var(--c-muted) !important; }
 
 /* ── Tooltip (floating-vue) — match admin panel appearance ─────────────── */
 .v-popper__inner { text-align: center !important; }
 .v-popper__inner div { max-width: 300px !important; word-break: break-word !important; }
+
+/* Invoice list: hover card for the Product cell (lives in the popper, outside #app-client) */
+.inv-card { width: 300px; max-width: 300px !important; overflow: hidden; text-align: start; font-size: 13px; }
+.inv-card-head { padding: .75rem 1rem; border-bottom: 1px solid var(--c-line); color: var(--c-ink); font-weight: 700; }
+.inv-card-list { display: flex; flex-direction: column; gap: .75rem; max-height: 264px; overflow-y: auto; margin: 0; padding: .9rem 1rem; list-style: none; }
+.inv-card-list li { display: flex; align-items: flex-start; gap: .65rem; }
+.inv-card-icon { display: grid; flex-shrink: 0; place-items: center; width: 28px; height: 28px; border-radius: var(--c-radius-sm); background: var(--c-primary-soft); color: var(--c-brand); font-size: 12px; }
+.inv-card-name { display: block; color: var(--c-ink); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.inv-card-meta { display: block; margin-top: .1rem; color: var(--c-brand); font-size: 12px; text-decoration: none; }
+a.inv-card-meta:hover { text-decoration: underline; }
+.inv-card-foot { display: flex; align-items: center; padding: .6rem 1rem; border-top: 1px solid var(--c-line); background: var(--c-bg); color: var(--c-brand); font-weight: 600; text-decoration: none; }
+#app-client .inv-items-trigger { cursor: default; text-decoration: underline dotted var(--c-line-strong); text-underline-offset: 4px; } /* hints at the hover card */
 .tooltip-inner { max-width: 600px; }
 
 /* ── Client sidebar ─────────────────────────────────────────────────────────
@@ -58,7 +207,7 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
     padding: 0.5rem 0.625rem;
     font-size: 0.875rem;
     line-height: 1.35;
-    color: #555;
+    color: var(--c-text);
     border-bottom: 1px solid rgba(0, 0, 0, 0.06);
     border-left: 3px solid transparent;
     transition: background 0.15s, color 0.15s;
@@ -66,20 +215,20 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 
 #app-client .client-sidebar .nav-link:hover {
     background: rgba(0, 0, 0, 0.02);
-    color: var(--primary, #0088cc);
+    color: var(--c-primary);
 }
 
 /* The one loud thing in the sidebar: where you are now. */
 #app-client .client-sidebar .nav-link.active {
-    border-left-color: var(--primary, #0088cc);
-    background: var(--primary-rgba-10, rgba(0, 136, 204, 0.1));
-    color: var(--primary, #0088cc);
+    border-left-color: var(--c-primary);
+    background: var(--c-primary-soft);
+    color: var(--c-primary);
     font-weight: 600;
 }
 
 #app-client .client-sidebar .nav-icon {
     font-size: 0.875rem;
-    color: #9a9a9a;
+    color: var(--c-subtle);
 }
 
 #app-client .client-sidebar .nav-link:hover .nav-icon,
@@ -92,21 +241,21 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
     background: none;
     border-right: 0;
     border-top: 0;
-    color: #555;
+    color: var(--c-text);
     text-align: left;
     cursor: pointer;
 }
 
 /* Collapsed sections still say whether the current page lives inside them. */
 #app-client .client-sidebar .nav-section-current {
-    color: var(--primary, #0088cc);
+    color: var(--c-primary);
     font-weight: 600;
 }
 
 #app-client .client-sidebar .nav-caret {
     margin-left: auto;
     font-size: 0.75rem;
-    color: #b0b0b0;
+    color: var(--c-subtle);
     transition: transform 0.15s;
 }
 
@@ -129,12 +278,12 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 /* Logout ends the session, so it carries the skin's warning colour. */
 #app-client .client-sidebar .nav-exit,
 #app-client .client-sidebar .nav-exit .nav-icon {
-    color: var(--secondary, #e36159);
+    color: var(--c-danger);
 }
 
 #app-client .client-sidebar .nav-exit:hover,
 #app-client .client-sidebar .nav-exit:hover .nav-icon {
-    color: var(--secondary-200, #dd4238);
+    color: var(--c-danger);
 }
 
 /* ── Client Action Buttons in Tables ────────────────────────────────────────── */
@@ -216,9 +365,9 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    background-color: #f8f9fa !important;
-    border: 1px solid #dee2e6 !important;
-    color: #495057 !important;
+    background-color: var(--c-bg) !important;
+    border: 1px solid var(--c-line) !important;
+    color: var(--c-text) !important;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
     transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out, border-color 0.2s ease-in-out, transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out !important;
 }
@@ -325,91 +474,136 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 }
 
 /* ── Form fields: one look for every field type ────────────────────────────── */
-/* Client-panel standard: Bootstrap's normal field size (16px). Porto shrinks every
-   non-lg .form-control to 12px, so restore Bootstrap's size here; the shared
-   DynamicSelect (vue-select) and PhoneField (intl-tel-input) bring their own sizes,
-   so match them to it. .modal is listed because Modal.vue teleports to <body>,
-   outside #app-client; this file only loads on client pages. */
-:is(#app-client, .modal) .form-control:not(.form-control-lg):not(.form-control-sm) {
-    font-size: 1rem;
+/* The helpdesk field: 13px medium labels, 37px white controls with a soft grey
+   border and 6px corners, 13px text, a brand-coloured border on focus with no
+   glow ring, grey when disabled, and a small red message under an invalid field.
+   Covers ClientField / TextField (.form-control), .form-select, DynamicSelect
+   (vue-select), DatePicker (.mx-input) and PhoneField (.iti). .modal is listed
+   because Modal.vue teleports to <body>, outside #app-client. */
+:is(#app-client, .modal) {
+    --c-field-h: 37px;
+    --c-field-fs: 13px;
 }
-:is(#app-client, .modal) .faveo-dynamic-select,
-:is(#app-client, .modal) .iti .form-control {
-    font-size: 1rem;
-    --vs-font-size: 1em;
+:is(#app-client, .modal) :is(.form-control, .form-select, .mx-input):not(.form-control-lg):not(.form-control-sm):not(textarea),
+:is(#app-client, .modal) .faveo-dynamic-select .vs__dropdown-toggle {
+    min-height: var(--c-field-h);
+    height: var(--c-field-h);
+}
+:is(#app-client, .modal) :is(.form-control, .form-select, .mx-input):not(.form-control-lg):not(.form-control-sm) {
+    padding: .5rem .75rem;
+    border: 1px solid var(--c-line-strong);
+    border-radius: var(--c-radius);
+    background-color: var(--c-surface);
+    color: var(--c-ink);
+    font-size: var(--c-field-fs);
+    line-height: 1.25;
+    box-shadow: none;
+}
+:is(#app-client, .modal) .form-select:not(.form-control-lg):not(.form-control-sm) { padding-inline-end: 2.25rem; }
+:is(#app-client, .modal) .mx-input { padding-inline-end: 30px !important; }
+:is(#app-client, .modal) textarea.form-control { min-height: calc(var(--c-field-h) * 2); }
+
+:is(#app-client, .modal) .faveo-dynamic-select {
+    --vs-font-size: var(--c-field-fs);
+    --vs-line-height: 1.25;
+    font-size: var(--c-field-fs);
 }
 :is(#app-client, .modal) .faveo-dynamic-select .vs__dropdown-toggle {
-    min-height: calc(1.5em + .75rem + 2px);
-    padding: 0 0 0 .5rem;
-    border: 1px solid #ced4da;
-    border-radius: var(--bs-border-radius);
-    background-color: #fff;
+    padding: 0 6px;
+    align-items: center;
+    border: 1px solid var(--c-line-strong);
+    border-radius: var(--c-radius);
+    background-color: var(--c-surface);
 }
-:is(#app-client, .modal) .faveo-dynamic-select .vs__selected,
-:is(#app-client, .modal) .faveo-dynamic-select .vs__search {
-    line-height: 1.5;
+:is(#app-client, .modal) .faveo-dynamic-select :is(.vs__selected, .vs__search) { margin: 0; line-height: 1.25; }
+:is(#app-client, .modal) .faveo-dynamic-select .vs__dropdown-option { font-size: var(--c-field-fs); }
+:is(#app-client, .modal) .faveo-dynamic-select .vs__open-indicator { transform: scale(.75); fill: var(--c-muted); }
+:is(#app-client, .modal) .faveo-dynamic-select.vs--open .vs__open-indicator { transform: rotate(180deg) scale(.75); }
+:is(#app-client, .modal) .faveo-dynamic-select .vs__dropdown-option--highlight { background: var(--c-primary-soft); color: var(--c-brand); }
+
+:is(#app-client, .modal) .iti .form-control { padding-top: .5rem; padding-bottom: .5rem; }
+
+/* Focus: brand border only, no glow ring */
+:is(#app-client, .modal) :is(.form-control, .form-select, .mx-input):focus:not(.is-invalid),
+:is(#app-client, .modal) .faveo-dynamic-select.vs--open:not(.is-invalid) .vs__dropdown-toggle {
+    border-color: var(--c-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-brand) 22%, transparent);
+    outline: 0;
 }
-/* Disabled: grey the whole field like a disabled ClientField. The white toggle above
-   outranks vue-select's own disabled grey, which then only painted the inner search
-   box — a grey patch inside a white field. */
+
+/* Disabled: grey, not-allowed */
+:is(#app-client, .modal) :is(.form-control, .form-select, .mx-input):disabled:not(.form-control-lg):not(.form-control-sm),
 :is(#app-client, .modal) .faveo-dynamic-select.vs--disabled .vs__dropdown-toggle {
-    background-color: var(--bs-secondary-bg, #e9ecef);
+    background-color: var(--c-bg);
+    cursor: not-allowed;
 }
 :is(#app-client, .modal) .faveo-dynamic-select.vs--disabled :is(.vs__search, .vs__selected, .vs__clear, .vs__open-indicator) {
     background-color: transparent;
 }
-:is(#app-client, .modal) .iti .form-control {
-    line-height: 1.5;
-    padding-top: .375rem;
-    padding-bottom: .375rem;
-    border-radius: var(--bs-border-radius);
-}
 
-/* Field border: Porto's rgba(0,0,0,.09) is too faint on white. Leaves focus and
-   error colours alone (:not), so those still show. */
-:is(#app-client, .modal) .form-control:not(:focus):not(.is-invalid),
-:is(#app-client, .modal) .faveo-dynamic-select:not(.vs--open):not(.is-invalid) .vs__dropdown-toggle {
-    border-color: #ced4da;
-}
-
-/* Focused field: theme blue (Porto's #dbdbdb would be lighter than the resting border). */
-:is(#app-client, .modal) .form-control:focus:not(.is-invalid),
-:is(#app-client, .modal) .faveo-dynamic-select.vs--open:not(.is-invalid) .vs__dropdown-toggle {
-    border-color: var(--primary, #0088cc);
-}
-
-/* Placeholder grey: the app-wide value from common.scss (admin-only bundle). */
 :is(#app-client, .modal) .form-control::placeholder,
+:is(#app-client, .modal) .mx-input::placeholder,
 :is(#app-client, .modal) .faveo-dynamic-select .vs__search::placeholder {
-    color: #959494;
+    color: var(--c-placeholder);
     opacity: 1;
 }
 
-/* Labels of the shared select/phone fields match ClientField's. */
-/* Labels are dark by default — Porto's body text (#777) is too light for them. */
-:is(#app-client, .modal) .form-label,
-:is(#app-client, .modal) .col-form-label,
-:is(#app-client, .modal) .form-check-label {
-    color: var(--dark, #212529);
+/* Labels: 13px, medium, dark, 4px above the field; the required * in red */
+:is(#app-client, .modal) :is(.form-label, .col-form-label) {
+    margin-bottom: .25rem;
+    color: var(--c-ink) !important;
+    font-size: 13px;
+    font-weight: 500 !important;
 }
-/* Poppins at 400 draws too thin for #212529 to read as dark. */
-:is(#app-client, .modal) .form-label,
-:is(#app-client, .modal) .col-form-label {
-    font-weight: 600;
-}
+:is(#app-client, .modal) .form-check-label { color: var(--c-ink); }
+:is(#app-client, .modal) :is(.form-label, .col-form-label) .text-danger { color: var(--c-danger) !important; margin-inline-start: .125rem; }
 
-/* Labels of the shared select/phone fields match ClientField's (not bold). */
-:is(#app-client, .modal) .mb-3:has(> .faveo-dynamic-select) > .form-label,
-:is(#app-client, .modal) .mb-3:has(> .iti) > .form-label {
-    font-weight: 600 !important;
+/* A field with a button attached (show-password eye, change pencil): one joined
+   control. Inner corners square, the button in the field's border and height. */
+:is(#app-client, .modal) .input-group > :is(.form-control, .form-select):not(:last-child) {
+    border-start-end-radius: 0; border-end-end-radius: 0;
+}
+:is(#app-client, .modal) .input-group > .input-group-text {
+    min-width: 40px; height: var(--c-field-h); justify-content: center; padding: 0 .75rem;
+    border: 1px solid var(--c-line-strong); border-radius: 0 var(--c-radius) var(--c-radius) 0;
+    background: var(--c-surface); color: var(--c-muted); font-size: 13px;
+}
+:is(#app-client, .modal) .input-group > :is(.form-control, .form-select):not(:first-child) {
+    border-start-start-radius: 0; border-end-start-radius: 0;
+}
+:is(#app-client, .modal) .input-group > .input-group-text:first-child { border-radius: var(--c-radius) 0 0 var(--c-radius); }
+/* Rounded field + button (footer newsletter): the panel's button rule gives every .btn 6px
+   corners, which broke the theme's pill. Give the button the pill's rounded right end back. */
+:is(#app-client, .modal) .input-group-rounded > .btn { border-radius: 0 2rem 2rem 0; }
+:is(#app-client, .modal) .input-group:has(> :disabled) > span.input-group-text { background: var(--c-bg); }
+#app-client .profile-dial { gap: .5rem; color: var(--c-ink); }
+:is(#app-client, .modal) .input-group > button.input-group-text:hover { background: var(--c-bg); color: var(--c-ink); }
+:is(#app-client, .modal) .input-group:focus-within > .input-group-text { border-color: var(--c-brand); }
+:is(#app-client, .modal) .input-group > .is-invalid + .input-group-text { border-color: var(--c-danger-solid); }
+
+/* Invalid: red border, small red message */
+:is(#app-client, .modal) :is(.form-control, .form-select, .mx-input).is-invalid,
+:is(#app-client, .modal) .faveo-dynamic-select.is-invalid .vs__dropdown-toggle {
+    border-color: var(--c-danger-solid) !important;
+    box-shadow: none !important;
+}
+:is(#app-client, .modal) .invalid-feedback {
+    margin-top: .25rem;
+    color: var(--c-danger);
+    font-size: 12px;
 }
 
 /* ── Popup footer buttons ──────────────────────────────────────────────────── */
 /* The shared action-button is btn-sm (right for tables). In a popup footer it
    is the main action, so give it a full-size target closer to the 43px fields. */
-.modal .modal-footer .btn.btn-sm {
-    font-size: .85rem;
-    padding: .625rem 1.25rem;
+/* Popup footers: buttons spaced by the shared gap */
+.modal .modal-footer { gap: var(--c-btn-gap); }
+.modal .modal-footer .btn { font-weight: 600; }
+.modal .modal-footer > * { margin: 0; }
+:is(#app-client, .modal) .modal-footer .btn.btn-sm {
+    min-height: var(--c-btn-h);
+    padding-inline: var(--c-btn-px);
+    font-size: var(--c-btn-font);
 }
 
 /* ── Popup header & spacing ────────────────────────────────────────────────── */
@@ -419,8 +613,10 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
     --bs-modal-footer-gap: .75rem;
 }
 .modal .modal-footer { padding: 1rem 1.5rem; }
-/* Porto uppercases every h5; popup titles read better in their normal case. */
+/* Porto uppercases every h5; popup titles read better in their normal case.
+   Titles are h2 (a dialog's top heading) styled small; Porto's h2 margins don't apply. */
 .modal .modal-header .modal-title {
+    margin: 0;
     font-size: 1.1rem;
     font-weight: 700;
     letter-spacing: normal;
@@ -442,9 +638,9 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
    undoes Porto's site-wide defaults there: light-grey 14px text, squeezed headings,
    70% <small>, tiny uppercase buttons, and the heavier client label style above. */
 #app-client .auth-shell {
-    --bs-body-color: #3B4856;      --bs-body-color-rgb: 59, 72, 86;
-    --bs-secondary-color: #5F6B78; --bs-secondary-color-rgb: 95, 107, 120;
-    --bs-emphasis-color: #1B2B3A;  --bs-emphasis-color-rgb: 27, 43, 58;
+    --bs-body-color: var(--c-text);      --bs-body-color-rgb: 59, 72, 86;
+    --bs-secondary-color: var(--c-muted); --bs-secondary-color-rgb: 95, 107, 120;
+    --bs-emphasis-color: var(--c-ink);  --bs-emphasis-color-rgb: 27, 43, 58;
     color: var(--bs-body-color);
     font-size: 1rem;
     line-height: 1.5;
@@ -460,10 +656,11 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
     color: var(--bs-emphasis-color) !important;
 }
 #app-client .auth-shell .form-check-label { color: var(--bs-body-color); }
-#app-client .auth-shell .btn { font-size: 1rem; letter-spacing: normal; text-transform: none; }
 /* 6-digit code boxes: compact like the design, not stretched across the form. */
 #app-client .auth-shell .otp-boxes { max-width: 22.5rem; }
-#app-client .auth-shell .otp-boxes .form-control { height: 3.25rem; }
+#app-client .auth-shell .otp-boxes input.form-control { height: 3.25rem; }
+/* Sign-in pages keep their own roomier 16px fields */
+#app-client .auth-shell { --c-field-h: calc(1.5rem + .75rem + 2px); --c-field-fs: 1rem; }
 
 
 /* ── Alerts (components/Reusable/Alert.vue) ───────────────────────────────────── */
@@ -471,7 +668,7 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
    and icon in the type colour — instead of an inline box that pushes the page down.
    Admin keeps Bootstrap's inline alert (these rules are #app-client only). */
 #app-client .app-alert {
-    --app-alert-accent: #3da6d7;
+    --app-alert-accent: var(--c-primary);
     position: fixed;
     top: 1rem;
     left: 50%;
@@ -484,17 +681,17 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
     padding: .625rem 1.25rem;
     gap: .75rem;
     background: #fff;
-    color: #4a5565;
+    color: var(--c-text);
     border: 0;
     border-top: 3px solid var(--app-alert-accent);
-    border-radius: 10px;
+    border-radius: var(--c-radius);
     box-shadow: 0 5px 24px rgba(18, 52, 77, .14);
     font-size: .875rem;
     font-weight: 600;
 }
-#app-client .app-alert-success { --app-alert-accent: #54a900; }
-#app-client .app-alert-warning { --app-alert-accent: #f59e0b; }
-#app-client .app-alert-danger  { --app-alert-accent: #ef4444; }
+#app-client .app-alert-success { --app-alert-accent: var(--c-success); }
+#app-client .app-alert-warning { --app-alert-accent: var(--c-warning); }
+#app-client .app-alert-danger  { --app-alert-accent: var(--c-danger); }
 #app-client .app-alert .app-alert-icon { margin: 0 !important; font-size: 1rem; color: var(--app-alert-accent); flex-shrink: 0; }
 #app-client .app-alert .app-alert-message { flex: 1; min-width: 0; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; }
 #app-client .app-alert .btn-close { position: static; padding: 0; margin: 0; flex-shrink: 0; font-size: .625rem; opacity: .45; }
@@ -505,45 +702,46 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
  * .co-card (box with optional header), .co-item (a product line),
  * .co-row (a summary line), .co-gateway (payment method tile).
  * Porto fonts/colours.  */
-#app-client .co-card { background: #fff; border: 1px solid #dfe3e8; box-shadow: 0 1px 3px rgba(16, 24, 40, .06), 0 1px 2px rgba(16, 24, 40, .04); }
+#app-client .co-card { background: #fff; border: 1px solid var(--c-line); box-shadow: 0 1px 3px rgba(16, 24, 40, .06), 0 1px 2px rgba(16, 24, 40, .04); }
 #app-client .co-card + .co-card { margin-top: 1.5rem; }
-#app-client .co-card-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .875rem 1.25rem; background: #f7f8fa; border-bottom: 1px solid #dfe3e8; }
+#app-client .co-card-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .875rem 1.25rem; background: var(--c-bg); border-bottom: 1px solid var(--c-line); }
 #app-client .co-card-body { padding: 1.25rem; }
 #app-client .co-title { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.4; text-transform: uppercase; letter-spacing: 0; color: var(--dark); }
-#app-client .co-note { font-size: .8125rem; color: #6c757d; }
+#app-client .co-note { font-size: .8125rem; color: var(--c-muted); }
 #app-client .co-summary { position: sticky; top: 1.5rem; }
 
 /* A product line */
-#app-client .co-item { display: flex; gap: 1rem; padding: 1.25rem; border-top: 1px solid #eceff3; }
+#app-client .co-item { display: flex; gap: 1rem; padding: 1.25rem; border-top: 1px solid var(--c-line); }
 #app-client .co-item:first-child { border-top: 0; }
-#app-client .co-thumb { flex: 0 0 56px; width: 56px; height: 56px; display: inline-flex; align-items: center; justify-content: center; background: #f4f4f4; color: #999; overflow: hidden; }
+#app-client .co-thumb { flex: 0 0 56px; width: 56px; height: 56px; display: inline-flex; align-items: center; justify-content: center; background: var(--c-bg); color: var(--c-subtle); overflow: hidden; }
 #app-client .co-thumb img { width: 100%; height: 100%; object-fit: contain; }
 /* The grey box is only for the no-image placeholder; real images sit on white */
 #app-client .co-thumb:has(img) { background: transparent; }
 #app-client .co-name { margin: 0; font-size: 1rem; font-weight: 600; color: var(--dark); line-height: 1.4; text-transform: none; letter-spacing: 0; }
 #app-client .co-price { font-weight: 700; color: var(--dark); white-space: nowrap; font-variant-numeric: tabular-nums; }
-#app-client .co-meta { display: flex; flex-wrap: wrap; gap: .25rem .5rem; font-size: .8125rem; color: #6c757d; }
-#app-client .co-chip { display: inline-block; padding: .125rem .5rem; background: #f4f4f4; color: #555; font-size: .75rem; }
-#app-client .co-link { display: inline-flex; align-items: center; gap: .35rem; padding: 0; border: 0; background: none; font-size: .875rem; font-weight: 600; color: var(--primary-100, #0077b3); text-decoration: none; }
+#app-client .co-meta { display: flex; flex-wrap: wrap; gap: .25rem .5rem; font-size: .8125rem; color: var(--c-muted); }
+#app-client .co-chip { display: inline-block; padding: .125rem .5rem; background: var(--c-bg); color: var(--c-text); font-size: .75rem; }
+#app-client .co-link { display: inline-flex; align-items: center; gap: .35rem; padding: 0; border: 0; background: none; font-size: .875rem; font-weight: 600; color: var(--c-primary-hover); text-decoration: none; }
 #app-client .co-link:hover, #app-client .co-link:focus-visible { text-decoration: underline; }
-#app-client .co-link-danger { color: #6c757d; }
-#app-client .co-link-danger:hover, #app-client .co-link-danger:focus-visible { color: #b02a37; }
+#app-client .co-link-danger { color: var(--c-muted); }
+#app-client .co-link-danger:hover, #app-client .co-link-danger:focus-visible { color: var(--c-danger); }
 
 /* A summary line: label left, amount right */
-#app-client .co-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .5rem 0; font-size: .875rem; color: #444; }
+#app-client .co-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .5rem 0; font-size: .875rem; color: var(--c-text); }
 #app-client .co-row .co-amt { color: var(--dark); white-space: nowrap; font-variant-numeric: tabular-nums; }
-#app-client .co-row.is-discount .co-amt { color: #198754; }
-#app-client .co-row.is-total { margin-top: .5rem; padding-top: 1rem; border-top: 1px solid #dfe3e8; font-size: 1rem; font-weight: 700; color: var(--dark); }
+#app-client .co-row.is-discount .co-amt { color: var(--c-success); }
+#app-client .co-row.is-total { margin-top: .5rem; padding-top: 1rem; border-top: 1px solid var(--c-line); font-size: 1rem; font-weight: 700; color: var(--dark); }
 #app-client .co-row.is-total .co-amt { font-size: 1.25rem; }
-#app-client .co-breakdown { margin-top: .75rem; padding: .25rem .875rem; background: #f7f8fa; border: 1px solid #eceff3; }
+#app-client .co-breakdown { margin-top: .75rem; padding: .25rem .875rem; background: var(--c-bg); border: 1px solid var(--c-line); }
 #app-client .co-breakdown .co-row { padding: .35rem 0; font-size: .8125rem; }
 #app-client .co-busy { opacity: .55; transition: opacity .15s; }
 
 /* Payment method tile: the whole tile is the radio's label */
-#app-client .co-gateway { display: flex; align-items: center; gap: 1rem; padding: .875rem 1rem; margin: 0; border: 1px solid #dfe3e8; cursor: pointer; transition: border-color .15s, background-color .15s; }
+#app-client .co-gateway { display: flex; align-items: center; gap: 1rem; padding: .875rem 1rem; margin: 0; border: 1px solid var(--c-line); cursor: pointer; transition: border-color .15s, background-color .15s; }
 #app-client .co-gateway + .co-gateway { margin-top: .5rem; }
 #app-client .co-gateway:hover { border-color: rgba(0, 0, 0, .25); }
-#app-client .co-gateway.is-selected { border-color: var(--primary); background: var(--primary-rgba-10, #f0f7fc); }
+#app-client .co-gateway:focus-within:has(:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+#app-client .co-gateway.is-selected { border-color: var(--c-primary); background: var(--c-primary-soft); }
 #app-client .co-gateway .form-check-input { flex: none; margin: 0; }
 /* Fixed logo box so every gateway's description starts at the same place, whatever the logo file's size */
 #app-client .co-gateway img { flex: 0 0 100px; width: 100px; height: 24px; object-fit: contain; object-position: left center; }
@@ -552,15 +750,11 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 
 /* One blue everywhere: Bootstrap's own blue (#0d6efd) leaks into radios,
    checkboxes and outline buttons — use the theme's primary instead. */
-#app-client .co-card .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
-#app-client .co-card .form-check-input:focus { border-color: var(--primary); box-shadow: 0 0 0 .2rem var(--primary-rgba-20, rgba(0, 136, 204, .2)); }
-#app-client .co-card .btn-outline-primary { color: var(--primary-100, #0077b3); border-color: var(--primary); }
-#app-client .co-card .btn-outline-primary:hover:not(:disabled) { color: #fff; background: var(--primary); border-color: var(--primary); }
-#app-client .co-card .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 .2rem var(--primary-rgba-20, rgba(0, 136, 204, .2)); }
-/* Main buttons: readable label size */
-#app-client .co-card .btn-primary.btn-modern, #app-client .co-card .btn-outline-primary.btn-modern { font-size: .875rem; letter-spacing: .03em; }
+#app-client .co-card .form-check-input:checked { background-color: var(--c-primary); border-color: var(--c-primary); }
+#app-client .co-card .form-check-input:focus-visible { border-color: var(--c-primary); box-shadow: 0 0 0 .2rem var(--primary-rgba-20, rgba(0, 136, 204, .2)); }
+#app-client .co-card .form-control:focus { border-color: var(--c-primary); box-shadow: 0 0 0 .2rem var(--primary-rgba-20, rgba(0, 136, 204, .2)); }
 /* Credit balance opt-in */
-#app-client .co-credit { display: flex; align-items: flex-start; gap: .625rem; margin-bottom: 1rem; padding: .75rem; background: var(--primary-rgba-10, #f0f7fc); cursor: pointer; font-size: .875rem; color: var(--dark); }
+#app-client .co-credit { display: flex; align-items: flex-start; gap: .625rem; margin-bottom: 1rem; padding: .75rem; background: var(--c-primary-soft); cursor: pointer; font-size: .875rem; color: var(--dark); }
 #app-client .co-credit .form-check-input { flex: none; margin: .15rem 0 0; }
 /* Cart "customize" popup (Modal.vue teleports to <body>, outside #app-client) */
 .modal-dialog.co-modal { max-width: 560px; }
@@ -574,50 +768,56 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
  * Nothing here leaks out of .order-page.
  * ─────────────────────────────────────────────────────────────────────────── */
 #app-client .order-page {
-    --op-line: #e3e8ef; --op-ink: #1b2430; --op-muted: #5f6b7a;
-    --op-soft: #f6f8fb; --op-accent: var(--primary, #0088cc); --op-accent-soft: var(--primary-rgba-10, rgba(0, 136, 204, .1));
-    --op-r: 16px; --op-r-sm: 10px;
+    /* Aliases of the client palette (top of this file) */
+    --op-line: var(--c-line); --op-ink: var(--c-ink); --op-muted: var(--c-muted);
+    --op-soft: var(--c-bg); --op-accent: var(--c-primary); --op-accent-soft: var(--c-primary-soft);
+    --op-r: var(--c-radius-lg); --op-r-sm: var(--c-radius);
     color: var(--op-muted);
 }
 #app-client .order-page .min-w-0 { min-width: 0; }
 #app-client .order-page .tabular-nums { font-variant-numeric: tabular-nums; }
 
 /* Buttons: solid (main), white outlined (secondary), soft tint (inline) — one height, no caps */
-#app-client .order-page .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: .5rem 1rem; border-radius: var(--op-r-sm); font-size: .875rem; font-weight: 600; letter-spacing: 0; text-transform: none; box-shadow: none; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
-#app-client .order-page .btn-sm { min-height: 34px; padding: .35rem .8rem; font-size: .8125rem; }
-#app-client .order-page .btn-primary { border-color: var(--op-accent); background: var(--op-accent); color: #fff; }
-#app-client .order-page .btn-primary:hover { filter: brightness(.94); box-shadow: 0 4px 12px var(--op-accent-soft); }
-#app-client .order-page .btn-light, #app-client .order-page .btn-outline-primary { border: 1px solid var(--op-line); background: #fff !important; color: var(--op-ink); }
-#app-client .order-page .btn-light:hover, #app-client .order-page .btn-outline-primary:hover { border-color: #cdd5df; background: var(--op-soft) !important; color: var(--op-ink); }
-#app-client .order-page .btn-link { min-height: 0; padding: 0; color: var(--op-accent); font-weight: 600; text-decoration: none; }
-#app-client .order-page .btn-link:hover { text-decoration: underline; }
 #app-client .order-page .btn:focus-visible, #app-client .order-page .order-menu-item:focus-visible, #app-client .order-page .order-field-action:focus-visible { outline: 2px solid var(--op-accent); outline-offset: 2px; }
 
 /* Pills: kind, status, counts */
-#app-client .order-page .order-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .65rem; border-radius: 999px; background: var(--op-soft); color: var(--op-muted); font-size: .75rem; font-weight: 600; line-height: 1.5; }
+#app-client .order-page .order-pill { display: inline-flex; white-space: nowrap; align-items: center; gap: .4rem; padding: .2rem .65rem; border-radius: var(--c-radius-pill); background: var(--op-soft); color: var(--op-muted); font-size: .75rem; font-weight: 600; line-height: 1.5; }
 #app-client .order-page .order-pill-kind { background: var(--op-kind-soft); color: var(--op-kind); }
-#app-client .order-page .order-pill-good { background: #e8f6ee; color: #1e7a46; }
-#app-client .order-page .order-pill-bad { background: #fdecec; color: #b42318; }
-#app-client .order-page .order-pill-warn { background: #fff4e0; color: #9a5b00; }
+/* Status pills (round, with a dot): tinted fill + matching hairline so they read on white rows */
+#app-client .order-page .order-pill-good { background: var(--c-success-soft); color: var(--c-success); box-shadow: inset 0 0 0 1px var(--c-success-line); }
+#app-client .order-page .order-pill-bad { background: var(--c-danger-soft); color: var(--c-danger); box-shadow: inset 0 0 0 1px var(--c-danger-line); }
+#app-client .order-page .order-pill-warn { background: var(--c-warning-soft); color: var(--c-warning); box-shadow: inset 0 0 0 1px var(--c-warning-line); }
+/* Type tags (Self hosted / Cloud / Service): squarer, no dot, one colour per type, the same
+   colours as the order page header, so they never look like a status */
+#app-client .order-page .order-type { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; padding: .15rem .55rem; border-radius: var(--c-radius-sm); background: color-mix(in srgb, var(--op-kind) 12%, #fff); color: color-mix(in srgb, var(--op-kind) 65%, #000); font-size: .75rem; font-weight: 600; line-height: 1.5; }
+#app-client .order-page .order-type-self_hosted { --op-kind: var(--c-brand); }
+#app-client .order-page .order-type-cloud { --op-kind: var(--c-info); }
+#app-client .order-page .order-type-service { --op-kind: var(--c-violet); }
+/* Invoice types (same tag look as the order types) */
+#app-client .order-page .order-type-purchase { --op-kind: var(--c-brand); }
+#app-client .order-page .order-type-renewal { --op-kind: var(--c-info); }
+#app-client .order-page .order-type-upgrade_downgrade { --op-kind: var(--c-violet); }
+#app-client .order-page .order-type-agent_alteration { --op-kind: var(--c-muted); }
+#app-client .order-page .order-type-entitlement_purchase { --op-kind: var(--c-success); }
 #app-client .order-page .order-dot { width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
 
 /* Header: kind tile, product, actions; the four facts sit in the same card */
-#app-client .order-page .order-hero { --op-kind: var(--op-accent); --op-kind-soft: var(--op-accent-soft); overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; box-shadow: 0 1px 2px rgba(27, 36, 48, .04); }
-#app-client .order-page .order-hero-cloud { --op-kind: #0b8f8a; --op-kind-soft: #e3f5f4; }
-#app-client .order-page .order-hero-service { --op-kind: #1e7a46; --op-kind-soft: #e8f6ee; }
-#app-client .order-page .order-hero-main { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; padding: 1.75rem; }
-#app-client .order-page .order-hero-icon { display: grid; flex-shrink: 0; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--op-kind-soft); color: var(--op-kind); font-size: 1.6rem; }
+#app-client .order-page .order-hero { --op-kind: var(--op-accent); --op-kind-soft: var(--op-accent-soft); overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; box-shadow: var(--c-shadow-sm); }
+#app-client .order-page .order-hero-cloud { --op-kind: var(--c-info); --op-kind-soft: var(--c-info-soft); }
+#app-client .order-page .order-hero-service { --op-kind: var(--c-violet); --op-kind-soft: var(--c-violet-soft); }
+#app-client .order-page .order-hero-main { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1.25rem 1.5rem; }
+#app-client .order-page .order-hero-icon { display: grid; flex-shrink: 0; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--op-kind-soft); color: var(--op-kind); font-size: 1.6rem; }
 #app-client .order-page .order-hero-icon.has-image { overflow: hidden; border: 1px solid var(--op-line); background: #fff; }
 #app-client .order-page .order-hero-icon img { width: 100%; height: 100%; padding: 6px; object-fit: contain; }
-#app-client .order-page .order-hero-title { margin: .15rem 0 .2rem; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; color: var(--op-ink); }
-#app-client .order-page .order-hero-hint { font-size: .9rem; color: var(--op-muted); }
+#app-client .order-page .order-hero-title { margin: .15rem 0 .1rem; font-size: 1.375rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; color: var(--op-ink); }
+#app-client .order-page .order-hero-hint { font-size: .8125rem; color: var(--op-muted); }
 #app-client .order-page .order-hero-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
-#app-client .order-page .order-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin: 0; padding: 1.1rem 1.75rem; border-top: 1px solid var(--op-line); background: var(--op-soft); }
+#app-client .order-page .order-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0; padding: .9rem 1.5rem; border-top: 1px solid var(--op-line); background: var(--op-soft); }
 #app-client .order-page .order-facts dt { margin-bottom: .2rem; font-size: .8rem; font-weight: 500; color: var(--op-muted); }
 #app-client .order-page .order-facts dd { margin: 0; font-weight: 600; color: var(--op-ink); overflow-wrap: anywhere; }
 @media (max-width: 767.98px) {
     #app-client .order-page .order-hero-main { padding: 1.25rem; }
-    #app-client .order-page .order-hero-icon { width: 48px; height: 48px; border-radius: 14px; font-size: 1.2rem; }
+    #app-client .order-page .order-hero-icon { width: 48px; height: 48px; border-radius: var(--c-radius-lg); font-size: 1.2rem; }
     #app-client .order-page .order-hero-title { font-size: 1.4rem; }
     #app-client .order-page .order-hero-actions { width: 100%; margin-left: 0; }
     #app-client .order-page .order-hero-actions .btn { flex: 1; }
@@ -627,11 +827,11 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 /* Section menu: a white card of pill items; a scrolling pill row on phones */
 #app-client .order-page .order-menu { display: flex; gap: .25rem; overflow-x: auto; padding: .5rem; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; scrollbar-width: none; }
 #app-client .order-page .order-menu-item { display: flex; flex-shrink: 0; align-items: center; gap: .7rem; padding: .65rem .85rem; border: 0; border-radius: var(--op-r-sm); background: none; color: var(--op-muted); font-size: .9rem; font-weight: 500; white-space: nowrap; transition: background-color .15s, color .15s; }
-#app-client .order-page .order-menu-item i { width: 1.1rem; color: #98a2b3; text-align: center; }
+#app-client .order-page .order-menu-item i { width: 1.1rem; color: var(--c-subtle); text-align: center; }
 #app-client .order-page .order-menu-item:hover { background: var(--op-soft); color: var(--op-ink); }
 #app-client .order-page .order-menu-item.active { background: var(--op-accent-soft); color: var(--op-accent); font-weight: 600; }
 #app-client .order-page .order-menu-item.active i { color: var(--op-accent); }
-#app-client .order-page .order-menu-count { display: inline-block; min-width: 1.6rem; margin-left: .35rem; padding: .05rem .45rem; border-radius: 999px; background: #eef1f5; color: var(--op-muted); font-size: .72rem; font-weight: 600; text-align: center; }
+#app-client .order-page .order-menu-count { display: inline-block; min-width: 1.6rem; margin-left: .35rem; padding: .05rem .45rem; border-radius: var(--c-radius-pill); background: var(--c-line); color: var(--op-muted); font-size: .72rem; font-weight: 600; text-align: center; }
 #app-client .order-page .order-menu-item.active .order-menu-count { background: var(--op-accent); color: #fff; }
 @media (min-width: 992px) {
     #app-client .order-page .order-menu { position: sticky; top: 1rem; flex-direction: column; overflow: visible; }
@@ -639,10 +839,10 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 }
 
 /* Cards: title row inside the card (icon in a soft tile), body, optional footer */
-#app-client .order-page .order-panel { display: flex; flex-direction: column; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; box-shadow: 0 1px 2px rgba(27, 36, 48, .04); }
+#app-client .order-page .order-panel { display: flex; flex-direction: column; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; box-shadow: var(--c-shadow-sm); }
 #app-client .order-page .order-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: 1.25rem 1.5rem 0; }
-#app-client .order-page .order-panel-head h3 { display: flex; align-items: center; gap: .7rem; margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-transform: none; color: var(--op-ink); }
-#app-client .order-page .order-panel-head h3 i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--op-r-sm); background: var(--op-accent-soft); color: var(--op-accent); font-size: .9rem; }
+#app-client .order-page .order-panel-head :is(h2, h3) { display: flex; align-items: center; gap: .7rem; margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-transform: none; color: var(--op-ink); }
+#app-client .order-page .order-panel-head :is(h2, h3) i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--op-r-sm); background: var(--op-accent-soft); color: var(--op-accent); font-size: .9rem; }
 #app-client .order-page .order-panel-body { flex: 1; padding: 1.25rem 1.5rem 1.5rem; }
 #app-client .order-page .order-panel-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .85rem 1.5rem; border-top: 1px solid var(--op-line); border-radius: 0 0 var(--op-r) var(--op-r); background: var(--op-soft); }
 #app-client .order-page .order-panel-foot code { color: var(--op-ink); font-size: .8rem; }
@@ -651,25 +851,25 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 
 /* A value with its action attached: the license key, the cloud address */
 #app-client .order-page .order-field { display: flex; align-items: stretch; overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); background: var(--op-soft); }
-#app-client .order-page .order-field-value { display: flex; flex: 1; align-items: center; min-width: 0; padding: .8rem 1rem; color: var(--op-ink); font-size: 1rem; font-weight: 600; letter-spacing: .04em; user-select: all; }
+#app-client .order-page .order-field-value { display: flex; flex: 1; align-items: center; min-width: 0; padding: .55rem .9rem; color: var(--op-ink); font-family: var(--bs-font-monospace); font-size: .875rem; font-weight: 500; letter-spacing: .03em; user-select: all; }
 #app-client .order-page .order-field-action { display: inline-flex; flex-shrink: 0; align-items: center; padding: 0 1.1rem; border: 0; border-left: 1px solid var(--op-line); background: #fff; color: var(--op-accent); font-size: .85rem; font-weight: 600; text-decoration: none; transition: background-color .15s; }
 #app-client .order-page .order-field-action:hover { background: var(--op-accent-soft); color: var(--op-accent); }
-#app-client .order-page .order-field-action.is-done { color: #1e7a46; }
+#app-client .order-page .order-field-action.is-done { color: var(--c-success); }
 #app-client .order-page .order-field-sm { background: #fff; }
 #app-client .order-page .order-field-sm .order-field-value { padding: .55rem .8rem; font-size: .8125rem; letter-spacing: .02em; }
 
 /* Overview pieces */
 
-#app-client .order-page .order-license-installs { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #eef1f5; }
+#app-client .order-page .order-license-installs { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--c-line); }
 #app-client .order-page .order-slots { display: flex; gap: 4px; margin-bottom: .6rem; }
-#app-client .order-page .order-slots span { flex: 1; height: 8px; border-radius: 999px; background: var(--op-accent-soft); }
+#app-client .order-page .order-slots span { flex: 1; height: 8px; border-radius: var(--c-radius-pill); background: var(--op-accent-soft); }
 #app-client .order-page .order-slots span.is-used { background: var(--op-accent); }
 #app-client .order-page .order-domain { font-size: 1.15rem; font-weight: 600; color: var(--op-ink); }
-#app-client .order-page .order-dates > div { padding: .6rem 0; border-bottom: 1px solid #eef1f5; }
+#app-client .order-page .order-dates > div { padding: .6rem 0; border-bottom: 1px solid var(--c-line); }
 #app-client .order-page .order-dates > div:last-child { border-bottom: 0; }
 #app-client .order-page .order-dates dt { font-weight: 400; }
 #app-client .order-page .order-dates dd { margin: 0; font-weight: 600; color: var(--op-ink); }
-#app-client .order-page .order-dates dd.text-success { color: #1e7a46 !important; }
+#app-client .order-page .order-dates dd.text-success { color: var(--c-success) !important; }
 #app-client .order-page .order-autorenew { margin-top: 1rem; padding: .9rem 1rem; border-radius: var(--op-r-sm); background: var(--op-soft); }
 #app-client .order-page .order-autorenew .form-check-label { color: var(--op-ink); }
 #app-client .order-page .form-switch .form-check-input { width: 2.6em; height: 1.45em; cursor: pointer; }
@@ -677,62 +877,101 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 #app-client .order-page .order-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .75rem; }
 #app-client .order-page .order-limit { display: flex; flex-direction: column; gap: .25rem; padding: .9rem 1rem; border-radius: var(--op-r-sm); background: var(--op-soft); }
 #app-client .order-page .order-limit-value { font-size: 1.4rem; font-weight: 600; color: var(--op-ink); }
-#app-client .order-page .order-included li { display: flex; align-items: center; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid #eef1f5; color: var(--op-ink); }
+#app-client .order-page .order-included li { display: flex; align-items: center; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid var(--c-line); color: var(--op-ink); }
 #app-client .order-page .order-included li:last-child { border-bottom: 0; }
-#app-client .order-page .order-included i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e8f6ee; color: #1e7a46; font-size: .65rem; }
-#app-client .order-page .badge { border-radius: 999px; font-weight: 600; }
+#app-client .order-page .order-included i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c-success-soft); color: var(--c-success); font-size: .65rem; }
+#app-client .order-page .badge { border-radius: var(--c-radius-pill); font-weight: 600; }
 
 /* Features tab */
 #app-client .order-page .order-feature-search { max-width: 16rem; min-height: 38px; border-color: var(--op-line); border-radius: var(--op-r-sm); }
 #app-client .order-page .order-group-name { display: flex; align-items: center; margin-bottom: .75rem; font-size: .9rem; font-weight: 600; color: var(--op-ink); }
-/* Tables inside cards: a soft rounded frame, quiet header, no stripes */
-#app-client .order-page .datatable .table-responsive { overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); }
-#app-client .order-page .VueTables__table { --bs-table-striped-bg: transparent; --bs-table-hover-bg: var(--op-soft); margin: 0; border: 0; font-size: .875rem !important; }
-#app-client .order-page .VueTables__table > :not(caption) > * > * { border-width: 0; border-top: 1px solid #eef1f5; background-color: transparent; box-shadow: none; }
-#app-client .order-page .VueTables__table tr { border-color: #eef1f5; }
-#app-client .order-page .VueTables__table > thead > tr { border-top: 0; }
-#app-client .order-page .VueTables__table > thead > tr > th { border-top: 0; border-bottom: 1px solid var(--op-line); background: var(--op-soft) !important; color: var(--op-muted); font-size: .8rem; font-weight: 600; white-space: nowrap; }
-#app-client .order-page .VueTables__table th, #app-client .order-page .VueTables__table td { padding: .75rem 1rem; vertical-align: middle; }
-#app-client .order-page .VueTables__table td { color: var(--op-ink); }
-#app-client .order-page .datatable .form-control, #app-client .order-page .datatable .form-select { min-height: 38px; height: auto; padding: .4rem .8rem; border-color: var(--op-line); border-radius: var(--op-r-sm); font-size: .875rem; }
+/* Tables (every client table): the helpdesk house table. A light grey header band
+   with rounded top corners, white airy rows split only by a faint bottom line,
+   no zebra, no vertical grid, no outer frame; grey hover; light grey sort arrows. */
+#app-client .datatable .table-responsive { overflow-x: auto; border: 0; border-start-start-radius: 8px; border-start-end-radius: 8px; }
+#app-client .datatable .VueTables__table {
+    --bs-table-striped-bg: transparent; --bs-table-accent-bg: transparent; --bs-table-hover-bg: #f5f7f9;
+    width: 100%; margin: 0; border: 0; border-collapse: separate; border-spacing: 0;
+    font-size: 13px !important; line-height: 1.35;
+}
+#app-client .datatable .VueTables__table > :not(caption) > * > * { border: 0; box-shadow: none; background-color: transparent; }
+#app-client .datatable .VueTables__table > thead > tr > th {
+    padding: 14px 12px; border: 0; background: #f5f7f9 !important;
+    color: var(--c-ink); font-size: 13px; font-weight: 600; text-align: start; white-space: nowrap;
+}
+#app-client .datatable .VueTables__table > tbody > tr > td {
+    padding: 13px 12px; border: 0; border-bottom: 1px solid #f3f4f6; color: var(--c-ink); vertical-align: middle;
+}
+#app-client .datatable .VueTables__table > tbody > tr { transition: background-color .15s; }
+#app-client .datatable .VueTables__table > tbody > tr:hover > td { background: #f5f7f9; }
+#app-client .datatable .VueTables__table > tbody > tr:last-child > td { border-bottom: 0; }
+#app-client .datatable .VueTables__table a:not(.btn) { color: var(--c-brand); font-weight: 500; }
+#app-client .datatable .VueTables__sortable { cursor: pointer; user-select: none; }
+/* End dates (EndDate.vue): never = green ∞, within 30 days = amber, ended = red */
+#app-client .end-date { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+#app-client .end-date-never { color: var(--c-success) !important; font-weight: 600; }
+#app-client .end-date-never i { font-size: .8em; }
+#app-client .end-date-soon { color: var(--c-warning) !important; font-weight: 600; }
+#app-client .end-date-ended { color: var(--c-danger) !important; }
+/* Column widths, one rule for every client list: STATIC. The table is laid out from these
+   widths (table-layout: fixed), so columns never move with content, sorting or paging.
+   The main column has no class and takes what's left; long text wraps inside its own cell.
+   Below the sum of the widths the table scrolls sideways instead of squashing. */
+#app-client .datatable .VueTables__table:has(th:is(.col-number, .col-date, .col-date-lg, .col-amount, .col-status, .col-type, .col-menu, .col-actions)) { table-layout: fixed; min-width: 640px; }
+#app-client .datatable .VueTables__table :is(th, td):is(.col-number, .col-date, .col-date-lg, .col-amount, .col-status, .col-type, .col-menu, .col-actions) { white-space: nowrap; }
+#app-client .datatable .VueTables__table td { overflow-wrap: anywhere; }
+#app-client .line-clamp-2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* full text in title */
+#app-client .datatable .VueTables__table th.col-number  { width: 116px; }  /* "73084255" + sort icon */
+#app-client .datatable .VueTables__table th.col-date    { width: 122px; }  /* "Nov 20, 2026" + sort icon */
+#app-client .datatable .VueTables__table th.col-date-lg { width: 142px; }  /* "Payment Date" + sort icon */
+#app-client .datatable .VueTables__table th.col-amount  { width: 112px; }  /* ₹8,19,856.82 */
+#app-client .datatable .VueTables__table th.col-status  { width: 120px; }  /* "Partly paid" */
+#app-client .datatable .VueTables__table th.col-type    { width: 128px; }  /* "Agent change" tag */
+#app-client .datatable .VueTables__table th.col-menu    { width: 60px; }   /* ⋯ only */
+#app-client .datatable .VueTables__table th.col-actions { width: 150px; }  /* a button + ⋯ */
+#app-client .datatable .VueTables__table :is(th, td).col-amount { font-variant-numeric: tabular-nums; }
+#app-client .datatable .VueTables__sortable:hover { color: var(--c-brand); }
+#app-client .datatable th .VueTables__sort-icon { float: none !important; margin-inline-start: .5rem; color: #99a1af; font-size: .7rem !important; transform: none !important; }
+#app-client .order-page .datatable-header :is(.form-control, .form-select) { min-height: 38px; height: auto; padding: .4rem .8rem; border-color: var(--op-line); border-radius: var(--op-r-sm); font-size: .875rem; }
 #app-client .order-page .datatable .globe-search { width: 16rem; max-width: 100%; }
 #app-client .order-page .pagination { gap: .25rem; }
-#app-client .order-page .pagination .page-link { min-width: 2.1rem; border: 1px solid var(--op-line); border-radius: 8px !important; color: var(--op-ink); font-size: .8125rem; font-weight: 600; text-align: center; }
+#app-client .order-page .pagination .page-link { min-width: 2.1rem; border: 1px solid var(--op-line); border-radius: var(--c-radius-sm) !important; color: var(--op-ink); font-size: .8125rem; font-weight: 600; text-align: center; }
 #app-client .order-page .pagination .page-item.active .page-link { border-color: var(--op-accent); background: var(--op-accent); color: #fff; }
 #app-client .order-page .table_btn, #app-client .order-page .VueTables__table .btn-light { min-height: 32px; padding: .3rem .6rem; }
 /* Add-ons panel: owned ones as a table with one menu per row, the rest as cards */
 #app-client .order-page .extras-heading { margin-bottom: .75rem; font-size: .95rem; font-weight: 600; color: var(--op-ink); }
-#app-client .order-page .extras-table-wrap { border: 1px solid var(--op-line); border-radius: var(--op-r-sm); }
-#app-client .order-page .extras-table { --bs-table-bg: transparent; font-size: .875rem; }
-#app-client .order-page .extras-table th { padding: .65rem 1rem; border-bottom: 1px solid var(--op-line); background: var(--op-soft); color: var(--op-muted); font-size: .8rem; font-weight: 600; white-space: nowrap; }
-#app-client .order-page .extras-table thead th:first-child { border-top-left-radius: var(--op-r-sm); }
-#app-client .order-page .extras-table thead th:last-child { border-top-right-radius: var(--op-r-sm); }
-#app-client .order-page .extras-table td { padding: .75rem 1rem; border-color: #eef1f5; color: var(--op-ink); font-size: .875rem; vertical-align: middle; }
+/* Installations / add-ons: the same look as every list table (DataTable) */
+#app-client .order-page .extras-table-wrap { overflow-x: auto; border-radius: 8px 8px 0 0; }
+#app-client .order-page .extras-table { --bs-table-bg: transparent; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+#app-client .order-page .extras-table th { padding: 14px 12px; border: 0; background: #f5f7f9; color: var(--c-ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
+#app-client .order-page .extras-table tbody tr:hover > td { background: #f5f7f9; }
+#app-client .order-page .extras-table tbody tr:last-child > td { border-bottom: 0; }
+#app-client .order-page .extras-table td { padding: 13px 12px; border: 0; border-bottom: 1px solid #f3f4f6; color: var(--c-ink); font-size: 13px; vertical-align: middle; }
 #app-client .order-page .extras-table td.text-muted { color: var(--op-muted) !important; white-space: nowrap; }
 #app-client .order-page .extras-table td, #app-client .order-page .extras-offer, #app-client .order-page .order-upsell-item { line-height: 1.45; }
 #app-client .order-page .extras-menu .dropdown-menu.show { position: absolute; top: 100%; right: 0; z-index: 5; display: block; min-width: 12rem; margin-top: .25rem; }
 #app-client .order-page .extras-menu { position: relative; }
 #app-client .order-page .extras-table tbody tr:last-child td { border-bottom: 0; }
 #app-client .order-page .extras-more { min-height: 32px; width: 36px; padding: 0; }
-#app-client .order-page .dropdown-menu { padding: .35rem; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); box-shadow: 0 8px 24px rgba(27, 36, 48, .1); font-size: .875rem; }
-#app-client .order-page .dropdown-item { padding: .5rem .75rem; border-radius: 8px; color: var(--op-ink); }
+#app-client .order-page .dropdown-menu { padding: .35rem; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); box-shadow: var(--c-shadow-lg); font-size: .875rem; }
+#app-client .order-page .dropdown-item { padding: .5rem .75rem; border-radius: var(--c-radius-sm); color: var(--op-ink); }
 #app-client .order-page .dropdown-item:hover, #app-client .order-page .dropdown-item:focus { background: var(--op-soft); }
 #app-client .order-page .extras-search { width: 14rem; max-width: 100%; min-height: 36px; border-color: var(--op-line); border-radius: var(--op-r-sm); }
 #app-client .order-page .extras-offer { display: flex; flex-direction: column; padding: 1.1rem; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); background: #fff; }
 #app-client .order-page .extras-offer .btn { align-self: flex-start; }
 #app-client .order-page .extras-offer.is-locked { background: var(--op-soft); }
-#app-client .order-page .extras-offer.is-locked .extras-offer-icon { background: #eef1f5; color: #98a2b3; }
+#app-client .order-page .extras-offer.is-locked .extras-offer-icon { background: var(--c-line); color: var(--c-subtle); }
 #app-client .order-page .extras-offer-icon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: .75rem; border-radius: var(--op-r-sm); background: var(--op-accent-soft); color: var(--op-accent); }
 
 /* Overview "Your plan": one row per limit with its Add more */
-#app-client .order-page .order-plan-rows li { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid #eef1f5; }
+#app-client .order-page .order-plan-rows li { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid var(--c-line); }
 #app-client .order-page .order-plan-rows li:first-child { padding-top: 0; }
 #app-client .order-page .order-plan-rows li:last-child { padding-bottom: 0; border-bottom: 0; }
 #app-client .order-page .order-plan-rows .min-w-0 { flex: 1; }
 #app-client .order-page .order-plan-name { color: var(--op-ink); font-weight: 500; }
 #app-client .order-page .order-plan-bought { color: var(--op-accent); font-size: .75rem; font-weight: 600; }
 #app-client .order-page .order-plan-value { font-size: 1.15rem; font-weight: 600; color: var(--op-ink); }
-#app-client .order-page .order-plan-value.is-unlimited { color: #1e7a46; font-size: .95rem; }
+#app-client .order-page .order-plan-value.is-unlimited { color: var(--c-success); font-size: .95rem; }
 #app-client .order-page .order-plan-add { min-height: 30px; padding: .2rem .6rem; font-size: .78rem; }
 
 /* Overview upsell: tinted so it reads as an offer, not another setting */
@@ -743,18 +982,293 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 
 /* Features: a compact checklist per category */
 #app-client .order-page .order-checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .25rem 1.5rem; }
-#app-client .order-page .order-checklist li { display: flex; align-items: center; gap: .6rem; padding: .55rem 0; line-height: 1.4; border-bottom: 1px solid #f1f3f6; color: var(--op-ink); }
-#app-client .order-page .order-checklist li > i { flex-shrink: 0; width: 1rem; color: #1e7a46; text-align: center; font-size: .8rem; }
+#app-client .order-page .order-checklist li { display: flex; align-items: center; gap: .6rem; padding: .55rem 0; line-height: 1.4; border-bottom: 1px solid var(--c-line); color: var(--op-ink); }
+#app-client .order-page .order-checklist li > i { flex-shrink: 0; width: 1rem; color: var(--c-success); text-align: center; font-size: .8rem; }
 #app-client .order-page .order-checklist li > .min-w-0 { flex: 1; }
 #app-client .order-page .order-checklist.is-muted li { color: var(--op-muted); }
-#app-client .order-page .order-checklist.is-muted li > i { color: #98a2b3; }
+#app-client .order-page .order-checklist.is-muted li > i { color: var(--c-subtle); }
 #app-client .order-page .order-limits-wide { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 #app-client .order-page .order-checklist .badge { margin-left: auto; }
 #app-client .order-page .order-offer-list { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 #app-client .order-page .order-not-in-plan { padding-top: 1.25rem; border-top: 1px dashed var(--op-line); }
-#app-client .order-page .order-menu-hint { display: block; color: #1e7a46; font-size: .72rem; font-weight: 600; }
+#app-client .order-page .order-menu-hint { display: block; color: var(--c-success); font-size: .72rem; font-weight: 600; }
 /* Order page popups (Modal.vue teleports to <body>, so these sit outside .order-page) */
-.modal .download-section-label { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; }
-.modal .cost-breakdown { background-color: #e7f4fb; }
-.modal .future-credit-callout { background-color: #e6f9ef; border: 1px dashed #1a9d5c; }
+.modal .download-section-label { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--c-muted); }
+.modal .cost-breakdown { background-color: var(--c-primary-soft); }
+.modal .future-credit-callout { background-color: var(--c-success-soft); border: 1px dashed var(--c-success); }
 .download-license-modal .modal-content { max-height: 60vh; }
+
+/* ── Account pages (dashboard, orders, invoices): built on the order page tokens above ── */
+#app-client .order-page .account-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+#app-client .order-page .account-stats-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#app-client .order-page .account-stat { display: flex; flex-direction: column; gap: .35rem; padding: 1.25rem 1.5rem; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; color: inherit; text-decoration: none; box-shadow: var(--c-shadow-sm); transition: border-color .15s, box-shadow .15s; }
+#app-client .order-page .account-stat:hover { border-color: var(--c-line-strong); box-shadow: var(--c-shadow); }
+#app-client .order-page .account-stat:focus-visible { outline: 2px solid var(--op-accent); outline-offset: 2px; }
+#app-client .order-page .account-stat-label { display: flex; align-items: center; gap: .6rem; color: var(--op-muted); font-size: .875rem; font-weight: 500; }
+#app-client .order-page .account-stat-label i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--op-r-sm); background: var(--op-accent-soft); color: var(--op-accent); font-size: .8rem; }
+#app-client .order-page .account-stat-value { color: var(--op-ink); font-size: 1.6rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+#app-client .order-page .account-stat-value.is-due { color: var(--c-due); }
+#app-client .order-page .account-stat-hint { color: var(--op-muted); font-size: .8rem; }
+@media (max-width: 767.98px) {
+    #app-client .order-page .account-stats, #app-client .order-page .account-stats-2 { grid-template-columns: minmax(0, 1fr); }
+}
+#app-client .order-page .account-rows { margin: 0; padding: 0; list-style: none; }
+#app-client .order-page .account-rows > li { display: flex; align-items: center; gap: 1rem; padding: .85rem 0; border-top: 1px solid var(--c-line); }
+#app-client .order-page .account-rows > li:first-child { border-top: 0; padding-top: 0; }
+#app-client .order-page .account-rows > li:last-child { padding-bottom: 0; }
+#app-client .order-page .account-row-icon { display: grid; flex-shrink: 0; place-items: center; width: 40px; height: 40px; border-radius: var(--op-r-sm); background: var(--op-soft); color: var(--op-muted); }
+#app-client .order-page .account-row-icon.is-warn { background: var(--c-warning-soft); color: var(--c-warning); }
+#app-client .order-page .account-row-icon.is-bad { background: var(--c-danger-soft); color: var(--c-danger); }
+#app-client .order-page .account-row-title { display: block; color: var(--op-ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+#app-client .order-page a.account-row-title:hover { color: var(--op-accent); }
+
+#app-client .order-page .account-row-hint { display: block; color: var(--op-muted); font-size: .8125rem; }
+#app-client .order-page .account-thumb { display: grid; flex-shrink: 0; place-items: center; overflow: hidden; width: 40px; height: 40px; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); background: var(--op-accent-soft); color: var(--op-accent); }
+#app-client .order-page .account-thumb img { width: 100%; height: 100%; padding: 4px; background: #fff; object-fit: contain; }
+#app-client .order-page .account-thumb.is-cloud { background: var(--c-info-soft); color: var(--c-info); }
+#app-client .order-page .account-thumb.is-service { background: var(--c-violet-soft); color: var(--c-violet); }
+#app-client .order-page .datatable .globe-search { min-height: 40px; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); font-size: .875rem; }
+#app-client .order-page .datatable .globe-search:focus { border-color: var(--op-accent); box-shadow: 0 0 0 3px var(--op-accent-soft); }
+#app-client .order-page .account-col-product { min-width: 240px; }
+/* Row ⋯ menu (teleported to body, so not under .order-page) */
+#app-client .order-page .row-menu-btn { width: 36px; min-height: 34px; padding: 0; }
+.row-menu-list { z-index: 1060; min-width: 11rem; margin: 0; padding: .35rem; border: 1px solid var(--c-line); border-radius: var(--c-radius); box-shadow: var(--c-shadow-lg); font-size: .875rem; }
+.row-menu-list .dropdown-item { display: flex; align-items: center; padding: .5rem .75rem; border-radius: var(--c-radius-sm); color: var(--c-ink); }
+.row-menu-list .dropdown-item:hover, .row-menu-list .dropdown-item:focus { background: var(--c-bg); }
+.row-menu-list .dropdown-item.text-danger { color: var(--c-danger); }
+#app-client .order-page .account-actions { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; }
+/* The account menu items are links; Porto underlines links on hover/focus/click */
+/* Account page menu on phones/tablets: wrap onto lines so nothing is cut off */
+@media (max-width: 991.98px) {
+    #app-client .order-page .account-menu { flex-wrap: wrap; overflow: visible; }
+    #app-client .order-page .account-menu .order-menu-item { padding: .45rem .7rem; gap: .45rem; font-size: .85rem; }
+    #app-client .order-page .account-menu .order-menu-item .flex-grow-1 { flex-grow: 0 !important; }
+}
+
+/* Home page runs its grey background down to the footer: drop the footer's 50px top gap there */
+/* The footer's own top margin showed the white body as a strip; keep the space inside the grey page */
+#app-client #footer { margin-top: 0; }
+#app-client #main-content { padding-bottom: 3rem; }
+#app-client #main-content:has(> .home-page) { padding-bottom: 0; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * TABLE TOOLBAR: search (icon + clear) and the filter / sort menus beside it
+ * ═══════════════════════════════════════════════════════════════════════════ */
+#app-client .datatable-header { gap: .75rem !important; }
+#app-client .datatable-header > .ms-auto { flex-wrap: wrap; width: 100%; }
+#app-client .datatable-search { position: relative; flex: 1 1 260px; max-width: 360px; margin-inline-end: auto; }
+#app-client .datatable-search > .fa-magnifying-glass {
+    position: absolute; z-index: 1; inset-inline-start: .875rem; top: 50%; transform: translateY(-50%);
+    color: var(--c-subtle); font-size: .875rem; pointer-events: none;
+}
+/* Outranks the older .order-page .datatable .form-control padding, which ran text under the icon */
+#app-client .datatable .datatable-search input.globe-search {
+    width: 100% !important; height: var(--c-btn-h); min-height: var(--c-btn-h); padding: 0 2.375rem 0 2.5rem;
+    border-radius: var(--c-radius);
+}
+#app-client .datatable-search .globe-search::-webkit-search-cancel-button { display: none; }
+#app-client .datatable-search-clear {
+    position: absolute; inset-inline-end: .375rem; top: 50%; transform: translateY(-50%);
+    width: 28px; height: 28px; border: 0; border-radius: var(--c-radius); background: transparent; color: var(--c-muted);
+}
+#app-client .datatable-search-clear:hover { background: var(--c-bg); color: var(--c-ink); }
+#app-client .datatable .datatable-select.form-select {
+    width: auto; padding-inline: .875rem 2.25rem; min-width: 150px; height: var(--c-btn-h);
+    border-color: var(--c-line-strong); border-radius: var(--c-radius);
+    font-size: .875rem; color: var(--c-ink); cursor: pointer;
+}
+@media (max-width: 575.98px) {
+    #app-client .datatable-search { max-width: none; flex-basis: 100%; }
+    #app-client .datatable-select { flex: 1 1 0; min-width: 0; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * ORDER PAGE: livelier, in the same palette (helpdesk client-panel style).
+ * Solid brand where the eye should land (product icon, active menu, headings'
+ * hairline); stronger 20% tints instead of the 10% wash; body text in --c-text.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+#app-client .order-page { color: var(--c-text); --op-chip: color-mix(in srgb, var(--op-kind, var(--c-brand)) 20%, #fff); }
+#app-client .order-page .order-hero-icon:not(.has-image) { background: var(--op-kind); color: #fff; }
+#app-client .order-page .order-pill-kind { background: color-mix(in srgb, var(--op-kind) 20%, #fff); color: color-mix(in srgb, var(--op-kind) 75%, #000); }
+#app-client .order-page .order-facts dd { color: var(--c-ink); }
+
+/* Card heading: brand icon (no pale tile) over a brand hairline */
+#app-client .order-page .order-panel-head { padding-bottom: .75rem; margin: 0 1.5rem; padding-inline: 0; border-bottom: 1px solid var(--c-line); }
+#app-client .order-page .order-panel-head :is(h2, h3) { font-size: .9375rem; color: var(--c-ink); }
+#app-client .order-page .order-panel-head :is(h2, h3) i { width: auto; height: auto; background: none; color: var(--c-brand); font-size: 1rem; }
+
+/* Section menu: brand icons; active item = 20% tint + a brand bar on its edge */
+#app-client .order-page .order-menu-item { color: var(--c-text); }
+#app-client .order-page .order-menu-item i { color: var(--c-brand); }
+#app-client .order-page .order-menu-item:hover { background: var(--c-bg); color: var(--c-ink); }
+#app-client .order-page .order-menu-item.active { position: relative; background: color-mix(in srgb, var(--c-brand) 20%, #fff); color: var(--c-ink); }
+#app-client .order-page .order-menu-item.active::before { content: ""; position: absolute; inset-block: .5rem; inset-inline-start: 0; width: 3px; border-radius: 3px; background: var(--c-brand); }
+#app-client .order-page .order-menu-item.active i { color: var(--c-brand); }
+
+/* Cards must stand off the grey page: the soft line (#ebeff3) on #f3f5f6 draws no edge.
+   60% of the strong line over the soft one (~#dae1e7) is visible without looking heavy.
+   The facts strip goes white (it was page-grey, so the card's bottom half vanished). */
+#app-client .order-page { --op-card-line: color-mix(in srgb, var(--c-line-strong) 60%, var(--c-line)); }
+#app-client .order-page :is(.order-hero, .order-menu, .order-panel) { border-color: var(--op-card-line); box-shadow: 0 1px 2px rgba(18, 52, 77, .05); }
+#app-client .order-page .order-facts { background: var(--c-surface); border-top-color: var(--c-line); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * TABLE PAGER (toolbar): "11 - 20 of 34" then two 32px white arrow buttons
+ * ═══════════════════════════════════════════════════════════════════════════ */
+:is(#app-client, .modal) .dt-range { padding: 0 .25rem; color: var(--c-muted); font-size: 12.5px; white-space: nowrap; }
+:is(#app-client, .modal) .arrow-pager { display: flex; gap: .375rem; }
+:is(#app-client, .modal) .arrow-pager button {
+    display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+    border: 1px solid var(--c-line-strong); border-radius: var(--c-btn-radius);
+    background: var(--c-surface); color: var(--c-ink); cursor: pointer;
+}
+:is(#app-client, .modal) .arrow-pager button i { font-size: 11px; }
+:is(#app-client, .modal) .arrow-pager button:hover:not(:disabled) { background: var(--c-bg); }
+:is(#app-client, .modal) .arrow-pager button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * LIST TABS + FILTER: status tabs with counts across the top of a list card
+ * (brand underline on the active one), a Filter button in the table toolbar
+ * that opens a panel of fields under it, and a "Filtered ×" chip while on.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+#app-client .list-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .5rem 1.5rem 0; border-bottom: 1px solid var(--c-line); }
+#app-client .list-tabs-row { display: flex; flex: 1; flex-wrap: wrap; gap: .25rem; min-width: 0; }
+#app-client .list-tab {
+    display: inline-flex; align-items: center; gap: .5rem; margin-bottom: -1px; padding: .7rem .75rem;
+    border: 0; border-bottom: 2px solid transparent; border-radius: var(--c-btn-radius) var(--c-btn-radius) 0 0;
+    background: none; color: var(--c-text); font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+#app-client .list-tab:hover { background: var(--c-bg); color: var(--c-ink); }
+#app-client .list-tab.active { border-bottom-color: var(--c-brand); color: var(--c-brand); font-weight: 600; }
+#app-client .list-tab-count { padding: .1rem .4rem; border-radius: var(--c-radius-pill); background: var(--c-bg); color: var(--c-muted); font-size: 11px; font-weight: 600; line-height: 1rem; }
+#app-client .list-tab.active .list-tab-count { background: color-mix(in srgb, var(--c-brand) 12%, #fff); color: var(--c-brand); }
+#app-client .list-filtered-chip {
+    display: inline-flex; align-items: center; gap: .5rem; margin-bottom: .5rem; padding: .3rem .65rem;
+    border: 0; border-radius: var(--c-btn-radius); background: color-mix(in srgb, var(--c-brand) 20%, #fff);
+    color: var(--c-brand); font-size: 12.5px; font-weight: 700;
+}
+#app-client .list-filtered-chip:hover { background: color-mix(in srgb, var(--c-brand) 28%, #fff); }
+
+#app-client .filter-btn { min-height: 40px; }
+#app-client .filter-btn.is-open { background: var(--c-bg) !important; border-color: var(--c-line-strong) !important; }
+#app-client .filter-btn-count { min-width: 18px; padding: 0 5px; border-radius: var(--c-radius-pill); background: var(--c-brand); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+
+#app-client .filter-panel { margin: 0 0 1rem; padding: 1rem; border: 1px solid var(--c-line); border-radius: var(--c-radius-lg); background: var(--c-page); }
+#app-client .filter-panel-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .875rem 1rem; }
+#app-client .filter-panel-fields > * { min-width: 0; margin-bottom: 0 !important; }
+#app-client .filter-panel-actions { display: flex; justify-content: flex-end; gap: var(--c-btn-gap); margin-top: 1rem; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * PROFILE PAGE: title + lede, then one card with a tab per section; the section
+ * pages' own card is flattened so it isn't a box inside a box.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+#app-client .profile-head { margin: .75rem 0 1.25rem; }
+#app-client .profile-title { margin: 0 0 .25rem; color: var(--c-ink); font-size: 1.75rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+#app-client .profile-lede { margin: 0; color: var(--c-muted); font-size: .875rem; }
+#app-client .profile-body { box-sizing: border-box; width: 100%; max-width: 56rem; margin: 0 auto; padding: 1.75rem 1.5rem; }
+#app-client .profile-identity { display: flex; flex-direction: column; align-items: center; gap: .75rem; margin-bottom: 1.75rem; text-align: center; }
+#app-client .profile-identity .client-avatar-wrapper { flex-shrink: 0; margin: 0; }
+#app-client .profile-identity-name { overflow-wrap: anywhere; color: var(--c-ink); font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
+#app-client .profile-identity-email { color: var(--c-text); font-size: .875rem; overflow-wrap: anywhere; }
+#app-client .profile-identity-hint { margin-top: .35rem; color: var(--c-muted); font-size: 12px; }
+#app-client .profile-section { padding: 1.25rem 0 .5rem; border-top: 1px solid var(--c-line); }
+#app-client .profile-section-title { margin: 0 0 1rem; text-transform: none; letter-spacing: normal; line-height: 1.4; color: var(--c-ink); font-size: .9375rem; font-weight: 600; }
+#app-client .profile-actions { display: flex; justify-content: flex-end; gap: var(--c-btn-gap); margin-top: .5rem; padding-top: 1.25rem; border-top: 1px solid var(--c-line); }
+#app-client .profile-actions .btn { white-space: nowrap; }
+#app-client .profile-section:first-child { padding-top: 0; border-top: 0; }
+#app-client .profile-narrow { max-width: 28rem; margin: 0 auto; }
+#app-client .profile-section-title + .profile-section-lede { margin: -.6rem 0 1.25rem; color: var(--c-muted); font-size: 13px; line-height: 1.5; }
+#app-client .profile-pw-rules { margin: -.25rem 0 1rem; font-size: 13px; }
+#app-client .profile-setting-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; padding: 1rem 1.25rem; border: 1px solid var(--c-line-strong); border-radius: var(--c-radius-lg); }
+#app-client .profile-setting-title { color: var(--c-ink); font-size: .9375rem; font-weight: 600; }
+#app-client .profile-setting-hint { margin-top: .15rem; color: var(--c-muted); font-size: 13px; }
+#app-client .profile-body .card { border: 0; background: none; box-shadow: none; }
+#app-client .profile-body .card > .card-body { padding: 0; }
+@media (max-width: 575.98px) {
+    #app-client .profile-title { font-size: 1.375rem; }
+    #app-client .profile-body { padding: 1.25rem 1rem; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * ACCESSIBILITY & INTERACTION BASELINE (whole client panel)
+ * ═══════════════════════════════════════════════════════════════════════════ */
+/* Keyboard focus: Porto's theme.css sets `body a { outline: none !important }`, which hid
+   the focus on every link. One visible ring for links, buttons and switches. */
+:is(#app-client, .modal) a:focus-visible,
+:is(#app-client, .modal) [role="button"]:focus-visible,
+:is(#app-client, .modal) [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--c-primary) !important;
+    outline-offset: 2px;
+}
+:is(#app-client, .modal) button:not(.btn):focus-visible,
+#app-client .client-sidebar :is(.nav-link, .nav-section):focus-visible {
+    outline: 2px solid var(--c-primary) !important;
+    outline-offset: 2px;
+}
+:is(#app-client, .modal) .form-check-input:focus-visible {
+    border-color: var(--c-brand);
+    outline: 2px solid var(--c-primary) !important;
+    outline-offset: 2px;
+}
+/* vue-select: the ring goes on the whole box while its search input has focus */
+:is(#app-client, .modal) .v-select:focus-within .vs__dropdown-toggle {
+    border-color: var(--c-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-brand) 22%, transparent);
+}
+#app-client .owl-carousel :is(.owl-dot, .owl-prev, .owl-next):focus-visible { outline: 2px solid var(--c-primary) !important; outline-offset: 2px; }
+
+/* Porto's theme.css underlines every link on hover (a:not(.btn):hover), so menu items, tabs,
+   tiles, dropdown items and row titles showed a line while being clicked. Links are not
+   underlined here; only links inside running text (a sentence, CMS page content) keep the
+   hover underline, where it tells them apart from the words around them. Text-style links
+   that want it set it themselves (.btn-link, .co-link). */
+:is(#app-client, .modal) a:not(.btn):hover { text-decoration: none; }
+:is(#app-client, .modal) :is(p, .page-content, .release-notes, .invalid-feedback, .form-text) a:not(.btn):hover { text-decoration: underline; }
+
+/* Touch: no double-tap zoom delay on controls, and a deliberate tap highlight */
+#app-client :is(a, button, .btn, [role="button"], label, summary, select),
+.modal :is(a, button, .btn, [role="button"], label, select) {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: color-mix(in srgb, var(--c-brand) 15%, transparent);
+}
+
+/* Headings: no one-word last lines */
+#app-client :is(h1, h2, h3, .page-title, .profile-title, .co-title, .order-hero-title),
+.modal .modal-title { text-wrap: balance; }
+
+/* Numbers line up in columns, counters and timers */
+.tabular-nums,
+#app-client .datatable .VueTables__table td,
+#app-client :is(.list-tab-count, .order-menu-count, .dt-range, .account-stat-value, .co-amt) { font-variant-numeric: tabular-nums; }
+
+/* Skeletons: grey blocks shaped like the content while a page or list first loads */
+#app-client .skel { display: block; height: .75rem; max-width: 100%; border-radius: var(--c-radius-sm);
+    background: linear-gradient(90deg, var(--c-bg) 25%, #e7ecf1 50%, var(--c-bg) 75%) 0 0 / 200% 100%;
+    animation: skel-shimmer 1.4s ease-in-out infinite; }
+#app-client .skel-lg { height: 1.25rem; }
+#app-client .skel-xl { height: 1.75rem; }
+#app-client .skel-box { height: auto; min-height: 5rem; border-radius: var(--c-radius); }
+#app-client .skel-circle { border-radius: 50%; }
+#app-client .skel-row td { padding-block: 1.05rem !important; }
+#app-client .skel-card { border: 1px solid var(--c-line); border-radius: var(--c-radius-lg); background: var(--c-surface); box-shadow: var(--c-shadow-sm); }
+@keyframes skel-shimmer { to { background-position: -200% 0; } }
+
+/* Reduced motion: keep state changes, drop the movement */
+@media (prefers-reduced-motion: reduce) {
+    #app-client *, #app-client *::before, #app-client *::after,
+    .modal *, .modal *::before, .modal *::after {
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+    }
+    #app-client .transition-3ms:hover { transform: none !important; }
+}
+
+
+/* Footer widget titles are h2 (right level after the page h1) but keep the small h5 look */
+#app-client #footer .footer-widget-title { font-weight: 600; line-height: 18px; letter-spacing: normal; margin: 0 0 1rem; }
+/* Invoice number heading: the page's h1, keeping the look it had as an h3 */
+#app-client .invoice-title { font-size: 1.8em; font-weight: 400; line-height: 24px; text-transform: uppercase; }
+/* Deploy mode cards are labels around a hidden radio: show the keyboard focus on the card */
+#app-client .dw-mode:has(input:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: 2px; }

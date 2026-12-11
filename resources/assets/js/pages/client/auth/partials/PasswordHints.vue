@@ -1,10 +1,11 @@
 <template>
     <!-- Bootstrap popover styling, shown by Vue (no Popper): floats over the form under the password field while it has focus. -->
-    <div v-if="show" class="popover bs-popover-bottom position-absolute top-100 start-0 w-100 mw-100 mt-2 shadow" role="tooltip">
+    <div v-if="show" class="popover bs-popover-bottom position-absolute top-100 start-0 w-100 mw-100 mt-2 shadow">
         <div class="popover-arrow" style="inset-inline-start: 1.5rem"></div>
         <div class="popover-body">
             <!-- Strength: label + 4-segment meter -->
-            <div class="d-flex justify-content-between align-items-center gap-2 small mb-2">
+            <!-- Live: screen readers hear the strength word change as the password is typed -->
+            <div class="d-flex justify-content-between align-items-center gap-2 small mb-2" aria-live="polite" aria-atomic="true">
                 <span class="fw-medium text-body-emphasis">{{ __('message.pwd_strength') }}</span>
                 <strong :class="level.text">{{ level.label }}</strong>
             </div>
@@ -14,7 +15,7 @@
             </div>
 
             <!-- Rules -->
-            <ul class="list-unstyled mb-0 mt-3 pt-3 border-top small" aria-live="polite">
+            <ul class="list-unstyled mb-0 mt-3 pt-3 border-top small">
                 <li v-for="c in checklist" :key="c.key" class="d-flex align-items-center gap-2 mb-1"
                     :class="c.ok ? 'text-success' : (strict ? 'text-danger' : 'text-body-secondary')">
                     <i class="fa-fw" :class="c.ok ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle-xmark'"

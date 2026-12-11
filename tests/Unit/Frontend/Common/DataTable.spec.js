@@ -217,4 +217,18 @@ describe('DataTable.vue', () => {
         expect(w.vm.$.setupState.searchStr).toBe('')
         expect(mockReplace).not.toHaveBeenCalled()
     })
+
+    it('liveSearch searches as you type (after a short pause) and the clear button resets it', async () => {
+        jest.useFakeTimers()
+        const w = mountDataTable({ option: { filterable: true, liveSearch: true } })
+        const setFilter = jest.spyOn(w.vm.$.setupState.tableRef, 'setFilter')
+        await w.find('.datatable-search input').setValue('helpdesk')
+        expect(setFilter).not.toHaveBeenCalled()
+        jest.advanceTimersByTime(400)
+        expect(setFilter).toHaveBeenCalledWith('helpdesk')
+
+        await w.find('.datatable-search-clear').trigger('click')
+        expect(setFilter).toHaveBeenLastCalledWith('')
+        jest.useRealTimers()
+    })
 })

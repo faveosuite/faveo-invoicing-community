@@ -7,7 +7,7 @@
     <div v-else class="row py-4">
       <!-- Contact form -->
       <div class="col-lg-6">
-        <h2 class="font-weight-bold text-8 mt-2 mb-0">{{ __('message.contact_us') }}</h2>
+        <h1 class="font-weight-bold text-8 mt-2 mb-0">{{ __('message.contact_us') }}</h1>
         <p class="mb-4">{{ __('message.feel_free') }}</p>
 
         <form @submit.prevent="submit">
@@ -114,7 +114,7 @@
       <!-- Office info -->
       <div class="col-lg-6">
         <template v-if="info">
-          <h3 class="office-heading mt-2 mb-1">{{ __('message.our_office') }}</h3>
+          <h2 class="office-heading mt-2 mb-1">{{ __('message.our_office') }}</h2>
           <ul class="list list-icons list-icons-style-3 mt-2">
             <li>
               <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
@@ -255,6 +255,6 @@ async function submit() {
   font-weight: 700;
   line-height: 1.3;
   text-transform: none;
-  color: var(--primary, #0088cc);
+  color: var(--c-primary);
 }
 </style>

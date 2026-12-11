@@ -13,27 +13,27 @@
         <DataTable v-if="active" :key="tableKey" :url="numbersUrl" :dataColumns="columns" :option="options">
             <template #phone_number_id="{ row }">
                 <div class="d-flex align-items-center gap-2">
-                    <span>••••</span>
+                    <span aria-hidden="true">••••</span><span class="visually-hidden">{{ __('message.hidden_for_privacy') }}</span>
                     <button type="button" class="btn btn-light btn-sm"
-                            :aria-label="copiedId === row.id ? __('message.copied') : __('message.copy')"
-                            v-tooltip="{ content: copiedId === row.id ? __('message.copied') : __('message.copy'), hideTriggers: t => t }"
+                            :aria-label="`${__('message.copy_phone_number_id')} – ${row.phone_number}`"
+                            v-tooltip="{ content: copyText(row.id), hideTriggers: t => t }"
                             @click="copyValue(row.id, row.phone_number_id)">
-                        <i :class="copiedId === row.id ? 'fas fa-check text-success' : 'fas fa-copy'" aria-hidden="true"></i>
+                        <i :class="copiedId === row.id ? (copyFailed ? 'fas fa-xmark text-danger' : 'fas fa-check text-success') : 'fas fa-copy'" aria-hidden="true"></i>
                     </button>
-                    <span class="visually-hidden" aria-live="polite">{{ copiedId === row.id ? __('message.copied') : '' }}</span>
+                    <span class="visually-hidden" aria-live="polite">{{ copiedId === row.id ? copyText(row.id) : '' }}</span>
                 </div>
             </template>
             <template #action="{ row }">
                 <div class="d-flex gap-1">
                     <button type="button" class="btn btn-light btn-sm"
-                            :aria-label="__('message.edit_webhook_url')"
+                            :aria-label="`${__('message.edit_webhook_url')} – ${row.phone_number}`"
                             v-tooltip="__('message.edit_webhook_url')"
                             @click="openEdit(row)">
                         <i class="fas fa-edit" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="btn btn-light btn-sm"
-                            :aria-label="__('message.Delete')"
-                            v-tooltip="__('message.Delete')"
+                            :aria-label="`${__('message.remove_number')} – ${row.phone_number}`"
+                            v-tooltip="__('message.remove_number')"
                             @click="confirmDelete(row)">
                         <i class="fas fa-trash" aria-hidden="true"></i>
                     </button>
@@ -44,7 +44,7 @@
         <!-- Add: webhook URL modal (before launching Facebook signup) -->
         <Modal :showModal="showWebhookModal" :onClose="closeWebhookModal" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.whatsapp_product_heading') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.whatsapp_product_heading') }}</h2>
             </template>
             <template #fields>
                 <ClientField type="url" name="webhookUrl" required autocomplete="off" :spellcheck="false"
@@ -58,7 +58,6 @@
                 <action-button action="confirm"
                                :label="__('message.save')"
                                :loading="webhookBusy"
-                               :disabled="!webhookUrl"
                                @click="submitWebhook" />
             </template>
         </Modal>
@@ -66,7 +65,7 @@
         <!-- Edit webhook URL modal -->
         <Modal :showModal="showEditModal" :onClose="closeEditModal" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.edit_webhook_url') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.edit_webhook_url') }}</h2>
             </template>
             <template #fields>
                 <ClientField type="url" name="editWebhookUrl" required autocomplete="off" :spellcheck="false"
@@ -79,7 +78,6 @@
                 <action-button action="cancel" @click="closeEditModal" />
                 <action-button action="save"
                                :loading="editBusy"
-                               :disabled="!editUrl"
                                @click="submitEdit" />
             </template>
         </Modal>
@@ -87,14 +85,14 @@
         <!-- Delete confirmation -->
         <Modal :showModal="showDeleteModal" :onClose="closeDeleteModal" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.are_you_sure') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.are_you_sure') }}</h2>
             </template>
             <template #fields>
                 <p class="mb-0">{{ __('message.delete_whatsapp_user_confirm') }} {{ deleteRow?.phone_number || '' }}?</p>
             </template>
             <template #controls>
                 <action-button action="cancel" @click="closeDeleteModal" />
-                <action-button action="delete" :loading="deleteBusy" @click="submitDelete" />
+                <action-button action="delete" :label="__('message.remove_number')" :loading="deleteBusy" @click="submitDelete" />
             </template>
         </Modal>
     </div>
@@ -119,13 +117,16 @@ const baseUrl = useBaseUrl()
 const { formatDateTime } = useDateTime()
 const COMPONENT  = 'whatsapp-panel'
 
-const copiedId = ref(null)
+const copiedId   = ref(null)
+const copyFailed = ref(false)
+const copyText   = id => copiedId.value === id ? __(copyFailed.value ? 'message.copy_failed' : 'message.copied') : __('message.copy')
 
 // DataTable: lazy-mounted when the tab is active (v-if="active"); bump tableKey to refresh.
 const tableKey   = ref(0)
 const numbersUrl = computed(() => `${baseUrl}/whatsapp-client-numbers/${props.order.id}`)
 const columns    = ['phone_number', 'waba_id', 'phone_number_id', 'business_id', 'created_at', 'action']
 const options    = reactive({
+    toolbarPager: true,
     headings: {
         phone_number:    () => __('message.phone_number'),
         waba_id:         () => __('message.waba_id'),
@@ -155,7 +156,8 @@ function refreshTable() {
 
 async function copyValue(id, text) {
     if (!text) return
-    try { await navigator.clipboard.writeText(text) } catch { /* ignore */ }
+    // Only say "Copied" when it was; otherwise tell the user to copy by hand
+    try { await navigator.clipboard.writeText(text); copyFailed.value = false } catch { copyFailed.value = true }
     copiedId.value = id
     setTimeout(() => { copiedId.value = null }, 2000)
 }

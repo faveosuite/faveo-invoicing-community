@@ -306,20 +306,16 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.showAutoRenewTab).toBe(false)
     })
 
-    it('invoiceBadge returns bg-success for paid status', async () => {
+    it('billTone gives invoice and payment statuses the same pill tones as the invoice list', async () => {
         await flushPromises()
-        expect(wrapper.vm.invoiceBadge('paid')).toBe('bg-success')
+        const tone = wrapper.vm.billTone
+        expect(['Paid', 'success'].map(tone)).toEqual(['good', 'good'])
+        expect(['Pending', 'unpaid', 'partially paid'].map(tone)).toEqual(['warn', 'warn', 'warn'])
+        expect(['cancelled', 'overdue', 'failed'].map(tone)).toEqual(['bad', 'bad', 'bad'])
+        expect(tone('unknown')).toBe('muted')
+        expect(tone(null)).toBe('muted')
     })
 
-    it('invoiceBadge returns bg-danger for cancelled status', async () => {
-        await flushPromises()
-        expect(wrapper.vm.invoiceBadge('cancelled')).toBe('bg-danger')
-    })
-
-    it('paymentBadge returns badge bg-success for success status', async () => {
-        await flushPromises()
-        expect(wrapper.vm.paymentBadge('success')).toBe('badge bg-success')
-    })
 
     it('showRenewModal defaults to false', () => {
         expect(wrapper.vm.showRenewModal).toBe(false)
@@ -639,32 +635,6 @@ describe('OrderShow.vue — modal and state helpers', () => {
         s.src = src
         document.head.appendChild(s)
         await expect(wrapper.vm.loadScript(src)).resolves.toBeUndefined()
-    })
-
-    // ── invoiceBadge remaining branches ─────────────────────────────
-    it('invoiceBadge returns bg-warning for pending status', () => {
-        expect(wrapper.vm.invoiceBadge('pending')).toBe('bg-warning text-dark')
-    })
-
-    it('invoiceBadge returns bg-info for partially paid status', () => {
-        expect(wrapper.vm.invoiceBadge('partially paid')).toBe('bg-info text-dark')
-    })
-
-    it('invoiceBadge returns bg-secondary for unknown status', () => {
-        expect(wrapper.vm.invoiceBadge('unknown')).toBe('bg-secondary')
-    })
-
-    // ── paymentBadge remaining branches ─────────────────────────────
-    it('paymentBadge returns badge bg-warning for pending', () => {
-        expect(wrapper.vm.paymentBadge('pending')).toBe('badge bg-warning text-dark')
-    })
-
-    it('paymentBadge returns badge bg-danger for failed', () => {
-        expect(wrapper.vm.paymentBadge('failed')).toBe('badge bg-danger')
-    })
-
-    it('paymentBadge returns badge bg-secondary for unknown', () => {
-        expect(wrapper.vm.paymentBadge('unknown')).toBe('badge bg-secondary')
     })
 
     // ── loadCloud ─────────────────────────────────────────────────────────

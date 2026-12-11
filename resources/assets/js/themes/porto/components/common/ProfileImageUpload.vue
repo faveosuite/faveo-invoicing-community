@@ -14,7 +14,7 @@
 
     <AppModal :showModal="showModal" :onClose="closeModal" :showCloseBtn="false" classname="modal-lg">
         <template #title>
-            <h5 class="modal-title fw-bold">{{ __('message.crop_profile_picture') }}</h5>
+            <h2 class="modal-title h5 fw-bold">{{ __('message.crop_profile_picture') }}</h2>
         </template>
         <template #fields>
             <vue-cropper
@@ -34,13 +34,13 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="rotateImage">
                     <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>{{ __('message.rotate') }}
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" :class="{ active: aspectRatio === 0 }" @click="changeRatio(0)">
+                <button type="button" class="btn btn-sm btn-outline-secondary" :class="{ active: aspectRatio === 0 }" :aria-pressed="aspectRatio === 0 ? 'true' : 'false'" @click="changeRatio(0)">
                     {{ __('message.no_ratio') }}
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" :class="{ active: aspectRatio === 1 }" @click="changeRatio(1)">
+                <button type="button" class="btn btn-sm btn-outline-secondary" :class="{ active: aspectRatio === 1 }" :aria-pressed="aspectRatio === 1 ? 'true' : 'false'" @click="changeRatio(1)">
                     {{ __('message.ratio_1_1') }}
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" :class="{ active: aspectRatio === 16/9 }" @click="changeRatio(16/9)">
+                <button type="button" class="btn btn-sm btn-outline-secondary" :class="{ active: aspectRatio === 16/9 }" :aria-pressed="aspectRatio === 16/9 ? 'true' : 'false'" @click="changeRatio(16/9)">
                     {{ __('message.ratio_16_9') }}
                 </button>
             </div>
@@ -164,7 +164,7 @@ function onSubmit() {
     height: 110px;
     border-radius: 50%;
     overflow: hidden;
-    border: 3px solid #adb5bd;
+    border: 3px solid var(--c-subtle);
     padding: 3px;
     background: #fff;
 }
@@ -181,9 +181,9 @@ function onSubmit() {
     align-items: center;
     justify-content: center;
     height: 100%;
-    background: #e9ecef;
+    background: var(--c-line);
     border-radius: 50%;
-    color: #6c757d;
+    color: var(--c-muted);
     font-weight: bold;
     font-size: 2rem;
 }

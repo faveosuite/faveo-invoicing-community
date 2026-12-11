@@ -8,14 +8,18 @@
                 <TextField v-if="item.type === 'number'" name="quantity" type="number" inputmode="numeric" autocomplete="off" :label="__('message.extra_how_many')"
                            :required="true" :value="String(qty)" :onChange="onQty" />
                 <p class="small">{{ __('message.extra_buy_help') }}</p>
+                <!-- Live: the price is read out when it arrives, and "Calculating…" while it loads -->
+                <div aria-live="polite">
+                <p v-if="quoting" class="small text-muted mb-0"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
                 <div v-if="quote" class="d-flex justify-content-between align-items-center border-top pt-3">
                     <span class="fw-bold text-dark">{{ __('message.price_to_be_paid') }}</span>
-                    <span class="fw-bold text-dark fs-5">{{ quote.currency }} {{ quote.amount }}</span>
+                    <span class="fw-bold text-dark fs-5 tabular-nums">{{ quote.currency }} {{ quote.amount }}</span>
                 </div>
                 <p v-if="quote" class="small text-muted mb-0">{{ __('message.extra_quote_detail', { days: quote.days_left, period: quote.plan_days }) }}</p>
                 <!-- Why Pay is off: nothing to pay, or the quantity isn't valid yet -->
                 <p v-if="quote && quote.amount <= 0" class="small text-warning mb-0 mt-2">{{ __('message.extra_nothing_to_pay') }}</p>
                 <p v-else-if="!quote && !quoting" class="small text-muted mb-0 mt-2">{{ __('message.extra_enter_quantity') }}</p>
+                </div>
             </template>
         </template>
         <template #controls>

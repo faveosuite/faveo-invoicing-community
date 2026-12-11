@@ -1,50 +1,62 @@
 <template>
     <div>
         <AppCard :title="__('message.change_password')">
-        <form @submit.prevent="submitPassword" class="needs-validation">
-
-            <ClientField type="password" name="old_password"
-                         :label="__('message.current_password')"
-                         v-model="form.old_password"
-                         :error="errors.old_password"
-                         @update:modelValue="setFieldError('old_password', undefined)"
-                         autocomplete="current-password"
-                         :required="true" />
-
-            <ClientField type="password" name="new_password"
-                         :label="__('message.new_password')"
-                         v-model="form.new_password"
-                         :error="errors.new_password"
-                         @update:modelValue="setFieldError('new_password', undefined)"
-                         @focus="passwordFocused = true" @blur="passwordFocused = false"
-                         autocomplete="new-password"
-                         :required="true" />
-
-            <div v-if="passwordFocused || errors.new_password" class="mb-3 text-1">
-                <strong class="d-block mb-1 text-dark">{{ __('message.password_requirements') }}</strong>
-                <ul class="list-unstyled mb-0" aria-live="polite">
-                    <li v-for="c in checklist" :key="c.key" :class="c.ok ? 'text-success' : 'text-danger'">
-                        <i class="fas" :class="c.ok ? 'fa-check' : 'fa-times'" aria-hidden="true"></i> {{ c.label }}
-                    </li>
-                </ul>
-            </div>
-
-            <ClientField type="password" name="confirm_password"
-                         :label="__('message.confirm_password')"
-                         v-model="form.confirm_password"
-                         :error="errors.confirm_password"
-                         @update:modelValue="setFieldError('confirm_password', undefined)"
-                         autocomplete="new-password"
-                         :required="true" />
-
-            <div class="form-group row">
-                <div class="form-group col-lg-9"></div>
-                <div class="form-group col-lg-3">
-                    <button type="submit" class="btn btn-primary btn-modern float-end" :disabled="saving">
-                        <i v-if="saving" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>
-                        {{ __('message.change_password') }}
-                    </button>
+        <form @submit.prevent="submitPassword" class="needs-validation profile-narrow">
+            <section class="profile-section" aria-labelledby="pw-title">
+                <h2 id="pw-title" class="profile-section-title">{{ __('message.change_password') }}</h2>
+                <p class="profile-section-lede">{{ __('message.password_tab_description') }}</p>
+                <div class="row">
+                    <div class="col-12">
+                        <ClientField type="password" name="old_password"
+                                     :label="__('message.current_password')"
+                                     v-model="form.old_password"
+                                     :error="errors.old_password"
+                                     @update:modelValue="setFieldError('old_password', undefined)"
+                                     autocomplete="current-password"
+                                     :required="true" />
+                    </div>
                 </div>
+                <div class="row">
+                    <div class="col-12">
+                        <ClientField type="password" name="new_password"
+                                     :label="__('message.new_password')"
+                                     v-model="form.new_password"
+                                     :error="errors.new_password"
+                                     @update:modelValue="setFieldError('new_password', undefined)"
+                                     @focus="passwordFocused = true" @blur="passwordFocused = false"
+                                     autocomplete="new-password"
+                                     :required="true" />
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-12">
+                        <ClientField type="password" name="confirm_password"
+                                     :label="__('message.confirm_password')"
+                                     v-model="form.confirm_password"
+                                     :error="errors.confirm_password"
+                                     @update:modelValue="setFieldError('confirm_password', undefined)"
+                                     autocomplete="new-password"
+                                     :required="true" />
+                    </div>
+                </div>
+                <div v-if="passwordFocused || errors.new_password" class="profile-pw-rules">
+                    <strong class="d-block mb-1 text-dark">{{ __('message.password_requirements') }}</strong>
+                    <ul class="list-unstyled mb-0">
+                        <li v-for="c in checklist" :key="c.key" :class="c.ok ? 'text-success' : 'text-danger'">
+                            <i class="fas" :class="c.ok ? 'fa-check' : 'fa-times'" aria-hidden="true"></i> {{ c.label }}
+                            <span class="visually-hidden">({{ c.ok ? __('message.pwd_rule_met') : __('message.pwd_rule_not_met') }})</span>
+                        </li>
+                    </ul>
+                </div>
+                <!-- Always in the page (a live region inside v-if isn't heard); one short line per change -->
+                <span class="visually-hidden" aria-live="polite">{{ form.new_password ? __('message.pwd_requirements_met', { met: checklist.filter(c => c.ok).length, total: checklist.length }) : '' }}</span>
+            </section>
+
+            <div class="profile-actions">
+                <button type="submit" class="btn btn-primary" :disabled="saving">
+                    <i v-if="saving" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>
+                    {{ __('message.change_password') }}
+                </button>
             </div>
 
         </form>

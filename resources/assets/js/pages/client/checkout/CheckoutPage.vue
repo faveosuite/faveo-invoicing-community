@@ -9,6 +9,7 @@
         <template v-if="mode === 'invoice'">
           <i class="fas fa-file-invoice fa-3x text-color-grey-lighten mb-3 d-block" aria-hidden="true"></i>
           <p class="text-color-grey mb-0">{{ invError || __('message.err_msg') }}</p>
+          <RouterLink to="/my-invoices" class="btn btn-light mt-3">{{ __('message.back_to_invoices') }}</RouterLink>
         </template>
         <template v-else>
           <i class="fas fa-shopping-cart fa-3x text-color-grey-lighten mb-3 d-block" aria-hidden="true"></i>
@@ -40,13 +41,13 @@
                     <i v-else class="fas fa-box"></i>
                   </span>
                   <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold text-color-dark">{{ item.name }}</div>
+                    <div class="fw-semibold text-color-dark text-break">{{ item.name }}</div>
                     <div v-if="item.meta.length" class="co-meta">{{ item.meta.join(' · ') }}</div>
                     <div v-for="e in (item.extras || [])" :key="e.entitlement_id" class="co-note">{{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></div>
                   </div>
-                  <span class="co-price">{{ symbol }}{{ item.line_total }}</span>
+                  <span class="co-price tabular-nums">{{ symbol }}{{ item.line_total }}</span>
                   <button v-if="mode === 'cart'" type="button" class="btn btn-sm border-0 text-color-grey px-2"
-                          :aria-label="`${__('message.remove')} ${item.name}`" :disabled="cartStore.loading" @click="remove(item.id)">
+                          :aria-label="`${__('message.remove')} ${item.name}`" :disabled="cartStore.loading" @click="removingId = item.id">
                     <i class="fas fa-times" aria-hidden="true"></i>
                   </button>
                 </li>
@@ -64,7 +65,7 @@
                 <p v-if="!gateways.length" class="co-note mb-0">{{ __('message.no_payment_gateway') }}</p>
                 <label v-for="gateway in gateways" :key="gateway.name" class="co-gateway" :class="{ 'is-selected': selectedGateway === gateway.name }">
                   <input v-model="selectedGateway" type="radio" class="form-check-input" name="payment_gateway" :value="gateway.name" />
-                  <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" :alt="gateway.name" @error="onLogoError($event, gateway.name)" />
+                  <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" :alt="gateway.name" width="100" height="24" @error="onLogoError($event, gateway.name)" />
                   <span class="flex-grow-1 co-note">{{ gatewayNote(gateway.name) }}</span>
                 </label>
                 <p v-if="selectedFee" class="co-note mt-3 mb-0" role="status">
@@ -163,7 +164,7 @@
                 <button type="button" class="btn btn-primary btn-modern w-100 text-uppercase py-3 mt-3"
                         :disabled="!canProceed" :aria-describedby="needsGatewayChoice ? 'proceed-hint' : undefined" @click="proceed">
                   <span v-if="placing" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-                  {{ placing ? __('message.please_wait') : __('message.proceed') }}
+                  {{ placing ? __('message.please_wait') : (mode === 'invoice' ? __('message.pay_now') : __('message.place_order')) }}
                 </button>
                 <p v-if="needsGatewayChoice" id="proceed-hint" class="co-note text-center mt-2 mb-0">{{ __('message.co_choose_payment_hint') }}</p>
                 <p v-if="mode === 'cart'" class="co-note text-center mt-3 mb-0">
@@ -182,7 +183,7 @@
          for orders placed without opting in here. -->
     <Modal :showModal="showAutoRenewModal" :onClose="closeAutoRenewModal" :showCloseBtn="false">
       <template #title>
-        <h5 class="modal-title fw-bold">{{ __('message.auto_renew_modal_title') }}</h5>
+        <h2 class="modal-title h5 fw-bold">{{ __('message.auto_renew_modal_title') }}</h2>
       </template>
       <template #fields>
         <p class="mb-0">{{ __('message.auto_renew_modal_body') }}</p>
@@ -190,6 +191,14 @@
       <template #controls>
         <action-button action="confirm" variant="light" icon="fas fa-arrow-right" :label="__('message.decline_and_proceed')" @click="submitOrder(false)" />
         <action-button action="confirm" :label="__('message.enable_and_proceed')" @click="submitOrder(true)" />
+      </template>
+    </Modal>
+    <Modal :showModal="!!removing" :onClose="() => (removingId = null)" :showCloseBtn="false" classname="modal-md">
+      <template #title><h2 class="modal-title h5 mb-0">{{ __('message.cart_remove_title', { name: removing?.name ?? '' }) }}</h2></template>
+      <template #fields><p class="mb-0">{{ __('message.cart_remove_body') }}</p></template>
+      <template #controls>
+        <action-button action="cancel" @click="removingId = null" />
+        <action-button action="remove" :label="__('message.cart_remove_confirm')" :loading="cartStore.loading" @click="confirmRemove" />
       </template>
     </Modal>
   </div>
@@ -403,8 +412,12 @@ async function removeCoupon() {
   await cartStore.fetchCheckout()
 }
 
-async function remove(itemId) {
-  await cartStore.removeItem(itemId)
+// Removing takes the plan's add-ons and settings with it: confirm first (same as the cart page)
+const removingId = ref(null)
+const removing   = computed(() => displayItems.value.find(i => i.id === removingId.value) ?? null)
+async function confirmRemove() {
+  await cartStore.removeItem(removingId.value)
+  removingId.value = null
   await cartStore.fetchCheckout()
 }
 

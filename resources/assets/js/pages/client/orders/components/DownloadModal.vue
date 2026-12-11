@@ -8,7 +8,7 @@
         :showControls="false"
     >
         <template #title>
-            <h5 class="modal-title fw-semibold">{{ __('message.download_product', { product: downloadRow?.product_name ?? '' }) }}</h5>
+            <h2 class="modal-title h5 fw-semibold">{{ __('message.download_product', { product: downloadRow?.product_name ?? '' }) }}</h2>
         </template>
         <template #fields>
             <Alert componentName="order-download" />
@@ -17,7 +17,7 @@
 
             <div v-else-if="!featured.length" class="text-center py-5 px-3">
                 <i class="fa-solid fa-box-open fs-1 text-body-tertiary mb-3 d-block" aria-hidden="true"></i>
-                <h6 class="fw-semibold mb-1">{{ __('message.no_versions_yet') }}</h6>
+                <h3 class="h6 fw-semibold mb-1">{{ __('message.no_versions_yet') }}</h3>
                 <p class="text-body-secondary small mb-0">{{ __('message.no_versions_yet_hint') }}</p>
             </div>
 
@@ -66,11 +66,15 @@
                          Notes keep their formatting (headings, lists); long ones are clamped until "Show more". -->
                     <div v-if="version.description" class="mt-3 pt-3 border-top">
                         <div class="fw-medium text-body-emphasis mb-1">{{ __('message.release_notes') }}</div>
-                        <div :class="['release-notes text-body-secondary', { 'release-notes-clamped': notesTruncated(version.description) && !openNotes.has(version.version) }]"
+                        <!-- HTML cleaned server-side (ClientController::safeReleaseNotes) -->
+                        <div :id="`notes-${version.version}`"
+                             :class="['release-notes text-body-secondary', { 'release-notes-clamped': longNotes(version) && !openNotes.has(version.version) }]"
                              v-html="version.description"></div> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
-                        <a v-if="notesTruncated(version.description)" href="#" class="text-decoration-none" @click.prevent="toggleNotes(version.version)">
+                        <button v-if="longNotes(version)" type="button" class="btn btn-link p-0 text-decoration-none"
+                                :aria-expanded="openNotes.has(version.version) ? 'true' : 'false'" :aria-controls="`notes-${version.version}`"
+                                @click="toggleNotes(version.version)">
                             {{ openNotes.has(version.version) ? __('message.show_less') : __('message.show_more') }}
-                        </a>
+                        </button>
                     </div>
                 </div>
 
@@ -88,7 +92,7 @@
                         <template #version="{ row }">
                             <span class="text-nowrap">
                                 <i v-if="releaseTypes[row.release_type]" :class="[releaseTypes[row.release_type].icon, 'me-2']"
-                                   v-tooltip="releaseTypes[row.release_type].label" :aria-label="releaseTypes[row.release_type].label"></i>{{ row.version }}
+                                   v-tooltip="releaseTypes[row.release_type].label" aria-hidden="true"></i><span v-if="releaseTypes[row.release_type]" class="visually-hidden">{{ releaseTypes[row.release_type].label }}: </span>{{ row.version }}
                             </span>
                         </template>
                         <template #created_at="{ row }"><span class="text-nowrap">{{ formatDate(row.created_at) }}</span></template>
@@ -137,6 +141,7 @@ const releaseTypes = {
     beta:        { icon: 'fa-solid fa-bug text-info',             label: __('message.beta') },
 }
 const versionOptions = reactive({
+    toolbarPager: true,
     headings: {
         version:    () => __('message.version'),
         created_at: () => __('message.released'),
@@ -182,7 +187,13 @@ function featuredLabel(version) {
 
 // Release notes are HTML (GitHub Markdown is converted server-side); long ones get clamped.
 const NOTES_PREVIEW = 150
-const notesTruncated = (html) => new DOMParser().parseFromString(html ?? '', 'text/html').body.textContent.trim().length > NOTES_PREVIEW
+// Parsed once per release (not on every render): cached by its HTML
+const notesLength = new Map()
+function longNotes(version) {
+    const html = version.description ?? ''
+    if (!notesLength.has(html)) notesLength.set(html, new DOMParser().parseFromString(html, 'text/html').body.textContent.trim().length)
+    return notesLength.get(html) > NOTES_PREVIEW
+}
 
 function toggleNotes(key) {
     const next = new Set(openNotes.value)

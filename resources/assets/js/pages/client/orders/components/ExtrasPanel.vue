@@ -9,7 +9,7 @@
         <template v-else>
             <!-- What the order has: one table row each, actions folded into one menu -->
             <template v-if="owned.length">
-                <h2 class="extras-heading">{{ __('message.extras_yours') }}</h2>
+                <h4 class="extras-heading">{{ __('message.extras_yours') }}</h4>
                 <div class="extras-table-wrap mb-4">
                     <table class="table extras-table mb-0">
                         <thead>
@@ -32,24 +32,7 @@
                                 <td><span class="badge extras-status" :class="status(item).cls">{{ status(item).text }}</span></td>
                                 <td class="d-none d-md-table-cell text-muted">{{ priceText(item) }}</td>
                                 <td class="text-end">
-                                    <div class="dropdown extras-menu" @keydown.esc="menuFor = null">
-                                        <button type="button" class="btn btn-light btn-sm extras-more" :aria-expanded="menuFor === item.id"
-                                                :aria-label="`${__('message.actions')}: ${item.label}`" @click.stop="menuFor = menuFor === item.id ? null : item.id">
-                                            <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
-                                        </button>
-                                        <ul class="dropdown-menu dropdown-menu-end" :class="{ show: menuFor === item.id }" @click="menuFor = null">
-                                            <li v-if="item.can_buy">
-                                                <button type="button" class="dropdown-item" @click="emit('buy', item)">
-                                                    <i class="fas fa-cart-plus me-2" aria-hidden="true"></i>{{ __('message.extra_buy_more') }}
-                                                </button>
-                                            </li>
-                                            <li>
-                                                <button type="button" class="dropdown-item" @click="openRenewal(item)">
-                                                    <i class="fas fa-sliders me-2" aria-hidden="true"></i>{{ __('message.extra_renewal') }}
-                                                </button>
-                                            </li>
-                                        </ul>
-                                    </div>
+                                    <RowMenu :items="menuItems(item)" :label="`${__('message.actions')}: ${item.label}`" />
                                 </td>
                             </tr>
                         </tbody>
@@ -60,7 +43,7 @@
             <!-- What can still be added: a few cards, the rest behind Show all; a filter once the list is long -->
             <template v-if="available.length">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <h2 class="extras-heading mb-0">{{ __('message.extras_available') }}</h2>
+                    <h4 class="extras-heading mb-0">{{ __('message.extras_available') }}</h4>
                     <input v-if="available.length > SHOWN" v-model="search" type="search" class="form-control form-control-sm extras-search" name="extra_search"
                            :placeholder="__('message.extra_search')" :aria-label="__('message.extra_search')" autocomplete="off" spellcheck="false" />
                 </div>
@@ -86,7 +69,7 @@
 
             <!-- Not buyable right now (e.g. the order must be renewed first): shown greyed, with the reason, so they still know -->
             <template v-if="!available.length && locked.length">
-                <h2 class="extras-heading">{{ __('message.extras_available') }}</h2>
+                <h4 class="extras-heading">{{ __('message.extras_available') }}</h4>
                 <p class="text-2 mb-3">{{ locked[0].reason }}</p>
                 <div class="row g-3">
                     <div v-for="item in locked" :key="item.id" class="col-sm-6 col-xl-4">
@@ -123,12 +106,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { __ } from '@/plugins/i18n'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { extraPrice } from './extraPrice.js'
 import Alert from '@/components/Reusable/Alert.vue'
+import RowMenu from './RowMenu.vue'
 import TextField from '@/components/Reusable/FormField/TextField.vue'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 
@@ -153,11 +137,11 @@ const renewQty   = ref(0)
 const renewError = ref('')
 const search     = ref('')
 const showAll    = ref(false)
-// The row whose ⋯ menu is open; a click anywhere else closes it.
-const menuFor    = ref(null)
-const closeMenu  = () => (menuFor.value = null)
-onMounted(() => document.addEventListener('click', closeMenu))
-onBeforeUnmount(() => document.removeEventListener('click', closeMenu))
+// Each owned extra's ⋯ menu
+const menuItems = item => [
+    item.can_buy && { label: __('message.extra_buy_more'), icon: 'fas fa-cart-plus', action: () => emit('buy', item) },
+    { label: __('message.extra_renewal'), icon: 'fas fa-sliders', action: () => openRenewal(item) },
+].filter(Boolean)
 
 const priceText = item => extraPrice(item)
 
@@ -189,7 +173,10 @@ async function saveRenewal() {
     // 0 cancels it; never more than the order has
     const max = changing.value.quantity
     renewError.value = Number.isInteger(renewQty.value) && renewQty.value >= 0 && renewQty.value <= max ? '' : __('message.extra_reduce_range', { min: 0, max })
-    if (renewError.value) return
+    if (renewError.value) {
+        nextTick(() => document.querySelector('.modal.show .is-invalid, .modal.show [aria-invalid="true"]')?.focus())
+        return
+    }
     submitting.value = true
     try {
         const res = await http.post(`/my-order/${props.orderId}/extras/${changing.value.id}/renewal`, { quantity: renewQty.value })

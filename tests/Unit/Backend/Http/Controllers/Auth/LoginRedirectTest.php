@@ -125,7 +125,7 @@ class LoginRedirectTest extends DBTestCase
 
     public function test_opening_the_home_page_keeps_the_admin_landing_page(): void
     {
-        $this->get('/')->assertRedirect(url('store')); // public: guests land on the store, nothing is saved
+        $this->get('/')->assertOk(); // public: guests get the home page, nothing is saved
 
         $this->login($this->admin())->assertJsonPath('data.redirect', url('/admin'));
     }

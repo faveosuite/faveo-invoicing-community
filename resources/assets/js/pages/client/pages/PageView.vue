@@ -9,14 +9,15 @@
 
         <div v-else class="text-center py-5">
             <i class="fas fa-file-alt fa-3x text-muted mb-3" aria-hidden="true"></i>
-            <h2 class="text-muted">{{ __('message.page_not_found') }}</h2>
+            <h1 class="h2 text-muted">{{ __('message.page_not_found') }}</h1>
+            <RouterLink to="/" class="btn btn-primary mt-3">{{ __('message.go_to_home') }}</RouterLink>
         </div>
     </div>
 </template>
 
 <script setup>
 import { ref, watch, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { errorHandler } from '@/helpers/responseHandler.js'

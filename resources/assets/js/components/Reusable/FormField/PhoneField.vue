@@ -6,7 +6,9 @@
         <input
             ref="phoneRef"
             :id="name"
+            :name="name"
             type="tel"
+            autocomplete="tel-national"
             :class="['form-control', { 'is-invalid': fieldError }]"
             :value="value"
             @input="onInput"

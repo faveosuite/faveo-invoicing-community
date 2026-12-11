@@ -48,6 +48,7 @@ export function useStickyHeader(headerSelector = '#header') {
             const active = enableOnMobile || globalThis.innerWidth >= MOBILE_BREAKPOINT
                 ? globalThis.scrollY >= startAt
                 : false
+            if (active === isStickyActive.value) return // nothing changed since the last scroll event
             html.classList.toggle('sticky-header-active', active)
             // Keep anchor/focus scrolling from landing under the fixed header.
             html.style.scrollPaddingTop = active ? `${headerHeight}px` : ''
@@ -58,9 +59,15 @@ export function useStickyHeader(headerSelector = '#header') {
         updateSticky()
 
         scrollHandler = updateSticky
+        // Measure only while not sticky: the sticky header hides its top strip, so measuring
+        // then would shrink the spacer and make the page jump. One run per frame.
+        let frame = 0
         resizeHandler = () => {
-            setSpacerHeight()
-            updateSticky()
+            cancelAnimationFrame(frame)
+            frame = requestAnimationFrame(() => {
+                if (!isStickyActive.value) setSpacerHeight()
+                updateSticky()
+            })
         }
 
         globalThis.addEventListener('scroll', scrollHandler, { passive: true })

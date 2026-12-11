@@ -8,7 +8,7 @@
     </template>
 
     <template #fields>
-      <fieldset v-if="item" :disabled="busy">
+      <fieldset v-if="item" :disabled="busy" :aria-busy="busy">
         <!-- Quantity -->
         <div v-if="item.can_modify_quantity" class="opt-row">
           <span class="fw-semibold text-color-dark">{{ __('message.quantity') }}</span>
@@ -71,7 +71,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { __ } from '@/plugins/i18n'
 import { useAuthStore } from '@/core/stores/auth'
 import Modal from '../common/Modal.vue'
@@ -82,6 +82,14 @@ import { useCartLine } from './useCartLine'
 const props = defineProps({
   item: { type: Object, default: null },
   busy: { type: Boolean, default: false },
+})
+
+// Disabling the fieldset while a change saves drops keyboard focus to <body>;
+// put it back on the same control once the save is done
+let focusedId = null
+watch(() => props.busy, (busy) => {
+  if (busy) { focusedId = document.activeElement?.id || null; return }
+  if (focusedId) nextTick(() => document.getElementById(focusedId)?.focus())
 })
 const emit = defineEmits(['close', 'update'])
 
@@ -110,6 +118,6 @@ function setExtra(extra, quantity) {
 <style scoped>
 .opt-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 64px; padding: .75rem 0; border-bottom: 1px solid rgba(0, 0, 0, .06); }
 .form-check-input { cursor: pointer; }
-.form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
+.form-check-input:checked { background-color: var(--c-primary); border-color: var(--c-primary); }
 .form-check-label { cursor: pointer; }
 </style>
