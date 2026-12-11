@@ -4,7 +4,6 @@ namespace Tests\Unit\Backend\Http\Controllers\Front;
 
 use App\Http\Controllers\Github\GithubApiController;
 use App\License\Models\Installation;
-use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
