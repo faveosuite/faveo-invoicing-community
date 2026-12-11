@@ -14,262 +14,297 @@
                 </div>
             </div>
 
+            <!-- The product issues licenses but this order has none: broken data, say so plainly -->
+            <div v-if="licenseMissing" class="alert alert-danger d-flex align-items-start gap-2" role="alert">
+                <i class="fas fa-key mt-1" aria-hidden="true"></i>
+                <div>
+                    <strong>{{ __('message.order_license_missing') }}</strong>
+                    <div class="small">{{ __('message.order_license_missing_body') }}</div>
+                </div>
+            </div>
+
             <!-- Announces "Copied" for the copy buttons -->
             <span class="visually-hidden" aria-live="polite">{{ copyNotice }}</span>
 
-            <!-- ── 1. Order summary ── -->
+            <!-- ── Top: which order, its state, and the whole-order actions ── -->
+            <!-- One outer card; a grey bar inside says which order it is and holds the whole-order actions -->
             <div class="card card-light">
                 <div class="card-header">
-                    <h4 class="card-title d-flex flex-wrap align-items-center gap-2">
-                        <span translate="no">{{ __('message.order_number_title', { number: order?.number }) }}</span>
+                    <h4 class="card-title">{{ __('message.order_overview') }}</h4>
+                </div>
+
+            <div class="card-body pb-0">
+            <div class="bg-light border rounded p-2 ps-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="fw-bold d-flex align-items-center gap-1" translate="no">
+                        {{ __('message.order_number_title', { number: order?.number }) }}
                         <action-button variant="tool" class="p-0" :iconOnly="true" :icon="copiedFlags.number ? 'fas fa-check' : 'far fa-copy'"
                                        :label="__('message.order_copy_number')" v-tooltip="copiedFlags.number ? __('message.copied') : __('message.order_copy_number')"
                                        @click="copyText(order?.number, 'number')" />
-                        <span class="badge" :class="BADGE[statusTone]">{{ order?.order_status || '—' }}</span>
-                        <span class="badge bg-info"><i :class="isCloud ? 'fas fa-cloud' : 'fas fa-server'" class="me-1" aria-hidden="true"></i>{{ isCloud ? __('message.order_type_cloud') : __('message.order_type_self_hosted') }}</span>
-                    </h4>
-                    <div class="card-tools d-flex align-items-center gap-1">
-                        <template v-if="canRenew">
-                            <action-button v-if="!renewBlockedReason" :to="`/orders/${orderId}/renew`" variant="light" class="btn-xs" icon="fas fa-rotate" :label="__('message.renew_order')" />
-                            <span v-else tabindex="0" v-tooltip="renewBlockedReason" :aria-label="`${__('message.renew_order')}: ${renewBlockedReason}`">
-                                <action-button variant="light" class="btn-xs" icon="fas fa-rotate" :label="__('message.renew_order')" :disabled="true" />
-                            </span>
-                        </template>
-                        <!-- Destructive, so it sits last and asks first -->
-                        <action-button action="delete" variant="light" class="btn-xs" :label="__('message.order_delete_button')" @click="showDeleteModal = true" />
+                    </span>
+                    <span class="badge" :class="BADGE[statusTone]">{{ __(`message.order_state_${state}`) }}</span>
+                    <span class="badge bg-info"><i :class="KIND[kind].icon" class="me-1" aria-hidden="true"></i>{{ __(KIND[kind].label) }}</span>
+                    <span class="text-muted small">{{ __('message.order_ordered_on') }} {{ order?.created_at ? formatDate(order.created_at) : '—' }}</span>
+                </div>
+                <div class="d-flex flex-wrap gap-1">
+                <template v-if="canRenew">
+                    <action-button v-if="!renewBlockedReason" :to="`/orders/${orderId}/renew`" variant="light" class="btn-xs bg-white" icon="fas fa-rotate" :label="__('message.renew_order')" />
+                    <span v-else tabindex="0" v-tooltip="renewBlockedReason" :aria-label="`${__('message.renew_order')}: ${renewBlockedReason}`">
+                        <action-button variant="light" class="btn-xs bg-white" icon="fas fa-rotate" :label="__('message.renew_order')" :disabled="true" />
+                    </span>
+                </template>
+                <!-- Destructive, so it sits last and asks first -->
+                <action-button action="delete" variant="outline-danger" class="btn-xs bg-white" :label="__('message.order_delete_button')" @click="showDeleteModal = true" />
+                </div>
+            </div>
+            <div class="row">
+                <!-- ── Left: the order's facts, then auto-renewal ── -->
+                <div class="col-md-4">
+                    <div class="card card-light">
+                        <div class="card-header"><h4 class="card-title">{{ __('message.order_details') }}</h4></div>
+                        <div class="card-body p-0">
+                            <p v-if="kind === 'service'" class="text-muted small px-3 pt-3 mb-0">{{ __('message.order_service_note') }}</p>
+                            <ul class="list-group list-group-flush mb-0">
+                                <li class="list-group-item d-flex justify-content-between gap-3 px-3">
+                                    <span class="fw-bold">{{ __('message.product') }}</span>
+                                    <span class="text-end text-break">
+                                        <router-link v-if="order?.product_relation" :to="`/products/${order.product_relation.id}/edit`">{{ order.product_relation.name }}</router-link>
+                                        <template v-else>—</template>
+                                    </span>
+                                </li>
+                                <li v-if="planName" class="list-group-item d-flex justify-content-between gap-3 px-3">
+                                    <span class="fw-bold">{{ __('message.plan') }}</span>
+                                    <span class="text-end text-break">
+                                        <router-link v-if="order.subscription.plan.id" :to="`/products/plans/${order.subscription.plan.id}/edit`">{{ planName }}</router-link>
+                                        <template v-else>{{ planName }}</template>
+                                    </span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-3 px-3">
+                                    <span class="fw-bold">{{ __('message.customer') }}</span>
+                                    <span class="text-end text-break">
+                                        <router-link v-if="order?.user?.id" :to="`/users/${order.user.id}`">{{ userName }}</router-link>
+                                        <template v-else>{{ userName }}</template>
+                                    </span>
+                                </li>
+                                <li v-if="order?.user?.email" class="list-group-item d-flex justify-content-between gap-3 px-3">
+                                    <span class="fw-bold">{{ __('message.email') }}</span>
+                                    <span class="text-end text-break d-flex align-items-center gap-1">
+                                        {{ order.user.email }}
+                                        <action-button variant="tool" class="p-0" :iconOnly="true" :icon="copiedFlags.email ? 'fas fa-check' : 'far fa-copy'"
+                                                       :label="__('message.copy')" v-tooltip="copiedFlags.email ? __('message.copied') : __('message.copy')"
+                                                       @click="copyText(order.user.email, 'email')" />
+                                    </span>
+                                </li>
+                                <li v-if="term" class="list-group-item d-flex justify-content-between align-items-center gap-3 px-3">
+                                    <span class="fw-bold">{{ __('message.order_subscription_ends') }}</span>
+                                    <span class="text-end d-flex align-items-center gap-1">
+                                        {{ term.endText }}
+                                        <span v-if="term.hint" class="badge" :class="BADGE[term.tone]">{{ term.hint }}</span>
+                                        <action-button variant="tool" class="p-0" :iconOnly="true" icon="fas fa-pen" :label="__('message.order_change_date')" v-tooltip="__('message.order_change_date')" @click="openDate(term.date)" />
+                                    </span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Auto renewal: hidden when nothing on the order expires -->
+                    <div v-if="canRenew" class="card card-light">
+                        <div class="card-header">
+                            <h4 id="order-auto-renewal-label" class="card-title">{{ __('message.auto_renewal') }}</h4>
+                            <div class="card-tools d-flex align-items-center gap-2">
+                                <span v-if="autoRenewal?.state && autoRenewal.state !== 'active'" class="badge" :class="renewBadge">{{ autoRenewal.state_label }}</span>
+                                <Switch :key="`renew-${switchKey}`" name="auto_renewal" labelledby="order-auto-renewal-label" :value="isSubscribed == 1"
+                                        :disabled="isSubscribed != 1 || saving.renewal" :onChange="askRenewalOff" />
+                            </div>
+                        </div>
+                        <div class="card-body" :class="{ 'p-0': autoRenewal?.state_label }">
+                            <ul v-if="autoRenewal?.state_label" class="list-group list-group-flush mb-0">
+                                <li v-for="[label, value] in autoRenewalFacts" :key="label" class="list-group-item d-flex justify-content-between gap-3 px-3">
+                                    <span class="fw-bold">{{ label }}</span>
+                                    <span class="text-end text-break">{{ value || '—' }}</span>
+                                </li>
+                            </ul>
+                            <p v-else class="text-muted small mb-0">{{ __('message.order_manual_renewal') }}</p>
+                        </div>
                     </div>
                 </div>
-                <div class="card-body">
-                    <div class="row g-3">
-                        <!-- Product -->
-                        <div class="col-md-6 col-xl-3">
-                            <div class="border rounded p-3 h-100">
-                                <span class="form-label fw-bold d-block">{{ __('message.product') }}</span>
-                                <router-link v-if="order?.product_relation" :to="`/products/${order.product_relation.id}/edit`">{{ order.product_relation.name }}</router-link>
-                                <span v-else>—</span>
-                                <div v-if="planName" class="small text-muted">
-                                    {{ __('message.plan') }}:
-                                    <router-link v-if="order.subscription.plan.id" :to="`/products/plans/${order.subscription.plan.id}/edit`">{{ planName }}</router-link>
-                                    <template v-else>{{ planName }}</template>
+
+                <!-- ── Right: the license, where it's installed, then the long lists ── -->
+                <div class="col-md-8">
+                    <!-- License: the key, how many installs it allows, and offline (file) mode -->
+                    <div v-if="hasLicense" class="card card-light">
+                        <div class="card-header">
+                            <h4 class="card-title">{{ __('message.order_license') }}</h4>
+                            <div class="card-tools">
+                                <action-button variant="tool" :iconOnly="true" :icon="keyHidden ? 'far fa-eye' : 'far fa-eye-slash'" :aria-pressed="!keyHidden"
+                                               :label="keyHidden ? __('message.order_show') : __('message.order_hide')" v-tooltip="keyHidden ? __('message.order_show') : __('message.order_hide')"
+                                               @click="keyHidden = !keyHidden" />
+                                <action-button variant="tool" :iconOnly="true" :icon="copied ? 'fas fa-check' : 'far fa-copy'"
+                                               :label="copied ? __('message.copied') : __('message.copy')" v-tooltip="copied ? __('message.copied') : __('message.copy')"
+                                               @click="copyLicenseCode" />
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <span class="form-label fw-bold d-block">{{ __('message.order_license_key') }}</span>
+                            <code class="fs-5 text-body text-break d-block" translate="no" :aria-hidden="keyHidden || undefined">{{ keyText }}</code>
+                            <span v-if="keyHidden" class="visually-hidden">{{ __('message.order_key_hidden', { last: keyChunks.at(-1) }) }}</span>
+                            <p v-if="kind === 'cloud'" class="text-muted small mb-0 mt-2">{{ __('message.order_cloud_key_note') }}</p>
+
+                            <template v-if="kind === 'self_hosted'">
+                                <hr>
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="fw-bold">{{ __('message.installations') }}</span>
+                                    <action-button variant="tool" class="p-0" icon="fas fa-pen" :label="__('message.order_edit_limit')" @click="openLicenseEditModal" />
                                 </div>
-                                <div class="small text-muted">{{ __('message.order_ordered_on') }}: {{ order?.created_at ? formatDate(order.created_at) : '—' }}</div>
+                                <div v-if="installLimit && installLimit <= 10" class="d-flex gap-1 mb-2" aria-hidden="true">
+                                    <span v-for="n in installLimit" :key="n" class="flex-fill rounded-pill" style="height: 8px"
+                                          :class="n <= installs.length ? 'bg-primary' : 'bg-primary-subtle'"></span>
+                                </div>
+                                <p class="text-muted small mb-0">{{ installLeft }}</p>
+
+                                <hr>
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <span id="order-license-mode-label" class="fw-bold">{{ __('message.localized_license') }}</span>
+                                    <Switch :key="`mode-${switchKey}`" name="license_mode" labelledby="order-license-mode-label" :value="order?.license_mode === 'File'"
+                                            :disabled="saving.licenseMode" :onChange="askLicenseMode" />
+                                </div>
+                                <p class="text-muted small mb-0 mt-1">{{ __('message.order_localized_hint') }}</p>
+                                <div v-if="order?.license_mode === 'File'" class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                                    <span v-if="isLicenseBound()" class="badge bg-success text-wrap text-start">
+                                        <i class="fas fa-link me-1" aria-hidden="true"></i>{{ __('message.order_bound_to') }} <span translate="no">{{ licenseDetails.license_domain || licenseDetails.license_ip }}</span>
+                                    </span>
+                                    <span v-else class="badge bg-warning text-dark text-wrap text-start"><i class="far fa-clock me-1" aria-hidden="true"></i>{{ __('message.order_not_bound') }}</span>
+                                    <action-button action="download" variant="light" class="btn-xs" :label="__('message.download_license_file')" @click="handleDownloadClick" />
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Cloud: the instance we host for them -->
+                    <div v-if="kind === 'cloud'" class="card card-light">
+                        <div class="card-header"><h4 class="card-title">{{ __('message.order_cloud_instance') }}</h4></div>
+                        <div class="card-body"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="min-w-0">
+                                <span class="form-label fw-bold d-block mb-0">{{ __('message.order_cloud_domain') }}</span>
+                                <span v-if="cloudDomain" class="text-break" translate="no">{{ cloudDomain }}</span>
+                                <span v-else class="text-muted">{{ __('message.order_cloud_not_ready') }}</span>
+                            </div>
+                            <a v-if="cloudDomain" :href="cloudUrl" target="_blank" rel="noopener" class="btn btn-xs btn-light">
+                                <i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i>{{ __('message.open') }}
+                            </a>
+                        </div></div>
+                    </div>
+
+                    <!-- Installations: always in view; history one tab over -->
+                    <div v-else-if="hasLicense && kind === 'self_hosted'" class="card card-light">
+                        <div class="card-header">
+                            <h4 class="card-title">{{ __('message.installations') }}</h4>
+                            <div class="card-tools">
+                                <!-- Frees every spot at once -->
+                                <action-button v-if="canReissue && installs.length" variant="tool" icon="fas fa-redo-alt" :label="__('message.order_install_reset_all')"
+                                               v-tooltip="__('message.reissuing_license')" @click="showReissueModal = true" />
                             </div>
                         </div>
+                        <div class="card-body">
+                            <ul class="nav nav-tabs mb-3" role="tablist" :aria-label="__('message.installations')"
+                                @keydown="onTabKeys($event, INSTALL_TABS, installTab, selectInstallTab, 'installs-tab-')">
+                                <li v-for="t in INSTALL_TABS" :key="t" class="nav-item" role="presentation">
+                                    <a href="#" class="nav-link" :class="{ active: installTab === t }" role="tab"
+                                       :id="`installs-tab-${t}`" :aria-controls="`installs-panel-${t}`" :aria-selected="installTab === t"
+                                       :tabindex="installTab === t ? 0 : -1" @click.prevent="selectInstallTab(t)">
+                                        <i :class="t === 'current' ? 'fas fa-server' : 'fas fa-clock-rotate-left'" class="me-1" aria-hidden="true"></i>
+                                        {{ t === 'current' ? __('message.order_current_installs') : __('message.order_tab_installations') }}
+                                        <span v-if="t === 'current'" class="badge bg-primary ms-1">{{ installs.length }}</span>
+                                    </a>
+                                </li>
+                            </ul>
 
-                        <!-- Customer -->
-                        <div class="col-md-6 col-xl-3">
-                            <div class="border rounded p-3 h-100">
-                                <span class="form-label fw-bold d-block">{{ __('message.customer') }}</span>
-                                <router-link v-if="order?.user?.id" :to="`/users/${order.user.id}`">{{ userName }}</router-link>
-                                <span v-else>{{ userName }}</span>
-                                <div v-if="order?.user?.email" class="small text-muted d-flex align-items-center gap-1 text-break">
-                                    {{ order.user.email }}
-                                    <action-button variant="tool" class="p-0" :iconOnly="true" :icon="copiedFlags.email ? 'fas fa-check' : 'far fa-copy'"
-                                                   :label="__('message.copy')" v-tooltip="copiedFlags.email ? __('message.copied') : __('message.copy')"
-                                                   @click="copyText(order.user.email, 'email')" />
+                            <div v-show="installTab === 'current'" id="installs-panel-current" role="tabpanel" aria-labelledby="installs-tab-current">
+                                <p v-if="!installs.length" class="text-muted mb-0">{{ __('message.order_not_installed_hint') }}</p>
+                                <div v-else class="table-responsive">
+                                    <table class="table table-hover table-striped table-bordered align-middle mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th>{{ __('message.installation_path') }}</th>
+                                                <th>{{ __('message.version') }}</th>
+                                                <th>{{ __('message.status') }}</th>
+                                                <th>{{ __('message.last_active') }}</th>
+                                                <th>{{ __('message.action') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="i in installs" :key="i.id">
+                                                <td class="text-break" translate="no">
+                                                    {{ i.domain || i.ip || '—' }}
+                                                    <small v-if="i.domain && i.ip" class="d-block text-muted">{{ i.ip }}</small>
+                                                </td>
+                                                <td class="tabular-nums" translate="no">{{ i.version || '—' }}</td>
+                                                <td><span class="badge" :class="i.active ? 'bg-success' : 'bg-secondary'">{{ i.active ? __('message.active') : __('message.inactive') }}</span></td>
+                                                <td class="text-nowrap tabular-nums">{{ i.last_active ? formatDate(i.last_active) : '—' }}</td>
+                                                <td>
+                                                    <action-button variant="light" class="table_btn" icon="fas fa-link-slash" :iconOnly="true"
+                                                                   :label="`${__('message.order_unbind')} ${i.domain || i.ip}`" v-tooltip="__('message.order_unbind')" @click="unbinding = i" />
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
-                        </div>
 
-                        <!-- License ends -->
-                        <div v-if="term" class="col-md-6 col-xl-3">
-                            <div class="border rounded p-3 h-100">
-                                <span class="form-label fw-bold d-flex justify-content-between">
-                                    {{ __('message.order_subscription_ends') }}
-                                    <action-button variant="tool" class="p-0" :iconOnly="true" icon="fas fa-pen" :label="__('message.order_change_date')" v-tooltip="__('message.order_change_date')" @click="openDate(term.date)" />
-                                </span>
-                                {{ term.endText }}
-                                <span v-if="term.hint" class="badge ms-1" :class="BADGE[term.tone]">{{ term.hint }}</span>
-                                <p v-if="!term.date.ends_at" class="text-muted small mb-0 mt-1">{{ __('message.order_no_end_date') }}</p>
-                            </div>
-                        </div>
-
-                        <!-- Auto renewal: hidden when nothing on the order expires -->
-                        <div v-if="canRenew" class="col-md-6 col-xl-3">
-                            <div class="border rounded p-3 h-100">
-                                <span class="form-label fw-bold d-flex justify-content-between align-items-center">
-                                    <span id="order-auto-renewal-label">{{ __('message.auto_renewal') }}</span>
-                                    <Switch :key="`renew-${switchKey}`" name="auto_renewal" labelledby="order-auto-renewal-label" :value="isSubscribed == 1"
-                                            :disabled="isSubscribed != 1 || saving.renewal" :onChange="askRenewalOff" />
-                                </span>
-                                <span class="badge" :class="renewBadge">{{ autoRenewal?.state_label ?? __('message.inactive') }}</span>
-                                <dl v-if="autoRenewal?.state_label" class="small mb-0 mt-2">
-                                    <div v-for="[label, value] in autoRenewalFacts" :key="label" class="d-flex justify-content-between gap-2">
-                                        <dt class="text-muted fw-normal">{{ label }}</dt>
-                                        <dd class="mb-0 fw-semibold text-end">{{ value || '—' }}</dd>
-                                    </div>
-                                </dl>
-                                <p v-else class="text-muted small mb-0 mt-1">{{ __('message.order_manual_renewal') }}</p>
+                            <!-- Every server that ever checked in; loads on first open -->
+                            <div v-if="historySeen" v-show="installTab === 'history'" id="installs-panel-history" role="tabpanel" aria-labelledby="installs-tab-history">
+                                <DataTable ref="historyTable" :url="`${baseUrl}/get-installation-details/${orderId}`" :dataColumns="historyColumns" :option="historyTableOptions" />
                             </div>
                         </div>
                     </div>
 
-                    <!-- ── 2. License and installations ── -->
-                    <div v-if="hasLicense" class="row mt-4">
-                        <div class="col-lg-5 d-flex">
-                            <div class="card card-light flex-fill">
-                                <div class="card-header">
-                                    <h4 class="card-title"><i class="fas fa-key me-2 text-muted" aria-hidden="true"></i>{{ __('message.order_license_binding') }}</h4>
-                                </div>
-                                <div class="card-body">
-                                    <div class="border rounded p-3 mb-3">
-                                        <span class="form-label fw-bold d-flex justify-content-between align-items-center">
-                                            {{ __('message.order_license_key') }}
-                                            <action-button variant="tool" class="p-0" :icon="keyHidden ? 'far fa-eye' : 'far fa-eye-slash'" :aria-pressed="!keyHidden"
-                                                           :label="keyHidden ? __('message.order_show') : __('message.order_hide')" @click="keyHidden = !keyHidden" />
-                                        </span>
-                                        <div class="d-flex align-items-center justify-content-between gap-2">
-                                            <code class="fs-5 text-body text-break" translate="no" :aria-hidden="keyHidden || undefined">{{ keyText }}</code>
-                                            <span v-if="keyHidden" class="visually-hidden">{{ __('message.order_key_hidden', { last: keyChunks.at(-1) }) }}</span>
-                                            <action-button variant="light" class="btn-xs" :icon="copied ? 'fas fa-check' : 'far fa-copy'" :label="copied ? __('message.copied') : __('message.copy')" @click="copyLicenseCode" />
-                                        </div>
-                                    </div>
-
-                                    <div v-if="!isCloud" class="border rounded p-3">
-                                        <span class="form-label fw-bold d-flex justify-content-between align-items-center">
-                                            <span class="d-flex align-items-center gap-1">
-                                                <span id="order-license-mode-label">{{ __('message.localized_license') }}</span>
-                                                <Tooltip :message="__('message.localized_license_tooltip')" />
-                                            </span>
-                                            <Switch :key="`mode-${switchKey}`" name="license_mode" labelledby="order-license-mode-label" :value="order?.license_mode === 'File'"
-                                                    :disabled="saving.licenseMode" :onChange="askLicenseMode" />
-                                        </span>
-                                        <div v-if="order?.license_mode === 'File'" class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                            <span v-if="isLicenseBound()" class="badge bg-success text-wrap text-start">
-                                                <i class="fas fa-link me-1" aria-hidden="true"></i>{{ __('message.order_bound_to') }} <span translate="no">{{ licenseDetails.license_domain || licenseDetails.license_ip }}</span>
-                                            </span>
-                                            <span v-else class="badge bg-warning text-dark text-wrap text-start"><i class="far fa-clock me-1" aria-hidden="true"></i>{{ __('message.order_not_bound') }}</span>
-                                            <action-button action="download" variant="light" class="btn-xs" :label="__('message.download_license_file')" @click="handleDownloadClick" />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-lg-7 d-flex">
-                            <div class="card card-light flex-fill">
-                                <div class="card-header">
-                                    <h4 class="card-title">
-                                        <i class="fas fa-server me-2 text-muted" aria-hidden="true"></i>{{ __('message.installations') }}
-                                        <span class="badge ms-2" :class="limitReached ? 'bg-warning text-dark' : 'bg-secondary'">{{ __('message.order_installs_of', { used: installs.length, limit: limitLabel }) }}</span>
-                                    </h4>
-                                    <div class="card-tools d-flex gap-1">
-                                        <action-button v-if="canReissue" variant="light" class="btn-xs" icon="fas fa-id-card-alt" :label="__('message.reissue_license')"
-                                                       v-tooltip="__('message.reissuing_license')" @click="showReissueModal = true" />
-                                        <action-button variant="light" class="btn-xs" icon="fas fa-sliders" :label="__('message.order_edit_limit')" @click="openLicenseEditModal" />
-                                    </div>
-                                </div>
-                                <div class="card-body">
-                                    <ul class="nav nav-tabs mb-3" role="tablist" :aria-label="__('message.installations')"
-                                        @keydown="onTabKeys($event, INSTALL_TABS, installTab, selectInstallTab, 'installs-tab-')">
-                                        <li v-for="t in INSTALL_TABS" :key="t" class="nav-item" role="presentation">
-                                            <a href="#" class="nav-link" :class="{ active: installTab === t }" role="tab"
-                                               :id="`installs-tab-${t}`" :aria-controls="`installs-panel-${t}`" :aria-selected="installTab === t"
-                                               :tabindex="installTab === t ? 0 : -1" @click.prevent="selectInstallTab(t)">
-                                                <i :class="t === 'current' ? 'fas fa-server' : 'fas fa-clock-rotate-left'" class="me-1" aria-hidden="true"></i>
-                                                {{ t === 'current' ? __('message.order_current_installs') : __('message.order_tab_installations') }}
-                                                <span v-if="t === 'current'" class="badge bg-secondary ms-1">{{ installs.length }}</span>
-                                            </a>
-                                        </li>
-                                    </ul>
-
-                                    <div v-show="installTab === 'current'" id="installs-panel-current" role="tabpanel" aria-labelledby="installs-tab-current">
-                                        <div v-if="!installs.length" class="text-center text-muted py-4">
-                                            <i class="fas fa-server fa-2x mb-2 opacity-50" aria-hidden="true"></i>
-                                            <p class="fw-semibold mb-1">{{ __('message.order_not_installed') }}</p>
-                                            <p class="small mb-0">{{ __('message.order_not_installed_hint') }}</p>
-                                        </div>
-                                        <div v-else class="table-responsive">
-                                            <table class="table table-hover table-striped table-bordered align-middle mb-0">
-                                                <thead>
-                                                    <tr>
-                                                        <th>{{ __('message.installation_path') }}</th>
-                                                        <th>{{ __('message.version') }}</th>
-                                                        <th>{{ __('message.status') }}</th>
-                                                        <th>{{ __('message.last_active') }}</th>
-                                                        <th>{{ __('message.action') }}</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <tr v-for="i in installs" :key="i.id">
-                                                        <td class="text-break" translate="no">
-                                                            {{ i.domain || i.ip || '—' }}
-                                                            <small v-if="i.domain && i.ip" class="d-block text-muted">{{ i.ip }}</small>
-                                                        </td>
-                                                        <td class="tabular-nums" translate="no">{{ i.version || '—' }}</td>
-                                                        <td><span class="badge" :class="i.active ? 'bg-success' : 'bg-secondary'">{{ i.active ? __('message.active') : __('message.inactive') }}</span></td>
-                                                        <td class="text-nowrap tabular-nums">{{ i.last_active ? formatDate(i.last_active) : '—' }}</td>
-                                                        <td>
-                                                            <action-button variant="light" class="table_btn" icon="fas fa-link-slash" :iconOnly="true"
-                                                                           :label="`${__('message.order_unbind')} ${i.domain || i.ip}`" v-tooltip="__('message.order_unbind')" @click="unbinding = i" />
-                                                        </td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-
-                                    <!-- Every server that ever checked in; loads on first open -->
-                                    <div v-if="historySeen" v-show="installTab === 'history'" id="installs-panel-history" role="tabpanel" aria-labelledby="installs-tab-history">
-                                        <DataTable ref="historyTable" :url="`${baseUrl}/get-installation-details/${orderId}`" :dataColumns="historyColumns" :option="historyTableOptions" />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Auto-renewal history: every gateway event on this order, newest first -->
-                    <div v-if="autoRenewalEvents.length" class="card card-light">
-                        <div class="card-header"><h4 class="card-title">{{ __('message.auto_renewal_history') }}</h4></div>
-                        <div class="card-body table-responsive p-0">
-                            <table class="table table-sm mb-0 small">
-                                <thead><tr>
-                                    <th>{{ __('message.date') }}</th><th>{{ __('message.event') }}</th><th>{{ __('message.amount') }}</th>
-                                    <th>{{ __('message.source') }}</th><th>{{ __('message.auto_renewal_reason') }}</th>
-                                </tr></thead>
-                                <tbody>
-                                    <tr v-for="(e, i) in autoRenewalEvents" :key="i">
-                                        <td class="text-nowrap">{{ e.date }}</td><td>{{ e.event }}</td><td>{{ e.amount }}</td><td>{{ e.source }}</td><td>{{ e.reason }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- ── 3. Billing and features ── -->
+                    <!-- Long lists, one tab each -->
                     <div class="card card-light">
-                        <div class="card-header p-0 border-bottom-0">
-                            <ul class="nav nav-tabs px-3 pt-2" role="tablist" @keydown="onTabKeys($event, tabs.map(t => t.key), tab, selectTab, 'order-tab-')">
+                        <div class="card-body">
+                            <ul class="nav nav-tabs mb-4" role="tablist" @keydown="onTabKeys($event, tabs.map(t => t.key), tab, selectTab, 'order-tab-')">
                                 <li v-for="t in tabs" :key="t.key" class="nav-item" role="presentation">
                                     <a href="#" class="nav-link" :class="{ active: tab === t.key }" role="tab"
                                        :id="`order-tab-${t.key}`" :aria-controls="`order-panel-${t.key}`"
                                        :aria-selected="tab === t.key" :tabindex="tab === t.key ? 0 : -1" @click.prevent="selectTab(t.key)">
                                         <i :class="t.icon + ' me-1'" aria-hidden="true"></i>{{ t.label }}
-                                        <span v-if="t.count" class="badge bg-secondary ms-1">{{ t.count }}</span>
+                                        <span v-if="t.count" class="badge bg-primary ms-1">{{ t.count }}</span>
                                     </a>
                                 </li>
                             </ul>
-                        </div>
-                        <div class="card-body">
+
                             <!-- Tables mount on first visit -->
-                            <div v-if="seen.billing" v-show="tab === 'billing'" id="order-panel-billing" role="tabpanel" aria-labelledby="order-tab-billing">
-                                <h5>{{ __('message.invoices') }}</h5>
-                                <div class="table-responsive mb-4">
-                                    <DataTable :url="`${baseUrl}/getOrderInvoices/${orderId}`" :dataColumns="invoiceColumns" :option="invoiceTableOptions" />
-                                </div>
-                                <h5>{{ __('message.order_tab_payments') }}</h5>
-                                <div class="table-responsive">
-                                    <DataTable :url="`${baseUrl}/getOrderPayments/${orderId}`" :dataColumns="paymentColumns" :option="paymentTableOptions" />
-                                </div>
+                            <div v-if="seen.invoices" v-show="tab === 'invoices'" id="order-panel-invoices" role="tabpanel" aria-labelledby="order-tab-invoices">
+                                <DataTable :url="`${baseUrl}/getOrderInvoices/${orderId}`" :dataColumns="invoiceColumns" :option="invoiceTableOptions" />
+                            </div>
+
+                            <div v-if="seen.payments" v-show="tab === 'payments'" id="order-panel-payments" role="tabpanel" aria-labelledby="order-tab-payments">
+                                <DataTable :url="`${baseUrl}/getOrderPayments/${orderId}`" :dataColumns="paymentColumns" :option="paymentTableOptions" />
                             </div>
 
                             <div v-show="tab === 'features'" id="order-panel-features" role="tabpanel" aria-labelledby="order-tab-features">
                                 <OrderEntitlements :orderId="orderId" :items="rights.entitlements" :available="rights.available" :dates="featureDates"
                                                    @changed="loadRights" @edit-date="openDate" />
                             </div>
+
+                            <!-- Every gateway event on this order, newest first -->
+                            <div v-if="autoRenewalEvents.length" v-show="tab === 'renewals'" id="order-panel-renewals" class="table-responsive" role="tabpanel" aria-labelledby="order-tab-renewals">
+                                <table class="table table-hover table-striped table-bordered align-middle mb-0">
+                                    <thead><tr>
+                                        <th>{{ __('message.date') }}</th><th>{{ __('message.event') }}</th><th>{{ __('message.amount') }}</th>
+                                        <th>{{ __('message.source') }}</th><th>{{ __('message.auto_renewal_reason') }}</th>
+                                    </tr></thead>
+                                    <tbody>
+                                        <tr v-for="(e, i) in autoRenewalEvents" :key="i">
+                                            <td class="text-nowrap">{{ e.date }}</td><td>{{ e.event }}</td><td>{{ e.amount }}</td><td>{{ e.source }}</td><td>{{ e.reason }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
+            </div>
+            </div>
             </div>
         </template>
 
@@ -421,7 +456,6 @@ import TextField from '@/components/Reusable/FormField/TextField.vue'
 import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
 import DatePicker from '@/components/Reusable/FormField/DatePicker.vue'
 import OrderEntitlements from './components/OrderEntitlements.vue'
-import Tooltip from '@/components/Reusable/Tooltip.vue'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter, invoiceTypeBadge } from '@/helpers/tableUtils'
@@ -451,10 +485,20 @@ const autoRenewal       = ref(null)
 const autoRenewalEvents = ref([])
 const canRenew          = ref(false)
 const canReissue        = ref(false)
-const isCloud           = ref(false)
+// What was bought: self_hosted (licensed install), cloud (we host it) or service (no license).
+const kind              = ref('self_hosted')
+const licenseMissing    = ref(false)
+const cloudDomain       = ref(null)
+const KIND = {
+    self_hosted: { icon: 'fas fa-server', label: 'message.order_type_self_hosted' },
+    cloud:       { icon: 'fas fa-cloud', label: 'message.order_type_cloud' },
+    service:     { icon: 'fas fa-handshake', label: 'message.order_type_service' },
+}
+// Stored without a scheme, so the link needs one.
+const cloudUrl = computed(() => (/^https?:\/\//.test(cloudDomain.value ?? '') ? cloudDomain.value : `https://${cloudDomain.value}`))
 const installs          = ref([]) // [{ domain, ip, version, active, last_active }], most recently seen first
-// Opening tab comes from ?tab=, defaulting to Billing.
-const tab               = ref(route.query?.tab === 'features' ? 'features' : 'billing')
+// Opening tab comes from ?tab=, defaulting to Invoices.
+const tab               = ref(['payments', 'features', 'renewals'].includes(route.query?.tab) ? route.query.tab : 'invoices')
 const pluginLicenses    = ref([])
 const renewBlockedReason = ref('')
 const rights            = reactive({ entitlements: [], available: [], dates: [] })
@@ -482,16 +526,18 @@ const userName = computed(() => {
 
 // The license and its installs sit above in plain view; the long lists go in tabs.
 const tabs = computed(() => [
-    { key: 'billing', icon: 'fas fa-file-invoice-dollar', label: __('message.order_tab_billing') },
+    { key: 'invoices', icon: 'fas fa-file-invoice', label: __('message.invoices') },
+    { key: 'payments', icon: 'fas fa-money-bill', label: __('message.order_tab_payments') },
     { key: 'features', icon: 'fas fa-list-check', label: __('message.order_tab_features'), count: rights.entitlements.length + featureDates.value.length },
+    ...(autoRenewalEvents.value.length ? [{ key: 'renewals', icon: 'fas fa-clock-rotate-left', label: __('message.auto_renewal_history'), count: autoRenewalEvents.value.length }] : []),
 ])
 
-// The open tab lives in the URL (?tab=billing) so a reload or a shared link keeps it.
+// The open tab lives in the URL (?tab=payments) so a reload or a shared link keeps it.
 const seen = reactive({})
 function selectTab(key) {
     tab.value = key
     seen[key] = true
-    router.replace({ query: { ...route.query, tab: key === 'billing' ? undefined : key } })
+    router.replace({ query: { ...route.query, tab: key === 'invoices' ? undefined : key } })
 }
 
 const planName = computed(() => order.value?.subscription?.plan?.name ?? null)
@@ -499,7 +545,9 @@ const planName = computed(() => order.value?.subscription?.plan?.name ?? null)
 // Tone → Bootstrap badge background.
 const BADGE = { good: 'bg-success', warn: 'bg-warning text-dark', bad: 'bg-danger', muted: 'bg-secondary' }
 
-const statusTone = computed(() => ({ executed: 'good', pending: 'warn', failed: 'bad' }[(order.value?.order_status ?? '').toLowerCase()] ?? 'muted'))
+// Active / expired / terminated: the same rule the customer sees.
+const state      = ref('active')
+const statusTone = computed(() => ({ active: 'good', expired: 'warn', terminated: 'bad' }[state.value] ?? 'muted'))
 
 // Keys are read in groups of four, so show them that way; copying still copies the raw code.
 const keyChunks = computed(() => (licenseDetails.value?.licence_code || '—').match(/.{1,4}/g) ?? ['—'])
@@ -528,16 +576,12 @@ const autoRenewalFacts = computed(() => {
     ]
 })
 
-const limitLabel = computed(() => {
-    const l = licenseDetails.value?.installation_limit
-    if (l === null || l === undefined) return '—'
-    return Number(l) === 0 ? __('message.unlimited') : l
-})
-
-// Every slot taken (0 = unlimited, never full).
-const limitReached = computed(() => {
-    const l = Number(licenseDetails.value?.installation_limit)
-    return l > 0 && installs.value.length >= l
+// 0 = no limit.
+const installLimit = computed(() => Number(licenseDetails.value?.installation_limit) || 0)
+const installLeft = computed(() => {
+    if (!installLimit.value) return __('message.order_install_no_limit')
+    const left = installLimit.value - installs.value.length
+    return left > 0 ? __('message.order_install_left', { count: left }) : __('message.order_install_none_left')
 })
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -790,7 +834,10 @@ async function reload() {
     canRenew.value       = !!d.can_renew
     renewBlockedReason.value = d.renew_blocked_reason || ''
     canReissue.value     = !!d.can_reissue
-    isCloud.value        = !!d.is_cloud
+    kind.value           = d.kind ?? (d.is_cloud ? 'cloud' : 'self_hosted')
+    state.value          = d.state ?? 'active'
+    licenseMissing.value = !!d.license_missing
+    cloudDomain.value    = d.cloud_domain ?? null
     autoRenewal.value    = d.auto_renewal ?? null
     http.get(`/order/${orderId}/auto-renewal-events`).then(r => { autoRenewalEvents.value = r.data?.data ?? [] }).catch(() => {})
     installs.value       = d.installations ?? []

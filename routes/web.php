@@ -316,13 +316,13 @@ Route::middleware('installAgora')->group(function (): void {
         // Orders
         Route::get('get-my-orders', [ClientController::class, 'getClientOrder'])->name('get-my-orders');
         Route::get('get-my-order/{id}', [ClientController::class, 'getClientOrderDetail'])->name('get-my-order');
+        Route::delete('my-order/{orderId}/installations/{installationId}', [ClientController::class, 'removeInstallation'])->whereNumber(['orderId', 'installationId']);
         Route::get('my-order/{orderId}/extras', [OrderExtrasController::class, 'index'])->whereNumber('orderId');
         Route::post('my-order/{orderId}/extras/quote', [OrderExtrasController::class, 'quote'])->whereNumber('orderId');
         Route::post('my-order/{orderId}/extras', [OrderExtrasController::class, 'buy'])->whereNumber('orderId');
         Route::post('my-order/{orderId}/extras/{entitlementId}/renewal', [OrderExtrasController::class, 'renewal'])->whereNumber(['orderId', 'entitlementId']);
         Route::get('get-my-invoices/{orderid}/{userid}/{admin?}', [ClientController::class, 'getInvoicesByOrderId']);
         Route::get('get-my-payment-client/{orderid}/{userid}', [ClientController::class, 'getPaymentByOrderIdClient'])->name('get-my-payment-client');
-        Route::get('get-my-installations/{orderid}', [ClientController::class, 'getOrderInstallations']);
         Route::get('get-versions/{orderid}', [ClientController::class, 'getVersionList'])->name('get-versions');
         Route::post('free-trial/start', [FreeTrailController::class, 'startTrial'])->name('free-trial.start');
 

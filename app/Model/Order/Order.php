@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Override;
 use Spatie\Activitylog\Models\Activity;
@@ -288,6 +289,86 @@ class Order extends BaseModel
     }
 
     /**
+     * The order's state as people read it: terminated, expired (the paid term is over and
+     * auto-renewal isn't still retrying the charge) or active. Admin and client show the same.
+     */
+    public function state(): string
+    {
+        return match (true) {
+            $this->order_status === 'Terminated' => 'terminated',
+            $this->subscription?->termEndsAt()?->isPast() && ! $this->subscription->inAutoRenewalGrace() => 'expired',
+            default => 'active',
+        };
+    }
+
+    /**
+     * Where the order's product is installed now: the installs its license limit counts, for both
+     * the admin and the client page. Plugin installs on the same server are left out (they don't
+     * take a slot). Version and last check-in come from the install log for the same IP; most
+     * recently seen first. Servers that only appear in the log are history, not current installs.
+     *
+     * @return array<int, array{id: int, domain: string|null, ip: string|null, version: string|null, active: bool, last_active: \Illuminate\Support\Carbon|null}>
+     */
+    public function currentInstalls(): array
+    {
+        $codes = License::where('license_order_number', $this->number)->pluck('license_code')->filter()->all();
+        if ($codes === []) {
+            return [];
+        }
+        $logs = InstallationLog::whereIn('license_code', $codes)
+            ->orderByDesc('installation_last_active_date')
+            ->get(['installation_ip', 'version_number', 'installation_last_active_date']);
+
+        return Installation::whereIn('license_code', $codes)
+            ->where('product_id', $this->getRawOriginal('product'))
+            ->get(['id', 'installation_domain', 'installation_ip', 'version'])
+            ->map(function (Installation $install) use ($logs): array {
+                $log = $logs->firstWhere('installation_ip', $install->installation_ip);
+
+                return [
+                    'id' => $install->id,
+                    'domain' => $install->installation_domain,
+                    'ip' => $install->installation_ip,
+                    'version' => $log->version_number ?? $install->version,
+                    'active' => $log?->isActive() ?? false,
+                    'last_active' => $log?->installation_last_active_date,
+                ];
+            })
+            ->sortByDesc('last_active')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Frees one installation's spot so the license can be installed somewhere else: removes it and
+     * the plugin installs on the same server, and lets go of the license's domain/IP binding when it
+     * pointed there. The install log stays as history. Null when the install isn't this order's.
+     * Used by the admin's Unbind and the customer's Remove alike.
+     */
+    public function removeInstall(int $installationId): ?Installation
+    {
+        $codes = License::where('license_order_number', $this->number)->pluck('license_code')->filter()->all();
+        $install = Installation::whereKey($installationId)->whereIn('license_code', $codes)->first();
+        if (! $install) {
+            return null;
+        }
+
+        DB::transaction(function () use ($install): void {
+            Installation::where('license_code', $install->license_code)
+                ->where(fn ($q) => $q->whereKey($install->id)
+                    ->orWhere(fn ($plugins) => $plugins->where('installation_ip', $install->installation_ip)->where('product_id', '!=', $install->product_id)))
+                ->delete();
+
+            // A license tied to that server would refuse every other one.
+            License::where('license_code', $install->license_code)
+                ->where(fn ($q) => $q->where('license_domain', (string) $install->installation_domain)->orWhere('license_ip', (string) $install->installation_ip))
+                ->update(['license_domain' => '', 'license_ip' => '']);
+        });
+
+        return $install;
+    }
+
+    /**
      * Installations activated against this order's issued license(s).
      *
      * Goes through License (licenses.license_order_number = orders.number),
@@ -326,6 +407,23 @@ class Order extends BaseModel
             'number',
             'license_code'
         );
+    }
+
+    /**
+     * What the customer bought: 'cloud' (we host it), 'service' (the product issues no
+     * license: a service or a plain download), or 'self_hosted' (a licensed install).
+     * Every order carries a serial_key, so the key alone doesn't tell them apart.
+     *
+     * @return 'cloud'|'service'|'self_hosted'
+     */
+    public function kind(): string
+    {
+        return match (true) {
+            in_array($this->getRawOriginal('product'), cloudPopupProducts()) => 'cloud',
+            // Read the flag itself: callers often load productRelation with only a few columns.
+            ! Product::whereKey($this->getRawOriginal('product'))->value('issues_license') => 'service',
+            default => 'self_hosted',
+        };
     }
 
     /**

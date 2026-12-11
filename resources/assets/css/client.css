@@ -567,159 +567,193 @@ html:not(.dark) #app-client .text-muted { color: #6c757d !important; }
 /* Scrolling the options stops at their end instead of scrolling the page behind */
 .modal-dialog.co-modal .modal-body { overscroll-behavior: contain; }
 
-/* ── Shared look for redesigned client pages ────────────────────────────────
- * A page opts in with .client-ui on its root. The brand colour comes from the
- * Porto skin (--primary); the rest is set once here so every redesigned page
- * looks the same. Nothing here touches pages without .client-ui.
+/* ── Order page (pages/client/orders/OrderShow.vue + ExtrasPanel) ─────────────
+ * Its own look on top of the Porto skin: on the same white page as the rest of
+ * the site, bordered cards with 16px card / 10px control radius, sentence-case headings, and three
+ * button levels. --primary stays the accent; each order kind tints the header.
+ * Nothing here leaks out of .order-page.
  * ─────────────────────────────────────────────────────────────────────────── */
-#app-client .client-ui {
-    --ui-text: #0f172a;
-    --ui-muted: #64748b;
-    --ui-border: #e2e8f0;
-    --ui-divider: #f1f5f9;
-    --ui-subtle: #f8fafc;
-    --ui-radius: 14px;
-    --ui-radius-sm: 8px;
-    --ui-brand: var(--primary, #0088cc);
-    --ui-brand-soft: var(--primary-rgba-10, rgba(0, 136, 204, .1));
-    --ui-brand-ring: var(--primary-rgba-20, rgba(0, 136, 204, .2));
-    color: var(--ui-text);
+#app-client .order-page {
+    --op-line: #e3e8ef; --op-ink: #1b2430; --op-muted: #5f6b7a;
+    --op-soft: #f6f8fb; --op-accent: var(--primary, #0088cc); --op-accent-soft: var(--primary-rgba-10, rgba(0, 136, 204, .1));
+    --op-r: 16px; --op-r-sm: 10px;
+    color: var(--op-muted);
 }
-/* A white box with a soft border and rounded corners */
-#app-client .client-ui .ui-panel { background: #fff; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
-#app-client .client-ui .ui-panel-body { padding: 1.25rem; }
-/* Small uppercase heading at the top of a box or section */
-#app-client .client-ui .ui-title { display: flex; align-items: center; gap: .5rem; margin: 0 0 .75rem; font-size: .75rem; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-muted); }
-#app-client .client-ui .ui-title i { color: var(--ui-brand); }
-/* Chips: small coloured labels */
-#app-client .client-ui .ui-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border: 0; border-radius: 6px; font-size: .75rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-#app-client .client-ui .ui-chip-sm { padding: .05rem .4rem; font-size: .65rem; }
-#app-client .client-ui .ui-chip-brand { background: var(--ui-brand-soft); color: var(--ui-brand); box-shadow: inset 0 0 0 1px var(--ui-brand-ring); }
-#app-client .client-ui .ui-chip-indigo { background: #eef2ff; color: #4338ca; box-shadow: inset 0 0 0 1px rgba(79, 70, 229, .2); }
-#app-client .client-ui .ui-chip-success { background: #ecfdf5; color: #047857; box-shadow: inset 0 0 0 1px rgba(5, 150, 105, .2); }
-#app-client .client-ui .ui-chip-danger { background: #fff1f2; color: #be123c; box-shadow: inset 0 0 0 1px rgba(225, 29, 72, .2); }
-#app-client .client-ui .ui-chip-muted { background: var(--ui-divider); color: #475569; }
-/* Count bubble next to a tab or heading */
-#app-client .client-ui .ui-count { padding: .1rem .45rem; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: .7rem; font-weight: 600; line-height: 1.4; }
-/* Buttons: white outline, brand-tinted, and full-width soft grey */
-#app-client .client-ui .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .35rem .75rem; border: 1px solid #cbd5e1; border-radius: var(--ui-radius-sm); background: #fff; color: #334155; font-size: .75rem; font-weight: 600; line-height: 1.5; text-decoration: none; transition: background-color .15s, border-color .15s, color .15s; }
-#app-client .client-ui .ui-btn:hover { background: var(--ui-divider); color: var(--ui-text); }
-#app-client .client-ui .ui-btn:disabled { opacity: .6; pointer-events: none; }
-#app-client .client-ui .ui-btn-brand { background: var(--ui-brand-soft); border-color: var(--ui-brand-ring); color: var(--ui-brand); }
-#app-client .client-ui .ui-btn-brand:hover { background: var(--primary-rgba-20, rgba(0, 136, 204, .2)); color: var(--ui-brand); }
-#app-client .client-ui .ui-btn-soft { padding: .5rem .75rem; border-color: transparent; border-radius: 12px; background: var(--ui-divider); color: #1e293b; }
-#app-client .client-ui .ui-btn-soft:hover { background: #e2e8f0; }
-#app-client .client-ui .ui-btn-primary { padding: .6rem 1rem; border: 0; border-radius: 12px; background: var(--ui-brand); color: #fff; font-size: .875rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .08); }
-#app-client .client-ui .ui-btn-primary:hover { background: var(--primary-100, #0077b3); color: #fff; }
-#app-client .client-ui .ui-link { display: inline-flex; align-items: center; gap: .25rem; padding: 0; border: 0; background: none; color: var(--ui-brand); font-size: .75rem; font-weight: 600; }
-#app-client .client-ui .ui-link:hover { color: var(--primary-100, #0077b3); }
-/* A grey note box */
-#app-client .client-ui .ui-note { padding: .75rem; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle); color: #475569; font-size: .75rem; }
-/* Side menu: a vertical list on desktop, a scrolling pill bar on phones */
-#app-client .client-ui .ui-sidenav { display: flex; gap: .25rem; padding: .5rem; overflow-x: auto; scrollbar-width: none; }
-#app-client .client-ui .ui-sidenav-item { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem .75rem; border: 0; border-radius: 12px; background: none; color: #475569; font-size: .875rem; text-align: left; white-space: nowrap; transition: background-color .15s, color .15s; }
-#app-client .client-ui .ui-sidenav-item i { color: #94a3b8; }
-#app-client .client-ui .ui-sidenav-item:hover { background: var(--ui-subtle); color: var(--ui-text); }
-#app-client .client-ui .ui-sidenav-item.active { background: var(--ui-brand-soft); color: var(--ui-brand); font-weight: 600; }
-#app-client .client-ui .ui-sidenav-item.active i { color: var(--ui-brand); }
-#app-client .client-ui .ui-sidenav-item.active .ui-count { background: var(--primary-rgba-20, rgba(0, 136, 204, .2)); color: var(--ui-brand); }
-@media (min-width: 992px) {
-    #app-client .client-ui .ui-sidenav { flex-direction: column; }
-    #app-client .client-ui .ui-sidenav-item { width: 100%; }
-}
-/* A small search box with the icon inside */
-#app-client .client-ui .ui-search { position: relative; }
-#app-client .client-ui .ui-search i { position: absolute; top: 50%; left: .75rem; transform: translateY(-50%); color: #94a3b8; font-size: .75rem; pointer-events: none; }
-#app-client .client-ui .ui-search .form-control { padding: .35rem .75rem .35rem 2rem; border-color: #cbd5e1; border-radius: var(--ui-radius-sm); font-size: .75rem; }
-/* Inside a redesigned page, the shared parts (tables, buttons, badges, cards) take the same look,
-   so the components themselves stay unchanged everywhere else. */
-#app-client .client-ui .datatable .table-responsive { border: 1px solid var(--ui-border); border-radius: 12px; }
-#app-client .client-ui .VueTables__table { --bs-table-striped-bg: transparent; --bs-table-hover-bg: var(--ui-subtle); margin: 0; border: 0; font-size: .8125rem !important; }
-#app-client .client-ui .VueTables__table > :not(caption) > * { border-width: 0; }
-#app-client .client-ui .VueTables__table > :not(caption) > * > * { border-width: 0; border-top: 1px solid var(--ui-divider); }
-#app-client .client-ui .VueTables__table > thead > tr > th { border-top: 0; border-bottom: 1px solid var(--ui-border); background: var(--ui-subtle); color: var(--ui-muted); font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
-#app-client .client-ui .VueTables__table th, #app-client .client-ui .VueTables__table td { padding: .7rem .9rem; }
-#app-client .client-ui .VueTables__table td { color: var(--ui-text); }
-#app-client .client-ui .datatable .form-control { padding: .4rem .75rem; border-color: #cbd5e1; border-radius: var(--ui-radius-sm); font-size: .8125rem; }
-#app-client .client-ui .datatable .globe-search { width: 16rem; max-width: 100%; }
-#app-client .client-ui .pagination { gap: .25rem; }
-#app-client .client-ui .pagination .page-link { min-width: 2rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm) !important; color: #334155; font-size: .8125rem; font-weight: 600; text-align: center; }
-#app-client .client-ui .pagination .page-item.active .page-link { border-color: var(--ui-brand); background: var(--ui-brand); color: #fff; }
-/* Small grey buttons (table actions, add-on actions) look like .ui-btn */
-#app-client .client-ui .btn-light { display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .75rem; border: 1px solid #cbd5e1; border-radius: var(--ui-radius-sm); background: #fff !important; color: #334155; font-size: .75rem; font-weight: 600; box-shadow: none; }
-#app-client .client-ui .btn-light:hover { background: var(--ui-divider) !important; color: var(--ui-text); } /* !important: common.scss paints .table_btn grey with !important */
-#app-client .client-ui .btn-light .me-1 { margin-right: 0 !important; }
-/* Porto's big uppercase buttons, made plain and rounded */
-#app-client .client-ui .btn-primary, #app-client .client-ui .btn-outline-primary { border-radius: 10px; font-weight: 600; }
-#app-client .client-ui .btn-modern { padding: .55rem 1.1rem; font-size: .875rem; letter-spacing: normal; text-transform: none; }
-#app-client .client-ui .badge { border-radius: 6px; font-weight: 600; }
-/* Cards inside a panel (deploy choices): soft boxes, the chosen one tinted */
-#app-client .client-ui .ui-panel .card { border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle) !important; box-shadow: none !important; transition: border-color .15s, background-color .15s; }
-#app-client .client-ui .ui-panel .card:hover { border-color: var(--primary-rgba-40, rgba(0, 136, 204, .4)); }
-#app-client .client-ui .ui-panel .card.border-primary { border-color: var(--ui-brand) !important; background: var(--ui-brand-soft) !important; }
-#app-client .client-ui .ui-panel .card h4 { color: var(--ui-text) !important; font-weight: 600; }
-.client-ui .font-monospace, .client-ui code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#app-client .order-page .min-w-0 { min-width: 0; }
+#app-client .order-page .tabular-nums { font-variant-numeric: tabular-nums; }
 
-/* ── Order page (pages/client/orders/OrderShow.vue + ExtrasPanel) ───────────── */
-#app-client .client-ui .min-w-0 { min-width: 0; }
-#app-client .client-ui .tabular-nums { font-variant-numeric: tabular-nums; }
-#app-client .client-ui .order-head { padding: 1rem 1.25rem; }
-#app-client .client-ui .order-name { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; color: var(--ui-text); }
-#app-client .client-ui .order-meta { font-size: .75rem; color: var(--ui-muted); }
-#app-client .client-ui .order-meta strong { color: #334155; }
-#app-client .client-ui .order-dot { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
-#app-client .client-ui .order-yes { color: #047857; }
-#app-client .client-ui .order-brand-icon { color: var(--ui-brand); }
-#app-client .client-ui .order-whatsapp-icon { color: #059669; }
-#app-client .client-ui .order-section-title { margin-bottom: 1rem; font-size: 1rem; font-weight: 700; line-height: 1.5; letter-spacing: normal; text-transform: none; color: var(--ui-text); }
-/* The menu stays in view while the section scrolls (desktop) */
-@media (min-width: 992px) { #app-client .client-ui .order-nav-col { position: sticky; top: 1rem; } }
-/* License key */
-#app-client .client-ui .order-license-code { padding: .6rem .9rem; background: var(--ui-subtle); border: 1px solid var(--ui-border); border-radius: 12px; color: var(--ui-text); font-size: .875rem; font-weight: 600; letter-spacing: .03em; user-select: all; }
-/* End dates and auto-renewal */
-#app-client .client-ui .order-dates > div { padding: .4rem 0; border-bottom: 1px solid var(--ui-divider); font-size: .75rem; }
-#app-client .client-ui .order-dates > div:last-child { border-bottom: 0; }
-#app-client .client-ui .order-dates dt { font-weight: 400; color: var(--ui-muted); }
-#app-client .client-ui .order-dates dd { margin: 0; font-weight: 600; color: var(--ui-text); }
-#app-client .client-ui .order-dates dd.order-yes { color: #047857; }
-#app-client .client-ui .order-autorenew { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--ui-divider); }
-#app-client .client-ui .order-autorenew .form-check-label { font-size: .8rem; }
-#app-client .client-ui .order-autorenew .form-switch .form-check-input { width: 2.5em; height: 1.4em; cursor: pointer; }
-#app-client .client-ui .order-rail-note { font-size: .75rem; color: var(--ui-muted); }
-/* Plan limits: a card per limit */
-#app-client .client-ui .order-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .65rem; }
-#app-client .client-ui .order-limit { display: flex; flex-direction: column; justify-content: space-between; gap: .35rem; padding: .85rem; border: 1px solid var(--ui-border); border-radius: 12px; background: rgba(248, 250, 252, .8); }
-#app-client .client-ui .order-limit-label { font-size: .75rem; font-weight: 500; color: var(--ui-muted); }
-#app-client .client-ui .order-limit-value { font-size: 1.125rem; font-weight: 700; color: var(--ui-text); }
-#app-client .client-ui .order-limit-value.order-yes { color: #047857; }
-/* Overview shortcuts */
-#app-client .client-ui .order-shortcut { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem; transition: border-color .15s, background-color .15s; }
-#app-client .client-ui .order-shortcut-value { margin-top: .15rem; font-size: 1rem; font-weight: 700; color: var(--ui-text); }
-#app-client .client-ui .order-shortcut-value.font-monospace { font-size: .8rem; }
-#app-client .client-ui .order-shortcut-arrow { color: #94a3b8; font-size: .75rem; }
-/* Features by category */
-#app-client .client-ui .order-feature-search { width: 100%; max-width: 16rem; }
-#app-client .client-ui .order-feature-group { padding: 1rem; border: 1px solid var(--ui-border); border-radius: 12px; }
-#app-client .client-ui .order-group-name { font-size: .875rem; font-weight: 600; color: var(--ui-text); }
-#app-client .client-ui .order-feature-card { display: flex; flex-direction: column; gap: .35rem; padding: .75rem .85rem; border: 1px solid var(--ui-divider); border-radius: var(--ui-radius-sm); background: rgba(248, 250, 252, .8); }
-#app-client .client-ui .order-feature-name { font-size: .875rem; font-weight: 600; color: var(--ui-text); overflow-wrap: anywhere; }
-#app-client .client-ui .order-feature-icon { color: var(--ui-brand); width: 1rem; text-align: center; }
-#app-client .client-ui .order-feature-icon.order-yes { color: #047857; }
-#app-client .client-ui .order-feature-value { font-size: 1rem; font-weight: 700; color: var(--ui-text); }
-#app-client .client-ui .order-feature-desc { font-size: .8125rem; line-height: 1.45; color: var(--ui-muted); }
-#app-client .client-ui .order-group-more { margin-top: .75rem; padding-top: .6rem; border-top: 1px solid var(--ui-divider); text-align: center; }
-#app-client .client-ui .btn-reset { cursor: pointer; }
-/* Cloud: two boxes, domain and plan */
-#app-client .client-ui .order-box { display: flex; flex-direction: column; align-items: flex-start; padding: 1rem; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle); }
-#app-client .client-ui .order-box-value { font-size: .875rem; font-weight: 700; color: var(--ui-text); }
-/* Add-ons panel */
-#app-client .client-ui .extras-heading { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-muted); }
-#app-client .client-ui .extras-list { border: 1px solid var(--ui-border); border-radius: 12px; }
-#app-client .client-ui .extras-list li { padding: .75rem 1rem !important; }
-#app-client .client-ui .extras-list li + li { border-top: 1px solid var(--ui-divider); }
-#app-client .client-ui .extras-status { font-weight: 600; vertical-align: middle; }
-#app-client .client-ui .extras-offer { padding: .85rem 1rem; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-subtle); }
-/* Order page popups (Modal.vue teleports to <body>, so these sit outside .client-ui) */
+/* Buttons: solid (main), white outlined (secondary), soft tint (inline) — one height, no caps */
+#app-client .order-page .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: .5rem 1rem; border-radius: var(--op-r-sm); font-size: .875rem; font-weight: 600; letter-spacing: 0; text-transform: none; box-shadow: none; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
+#app-client .order-page .btn-sm { min-height: 34px; padding: .35rem .8rem; font-size: .8125rem; }
+#app-client .order-page .btn-primary { border-color: var(--op-accent); background: var(--op-accent); color: #fff; }
+#app-client .order-page .btn-primary:hover { filter: brightness(.94); box-shadow: 0 4px 12px var(--op-accent-soft); }
+#app-client .order-page .btn-light, #app-client .order-page .btn-outline-primary { border: 1px solid var(--op-line); background: #fff !important; color: var(--op-ink); }
+#app-client .order-page .btn-light:hover, #app-client .order-page .btn-outline-primary:hover { border-color: #cdd5df; background: var(--op-soft) !important; color: var(--op-ink); }
+#app-client .order-page .btn-link { min-height: 0; padding: 0; color: var(--op-accent); font-weight: 600; text-decoration: none; }
+#app-client .order-page .btn-link:hover { text-decoration: underline; }
+#app-client .order-page .btn:focus-visible, #app-client .order-page .order-menu-item:focus-visible, #app-client .order-page .order-field-action:focus-visible { outline: 2px solid var(--op-accent); outline-offset: 2px; }
+
+/* Pills: kind, status, counts */
+#app-client .order-page .order-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .65rem; border-radius: 999px; background: var(--op-soft); color: var(--op-muted); font-size: .75rem; font-weight: 600; line-height: 1.5; }
+#app-client .order-page .order-pill-kind { background: var(--op-kind-soft); color: var(--op-kind); }
+#app-client .order-page .order-pill-good { background: #e8f6ee; color: #1e7a46; }
+#app-client .order-page .order-pill-bad { background: #fdecec; color: #b42318; }
+#app-client .order-page .order-pill-warn { background: #fff4e0; color: #9a5b00; }
+#app-client .order-page .order-dot { width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
+
+/* Header: kind tile, product, actions; the four facts sit in the same card */
+#app-client .order-page .order-hero { --op-kind: var(--op-accent); --op-kind-soft: var(--op-accent-soft); overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; box-shadow: 0 1px 2px rgba(27, 36, 48, .04); }
+#app-client .order-page .order-hero-cloud { --op-kind: #0b8f8a; --op-kind-soft: #e3f5f4; }
+#app-client .order-page .order-hero-service { --op-kind: #1e7a46; --op-kind-soft: #e8f6ee; }
+#app-client .order-page .order-hero-main { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; padding: 1.75rem; }
+#app-client .order-page .order-hero-icon { display: grid; flex-shrink: 0; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--op-kind-soft); color: var(--op-kind); font-size: 1.6rem; }
+#app-client .order-page .order-hero-icon.has-image { overflow: hidden; border: 1px solid var(--op-line); background: #fff; }
+#app-client .order-page .order-hero-icon img { width: 100%; height: 100%; padding: 6px; object-fit: contain; }
+#app-client .order-page .order-hero-title { margin: .15rem 0 .2rem; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; color: var(--op-ink); }
+#app-client .order-page .order-hero-hint { font-size: .9rem; color: var(--op-muted); }
+#app-client .order-page .order-hero-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
+#app-client .order-page .order-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin: 0; padding: 1.1rem 1.75rem; border-top: 1px solid var(--op-line); background: var(--op-soft); }
+#app-client .order-page .order-facts dt { margin-bottom: .2rem; font-size: .8rem; font-weight: 500; color: var(--op-muted); }
+#app-client .order-page .order-facts dd { margin: 0; font-weight: 600; color: var(--op-ink); overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+    #app-client .order-page .order-hero-main { padding: 1.25rem; }
+    #app-client .order-page .order-hero-icon { width: 48px; height: 48px; border-radius: 14px; font-size: 1.2rem; }
+    #app-client .order-page .order-hero-title { font-size: 1.4rem; }
+    #app-client .order-page .order-hero-actions { width: 100%; margin-left: 0; }
+    #app-client .order-page .order-hero-actions .btn { flex: 1; }
+    #app-client .order-page .order-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1rem 1.25rem; }
+}
+
+/* Section menu: a white card of pill items; a scrolling pill row on phones */
+#app-client .order-page .order-menu { display: flex; gap: .25rem; overflow-x: auto; padding: .5rem; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; scrollbar-width: none; }
+#app-client .order-page .order-menu-item { display: flex; flex-shrink: 0; align-items: center; gap: .7rem; padding: .65rem .85rem; border: 0; border-radius: var(--op-r-sm); background: none; color: var(--op-muted); font-size: .9rem; font-weight: 500; white-space: nowrap; transition: background-color .15s, color .15s; }
+#app-client .order-page .order-menu-item i { width: 1.1rem; color: #98a2b3; text-align: center; }
+#app-client .order-page .order-menu-item:hover { background: var(--op-soft); color: var(--op-ink); }
+#app-client .order-page .order-menu-item.active { background: var(--op-accent-soft); color: var(--op-accent); font-weight: 600; }
+#app-client .order-page .order-menu-item.active i { color: var(--op-accent); }
+#app-client .order-page .order-menu-count { display: inline-block; min-width: 1.6rem; margin-left: .35rem; padding: .05rem .45rem; border-radius: 999px; background: #eef1f5; color: var(--op-muted); font-size: .72rem; font-weight: 600; text-align: center; }
+#app-client .order-page .order-menu-item.active .order-menu-count { background: var(--op-accent); color: #fff; }
+@media (min-width: 992px) {
+    #app-client .order-page .order-menu { position: sticky; top: 1rem; flex-direction: column; overflow: visible; }
+    #app-client .order-page .order-menu-item { width: 100%; }
+}
+
+/* Cards: title row inside the card (icon in a soft tile), body, optional footer */
+#app-client .order-page .order-panel { display: flex; flex-direction: column; border: 1px solid var(--op-line); border-radius: var(--op-r); background: #fff; box-shadow: 0 1px 2px rgba(27, 36, 48, .04); }
+#app-client .order-page .order-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: 1.25rem 1.5rem 0; }
+#app-client .order-page .order-panel-head h3 { display: flex; align-items: center; gap: .7rem; margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-transform: none; color: var(--op-ink); }
+#app-client .order-page .order-panel-head h3 i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--op-r-sm); background: var(--op-accent-soft); color: var(--op-accent); font-size: .9rem; }
+#app-client .order-page .order-panel-body { flex: 1; padding: 1.25rem 1.5rem 1.5rem; }
+#app-client .order-page .order-panel-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .85rem 1.5rem; border-top: 1px solid var(--op-line); border-radius: 0 0 var(--op-r) var(--op-r); background: var(--op-soft); }
+#app-client .order-page .order-panel-foot code { color: var(--op-ink); font-size: .8rem; }
+#app-client .order-page .order-note { padding: .8rem 1rem; border-radius: var(--op-r-sm); background: var(--op-soft); font-size: .875rem; }
+#app-client .order-page .alert { border: 0; border-radius: var(--op-r-sm); }
+
+/* A value with its action attached: the license key, the cloud address */
+#app-client .order-page .order-field { display: flex; align-items: stretch; overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); background: var(--op-soft); }
+#app-client .order-page .order-field-value { display: flex; flex: 1; align-items: center; min-width: 0; padding: .8rem 1rem; color: var(--op-ink); font-size: 1rem; font-weight: 600; letter-spacing: .04em; user-select: all; }
+#app-client .order-page .order-field-action { display: inline-flex; flex-shrink: 0; align-items: center; padding: 0 1.1rem; border: 0; border-left: 1px solid var(--op-line); background: #fff; color: var(--op-accent); font-size: .85rem; font-weight: 600; text-decoration: none; transition: background-color .15s; }
+#app-client .order-page .order-field-action:hover { background: var(--op-accent-soft); color: var(--op-accent); }
+#app-client .order-page .order-field-action.is-done { color: #1e7a46; }
+#app-client .order-page .order-field-sm { background: #fff; }
+#app-client .order-page .order-field-sm .order-field-value { padding: .55rem .8rem; font-size: .8125rem; letter-spacing: .02em; }
+
+/* Overview pieces */
+
+#app-client .order-page .order-license-installs { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #eef1f5; }
+#app-client .order-page .order-slots { display: flex; gap: 4px; margin-bottom: .6rem; }
+#app-client .order-page .order-slots span { flex: 1; height: 8px; border-radius: 999px; background: var(--op-accent-soft); }
+#app-client .order-page .order-slots span.is-used { background: var(--op-accent); }
+#app-client .order-page .order-domain { font-size: 1.15rem; font-weight: 600; color: var(--op-ink); }
+#app-client .order-page .order-dates > div { padding: .6rem 0; border-bottom: 1px solid #eef1f5; }
+#app-client .order-page .order-dates > div:last-child { border-bottom: 0; }
+#app-client .order-page .order-dates dt { font-weight: 400; }
+#app-client .order-page .order-dates dd { margin: 0; font-weight: 600; color: var(--op-ink); }
+#app-client .order-page .order-dates dd.text-success { color: #1e7a46 !important; }
+#app-client .order-page .order-autorenew { margin-top: 1rem; padding: .9rem 1rem; border-radius: var(--op-r-sm); background: var(--op-soft); }
+#app-client .order-page .order-autorenew .form-check-label { color: var(--op-ink); }
+#app-client .order-page .form-switch .form-check-input { width: 2.6em; height: 1.45em; cursor: pointer; }
+#app-client .order-page .form-switch .form-check-input:checked { border-color: var(--op-accent); background-color: var(--op-accent); }
+#app-client .order-page .order-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .75rem; }
+#app-client .order-page .order-limit { display: flex; flex-direction: column; gap: .25rem; padding: .9rem 1rem; border-radius: var(--op-r-sm); background: var(--op-soft); }
+#app-client .order-page .order-limit-value { font-size: 1.4rem; font-weight: 600; color: var(--op-ink); }
+#app-client .order-page .order-included li { display: flex; align-items: center; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid #eef1f5; color: var(--op-ink); }
+#app-client .order-page .order-included li:last-child { border-bottom: 0; }
+#app-client .order-page .order-included i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e8f6ee; color: #1e7a46; font-size: .65rem; }
+#app-client .order-page .badge { border-radius: 999px; font-weight: 600; }
+
+/* Features tab */
+#app-client .order-page .order-feature-search { max-width: 16rem; min-height: 38px; border-color: var(--op-line); border-radius: var(--op-r-sm); }
+#app-client .order-page .order-group-name { display: flex; align-items: center; margin-bottom: .75rem; font-size: .9rem; font-weight: 600; color: var(--op-ink); }
+/* Tables inside cards: a soft rounded frame, quiet header, no stripes */
+#app-client .order-page .datatable .table-responsive { overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); }
+#app-client .order-page .VueTables__table { --bs-table-striped-bg: transparent; --bs-table-hover-bg: var(--op-soft); margin: 0; border: 0; font-size: .875rem !important; }
+#app-client .order-page .VueTables__table > :not(caption) > * > * { border-width: 0; border-top: 1px solid #eef1f5; background-color: transparent; box-shadow: none; }
+#app-client .order-page .VueTables__table tr { border-color: #eef1f5; }
+#app-client .order-page .VueTables__table > thead > tr { border-top: 0; }
+#app-client .order-page .VueTables__table > thead > tr > th { border-top: 0; border-bottom: 1px solid var(--op-line); background: var(--op-soft) !important; color: var(--op-muted); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+#app-client .order-page .VueTables__table th, #app-client .order-page .VueTables__table td { padding: .75rem 1rem; vertical-align: middle; }
+#app-client .order-page .VueTables__table td { color: var(--op-ink); }
+#app-client .order-page .datatable .form-control, #app-client .order-page .datatable .form-select { min-height: 38px; height: auto; padding: .4rem .8rem; border-color: var(--op-line); border-radius: var(--op-r-sm); font-size: .875rem; }
+#app-client .order-page .datatable .globe-search { width: 16rem; max-width: 100%; }
+#app-client .order-page .pagination { gap: .25rem; }
+#app-client .order-page .pagination .page-link { min-width: 2.1rem; border: 1px solid var(--op-line); border-radius: 8px !important; color: var(--op-ink); font-size: .8125rem; font-weight: 600; text-align: center; }
+#app-client .order-page .pagination .page-item.active .page-link { border-color: var(--op-accent); background: var(--op-accent); color: #fff; }
+#app-client .order-page .table_btn, #app-client .order-page .VueTables__table .btn-light { min-height: 32px; padding: .3rem .6rem; }
+/* Add-ons panel: owned ones as a table with one menu per row, the rest as cards */
+#app-client .order-page .extras-heading { margin-bottom: .75rem; font-size: .95rem; font-weight: 600; color: var(--op-ink); }
+#app-client .order-page .extras-table-wrap { border: 1px solid var(--op-line); border-radius: var(--op-r-sm); }
+#app-client .order-page .extras-table { --bs-table-bg: transparent; font-size: .875rem; }
+#app-client .order-page .extras-table th { padding: .65rem 1rem; border-bottom: 1px solid var(--op-line); background: var(--op-soft); color: var(--op-muted); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+#app-client .order-page .extras-table thead th:first-child { border-top-left-radius: var(--op-r-sm); }
+#app-client .order-page .extras-table thead th:last-child { border-top-right-radius: var(--op-r-sm); }
+#app-client .order-page .extras-table td { padding: .75rem 1rem; border-color: #eef1f5; color: var(--op-ink); font-size: .875rem; vertical-align: middle; }
+#app-client .order-page .extras-table td.text-muted { color: var(--op-muted) !important; white-space: nowrap; }
+#app-client .order-page .extras-table td, #app-client .order-page .extras-offer, #app-client .order-page .order-upsell-item { line-height: 1.45; }
+#app-client .order-page .extras-menu .dropdown-menu.show { position: absolute; top: 100%; right: 0; z-index: 5; display: block; min-width: 12rem; margin-top: .25rem; }
+#app-client .order-page .extras-menu { position: relative; }
+#app-client .order-page .extras-table tbody tr:last-child td { border-bottom: 0; }
+#app-client .order-page .extras-more { min-height: 32px; width: 36px; padding: 0; }
+#app-client .order-page .dropdown-menu { padding: .35rem; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); box-shadow: 0 8px 24px rgba(27, 36, 48, .1); font-size: .875rem; }
+#app-client .order-page .dropdown-item { padding: .5rem .75rem; border-radius: 8px; color: var(--op-ink); }
+#app-client .order-page .dropdown-item:hover, #app-client .order-page .dropdown-item:focus { background: var(--op-soft); }
+#app-client .order-page .extras-search { width: 14rem; max-width: 100%; min-height: 36px; border-color: var(--op-line); border-radius: var(--op-r-sm); }
+#app-client .order-page .extras-offer { display: flex; flex-direction: column; padding: 1.1rem; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); background: #fff; }
+#app-client .order-page .extras-offer .btn { align-self: flex-start; }
+#app-client .order-page .extras-offer.is-locked { background: var(--op-soft); }
+#app-client .order-page .extras-offer.is-locked .extras-offer-icon { background: #eef1f5; color: #98a2b3; }
+#app-client .order-page .extras-offer-icon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: .75rem; border-radius: var(--op-r-sm); background: var(--op-accent-soft); color: var(--op-accent); }
+
+/* Overview "Your plan": one row per limit with its Add more */
+#app-client .order-page .order-plan-rows li { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid #eef1f5; }
+#app-client .order-page .order-plan-rows li:first-child { padding-top: 0; }
+#app-client .order-page .order-plan-rows li:last-child { padding-bottom: 0; border-bottom: 0; }
+#app-client .order-page .order-plan-rows .min-w-0 { flex: 1; }
+#app-client .order-page .order-plan-name { color: var(--op-ink); font-weight: 500; }
+#app-client .order-page .order-plan-bought { color: var(--op-accent); font-size: .75rem; font-weight: 600; }
+#app-client .order-page .order-plan-value { font-size: 1.15rem; font-weight: 600; color: var(--op-ink); }
+#app-client .order-page .order-plan-value.is-unlimited { color: #1e7a46; font-size: .95rem; }
+#app-client .order-page .order-plan-add { min-height: 30px; padding: .2rem .6rem; font-size: .78rem; }
+
+/* Overview upsell: tinted so it reads as an offer, not another setting */
+#app-client .order-page .order-upsell { border-color: rgba(0, 136, 204, .25); background: var(--op-accent-soft); }
+#app-client .order-page .order-upsell-item { display: flex; align-items: center; gap: .75rem; height: 100%; padding: .9rem 1rem; border: 1px solid var(--op-line); border-radius: var(--op-r-sm); background: #fff; }
+#app-client .order-page .order-upsell-item .min-w-0 { flex: 1; }
+#app-client .order-page .order-upsell-item.is-locked { opacity: .65; }
+
+/* Features: a compact checklist per category */
+#app-client .order-page .order-checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .25rem 1.5rem; }
+#app-client .order-page .order-checklist li { display: flex; align-items: center; gap: .6rem; padding: .55rem 0; line-height: 1.4; border-bottom: 1px solid #f1f3f6; color: var(--op-ink); }
+#app-client .order-page .order-checklist li > i { flex-shrink: 0; width: 1rem; color: #1e7a46; text-align: center; font-size: .8rem; }
+#app-client .order-page .order-checklist li > .min-w-0 { flex: 1; }
+#app-client .order-page .order-checklist.is-muted li { color: var(--op-muted); }
+#app-client .order-page .order-checklist.is-muted li > i { color: #98a2b3; }
+#app-client .order-page .order-limits-wide { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+#app-client .order-page .order-checklist .badge { margin-left: auto; }
+#app-client .order-page .order-offer-list { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+#app-client .order-page .order-not-in-plan { padding-top: 1.25rem; border-top: 1px dashed var(--op-line); }
+#app-client .order-page .order-menu-hint { display: block; color: #1e7a46; font-size: .72rem; font-weight: 600; }
+/* Order page popups (Modal.vue teleports to <body>, so these sit outside .order-page) */
 .modal .download-section-label { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; }
 .modal .cost-breakdown { background-color: #e7f4fb; }
 .modal .future-credit-callout { background-color: #e6f9ef; border: 1px dashed #1a9d5c; }

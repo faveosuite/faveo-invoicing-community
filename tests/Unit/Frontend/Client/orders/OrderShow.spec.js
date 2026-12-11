@@ -89,7 +89,7 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.loading).toBe(false)
     })
 
-    it('groups features by category with their details and where each comes from', async () => {
+    it('features: limits up top, a checklist per category with a badge only when not from the plan', async () => {
         await flushPromises()
         wrapper.vm.order = { ...orderFixture, has_extras: true, entitlements: [
             { code: 'adhocapp', label: 'Adhoc Approval', type: 'boolean', category: 'Plugins', value: true, bought: false, source: 'plan', description: 'Approve tickets outside the workflow.' },
@@ -100,22 +100,103 @@ describe('OrderShow.vue', () => {
         await wrapper.vm.$nextTick()
         wrapper.vm.openTab('features')
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.featureGroups.map(g => [g.name, g.items.length])).toEqual([['Plugins', 2], ['message.features', 2]])
-        const cards = wrapper.findAll('.order-feature-card')
-        expect(cards).toHaveLength(4) // same names, both shown; limits too
-        expect(cards[0].find('.order-feature-desc').text()).toBe('Approve tickets outside the workflow.')
-        expect(cards[0].text()).toContain('message.order_feature_in_plan')
-        expect(cards[1].text()).toContain('message.order_feature_trial_until')
-        expect(cards[3].find('.order-feature-value').text()).toBe('message.unlimited')
-        expect(wrapper.vm.featureSummary).toBe('message.order_features_count · message.order_addons_count · message.order_trials_count')
+        expect(wrapper.vm.featureGroups.map(g => [g.name, g.items.length])).toEqual([['Plugins', 2], ['message.features', 1]])
+        expect(wrapper.findAll('.order-limit').map(l => l.text())).toEqual(['Storagemessage.unlimited'])
+        const rows = wrapper.findAll('.order-checklist li')
+        expect(rows).toHaveLength(3) // same names, both shown
+        expect(rows[0].find('.badge').exists()).toBe(false) // from the plan: no badge
+        expect(rows[1].text()).toContain('message.order_feature_trial_until')
+        expect(wrapper.vm.featureSummary).toBe('message.order_features_count, message.order_addons_count, message.order_trials_count')
 
-        await cards[2].find('button').trigger('click') // the add-on chip opens Add-ons
+        await rows[2].find('button').trigger('click') // the add-on chip opens Add-ons
         expect(wrapper.vm.activeTab).toBe('extras')
 
         wrapper.vm.openTab('features')
         wrapper.vm.featureSearch = 'workflow' // the filter reads descriptions too
         await wrapper.vm.$nextTick()
-        expect(wrapper.findAll('.order-feature-card')).toHaveLength(1)
+        expect(wrapper.findAll('.order-checklist li')).toHaveLength(1)
+        expect(wrapper.findAll('.order-limit')).toHaveLength(0)
+    })
+
+    it('shows the product image in the header, and the kind icon when there is none or it fails', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', product_image: 'https://x.test/logo.png' }
+        await wrapper.vm.$nextTick()
+        const img = wrapper.find('.order-hero-icon img')
+        expect(img.attributes('src')).toBe('https://x.test/logo.png')
+        await img.trigger('error')
+        expect(wrapper.find('.order-hero-icon img').exists()).toBe(false)
+        expect(wrapper.find('.order-hero-icon i').exists()).toBe(true)
+
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', product_image: null }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.order-hero-icon i').exists()).toBe(true)
+    })
+
+    it('overview counts installations; the Installations section lists the active ones in a table', async () => {
+        await flushPromises()
+        const installs = [{ id: 1, domain: 'help.acme.test', ip: '10.0.0.1', version: 'v4.0.2', last_active: '2026-12-09' }]
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 3, installations: installs, installations_count: 1 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.order-slots span').map(x => x.classes('is-used'))).toEqual([true, false, false])
+        expect(wrapper.vm.installLeft).toBe('message.order_install_left')
+        expect(wrapper.text()).not.toContain('help.acme.test') // no list on the overview
+
+        wrapper.vm.openTab('installations')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('#panel-installations tbody tr').map(r => r.find('td').text())).toEqual(['help.acme.test'])
+
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 1, installations: installs, installations_count: 1 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.installLeft).toBe('message.order_install_none_left')
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 0, installations: [], installations_count: 0 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.installLeft).toBe('message.order_install_no_limit')
+    })
+
+    it('header pill follows the order state from the server', async () => {
+        for (const [state, tone] of [['active', 'good'], ['expired', 'warn'], ['terminated', 'bad']]) {
+            wrapper.vm.order = { ...orderFixture, state }
+            await wrapper.vm.$nextTick()
+            expect(wrapper.vm.statusTone).toBe(tone)
+            expect(wrapper.vm.statusText).toBe(`message.order_state_${state}`)
+        }
+    })
+
+    it('removes one installation and keeps the others', async () => {
+        axiosMock.onDelete('/my-order/1/installations/1').reply(200, { success: true, message: 'removed' })
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', can_reissue: true, install_limit: 2, installations_count: 2,
+            installations: [{ id: 1, domain: 'a.test' }, { id: 2, domain: 'b.test' }] }
+        wrapper.vm.removingInstall = wrapper.vm.order.installations[0]
+        await wrapper.vm.removeInstall()
+        await flushPromises()
+        expect(wrapper.vm.order.installations.map(i => i.id)).toEqual([2])
+        expect(wrapper.vm.removingInstall).toBe(null)
+    })
+
+    it('sells add-ons where the customer looks: plan rows, the overview, and features not in the plan', async () => {
+        await flushPromises()
+        axiosMock.onGet('/my-order/1/extras').reply(200, { data: { extras: [
+            { id: 1, code: 'agents', label: 'Agents', type: 'number', quantity: 2, renew_quantity: 2, unit_price: 5, currency: 'INR', can_buy: true, reason: null },
+            { id: 2, code: 'sla', label: 'SLA', type: 'boolean', quantity: 0, renew_quantity: 0, unit_price: 9, currency: 'INR', can_buy: true, reason: null },
+            { id: 3, code: 'gone', label: 'Old thing', type: 'boolean', quantity: 0, renew_quantity: 0, unit_price: 9, currency: 'INR', can_buy: false, reason: 'Not for sale.' },
+        ] } })
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', has_extras: true, entitlements: [
+            { code: 'agents', label: 'Agents', type: 'number', category: null, value: 7, bought: true, source: 'addon' },
+        ] }
+        await wrapper.vm.loadExtras()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.order-plan-bought').text()).toBe('message.order_plus_bought')
+        expect(wrapper.find('.order-upsell').text()).toContain('SLA')
+        expect(wrapper.find('.order-upsell').text()).not.toContain('Old thing') // something buyable wins over locked ones
+        expect(wrapper.vm.tabs.find(t => t.id === 'extras').hint).toBe('message.order_addons_available')
+
+        await wrapper.find('.order-plan-add').trigger('click')
+        expect(wrapper.vm.buyingExtra.code).toBe('agents')
+
+        wrapper.vm.openTab('features')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.order-not-in-plan li').map(l => l.text())).toEqual([expect.stringContaining('SLA')])
     })
 
     it('shows an unlimited limit (null) instead of hiding it', async () => {
@@ -127,7 +208,7 @@ describe('OrderShow.vue', () => {
         ] }
         wrapper.vm.openTab('overview')
         await wrapper.vm.$nextTick()
-        expect(wrapper.findAll('.order-limit').map(c => c.text())).toEqual(['Storagemessage.unlimited', 'Mailboxes3'])
+        expect(wrapper.findAll('.order-plan-rows li').map(c => c.text())).toEqual(['Storagemessage.unlimited', 'Mailboxes3'])
     })
 
     it('sets loading to false when API returns 500', async () => {
@@ -177,16 +258,32 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.pickTab('cloud')).toBe('overview') // not a cloud order
     })
 
-    it('cloud and WhatsApp orders get their own sections, and the Overview links to the others', async () => {
+    it('the menu follows what was bought: servers for self-hosted, none for cloud or a service', async () => {
         await flushPromises()
-        wrapper.vm.order = { ...orderFixture, can_manage_cloud: true, whatsapp_enabled: true, installations_count: 2, invoices_count: 3 }
-        wrapper.vm.cloud = { installation_path: 'acme.faveocloud.com' }
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', whatsapp_enabled: true, installations_count: 2, installations: [], invoices_count: 3 }
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'installations', 'billing', 'cloud', 'whatsapp'])
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'installations', 'billing', 'whatsapp'])
         expect(wrapper.vm.tabs.find(t => t.id === 'billing').count).toBe(3)
-        expect(wrapper.vm.shortcuts.map(s => [s.id, s.value])).toEqual([['installations', 2], ['billing', 3], ['cloud', 'acme.faveocloud.com']])
-        await wrapper.findAll('.order-shortcut')[1].trigger('click')
+
+        wrapper.vm.order = { ...orderFixture, kind: 'cloud', can_manage_cloud: true }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'billing'])
+
+        wrapper.vm.order = { ...orderFixture, kind: 'service', serial_key: null }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'billing'])
+        await wrapper.find('#tab-billing').trigger('click')
         expect(wrapper.vm.activeTab).toBe('billing')
+    })
+
+    it('a service order shows what is included, never a license key', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, kind: 'service', serial_key: null, entitlements: [{ code: 'support', label: 'Priority support', type: 'boolean', value: true }] }
+        wrapper.vm.openTab('overview')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('#license-title').exists()).toBe(false)
+        expect(wrapper.find('#included-title').exists()).toBe(true)
+        expect(wrapper.find('.order-included').text()).toContain('Priority support')
     })
 
     it('the overview shows every end date once ("Never" when none) and why renewing isn\'t offered', async () => {
@@ -410,12 +507,12 @@ describe('OrderShow.vue — modal and state helpers', () => {
     })
 
     // ── Reissue license ──────────────────────────────────────────────
-    it('reissueLicense patches reissue-license and increments installKey', async () => {
+    it('reissueLicense patches reissue-license and clears the installations it freed', async () => {
         axiosMock.onPatch('/reissue-license').reply(200, { message: 'Reissued' })
-        const before = wrapper.vm.installKey
+        wrapper.vm.order = { ...orderFixture, installations: [{ id: 1, domain: 'a.test' }], installations_count: 1 }
         await wrapper.vm.reissueLicense()
         await flushPromises()
-        expect(wrapper.vm.installKey).toBe(before + 1)
+        expect(wrapper.vm.order.installations).toEqual([])
         expect(wrapper.vm.reissuing).toBe(false)
     })
 

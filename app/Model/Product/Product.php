@@ -352,13 +352,15 @@ class Product extends BaseModel
      */
     protected function image(): Attribute
     {
-        return Attribute::get(function (?string $value): string {
-            $path = 'common/images/'.$value;
+        return Attribute::get(fn (?string $value): string => self::imageUrl($value) ?? asset('images/image.png'));
+    }
 
-            return $value && Attach::exists($path)
-                ? Attach::getUrlPath($path)
-                : asset('images/image.png');
-        });
+    /** The uploaded image's URL, or null when none is set or its file is missing (no placeholder). */
+    public static function imageUrl(?string $file): ?string
+    {
+        $path = 'common/images/'.$file;
+
+        return $file && Attach::exists($path) ? Attach::getUrlPath($path) : null;
     }
 
     /**

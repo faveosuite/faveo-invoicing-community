@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Order;
 use App\Enums\OrderAbility;
 use App\Events\UserOrderDelete;
 use App\Jobs\ReportExport;
-use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
+use App\License\Models\License;
 use App\License\Services\LicenseService;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Invoice;
@@ -262,7 +262,7 @@ class OrderController extends BaseOrderController
 
         $license = $licenseService->findByCode($order->serial_key);
 
-        $installs = $this->currentInstalls($order);
+        $installs = $order->currentInstalls();
 
         return successResponse('', [
             'order' => $order,
@@ -275,6 +275,11 @@ class OrderController extends BaseOrderController
                 'license_machine_id' => $license?->license_machine_id,
             ],
             'has_license' => $license !== null,
+            'state' => $order->state(),
+            'kind' => $kind = $order->kind(),
+            // The product issues licenses, yet this order has none: broken data, not a service.
+            'license_missing' => $kind !== 'service' && ! License::where('license_order_number', $order->number)->exists(),
+            'cloud_domain' => $kind === 'cloud' ? $order->installedDomains()->first() : null,
             'is_subscribed' => $order->subscription?->is_subscribed,
             'auto_renewal' => app(AutoRenewalManager::class)->summary($order),
             ...$this->renewFlags($order),
@@ -285,58 +290,15 @@ class OrderController extends BaseOrderController
     }
 
     /**
-     * The servers holding a slot right now: the live installs of the order's product, which
-     * the install limit counts and reissue clears. Last seen and version come from the
-     * install log for the same IP; most recently seen first.
-     *
-     * @return array<int, array{id: int, domain: string|null, ip: string|null, version: string|null, active: bool, last_active: \Illuminate\Support\Carbon|null}>
-     */
-    private function currentInstalls(Order $order): array
-    {
-        $code = (string) $order->serial_key;
-        $logs = InstallationLog::where('license_code', $code)
-            ->orderByDesc('installation_last_active_date')
-            ->get(['installation_ip', 'version_number', 'installation_last_active_date']);
-
-        return Installation::where('license_code', $code)
-            ->where('product_id', $order->getRawOriginal('product'))
-            ->get(['id', 'installation_domain', 'installation_ip', 'version'])
-            ->map(function (Installation $install) use ($logs): array {
-                $log = $logs->firstWhere('installation_ip', $install->installation_ip);
-
-                return [
-                    'id' => $install->id,
-                    'domain' => $install->installation_domain,
-                    'ip' => $install->installation_ip,
-                    'version' => $log->version_number ?? $install->version,
-                    'active' => $log?->isActive() ?? false,
-                    'last_active' => $log?->installation_last_active_date,
-                ];
-            })
-            ->sortByDesc('last_active')
-            ->values()
-            ->all();
-    }
-
-    /**
      * Frees one slot: removes the install, and the plugin installs on the same server,
      * so the license can be activated somewhere else. The install log stays as history.
      */
     public function unbindInstallation(int $orderId, int $installationId): JsonResponse
     {
-        $order = Order::findOrFail($orderId);
-        $install = Installation::where('id', $installationId)
-            ->where('license_code', (string) $order->serial_key)
-            ->first();
-
+        $install = Order::findOrFail($orderId)->removeInstall($installationId);
         if (! $install) {
             return errorResponse(__('message.record_not_found'), 404);
         }
-
-        Installation::where('license_code', $install->license_code)
-            ->where(fn ($q) => $q->where('id', $install->id)
-                ->orWhere(fn ($plugins) => $plugins->where('installation_ip', $install->installation_ip)->where('product_id', '!=', $install->product_id)))
-            ->delete();
 
         return successResponse(__('message.order_install_unbound', ['host' => $install->installation_domain ?: $install->installation_ip]));
     }

@@ -71,6 +71,32 @@ describe('OrderShow.vue', () => {
         expect(globalThis.mockHttp.history.get.some(r => /\/order\/0/.test(r.url))).toBe(true)
     })
 
+    it('a service order hides license tools; a licensed order without a license warns', async () => {
+        await flushPromises()
+        wrapper.vm.kind = 'service'
+        wrapper.vm.hasLicense = false
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('message.order_type_service')
+        expect(wrapper.text()).toContain('message.order_service_note')
+        expect(wrapper.text()).not.toContain('message.order_edit_limit')
+        expect(wrapper.text()).not.toContain('message.order_license_missing')
+
+        wrapper.vm.kind = 'self_hosted'
+        wrapper.vm.licenseMissing = true
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.alert-danger').text()).toContain('message.order_license_missing')
+    })
+
+    it('a cloud order shows its instance instead of installations', async () => {
+        await flushPromises()
+        wrapper.vm.kind = 'cloud'
+        wrapper.vm.cloudDomain = 'acme.faveocloud.com'
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('message.order_cloud_instance')
+        expect(wrapper.find('a[href="https://acme.faveocloud.com"]').exists()).toBe(true)
+        expect(wrapper.text()).not.toContain('message.order_current_installs')
+    })
+
     it('populates order data after fetch', async () => {
         await flushPromises()
         expect(wrapper.vm.order).not.toBeNull()
@@ -203,15 +229,17 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.licenseEditModal.show).toBe(true)
     })
 
-    it('opens on the Billing tab, with the license and its installs above the tabs', async () => {
+    it('opens on the Invoices tab, with the license and its installs above the tabs', async () => {
         await flushPromises()
         wrapper.vm.installs = [
             { id: 1, domain: 'support.acme.com', ip: '10.0.0.1', version: 'v9.2.1', active: true, last_active: '2026-11-20' },
             { id: 2, domain: null, ip: '10.0.0.2', version: null, active: false, last_active: null },
         ]
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tab).toBe('billing')
-        expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['billing', 'features'])
+        expect(wrapper.vm.tab).toBe('invoices')
+        expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['invoices', 'payments', 'features'])
+        wrapper.vm.autoRenewalEvents = [{ date: '2026-11-01', event: 'charged' }]
+        expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['invoices', 'payments', 'features', 'renewals'])
         const rows = wrapper.findAll('.table-striped.mb-0 tbody tr')
         expect(rows.map(r => r.find('td').text())).toEqual(['support.acme.com 10.0.0.1', '10.0.0.2'])
         expect(rows[0].find('.badge').classes()).toContain('bg-success')
@@ -241,18 +269,26 @@ describe('OrderShow.vue', () => {
         expect(globalThis.mockHttp.history.get.length).toBeGreaterThan(reloads)
     })
 
-    it('masks the key but its last group, and flags a full install limit', async () => {
+    it('masks the key but its last group, and says what installs are left', async () => {
         await flushPromises()
         wrapper.vm.licenseDetails = { ...wrapper.vm.licenseDetails, licence_code: 'AAAABBBBCCCC0025', installation_limit: 2 }
         wrapper.vm.installs = [{ domain: 'a.test', active: true }, { domain: 'b.test', active: false }]
         wrapper.vm.keyHidden = true
         await wrapper.vm.$nextTick()
         expect(wrapper.vm.keyText).toBe('•••• •••• •••• 0025')
-        expect(wrapper.vm.limitReached).toBe(true)
+        expect(wrapper.vm.installLeft).toBe('message.order_install_none_left')
 
         wrapper.vm.licenseDetails = { ...wrapper.vm.licenseDetails, installation_limit: 0 } // unlimited
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.limitReached).toBe(false)
+        expect(wrapper.vm.installLeft).toBe('message.order_install_no_limit')
+    })
+
+    it('shows the same state badge the customer sees', async () => {
+        await flushPromises()
+        wrapper.vm.state = 'expired'
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.statusTone).toBe('warn')
+        expect(wrapper.text()).toContain('message.order_state_expired')
     })
 
     it('puts the license end on the header bar and the other dates with the features', async () => {
@@ -284,16 +320,16 @@ describe('OrderShow.vue', () => {
         wrapper.vm.order.subscription = { plan: { name: 'Gold' } }
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('Test Product')
-        expect(wrapper.text()).toContain('message.plan: Gold')
+        expect(wrapper.text()).toContain('message.planGold')
     })
 
     it('keeps the open tab in the URL and mounts its table on first visit', async () => {
         await flushPromises()
-        expect(wrapper.vm.seen.billing).toBe(true)
+        expect(wrapper.vm.seen.invoices).toBe(true)
         wrapper.vm.selectTab('features')
         expect(wrapper.vm.tab).toBe('features')
         expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: 'features' } })
-        wrapper.vm.selectTab('billing')
+        wrapper.vm.selectTab('invoices')
         expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: undefined } })
     })
 

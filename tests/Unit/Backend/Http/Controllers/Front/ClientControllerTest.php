@@ -3,6 +3,7 @@
 namespace Tests\Unit\Backend\Http\Controllers\Front;
 
 use App\Http\Controllers\Github\GithubApiController;
+use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\Model\Order\CreditTransaction;
@@ -271,6 +272,20 @@ class ClientControllerTest extends DBTestCase
         $this->assertSame('MACHINE-99', $response->json('data.license_machine_id'));
     }
 
+    public function test_order_detail_says_expired_once_the_term_is_over_and_terminated_when_closed(): void
+    {
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
+        $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
+            'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
+        Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id,
+            'ends_at' => now()->subDays(3)]);
+
+        $this->assertSame('expired', $this->getJson('/get-my-order/'.$order->id)->json('data.state'));
+
+        $order->update(['order_status' => 'Terminated']);
+        $this->assertSame('terminated', $this->getJson('/get-my-order/'.$order->id)->json('data.state'));
+    }
+
     public function test_get_client_order_detail_lists_the_plans_date_features_and_counts_installations_and_invoices(): void
     {
         $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
@@ -295,6 +310,8 @@ class ClientControllerTest extends DBTestCase
         $this->assertNull(collect($data['dates'])->firstWhere('code', $sameDay)); // the subscription's end already says it
         $this->assertStringStartsWith('2027-11-20', (string) $data['license_ends_at']);
         $this->assertSame(0, $data['installations_count']);
+        $this->assertSame([], $data['installations']);
+        $this->assertSame('active', $data['state']); // term runs to 2027
         $this->assertSame(1, $data['invoices_count']);
         $this->assertArrayNotHasKey('user', $data); // the profile lives on the profile page
     }
@@ -322,27 +339,6 @@ class ClientControllerTest extends DBTestCase
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);
-    }
-
-    // -------------------------------------------------------------------------
-    // getOrderInstallations — GET /get-my-installations/{orderid}
-    // -------------------------------------------------------------------------
-
-    public function test_get_order_installations_non_numeric_id_is_json_error_not_500(): void
-    {
-        // The SPA can send /get-my-installations/undefined while navigating away; that used to 500.
-        $this->getJson('/get-my-installations/undefined')
-            ->assertStatus(400)
-            ->assertJsonPath('message', __('message.record_not_found'));
-    }
-
-    public function test_get_order_installations_returns_200_for_any_order(): void
-    {
-        $response = $this->getJson('/get-my-installations/999999');
-
-        // Either 200 (empty) or 400 (no order found)
-        $this->assertContains($response->getStatusCode(), [200, 400]);
-        $this->assertIsArray($response->json());
     }
 
     // -------------------------------------------------------------------------
@@ -410,6 +406,37 @@ class ClientControllerTest extends DBTestCase
      *
      * @return array{0: Product, 1: Order}
      */
+    /** An owned self-hosted order whose license is bound to a.example.com, installed there and on b.example.com. */
+    private function orderInstalledTwice(): array
+    {
+        $product = Product::factory()->create(['issues_license' => true]);
+        $order = Order::factory()->create(['client' => $this->user->id, 'product' => $product->id, 'serial_key' => 'RM'.uniqid(), 'order_status' => 'executed']);
+        License::create(['product_id' => $product->id, 'license_code' => $order->serial_key, 'license_order_number' => $order->number, 'license_domain' => 'a.example.com', 'license_ip' => '10.0.0.1']);
+        $install = fn (string $ip, string $domain) => Installation::create(['product_id' => $product->id, 'license_code' => $order->serial_key,
+            'installation_ip' => $ip, 'installation_domain' => $domain, 'installation_status' => 1])->id;
+
+        return [$order, $install('10.0.0.1', 'a.example.com'), $install('10.0.0.2', 'b.example.com')];
+    }
+
+    public function test_a_customer_removes_one_installation_and_the_other_keeps_its_spot(): void
+    {
+        [$order, $a, $b] = $this->orderInstalledTwice();
+
+        $this->deleteJson("/my-order/{$order->id}/installations/{$a}")->assertOk()->assertJson(['success' => true]);
+
+        $this->assertSame([$b], Installation::where('license_code', $order->serial_key)->pluck('id')->all());
+        $this->assertSame(['', ''], array_values(License::where('license_code', $order->serial_key)->first(['license_domain', 'license_ip'])->only(['license_domain', 'license_ip']))); // no longer tied to the removed server
+    }
+
+    public function test_a_customer_cannot_remove_an_installation_of_someone_elses_order(): void
+    {
+        [$order, $a] = $this->orderInstalledTwice();
+        $order->update(['client' => User::factory()->create()->id]);
+
+        $this->deleteJson("/my-order/{$order->id}/installations/{$a}")->assertNotFound();
+        $this->assertTrue(Installation::whereKey($a)->exists());
+    }
+
     private function downloadableOrder(): array
     {
         $product = Product::create(['name' => 'Test Product '.uniqid(), 'downloadable' => true]);
@@ -600,74 +627,6 @@ class ClientControllerTest extends DBTestCase
 
         $this->assertSame([$recurring->id], $planIds($makeOrder($recurring)));
         $this->assertSame([$oneTime->id], $planIds($makeOrder($oneTime)));
-    }
-
-    // -------------------------------------------------------------------------
-    // getOrderInstallations — with a real order owned by auth user
-    // -------------------------------------------------------------------------
-
-    public function test_get_order_installations_returns_200_for_owned_order(): void
-    {
-        $order = Order::create([
-            'client' => $this->user->id,
-            'order_status' => 'executed',
-            'number' => 'INST-'.uniqid(),
-        ]);
-
-        $response = $this->getJson('/get-my-installations/'.$order->id);
-
-        $response->assertStatus(200)
-            ->assertJson(['success' => true])
-            ->assertJsonStructure(['data' => ['data', 'total']]);
-
-        // No installations for this order → empty list
-        $this->assertEmpty($response->json('data.data'));
-    }
-
-    public function test_get_order_installations_returns_the_orders_installations(): void
-    {
-        $order = Order::create([
-            'client' => $this->user->id,
-            'order_status' => 'executed',
-            'number' => 'INST-'.uniqid(),
-        ]);
-        $code = 'INSTLIC'.uniqid();
-        License::create(['product_id' => Product::factory()->create()->id, 'license_code' => $code, 'license_order_number' => $order->number]);
-        InstallationLog::create([
-            'license_code' => $code,
-            'installation_domain' => 'https://helpdesk.example.test',
-            'installation_ip' => '10.0.0.5',
-            'version_number' => 'v9.4.3',
-            'installation_last_active_date' => '2026-10-20 10:00:00',
-        ]);
-        // Another license's installation must not show up on this order.
-        InstallationLog::create(['license_code' => 'OTHER'.uniqid(), 'installation_domain' => 'https://other.example.test']);
-
-        $response = $this->getJson('/get-my-installations/'.$order->id)->assertStatus(200);
-
-        $this->assertSame(1, $response->json('data.total'));
-        $this->assertSame([
-            'installation_path' => 'https://helpdesk.example.test',
-            'installation_ip' => '10.0.0.5',
-            'version' => 'v9.4.3',
-            'last_active' => '2026-10-20T10:00:00.000000Z',
-        ], $response->json('data.data.0'));
-    }
-
-    public function test_get_order_installations_returns_400_for_unowned_order(): void
-    {
-        $other = User::factory()->create(['email' => 'other-inst-'.uniqid().'@test.local']);
-        $order = Order::create([
-            'client' => $other->id,
-            'order_status' => 'executed',
-            'number' => 'INST-OTHER-'.uniqid(),
-        ]);
-
-        // Auth user doesn't own this order → firstOrFail throws → 400
-        $response = $this->getJson('/get-my-installations/'.$order->id);
-
-        $response->assertStatus(400)
-            ->assertJson(['success' => false]);
     }
 
     // -------------------------------------------------------------------------

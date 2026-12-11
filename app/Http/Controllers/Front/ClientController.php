@@ -250,7 +250,7 @@ class ClientController extends BaseClientController
             return errorResponse(__('message.unauthorized_action'), 401);
         }
 
-        $license = License::where('license_order_number', $order->number)->first(['id', 'license_order_number', 'license_domain', 'license_ip', 'license_machine_id', 'license_code', 'product_id']);
+        $license = License::where('license_order_number', $order->number)->first(['id', 'license_order_number', 'license_domain', 'license_ip', 'license_machine_id', 'license_code', 'product_id', 'license_limit']);
 
         // A plan/agent change terminates the old order and creates a new one
         // (see terminated_order_upgrade, written by CloudExtraActivities).
@@ -267,14 +267,20 @@ class ClientController extends BaseClientController
             'number' => $order->number,
             'product_name' => $order->productRelation?->name,
             'product_id' => $order->productRelation?->id,
+            // The product's own image for the page header; null = none, so the page shows its kind icon.
+            'product_image' => Product::imageUrl(Product::whereKey($order->getRawOriginal('product'))->value('image')),
             'version' => $order->subscription?->version,
             'status' => $order->order_status,
+            'state' => $order->state(),
             'order_date' => $order->created_at,
             'update_ends_at' => $order->subscription?->update_ends_at,
             // When the subscription ends (null = never), with the same fallback renewals use.
             'license_ends_at' => $order->subscription?->termEndsAt(),
             'support_ends_at' => $order->subscription?->support_ends_at,
-            'serial_key' => $order->serial_key,
+            'kind' => $kind = $order->kind(),
+            // A service order still carries a random serial_key; it is no license, so don't show it.
+            'serial_key' => $kind === 'service' ? null : $order->serial_key,
+            'license_missing' => $kind !== 'service' && $license === null,
             'license_mode' => $order->license_mode,
             'license_domain' => $license?->license_domain,
             'license_ip' => $license?->license_ip,
@@ -282,8 +288,11 @@ class ClientController extends BaseClientController
             'entitlements' => ($owner = $license ?? $order->subscription) instanceof \App\License\Models\License || $owner instanceof \App\Model\Product\Subscription ? resolve(EntitlementService::class)->forDisplay($owner) : [], // a service order: its subscription's
             // The plan's date features (Updates, Support…) and when each ends (null = never).
             'dates' => $this->orderDates($license, $order->subscription),
-            // Where the product runs (domains/IPs that checked in), for the menu count.
-            'installations_count' => $order->installedDomains()->count(),
+            // Where it's installed now (what the limit counts): the same list the admin page shows.
+            'installations' => $installs = $order->currentInstalls(),
+            'installations_count' => count($installs),
+            // How many servers the license allows (0 = unlimited; null = no license).
+            'install_limit' => $license?->license_limit,
             // The order's invoices (original + renewals), for the Billing menu count.
             'invoices_count' => $order->invoices()->count(),
             'has_extras' => $order->order_status !== 'Terminated' && resolve(EntitlementSalesService::class)->forOrder($order) !== [],
@@ -303,6 +312,7 @@ class ClientController extends BaseClientController
             'can_deploy' => Gate::allows(OrderAbility::Deploy, $order),
             'can_manage_cloud' => Gate::allows(OrderAbility::ManageCloud, $order),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),
+            'can_download' => Gate::allows(OrderAbility::Download, $order),
             'can_use_license_file' => Gate::allows(OrderAbility::UseLicenseFile, $order),
             'available_gateways' => AutoRenewalManager::gatewaysFor((string) $user->country),
             'autorenewal_enabled' => AutoRenewalManager::gatewaysFor((string) $user->country) !== [],
@@ -863,44 +873,23 @@ class ClientController extends BaseClientController
         }
     }
 
-    public function getOrderInstallations(Request $request, string $orderid): JsonResponse
+    /** The customer frees one of their installations (same rule as reissuing the whole license). */
+    public function removeInstallation(int $orderId, int $installationId): JsonResponse
     {
-        try {
-            $order = Order::where('id', $orderid)->where('client', Auth::id())->firstOrFail();
-
-            // Same source as the admin order page: the check-in log of every license this order has had.
-            $query = $order->installationLogs();
-            $search = trim((string) $request->input('search-query', ''));
-
-            if ($search !== '' && $search !== '0') {
-                $query->where(function ($q) use ($search): void {
-                    $q->where('installation_logs.installation_domain', 'like', likePattern($search))
-                        ->orWhere('installation_logs.installation_ip', 'like', likePattern($search));
-                });
-            }
-
-            $allowed = ['installation_path' => 'installation_domain', 'installation_ip' => 'installation_ip', 'last_active' => 'installation_last_active_date'];
-            $sortCol = $allowed[$request->input('sort-field', 'last_active')] ?? 'installation_last_active_date';
-            $sortDir = $request->input('sort-order', 'desc') === 'asc' ? 'asc' : 'desc';
-            $query->orderBy('installation_logs.'.$sortCol, $sortDir);
-
-            $paginated = $query->paginate((int) $request->input('limit', 10));
-
-            $paginated->getCollection()->transform(fn ($log): array => [
-                'installation_path' => $log->installation_domain,
-                'installation_ip' => $log->installation_ip,
-                'version' => $log->version_number,
-                'last_active' => $log->installation_last_active_date,
-            ]);
-
-            return successResponse('', $paginated);
-        } catch (ModelNotFoundException $exception) {
-            return errorResponse(__('message.record_not_found'));
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
+        $order = Order::where('client', Auth::id())->find($orderId);
+        if (! $order) {
+            return errorResponse(__('message.record_not_found'), 404);
         }
+        $access = Gate::inspect(OrderAbility::Reissue, $order);
+        if ($access->denied()) {
+            return deniedResponse($access);
+        }
+        $install = $order->removeInstall($installationId);
+        if (! $install) {
+            return errorResponse(__('message.record_not_found'), 404);
+        }
+
+        return successResponse(__('message.order_install_removed', ['host' => $install->installation_domain ?: $install->installation_ip]));
     }
 
     public function deleteInvoice(int $id): JsonResponse

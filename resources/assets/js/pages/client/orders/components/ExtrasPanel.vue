@@ -4,77 +4,101 @@
         <div v-if="loading" class="row justify-content-center py-3" role="status" aria-busy="true">
             <loader /><span class="visually-hidden">{{ __('message.extras_loading') }}</span>
         </div>
-        <p v-else-if="!owned.length && !available.length" class="mb-0">{{ __('message.extra_none') }}</p>
+        <p v-else-if="!owned.length && !available.length && !locked.length" class="mb-0">{{ __('message.extra_none') }}</p>
 
         <template v-else>
-            <!-- What the order has: one compact line each -->
+            <!-- What the order has: one table row each, actions folded into one menu -->
             <template v-if="owned.length">
                 <h2 class="extras-heading">{{ __('message.extras_yours') }}</h2>
-                <ul class="list-unstyled extras-list mb-4">
-                    <li v-for="item in owned" :key="item.id" class="d-flex flex-wrap align-items-center gap-2 py-2">
-                        <div class="flex-grow-1 min-w-0">
-                            <span class="fw-bold text-dark">{{ item.label }}</span>
-                            <span v-if="item.type !== 'boolean'" class="text-muted"> · {{ __('message.extra_units', { count: item.quantity }) }}</span>
-                            <span class="badge ms-2 extras-status" :class="status(item).cls">{{ status(item).text }}</span>
-                            <div class="small text-muted">{{ priceText(item) }}</div>
-                            <!-- Why more can't be bought (not for sale on the plan any more, unlimited…) -->
-                            <div v-if="!item.can_buy && item.reason && item.type !== 'boolean'" class="small text-muted">{{ item.reason }}</div>
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button v-if="item.can_buy" type="button" class="btn btn-light btn-sm table_btn" @click="openBuy(item)">
-                                <i class="fas fa-cart-plus me-1" aria-hidden="true"></i>{{ __('message.extra_buy_more') }}<span class="visually-hidden">: {{ item.label }}</span>
-                            </button>
-                            <button type="button" class="btn btn-light btn-sm table_btn" @click="openRenewal(item)">
-                                <i class="fas fa-sliders me-1" aria-hidden="true"></i>{{ __('message.extra_renewal') }}<span class="visually-hidden">: {{ item.label }}</span>
-                            </button>
-                        </div>
-                    </li>
-                </ul>
+                <div class="extras-table-wrap mb-4">
+                    <table class="table extras-table mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">{{ __('message.extra_col_name') }}</th>
+                                <th scope="col">{{ __('message.extra_col_qty') }}</th>
+                                <th scope="col">{{ __('message.extra_col_next') }}</th>
+                                <th scope="col" class="d-none d-md-table-cell">{{ __('message.extra_col_price') }}</th>
+                                <th scope="col"><span class="visually-hidden">{{ __('message.actions') }}</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="item in owned" :key="item.id">
+                                <td>
+                                    <span class="fw-semibold text-dark">{{ item.label }}</span>
+                                    <!-- Why more can't be bought (not for sale on the plan any more, unlimited…) -->
+                                    <div v-if="!item.can_buy && item.reason && item.type !== 'boolean' && item.reason !== locked[0]?.reason" class="small text-muted">{{ item.reason }}</div>
+                                </td>
+                                <td class="tabular-nums">{{ item.type === 'boolean' ? __('message.yes') : `+${item.quantity}` }}</td>
+                                <td><span class="badge extras-status" :class="status(item).cls">{{ status(item).text }}</span></td>
+                                <td class="d-none d-md-table-cell text-muted">{{ priceText(item) }}</td>
+                                <td class="text-end">
+                                    <div class="dropdown extras-menu" @keydown.esc="menuFor = null">
+                                        <button type="button" class="btn btn-light btn-sm extras-more" :aria-expanded="menuFor === item.id"
+                                                :aria-label="`${__('message.actions')}: ${item.label}`" @click.stop="menuFor = menuFor === item.id ? null : item.id">
+                                            <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end" :class="{ show: menuFor === item.id }" @click="menuFor = null">
+                                            <li v-if="item.can_buy">
+                                                <button type="button" class="dropdown-item" @click="emit('buy', item)">
+                                                    <i class="fas fa-cart-plus me-2" aria-hidden="true"></i>{{ __('message.extra_buy_more') }}
+                                                </button>
+                                            </li>
+                                            <li>
+                                                <button type="button" class="dropdown-item" @click="openRenewal(item)">
+                                                    <i class="fas fa-sliders me-2" aria-hidden="true"></i>{{ __('message.extra_renewal') }}
+                                                </button>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </template>
 
-            <!-- What can still be added -->
+            <!-- What can still be added: a few cards, the rest behind Show all; a filter once the list is long -->
             <template v-if="available.length">
-                <h2 class="extras-heading">{{ __('message.extras_available') }}</h2>
-                <div class="row g-2">
-                    <div v-for="item in available" :key="item.id" class="col-sm-6">
-                        <div class="extras-offer d-flex align-items-center gap-2 h-100">
-                            <div class="flex-grow-1 min-w-0">
-                                <div class="fw-bold text-dark">{{ item.label }}</div>
-                                <div class="small text-muted">{{ priceText(item) }}</div>
-                            </div>
-                            <button type="button" class="btn btn-light btn-sm table_btn" @click="openBuy(item)">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h2 class="extras-heading mb-0">{{ __('message.extras_available') }}</h2>
+                    <input v-if="available.length > SHOWN" v-model="search" type="search" class="form-control form-control-sm extras-search" name="extra_search"
+                           :placeholder="__('message.extra_search')" :aria-label="__('message.extra_search')" autocomplete="off" spellcheck="false" />
+                </div>
+                <div class="row g-3">
+                    <div v-for="item in availableShown" :key="item.id" class="col-sm-6 col-xl-4">
+                        <div class="extras-offer h-100">
+                            <div class="extras-offer-icon" aria-hidden="true"><i :class="item.type === 'number' ? 'fas fa-layer-group' : 'fas fa-puzzle-piece'"></i></div>
+                            <div class="fw-semibold text-dark">{{ item.label }}</div>
+                            <div class="small text-muted mb-3">{{ priceText(item) }}</div>
+                            <button type="button" class="btn btn-primary btn-sm mt-auto" @click="emit('buy', item)">
                                 <i class="fas fa-plus me-1" aria-hidden="true"></i>{{ __('message.extra_add') }}<span class="visually-hidden">: {{ item.label }}</span>
                             </button>
                         </div>
                     </div>
                 </div>
+                <p v-if="search && !availableFiltered.length" class="text-center text-muted mb-0 mt-3">{{ __('message.entitlement_no_match') }}</p>
+                <div v-if="availableFiltered.length > SHOWN && !search" class="text-center mt-3">
+                    <button type="button" class="btn btn-link p-0" :aria-expanded="showAll" @click="showAll = !showAll">
+                        {{ showAll ? __('message.show_less') : __('message.show_all_count', { count: availableFiltered.length }) }}
+                    </button>
+                </div>
+            </template>
+
+            <!-- Not buyable right now (e.g. the order must be renewed first): shown greyed, with the reason, so they still know -->
+            <template v-if="!available.length && locked.length">
+                <h2 class="extras-heading">{{ __('message.extras_available') }}</h2>
+                <p class="text-2 mb-3">{{ locked[0].reason }}</p>
+                <div class="row g-3">
+                    <div v-for="item in locked" :key="item.id" class="col-sm-6 col-xl-4">
+                        <div class="extras-offer is-locked h-100">
+                            <div class="extras-offer-icon" aria-hidden="true"><i class="fas fa-lock"></i></div>
+                            <div class="fw-semibold text-dark">{{ item.label }}</div>
+                            <div class="small text-muted">{{ priceText(item) }}</div>
+                        </div>
+                    </div>
+                </div>
             </template>
         </template>
-
-        <!-- Buy -->
-        <AppModal :showModal="!!buying" :onClose="closeBuy" :showCloseBtn="false">
-            <template #title><h2 class="modal-title h5 fw-bold mb-0">{{ buying?.label }}</h2></template>
-            <template #fields>
-                <Alert :componentName="MODAL" />
-                <template v-if="buying">
-                    <TextField v-if="buying.type === 'number'" name="quantity" type="number" inputmode="numeric" autocomplete="off" :label="__('message.extra_how_many')"
-                               :required="true" :value="String(buyQty)" :onChange="onQty" />
-                    <p class="small">{{ __('message.extra_buy_help') }}</p>
-                    <div v-if="quote" class="d-flex justify-content-between align-items-center border-top pt-3">
-                        <span class="fw-bold text-dark">{{ __('message.price_to_be_paid') }}</span>
-                        <span class="fw-bold text-dark fs-5">{{ quote.currency }} {{ quote.amount }}</span>
-                    </div>
-                    <p v-if="quote" class="small text-muted mb-0">{{ __('message.extra_quote_detail', { days: quote.days_left, period: quote.plan_days }) }}</p>
-                    <!-- Why Pay is off: nothing to pay, or the quantity isn't valid yet -->
-                    <p v-if="quote && quote.amount <= 0" class="small text-warning mb-0 mt-2">{{ __('message.extra_nothing_to_pay') }}</p>
-                    <p v-else-if="!quote && !quoting" class="small text-muted mb-0 mt-2">{{ __('message.extra_enter_quantity') }}</p>
-                </template>
-            </template>
-            <template #controls>
-                <action-button action="cancel" @click="closeBuy" />
-                <action-button action="confirm" :label="__('message.extra_pay')" :loading="submitting" :disabled="!quote || quote.amount <= 0" @click="buy" />
-            </template>
-        </AppModal>
 
         <!-- Change how many renew -->
         <AppModal :showModal="!!changing" :onClose="() => (changing = null)" :showCloseBtn="false">
@@ -99,117 +123,60 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { __ } from '@/plugins/i18n'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { extraPrice } from './extraPrice.js'
 import Alert from '@/components/Reusable/Alert.vue'
 import TextField from '@/components/Reusable/FormField/TextField.vue'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 
 const KEEP_OPTIONS = [{ id: '1', name: __('message.extra_keep') }, { id: '0', name: __('message.extra_cancel') }]
+// Add-on cards shown before "Show all"; the filter appears past this many.
+const SHOWN = 6
 
+// The order page loads the list (it also feeds the overview); buying opens its popup.
 const props = defineProps({
     orderId: { type: [String, Number], required: true },
+    extras: { type: Array, default: () => [] },
+    loading: { type: Boolean, default: false },
 })
+const emit = defineEmits(['buy', 'reload'])
 
 const COMPONENT = 'order-extras'
 const MODAL     = 'order-extras-modal'
 
-const router     = useRouter()
-const loading    = ref(true)
 const submitting = ref(false)
-const extras     = ref([])
-const buying     = ref(null)
-const buyQty     = ref(1)
-const quote      = ref(null)
 const changing   = ref(null)
 const renewQty   = ref(0)
 const renewError = ref('')
-const quoting    = ref(false)
+const search     = ref('')
+const showAll    = ref(false)
+// The row whose ⋯ menu is open; a click anywhere else closes it.
+const menuFor    = ref(null)
+const closeMenu  = () => (menuFor.value = null)
+onMounted(() => document.addEventListener('click', closeMenu))
+onBeforeUnmount(() => document.removeEventListener('click', closeMenu))
 
-const priceText = item => (item.unit_price === null
-    ? ''
-    : __(item.type === 'boolean' ? 'message.extra_price_feature' : 'message.extra_price_unit', { price: `${item.currency} ${item.unit_price}` }))
+const priceText = item => extraPrice(item)
 
 // Owned extras first, then what can still be bought; ones neither owned nor for sale are left out.
-const owned     = computed(() => extras.value.filter(e => e.quantity > 0))
-const available = computed(() => extras.value.filter(e => !e.quantity && e.can_buy))
+const owned     = computed(() => props.extras.filter(e => e.quantity > 0))
+const available = computed(() => props.extras.filter(e => !e.quantity && e.can_buy))
+// Blocked only for now (renew first…): shown greyed; ones that can never be bought stay hidden.
+const locked    = computed(() => props.extras.filter(e => !e.quantity && e.can_buy_later))
+const availableFiltered = computed(() => {
+    const q = search.value.trim().toLowerCase()
+    return q ? available.value.filter(e => e.label.toLowerCase().includes(q)) : available.value
+})
+const availableShown = computed(() => (search.value || showAll.value ? availableFiltered.value : availableFiltered.value.slice(0, SHOWN)))
 
 // What happens to an owned extra at the next renewal.
 function status(item) {
     if (!item.renew_quantity) return { text: __('message.extra_ends_at_renewal'), cls: 'bg-light text-muted border' }
     if (item.renew_quantity < item.quantity) return { text: __('message.extra_partly_renews', { renews: item.renew_quantity, count: item.quantity }), cls: 'bg-warning-subtle text-dark' }
     return { text: __('message.extra_renews'), cls: 'bg-success-subtle text-success' }
-}
-
-async function load() {
-    try {
-        extras.value = (await http.get(`/my-order/${props.orderId}/extras`)).data?.data?.extras ?? []
-    } catch (e) {
-        errorHandler(e, COMPONENT)
-    } finally {
-        loading.value = false
-    }
-}
-
-onMounted(load)
-
-// One quote per pause in typing; a reply for an older quantity is ignored.
-let quoteTimer = null
-let quoteSeq = 0
-function fetchQuote() {
-    // Counted on every change, so a reply already on its way for an older quantity is dropped.
-    const seq = ++quoteSeq
-    quote.value = null
-    clearTimeout(quoteTimer)
-    if (!buying.value || !(buyQty.value >= 1)) {
-        quoting.value = false
-        return
-    }
-    quoting.value = true
-    quoteTimer = setTimeout(async () => {
-        try {
-            const res = await http.post(`/my-order/${props.orderId}/extras/quote`, { entitlement_id: buying.value.id, quantity: buyQty.value })
-            if (seq === quoteSeq) quote.value = res.data?.data ?? null
-        } catch (e) {
-            if (seq === quoteSeq) errorHandler(e, MODAL)
-        } finally {
-            if (seq === quoteSeq) quoting.value = false
-        }
-    }, 300)
-}
-
-function closeBuy() {
-    clearTimeout(quoteTimer)
-    quoteSeq++ // ignore any reply still on its way
-    quoting.value = false
-    buying.value = null
-}
-
-function openBuy(item) {
-    buying.value = item
-    buyQty.value = 1
-    fetchQuote()
-}
-
-function onQty(value) {
-    buyQty.value = Number(value)
-    fetchQuote()
-}
-
-async function buy() {
-    submitting.value = true
-    try {
-        const res = await http.post(`/my-order/${props.orderId}/extras`, { entitlement_id: buying.value.id, quantity: buyQty.value })
-        const invoiceId = res.data?.data?.invoice_id
-        if (invoiceId) router.push({ path: '/checkout', query: { invoice: invoiceId } })
-    } catch (e) {
-        errorHandler(e, MODAL)
-    } finally {
-        submitting.value = false
-    }
 }
 
 function openRenewal(item) {
@@ -228,7 +195,7 @@ async function saveRenewal() {
         const res = await http.post(`/my-order/${props.orderId}/extras/${changing.value.id}/renewal`, { quantity: renewQty.value })
         successHandler(res, COMPONENT)
         changing.value = null
-        await load()
+        emit('reload')
     } catch (e) {
         errorHandler(e, MODAL)
     } finally {

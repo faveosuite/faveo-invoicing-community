@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Http\Controllers\Order\InvoiceController;
+use App\License\Models\License;
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
@@ -518,6 +519,7 @@ class EntitlementSalesService
             };
             $rows[] = [
                 'id' => $item->id,
+                'code' => $item->code, // matches the order's feature list
                 'label' => $item->label,
                 'type' => $item->type,
                 'quantity' => $owned ? $owned->quantity : 0,
@@ -526,6 +528,8 @@ class EntitlementSalesService
                 'unit_price' => $owned && $owned->currency === $currency && $owned->period_id === $periodId ? (float) $owned->unit_price : $item->priceIn($currency, $plan, 'renewal'),
                 'currency' => $currency,
                 'can_buy' => $why === null,
+                // Blocked only for now (renew first, pay the open renewal): worth showing greyed. Anything else is never offered.
+                'can_buy_later' => in_array($why, ['extra_order_expired', 'extra_renewal_pending'], true),
                 // Shown next to an owned add-on that can't be bought more of (not for one already owned on/off).
                 'reason' => $why === null || $why === 'extra_already_owned' ? null : __("message.$why", ['currency' => $currency]),
             ];
@@ -553,6 +557,8 @@ class EntitlementSalesService
         return match (true) {
             $order->order_status === 'Terminated' || ! $subscription => 'extra_order_inactive',
             ! $item->canBeSoldOn(Plan::find($subscription->plan_id)) => 'extra_not_for_sale',
+            // On already (in the plan, a trial, a gift or its own plugin order): paying would buy nothing.
+            $item->type === 'boolean' && $this->alreadyOn($order, $subscription, $item) => 'extra_already_owned',
             // Unlimited by override, or on the license itself: bought agents would only lower it.
             EntitlementService::isAgents($item) && (resolve(AgentCountService::class)->unlimited($order) || resolve(AgentCountService::class)->licenseUnlimited($order)) => 'extra_agents_unlimited',
             // An admin's count replaces the order's: bought agents would change nothing.
@@ -563,6 +569,15 @@ class EntitlementSalesService
             CloudProducts::where('cloud_free_plan', $subscription->plan_id)->exists() => 'extra_free_trial',
             default => null,
         };
+    }
+
+    /** Whether the order already has this on/off feature, read where its features live: the license, else the subscription. */
+    private function alreadyOn(Order $order, Subscription $subscription, Entitlement $item): bool
+    {
+        $owner = License::where('license_order_number', $order->number)->first() ?? $subscription;
+        $row = collect(resolve(EntitlementService::class)->rows($owner))->first(fn (array $row): bool => $row['item']->is($item));
+
+        return (bool) ($row['value'] ?? false);
     }
 
     private function currencyFor(Order $order, ?Subscription $subscription): string
