@@ -21,6 +21,7 @@ export const systemSettingsSchema = yup.object({
         message:            () => __('validation.settings_forms.gstin.regex'),
         excludeEmptyString: true,
     }),
+    client_brand_color: yup.string().matches(/^#[0-9a-fA-F]{6}$/, () => __('message.email_color_invalid')),
 })
 
 export function buildFileStorageSchema(disk) {

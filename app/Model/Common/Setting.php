@@ -52,6 +52,7 @@ use Spatie\Activitylog\Models\Activity;
  * @property string|null $title
  * @property string|null $admin_logo
  * @property string $email_brand_color
+ * @property string $client_brand_color
  * @property string $email_style
  * @property string|null $email_custom_layout
  * @property string|null $email_footer_text
@@ -189,7 +190,7 @@ class Setting extends Model
         'driver', 'admin_logo', 'title', 'favicon_title', 'fav_icon',
         'company_email', 'favicon_title_client', 'default_currency', 'default_symbol', 'file_storage', 'cin_no', 'gstin', 'zip', 'from_name', 'phone_code', 'knowledge_base_url', 'content', 'autorenewal_status', 'sending_status',
         'help_support_url', 'help_docs_url', 'help_description', 'deployment_enabled',
-        'timezone_id', 'date_format', 'time_format', 'email_brand_color', 'email_style', 'email_custom_layout', 'email_footer_text'];
+        'timezone_id', 'date_format', 'time_format', 'email_brand_color', 'email_style', 'email_custom_layout', 'email_footer_text', 'client_brand_color'];
 
     protected string $logName = 'settings';
 

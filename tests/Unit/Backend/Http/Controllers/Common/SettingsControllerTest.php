@@ -693,6 +693,23 @@ class SettingsControllerTest extends DBTestCase
         $this->assertDatabaseHas('settings', ['company' => 'Test Company Ltd']);
     }
 
+    public function test_update_system_settings_saves_client_brand_color_and_rejects_bad_hex(): void
+    {
+        $this->getLoggedInUser('admin');
+        $this->withoutMiddleware();
+        $base = [
+            'company' => 'Test Company Ltd', 'company_email' => 'admin@testcompany.com',
+            'website' => 'https://www.testcompany.com', 'phone' => '+1234567890',
+            'address' => '123 Test Street', 'state' => 'TN', 'country' => 'US',
+        ];
+
+        $this->patchJson('/settings/system-data', $base + ['client_brand_color' => '#123abc'])->assertStatus(200);
+        $this->assertDatabaseHas('settings', ['id' => 1, 'client_brand_color' => '#123abc']);
+
+        $this->patchJson('/settings/system-data', $base + ['client_brand_color' => 'red;}body{'])
+            ->assertStatus(412)->assertJsonValidationErrors(['client_brand_color'], 'message');
+    }
+
     public function test_update_datetime_settings_with_valid_timezone(): void
     {
         $this->getLoggedInUser('admin');

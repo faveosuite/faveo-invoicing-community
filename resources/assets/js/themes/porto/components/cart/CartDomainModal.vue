@@ -66,6 +66,7 @@ watch(() => props.show, (open) => {
 watch(() => props.error, (err) => { if (err) submitting.value = false })
 
 function submit() {
+  if (submitting.value) return // Enter pressed again while saving
   try {
     buildCartDomainSchema(props.items).validateSync(domains.value, { abortEarly: false })
   } catch (err) {

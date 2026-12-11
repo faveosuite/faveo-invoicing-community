@@ -1,11 +1,14 @@
 <template>
-    <div class="p-0 d-flex justify-content-center">
-        <FulfillingBouncingCircleSpinner :animationDuration="duration" :size="size" :color="color" />
+    <!-- role="status" + hidden text: screen readers hear "Loading…" instead of nothing -->
+    <div class="p-0 d-flex justify-content-center" role="status">
+        <FulfillingBouncingCircleSpinner :animationDuration="duration" :size="size" :color="color" aria-hidden="true" />
+        <span class="visually-hidden">{{ __('message.loading') }}</span>
     </div>
 </template>
 
 <script setup>
 import { FulfillingBouncingCircleSpinner } from 'epic-spinners'
+import { __ } from '@/plugins/i18n'
 
 defineProps({
     duration: { type: Number, default: 4000 },

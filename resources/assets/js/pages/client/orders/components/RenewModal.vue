@@ -42,9 +42,13 @@
                 </div>
 
                 <!-- Price summary -->
-                <div v-if="price" class="d-flex justify-content-between align-items-center border-top pt-3 mt-1">
+                <!-- Live: the new price is read out after a plan change -->
+                <div aria-live="polite">
+                <p v-if="pricing" class="small text-muted mb-0 mt-2"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
+                <div v-else-if="price" class="d-flex justify-content-between align-items-center border-top pt-3 mt-1">
                     <span class="fw-bold text-dark">{{ __('message.price_to_be_paid') }}</span>
-                    <span class="fw-bold text-dark fs-5">{{ price }}</span>
+                    <span class="fw-bold text-dark fs-5 tabular-nums">{{ price }}</span>
+                </div>
                 </div>
             </template>
         </template>
@@ -85,6 +89,7 @@ const submitting   = ref(false)
 const plans        = ref([])
 const selectedPlan = ref(null)
 const price        = ref('')
+const pricing      = ref(false)
 // The order's add-ons that renew (quantity > 0 at the next renewal)
 const renewing     = ref([])
 const optIn        = ref(false)
@@ -124,12 +129,13 @@ async function onPlanChange(plan) {
 
 async function fetchCost() {
     if (!selectedPlan.value) { price.value = ''; return }
+    pricing.value = true
     try {
         const res = await http.get(`/get-renew-cost`, {
             params: { plan: selectedPlan.value.id, order: props.order?.id },
         })
         price.value = res.data?.data?.formatted_price ?? ''
-    } catch (e) { errorHandler(e, 'renew-modal') }
+    } catch (e) { errorHandler(e, 'renew-modal') } finally { pricing.value = false }
 }
 
 async function submit() {

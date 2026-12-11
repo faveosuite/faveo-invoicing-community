@@ -136,6 +136,7 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('honeypot', fn (): JsonResponse => successResponse('honeypot', honeypotData()));
     Route::get('auth/login-config', [LoginController::class, 'loginConfig']);
     Route::get('auth/logout', [LoginController::class, 'logout'])->name('logout');
+    Route::post('auth/logout', [LoginController::class, 'logout'])->name('logout.post'); // client panel: a form, so a link prefetch can't sign anyone out
     Route::get('api/user', fn () => auth()->check() // JSON 401 (never a redirect) for the SPA auth store
         ? successResponse('user', auth()->user())
         : response()->json(['message' => 'Unauthenticated.'], 401));
@@ -708,9 +709,9 @@ Route::middleware('installAgora')->group(function (): void {
     // the Vue guard bouncing after load. Keep in sync with clientRouter.js
     // (routes without requiresAuth:false).
     $clientShell = fn (): Factory|\Illuminate\Contracts\View\View => view('client');
-    // Root: signed-in clients land on their dashboard, guests (coming from the
-    // marketing site) land on the store.
-    Route::get('/', fn () => redirect(auth()->check() ? 'client-dashboard' : 'store'));
+    // Root: signed-in clients land on their dashboard; guests get the SPA's home page
+    // (plans / free trial / log in).
+    Route::get('/', fn () => auth()->check() ? redirect('client-dashboard') : view('client'));
     Route::middleware('auth')->group(function () use ($clientShell): void {
         Route::get('client-dashboard', $clientShell);
         Route::get('my-orders', $clientShell);

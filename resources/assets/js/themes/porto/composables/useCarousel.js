@@ -1,4 +1,7 @@
 import { onBeforeUnmount, onMounted } from 'vue'
+import { __ } from '@/plugins/i18n'
+
+const reducedMotion = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // Matches owl.carousel smartSpeed default (250ms / 1000 = 0.25s)
 const TRANSITION_S   = '0.25s'
@@ -121,10 +124,15 @@ class Carousel {
         this._applyNavOffsets()
         this._updateNavDisabled()
 
-        if (this.options.autoplay) this._startAutoplay()
-        if (this.options.autoplayHoverPause) {
+        // No autoplay for people who ask for less motion; otherwise it pauses
+        // while the pointer or keyboard focus is inside the carousel
+        if (reducedMotion()) this.options.autoplay = false
+        if (this.options.autoplay) {
+            this._startAutoplay()
             this._on(el, 'mouseenter', () => this._pauseAutoplay())
             this._on(el, 'mouseleave', () => { if (this.options.autoplay) this._startAutoplay() })
+            this._on(el, 'focusin',    () => this._pauseAutoplay())
+            this._on(el, 'focusout',   (e) => { if (this.options.autoplay && !el.contains(e.relatedTarget)) this._startAutoplay() })
         }
 
         this._setupSwipe()
@@ -236,7 +244,7 @@ class Carousel {
         })
 
         this._stagePos = (this.options.loop ? this._cloneOffset : 0) + this._currentIdx
-        this._setTransform(this._translateX(this._stagePos), animate)
+        this._setTransform(this._translateX(this._stagePos, outerW), animate) // reuse the width read above: no second reflow
         this._updateActiveItems()
         this._updateDots()
 
@@ -248,8 +256,8 @@ class Carousel {
         this.el.classList.toggle('owl-underfilled', !this.options.loop && this._originals.length < N)
     }
 
-    _translateX(stagePos) {
-        const outerW = this._stageOuter.clientWidth || this._stageOuter.offsetWidth
+    _translateX(stagePos, knownOuterW) {
+        const outerW = knownOuterW ?? (this._stageOuter.clientWidth || this._stageOuter.offsetWidth)
         const pad    = this.options.stagePadding
         const gap    = this.options.margin
         const N      = this._visibleCount
@@ -264,7 +272,7 @@ class Carousel {
 
     // Matches owl.carousel: transition is set as '0.25s' (smartSpeed/1000)
     _setTransform(x, animate = true) {
-        this._stage.style.transition = animate ? TRANSITION_S : ''
+        this._stage.style.transition = animate && !reducedMotion() ? TRANSITION_S : ''
         this._stage.style.transform  = `translate3d(${x}px, 0px, 0px)`
     }
 
@@ -375,6 +383,8 @@ class Carousel {
         if (!this._dots || this._dots.classList.contains('disabled')) return
         this._dots.querySelectorAll('.owl-dot').forEach((dot, i) => {
             dot.classList.toggle('active', i === this._currentIdx)
+            if (i === this._currentIdx) dot.setAttribute('aria-current', 'true')
+            else dot.removeAttribute('aria-current')
         })
     }
 
@@ -413,17 +423,17 @@ class Carousel {
         nav.className = 'owl-nav'
         if (!this.options.nav) nav.classList.add('disabled')
 
-        // role="presentation" — matches owl.carousel navElement: 'button type="button" role="presentation"'
+        // Real buttons with names (owl.carousel's role="presentation" left them unnamed)
         const prev = document.createElement('button')
         prev.type              = 'button'
         prev.className         = 'owl-prev'
-        prev.setAttribute('role', 'presentation')
+        prev.setAttribute('aria-label', __('message.previous'))
         prev.innerHTML         = texts[0]
 
         const next = document.createElement('button')
         next.type              = 'button'
         next.className         = 'owl-next'
-        next.setAttribute('role', 'presentation')
+        next.setAttribute('aria-label', __('message.next'))
         next.innerHTML         = texts[1]
 
         this._on(prev, 'click', e => { e.preventDefault(); this._stopAutoplay(); this.prev() })
@@ -452,7 +462,8 @@ class Carousel {
             const dot = document.createElement('button')
             dot.type      = 'button'
             dot.className = 'owl-dot'
-            dot.innerHTML = '<span></span>'    // inner span required by owl.carousel.css dot styling
+            dot.innerHTML = '<span aria-hidden="true"></span>'    // inner span required by owl.carousel.css dot styling
+            dot.setAttribute('aria-label', __('message.go_to_slide', { number: i + 1 }))
             this._on(dot, 'click', () => { this._stopAutoplay(); this.goTo(i) })
             dots.appendChild(dot)
         })
@@ -497,10 +508,13 @@ class Carousel {
             this._layout()
             this._applyNavOffsets()
         }
+        // Resize fires many times a second while dragging; lay out once per frame
+        let frame = 0
+        const onResize = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(apply) }
         globalThis.addEventListener('load',   apply)
-        globalThis.addEventListener('resize', apply)
+        globalThis.addEventListener('resize', onResize)
         this._handlers.push({ target: globalThis, type: 'load',   handler: apply })
-        this._handlers.push({ target: globalThis, type: 'resize', handler: apply })
+        this._handlers.push({ target: globalThis, type: 'resize', handler: onResize })
         apply()
     }
 

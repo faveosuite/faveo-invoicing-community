@@ -27,7 +27,7 @@ describe('ExtrasPanel.vue', () => {
         expect(wrapper.vm.available.map(e => e.label)).toEqual(['Custom Forms']) // not Agents
         expect(wrapper.vm.locked).toEqual([]) // unlimited agents: never shown, not even greyed
         expect(wrapper.text()).toContain("This isn't for sale.")
-        expect(wrapper.find('.extras-more').attributes('aria-label')).toContain('Storage') // the row menu names its add-on
+        expect(wrapper.find('.row-menu-btn').attributes('aria-label')).toContain('Storage') // the row menu names its add-on
     })
 
     it('asks the page to open the buy popup', async () => {

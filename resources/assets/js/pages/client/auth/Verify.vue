@@ -17,7 +17,7 @@
                               :class="s.done ? 'bg-success text-white' : s.active ? 'bg-color-primary text-white' : 'border border-2 text-body-secondary'">
                             <i :class="s.done ? 'fas fa-check' : s.icon" aria-hidden="true"></i>
                         </span>
-                        <span class="small fw-semibold lh-sm" :class="s.done ? 'text-success' : s.active ? 'text-body-emphasis' : 'text-body-secondary'">{{ s.label }}</span>
+                        <span class="small fw-semibold lh-sm" :class="s.done ? 'text-success' : s.active ? 'text-body-emphasis' : 'text-body-secondary'">{{ s.label }}<span v-if="s.done" class="visually-hidden"> ({{ __('message.completed') }})</span></span>
                     </li>
                 </template>
             </ol>
@@ -44,8 +44,10 @@
                 </button>
 
                 <!-- Resend: one muted line while waiting; once allowed, the question and its actions on one line -->
-                <p class="text-center small mt-4 mb-0" aria-live="polite">
-                    <span v-if="cooldown > 0" class="text-body-secondary">
+                <!-- Live region announces only when resending becomes possible, not each tick -->
+                <p class="text-center small mt-4 mb-0">
+                    <span class="visually-hidden" aria-live="polite">{{ cooldown > 0 ? '' : __('message.didnt_get_code') }}</span>
+                    <span v-if="cooldown > 0" class="text-body-secondary tabular-nums">
                         <i class="far fa-clock me-1" aria-hidden="true"></i>{{ __('message.resend_code_in', { time: countdown }) }}
                     </span>
                     <span v-else class="d-inline-flex flex-wrap justify-content-center align-items-center column-gap-2 row-gap-1">
@@ -69,7 +71,7 @@
                 <span class="vr" aria-hidden="true"></span>
                 <span>
                     {{ __('message.need_help') }}
-                    <a :href="`${baseUrl}/contact-us`" class="text-color-primary fw-medium text-decoration-none" target="_blank">
+                    <a :href="`${baseUrl}/contact-us`" class="text-color-primary fw-medium text-decoration-none" target="_blank" rel="noopener noreferrer">
                         {{ __('message.contact_support') }}
                     </a>
                 </span>

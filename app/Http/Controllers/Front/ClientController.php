@@ -11,6 +11,7 @@ use App\Model\Common\StatusSetting;
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
+use App\Model\Order\InvoiceItem;
 use App\Model\Order\Payment;
 use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
@@ -86,20 +87,41 @@ class ClientController extends BaseClientController
      *
      * @throws Exception
      */
+    /** What an invoice is for (Invoice::type), in the order the filter lists them. */
+    private const INVOICE_TYPES = ['purchase', 'renewal', 'upgrade_downgrade', 'agent_alteration', 'entitlement_purchase'];
+
+    /**
+     * Invoice::type in SQL: metadata.type when set, else is_renewed decides renewal / purchase.
+     */
+    private function whereInvoiceType(Builder $query, string $type): void
+    {
+        $query->where(function (Builder $q) use ($type): void {
+            $q->where('metadata->type', $type);
+            if (in_array($type, ['purchase', 'renewal'], strict: true)) {
+                $q->orWhere(fn (Builder $q) => $q->whereNull('metadata->type')->where('is_renewed', $type === 'renewal' ? 1 : 0));
+            }
+        });
+    }
+
     public function getInvoices(Request $request): JsonResponse
     {
+        $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'type' => ['nullable', 'in:'.implode(',', self::INVOICE_TYPES)],
+            'product' => ['nullable', 'integer'],
+            'order' => ['nullable', 'integer'],
+            'amount_min' => ['nullable', 'numeric', 'min:0'],
+            'amount_max' => ['nullable', 'numeric', 'min:0'],
+        ]);
         $query = Invoice::with([
-            'orders:id,number',
+            'orders:id,number,product',
+            'invoiceItem:id,invoice_id,product_name,product_id',
             'allocations.payment:id,payment_status',
         ])
-            ->select('id', 'number', 'date', 'grand_total', 'billing_pay', 'status', 'currency', 'is_renewed')
-            ->where('user_id', Auth::id());
-
-        // Dashboard "Pending invoices" tile links here with ?status=pending.
-        $status = strtolower((string) $request->input('status', ''));
-        if (in_array($status, ['pending', 'success', 'partially paid'], strict: true)) {
-            $query->where('status', $status);
-        }
+            ->select('id', 'number', 'date', 'grand_total', 'billing_pay', 'status', 'currency', 'is_renewed', 'metadata')
+            ->where('user_id', Auth::id())
+            ->when($request->input('type'), fn (Builder $q, string $type) => $this->whereInvoiceType($q, $type));
 
         $search = trim((string) $request->input('search-query', ''));
 
@@ -113,6 +135,44 @@ class ClientController extends BaseClientController
                     ->when(str_starts_with('unpaid', $label), fn (Builder $q) => $q->orWhere('status', '!=', 'success'));
             });
         }
+
+        // The filter panel
+        $query->when($request->date('date_from'), fn (Builder $q, $from) => $q->where('date', '>=', $from->startOfDay()))
+            ->when($request->date('date_to'), fn (Builder $q, $to) => $q->where('date', '<=', $to->endOfDay()))
+            ->when($request->integer('product'), fn (Builder $q, int $id) => $q->whereHas('invoiceItem', fn (Builder $i) => $i->where('product_id', $id)))
+            ->when($request->integer('order'), fn (Builder $q, int $id) => $q->whereHas('orders', fn (Builder $o) => $o->where('orders.id', $id)))
+            // grand_total is a text column: compare it as a number, not as text ("50" > "100")
+            ->when($request->filled('amount_min'), fn (Builder $q) => $q->whereRaw('cast(grand_total as decimal(15,2)) >= ?', [(float) $request->input('amount_min')]))
+            ->when($request->filled('amount_max'), fn (Builder $q) => $q->whereRaw('cast(grand_total as decimal(15,2)) <= ?', [(float) $request->input('amount_max')]));
+
+        // Partly paid: not settled, but something is in (credit applied or a successful payment)
+        $partly = fn (Builder $q) => $q->where('status', '!=', 'success')->where(function (\Illuminate\Database\Eloquent\Builder $w): void {
+            $w->where('billing_pay', '>', 0);
+            $w->orWhereHas('allocations', function (\Illuminate\Database\Eloquent\Builder $a): void {
+                $a->where('amount', '>', 0);
+                $a->whereHas('payment', fn (Builder $p) => $p->where('payment_status', 'success'));
+            });
+        });
+
+        // Tab counts: search and the panel apply, the tab itself does not
+        $counts = [
+            'all' => (clone $query)->count(),
+            'unpaid' => (clone $query)->where('status', '!=', 'success')->count(),
+            'partly' => $partly(clone $query)->count(),
+            'paid' => (clone $query)->where('status', 'success')->count(),
+        ];
+
+        // The tabs; the dashboard's older ?status=pending link still works.
+        $status = strtolower((string) $request->input('status', ''));
+        if (in_array($status, ['pending', 'success', 'partially paid'], strict: true)) {
+            $query->where('status', $status);
+        }
+        match ($status) {
+            'paid' => $query->where('status', 'success'),
+            'unpaid' => $query->where('status', '!=', 'success'),
+            'partly' => $partly($query),
+            default => null,
+        };
 
         $allowed = ['number' => 'number', 'date' => 'date', 'grand_total' => 'grand_total'];
         $sortCol = $allowed[$request->input('sort-field', 'date')] ?? 'date';
@@ -135,18 +195,32 @@ class ClientController extends BaseClientController
                 'id' => $invoice->id,
                 'number' => $invoice->number,
                 'date' => $invoice->date,
-                'is_renewed' => (bool) $invoice->is_renewed,
+                'type' => $invoice->type,
+                // What was billed, by name as saved, each with the order it belongs to (matched by
+                // product; none yet on an unpaid purchase). The list shows the first, the tooltip all.
+                'items' => $invoice->invoiceItem->filter(fn ($i): bool => (bool) $i->product_name)->unique('product_name')
+                    ->map(fn ($i): array => [
+                        'name' => $i->product_name,
+                        'order' => $invoice->orders->first(fn ($o): bool => $i->product_id && (int) $o->getRawOriginal('product') === (int) $i->product_id)?->number,
+                    ])->values(),
                 'orders' => $invoice->orders->map(fn ($o): array => ['id' => $o->id, 'number' => $o->number])->values(),
                 'grand_total' => currencyFormat($invoice->grand_total, $invoice->currency),
                 'paid' => currencyFormat($paid, $invoice->currency),
                 'balance' => currencyFormat($balance, $invoice->currency),
+                'is_partly_paid' => ! $isPaid && $paid > 0 && $balance > 0, // the "Partly paid" pill
                 'status' => $isPaid ? 'Paid' : 'Unpaid',
                 'show_pay' => ! $isPaid && floatval($invoice->grand_total) > 0,
                 'show_delete' => ! $isPaid && ($invoice->orders->isEmpty() || $invoice->isExtrasPurchase()),
             ];
         });
 
-        return successResponse('', $paginated);
+        // The filter panel's choices: only the client's own products and orders
+        $mine = InvoiceItem::whereIn('invoice_id', Invoice::where('user_id', Auth::id())->select('id'));
+        $products = Product::whereIn('id', $mine->select('product_id'))->orderBy('name')->get(['id', 'name']);
+        $orders = Order::with('productRelation:id,name')->where('client', Auth::id())->latest()->get(['id', 'number', 'product'])
+            ->map(fn (Order $o): array => ['id' => $o->id, 'name' => '#'.$o->number.($o->productRelation ? ' · '.$o->productRelation->name : '')]);
+
+        return successResponse('', [...$paginated->toArray(), 'counts' => $counts, 'products' => $products, 'orders' => $orders]);
     }
 
     /**
@@ -332,10 +406,30 @@ class ClientController extends BaseClientController
     }
 
     /**
+     * Orders that are live: not terminated and not expired (the "Active" tab).
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Order>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<Order>
+     */
+    private function activeOrders(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where('order_status', '!=', 'Terminated')->whereNotIn('id', Order::query()->expired()->select('id'));
+    }
+
+    /**
      * Paginated order list for the client's My Orders page.
      */
     public function getClientOrder(Request $request): JsonResponse
     {
+        $request->validate([
+            'product' => ['nullable', 'integer'],
+            'ends_within' => ['nullable', 'in:30,60,90,never'],
+            'ends_from' => ['nullable', 'date'],
+            'ends_to' => ['nullable', 'date'],
+            'ordered_from' => ['nullable', 'date'],
+            'ordered_to' => ['nullable', 'date'],
+            'auto_renew' => ['nullable', 'in:on,off'],
+        ]);
         $query = $this->getClientPanelOrdersData();
 
         $search = trim((string) $request->input('search-query', ''));
@@ -353,6 +447,42 @@ class ClientController extends BaseClientController
             $query->needsRenewal();
         }
 
+        // The list's type filter: the same split as Order::kind().
+        $cloud = cloudPopupProducts();
+        match ($request->input('kind')) {
+            'cloud' => $query->whereIn('product', $cloud),
+            'service' => $query->whereNotIn('product', $cloud)->whereHas('productRelation', fn (Builder $p) => $p->where(fn (Builder $w) => $w->where('issues_license', 0)->orWhereNull('issues_license'))),
+            'self_hosted' => $query->whereNotIn('product', $cloud)->whereHas('productRelation', fn (Builder $p) => $p->where('issues_license', '!=', 0)),
+            default => null,
+        };
+
+        // The filter panel
+        // The term end the list shows: ends_at, else update_ends_at (Subscription::termEndsAt)
+        $termEnd = 'coalesce(ends_at, update_ends_at)';
+        $query->when($request->integer('product'), fn (Builder $q, int $id) => $q->where('product', $id))
+            ->when($request->integer('ends_within'), fn (Builder $q, int $days) => $q->whereHas('subscription', fn (Builder $s) => $s->whereRaw("$termEnd between ? and ?", [now(), now()->addDays($days)])))
+            ->when($request->input('ends_within') === 'never', fn (Builder $q) => $q->whereDoesntHave('subscription', fn (Builder $s) => $s->whereRaw("$termEnd is not null")))
+            ->when($request->date('ends_from'), fn (Builder $q, $from) => $q->whereHas('subscription', fn (Builder $s) => $s->whereRaw("$termEnd >= ?", [$from->startOfDay()])))
+            ->when($request->date('ends_to'), fn (Builder $q, $to) => $q->whereHas('subscription', fn (Builder $s) => $s->whereRaw("$termEnd <= ?", [$to->endOfDay()])))
+            ->when($request->date('ordered_from'), fn (Builder $q, $from) => $q->where('created_at', '>=', $from->startOfDay()))
+            ->when($request->date('ordered_to'), fn (Builder $q, $to) => $q->where('created_at', '<=', $to->endOfDay()))
+            ->when($request->input('auto_renew') === 'on', fn (Builder $q) => $q->whereHas('subscription', fn (Builder $s) => $s->where('is_subscribed', 1)))
+            ->when($request->input('auto_renew') === 'off', fn (Builder $q) => $q->whereDoesntHave('subscription', fn (Builder $s) => $s->where('is_subscribed', 1)));
+
+        // Tab counts: every filter above applies, the tab itself does not
+        $counts = [
+            'all' => (clone $query)->count(),
+            'active' => $this->activeOrders(clone $query)->count(),
+            'expired' => (clone $query)->expired()->count(),
+        ];
+
+        // The tabs: the same Active / Expired the order page shows.
+        match ($request->input('state')) {
+            'expired' => $query->expired(),
+            'active' => $this->activeOrders($query),
+            default => null,
+        };
+
         $sortField = $request->input('sort-field', 'order_date');
         $sortDir = $request->input('sort-order', 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -362,7 +492,8 @@ class ClientController extends BaseClientController
                 Product::select('name')->whereColumn('id', 'orders.product'),
                 $sortDir
             ),
-            'license_ends_at' => $query->orderBy(
+            // "Never ends" (no date) goes last either way, not first when sorting soonest-first
+            'license_ends_at', 'ends_at' => $query->orderByRaw('(select ends_at from subscriptions where subscriptions.order_id = orders.id limit 1) is null')->orderBy(
                 Subscription::select('ends_at')->whereColumn('order_id', 'orders.id')->limit(1),
                 $sortDir
             ),
@@ -381,6 +512,11 @@ class ClientController extends BaseClientController
                 'product_name' => $order->productRelation?->name,
                 'version' => $order->subscription?->version,
                 'status' => $order->order_status,
+                'state' => $order->state(),
+                'kind' => $order->kind(),
+                'product_image' => Product::imageUrl($order->productRelation?->image),
+                // When the paid term ends (null = never), as the order page shows it.
+                'ends_at' => $order->subscription?->termEndsAt(),
                 'order_date' => $order->created_at,
                 'license_ends_at' => $order->subscription?->ends_at,
                 // The license's count, 0 = unlimited; null before the order has a license.
@@ -401,7 +537,10 @@ class ClientController extends BaseClientController
             ];
         });
 
-        return successResponse('', $paginated);
+        // The filter panel's product list: only products this client has ordered
+        $products = Product::whereIn('id', Order::where('client', Auth::id())->select('product'))->orderBy('name')->get(['id', 'name']);
+
+        return successResponse('', [...$paginated->toArray(), 'counts' => $counts, 'products' => $products]);
     }
 
     /**
@@ -523,7 +662,7 @@ class ClientController extends BaseClientController
             $sortDir = $request->input('sort-order', 'desc') === 'asc' ? 'asc' : 'desc';
 
             $paginated = Invoice::whereIn('id', $invoiceIds)
-                ->select('id', 'number', 'date', 'grand_total', 'currency', 'status', 'is_renewed')
+                ->select('id', 'number', 'date', 'grand_total', 'currency', 'status', 'is_renewed', 'metadata')
                 ->orderBy($sortCol, $sortDir)
                 ->paginate(10);
 
@@ -534,6 +673,7 @@ class ClientController extends BaseClientController
                 'grand_total' => currencyFormat($model->grand_total, $model->currency),
                 'status' => $model->status,
                 'is_renewed' => (bool) $model->is_renewed,
+                'type' => $model->type,
             ]);
 
             return successResponse('', $paginated);
@@ -583,6 +723,21 @@ class ClientController extends BaseClientController
         }
     }
 
+    /**
+     * Release notes are shown as HTML in the client panel: keep the formatting, drop scripts
+     * and event handlers (admin text is stored as typed, GitHub's comes from outside).
+     */
+    private function safeReleaseNotes(string $html): string
+    {
+        if ($html === strip_tags($html)) {
+            return $html;
+        }
+        $config = \HTMLPurifier_Config::createDefault();
+        $config->set('Cache.DefinitionImpl', null); // no on-disk cache: vendor/ isn't writable by the web user
+
+        return (new \HTMLPurifier($config))->purify($html);
+    }
+
     private function githubVersions(Request $request, Order $order, Product $product): JsonResponse
     {
         // Built here, not in the constructor: it loads the GitHub settings row and would
@@ -597,7 +752,7 @@ class ClientController extends BaseClientController
                     'version' => (string) $release['tag_name'],
                     'release_type' => empty($release['prerelease']) ? 'official' : 'pre_release',
                     'name' => ucfirst((string) $release['name']),
-                    'description' => $release['body_html'] ?? '',
+                    'description' => $this->safeReleaseNotes($release['body_html'] ?? ''),
                     'created_at' => $release['created_at'],
                     'can_download' => $canDownload,
                     // Billing's own link: the zip is fetched and stamped server-side, never a GitHub URL.
@@ -720,7 +875,7 @@ class ClientController extends BaseClientController
                 'version' => (string) $version->version,
                 'release_type' => getPreReleaseStatusLabel($version->release_type),
                 'name' => ucfirst((string) $version->title),
-                'description' => ucfirst($version->description ?? ''),
+                'description' => $this->safeReleaseNotes(ucfirst($version->description ?? '')),
                 'created_at' => $version->created_at,
                 'can_download' => $canDownload,
                 'download_url' => $canDownload
@@ -746,7 +901,7 @@ class ClientController extends BaseClientController
     public function getClientPanelOrdersData(): \Illuminate\Database\Eloquent\Builder
     {
         return Order::with([
-            'productRelation:id,name,github_owner,github_repository,product_type,whatsapp_integration,downloadable,keep_old_downloads', // OrderPolicy reads these per row
+            'productRelation:id,name,image,issues_license,github_owner,github_repository,product_type,whatsapp_integration,downloadable,keep_old_downloads', // OrderPolicy reads these per row
             'subscription:id,order_id,plan_id,version,update_ends_at,ends_at,support_ends_at,is_subscribed,is_deleted',
             'subscription.plan:id,name',
             'invoiceItem:id,agents',
@@ -925,10 +1080,43 @@ class ClientController extends BaseClientController
             return errorResponse(__('message.unauthenticated'), 401);
         }
 
+        $unpaid = $user->invoice()->where('status', '!=', 'success')->where('grand_total', '>', 0)
+            ->latest('date')->get();
+        $orders = $this->getClientPanelOrdersData()->where('order_status', '!=', 'Terminated')->latest()->get();
+        // Expired, or the paid term ends within 30 days.
+        $dueSoon = $orders->filter(function (Order $o): bool {
+            $end = $o->subscription?->termEndsAt();
+
+            return $end !== null && $end->lte(now()->addDays(30));
+        });
+        $orderRow = fn (Order $o): array => [
+            'id' => $o->id,
+            'number' => $o->number,
+            'product_name' => $o->productRelation?->name,
+            'product_image' => Product::imageUrl($o->productRelation?->image),
+            'kind' => $o->kind(),
+            'state' => $o->state(),
+            'ends_at' => $o->subscription?->termEndsAt(),
+        ];
+
         return successResponse('', [
             'pending_invoices_count' => $user->invoice()->where('status', 'pending')->count(),
+            'unpaid_invoices_count' => $unpaid->count(),
             'total_orders_count' => $user->order()->count(),
+            'active_orders_count' => $orders->filter(fn (Order $o): bool => $o->state() === 'active')->count(),
             'order_renewals_count' => $user->order()->needsRenewal()->count(),
+            'renewals_due_count' => $dueSoon->count(),
+            // Owed, per currency (an account can hold invoices in more than one).
+            'amount_due' => $unpaid->groupBy('currency')
+                ->map(fn ($group, $currency): string => currencyFormat($group->sum(fn (Invoice $i): float => $i->outstanding()), (string) $currency))
+                ->values()->all(),
+            'unpaid_invoices' => $unpaid->take(5)->map(fn (Invoice $i): array => [
+                'id' => $i->id,
+                'number' => $i->number,
+                'date' => $i->date,
+                'balance' => currencyFormat($i->outstanding(), $i->currency),
+            ])->values()->all(),
+            'renewals_due' => $dueSoon->take(5)->map(fn (Order $o): array => [...$orderRow($o), 'product_id' => $o->productRelation?->id, 'agents' => $o->serial_key ? (int) substr((string) $o->serial_key, -4) : null, 'can_renew' => Gate::allows(OrderAbility::Renew, $o)])->values()->all(),
         ]);
     }
 }

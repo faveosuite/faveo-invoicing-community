@@ -1,7 +1,7 @@
 <template>
     <Modal :showModal="show" :onClose="close" :showCloseBtn="false">
         <template #title>
-            <h5 class="modal-title fw-bold">{{ __('message.change_mobile_number') }}</h5>
+            <h2 class="modal-title h5 fw-bold">{{ __('message.change_mobile_number') }}</h2>
         </template>
 
         <template #fields>
@@ -36,7 +36,7 @@
                             :disabled="cooldown > 0 || locked" @click="resend">
                         <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>{{ __('message.resend_otp') }}
                     </button>
-                    <span v-if="cooldown > 0" class="text-muted fw-semibold">{{ String(cooldown).padStart(2, '0') }}s</span>
+                    <span v-if="cooldown > 0" class="text-muted fw-semibold tabular-nums">{{ String(cooldown).padStart(2, '0') }}s</span>
                 </div>
             </template>
 
@@ -54,7 +54,7 @@
             <action-button v-if="step !== 'done'" action="cancel" @click="close" />
             <action-button v-if="step === 'enter'"
                            action="confirm" :label="__('message.send_otp')"
-                           :loading="busy" :disabled="!newMobile || locked" @click="submitMobile" />
+                           :loading="busy" :disabled="locked" @click="submitMobile" />
             <action-button v-else-if="step === 'done'"
                            action="confirm" :label="__('message.done')" @click="close" />
             <action-button v-else
@@ -65,7 +65,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -182,10 +182,15 @@ async function submitMobile() {
     }
 }
 
+// Each step swaps the form: move focus to its field so keyboard users aren't stranded
+watch(step, () => nextTick(() => {
+    document.querySelector('.modal.show .modal-body input:not([type=hidden]):not([tabindex="-1"])')?.focus()
+}))
+
 // Enter key submits the current step (same guards as the footer buttons).
 function onSubmit() {
     if (busy.value || locked.value) return
-    if (step.value === 'enter') { if (newMobile.value) submitMobile() }
+    if (step.value === 'enter') submitMobile() // it shows an error when the field is empty
     else if (step.value !== 'done') submitOtp()
 }
 

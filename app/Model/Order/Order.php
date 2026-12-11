@@ -184,6 +184,19 @@ class Order extends BaseModel
     }
 
     /**
+     * Orders {@see state()} calls expired, as a query: not terminated, the paid term
+     * (license end, else updates end) is over, and auto-renewal isn't still retrying.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function scopeExpired(Builder $query): void
+    {
+        $query->where('order_status', '!=', 'Terminated')
+            ->whereHas('subscription', fn (\Illuminate\Contracts\Database\Query\Builder $q) => $q->whereRaw('COALESCE(ends_at, update_ends_at) < ?', [now()]))
+            ->whereIn('id', Subscription::query()->outsideAutoRenewalGrace()->select('order_id'));
+    }
+
+    /**
      * @return BelongsTo<Product, $this>
      */
     public function productRelation(): BelongsTo

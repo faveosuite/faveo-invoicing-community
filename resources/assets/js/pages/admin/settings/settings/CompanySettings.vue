@@ -67,6 +67,18 @@
                                 <div class="col-md-4">
                                     <TextField name="knowledge_base_url" :label="__('message.knowledge_base_url')" :value="form.knowledge_base_url" :onChange="onChange" />
                                 </div>
+                                <div class="col-md-4">
+                                    <div class="d-flex align-items-start gap-2">
+                                        <TextField name="client_brand_color" :label="__('message.client_brand_color')" :hint="__('message.client_brand_color_help')"
+                                                   :value="form.client_brand_color" :onChange="onChange" :error="errors.client_brand_color"
+                                                   :max="7" :spellcheck="false" autocomplete="off" :inputStyle="{ maxWidth: '130px' }" />
+                                        <div>
+                                            <span class="form-label d-block invisible" aria-hidden="true">&nbsp;</span>
+                                            <input type="color" class="form-control form-control-color" :value="brandPicker"
+                                                   :aria-label="__('message.client_brand_color')" @input="onChange($event.target.value, 'client_brand_color')">
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -168,7 +180,11 @@ const form = reactive({
     cin_no: '',
     gstin: '',
     knowledge_base_url: '',
+    client_brand_color: '#3da6d7',
 })
+
+// the native picker only takes a full #rrggbb: keep the last good colour while one is typed
+const brandPicker = computed(() => /^#[0-9a-fA-F]{6}$/.test(form.client_brand_color) ? form.client_brand_color : '#3da6d7')
 
 // GSTIN and CIN are Indian registrations — only relevant when the company is in India.
 const isIndia = computed(() => form.country?.id === 'IN')
@@ -192,6 +208,7 @@ onMounted(async () => {
         form.cin_no               = s.cin_no               ?? ''
         form.gstin                = s.gstin                ?? ''
         form.knowledge_base_url   = s.knowledge_base_url   ?? ''
+        form.client_brand_color   = s.client_brand_color   ?? '#3da6d7'
 
         countryOptions.value  = (data.countries  ?? []).map(c  => ({ id: c.country_code_char2, name: c.country_name }))
         stateOptions.value    = (data.states      ?? []).map(st => ({ id: stateValue(st),       name: stateLabel(st) }))
@@ -275,6 +292,7 @@ async function save() {
         fd.append('cin_no',               form.cin_no               ?? '')
         fd.append('gstin',                form.gstin                ?? '')
         fd.append('knowledge_base_url',   form.knowledge_base_url   ?? '')
+        fd.append('client_brand_color',   form.client_brand_color   ?? '')
         fd.append('country',              form.country?.id          ?? '')
         fd.append('state',                form.state?.id            ?? '')
         fd.append('defaulticon',          defaulticon.value      ? 1 : 0)

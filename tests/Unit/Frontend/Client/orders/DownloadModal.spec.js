@@ -77,9 +77,9 @@ describe('DownloadModal.vue', () => {
 
     it('offers "show more" on release notes only when their text is long', () => {
         const wrapper = mountWith(null)
-        expect(wrapper.vm.notesTruncated(`<p>${'word '.repeat(60)}</p>`)).toBe(true)
-        expect(wrapper.vm.notesTruncated('<b>Short fix</b>')).toBe(false)
-        expect(wrapper.vm.notesTruncated(null)).toBe(false)
+        expect(wrapper.vm.longNotes({ description: `<p>${'word '.repeat(60)}</p>` })).toBe(true)
+        expect(wrapper.vm.longNotes({ description: '<b>Short fix</b>' })).toBe(false)
+        expect(wrapper.vm.longNotes({ description: null })).toBe(false)
     })
 
     it('marks RC and Beta as previews with a not-for-live-use hint; official as recommended', () => {

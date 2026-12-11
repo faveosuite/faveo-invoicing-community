@@ -8,6 +8,7 @@
       <div v-else-if="!invoice.id" class="text-center py-6">
         <i class="fas fa-file-invoice fa-3x text-color-grey-lighten mb-3 d-block" aria-hidden="true"></i>
         <p class="text-color-grey mb-0">{{ error || __('message.err_msg') }}</p>
+        <RouterLink to="/my-invoices" class="btn btn-light mt-3">{{ __('message.back_to_invoices') }}</RouterLink>
       </div>
 
       <div v-else class="pb-5">
@@ -28,7 +29,7 @@
                     <i v-else class="fas fa-box"></i>
                   </span>
                   <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold text-color-dark">{{ it.product_name }}</div>
+                    <div class="fw-semibold text-color-dark text-break">{{ it.product_name }}</div>
                     <div v-for="e in (it.extras || [])" :key="e.entitlement_id" class="co-note">{{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></div>
                     <div class="co-meta">
                       <span v-if="it.quantity > 1">{{ __('message.cart_qty', { count: it.quantity }) }}</span>
@@ -43,7 +44,7 @@
             <section v-if="amountDueNumber > 0 && selectedGateway" class="co-card" aria-labelledby="pm-h">
               <div class="co-card-header"><h2 id="pm-h" class="co-title">{{ __('message.co_payment_method') }}</h2></div>
               <div class="co-card-body d-flex align-items-center gap-3">
-                <img :src="`${baseUrl}/images/logo/${selectedGateway}.png`" :alt="selectedGateway" height="24" class="gateway-logo" @error="$event.target.replaceWith(selectedGateway)" />
+                <img :src="`${baseUrl}/images/logo/${selectedGateway}.png`" :alt="selectedGateway" width="100" height="24" class="gateway-logo" @error="$event.target.replaceWith(selectedGateway)" />
                 <span class="flex-grow-1 co-note">{{ gatewayNote(selectedGateway) }}</span>
                 <router-link :to="{ path: '/checkout', query: { invoice: invoice.id } }" class="co-link">{{ __('message.co_change') }}</router-link>
               </div>

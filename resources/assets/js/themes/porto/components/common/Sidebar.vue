@@ -2,6 +2,7 @@
     <div class="col-12 client-sidebar-col">
         <aside class="sidebar client-sidebar mt-2" id="sidebar">
 
+            <nav :aria-label="__('message.account_menu')">
             <ul class="nav nav-list no-arrows flex-column mb-5">
 
                 <li v-for="item in sidebarItems" :key="item.key" class="nav-item">
@@ -20,32 +21,40 @@
                         <ul v-show="openKeys.has(item.key)" :id="`sidebar-sub-${item.key}`" class="nav-sublist">
                             <li v-for="child in item.children" :key="child.key" class="nav-item">
                                 <RouterLink class="nav-link" :to="child.route"
-                                            :class="{ active: isActive(child) }">
+                                            :class="{ active: isActive(child) }" :aria-current="isActive(child) ? 'page' : undefined">
                                     <i :class="child.icon" class="fa-fw nav-icon" aria-hidden="true"></i>{{ getLabel(child) }}
                                 </RouterLink>
                             </li>
                         </ul>
                     </template>
 
-                    <!-- External URL (e.g. logout) — leaves the panel, so it reads apart -->
+                    <!-- Logout: a POST form, not a link -->
+                    <LogoutForm v-else-if="item.url === '__LOGOUT__'">
+                        <button type="submit" class="nav-link nav-exit w-100 text-start">
+                            <i :class="item.icon" class="fa-fw nav-icon" aria-hidden="true"></i>{{ getLabel(item) }}
+                        </button>
+                    </LogoutForm>
+                    <!-- External URL — leaves the panel, so it reads apart -->
                     <a v-else-if="item.url" class="nav-link nav-exit" :href="resolveUrl(item.url)">
                         <i :class="item.icon" class="fa-fw nav-icon" aria-hidden="true"></i>{{ getLabel(item) }}
                     </a>
 
                     <!-- Router link -->
                     <RouterLink v-else class="nav-link" :to="item.route"
-                                :class="{ active: isActive(item) }">
+                                :class="{ active: isActive(item) }" :aria-current="isActive(item) ? 'page' : undefined">
                         <i :class="item.icon" class="fa-fw nav-icon" aria-hidden="true"></i>{{ getLabel(item) }}
                     </RouterLink>
 
                 </li>
 
             </ul>
+            </nav>
         </aside>
     </div>
 </template>
 
 <script setup>
+import LogoutForm from './LogoutForm.vue'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { __ } from '@/plugins/i18n'

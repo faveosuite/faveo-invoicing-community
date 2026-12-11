@@ -1,14 +1,14 @@
 <template>
-  <div class="card border-radius-0 bg-color-light anim-hover-translate-top-10px transition-3ms">
+  <div class="card plan-card bg-color-light anim-hover-translate-top-10px">
     <div class="card-body py-5">
       <div class="pricing-block">
 
         <div class="text-center">
 
           <!-- Product name -->
-          <h4 :class="['font-weight-bold', product.highlighted ? 'text-color-primary' : '']">
+          <h2 :class="['plan-card-title', product.highlighted ? 'text-color-primary' : '']">
             {{ product.name }}
-          </h4>
+          </h2>
 
           <!-- Short description -->
           <p v-if="product.short_description" class="text-muted text-3 mb-3" v-html="product.short_description"></p> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
@@ -51,11 +51,20 @@
 
         <!-- Order button -->
         <div class="text-center mt-4 pt-2 mb-4">
+          <!-- Contact Sales goes to another page: a real link (new tab, copyable) -->
+          <a v-if="product.button.type === 'contact'" :href="product.button.url" target="_blank" rel="noopener"
+             :class="['btn px-4 py-2', product.button.class]">
+            {{ product.button.label }}
+          </a>
           <button
+              v-else
+              type="button"
               :class="['btn px-4 py-2', product.button.class]"
-              :disabled="cartStore.loading && product.button.type !== 'contact'"
+              :disabled="cartStore.loading"
               @click="handleOrder"
           >
+            <!-- Spinner only on the card that was clicked; the others just wait -->
+            <span v-if="adding" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
             {{ product.button.label }}
           </button>
         </div>
@@ -82,7 +91,7 @@
     classname="modal-md"
   >
     <template #title>
-      <h5 class="modal-title fw-bold">{{ __('message.cloud_heading') }}</h5>
+      <h2 class="modal-title h5 fw-bold">{{ __('message.cloud_heading') }}</h2>
     </template>
 
     <template #fields>
@@ -240,13 +249,6 @@ function resolveCycle(plan) {
 }
 
 async function handleOrder() {
-  const btn = props.product.button
-
-  if (btn.type === 'contact') {
-    window.open(btn.url, '_blank', 'noopener')
-    return
-  }
-
   if (props.product.is_cloud) {
     domain.value             = ''
     domainError.value        = ''
@@ -258,7 +260,10 @@ async function handleOrder() {
   await addToCart()
 }
 
+const adding = ref(false)
 async function addToCart(domain = null, dataCenterId = null) {
+  if (adding.value) return false // Enter / double-click while the first add is running
+  adding.value = true
   const plan      = currentPlan.value
   const productId = props.product.button.product_id ?? props.product.id
 
@@ -279,10 +284,13 @@ async function addToCart(domain = null, dataCenterId = null) {
     const msg = e?.response?.data?.message
     if (domain) domainError.value = msg?.domain ?? (typeof msg === 'string' ? msg : __('message.something_went_wrong'))
     return false
+  } finally {
+    adding.value = false
   }
 }
 
 async function onDomainConfirmed() {
+  if (modalLoading.value) return
   domain.value = domain.value.trim()
   if (! domain.value) {
     domainError.value = __('message.deploy_domain_required')
@@ -304,11 +312,15 @@ async function onDomainConfirmed() {
 </script>
 
 <style scoped>
+/* Only the hover lift animates (Porto's transition-3ms animated every property) */
+.plan-card { transition: transform .3s ease, box-shadow .3s ease; }
+/* The plan name is an h2 (right level under the page h1) with the old h4 look */
+.plan-card-title { font-size: 1.4em; font-weight: 700; line-height: 27px; margin: 0 0 14px; }
 
 :deep(.product-description ul li) {
   list-style: none;
   position: relative;
-  color: #777;
+  color: var(--c-muted);
 }
 
 :deep(.product-description ul li [data-bs-toggle="tooltip"]) {

@@ -46,6 +46,8 @@ const errorId = computed(() => `${fieldId.value}-error`)
     min-height: auto;
     margin-bottom: 0;
 }
+/* The label reaches back over the gap, so there's no dead strip between box and text */
+.form-check .form-check-label { margin-inline-start: -0.5rem; padding-inline-start: 0.5rem; cursor: pointer; }
 .form-check .form-check-input {
     float: none;
     margin: 0;
@@ -61,11 +63,11 @@ const errorId = computed(() => `${fieldId.value}-error`)
 
 /* Porto primary for the checked / focused state. */
 .form-check-input:checked {
-    background-color: var(--primary, #0088CC);
-    border-color: var(--primary, #0088CC);
+    background-color: var(--c-primary);
+    border-color: var(--c-primary);
 }
 .form-check-input:focus-visible {
-    border-color: var(--primary, #0088CC);
+    border-color: var(--c-primary);
     box-shadow: 0 0 0 0.2rem rgba(0, 136, 204, 0.25);
 }
 </style>

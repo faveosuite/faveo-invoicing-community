@@ -14,7 +14,7 @@
                    :value="modelValue"
                    :name="name"
                    :aria-invalid="error ? 'true' : undefined"
-                   :aria-describedby="error ? errorId : undefined"
+                   :aria-describedby="[error ? errorId : null, describedby || null].filter(Boolean).join(' ') || undefined"
                    :aria-required="required ? 'true' : undefined"
                    :autocomplete="autocomplete || undefined"
                    :spellcheck="spellcheckAttr"
@@ -39,7 +39,7 @@
                 :value="modelValue"
                 :name="name"
                 :aria-invalid="error ? 'true' : undefined"
-                :aria-describedby="error ? errorId : undefined"
+                :aria-describedby="[error ? errorId : null, describedby || null].filter(Boolean).join(' ') || undefined"
                 :aria-required="required ? 'true' : undefined"
                 :autocomplete="autocomplete || undefined"
                 :disabled="disabled"
@@ -55,7 +55,7 @@
                   :value="modelValue"
                   :name="name"
                   :aria-invalid="error ? 'true' : undefined"
-                  :aria-describedby="error ? errorId : undefined"
+                  :aria-describedby="[error ? errorId : null, describedby || null].filter(Boolean).join(' ') || undefined"
                   :aria-required="required ? 'true' : undefined"
                   :autocomplete="autocomplete || undefined"
                   :spellcheck="spellcheck"
@@ -64,8 +64,9 @@
                   :maxlength="maxlength"
                   @input="onInput"></textarea>
 
-        <!-- text / email / number / tel / … (with optional append slot) -->
-        <div v-else :class="$slots.append ? 'input-group' : ''">
+        <!-- text / email / number / tel / … (with optional prepend / append slots) -->
+        <div v-else :class="$slots.append || $slots.prepend ? 'input-group' : ''">
+            <slot name="prepend" />
             <input :id="fieldId"
                    class="form-control"
                    :class="{ 'is-invalid': error }"
@@ -73,7 +74,7 @@
                    :value="modelValue"
                    :name="name"
                    :aria-invalid="error ? 'true' : undefined"
-                   :aria-describedby="error ? errorId : undefined"
+                   :aria-describedby="[error ? errorId : null, describedby || null].filter(Boolean).join(' ') || undefined"
                    :aria-required="required ? 'true' : undefined"
                    :autocomplete="autocomplete || undefined"
                    :spellcheck="spellcheckAttr"
@@ -97,6 +98,7 @@ import { ref, computed, useId, inject } from 'vue'
 const props = defineProps({
     label:        { type: String,  default: '' },
     name:         { type: String,  required: true },
+    describedby:  { type: String,  default: '' }, // id of a hint shown outside the field
     type:         { type: String,  default: 'text' },
     modelValue:   { type: [String, Number], default: '' },
     required:     { type: Boolean, default: false },

@@ -16,9 +16,13 @@ import DashboardIndex from '@/pages/client/dashboard/DashboardIndex.vue'
 
 const dashboardResponse = {
     data: {
-        pending_invoices_count: 3,
+        unpaid_invoices_count: 3,
         total_orders_count: 10,
-        order_renewals_count: 2,
+        active_orders_count: 7,
+        renewals_due_count: 2,
+        amount_due: ['₹500.00'],
+        unpaid_invoices: [{ id: 5, number: 'INV5', date: '2026-12-01', balance: '₹500.00' }],
+        renewals_due: [{ id: 9, number: 'ORD9', product_name: 'Helpdesk', ends_at: '2026-12-01', state: 'expired', can_renew: true, product_id: 1, agents: 5 }],
     },
 }
 
@@ -33,7 +37,7 @@ describe('DashboardIndex.vue', () => {
         wrapper = mount(DashboardIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['loader', 'RenewModal'],
             },
         })
     })
@@ -57,41 +61,36 @@ describe('DashboardIndex.vue', () => {
         expect(axiosMock.history.get.some(r => r.url.includes('/client-dashboard-details'))).toBe(true)
     })
 
-    it('renders three stat cards after data loads', async () => {
+    it('shows the amount due, active orders and renewals due', async () => {
         await flushPromises()
-        const cards = wrapper.findAll('.card')
-        expect(cards.length).toBeGreaterThanOrEqual(3)
+        expect(wrapper.findAll('.account-stat-value').map(v => v.text())).toEqual(['₹500.00', '7', '2'])
     })
 
-    it('displays pending_invoices_count after load', async () => {
+    it('lists what needs attention: unpaid invoices first, then orders to renew', async () => {
         await flushPromises()
-        expect(wrapper.text()).toContain('3')
+        expect(wrapper.vm.attention.map(a => a.key)).toEqual(['i5', 'o9'])
+        expect(typeof wrapper.vm.attention[1].action).toBe('function')
     })
 
-    it('displays total_orders_count after load', async () => {
+    it('shows only the 3 most urgent rows and links to the full lists', async () => {
         await flushPromises()
-        expect(wrapper.text()).toContain('10')
+        expect(wrapper.find('.account-more').exists()).toBe(false)
+
+        const inv = n => ({ id: n, number: `INV${n}`, balance: '₹1' })
+        axiosMock.onGet('/client-dashboard-details').reply(200, { data: { ...dashboardResponse.data, unpaid_invoices: [inv(1), inv(2), inv(3)] } })
+        wrapper = mount(DashboardIndex, { global: { plugins: [createTestingPinia()], stubs: ['loader', 'RenewModal'] } })
+        await flushPromises()
+        expect(wrapper.findAll('.account-rows li')).toHaveLength(3)
+        expect(wrapper.find('.account-more').text()).toContain('message.account_more_unpaid')
+        expect(wrapper.find('.account-more').text()).toContain('message.account_more_renewals')
     })
 
-    it('displays order_renewals_count after load', async () => {
-        await flushPromises()
-        expect(wrapper.text()).toContain('2')
-    })
-
-    it('shows zero counts when API returns empty data object', async () => {
+    it('says all clear and nothing due when there is nothing to do', async () => {
         axiosMock.onGet('/client-dashboard-details').reply(200, { data: {} })
-
-        wrapper = mount(DashboardIndex, {
-            global: {
-                plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
-            },
-        })
-
+        wrapper = mount(DashboardIndex, { global: { plugins: [createTestingPinia()], stubs: ['loader', 'RenewModal'] } })
         await flushPromises()
-        // All three ?? 0 fallbacks should render 0
-        const counts = wrapper.findAll('.display-6')
-        counts.forEach(span => expect(span.text()).toBe('0'))
+        expect(wrapper.text()).toContain('message.account_all_clear')
+        expect(wrapper.find('.account-stat-value').text()).toBe('message.account_nothing_due')
     })
 
     it('calls errorHandler when API returns 500', async () => {
@@ -100,7 +99,7 @@ describe('DashboardIndex.vue', () => {
         wrapper = mount(DashboardIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['loader', 'RenewModal'],
             },
         })
 

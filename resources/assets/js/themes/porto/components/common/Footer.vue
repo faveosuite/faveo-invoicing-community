@@ -7,7 +7,7 @@
                 <div v-for="widget in footerWidgets" :key="widget.id"
                      class="col-md-6 col-lg-4 mb-4 mb-lg-0">
 
-                    <h5 class="text-3 text-color-dark mb-3">{{ widget.name.toUpperCase() }}</h5>
+                    <h2 class="footer-widget-title text-3 text-color-dark text-uppercase">{{ widget.name }}</h2>
 
                     <!-- Widget HTML content -->
                     <div v-if="widget.content" class="footer-widget-content" v-html="widget.content"></div> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
@@ -21,7 +21,7 @@
                                        :class="{ 'is-invalid': newsletterEmailError }"
                                        type="email" name="newsletterEmail" v-model="newsletterEmail"
                                        autocomplete="email" spellcheck="false"
-                                       :aria-label="__('message.email_address_placeholder')"
+                                       :aria-label="__('message.email_address')"
                                        :aria-invalid="newsletterEmailError ? 'true' : undefined"
                                        :aria-describedby="newsletterEmailError ? 'newsletter-email-error' : undefined"
                                        :placeholder="__('message.email_address_placeholder')"
@@ -45,7 +45,7 @@
                             <li v-if="phone" class="mb-1">
                                 <i class="fab fa-whatsapp text-color-primary" aria-hidden="true"></i>
                                 <p class="m-0">
-                                    <a class="text-color-default" :href="`tel:${phone}`">
+                                    <a class="text-color-default" :href="`tel:${phoneCode ? '+' + phoneCode : ''}${phone}`">
                                         {{ phoneCode ? `+${phoneCode} ` : '' }}{{ phone }}
                                     </a>
                                 </p>
@@ -79,8 +79,8 @@
                             {{ __('message.copyright') }} © {{ currentYear }}
                             <a v-if="website" :href="website"
                                class="text-color-primary text-decoration-none"
-                               target="_blank" rel="noopener">{{ company }}</a>
-                            <span v-else>{{ company }}</span>.
+                               target="_blank" rel="noopener" translate="no">{{ company }}</a>
+                            <span v-else translate="no">{{ company }}</span>.
                             {{ __('message.all_rights') }}
                             <span class="font-weight-semibold" translate="no">Faveo</span>
                         </p>
@@ -209,6 +209,6 @@ a.text-color-default:hover {
     color: var(--default) !important;
 }
 a.text-color-primary:hover {
-    color: var(--primary) !important;
+    color: var(--c-primary) !important;
 }
 </style>

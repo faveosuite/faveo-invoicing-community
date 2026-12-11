@@ -2,9 +2,23 @@
     <div>
 
         <div class="card">
-            <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+            <!-- Loading: header, addresses and line items, as grey blocks -->
+            <Skeleton v-if="loading" class="card-body">
+                <div class="row mb-4">
+                    <div class="col-sm-6"><span class="skel skel-box mb-3" style="width: 180px; min-height: 3.5rem"></span><span class="skel skel-xl" style="width: 45%"></span></div>
+                    <div class="col-sm-6 d-flex flex-column align-items-end gap-2"><span class="skel" style="width: 40%"></span><span class="skel skel-lg" style="width: 20%"></span></div>
+                </div>
+                <div class="row mb-4">
+                    <div v-for="n in 2" :key="n" class="col-sm-6"><span class="skel mb-2" style="width: 30%"></span><span class="skel mb-2" style="width: 60%"></span><span class="skel" style="width: 50%"></span></div>
+                </div>
+                <span v-for="n in 4" :key="n" class="skel skel-lg mb-3"></span>
+                <div class="d-flex flex-column align-items-end gap-2 mt-4"><span class="skel" style="width: 30%"></span><span class="skel skel-lg" style="width: 35%"></span></div>
+            </Skeleton>
 
-            <div v-else-if="!invoice" class="card-body text-center text-muted py-5">{{ __('message.invoice_not_found') }}</div>
+            <div v-else-if="!invoice" class="card-body text-center text-muted py-5">
+                <p class="mb-3">{{ __('message.invoice_not_found') }}</p>
+                <RouterLink to="/my-invoices" class="btn btn-light btn-sm">{{ __('message.back_to_invoices') }}</RouterLink>
+            </div>
 
             <template v-else>
                 <div class="card-body">
@@ -13,10 +27,10 @@
                     <div class="row align-items-start mb-4">
                         <div class="col-sm-6">
                             <img v-if="from?.logo" :src="from.logo" :alt="from.company || __('message.invoice')" width="180" height="70" class="mb-3 d-block invoice-logo">
-                            <h3 class="mb-0">
+                            <h1 class="invoice-title mb-0">
                                 {{ __('message.invoice') }}
                                 <span class="text-muted">#{{ invoice?.number }}</span>
-                            </h3>
+                            </h1>
                         </div>
                         <div class="col-sm-6 text-end">
                             <p class="mb-1">
@@ -49,7 +63,7 @@
                     <div class="row mb-4 mt-2">
                         <div class="col-sm-6">
                             <p class="text-muted text-uppercase fw-bold small mb-2">{{ __('message.from') }}</p>
-                            <address v-if="from" class="mb-0">
+                            <address v-if="from" class="mb-0 text-break">
                                 <strong>{{ from.company }}</strong><br>
                                 <span v-if="from.address">{{ from.address }}<br></span>
                                 <span v-if="from.city">{{ from.city }}<br></span>
@@ -67,7 +81,7 @@
                         </div>
                         <div class="col-sm-6">
                             <p class="text-muted text-uppercase fw-bold small mb-2">{{ __('message.to') }}</p>
-                            <address v-if="to" class="mb-0">
+                            <address v-if="to" class="mb-0 text-break">
                                 <strong>{{ to.first_name }} {{ to.last_name }}</strong><br>
                                 <span v-if="to.address">{{ to.address }}<br></span>
                                 <span v-if="to.town">{{ to.town }}<br></span>
@@ -124,11 +138,11 @@
                     <div class="row">
                         <div class="col-lg-5 ms-auto">
                             <table class="table table-sm table-borderless w-100 invoice-totals">
-                                <thead class="visually-hidden"><tr><th>{{ __('message.description') }}</th><th>{{ __('message.amount') }}</th></tr></thead>
                                 <colgroup>
                                     <col>
                                     <col class="col-label-width">
                                 </colgroup>
+                                <thead class="visually-hidden"><tr><th>{{ __('message.description') }}</th><th>{{ __('message.amount') }}</th></tr></thead>
                                 <tbody>
                                     <tr>
                                         <td>{{ totals?.subtotal_label }}</td>
@@ -163,7 +177,7 @@
 
                     <!-- Payment history -->
                     <template v-if="payments?.length">
-                        <h5 class="fw-bold text-dark mb-3 mt-4">{{ __('message.payments_section') }}</h5>
+                        <h2 class="h5 fw-bold text-dark text-uppercase lh-sm mb-3 mt-4">{{ __('message.payments_section') }}</h2>
                         <div class="table-responsive">
                             <table class="table table-bordered invoice-grid">
                                 <thead class="table-light">
@@ -176,7 +190,7 @@
                                 </thead>
                                 <tbody>
                                     <tr v-for="pay in payments" :key="pay.id">
-                                        <td>{{ formatDate(pay.created_at) }}</td>
+                                        <td class="tabular-nums">{{ formatDate(pay.created_at) }}</td>
                                         <td>{{ capitalize(pay.payment_method) }}</td>
                                         <td class="tabular-nums">{{ pay.amount_formatted }}</td>
                                         <td>
@@ -197,6 +211,7 @@
 </template>
 
 <script setup>
+import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import http from '@/plugins/axios'
@@ -265,7 +280,7 @@ onMounted(fetchInvoice)
 .tabular-nums { font-variant-numeric: tabular-nums; }
 .col-label-width { width: 140px; }
 /* Default #dee2e6 borders and light headers wash out against the card. */
-.invoice-grid { --bs-table-border-color: #adb5bd; }
-.invoice-grid thead th { font-weight: 600; color: #212529; }
+.invoice-grid { --bs-table-border-color: var(--c-subtle); }
+.invoice-grid thead th { font-weight: 600; color: var(--c-ink); }
 .invoice-totals td:first-child { font-weight: 600; }
 </style>

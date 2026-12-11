@@ -1,9 +1,27 @@
 <template>
     <div class="order-page">
 
-        <div v-if="loading" class="row justify-content-center py-3" role="status" aria-busy="true">
-            <loader /><span class="visually-hidden">{{ __('message.order_loading') }}</span>
-        </div>
+        <!-- Loading: the same header, facts, menu and panels, as grey blocks -->
+        <Skeleton v-if="loading">
+            <section class="order-hero mb-4">
+                <div class="order-hero-main">
+                    <span class="skel flex-shrink-0" style="width: 52px; height: 52px; border-radius: 14px"></span>
+                    <div class="flex-grow-1"><span class="skel skel-xl mb-2" style="width: 40%"></span><span class="skel" style="width: 25%"></span></div>
+                </div>
+                <dl class="order-facts">
+                    <div v-for="n in 4" :key="n"><span class="skel mb-2" style="width: 50%"></span><span class="skel skel-lg" style="width: 70%"></span></div>
+                </dl>
+            </section>
+            <div class="row g-4 align-items-start">
+                <aside class="col-lg-3"><div class="order-menu"><span v-for="n in 5" :key="n" class="skel skel-lg my-2"></span></div></aside>
+                <div class="col-lg-9 d-flex flex-column gap-4">
+                    <section v-for="n in 2" :key="n" class="order-panel">
+                        <header class="order-panel-head"><span class="skel skel-lg" style="width: 30%"></span></header>
+                        <div class="order-panel-body"><span class="skel mb-3" style="width: 80%"></span><span class="skel mb-3" style="width: 60%"></span><span class="skel" style="width: 70%"></span></div>
+                    </section>
+                </div>
+            </div>
+        </Skeleton>
 
         <template v-else-if="!order">
             <div class="alert alert-warning">{{ __('message.no_records_found') }}</div>
@@ -40,12 +58,12 @@
                 <div class="order-hero-main">
                     <!-- The product's own image; its kind icon when there's none or it fails to load -->
                     <div class="order-hero-icon" :class="{ 'has-image': showImage }" aria-hidden="true">
-                        <img v-if="showImage" :src="order.product_image" alt="" @error="imageFailed = true">
+                        <img v-if="showImage" :src="order.product_image" alt="" width="64" height="64" @error="imageFailed = true">
                         <i v-else :class="KIND[kind].icon"></i>
                     </div>
                     <div class="min-w-0 flex-grow-1">
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                            <span class="order-pill order-pill-kind">{{ __(KIND[kind].label) }}</span>
+                            <span class="order-type" :class="`order-type-${kind}`">{{ __(KIND[kind].label) }}</span>
                             <span class="order-pill" :class="`order-pill-${statusTone}`"><span class="order-dot"></span>{{ statusText }}</span>
                         </div>
                         <h2 id="order-title" class="order-hero-title text-break">{{ order.product_name || '—' }}</h2>
@@ -71,11 +89,11 @@
                     </div>
                     <div>
                         <dt>{{ order.is_subscribed && order.license_ends_at ? __('message.order_renews') : __('message.order_ends') }}</dt>
-                        <dd :class="{ 'text-success': !order.license_ends_at }">{{ order.license_ends_at ? formatDate(order.license_ends_at) : __('message.order_date_never') }}</dd>
+                        <dd><EndDate :date="order.license_ends_at" /></dd>
                     </div>
                     <div>
                         <dt>{{ __('message.order_ordered_on') }}</dt>
-                        <dd>{{ formatDate(order.order_date) }}</dd>
+                        <dd class="tabular-nums">{{ formatDate(order.order_date) }}</dd>
                     </div>
                 </dl>
             </section>
@@ -83,14 +101,16 @@
             <div class="row g-4 align-items-start">
                 <!-- Left: one menu for every section (a scrolling bar on phones) -->
                 <aside class="col-lg-3">
-                    <nav class="order-menu" role="tablist" aria-orientation="vertical" :aria-label="__('message.order_sections')">
+                    <!-- Tabs: one Tab stop (the open one); arrow keys / Home / End move between them -->
+                    <div class="order-menu" role="tablist" aria-orientation="vertical" :aria-label="__('message.order_sections')" @keydown="onTabKey">
                         <button v-for="t in tabs" :id="`tab-${t.id}`" :key="t.id" type="button" class="order-menu-item" :class="{ active: activeTab === t.id }" role="tab"
+                                :tabindex="activeTab === t.id ? 0 : -1"
                                 :aria-selected="activeTab === t.id" :aria-controls="`panel-${t.id}`" @click="openTab(t.id)">
                             <i :class="t.icon" class="fa-fw" aria-hidden="true"></i>
                             <span class="flex-grow-1 text-start">{{ t.label }}<span v-if="t.hint" class="order-menu-hint">{{ t.hint }}</span></span>
                             <span v-if="t.count != null" class="order-menu-count">{{ t.count }}</span>
                         </button>
-                    </nav>
+                    </div>
                 </aside>
 
                 <!-- Right: the open section -->
@@ -111,7 +131,7 @@
                                         <i :class="copied ? 'fas fa-check' : 'far fa-copy'" class="me-1" aria-hidden="true"></i>{{ copied ? __('message.copied') : __('message.copy') }}
                                     </button>
                                 </div>
-                                <span class="visually-hidden" aria-live="polite">{{ copied ? __('message.copied') : '' }}</span>
+                                <span class="visually-hidden" aria-live="polite">{{ copyStatus }}</span>
 
                                 <!-- Label, a bar of the allowed spots, then what's left in plain words -->
                                 <div class="order-license-installs">
@@ -144,7 +164,7 @@
                                 <section class="order-panel h-100" aria-labelledby="instance-title">
                                     <header class="order-panel-head"><h3 id="instance-title"><i class="fas fa-cloud" aria-hidden="true"></i>{{ __('message.order_cloud_instance') }}</h3></header>
                                     <div class="order-panel-body">
-                                        <div v-if="cloudLoading" class="py-2" role="status"><loader /></div>
+                                        <div v-if="cloudLoading" class="py-2"><loader /></div>
                                         <template v-else>
                                             <div v-if="cloud?.installation_path" class="order-field mb-3">
                                                 <span class="order-field-value text-break" translate="no"><i class="fas fa-globe me-2 text-muted" aria-hidden="true"></i>{{ cloud.installation_path }}</span>
@@ -168,6 +188,7 @@
                                                 <i :class="copied ? 'fas fa-check' : 'far fa-copy'" class="me-1" aria-hidden="true"></i>{{ copied ? __('message.copied') : __('message.copy') }}
                                             </button>
                                         </div>
+                                        <span class="visually-hidden" aria-live="polite">{{ copyStatus }}</span>
                                     </footer>
                                 </section>
                             </div>
@@ -216,11 +237,11 @@
                                         <dl class="order-dates mb-0">
                                             <div class="d-flex justify-content-between gap-2">
                                                 <dt>{{ __('message.order_subscription_ends') }}</dt>
-                                                <dd :class="{ 'text-success': !order.license_ends_at }">{{ order.license_ends_at ? formatDate(order.license_ends_at) : __('message.order_date_never') }}</dd>
+                                                <dd><EndDate :date="order.license_ends_at" /></dd>
                                             </div>
                                             <div v-for="d in order.dates ?? []" :key="d.code" class="d-flex justify-content-between gap-2">
                                                 <dt>{{ __('message.order_date_until', { name: d.label }) }}</dt>
-                                                <dd :class="{ 'text-success': !d.ends_at }">{{ d.ends_at ? formatDate(d.ends_at) : __('message.order_date_never') }}</dd>
+                                                <dd><EndDate :date="d.ends_at" /></dd>
                                             </div>
                                         </dl>
 
@@ -330,9 +351,13 @@
                             <div v-for="group in featureGroups" :key="group.name" class="mt-4">
                                 <h4 class="order-group-name">{{ group.name }}<span class="order-menu-count">{{ group.items.length }}</span></h4>
                                 <ul class="order-checklist list-unstyled mb-0">
-                                    <li v-for="item in groupShown(group)" :key="item.code" :title="item.description || null">
+                                    <li v-for="item in groupShown(group)" :key="item.code">
                                         <i :class="item.category === PLUGINS ? 'fas fa-puzzle-piece' : 'fas fa-check'" aria-hidden="true"></i>
                                         <span class="min-w-0 text-break">{{ item.label }}</span>
+                                        <button v-if="item.description" type="button" class="btn btn-link p-0 text-muted lh-1 flex-shrink-0"
+                                                v-tooltip="item.description" :aria-label="`${item.label}: ${item.description}`">
+                                            <i class="far fa-circle-question" aria-hidden="true"></i>
+                                        </button>
                                         <button v-if="item.source === 'addon' && order.has_extras" type="button" class="badge bg-info border-0 flex-shrink-0"
                                                 :aria-label="`${__('message.order_feature_addon')}: ${item.label}. ${__('message.order_feature_addon_manage')}`"
                                                 @click="openTab('extras')">{{ __('message.order_feature_addon') }}</button>
@@ -421,21 +446,19 @@
                                     <template #number="{ row }">
                                         <div class="d-flex flex-column align-items-start">
                                             <RouterLink :to="'/my-invoice/' + row.id" class="fw-semibold">{{ row.number || '—' }}</RouterLink>
-                                            <span v-if="row.is_renewed" class="badge bg-primary mt-1 w-auto">
-                                                {{ __('message.renewed') }}
-                                            </span>
+
                                         </div>
                                     </template>
+                                    <template #type="{ row }"><span v-if="row.type" class="order-type" :class="`order-type-${row.type}`">{{ __(`message.invoice_type_${row.type}`) }}</span></template>
                                     <template #date="{ row }">{{ formatDate(row.date) }}</template>
                                     <template #status="{ row }">
-                                        <span class="badge" :class="invoiceBadge(row.status)">{{ row.status || '—' }}</span>
+                                        <span class="order-pill" :class="`order-pill-${billTone(row.status)}`"><span class="order-dot"></span>{{ row.status || '—' }}</span>
                                     </template>
                                     <template #action="{ row }">
-                                        <RouterLink :to="'/my-invoice/' + row.id" class="btn btn-sm btn-light"
-                                                    :aria-label="__('message.view')"
-                                                    v-tooltip="__('message.view')">
-                                            <i class="fas fa-eye" aria-hidden="true"></i>
-                                        </RouterLink>
+                                        <!-- Same ⋯ menu as the invoice list -->
+                                        <div class="account-actions">
+                                            <RowMenu :items="invoiceMenu(row)" :label="`${__('message.actions')}: ${row.number || ''}`" />
+                                        </div>
                                     </template>
                                 </DataTable>
                             </div>
@@ -449,7 +472,7 @@
                                         <span v-else>{{ row.invoice_number || '—' }}</span>
                                     </template>
                                     <template #payment_status="{ row }">
-                                        <span :class="paymentBadge(row.payment_status)">{{ row.payment_status || '—' }}</span>
+                                        <span class="order-pill" :class="`order-pill-${billTone(row.payment_status)}`"><span class="order-dot"></span>{{ row.payment_status || '—' }}</span>
                                     </template>
                                     <template #created_at="{ row }">{{ formatDate(row.created_at) }}</template>
                                 </DataTable>
@@ -477,17 +500,17 @@
             <!-- ── Change Cloud Domain modal ────────────────────────── -->
             <Modal :showModal="showDomainModal" :onClose="closeDomainModal" :showCloseBtn="false">
                 <template #title>
-                    <h5 class="modal-title fw-bold">{{ __('message.change_cloud_domain') }}</h5>
+                    <h2 class="modal-title h5 fw-bold">{{ __('message.change_cloud_domain') }}</h2>
                 </template>
                 <template #fields>
                     <AppAlert componentName="domain-modal" />
                     <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-3">
                         <span class="fw-semibold text-dark">{{ __('message.current_cloud_domain') }}</span>
-                        <span class="text-dark">{{ cloud?.installation_path || '—' }}</span>
+                        <span class="text-dark text-break text-end min-w-0" translate="no">{{ cloud?.installation_path || '—' }}</span>
                     </div>
-                    <ClientField type="text" name="newDomain" required
+                    <ClientField type="text" inputmode="url" name="newDomain" required
                                  :label="__('message.enter_domain_new_name')"
-                                 v-model="domainForm.newDomain"
+                                 v-model="domainForm.newDomain" :error="domainError" @update:modelValue="domainError = ''"
                                  placeholder="https://billing.custom.com…" autocomplete="off" :spellcheck="false" />
                 </template>
                 <template #controls>
@@ -495,7 +518,6 @@
                     <action-button action="confirm"
                                    :label="__('message.chg_domain')"
                                    :loading="domainBusy"
-                                   :disabled="!domainForm.newDomain"
                                    @click="submitDomain" />
                 </template>
             </Modal>
@@ -503,7 +525,7 @@
             <!-- ── Upgrade / Downgrade Plan modal ───────────────────── -->
             <Modal :showModal="showPlanModal" :onClose="closePlanModal" :showCloseBtn="false">
                 <template #title>
-                    <h5 class="modal-title fw-bold">{{ __('message.upgrade_downgrade_cloud_plan') }}</h5>
+                    <h2 class="modal-title h5 fw-bold">{{ __('message.upgrade_downgrade_cloud_plan') }}</h2>
                 </template>
                 <template #fields>
                     <AppAlert componentName="plan-modal" />
@@ -558,7 +580,6 @@
                     <action-button action="confirm"
                                    :label="__('message.change_plan')"
                                    :loading="planBusy"
-                                   :disabled="!planForm.planId"
                                    @click="submitPlan" />
                 </template>
             </Modal>
@@ -566,7 +587,7 @@
         <!-- ── Enable Auto Renewal: gateway selection modal ──── -->
         <Modal :showModal="showRenewalModal" :onClose="closeRenewalModal" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.auto_renewal') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.auto_renewal') }}</h2>
             </template>
             <template #fields>
                 <AppAlert componentName="auto-renew-modal" />
@@ -589,8 +610,7 @@
                 <action-button action="confirm" icon="fas fa-toggle-on"
                                :label="renewalModalMode === 'change' ? __('message.auto_renewal_continue') : __('message.enable')"
                                :loading="renewalBusy"
-                               :disabled="!selectedGateway"
-                               @click="renewalModalMode === 'change' ? startV2('payment-method', { gateway: selectedGateway }) : enableAutoRenewal()" />
+                               @click="renewalModalMode === 'change' && selectedGateway ? startV2('payment-method', { gateway: selectedGateway }) : enableAutoRenewal()" />
             </template>
         </Modal>
 
@@ -598,7 +618,7 @@
         <Modal :showModal="showStripeRenewalModal" :onClose="closeStripeRenewalModal" :showCloseBtn="false" :showControls="false" classname="modal-md">
             <template #title>
                 <div class="d-flex align-items-center justify-content-between w-100 me-3">
-                    <h5 class="modal-title fw-bold mb-0">{{ __('message.enter_card_details') }}</h5>
+                    <h2 class="modal-title h5 fw-bold mb-0">{{ __('message.enter_card_details') }}</h2>
                     <div class="d-flex gap-1">
                         <img :src="`${baseUrl}/images/logo/cards/visa.svg`" width="30" alt="Visa" height="20">
                         <img :src="`${baseUrl}/images/logo/cards/mastercard.svg`" width="30" alt="Mastercard" height="20">
@@ -643,7 +663,7 @@
         <!-- ── Reissue License confirmation ───────────────────────── -->
         <Modal :showModal="showReissueModal" :onClose="() => showReissueModal = false" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.are_you_sure') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.are_you_sure') }}</h2>
             </template>
             <template #fields>
                 <p class="mb-0">{{ __('message.reissuing_license') }}</p>
@@ -659,7 +679,7 @@
 
         <!-- ── Remove one installation ─────────────────────────── -->
         <Modal :showModal="!!removingInstall" :onClose="() => (removingInstall = null)" :showCloseBtn="false">
-            <template #title><h5 class="modal-title fw-bold">{{ __('message.order_install_remove_title') }}</h5></template>
+            <template #title><h2 class="modal-title h5 fw-bold">{{ __('message.order_install_remove_title') }}</h2></template>
             <template #fields>
                 <p class="mb-0">{{ __('message.order_install_remove_body', { host: removingInstall?.domain || removingInstall?.ip || '' }) }}</p>
             </template>
@@ -672,7 +692,7 @@
         <!-- ── Disable Auto-Renewal confirmation ─────────────────── -->
         <Modal :showModal="showDisableRenewalModal" :onClose="closeDisableRenewalModal" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.disable_auto_renewal') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.disable_auto_renewal') }}</h2>
             </template>
             <template #fields>
                 <p class="mb-0">{{ __('message.disable_auto_renewal_confirm') }}</p>
@@ -689,7 +709,7 @@
         <!-- ── Bind license (domain + machine ID) before first download ── -->
         <Modal :showModal="showBindingModal" :onClose="closeBindingModal" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.localized_license') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.localized_license') }}</h2>
             </template>
             <template #fields>
                 <AppAlert componentName="license-binding-modal" />
@@ -697,14 +717,13 @@
                 <ClientField type="textarea" :rows="4" name="bindingActivationCode" required
                              :label="__('message.activation_code')"
                              v-model="bindingForm.activationCode"
-                             :placeholder="__('message.enter_activation_code')" autocomplete="off" />
+                             :placeholder="__('message.enter_activation_code')" autocomplete="off" :spellcheck="false" />
             </template>
             <template #controls>
                 <action-button action="cancel" @click="closeBindingModal" />
                 <action-button action="confirm"
                                :label="__('message.save_and_download')"
                                :loading="bindingBusy"
-                               :disabled="!bindingForm.activationCode"
                                @click="submitBinding" />
             </template>
         </Modal>
@@ -712,14 +731,14 @@
         <!-- ── Pick which license file to download (main product + entitled add-ons) ── -->
         <Modal :showModal="showDownloadModal" :onClose="closeDownloadModal" :showCloseBtn="false" classname="modal-dialog-scrollable download-license-modal">
             <template #title>
-                <h5 class="modal-title fw-bold">{{ __('message.localized_license') }}</h5>
+                <h2 class="modal-title h5 fw-bold">{{ __('message.localized_license') }}</h2>
             </template>
             <template #fields>
                 <div class="download-section-label">{{ __('message.product') }}</div>
                 <ul class="list-group mb-3">
                     <li class="list-group-item d-flex align-items-center justify-content-between">
-                        <span>{{ order?.product_name || __('message.product') }}</span>
-                        <button type="button" class="btn btn-light btn-sm table_btn" :aria-label="__('message.download')" @click="selectDownload(null)">
+                        <span class="min-w-0 text-break">{{ order?.product_name || __('message.product') }}</span>
+                        <button type="button" class="btn btn-light btn-sm table_btn" :aria-label="`${__('message.download')} – ${order?.product_name || __('message.product')}`" @click="selectDownload(null)">
                             <i class="fas fa-download" aria-hidden="true"></i>
                         </button>
                     </li>
@@ -733,8 +752,8 @@
                             :key="plugin.id"
                             class="list-group-item d-flex align-items-center justify-content-between"
                         >
-                            <span>{{ plugin.name }}</span>
-                            <button type="button" class="btn btn-light btn-sm table_btn" :aria-label="__('message.download')" @click="selectDownload(plugin.id)">
+                            <span class="min-w-0 text-break">{{ plugin.name }}</span>
+                            <button type="button" class="btn btn-light btn-sm table_btn" :aria-label="`${__('message.download')} – ${plugin.name}`" @click="selectDownload(plugin.id)">
                                 <i class="fas fa-download" aria-hidden="true"></i>
                             </button>
                         </li>
@@ -754,7 +773,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue'
+import Skeleton from '@/pages/client/components/Skeleton.vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
@@ -770,6 +790,9 @@ import BuyExtraModal from './components/BuyExtraModal.vue'
 import { extraPrice } from './components/extraPrice.js'
 import DeployWizard from './components/DeployWizard.vue'
 import DownloadModal from './components/DownloadModal.vue'
+import RowMenu from './components/RowMenu.vue'
+import EndDate from './components/EndDate.vue'
+import { useDownload } from '@/core/composables/useDownload'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { useStripeCard, loadScript } from '@/core/composables/useStripeCard'
@@ -789,6 +812,8 @@ const orderId = computed(() => route.params.id)
 
 const loading   = ref(true)
 const copied    = ref(false)
+const copyFailed = ref(false)
+const copyStatus = computed(() => copied.value ? __('message.copied') : copyFailed.value ? __('message.copy_failed') : '')
 const activeTab = ref('')
 const order     = ref(null)
 
@@ -881,6 +906,20 @@ function openTab(id) {
     activeTab.value = id
 }
 
+const TAB_KEYS = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+function onTabKey(e) {
+    const ids = tabs.value.map(t => t.id)
+    const i = ids.indexOf(activeTab.value)
+    let next = null
+    if (e.key in TAB_KEYS) next = ids[(i + TAB_KEYS[e.key] + ids.length) % ids.length]
+    else if (e.key === 'Home') next = ids[0]
+    else if (e.key === 'End') next = ids.at(-1)
+    if (!next) return
+    e.preventDefault()
+    openTab(next)
+    nextTick(() => document.getElementById(`tab-${next}`)?.focus())
+}
+
 // Mirror the open tab in ?tab= so reload/back/share land on it (the first tab = no param).
 watch(activeTab, (tab) => {
     if (!tab || (route.query.tab || tabs.value[0]?.id) === tab) return
@@ -949,28 +988,28 @@ const paymentsUrl      = computed(() => `/get-my-payment-client/${orderId.value}
 
 
 
-const invoiceColumns = ['number', 'date', 'grand_total', 'status', 'action']
+const invoiceColumns = ['number', 'type', 'date', 'grand_total', 'status', 'action']
 const invoiceOptions = reactive({
+    toolbarPager: true,
     headings: {
         number:      () => __('message.invoice_no'),
+        type:        () => __('message.type'),
         date:        () => __('message.date'),
         grand_total: () => __('message.grand_total'),
         status:      () => __('message.status'),
-        action:      () => __('message.actions'),
+        action:      () => '', // the ⋯ menu names itself, like the invoice list
     },
-    columnsClasses: {
-        number:      'dt-number',
-        date:        'dt-date',
-        grand_total: 'dt-amount',
-        status:      'dt-status',
-        action:      'dt-action',
-    },
+    // Static widths (client.css "Column widths"); the invoice number takes what's left
+    columnsClasses: { type: 'col-type', date: 'col-date', grand_total: 'col-amount', status: 'col-status', action: 'col-menu' },
     sortable:   ['number', 'date'],
     filterable: true,
+    liveSearch: true,
+    searchPlaceholder: __('message.search_invoices'),
 })
 
 const paymentColumns = ['invoice_number', 'amount', 'payment_method', 'payment_status', 'created_at']
 const paymentOptions = reactive({
+    toolbarPager: true,
     headings: {
         invoice_number: () => __('message.invoice_no'),
         amount:         () => __('message.total'),
@@ -978,15 +1017,10 @@ const paymentOptions = reactive({
         payment_status: () => __('message.status'),
         created_at:     () => __('message.payment_date'),
     },
-    columnsClasses: {
-        invoice_number: 'dt-number',
-        amount:         'dt-amount',
-        payment_method: 'dt-code',
-        payment_status: 'dt-status',
-        created_at:     'dt-date',
-    },
+    columnsClasses: { amount: 'col-amount', payment_method: 'col-type', payment_status: 'col-status', created_at: 'col-date-lg' },
     sortable:   ['payment_status', 'created_at'],
     filterable: true,
+    liveSearch: true,
 })
 
 /* ── Cloud settings state ─────────────────────────────────── */
@@ -1171,7 +1205,8 @@ async function confirmDisableRenewal() {
 }
 
 function enableAutoRenewal() {
-    if (selectedGateway.value) return startV2('enable', { gateway: selectedGateway.value })
+    if (!selectedGateway.value) return missing(__('message.choose_gateway_first'), 'auto-renew-modal')
+    return startV2('enable', { gateway: selectedGateway.value })
 }
 
 async function openRenewalRazorpayPopup(config) {
@@ -1211,22 +1246,22 @@ async function payRenewalStripe() {
     }
 }
 
-function invoiceBadge(status) {
-    const s = (status ?? '').toLowerCase()
-    if (s === 'paid' || s === 'success')   return 'bg-success'
-    if (s === 'pending' || s === 'unpaid') return 'bg-warning text-dark'
-    if (s === 'partially paid')            return 'bg-info text-dark'
-    if (s === 'cancelled')                 return 'bg-danger'
-    if (s === 'overdue')                   return 'bg-danger'
-    return 'bg-secondary'
+const { downloadFile } = useDownload('client-page')
+function invoiceMenu(row) {
+    return [
+        { label: __('message.view'), icon: 'far fa-eye', to: '/my-invoice/' + row.id },
+        { label: __('message.download_pdf'), icon: 'fas fa-download',
+          action: () => downloadFile(`${baseUrl}/pdf?invoiceid=${row.id}`, `${__('message.invoice')} #${row.number ?? ''}`) },
+    ]
 }
 
-function paymentBadge(status) {
+// Invoice and payment statuses use the same pills as the invoice list
+function billTone(status) {
     const s = (status ?? '').toLowerCase()
-    if (s === 'success') return 'badge bg-success'
-    if (s === 'pending') return 'badge bg-warning text-dark'
-    if (s === 'failed')  return 'badge bg-danger'
-    return 'badge bg-secondary'
+    if (s === 'paid' || s === 'success') return 'good'
+    if (['pending', 'unpaid', 'partially paid'].includes(s)) return 'warn'
+    if (['cancelled', 'overdue', 'failed'].includes(s)) return 'bad'
+    return 'muted'
 }
 
 async function copyLicense() {
@@ -1236,7 +1271,11 @@ async function copyLicense() {
         await navigator.clipboard.writeText(code)
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
-    } catch { /* ignore */ }
+    } catch {
+        // No clipboard (e.g. plain http): say so, so the user knows to copy it by hand
+        copyFailed.value = true
+        setTimeout(() => { copyFailed.value = false }, 4000)
+    }
 }
 
 /* ── Reissue license ──────────────────────────────────────── */
@@ -1359,7 +1398,8 @@ function closeBindingModal() {
 }
 
 async function submitBinding() {
-    if (!bindingForm.activationCode) return
+    if (bindingBusy.value) return
+    if (!bindingForm.activationCode) return missing(__('message.activation_code_required'), 'license-binding-modal')
     bindingBusy.value = true
     try {
         const res = await http.post('/license-binding', {
@@ -1401,12 +1441,18 @@ async function loadCloud() {
 /* ── Change domain ────────────────────────────────────────── */
 function openDomainModal() {
     domainForm.newDomain = ''
+    domainError.value = ''
     showDomainModal.value = true
 }
 function closeDomainModal() { showDomainModal.value = false; alertStore.unsetAlert() }
 
+// Buttons stay enabled; an empty field gets a message instead of a dead button
+const domainError = ref('')
+const missing = (message, component) => alertStore.setAlert({ type: 'danger', message, component_name: component })
+
 async function submitDomain() {
-    if (!cloud.value) return
+    if (!cloud.value || domainBusy.value) return
+    if (!domainForm.newDomain) { domainError.value = __('message.domain_required'); return }
     domainBusy.value = true
     try {
         // The server takes the current domain, license and product from the order itself.
@@ -1449,7 +1495,8 @@ async function fetchPlanCost() {
 }
 
 async function submitPlan() {
-    if (!cloud.value || !planForm.planId) return
+    if (!cloud.value || planBusy.value) return
+    if (!planForm.planId) return missing(__('message.choose_plan_first'), 'plan-modal')
     planBusy.value = true
     try {
         const res = await http.post(`/upgradeDowngradeCloud`, {

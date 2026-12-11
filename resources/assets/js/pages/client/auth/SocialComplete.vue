@@ -35,7 +35,7 @@
             <ClientCheckbox v-if="termsEnabled" v-model="form.terms" :error="errors.terms" class="mb-3"
                             @update:modelValue="setFieldError('terms', undefined)">
                 {{ __('message.i_agree_to') }}
-                <a :href="termsUrl" target="_blank" class="text-decoration-none">{{ __('message.terms_and_conditions') }}</a>
+                <a :href="termsUrl" target="_blank" rel="noopener noreferrer" class="text-decoration-none">{{ __('message.terms_and_conditions') }}</a>
             </ClientCheckbox>
 
             <button type="submit"

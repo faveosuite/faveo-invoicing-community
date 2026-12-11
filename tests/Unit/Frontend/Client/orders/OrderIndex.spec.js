@@ -1,8 +1,9 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
+const mockReplace = jest.fn()
 jest.mock('vue-router', () => ({
-    useRouter: () => ({ push: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
     useRoute: () => ({ params: {}, query: {} }),
     RouterLink: { template: '<a><slot /></a>' },
 }))
@@ -101,5 +102,22 @@ describe('OrderIndex.vue', () => {
         wrapper.vm.deleteRow = { number: null }
         await wrapper.vm.confirmDelete()
         expect(axiosMock.history.delete.length).toBe(0)
+    })
+
+    it('the filter panel reaches the URL only on Apply, and a tab drops the old renewal link', () => {
+        wrapper.vm.filters.draft.kind = 'cloud'
+        wrapper.vm.filters.draft.ends_within = '30'
+        expect(mockReplace).not.toHaveBeenCalled()
+        wrapper.vm.filters.apply()
+        expect(mockReplace).toHaveBeenCalledWith({ query: { kind: 'cloud', ends_within: '30' } })
+
+        wrapper.vm.setState('expired')
+        expect(mockReplace).toHaveBeenLastCalledWith({ query: { state: 'expired' } })
+    })
+
+    it('shows the counts the list sends back on its tabs', async () => {
+        wrapper.vm.onData({ counts: { all: 7, active: 5, expired: 2 }, products: [] })
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.list-tab-count').map(c => c.text())).toEqual(['7', '5', '2'])
     })
 })

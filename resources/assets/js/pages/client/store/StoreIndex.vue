@@ -1,6 +1,11 @@
 <template>
     <div>
-        <div v-if="loadingGroups" class="row justify-content-center py-3"><loader /></div>
+        <!-- Loading: a row of grey product cards -->
+        <Skeleton v-if="loadingGroups" class="row g-4 justify-content-center">
+            <div v-for="n in 3" :key="n" class="col-md-6 col-lg-4">
+                <div class="skel-card p-4 d-flex flex-column gap-3"><span class="skel skel-lg" style="width: 55%"></span><span class="skel skel-xl" style="width: 40%"></span><span v-for="w in ['80%', '65%', '75%', '60%', '70%']" :key="w" class="skel" :style="{ width: w }"></span><span class="skel skel-xl mt-2"></span></div>
+            </div>
+        </Skeleton>
 
         <template v-else>
             <!-- Tagline only — the group heading is shown in the page header via setPageTitle() -->
@@ -9,7 +14,12 @@
             </div>
 
             <!-- Products -->
-            <div v-if="loadingProducts" class="row justify-content-center py-3"><loader /></div>
+            <!-- Loading: a row of grey product cards -->
+            <Skeleton v-if="loadingProducts" class="row g-4 justify-content-center">
+                <div v-for="n in 3" :key="n" class="col-md-6 col-lg-4">
+                    <div class="skel-card p-4 d-flex flex-column gap-3"><span class="skel skel-lg" style="width: 55%"></span><span class="skel skel-xl" style="width: 40%"></span><span v-for="w in ['80%', '65%', '75%', '60%', '70%']" :key="w" class="skel" :style="{ width: w }"></span><span class="skel skel-xl mt-2"></span></div>
+                </div>
+            </Skeleton>
             <div v-else-if="products.length === 0" class="text-center text-muted py-5">
                 {{ __('message.no_products_in_group') }}
             </div>
@@ -26,6 +36,7 @@
 </template>
 
 <script setup>
+import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'

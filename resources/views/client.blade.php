@@ -81,7 +81,7 @@ $routeSeo = $seoService->resolveClientRoutes();
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link id="googleFonts"
-          href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700,800%7CShadows+Into+Light&display=swap"
+          href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700,800&display=swap"
           rel="stylesheet">
 
     {{-- Porto vendor CSS --}}
@@ -101,10 +101,15 @@ $routeSeo = $seoService->resolveClientRoutes();
     <link rel="stylesheet" href="{{ assetLink('css', 'porto-skin') }}">
     <link rel="stylesheet" href="{{ assetLink('css', 'porto-custom') }}">
 
-    <script src="{{ url('js/lang') }}"></script>
+    {{-- defer: still runs before the module script below (both keep document order) --}}
+    <script src="{{ url('js/lang') }}" defer></script>
 
     {{-- Vue client SPA — Vite injects its CSS at build time --}}
     @vite(['resources/assets/js/client.js'])
+    {{-- Admin-set brand colour (Settings > Company); html:root outranks client.css, which loads later --}}
+    @if(preg_match('/^#[0-9a-fA-F]{6}$/', (string) $set->client_brand_color))
+    <style>html:root { --c-brand: {{ $set->client_brand_color }}; }</style>
+    @endif
 </head>
 
 <body data-plugin-scroll-offset="85">

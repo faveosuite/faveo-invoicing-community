@@ -7,7 +7,7 @@
     classname="modal-md"
   >
     <template #title>
-      <h5 class="modal-title fw-bold">{{ __('message.cloud_heading') }}</h5>
+      <h2 class="modal-title h5 fw-bold">{{ __('message.cloud_heading') }}</h2>
     </template>
 
     <template #fields>
@@ -180,6 +180,7 @@ function closeModal() {
 }
 
 async function submit() {
+  if (submitting.value) return // Enter pressed again: never start two trials
   if (!authStore.isAuthenticated) {
     sessionStorage.setItem(PENDING_TRIAL_KEY, JSON.stringify({
       domain: domain.value,

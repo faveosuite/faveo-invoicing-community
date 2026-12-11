@@ -26,6 +26,11 @@ async function trialModalShown({ loggedIn, cloud = true, pending = true }) {
     return wrapper.findComponent({ name: 'CloudTrialModal' }).props('show')
 }
 
+// The navbar watches the desktop breakpoint; jsdom has no matchMedia.
+const originalMatchMedia = window.matchMedia
+beforeEach(() => { window.matchMedia = jest.fn(() => new EventTarget()) })
+afterEach(() => { window.matchMedia = originalMatchMedia })
+
 describe('Navbar resumes a guest-started free trial', () => {
     it('reopens the trial modal once the user is logged in', async () => {
         expect(await trialModalShown({ loggedIn: true })).toBe(true)

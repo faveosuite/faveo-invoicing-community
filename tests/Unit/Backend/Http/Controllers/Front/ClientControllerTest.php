@@ -98,7 +98,7 @@ class ClientControllerTest extends DBTestCase
         $this->assertArrayHasKey('balance', $first);
         $this->assertArrayHasKey('status', $first);
         $this->assertArrayHasKey('show_pay', $first);
-        $this->assertArrayHasKey('is_renewed', $first);
+        $this->assertSame('purchase', $first['type']); // replaces is_renewed: says renewal / upgrade / agent change / extras too
     }
 
     public function test_get_invoices_search_filters_by_number(): void
@@ -179,6 +179,194 @@ class ClientControllerTest extends DBTestCase
         $this->assertNotEmpty($invoices);
         $this->assertEquals('Unpaid', $invoices[0]['status']);
         $this->assertTrue($invoices[0]['show_pay']);
+    }
+
+    public function test_invoice_chips_filter_paid_and_unpaid(): void
+    {
+        foreach (['success' => 'CHIP-PAID', 'pending' => 'CHIP-UNPAID'] as $status => $number) {
+            Invoice::factory()->create(['user_id' => $this->user->id, 'number' => $number, 'currency' => 'USD', 'grand_total' => 10, 'status' => $status]);
+        }
+        $numbers = fn (string $status): array => collect($this->getJson("/get-my-invoices?limit=100&search-query=CHIP&status={$status}")->json('data.data'))->pluck('number')->all();
+
+        $this->assertSame(['CHIP-PAID'], $numbers('paid'));
+        $this->assertSame(['CHIP-UNPAID'], $numbers('unpaid'));
+    }
+
+    public function test_order_chips_split_active_and_expired_like_the_order_page(): void
+    {
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
+        $make = function (string $endsAt) use ($product): Order {
+            $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
+                'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
+            Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id, 'ends_at' => $endsAt]);
+
+            return $order;
+        };
+        $live = $make(now()->addYear()->toDateTimeString());
+        $lapsed = $make(now()->subDays(3)->toDateTimeString());
+        $ids = fn (string $state): array => collect($this->getJson("/get-my-orders?limit=100&state={$state}")->json('data.data'))->pluck('id')->all();
+
+        $this->assertContains($live->id, $ids('active'));
+        $this->assertNotContains($lapsed->id, $ids('active'));
+        $this->assertContains($lapsed->id, $ids('expired'));
+        $this->assertNotContains($live->id, $ids('expired'));
+        $row = collect($this->getJson('/get-my-orders?limit=100')->json('data.data'))->firstWhere('id', $lapsed->id);
+        $this->assertSame('expired', $row['state']); // the list and the chip agree
+    }
+
+    public function test_order_type_filter_matches_order_kind_and_never_ending_sorts_last(): void
+    {
+        $make = function (bool $licensed, ?string $endsAt): Order {
+            $product = Product::factory()->create(['issues_license' => $licensed]);
+            $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
+                'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
+            Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id, 'ends_at' => $endsAt]);
+
+            return $order;
+        };
+        $selfHosted = $make(true, now()->addMonth()->toDateTimeString());
+        $service = $make(false, null);
+        $ids = fn (string $query): array => collect($this->getJson("/get-my-orders?limit=100&{$query}")->json('data.data'))->pluck('id')->all();
+
+        $this->assertContains($selfHosted->id, $ids('kind=self_hosted'));
+        $this->assertNotContains($service->id, $ids('kind=self_hosted'));
+        $this->assertContains($service->id, $ids('kind=service'));
+        $this->assertNotContains($selfHosted->id, $ids('kind=service'));
+
+        $soonest = $ids('sort-field=ends_at&sort-order=asc');
+        $this->assertLessThan(array_search($service->id, $soonest, true), array_search($selfHosted->id, $soonest, true));
+    }
+
+    public function test_order_list_filters_by_product_and_dates_and_counts_each_tab(): void
+    {
+        $make = function (string $endsAt, string $createdAt): Order {
+            $product = Product::factory()->create(['issues_license' => true]);
+            $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
+                'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
+            $order->forceFill(['created_at' => $createdAt])->save();
+            Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id, 'ends_at' => $endsAt]);
+
+            return $order;
+        };
+        $soon = $make(now()->addDays(10)->toDateTimeString(), '2026-03-15 10:00:00');
+        $lapsed = $make(now()->subDays(3)->toDateTimeString(), '2025-06-01 10:00:00');
+        $get = fn (string $q) => $this->getJson("/get-my-orders?limit=100&{$q}")->assertOk()->json('data');
+        $ids = fn (string $q): array => collect($get($q)['data'])->pluck('id')->all();
+
+        $this->assertSame([$soon->id], $ids("product={$soon->product}"));
+        $this->assertContains($soon->id, $ids('ends_within=30'));
+        $this->assertNotContains($lapsed->id, $ids('ends_within=30'));
+        $this->assertSame([$soon->id], array_values(array_intersect([$soon->id, $lapsed->id], $ids('ordered_from=2026-01-01&ordered_to=2026-12-31'))));
+
+        // the counts ignore the tab but follow the other filters
+        $one = $get("product={$lapsed->product}&state=active");
+        $this->assertSame(['all' => 1, 'active' => 0, 'expired' => 1], $one['counts']);
+        $this->assertContains($soon->product, collect($get('')['products'])->pluck('id')->all());
+
+        $this->getJson('/get-my-orders?ends_within=7')->assertStatus(412);
+    }
+
+    public function test_invoice_list_filters_by_date_and_counts_each_tab(): void
+    {
+        Invoice::factory()->create(['user_id' => $this->user->id, 'number' => 'FLT-OLD', 'currency' => 'USD', 'grand_total' => 10, 'status' => 'success', 'date' => '2024-02-10']);
+        Invoice::factory()->create(['user_id' => $this->user->id, 'number' => 'FLT-NEW', 'currency' => 'USD', 'grand_total' => 10, 'status' => 'pending', 'date' => '2026-05-10']);
+        $get = fn (string $q) => $this->getJson("/get-my-invoices?limit=100&search-query=FLT&{$q}")->assertOk()->json('data');
+
+        $this->assertSame(['FLT-NEW'], collect($get('date_from=2026-01-01&date_to=2026-12-31')['data'])->pluck('number')->all());
+        $this->assertSame(['all' => 2, 'unpaid' => 1, 'partly' => 0, 'paid' => 1], $get('status=paid')['counts']);
+    }
+
+    public function test_invoice_list_advanced_filters_product_order_amount_and_partly_paid(): void
+    {
+        $product = Product::factory()->create();
+        $order = Order::factory()->create(['client' => $this->user->id, 'product' => $product->id]);
+        $make = fn (string $no, float $total, float $creditPaid = 0) => Invoice::factory()->create(['user_id' => $this->user->id, 'number' => $no,
+            'currency' => 'USD', 'grand_total' => $total, 'billing_pay' => $creditPaid, 'status' => 'pending']);
+        $withProduct = $make('ADV-PROD', 50);
+        $withProduct->invoiceItem()->create(['product_name' => 'X', 'product_id' => $product->id, 'regular_price' => 50, 'quantity' => 1, 'subtotal' => 50]);
+        OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $withProduct->id]);
+        $make('ADV-BIG', 900);
+        $make('ADV-PART', 100, 40); // credit covered part of it
+        $get = fn (string $q) => $this->getJson("/get-my-invoices?limit=100&search-query=ADV-&{$q}")->assertOk()->json('data');
+        $numbers = fn (string $q): array => collect($get($q)['data'])->pluck('number')->sort()->values()->all();
+
+        $this->assertSame(['ADV-PROD'], $numbers("product={$product->id}"));
+        $this->assertSame(['ADV-PROD'], $numbers("order={$order->id}"));
+        $this->assertSame(['ADV-BIG'], $numbers('amount_min=500'));
+        $this->assertSame(['ADV-PART', 'ADV-PROD'], $numbers('amount_min=50&amount_max=100'));
+        $this->assertSame(['ADV-PART'], $numbers('status=partly'));
+        $this->assertSame(1, $get('')['counts']['partly']);
+        // the panel's choices are the client's own
+        $this->assertContains($product->id, collect($get('')['products'])->pluck('id')->all());
+        $this->assertContains($order->id, collect($get('')['orders'])->pluck('id')->all());
+
+        $this->getJson('/get-my-invoices?amount_min=-1')->assertStatus(412);
+    }
+
+    public function test_order_list_filters_never_ending_end_dates_and_auto_renewal(): void
+    {
+        $make = function (?string $endsAt, bool $autoRenew): Order {
+            $product = Product::factory()->create(['issues_license' => true]);
+            $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
+                'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
+            Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id,
+                'ends_at' => $endsAt, 'update_ends_at' => null, 'is_subscribed' => $autoRenew]);
+
+            return $order;
+        };
+        $never = $make(null, false);
+        $june = $make('2027-06-15 00:00:00', true);
+        $ids = fn (string $q): array => array_values(array_intersect([$never->id, $june->id],
+            collect($this->getJson("/get-my-orders?limit=100&{$q}")->assertOk()->json('data.data'))->pluck('id')->all()));
+
+        $this->assertSame([$never->id], $ids('ends_within=never'));
+        $this->assertSame([$june->id], $ids('ends_from=2027-06-01&ends_to=2027-06-30'));
+        $this->assertSame([], $ids('ends_from=2027-07-01'));
+        $this->assertSame([$june->id], $ids('auto_renew=on'));
+        $this->assertSame([$never->id], $ids('auto_renew=off'));
+        $this->getJson('/get-my-orders?auto_renew=maybe')->assertStatus(412);
+    }
+
+    public function test_invoice_list_says_what_each_invoice_is_for_and_filters_by_type(): void
+    {
+        $make = fn (string $number, array $attrs) => Invoice::factory()->create(['user_id' => $this->user->id, 'number' => $number, 'currency' => 'USD', 'grand_total' => 10, 'status' => 'pending', ...$attrs]);
+        $make('TYP-BUY', ['is_renewed' => 0]);
+        $make('TYP-RENEW', ['is_renewed' => 1]);
+        $make('TYP-UP', ['is_renewed' => 1, 'metadata' => ['type' => 'upgrade_downgrade']]); // typed invoices are also flagged renewed
+        $make('TYP-ADDON', ['is_renewed' => 0, 'metadata' => ['type' => 'entitlement_purchase']])
+            ->invoiceItem()->create(['product_name' => 'Custom Forms', 'regular_price' => 10, 'quantity' => 1, 'subtotal' => 10]);
+        $numbers = fn (string $type) => collect($this->getJson("/get-my-invoices?limit=100&search-query=TYP&type={$type}")->assertOk()->json('data.data'))->pluck('number')->sort()->values()->all();
+
+        $this->assertSame(['TYP-BUY'], $numbers('purchase'));
+        $this->assertSame(['TYP-RENEW'], $numbers('renewal')); // not the upgrade, though it is flagged renewed
+        $this->assertSame(['TYP-UP'], $numbers('upgrade_downgrade'));
+
+        $addon = collect($this->getJson('/get-my-invoices?limit=100&search-query=TYP-ADDON')->json('data.data'))->first();
+        $this->assertSame('entitlement_purchase', $addon['type']);
+        $this->assertSame([['name' => 'Custom Forms', 'order' => null]], $addon['items']); // named by what was billed, before any order exists
+        $this->getJson('/get-my-invoices?type=bogus')->assertStatus(412); // this app's validation status
+
+        // Each product is paired with its own order (by product), for the list's hover
+        $product = Product::factory()->create();
+        $renew = $make('TYP-PAIR', ['is_renewed' => 1]);
+        $renew->invoiceItem()->create(['product_name' => 'Elea Pro', 'product_id' => $product->id, 'regular_price' => 10, 'quantity' => 1, 'subtotal' => 10]);
+        $other = Order::factory()->create(['client' => $this->user->id, 'number' => 11112222]); // another product: not paired
+        $mine = Order::factory()->create(['client' => $this->user->id, 'product' => $product->id, 'number' => 33334444]);
+        OrderInvoiceRelation::create(['order_id' => $other->id, 'invoice_id' => $renew->id]);
+        OrderInvoiceRelation::create(['order_id' => $mine->id, 'invoice_id' => $renew->id]);
+        $row = collect($this->getJson('/get-my-invoices?limit=100&search-query=TYP-PAIR')->json('data.data'))->first();
+        $this->assertEquals([['name' => 'Elea Pro', 'order' => 33334444]], $row['items']);
+    }
+
+    public function test_dashboard_sums_what_is_owed_and_lists_what_needs_attention(): void
+    {
+        Invoice::factory()->create(['user_id' => $this->user->id, 'number' => 'DASH-1', 'currency' => 'USD', 'grand_total' => 40, 'status' => 'pending']);
+
+        $data = $this->getJson('/client-dashboard-details')->assertOk()->json('data');
+
+        $this->assertContains('DASH-1', collect($data['unpaid_invoices'])->pluck('number')->all());
+        $this->assertLessThanOrEqual(5, count($data['unpaid_invoices'])); // the list is the first few; the count says how many
+        $this->assertNotEmpty($data['amount_due']);
     }
 
     public function test_get_invoices_sorts_ascending(): void
@@ -576,7 +764,7 @@ class ClientControllerTest extends DBTestCase
     {
         [$product, $order] = $this->downloadableOrder();
         Product::whereKey($product->id)->update(['github_owner' => 'acme', 'github_repository' => 'app']);
-        $html = '<h2>Fixes</h2><img src="https://private-user-images.githubusercontent.com/1/a.png?jwt=x">';
+        $html = '<h2>Fixes</h2><img src="https://private-user-images.githubusercontent.com/1/a.png?jwt=x"><script>alert(1)</script><p onclick="x()">Hi</p>';
         $github = \Mockery::mock(GithubApiController::class);
         $github->shouldReceive('releases')->once()->andReturn([[
             'tag_name' => 'v1.0.0', 'name' => 'v1.0.0', 'prerelease' => false, 'created_at' => now()->toIso8601String(), 'zipball_url' => null,
@@ -586,7 +774,11 @@ class ClientControllerTest extends DBTestCase
 
         $notes = array_values($this->getJson("/get-versions/{$order->id}")->assertOk()->json('data.featured'))[0]['description'];
 
-        $this->assertSame($html, $notes); // signed image URL, not the login-only markdown link
+        $this->assertStringContainsString('<h2>Fixes</h2>', $notes);
+        $this->assertStringContainsString('src="https://private-user-images.githubusercontent.com/1/a.png?jwt=x"', $notes); // signed image URL, not the login-only markdown link
+        // Shown as HTML in the client panel, so anything that could run is removed
+        $this->assertStringNotContainsString('<script', $notes);
+        $this->assertStringNotContainsString('onclick', $notes);
     }
 
     public function test_no_previous_versions_when_only_the_featured_one_exists(): void

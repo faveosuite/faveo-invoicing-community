@@ -19,14 +19,14 @@ async function mountLayout(brand) {
 describe('AuthLayout brand panel', () => {
     it('uses the translated defaults and built-in image when nothing is saved', async () => {
         const w = await mountLayout()
-        expect(w.find('aside h2').text()).toBe('message.auth_brand_title')
+        expect(w.find('aside p.display-6').text()).toBe('message.auth_brand_title')
         expect(w.find('aside img').attributes('src')).toContain('/images/auth-brand.svg')
     })
 
     it('uses saved text and image, falling back per empty field', async () => {
         const w = await mountLayout({ show: true, title: 'Custom title', description: '', tagline: 'My tagline', image: 'https://cdn.test/b.png' })
-        expect(w.find('aside h2').text()).toBe('Custom title')
-        expect(w.find('aside p').text()).toBe('message.auth_brand_description')
+        expect(w.find('aside p.display-6').text()).toBe('Custom title')
+        expect(w.find('aside p.fs-5').text()).toBe('message.auth_brand_description')
         expect(w.find('aside img').attributes('src')).toBe('https://cdn.test/b.png')
         expect(w.text()).toContain('My tagline')
     })

@@ -59,7 +59,7 @@
               <div class="co-card-body" :class="{ 'co-busy': cartStore.loading }" :aria-busy="cartStore.loading">
                 <div v-for="item in cartStore.items" :key="item.id" class="co-row">
                   <span class="min-w-0">
-                    <span class="d-block fw-semibold text-color-dark">{{ item.name }}<template v-if="item.quantity > 1"> × {{ item.quantity }}</template></span>
+                    <span class="d-block fw-semibold text-color-dark text-break">{{ item.name }}<template v-if="item.quantity > 1"> × {{ item.quantity }}</template></span>
                     <span class="co-note">{{ addonText(item) }}</span>
                   </span>
                   <span class="co-amt">{{ symbol }}{{ item.line_total }}</span>
@@ -73,7 +73,8 @@
                   <span>{{ __('message.coupon') }}: <strong>{{ cartStore.couponCode }}</strong></span>
                   <span class="co-amt">−{{ symbol }}{{ cartStore.couponDiscount }}</span>
                 </div>
-                <div class="co-row is-total">
+                <!-- The total is read out when it changes (quantity, coupon, removing a line) -->
+                <div class="co-row is-total" aria-live="polite" aria-atomic="true">
                   <span>{{ __('message.total') }}</span>
                   <span class="co-amt">{{ symbol }}{{ cartStore.total }}</span>
                 </div>

@@ -41,7 +41,7 @@
 
             <!-- Secondary actions, one quiet row -->
             <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 mt-4 small">
-                <button type="button" class="border-0 bg-transparent p-0 text-color-primary fw-medium"
+                <button type="button" class="btn btn-link border-0 p-0 text-color-primary fw-medium small"
                         @click="toggleMode(!useRecovery)">
                     {{ useRecovery ? __('message.use_authentication_code') : __('message.use_recovery_code_title') }}
                 </button>
@@ -103,7 +103,9 @@ function onTotpInput(value) {
 
 function toggleMode(recovery) {
     useRecovery.value = recovery
-    setErrors({})
+    // setErrors({}) leaves old errors in place; clear each field
+    setFieldError('code', undefined)
+    setFieldError('recovery_code', undefined)
 }
 
 async function submitTotp() {

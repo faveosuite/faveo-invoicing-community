@@ -6,7 +6,7 @@
     :closeOnBackdrop="true"
   >
     <template #title>
-      <h5 class="modal-title fw-bold">{{ __('message.book_a_demo') }}</h5>
+      <h2 class="modal-title h5 fw-bold">{{ __('message.book_a_demo') }}</h2>
     </template>
 
     <template #fields>

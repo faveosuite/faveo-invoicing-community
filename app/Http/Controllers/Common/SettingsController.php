@@ -149,6 +149,7 @@ class SettingsController extends BaseSettingsController
                     'default_currency' => $set->default_currency,
                     'language' => $set->content,
                     'knowledge_base_url' => $set->knowledge_base_url,
+                    'client_brand_color' => $set->client_brand_color,
                     'autorenewal_status' => (bool) $set->autorenewal_status,
                     'logo' => $set->logo,
                     'admin_logo' => $set->admin_logo,
@@ -197,6 +198,7 @@ class SettingsController extends BaseSettingsController
             'logo' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'], // NOSONAR - Laravel validation rule, repeated by design
             'admin-logo' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'],
             'fav-icon' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'],
+            'client_brand_color' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
         try {
@@ -204,7 +206,7 @@ class SettingsController extends BaseSettingsController
             $input = $request->only([
                 'company', 'company_email', 'title', 'favicon_title', 'favicon_title_client',
                 'website', 'phone', 'phone_code', 'phone_country_iso', 'address', 'city',
-                'state', 'country', 'zip', 'cin_no', 'gstin', 'knowledge_base_url',
+                'state', 'country', 'zip', 'cin_no', 'gstin', 'knowledge_base_url', 'client_brand_color',
             ]);
 
             if ($request->boolean('defaultclientlogo')) {

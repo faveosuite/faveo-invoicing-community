@@ -40,8 +40,9 @@ describe('InvoiceIndex.vue', () => {
         expect(wrapper.exists()).toBeTruthy()
     })
 
-    it('renders the AppCard wrapper', () => {
-        expect(wrapper.find('.app-card').exists()).toBeTruthy()
+    it('renders the invoices panel with All / Unpaid / Partly paid / Paid tabs', () => {
+        expect(wrapper.find('.order-panel').exists()).toBeTruthy()
+        expect(wrapper.findAll('.list-tab')).toHaveLength(4)
     })
 
     it('renders the DataTable component', () => {
@@ -53,11 +54,8 @@ describe('InvoiceIndex.vue', () => {
         expect(table.attributes('url')).toContain('/get-my-invoices')
     })
 
-    it('navigates to /checkout?invoice=:id when goToPay is called', async () => {
-        // goToPay calls router.push; we verify it executes without throwing
-        wrapper.vm.goToPay(7)
-        await flushPromises()
-        expect(wrapper.exists()).toBeTruthy()
+    it('links Pay now to /checkout?invoice=:id', () => {
+        expect(wrapper.vm.payLink(7)).toEqual({ path: '/checkout', query: { invoice: 7 } })
     })
 
     it('does not make any HTTP calls on mount (data-table handles its own fetching)', () => {
