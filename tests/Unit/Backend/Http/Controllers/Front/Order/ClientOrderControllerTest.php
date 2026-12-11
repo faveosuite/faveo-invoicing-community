@@ -222,19 +222,6 @@ class ClientOrderControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // getOrderInstallations – GET /get-my-installations/{orderid}
-    // =========================================================================
-
-    public function test_get_order_installations_returns_200(): void
-    {
-        $user = User::factory()->create(['email' => 'installations-'.uniqid().'@test.local']);
-        $this->actingAs($user);
-        $this->withoutMiddleware();
-        $response = $this->getJson('/get-my-installations/999999');
-        $this->assertContains($response->status(), [200, 400]);
-    }
-
-    // =========================================================================
     // getVersionList – covers error paths and basic structure
     // =========================================================================
 
@@ -305,32 +292,6 @@ class ClientOrderControllerTest extends DBTestCase
         $data = $response->json('data');
         $this->assertIsArray($data['plans']);
         $this->assertCount(0, $data['plans']);
-    }
-
-    // =========================================================================
-    // getOrderInstallations – with real data
-    // =========================================================================
-
-    public function test_get_order_installations_returns_structured_data(): void
-    {
-        $user = User::factory()->create(['email' => 'installations-2-'.uniqid().'@test.local']);
-        $this->actingAs($user);
-        $this->withoutMiddleware();
-
-        $product = Product::create(['name' => 'TestInstallProd-'.uniqid()]);
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'product' => $product->id,
-            'number' => mt_rand(100000, 999999),
-        ]);
-
-        $response = $this->getJson('/get-my-installations/'.$order->id);
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-
-        $data = $response->json('data');
-        $this->assertArrayHasKey('data', $data);
     }
 
     // =========================================================================

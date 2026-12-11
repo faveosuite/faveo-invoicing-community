@@ -140,7 +140,8 @@ class OrderPolicy
 
     /**
      * Reissue the license (frees it for a new domain/server). Never for cloud — the license is
-     * bound to the cloud instance, so moving it would cut the instance off. Otherwise admins
+     * bound to the cloud instance, so moving it would cut the instance off — nor for a service
+     * order, which has no license to free. Otherwise admins
      * may for any order; a customer only for their own live order.
      */
     public function reissue(User $user, Order $order): Response
@@ -149,14 +150,14 @@ class OrderPolicy
 
         return match (true) {
             ! $admin && ! $this->owns($user, $order) => Response::denyWithStatus(403, __('message.reissue_license_invalid_modification_data')),
-            $this->isCloud($order), ! $admin && $this->isTerminated($order) => Response::deny(__('message.no_permission_for_action')),
+            $order->kind() !== 'self_hosted', ! $admin && $this->isTerminated($order) => Response::deny(__('message.no_permission_for_action')),
             default => Response::allow(),
         };
     }
 
     /**
-     * The offline license file — download, server binding, add-on files. Only for self-hosted
-     * orders set to file mode; the owner (not once terminated) or an admin acting for them.
+     * The offline license file — download, server binding, add-on files. Only for licensed
+     * self-hosted orders set to file mode; the owner (not once terminated) or an admin acting for them.
      */
     public function useLicenseFile(User $user, Order $order): Response
     {
@@ -164,7 +165,7 @@ class OrderPolicy
 
         return match (true) {
             ! $admin && ! $this->owns($user, $order) => Response::denyWithStatus(403, __('message.access_denied')),
-            $order->license_mode !== 'File', $this->isCloud($order) => Response::deny(__('message.no_permission_for_action')),
+            $order->license_mode !== 'File', $order->kind() !== 'self_hosted' => Response::deny(__('message.no_permission_for_action')),
             ! $admin && $this->isTerminated($order) => Response::deny(__('message.no_permission_for_action')),
             default => Response::allow(),
         };

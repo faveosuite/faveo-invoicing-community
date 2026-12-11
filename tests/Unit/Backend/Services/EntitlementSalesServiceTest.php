@@ -545,7 +545,8 @@ class EntitlementSalesServiceTest extends DBTestCase
         } catch (ValidationException $exception) {
             $this->assertSame(__('message.extra_agents_unlimited'), $exception->validator->errors()->first());
         }
-        $this->assertFalse(collect($this->sales->forOrder($this->order))->firstWhere('id', $agents->id)['can_buy']);
+        $row = collect($this->sales->forOrder($this->order))->firstWhere('id', $agents->id);
+        $this->assertSame([false, false], [$row['can_buy'], $row['can_buy_later']]); // never shown, not even greyed
     }
 
     public function test_a_license_running_unlimited_agents_is_not_sold_agents(): void
@@ -569,7 +570,19 @@ class EntitlementSalesServiceTest extends DBTestCase
 
         Subscription::where('order_id', $this->order->id)->update(['ends_at' => now()->subDay()]); // expired: can't be bought
         $row = collect($this->sales->forOrder($this->order))->firstWhere('id', $chat->id);
-        $this->assertSame([false, __('message.extra_order_expired')], [$row['can_buy'], $row['reason']]);
+        $this->assertSame([false, true, __('message.extra_order_expired')], [$row['can_buy'], $row['can_buy_later'], $row['reason']]); // renew, then buy
+    }
+
+    public function test_a_feature_the_order_already_has_is_not_sold(): void
+    {
+        $sla = $this->item('sla', 'boolean');
+        $this->plan->entitlements()->attach($sla->id, ['value' => '1']); // the plan includes it
+        resolve(EntitlementService::class)->grant(Subscription::where('order_id', $this->order->id)->first(), $this->plan->id);
+
+        $row = collect($this->sales->forOrder($this->order))->firstWhere('id', $sla->id);
+        $this->assertSame([false, false, null], [$row['can_buy'], $row['can_buy_later'], $row['reason']]); // never offered
+        $this->assertRefused(fn () => $this->sales->quote($this->order, $sla, 1));
+        $this->assertRefused(fn () => $this->sales->createPurchaseInvoice($this->order, $sla, 1));
     }
 
     public function test_bought_agents_must_fit_the_license_codes_four_digits(): void

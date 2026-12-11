@@ -11,9 +11,8 @@ const EXTRAS = [
 ]
 
 async function make() {
-    globalThis.mockHttp.onGet('/my-order/7/extras').reply(200, { data: { extras: EXTRAS } })
     const wrapper = mount(ExtrasPanel, {
-        props: { orderId: 7 },
+        props: { orderId: 7, extras: EXTRAS },
         global: { stubs: ['AppModal', 'Alert', 'loader', 'action-button', 'DynamicSelect', 'TextField'] },
     })
     await flushPromises()
@@ -26,8 +25,15 @@ describe('ExtrasPanel.vue', () => {
     it('offers only what can be bought, and says why more of an owned one can\'t be', async () => {
         const wrapper = await make()
         expect(wrapper.vm.available.map(e => e.label)).toEqual(['Custom Forms']) // not Agents
+        expect(wrapper.vm.locked).toEqual([]) // unlimited agents: never shown, not even greyed
         expect(wrapper.text()).toContain("This isn't for sale.")
-        expect(wrapper.find('button').text()).toContain('Storage') // buttons name their add-on
+        expect(wrapper.find('.extras-more').attributes('aria-label')).toContain('Storage') // the row menu names its add-on
+    })
+
+    it('asks the page to open the buy popup', async () => {
+        const wrapper = await make()
+        await wrapper.find('.extras-offer button').trigger('click')
+        expect(wrapper.emitted('buy')[0][0].label).toBe('Custom Forms')
     })
 
     it('checks the renewing quantity before saving', async () => {

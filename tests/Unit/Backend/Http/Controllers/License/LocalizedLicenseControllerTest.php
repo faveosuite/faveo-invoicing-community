@@ -18,9 +18,9 @@ class LocalizedLicenseControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
     }
 
-    private function createProduct(): Product
+    private function createProduct(array $attributes = []): Product
     {
-        return Product::factory()->create();
+        return Product::factory()->create($attributes);
     }
 
     private function createOrder(int $clientId, array $overrides = []): Order
@@ -69,10 +69,20 @@ class LocalizedLicenseControllerTest extends DBTestCase
     public function test_download_file_returns_404_when_no_license(): void
     {
         $this->getLoggedInUser('user');
-        $order = $this->createOrder($this->user->id);
+        $product = $this->createProduct(['issues_license' => true]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
 
         $response = $this->get('/downloadLicenseFile?orderNo='.$order->number);
         $response->assertStatus(404);
+    }
+
+    public function test_download_file_is_refused_for_a_service_order(): void
+    {
+        $this->getLoggedInUser('user');
+        $product = $this->createProduct(['issues_license' => false]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
+
+        $this->get('/downloadLicenseFile?orderNo='.$order->number)->assertStatus(400);
     }
 
     public function test_download_file_returns_signed_file_when_owned(): void
@@ -100,7 +110,8 @@ class LocalizedLicenseControllerTest extends DBTestCase
 
     public function test_download_file_admin_returns_404_when_no_license(): void
     {
-        $order = $this->createOrder($this->user->id);
+        $product = $this->createProduct(['issues_license' => true]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
 
         $this->get('/LocalizedLicense/downloadLicense/'.$order->number)->assertStatus(404);
     }
@@ -248,7 +259,8 @@ class LocalizedLicenseControllerTest extends DBTestCase
 
     public function test_plugins_for_order_returns_404_when_no_license(): void
     {
-        $order = $this->createOrder($this->user->id);
+        $product = $this->createProduct(['issues_license' => true]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
 
         $response = $this->get('/LocalizedLicense/'.$order->number.'/plugins');
         $response->assertStatus(404);

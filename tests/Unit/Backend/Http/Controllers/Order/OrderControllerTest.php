@@ -403,6 +403,20 @@ class OrderControllerTest extends DBTestCase
         $this->assertSame('v9.2.1', $installs[0]['version']);
     }
 
+    public function test_admin_and_client_count_the_same_installs(): void
+    {
+        $plugin = Product::factory()->create();
+        // One server holds the slot; its plugin install and a server only in the log don't count.
+        [$order] = $this->orderWithInstalls([['10.0.0.1', 'a.example.com', null], ['10.0.0.1', 'a.example.com', $plugin->id]]);
+        InstallationLog::create(['license_code' => $order->serial_key, 'installation_ip' => '10.0.0.9', 'installation_domain' => 'old.example.com', 'installation_last_active_date' => now()]);
+
+        $this->getLoggedInUser('admin');
+        $admin = $this->getJson('/order/'.$order->id)->assertOk()->json('data.installations');
+
+        $this->assertSame(['a.example.com'], array_column($admin, 'domain'));
+        $this->assertSame(array_column($admin, 'id'), array_column($order->fresh()->currentInstalls(), 'id')); // the client page reads this same list
+    }
+
     public function test_unbind_frees_one_install_and_its_plugins_on_that_server(): void
     {
         $this->getLoggedInUser('admin');
