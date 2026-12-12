@@ -672,37 +672,47 @@ class DatabaseSeeder extends Seeder
      */
     public function moveLegacyAutoRenewals(): void
     {
-        if (! Schema::hasColumn('auto_renewals', 'payment_method')) {
-            return;
+        if (Schema::hasColumn('auto_renewals', 'payment_method')) {
+            $report = resolve(LegacyAutoRenewalMover::class)->run();
+            Log::info('Moved legacy auto-renewals to the new engine', ['orders' => $report]);
+            $this->command?->table(['Order', 'Before', 'Done', 'Dates'], $report);
         }
 
-        $report = resolve(LegacyAutoRenewalMover::class)->run();
-        Log::info('Moved legacy auto-renewals to the new engine', ['orders' => $report]);
-        $this->command?->table(['Order', 'Before', 'Done', 'Dates'], $report);
-
+        // Outside the check above: a run that stopped part-way (schema changes can't roll back)
+        // still finishes the clean-up when run again.
         $this->dropLegacyAutoRenewalColumns();
     }
 
     public function dropLegacyAutoRenewalColumns(): void
     {
-        $deleted = DB::table('auto_renewals')->whereNull('status')->orWhereNull('gateway')->delete();
-        $this->command?->info("Deleted {$deleted} old auto-renewal row(s) that were never in use.");
+        if (Schema::hasColumn('auto_renewals', 'payment_method')) {
+            $deleted = DB::table('auto_renewals')->whereNull('status')->orWhereNull('gateway')->delete();
+            $this->command?->info("Deleted {$deleted} old auto-renewal row(s) that were never in use.");
 
-        // The table rebuild re-checks foreign keys, and production has rows whose user was deleted.
-        Schema::disableForeignKeyConstraints();
-        Schema::table('auto_renewals', function (Blueprint $table) {
-            $table->dropUnique('auto_renewals_order_gateway_unique');
-        });
-        Schema::table('auto_renewals', function (Blueprint $table) {
-            $table->dropColumn(['payment_method', 'customer_id', 'payment_intent_id', 'invoice_number']);
-            $table->string('gateway', 20)->nullable(false)->change();
-        });
-        Schema::enableForeignKeyConstraints();
+            // The table rebuild re-checks foreign keys, and production has rows whose user was deleted.
+            Schema::disableForeignKeyConstraints();
+            if (Schema::hasIndex('auto_renewals', 'auto_renewals_order_gateway_unique')) {
+                Schema::table('auto_renewals', function (Blueprint $table) {
+                    $table->dropUnique('auto_renewals_order_gateway_unique');
+                });
+            }
+            Schema::table('auto_renewals', function (Blueprint $table) {
+                $table->dropColumn(['payment_method', 'customer_id', 'payment_intent_id', 'invoice_number']);
+                $table->string('gateway', 20)->nullable(false)->change();
+            });
+            Schema::enableForeignKeyConstraints();
+        }
 
-        if (Schema::hasColumn('subscriptions', 'subscribe_id')) {
+        // Each part only if it's still there: installs differ (some never had the index)
+        if (Schema::hasIndex('subscriptions', 'subscriptions_subscribe_id_index')) {
             Schema::table('subscriptions', function (Blueprint $table) {
                 $table->dropIndex('subscriptions_subscribe_id_index');
-                $table->dropColumn(['autoRenew_status', 'rzp_subscription', 'subscribe_id']);
+            });
+        }
+        $old = array_values(array_filter(['autoRenew_status', 'rzp_subscription', 'subscribe_id'], fn (string $c): bool => Schema::hasColumn('subscriptions', $c)));
+        if ($old !== []) {
+            Schema::table('subscriptions', function (Blueprint $table) use ($old) {
+                $table->dropColumn($old);
             });
         }
         if (Schema::hasColumn('status_settings', 'stripe_auto_renewal_engine')) {
