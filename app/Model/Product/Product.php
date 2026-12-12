@@ -2,8 +2,6 @@
 
 namespace App\Model\Product;
 
-use Illuminate\Support\Facades\Cache;
-
 use App\BaseModel;
 use App\Facades\Attach;
 use App\License\Models\Installation;
@@ -27,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Override;
 use Spatie\Activitylog\Models\Activity;
 
