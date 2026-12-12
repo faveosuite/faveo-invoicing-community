@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Front\Cart\Resources;
 
-use App\Model\Payment\Plan;
 use App\Model\Payment\Currency;
+use App\Model\Payment\Plan;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Override;
