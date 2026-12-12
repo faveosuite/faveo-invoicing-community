@@ -6,6 +6,7 @@ export const useCartStore = defineStore('cart', {
         cart: null,
         loading: false,
         error: null,
+        notice: null, // what the last change did beyond the obvious (e.g. add-ons a new plan drops)
     }),
     getters: {
         items: (state) => state.cart?.items ?? [],
@@ -14,6 +15,7 @@ export const useCartStore = defineStore('cart', {
         total: (state) => state.cart?.total ?? 0,
         couponCode: (state) => state.cart?.coupon_code ?? null,
         couponDiscount: (state) => state.cart?.coupon_discount ?? 0,
+        savings: (state) => state.cart?.savings ?? null,
         currencySymbol: (state) => state.cart?.currency_symbol ?? '$',
         // Checkout-only fields (populated by fetchCheckout()).
         taxes: (state) => state.cart?.taxes ?? [],
@@ -25,6 +27,7 @@ export const useCartStore = defineStore('cart', {
         grandTotal: (state) => state.cart?.grand_total ?? 0,
         availableCredit: (state) => state.cart?.available_credit ?? 0,
         autoRenewGateways: (state) => state.cart?.auto_renew_gateways ?? [],
+        billing: (state) => state.cart?.billing ?? null,
     },
     actions: {
         async fetchCart() {
@@ -77,6 +80,7 @@ export const useCartStore = defineStore('cart', {
             try {
                 const { data } = await http.put(`/my-cart/items/${itemId}`, payload)
                 this.cart = data.data
+                this.notice = data.message || null
             } catch (e) {
                 this.error = parseErrorMessage(e)
             } finally {

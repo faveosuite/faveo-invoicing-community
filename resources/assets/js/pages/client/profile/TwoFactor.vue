@@ -112,17 +112,9 @@
                     <!-- Step: TOTP -->
                     <template v-if="twoFaStep === 'totp'">
                         <p class="mb-3">{{ __('message.enter_the_code_you_see_in_the_app') }}</p>
-                        <div class="form-group">
-                            <input type="text"
-                                   name="totp_code"
-                                   class="form-control text-3 h-auto py-2 tabular-nums"
-                                   v-model="totp"
-                                   :aria-label="__('message.authentication_code')"
-                                   :autocomplete="'one-time-code'" inputmode="numeric" spellcheck="false"
-                                   :placeholder="__('message.enter_passcode')"
-                                   maxlength="6"
-                                   @keydown.enter="verify2fa" />
-                        </div>
+                        <ClientField name="totp_code" :label="__('message.authentication_code')" v-model="totp"
+                                     autocomplete="one-time-code" inputmode="numeric" :spellcheck="false" digitsOnly maxlength="6"
+                                     :placeholder="__('message.enter_passcode')" @keydown.enter="verify2fa" />
                         <Honeypot name="honeypot" v-model="totp2faCode" @ready="totpHpReady = $event" />
                     </template>
 
@@ -201,6 +193,7 @@ import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import Honeypot from '@/components/Reusable/Honeypot.vue'
+import ClientField from '@/themes/porto/components/forms/ClientField.vue'
 const el      = document.getElementById('app-client')
 const userId  = el?.dataset?.userId ?? ''
 

@@ -30,7 +30,18 @@ class CartResource extends JsonResource
             'coupon_code' => $this->coupon_code, // @phpstan-ignore property.notFound
             'coupon_discount' => currencyFormat($this->coupon_discount, $this->currency, includeSymbol: false), // @phpstan-ignore property.notFound, property.notFound
             'total' => currencyFormat($this->total(), $this->currency, includeSymbol: false), // @phpstan-ignore method.notFound,property.notFound
+            // What the plans' offers take off today ("You're saving ₹X today"); null when nothing
+            'savings' => ($saving = $this->savings()) > 0 ? currencyFormat($saving, $this->currency, includeSymbol: false) : null, // @phpstan-ignore property.notFound
             'items_removed' => $this->itemsRemoved, // @phpstan-ignore property.notFound
         ];
+    }
+
+    private function savings(): float
+    {
+        return (float) ($this->items?->sum(function ($item): float {
+            $offer = $item->plan?->offer($this->currency); // @phpstan-ignore property.notFound
+
+            return $offer && $offer['original_raw'] !== null ? ($offer['original_raw'] - $offer['price_raw']) * (int) $item->quantity : 0.0;
+        }) ?? 0);
     }
 }

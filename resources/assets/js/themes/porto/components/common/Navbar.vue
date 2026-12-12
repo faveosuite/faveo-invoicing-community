@@ -218,28 +218,7 @@
 
           <div v-if="languages.length"
               class="header-nav-features header-nav-features-no-border m-0 p-0">
-            <div class="header-nav-feature header-nav-features-cart d-inline-flex m-0 p-0 dropdown">
-              <button type="button" class="header-nav-features-toggle text-decoration-none d-flex align-items-center navbar-feature-toggle nav-lang-btn"
-                 data-bs-toggle="dropdown" data-bs-display="static"
-                 aria-expanded="false" aria-controls="language-dropdown" :aria-label="__('message.change_language_current', { locale: currentLocale })">
-                <span :class="`fi fi-${flagCodeFor(currentLocale)}`" aria-hidden="true"></span>
-                <span class="nav-lang-code">{{ currentLocale.toUpperCase() }}</span>
-                <i class="fas fa-chevron-down nav-account-caret" aria-hidden="true"></i>
-              </button>
-              <div class="header-nav-features-dropdown dropdown-menu lang-dropdown" id="language-dropdown">
-                <ul class="list-unstyled m-0">
-                  <li v-for="lang in languages" :key="lang.locale">
-                    <button type="button" class="lang-item d-flex align-items-center gap-2"
-                        :class="{ active: lang.locale.toLowerCase() === currentLocale }"
-                        :aria-current="lang.locale.toLowerCase() === currentLocale ? 'true' : undefined"
-                        @click="selectLang(lang)">
-                      <span :class="`fi fi-${flagCodeFor(lang.locale)}`" aria-hidden="true"></span>
-                      <span class="flex-grow-1 text-truncate">{{ lang.name }}<template v-if="lang.translation"> (<span translate="no" :lang="lang.locale">{{ lang.translation }}</span>)</template></span>
-                    </button>
-                  </li>
-                </ul>
-              </div>
-            </div>
+            <LanguageSwitcher inHeader />
           </div>
 
           <span class="navbar-divider navbar-account-divider" aria-hidden="true"></span>
@@ -321,6 +300,7 @@ import {useCartStore} from '@/core/stores/cart'
 import {useAlertStore} from '@/core/stores/alert'
 import {isStickyActive} from '../../composables/useStickyHeader.js'
 import { useLanguages } from '../../composables/useLanguages.js'
+import LanguageSwitcher from './LanguageSwitcher.vue'
 import CloudTrialModal, { PENDING_TRIAL_KEY } from '../store/CloudTrialModal.vue'
 import BookDemoModal from '../store/BookDemoModal.vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -504,7 +484,7 @@ function resolveSocialFaClass(media) {
   return `fab fa-${name}`
 }
 
-const { currentLocale, languages, selectLang, flagCodeFor } = useLanguages()
+const { languages } = useLanguages()
 
 const productGroups = ref(
   Object.entries(JSON.parse(el?.dataset?.productGroups ?? '{}')).map(([id, g]) => ({ id: parseInt(id), ...g }))
@@ -846,7 +826,7 @@ onUnmounted(() => {
   opacity: .55;
 }
 
-#header .navbar-utilities .header-nav-features-dropdown {
+#header .navbar-utilities :deep(.header-nav-features-dropdown) {
   inset: calc(100% + .35rem) auto auto auto !important;
   inset-inline-end: 0 !important;
   margin: 0 !important;
@@ -860,7 +840,7 @@ onUnmounted(() => {
   box-shadow: var(--client-nav-shadow);
 }
 
-#header .navbar-utilities .header-nav-features-dropdown::before {
+#header .navbar-utilities :deep(.header-nav-features-dropdown)::before {
   content: none;
 }
 
@@ -868,7 +848,7 @@ onUnmounted(() => {
   width: min(22rem, calc(100vw - 1.5rem));
 }
 
-#header .navbar-utilities :is(.nav-account-menu, .lang-dropdown) {
+#header .navbar-utilities .nav-account-menu {
   width: min(17rem, calc(100vw - 1.5rem));
   padding: .35rem;
 }
@@ -1023,7 +1003,7 @@ onUnmounted(() => {
     position: static;
   }
 
-  #header .navbar-utilities .header-nav-features-dropdown {
+  #header .navbar-utilities :deep(.header-nav-features-dropdown) {
     inset-inline-end: .75rem !important;
     max-width: calc(100% - 1.5rem);
   }
@@ -1105,38 +1085,9 @@ onUnmounted(() => {
   opacity: 0.35;
 }
 
-.lang-dropdown .lang-item {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  text-align: start;
-  padding: 8px 12px;
-  margin: 1px 0;
-  border-radius: var(--c-radius-sm);
-  color: var(--c-ink);
-  text-decoration: none;
-  font-size: 0.9rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
-.lang-dropdown .lang-item:hover {
-  background-color: var(--c-bg);
-  color: var(--c-primary);
-}
 
-.lang-dropdown .lang-item.active {
-  background-color: var(--c-bg);
-  font-weight: 600;
-  color: var(--c-primary);
-}
 
-.lang-dropdown .fi {
-  width: 1.33em;
-  line-height: 1em;
-  flex-shrink: 0;
-}
 
 
 .mini-products-list .product-image img {
@@ -1185,15 +1136,11 @@ onUnmounted(() => {
   .client-nav-list > .client-nav-entry > .client-nav-link:hover,
   .client-nav-toggle[aria-expanded="true"] { background-color: var(--c-bg); color: var(--c-ink); }
 }
-.navbar-utilities .navbar-feature-toggle:not(.nav-lang-btn) { padding: 0 .625rem !important; }
+.navbar-utilities .navbar-feature-toggle { padding: 0 .625rem !important; }
 
-.nav-lang-btn {
-  gap: .5rem; padding: 0 .75rem !important;
-  border: 1px solid var(--c-line-strong) !important; border-radius: var(--c-btn-radius) !important;
-  background: var(--c-surface); color: var(--c-ink);
-}
-.nav-lang-btn:hover, .nav-lang-btn[aria-expanded="true"] { background: var(--c-bg) !important; color: var(--c-brand) !important; }
-.nav-lang-code { font-size: 13px; font-weight: 600; letter-spacing: .03em; }
+
+
+
 .nav-account-caret { font-size: .7rem; opacity: 1; color: var(--c-subtle); }
 
 .nav-profile-btn { gap: .5rem; padding-inline-start: .375rem !important; }
@@ -1201,8 +1148,8 @@ onUnmounted(() => {
 .nav-profile-name { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text); font-size: 13.5px; font-weight: 500; }
 .nav-account-who .nav-account-icon { width: 36px; height: 36px; background: var(--c-bg); color: var(--c-muted); box-shadow: inset 0 0 0 1px var(--c-line-strong); }
 
-#header .navbar-utilities :is(.nav-account-menu, .lang-dropdown) { width: max-content; min-width: 11rem; max-width: calc(100vw - 1.5rem); padding: .375rem; border-radius: var(--c-radius-lg); }
-:is(.nav-account-menu .dropdown-item, .lang-dropdown .lang-item) { white-space: nowrap; }
+#header .navbar-utilities .nav-account-menu { width: max-content; min-width: 11rem; max-width: calc(100vw - 1.5rem); padding: .375rem; border-radius: var(--c-radius-lg); }
+.nav-account-menu .dropdown-item { white-space: nowrap; }
 .nav-account-menu .dropdown-item { min-height: 0; padding: .55rem .625rem; border-radius: var(--c-btn-radius); color: var(--c-text); font-size: 14px; font-weight: 400; }
 .nav-account-menu .dropdown-item i { width: 1rem; color: var(--c-subtle); font-size: 13px; text-align: center; }
 .nav-account-menu .dropdown-item:hover { background: var(--c-bg); color: var(--c-brand); }
@@ -1213,13 +1160,5 @@ onUnmounted(() => {
 
 .nav-login-btn { gap: .5rem; }
 
-/* Language list: helpdesk style -- compact rows, flag + "Name (native)", the current
-   one tinted in brand (no tick), scrolls past ~26rem */
-#header .navbar-utilities .lang-dropdown { max-height: 26rem; }
-.lang-dropdown .lang-item { gap: .625rem !important; margin: 0 !important; padding: .5rem .625rem !important; border-radius: var(--c-btn-radius) !important; color: var(--c-text) !important; font-size: 13.5px !important; }
-.lang-dropdown .lang-item:hover { background-color: var(--c-bg) !important; color: var(--c-brand) !important; }
-.lang-dropdown .lang-item.active { background-color: color-mix(in srgb, var(--c-brand) 10%, #fff) !important; color: var(--c-brand) !important; font-weight: 500 !important; }
-.lang-dropdown .fi { width: 16px !important; height: 11px; line-height: 11px !important; background-size: cover; border-radius: 1px; }
-.lang-dropdown::-webkit-scrollbar { width: 6px; }
-.lang-dropdown::-webkit-scrollbar-thumb { background: var(--c-line-strong); border-radius: 10px; }
+/* The language button and list: LanguageSwitcher.vue */
 </style>

@@ -7,7 +7,7 @@
                 <div v-for="widget in footerWidgets" :key="widget.id"
                      class="col-md-6 col-lg-4 mb-4 mb-lg-0">
 
-                    <h2 class="footer-widget-title text-3 text-color-dark text-uppercase">{{ widget.name }}</h2>
+                    <h2 class="footer-widget-title text-3 text-color-dark">{{ widget.name }}</h2>
 
                     <!-- Widget HTML content -->
                     <div v-if="widget.content" class="footer-widget-content" v-html="widget.content"></div> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->

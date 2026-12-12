@@ -34,7 +34,7 @@
 
         <!-- select -->
         <select v-else-if="type === 'select'" :id="fieldId"
-                class="form-control"
+                class="form-select"
                 :class="{ 'is-invalid': error }"
                 :value="modelValue"
                 :name="name"

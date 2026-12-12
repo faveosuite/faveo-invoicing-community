@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Front\Cart\Resources;
 
+use App\Model\Payment\Plan;
 use App\Model\Payment\Currency;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -25,6 +26,8 @@ class CartItemResource extends JsonResource
             'product_id' => $this->product_id, // @phpstan-ignore property.notFound
             'plan_id' => $this->plan_id, // @phpstan-ignore property.notFound
             'name' => $this->product?->name, // @phpstan-ignore property.notFound
+            // One plain line under the name (the admin writes it as HTML for the store)
+            'description' => trim(html_entity_decode(strip_tags((string) $this->product?->short_description))), // @phpstan-ignore property.notFound
             'image' => $this->product?->image, // @phpstan-ignore property.notFound
             'unit_price' => currencyFormat($this->unitPrice($currency), $currency, includeSymbol: false), // @phpstan-ignore method.notFound
             // The plan's own price — the cart's Price column; unit_price adds the extras.
@@ -45,6 +48,12 @@ class CartItemResource extends JsonResource
                 'unit_price' => currencyFormat($e['unit_price'], $currency, includeSymbol: false),
                 'line_total' => currencyFormat($e['unit_price'] * $e['quantity'] * (int) $this->quantity, $currency, includeSymbol: false), // @phpstan-ignore property.notFound
             ], $this->availableExtras($currency)) : [], // @phpstan-ignore method.notFound
+            // The plans the line can switch to (the cart's plan picker), cheapest term first, and
+            // the chosen one's offer and renewal. Free trials stay on the store page.
+            'plans' => $plans = $this->switchablePlans($currency),
+            'plan_offer' => $offer = collect($plans)->firstWhere('id', (int) $this->plan_id) ?? $this->plan?->offer($currency), // @phpstan-ignore property.notFound, property.notFound
+            // The plan line before its offer (struck through in the summary); null without an offer
+            'plan_original_total' => isset($offer['original_raw']) ? currencyFormat($offer['original_raw'] * (int) $this->quantity, $currency, includeSymbol: false) : null, // @phpstan-ignore property.notFound
             // How long the plan runs ("1 Year", "One Time"), shown next to the plan line.
             'period' => $this->plan?->periodLabel(), // @phpstan-ignore property.notFound
             // The plan line (plan price × quantity).
@@ -54,5 +63,17 @@ class CartItemResource extends JsonResource
             'extras_total' => currencyFormat($this->extrasTotal($currency), $currency, includeSymbol: false), // @phpstan-ignore method.notFound
             'plan_line_total' => currencyFormat($this->lineTotal() - $this->extrasTotal($currency), $currency, includeSymbol: false), // @phpstan-ignore method.notFound, method.notFound
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function switchablePlans(string $currency): array
+    {
+        $plans = $this->product?->planRelation()->where('status', 1)->with('planPrice', 'periods')->get() ?? collect(); // @phpstan-ignore property.notFound
+
+        return $plans->map(fn (Plan $plan): ?array => $plan->offer($currency))
+            ->filter(fn (?array $o): bool => $o !== null && (! $o['free'] || $o['id'] === (int) $this->plan_id)) // @phpstan-ignore property.notFound
+            ->sortBy('term_order')->values()->all();
     }
 }

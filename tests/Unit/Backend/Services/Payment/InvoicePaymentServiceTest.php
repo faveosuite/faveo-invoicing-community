@@ -425,6 +425,20 @@ class InvoicePaymentServiceTest extends DBTestCase
         ]);
     }
 
+    public function test_asking_stripe_twice_for_the_same_payment_keeps_one_attempt(): void
+    {
+        // Stripe's idempotency key returns the same PaymentIntent the second time (a second click, a reload)
+        $invoice = Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'USD']);
+        $reference = 'pi_'.uniqid();
+        $this->payments->shouldReceive('startCardPayment')->twice()
+            ->andReturn(new PaymentSession(gateway: 'Stripe', id: $reference, clientConfig: [], raw: []));
+
+        $this->assertSame($reference, $this->service->start($invoice, 'Stripe')->id);
+        $this->assertSame($reference, $this->service->start($invoice, 'Stripe')->id);
+
+        $this->assertSame(1, PaymentAttempt::where('gateway_reference', $reference)->count());
+    }
+
     public function test_start_delegates_to_start_card_payment_for_stripe(): void
     {
         $invoice = Invoice::factory()->create(['grand_total' => 100.0, 'currency' => 'USD']);

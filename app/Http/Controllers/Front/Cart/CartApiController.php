@@ -31,9 +31,9 @@ class CartApiController extends Controller
     public function updateItem(UpdateCartItemRequest $request, int|string $item): JsonResponse
     {
         abort_unless($this->cartService->ownsItem($request, $item), 403, 'Forbidden');
-        $this->cartService->updateItem($request, $item, $request->validated());
+        $droppedExtras = $this->cartService->updateItem($request, $item, $request->validated());
 
-        return $this->cartResponse($request);
+        return $this->cartResponse($request, $droppedExtras ? __('message.cart_plan_changed_extras_removed') : '');
     }
 
     public function removeItem(Request $request, int|string $item): JsonResponse
@@ -119,10 +119,10 @@ class CartApiController extends Controller
         ]);
     }
 
-    private function cartResponse(Request $request): JsonResponse
+    private function cartResponse(Request $request, string $message = ''): JsonResponse
     {
         $cart = $this->cartService->resolveCart($request);
 
-        return successResponse('', new CartResource($cart)->resolve($request));
+        return successResponse($message, new CartResource($cart)->resolve($request));
     }
 }

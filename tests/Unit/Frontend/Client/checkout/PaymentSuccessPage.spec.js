@@ -65,7 +65,8 @@ describe('PaymentSuccessPage.vue', () => {
 
     it('renders success banner after data loads', async () => {
         await flushPromises()
-        expect(wrapper.text()).toContain('message.co_payment_confirmed')
+        expect(wrapper.find('h1').text()).toBe('message.co_paid_title')
+        expect(wrapper.text()).toContain('message.co_paid_line')
     })
 
     it('displays invoice number after load', async () => {
@@ -81,6 +82,13 @@ describe('PaymentSuccessPage.vue', () => {
     it('displays order row after load', async () => {
         await flushPromises()
         expect(wrapper.text()).toContain('Product A')
+    })
+
+    it('leads each product to its order page, where the licence is', async () => {
+        await flushPromises()
+        const link = wrapper.find('.ok-order-actions .btn-primary')
+        expect(link.text()).toContain('message.co_view_order')
+        expect(link.attributes('to')).toMatch(/^\/my-order\//)
     })
 
     it('shows error message on 500 response', async () => {

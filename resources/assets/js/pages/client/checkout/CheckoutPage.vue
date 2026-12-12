@@ -1,8 +1,11 @@
 <template>
+  <!-- One page, like the cart: 1 Billing details, 2 Payment (the chosen method opens below it: card fields
+       inline, Razorpay's own window), and the order summary on the side. A cart becomes an invoice on
+       "Continue to payment", then this same page pays it (?invoice=ID). -->
   <div class="main shop pb-4">
     <div class="container pt-4">
       <!-- Loading -->
-      <div v-if="loading && !displayItems.length" class="row justify-content-center py-3"><loader /></div>
+      <div v-if="loading && !summaryItems.length" class="row justify-content-center py-3"><loader /></div>
 
       <!-- Empty / not found -->
       <div v-else-if="isEmpty" class="d-flex flex-column align-items-center justify-content-center text-center py-6">
@@ -12,97 +15,143 @@
           <RouterLink to="/my-invoices" class="btn btn-light mt-3">{{ __('message.back_to_invoices') }}</RouterLink>
         </template>
         <template v-else>
-          <i class="fas fa-shopping-cart fa-3x text-color-grey-lighten mb-3 d-block" aria-hidden="true"></i>
-          <p class="text-color-grey mb-4">{{ __('message.cart_empty') }}</p>
-          <a :href="`${baseUrl}/store`" class="btn btn-primary btn-modern btn-px-4 py-3">
-            {{ __('message.browse_products') }}
-          </a>
+          <div class="empty-state">
+            <span class="empty-state-icon" aria-hidden="true"><i class="fas fa-shopping-cart"></i></span>
+            <h2 class="empty-state-title">{{ __('message.cart_empty_title') }}</h2>
+            <p class="empty-state-text">{{ __('message.cart_empty_hint') }}</p>
+            <RouterLink to="/store" class="btn btn-primary btn-modern btn-px-4">{{ __('message.browse_products') }}</RouterLink>
+          </div>
         </template>
       </div>
 
       <!-- Checkout -->
       <div v-else class="pb-5">
+        <RouterLink :to="mode === 'invoice' ? '/my-invoices' : '/cart'" class="co-link mb-3">
+          <i class="fas fa-arrow-left" aria-hidden="true"></i>{{ mode === 'invoice' ? __('message.back_to_invoices') : __('message.co_back_to_cart') }}
+        </RouterLink>
         <div class="row g-4">
-          <div class="col-lg-8">
-            <!-- Items -->
-            <section class="co-card" aria-labelledby="items-h">
-              <div class="co-card-header">
-                <div v-if="mode === 'invoice'">
-                  <h2 id="items-h" class="co-title">{{ __('message.co_pay_invoice', { number: invoice.number }) }}</h2>
-                </div>
-                <h2 v-else id="items-h" class="co-title">{{ __('message.checkout') }}</h2>
-                <span v-if="mode === 'invoice'" class="badge rounded-pill" :class="statusBadge.cls">{{ statusBadge.label }}</span>
-                <router-link v-else to="/cart" class="co-link">{{ __('message.co_edit_cart') }}</router-link>
+          <div class="col-lg-7 col-xl-8">
+            <!-- 1. Billing details: who the invoice is made out to (tax follows this address) -->
+            <section v-if="mode === 'cart' && cartStore.billing" class="cart-item co-step" aria-labelledby="bill-h">
+              <div class="co-step-head">
+                <h2 id="bill-h" class="co-step-title"><span class="co-step-num" aria-hidden="true">1</span>{{ __('message.co_billing_details') }}</h2>
+                <RouterLink to="/my-profile" class="co-link">{{ __('message.edit') }}<span class="visually-hidden"> {{ __('message.co_billing_details') }}</span></RouterLink>
               </div>
-              <ul class="list-unstyled mb-0">
-                <li v-for="item in displayItems" :key="item.id" class="co-item align-items-center">
-                  <span class="co-thumb" aria-hidden="true">
-                    <img v-if="item.image" :src="item.image" alt="" width="56" height="56" />
-                    <i v-else class="fas fa-box"></i>
-                  </span>
-                  <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold text-color-dark text-break">{{ item.name }}</div>
-                    <div v-if="item.meta.length" class="co-meta">{{ item.meta.join(' · ') }}</div>
-                    <div v-for="e in (item.extras || [])" :key="e.entitlement_id" class="co-note">{{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></div>
-                  </div>
-                  <span class="co-price tabular-nums">{{ symbol }}{{ item.line_total }}</span>
-                  <button v-if="mode === 'cart'" type="button" class="btn btn-sm border-0 text-color-grey px-2"
-                          :aria-label="`${__('message.remove')} ${item.name}`" :disabled="cartStore.loading" @click="removingId = item.id">
-                    <i class="fas fa-times" aria-hidden="true"></i>
-                  </button>
-                </li>
-              </ul>
-              <div v-if="mode === 'invoice'" class="co-card-body border-top py-3">
-                <p class="co-note mb-0"><i class="fas fa-lock me-1" aria-hidden="true"></i>{{ __('message.co_invoice_final') }}</p>
-              </div>
+              <!-- Label : value rows; the address on one line, as it prints on the invoice -->
+              <dl class="co-billing mb-0">
+                <dt>{{ __('message.name') }}</dt>
+                <dd>{{ cartStore.billing.name }}</dd>
+                <template v-if="cartStore.billing.company">
+                  <dt>{{ __('message.company') }}</dt>
+                  <dd>{{ cartStore.billing.company }}</dd>
+                </template>
+                <template v-if="cartStore.billing.address.length">
+                  <dt>{{ __('message.address') }}</dt>
+                  <dd>{{ cartStore.billing.address.join(', ') }}</dd>
+                </template>
+                <template v-if="cartStore.billing.email">
+                  <dt>{{ __('message.email') }}</dt>
+                  <dd class="text-break">{{ cartStore.billing.email }}</dd>
+                </template>
+                <template v-if="cartStore.billing.gstin">
+                  <dt>{{ __('message.gstin') }}</dt>
+                  <dd>{{ cartStore.billing.gstin }}</dd>
+                </template>
+              </dl>
+              <p v-if="!cartStore.billing.address.length" class="co-note mt-2 mb-0" role="status">
+                <i class="fas fa-info-circle me-1" aria-hidden="true"></i>{{ __('message.co_billing_missing') }}
+              </p>
             </section>
 
-            <!-- Payment method: hidden when nothing is left to charge (free / trial / credit covers it) -->
-            <section v-if="requiresGateway" class="co-card" aria-labelledby="pay-h">
-              <div class="co-card-header"><h2 id="pay-h" class="co-title">{{ __('message.co_payment_method') }}</h2></div>
-              <fieldset class="co-card-body">
+            <!-- 2. Payment -->
+            <section class="cart-item co-step" aria-labelledby="pay-h">
+              <div class="co-step-head">
+                <h2 id="pay-h" class="co-step-title"><span v-if="mode === 'cart' && cartStore.billing" class="co-step-num" aria-hidden="true">2</span>{{ mode === 'invoice' ? __('message.co_pay_invoice', { number: invoice.number }) : __('message.co_payment_method') }}</h2>
+                <span v-if="mode === 'invoice'" class="badge rounded-pill" :class="statusBadge.cls">{{ statusBadge.label }}</span>
+              </div>
+
+              <!-- Nothing left to charge (free / trial / credit covers it): no method to pick -->
+              <p v-if="!requiresGateway" class="co-note mb-0">{{ __('message.co_nothing_to_pay') }}</p>
+              <fieldset v-else :disabled="busy || placing">
                 <legend class="visually-hidden">{{ __('message.co_choose_payment') }}</legend>
                 <p v-if="!gateways.length" class="co-note mb-0">{{ __('message.no_payment_gateway') }}</p>
-                <label v-for="gateway in gateways" :key="gateway.name" class="co-gateway" :class="{ 'is-selected': selectedGateway === gateway.name }">
-                  <input v-model="selectedGateway" type="radio" class="form-check-input" name="payment_gateway" :value="gateway.name" />
-                  <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" :alt="gateway.name" width="100" height="24" @error="onLogoError($event, gateway.name)" />
-                  <span class="flex-grow-1 co-note">{{ gatewayNote(gateway.name) }}</span>
-                </label>
+                <div v-for="gateway in gateways" :key="gateway.name" class="co-payopt" :class="{ 'is-selected': selectedGateway === gateway.name }">
+                  <label class="co-payopt-head">
+                    <input v-model="selectedGateway" type="radio" class="form-check-input" name="payment_gateway" :value="gateway.name" />
+                    <span class="flex-grow-1 min-w-0">
+                      <span class="d-block fw-semibold text-color-dark">{{ gatewayTitle(gateway.name) }}</span>
+                      <span class="co-note">{{ gatewayNote(gateway.name) }}</span>
+                    </span>
+                    <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" alt="" width="100" height="24" @error="$event.target.remove()" />
+                  </label>
+
+                  <!-- Card fields (Stripe iframes), inside the Card option once the payment is set up -->
+                  <div v-if="selectedGateway === gateway.name && isStripe(gateway.name) && showCardForm" class="co-payopt-body">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                      <label id="card-number-label" for="card-number" class="form-label fw-semibold mb-0" @click="card.focus('number')">{{ __('message.card_number') }}</label>
+                      <span class="d-flex gap-1">
+                        <img :src="`${baseUrl}/images/logo/cards/visa.svg`" alt="Visa" height="20" width="30">
+                        <img :src="`${baseUrl}/images/logo/cards/mastercard.svg`" alt="Mastercard" height="20" width="30">
+                        <img :src="`${baseUrl}/images/logo/cards/amex.svg`" alt="American Express" height="20" width="30">
+                      </span>
+                    </div>
+                    <div id="card-number" class="form-control h-auto py-3" :class="{ 'is-invalid': cardErrors.number }"></div>
+                    <div class="invalid-feedback d-block" aria-live="polite">{{ cardErrors.number }}</div>
+                    <div class="row g-3 mt-0">
+                      <div class="col-6">
+                        <label id="card-expiry-label" for="card-expiry" class="form-label fw-semibold mb-1" @click="card.focus('expiry')">{{ __('message.expiry_date') }}</label>
+                        <div id="card-expiry" class="form-control h-auto py-3" :class="{ 'is-invalid': cardErrors.expiry }"></div>
+                        <div class="invalid-feedback d-block" aria-live="polite">{{ cardErrors.expiry }}</div>
+                      </div>
+                      <div class="col-6">
+                        <label id="card-cvc-label" for="card-cvc" class="form-label fw-semibold mb-1" @click="card.focus('cvc')">{{ __('message.cvc') }}</label>
+                        <div id="card-cvc" class="form-control h-auto py-3" :class="{ 'is-invalid': cardErrors.cvc }"></div>
+                        <div class="invalid-feedback d-block" aria-live="polite">{{ cardErrors.cvc }}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 <p v-if="selectedFee" class="co-note mt-3 mb-0" role="status">
-                  <i class="fas fa-info-circle me-1" aria-hidden="true"></i>{{ __('message.co_fee_note', { fee: selectedFee }) }}
+                  <i class="fas fa-info-circle me-1" aria-hidden="true"></i>{{ mode === 'invoice' ? __('message.co_fee_included', { fee: selectedFee }) : __('message.co_fee_note', { fee: selectedFee }) }}
                 </p>
               </fieldset>
+
+              <AppAlert componentName="payment" class="mt-4 mb-0" />
+              <button type="button" class="btn btn-primary btn-modern w-100 py-3 mt-3 co-pay-btn"
+                      :disabled="!canProceed" :aria-describedby="needsGatewayChoice ? 'proceed-hint' : undefined" @click="proceed">
+                <span v-if="placing || busy" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                <i v-else class="fas fa-lock me-2" aria-hidden="true"></i>{{ payLabel }}
+              </button>
+              <p v-if="renews" class="co-note text-center mt-2 mb-0">{{ __('message.co_renews_note') }}</p>
+              <p v-if="needsGatewayChoice" id="proceed-hint" class="co-note text-center mt-2 mb-0">{{ __('message.co_choose_payment_hint') }}</p>
+              <p class="co-note text-center mt-3 mb-0">
+                <i class="fas fa-shield-alt me-1" aria-hidden="true"></i>{{ isStripe(selectedGateway) ? __('message.co_card_note') : __('message.co_secure_payments') }}
+              </p>
             </section>
           </div>
 
           <!-- Order summary -->
-          <div class="col-lg-4">
-            <aside class="co-card co-summary" aria-labelledby="sum-h">
-              <div class="co-card-header"><h2 id="sum-h" class="co-title">{{ __('message.cart_totals') }}</h2></div>
+          <div class="col-lg-5 col-xl-4">
+            <aside class="co-card co-summary cart-summary" aria-labelledby="sum-h">
+              <div class="co-card-header">
+                <h2 id="sum-h" class="co-title">{{ __('message.cart_totals') }}</h2>
+                <RouterLink v-if="mode === 'cart'" to="/cart" class="co-link">{{ __('message.co_edit_cart') }}</RouterLink>
+              </div>
               <div class="co-card-body">
-                <!-- Coupon (cart mode; once applied it shows as a summary row, removable there) -->
-                <div v-if="mode === 'cart' && !cartStore.couponCode && toNumber(cartStore.subtotal) > 0" class="mb-3">
-                  <label for="coupon" class="form-label fw-semibold text-2 mb-1">{{ __('message.coupon_code') }}</label>
-                  <div class="input-group has-validation">
-                    <input id="coupon" v-model="couponInput" type="text" name="coupon_code" autocomplete="off" :spellcheck="false"
-                           class="form-control" :class="{ 'is-invalid': couponError }" :placeholder="__('message.co_enter_code')"
-                           :aria-invalid="!!couponError" aria-describedby="coupon-err" :disabled="couponBusy"
-                           @input="couponError = ''" @keyup.enter="applyCode" />
-                    <button type="button" class="btn btn-outline-primary" :disabled="!couponInput || couponBusy" @click="applyCode">
-                      <span v-if="couponBusy" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                      {{ couponBusy ? __('message.co_applying') : __('message.apply') }}
-                    </button>
-                    <div id="coupon-err" class="invalid-feedback">{{ couponError }}</div>
+                <!-- Each plan: its period (before and after the offer), then its add-ons -->
+                <div v-for="item in summaryItems" :key="item.id" class="cart-sum-item">
+                  <div class="fw-semibold text-color-dark text-break">{{ item.name }}<template v-if="item.quantity > 1"> × {{ item.quantity }}</template></div>
+                  <div class="co-row">
+                    <span>{{ item.line }}</span>
+                    <span class="co-amt"><s v-if="item.was" class="cart-sum-was">{{ symbol }}{{ item.was }}</s>{{ symbol }}{{ item.amount }}</span>
+                  </div>
+                  <div v-for="(extra, i) in item.extras" :key="i" class="co-row">
+                    <span>{{ extra.label }}</span>
+                    <span v-if="extra.amount" class="co-amt">+{{ symbol }}{{ extra.amount }}</span>
                   </div>
                 </div>
 
-                <!-- Credit balance: all or nothing -->
-                <label v-if="availableCreditNumber > 0 && toNumber(grandTotal) > 0" class="co-credit" for="use-credit">
-                  <input id="use-credit" v-model="useCredit" type="checkbox" class="form-check-input" :disabled="loading" @change="onToggleCredit" />
-                  <span>{{ __('message.co_use_credit') }} <span class="co-note d-block">{{ __('message.co_available', { amount: symbol + availableCredit }) }}</span></span>
-                </label>
-
-                <div aria-live="polite" :aria-busy="loading" :class="{ 'co-busy': loading }">
+                <div aria-live="polite" :aria-busy="loading" :class="{ 'co-busy': loading }" class="co-sum-totals">
                   <!-- Cart mode -->
                   <template v-if="mode === 'cart'">
                     <div class="co-row">
@@ -154,65 +203,65 @@
                       <span>{{ __('message.co_credit_balance') }}</span>
                       <span class="co-amt">−{{ symbol }}{{ invCreditApplied }}</span>
                     </div>
+                    <div v-if="toNumber(feeAmount) > 0" class="co-row">
+                      <span>{{ __('message.processing_fee') }}<template v-if="feePercent"> ({{ feePercent }}%)</template></span>
+                      <span class="co-amt">{{ symbol }}{{ feeAmount }}</span>
+                    </div>
                     <div class="co-row is-total">
-                      <span>{{ __('message.amount_due') }}</span>
-                      <span class="co-amt">{{ symbol }}{{ grandTotal }}</span>
+                      <span>{{ __('message.co_total_payable') }}</span>
+                      <span class="co-amt">{{ symbol }}{{ payable }}</span>
                     </div>
                   </template>
                 </div>
 
-                <button type="button" class="btn btn-primary btn-modern w-100 text-uppercase py-3 mt-3"
-                        :disabled="!canProceed" :aria-describedby="needsGatewayChoice ? 'proceed-hint' : undefined" @click="proceed">
-                  <span v-if="placing" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-                  {{ placing ? __('message.please_wait') : (mode === 'invoice' ? __('message.pay_now') : __('message.place_order')) }}
-                </button>
-                <p v-if="needsGatewayChoice" id="proceed-hint" class="co-note text-center mt-2 mb-0">{{ __('message.co_choose_payment_hint') }}</p>
-                <p v-if="mode === 'cart'" class="co-note text-center mt-3 mb-0">
-                  <i class="fas fa-lock me-1" aria-hidden="true"></i>{{ __('message.co_invoice_on_proceed') }}
-                </p>
+                <!-- Credit balance: all or nothing -->
+                <ClientCheckbox v-if="availableCreditNumber > 0 && toNumber(grandTotal) > 0" class="co-credit mt-3" name="use_credit"
+                                :modelValue="useCredit" :disabled="loading || busy" @update:modelValue="v => { useCredit = v; onToggleCredit() }">
+                  {{ __('message.co_use_credit') }} <span class="co-note d-block">{{ __('message.co_available', { amount: symbol + availableCredit }) }}</span>
+                </ClientCheckbox>
+
+                <!-- Coupon (cart only): a link that opens the field; once applied it's a summary row -->
+                <div v-if="mode === 'cart' && !cartStore.couponCode && toNumber(cartStore.subtotal) > 0" class="mt-3">
+                  <button v-if="!couponOpen" type="button" class="co-link" :aria-expanded="false" aria-controls="coupon-box" @click="openCoupon">
+                    {{ __('message.co_have_coupon') }}
+                  </button>
+                  <div v-else id="coupon-box">
+                    <ClientField ref="couponEl" class="co-coupon" name="coupon_code" :label="__('message.coupon_code')" autocomplete="off" :spellcheck="false"
+                                 :placeholder="__('message.co_enter_code')" :disabled="couponBusy" :error="couponError"
+                                 v-model="couponInput" @update:modelValue="couponError = ''" @keyup.enter="applyCode">
+                      <template #append>
+                        <button type="button" class="co-coupon-btn" :disabled="!couponInput || couponBusy" @click="applyCode">
+                          <span v-if="couponBusy" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                          {{ couponBusy ? __('message.co_applying') : __('message.apply') }}
+                        </button>
+                      </template>
+                    </ClientField>
+                  </div>
+                </div>
+
+                <p v-if="mode === 'cart' && cartStore.savings" class="cart-saving"><i class="fas fa-tag" aria-hidden="true"></i>{{ __('message.cart_you_save', { amount: symbol + cartStore.savings }) }}</p>
+                <p v-if="mode === 'invoice'" class="co-note mt-3 mb-0"><i class="fas fa-lock me-1" aria-hidden="true"></i>{{ __('message.co_invoice_final') }}</p>
               </div>
             </aside>
           </div>
         </div>
-
       </div>
     </div>
 
-    <!-- Only for a new cart purchase where auto-renew can be offered — the
-         existing "Enable auto-renewal" flow on the order page covers this
-         for orders placed without opting in here. -->
-    <Modal :showModal="showAutoRenewModal" :onClose="closeAutoRenewModal" :showCloseBtn="false">
-      <template #title>
-        <h2 class="modal-title h5 fw-bold">{{ __('message.auto_renew_modal_title') }}</h2>
-      </template>
-      <template #fields>
-        <p class="mb-0">{{ __('message.auto_renew_modal_body') }}</p>
-      </template>
-      <template #controls>
-        <action-button action="confirm" variant="light" icon="fas fa-arrow-right" :label="__('message.decline_and_proceed')" @click="submitOrder(false)" />
-        <action-button action="confirm" :label="__('message.enable_and_proceed')" @click="submitOrder(true)" />
-      </template>
-    </Modal>
-    <Modal :showModal="!!removing" :onClose="() => (removingId = null)" :showCloseBtn="false" classname="modal-md">
-      <template #title><h2 class="modal-title h5 mb-0">{{ __('message.cart_remove_title', { name: removing?.name ?? '' }) }}</h2></template>
-      <template #fields><p class="mb-0">{{ __('message.cart_remove_body') }}</p></template>
-      <template #controls>
-        <action-button action="cancel" @click="removingId = null" />
-        <action-button action="remove" :label="__('message.cart_remove_confirm')" :loading="cartStore.loading" @click="confirmRemove" />
-      </template>
-    </Modal>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCartStore } from '@/core/stores/cart'
 import { useAlertStore } from '@/core/stores/alert'
-import Modal from '@/themes/porto/components/common/Modal.vue'
 import http, { parseErrorMessage } from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import { useInvoicePayment } from '@/core/composables/useInvoicePayment'
+import ClientField from '@/themes/porto/components/forms/ClientField.vue'
+import ClientCheckbox from '@/themes/porto/components/forms/ClientCheckbox.vue'
 
 const baseUrl = useBaseUrl()
 
@@ -222,26 +271,23 @@ const cartStore = useCartStore()
 const alertStore = useAlertStore()
 
 // Two modes:
-//  - cart    : checkout the current cart (creates the invoice on "proceed")
-//  - invoice : pay an existing invoice reached via /checkout?invoice=ID
-//              (e.g. the Pay action on the invoices list)
-// Both are reactive (not a one-time snapshot) because the SPA reuses this
-// component instance when navigating from one invoice's checkout straight to
-// another's (e.g. Pay on invoice A, back to the list, Pay on invoice B) —
-// without that, the page would keep showing invoice A forever.
+//  - cart    : checkout the current cart ("Continue to payment" creates the invoice, then pays it here)
+//  - invoice : pay an existing invoice, /checkout?invoice=ID (also the Pay action on the invoices list)
+// Reactive, not a snapshot: the SPA reuses this page from one invoice straight to another.
 const invoiceId = computed(() => route.query.invoice ?? null)
 const mode = computed(() => (invoiceId.value ? 'invoice' : 'cart'))
 
 const couponInput = ref('')
 const couponBusy = ref(false)
 const couponError = ref('')
-const selectedGateway = ref(null)
+const couponOpen = ref(false)
+const couponEl = ref(null)
+// Carried in the URL from the cart step into the invoice step
+const selectedGateway = ref(route.query.gateway ?? null)
 const placing = ref(false)
-// Credit is a single yes/no choice — when on, the full available balance
-// applies (no partial amount to pick). One toggle shared by both modes.
-const useCredit = ref(false)
+// Credit is a single yes/no choice: when on, the full available balance applies.
+const useCredit = ref(route.query.use_credit === '1')
 // Cart mode (new purchase) only — asked via a modal right before submitting.
-const showAutoRenewModal = ref(false)
 
 // Invoice-mode state (populated from pay-init).
 const invoiceLoading = ref(false)
@@ -251,15 +297,13 @@ const invSummary = ref({})
 const invGateways = ref([])
 const invAmount = ref(0)
 const invPaid = ref(0)
-// credit_applied/available_credit are what the server actually used/has on
-// file for display — invAmount already has credit_applied netted out.
+// What the server actually used/has on file — invAmount already has credit_applied netted out.
 const invCreditApplied = ref(0)
 const invAvailableCredit = ref(0)
 const invSymbol = ref('')
 const invError = ref('')
 
-// Money fields from the backend are currency-formatted for display (e.g. "3,000.00")
-// — strip thousands separators before treating them as numbers.
+// Money fields come formatted for display ("3,000.00"): strip separators to compare.
 function toNumber(v) {
   return parseFloat(String(v).replace(/,/g, '')) || 0
 }
@@ -270,49 +314,52 @@ const invCreditAppliedNumber = computed(() => toNumber(invCreditApplied.value))
 const loading = computed(() => (mode.value === 'invoice' ? invoiceLoading.value : cartStore.loading))
 const symbol = computed(() => (mode.value === 'invoice' ? invSymbol.value : cartStore.currencySymbol))
 const gateways = computed(() => (mode.value === 'invoice' ? invGateways.value : cartStore.gateways))
-// In invoice mode this is the amount due (already net of any auto-applied
-// credit); in cart mode the cart's grand total.
+// Invoice mode: the amount due (net of auto-applied credit); cart mode: the cart's grand total.
 const grandTotal = computed(() => (mode.value === 'invoice' ? invAmount.value : cartStore.grandTotal))
 const availableCredit = computed(() => (mode.value === 'invoice' ? invAvailableCredit.value : cartStore.availableCredit))
 const availableCreditNumber = computed(() => toNumber(availableCredit.value))
-// Cart mode has no invoice yet, so this is a display-only preview — both numbers
-// come pre-formatted from the server; the real amount is recomputed once an
-// invoice exists, on the next (place-order) step.
+// Cart mode has no invoice yet: a display-only preview, formatted by the server; the real amount
+// is computed once the invoice exists.
 const cartCreditPreview = computed(() => (useCredit.value ? cartStore.cart?.credit_preview ?? 0 : 0))
 const cartTotalPreview = computed(() => (useCredit.value
   ? cartStore.cart?.grand_total_after_credit ?? cartStore.grandTotal
   : cartStore.grandTotal))
-// A gateway is only required when there's actually something left to charge —
-// credit alone can cover an invoice entirely (or a cart item can be free/trial),
-// with nothing to pay via gateway.
+// A gateway is needed only when something is left to charge (credit or a free plan can cover it).
 const requiresGateway = computed(() =>
   toNumber(mode.value === 'invoice' ? invAmount.value : cartTotalPreview.value) > 0
 )
 
-// One unified item shape for the list, regardless of source; meta = the grey line under the name.
-const displayItems = computed(() => {
+// The chosen gateway's fee and payable total (invoice mode, from pay-init, net of credit).
+const selectedGatewayData = computed(() =>
+  invGateways.value.find(g => (g.name || '').toLowerCase() === (selectedGateway.value || '').toLowerCase()) ?? null
+)
+const feeAmount = computed(() => selectedGatewayData.value?.fee_amount ?? 0)
+const feePercent = computed(() => selectedGatewayData.value?.processing_fee ?? 0)
+const payable = computed(() => selectedGatewayData.value?.payable ?? invAmount.value)
+
+// The summary's lines, one shape for both modes: name, period line (struck price), add-ons.
+const summaryItems = computed(() => {
   if (mode.value === 'invoice') {
-    return invItems.value.map((it) => ({
+    return invItems.value.map(it => ({
       id: it.id,
       name: it.product_name,
-      image: it.image,
-      line_total: it.subtotal,
-      extras: it.extras ?? [],
-      meta: [it.quantity > 1 ? __('message.cart_qty', { count: it.quantity }) : null].filter(Boolean),
+      quantity: it.quantity,
+      line: __('message.cart_base_plan'),
+      amount: it.subtotal,
+      was: null,
+      extras: (it.extras ?? []).map(e => ({ label: e.quantity > 1 ? `${e.label} × ${e.quantity}` : e.label, amount: null })),
     }))
   }
-  return cartStore.items.map((it) => {
+  return cartStore.items.map(it => {
     const addons = (it.extras ?? []).filter(e => e.quantity > 0).length
     return {
       id: it.id,
       name: it.name,
-      image: it.image,
-      line_total: it.line_total,
-      meta: [
-        it.period,
-        addons ? __('message.cart_n_addons', { count: addons }) : null,
-        it.quantity > 1 ? __('message.cart_qty', { count: it.quantity }) : null,
-      ].filter(Boolean),
+      quantity: it.quantity,
+      line: it.period ? __('message.cart_period_line', { term: it.period }) : __('message.cart_base_plan'),
+      amount: it.plan_total,
+      was: it.plan_original_total,
+      extras: addons ? [{ label: addons === 1 ? __('message.cart_plan_with_addon') : __('message.cart_plan_with_addons', { count: addons }), amount: it.extras_total }] : [],
     }
   })
 })
@@ -323,38 +370,67 @@ const statusBadge = computed(() => ({
   'partially paid': { label: __('message.partially_paid'), cls: 'text-bg-warning' },
 }[invoice.value.status] ?? { label: __('message.unpaid'), cls: 'text-bg-warning' }))
 
-// One line under each gateway logo.
-const GATEWAY_NOTES = { stripe: 'message.co_gateway_stripe', razorpay: 'message.co_gateway_razorpay' }
-const gatewayNote = name => (GATEWAY_NOTES[name.toLowerCase()] ? __(GATEWAY_NOTES[name.toLowerCase()]) : '')
+// Each method's name and one line under it.
+const isStripe = name => (name ?? '').toLowerCase() === 'stripe'
+const GATEWAYS = {
+  stripe: { title: 'message.co_card', note: 'message.co_gateway_stripe' },
+  razorpay: { title: 'message.co_razorpay', note: 'message.co_gateway_razorpay' },
+}
+const gatewayTitle = name => (GATEWAYS[name.toLowerCase()] ? __(GATEWAYS[name.toLowerCase()].title) : name)
+const gatewayNote = name => (GATEWAYS[name.toLowerCase()] ? __(GATEWAYS[name.toLowerCase()].note) : '')
 
 // Processing fee % of the picked gateway (0 = none).
 const selectedFee = computed(() => gateways.value.find(g => g.name === selectedGateway.value)?.processing_fee || 0)
 
+// Paying the invoice: card fields inline, Razorpay's window, or credit alone
+const {
+  busy, showCardForm, card, cardErrors, continuePay, closeCardForm, payStripe, reset: resetPayment,
+} = useInvoicePayment({ invoiceId, useCredit, gateway: selectedGateway, amountDue: invAmount, reload: loadInvoice })
+
 const needsGatewayChoice = computed(() => requiresGateway.value && !selectedGateway.value)
-const canProceed = computed(() => !placing.value && !loading.value && !couponBusy.value && !needsGatewayChoice.value)
+const canProceed = computed(() => !placing.value && !busy.value && !loading.value && !couponBusy.value && !needsGatewayChoice.value)
+
+// What the button does next, in its words
+const payLabel = computed(() => {
+  if (placing.value || busy.value) return __('message.please_wait')
+  if (mode.value === 'cart') return requiresGateway.value ? __('message.co_continue_to_payment') : __('message.place_order')
+  return requiresGateway.value ? __('message.co_pay_amount', { amount: symbol.value + payable.value }) : __('message.pay_now')
+})
 
 const isEmpty = computed(() =>
   mode.value === 'invoice' ? !invoice.value.id : cartStore.items.length === 0
 )
 
-// Removing the last item swaps the page for the short "empty" message — bring it into view
-// instead of leaving the user scrolled down past it.
+// Removing the last item swaps the page for the short "empty" message — bring it into view.
 watch(isEmpty, (empty) => { if (empty) window.scrollTo({ top: 0 }) })
 
-// Re-run whenever the invoice id changes — including switching from one
-// invoice straight to another, or from an invoice back to plain cart checkout.
+// Another method picked while the card fields are open: they belong to the Card option, close them
+watch(selectedGateway, () => { if (showCardForm.value) closeCardForm() })
+
+// Re-run whenever the invoice id changes — from the cart into its new invoice, from one invoice
+// straight to another, or from an invoice back to plain cart checkout.
+// A new cart order renews automatically when its payment method can (cancel any time from the order)
+const renews = computed(() => mode.value === 'cart' && cartStore.autoRenewGateways.includes(selectedGateway.value))
+
 const ownPath = route.path
-watch(invoiceId, (id) => {
+watch(invoiceId, async (id) => {
   // Navigating away also clears ?invoice (before unmount) — don't reload the cart for that.
   if (route.path !== ownPath) return
-  selectedGateway.value = null
-  useCredit.value = false
-  showAutoRenewModal.value = false
-  if (id) {
-    loadInvoice()
+  selectedGateway.value = route.query.gateway ?? null
+  useCredit.value = route.query.use_credit === '1'
+  resetPayment()
+  if (!id) {
+    cartStore.fetchCheckout()
     return
   }
-  cartStore.fetchCheckout()
+  await loadInvoice()
+  // Arrived from "Continue to payment" (or the old pay page's link): start paying at once,
+  // and take ?pay off so a reload doesn't start it again
+  if (route.query.pay === '1' && invoice.value.id) {
+    const { pay, ...query } = route.query
+    router.replace({ query })
+    continuePay()
+  }
 }, { immediate: true })
 
 async function loadInvoice() {
@@ -380,16 +456,24 @@ async function loadInvoice() {
   }
 }
 
-// Toggling credit only needs a re-fetch in invoice mode (it changes the
-// amount due there); in cart mode it's just carried forward to checkout.
+// Credit changes the amount due of an invoice (re-read it, and set up the card again);
+// for a cart it's carried into the invoice.
 function onToggleCredit() {
-  if (mode.value === 'invoice') loadInvoice()
+  if (mode.value !== 'invoice') return
+  closeCardForm()
+  loadInvoice()
 }
 
 // Default to the first available gateway once they load (either mode).
 watch(gateways, (gws) => {
   if (gws.length && !selectedGateway.value) selectedGateway.value = gws[0].name
 }, { immediate: true })
+
+async function openCoupon() {
+  couponOpen.value = true
+  await nextTick()
+  couponEl.value?.$el.querySelector('input')?.focus()
+}
 
 // Errors show under the coupon field, not as a page alert.
 async function applyCode() {
@@ -399,6 +483,7 @@ async function applyCode() {
   try {
     await cartStore.applyCoupon(couponInput.value.trim())
     couponInput.value = ''
+    couponOpen.value = false
     await cartStore.fetchCheckout()
   } catch {
     couponError.value = cartStore.error
@@ -412,62 +497,34 @@ async function removeCoupon() {
   await cartStore.fetchCheckout()
 }
 
-// Removing takes the plan's add-ons and settings with it: confirm first (same as the cart page)
-const removingId = ref(null)
-const removing   = computed(() => displayItems.value.find(i => i.id === removingId.value) ?? null)
-async function confirmRemove() {
-  await cartStore.removeItem(removingId.value)
-  removingId.value = null
-  await cartStore.fetchCheckout()
-}
-
-function onLogoError(event, name) {
-  // Fall back to the gateway name text if its logo image is missing.
-  const span = document.createElement('span')
-  span.className = 'font-weight-bold text-color-dark'
-  span.textContent = name
-  event.target.replaceWith(span)
-}
-
-function closeAutoRenewModal() {
-  showAutoRenewModal.value = false
-  placing.value = false
-}
-
-// Hand off to the pay page (/place-order) with the chosen gateway. The pay page
-// then shows full details and a single "Pay Now" that triggers that gateway.
-//  - invoice mode: the invoice already exists, just carry its id forward.
-//  - cart mode   : create (or reuse) the invoice from the cart first — if the
-//                  plan can auto-renew, ask via a modal before submitting.
+// The one button:
+//  - cart    : create (or reuse) the invoice, then this page switches to it and starts paying
+//  - invoice : card fields open → pay with them; otherwise set the payment up (card fields /
+//              Razorpay's window / credit)
 function proceed() {
-  if ((requiresGateway.value && !selectedGateway.value) || placing.value) return
-  placing.value = true
-
-  if (mode.value === 'cart' && cartStore.autoRenewGateways.includes(selectedGateway.value)) {
-    showAutoRenewModal.value = true
+  if ((requiresGateway.value && !selectedGateway.value) || placing.value || busy.value) return
+  if (mode.value === 'invoice') {
+    if (showCardForm.value) payStripe()
+    else continuePay()
     return
   }
-  submitOrder(false)
+  submitOrder()
 }
 
-async function submitOrder(autoRenewOptIn) {
-  showAutoRenewModal.value = false
+async function submitOrder() {
+  placing.value = true
   alertStore.unsetAlert()
   try {
-    const credit = useCredit.value ? '1' : '0'
-    if (mode.value === 'invoice') {
-      router.push({ path: '/place-order', query: { invoice: invoiceId.value, gateway: selectedGateway.value, use_credit: credit } })
-      return
-    }
     const { data } = await http.post(`/my-cart/place-order`, {
-      // Gateway is only used for an auto-renew check there — a free /
-      // credit-covered cart may have none selected (or none configured at all).
+      // Only used for the auto-renew check there — a free / credit-covered cart may have none
       gateway: selectedGateway.value || null,
-      auto_renew_opt_in: autoRenewOptIn,
+      // Renewal is on whenever the method can renew; the line under the button says so
+      auto_renew_opt_in: renews.value,
     })
-    router.push({ path: '/place-order', query: { invoice: data.data.invoice_id, gateway: selectedGateway.value, use_credit: credit } })
+    await router.replace({ path: '/checkout', query: { invoice: data.data.invoice_id, gateway: selectedGateway.value, use_credit: useCredit.value ? '1' : '0', pay: '1' } })
   } catch (e) {
-    alertStore.setAlert({ message: parseErrorMessage(e), type: 'danger', component_name: 'client-page' })
+    alertStore.setAlert({ message: parseErrorMessage(e), type: 'danger', component_name: 'payment', duration: 600000 })
+  } finally {
     placing.value = false
   }
 }

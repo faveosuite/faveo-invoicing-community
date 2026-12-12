@@ -108,15 +108,7 @@ const focusMain = () => mainEl.value?.focus()
 </script>
 
 <style scoped>
-/* Page title in the content area */
-.page-title {
-    margin: .75rem 0 1.25rem;
-    font-size: 1.75rem;
-    font-weight: 700;
-    line-height: 1.25;
-    letter-spacing: -.01em;
-    color: var(--c-ink);
-}
+/* Page title: in client.css, as pages that draw their own (the cart) use it too */
 .page-back-link {
     margin-top: .75rem;
     display: inline-flex;
@@ -129,9 +121,6 @@ const focusMain = () => mainEl.value?.focus()
     text-decoration: none !important;
 }
 .page-back-link:hover, .page-back-link:focus { color: var(--c-primary); }
-@media (max-width: 575.98px) {
-    .page-title { font-size: 1.375rem; margin-bottom: 1rem; }
-}
 
 .skip-link {
     position: absolute;

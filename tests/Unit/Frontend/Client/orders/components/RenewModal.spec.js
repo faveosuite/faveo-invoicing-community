@@ -155,13 +155,43 @@ describe('RenewModal.vue', () => {
         expect(errorHandler).toHaveBeenCalled()
     })
 
-    it('lists the add-ons that renew with the plan', async () => {
+    it('says so when there is no plan to renew onto, instead of a blank window', async () => {
         axiosMock.onGet('/renew-popup-details/10').reply(200, { data: { plans: [] } })
-        axiosMock.onGet('/my-order/1/extras').reply(200, { data: { extras: [
-            { label: 'Live Chat', renew_quantity: 1 }, { label: 'Storage', renew_quantity: 0 },
-        ] } })
+        wrapper = mount(RenewModal, {
+            props: { show: false, order: defaultOrder },
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { AppModal: { template: '<div><slot name="fields" /></div>' }, 'action-button': true, loader: true, Alert: true, RouterLink: { template: '<a><slot /></a>' } },
+            },
+        })
         await wrapper.setProps({ show: true })
         await flushPromises()
-        expect(wrapper.vm.renewing.map(e => e.label)).toEqual(['Live Chat']) // one that ends at renewal isn't listed
+        expect(wrapper.find('.renew-empty').text()).toContain('message.renew_no_plans')
+    })
+
+    it('shows what the total is made of, line by line, with the one plan in a read-only box', async () => {
+        axiosMock.onGet('/renew-popup-details/10').reply(200, { data: { plans: [{ id: 5, name: 'Pro 1 year' }] } })
+        axiosMock.onGet('/get-renew-cost').reply(200, { data: { formatted_price: '₹130.00', lines: [
+            { label: 'Pro 1 year', quantity: 1, amount: '₹100.00' },
+            { label: 'Agents', quantity: 3, amount: '₹30.00' },
+        ] } })
+        wrapper = mount(RenewModal, {
+            props: { show: false, order: defaultOrder },
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: {
+                    AppModal: { template: '<div><slot name="fields" /><slot name="controls" /></div>' },
+                    'action-button': true, loader: true, Alert: true,
+                },
+            },
+        })
+        await wrapper.setProps({ show: true })
+        await flushPromises()
+
+        expect(wrapper.find('select').exists()).toBe(false)
+        expect(wrapper.find('.renew-fixed').text()).toBe('Pro 1 year')
+        const rows = wrapper.findAll('.renew-lines li').map(li => li.findAll('span').map(s => s.text()))
+        expect(rows).toEqual([['Pro 1 year', '₹100.00'], ['Agents × 3', '₹30.00']])
+        expect(wrapper.find('.renew-total').text()).toContain('₹130.00')
     })
 })

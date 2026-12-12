@@ -470,6 +470,23 @@ class RenewControllerTest extends DBTestCase
         $this->assertSame(currencyFormat(100, 'USD'), $data['formatted_price']); // 50 + 5 × 10
     }
 
+    public function test_the_popup_shows_what_its_price_is_made_of(): void
+    {
+        $sub = $this->ownSubscription();
+        $this->user->update(['country' => 'US']);
+        $p2 = Plan::factory()->create(['product' => $sub->product_id, 'name' => 'Pro 1 year']);
+        PlanPrice::factory()->create(['plan_id' => $p2->id, 'currency' => 'USD', 'renew_price' => 50]);
+        OrderEntitlement::create(['order_id' => $sub->order_id, 'entitlement_id' => EntitlementService::agents()->id,
+            'quantity' => 5, 'unit_price' => 10, 'currency' => 'USD', 'period_id' => $p2->periodId()]);
+
+        $lines = $this->getJson("/get-renew-cost?plan={$p2->id}&order={$sub->order_id}")->assertOk()->json('data.lines');
+
+        $this->assertSame([
+            ['label' => 'Pro 1 year', 'quantity' => 1, 'amount' => currencyFormat(50, 'USD')],
+            ['label' => EntitlementService::agents()->label, 'quantity' => 5, 'amount' => currencyFormat(50, 'USD')],
+        ], $lines);
+    }
+
     public function test_renew_by_client_stamps_opt_in(): void
     {
         $sub = $this->ownSubscription();

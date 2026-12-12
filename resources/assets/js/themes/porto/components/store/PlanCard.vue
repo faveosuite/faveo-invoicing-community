@@ -1,86 +1,52 @@
 <template>
-  <div class="card plan-card bg-color-light anim-hover-translate-top-10px">
-    <div class="card-body py-5">
-      <div class="pricing-block">
+  <!-- One plan: badges, name, price for the page's term, the order button, what you pay today /
+       it renews at, then the admin's feature list. The highlighted product is the dark one.
+       Always these 6 parts: they line up across cards on the grid's rows. -->
+  <article class="store-card" :class="{ 'is-featured': product.highlighted }" :aria-labelledby="`plan-${product.id}`">
+    <h2 :id="`plan-${product.id}`" class="store-card-name">{{ product.name }}</h2>
+    <!-- Badges sit in the top corner, out of the rows, so a card without them loses no space -->
+    <span v-if="product.highlighted || offerPct" class="store-card-tags">
+      <span v-if="product.highlighted" class="store-card-tag store-card-tag-popular"><i class="fas fa-star" aria-hidden="true"></i>{{ __('message.store_most_popular') }}</span>
+      <span v-if="offerPct" class="store-card-tag store-card-tag-offer">{{ __('message.store_off', { pct: offerPct }) }}</span>
+    </span>
+    <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
+    <div class="store-card-lede" v-html="product.short_description || ''"></div>
 
-        <div class="text-center">
-
-          <!-- Product name -->
-          <h2 :class="['plan-card-title', product.highlighted ? 'text-color-primary' : '']">
-            {{ product.name }}
-          </h2>
-
-          <!-- Short description -->
-          <p v-if="product.short_description" class="text-muted text-3 mb-3" v-html="product.short_description"></p> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
-
-          <!-- Custom Pricing label for Contact Sales products -->
-          <div v-if="product.button.type === 'contact'" class="plan-price bg-transparent mb-2">
-            <span :class="['price', product.highlighted ? 'text-color-primary' : '']">
-              {{ __('message.custom_pricing') }}
-            </span>
-          </div>
-
-          <!-- Price / plan selector — hidden for Contact Sales products -->
-          <template v-if="product.button.type !== 'contact'">
-
-            <div class="plan-price bg-transparent mb-2">
-              <span :class="['price', product.highlighted ? 'text-color-primary' : '']">
-                <span v-if="currentPlan && currentPlan.price_raw !== 0" class="price-unit">{{ currencySymbol }}</span>{{ priceAmount }}
-              </span>
-              <span class="price-label d-inline-block">{{ currentLabel }}</span>
-            </div>
-
-            <!-- Strike-through original price -->
-            <div v-if="currentStrikePrice" class="mb-3">
-              <s class="text-muted text-4">{{ currentStrikePrice }}</s>
-            </div>
-
-            <!-- Plan selector dropdown (shown only when no global billingCycle toggle) -->
-            <div v-if="product.plans.length && !billingCycle" class="mb-4 px-3">
-              <select v-model="selectedPlanId" class="form-select form-select-sm text-center bg-white text-dark"
-                      :aria-label="`${__('message.select_plan')}: ${product.name}`">
-                <option v-for="plan in product.plans" :key="plan.id" :value="plan.id">
-                  {{ plan.option_label }}
-                </option>
-              </select>
-            </div>
-
-          </template>
-
-        </div>
-
-        <!-- Order button -->
-        <div class="text-center mt-4 pt-2 mb-4">
-          <!-- Contact Sales goes to another page: a real link (new tab, copyable) -->
-          <a v-if="product.button.type === 'contact'" :href="product.button.url" target="_blank" rel="noopener"
-             :class="['btn px-4 py-2', product.button.class]">
-            {{ product.button.label }}
-          </a>
-          <button
-              v-else
-              type="button"
-              :class="['btn px-4 py-2', product.button.class]"
-              :disabled="cartStore.loading"
-              @click="handleOrder"
-          >
-            <!-- Spinner only on the card that was clicked; the others just wait -->
-            <span v-if="adding" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-            {{ product.button.label }}
-          </button>
-        </div>
-
-        <!-- Features / description -->
-        <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
-        <div
-            ref="descriptionEl"
-            class="product-description"
-            v-if="product.description"
-            v-html="product.description"
-        ></div>
-
-      </div>
+    <div class="store-card-price">
+      <!-- No page-wide term (the products sell different periods): this card picks its own -->
+      <!-- appendToBody: the sliding card row would clip a list that opens inside it -->
+      <DynamicSelect v-if="ownChoice" class="store-card-period" :name="`period-${product.id}`" :label="__('message.cart_period')"
+                     :elements="periodOptions" :value="periodOptions.find(o => o.id === chosenId)"
+                     :clearable="false" :searchable="false" appendToBody :onChange="o => o && (chosenId = o.id)" />
+      <template v-if="product.button.type === 'contact'">
+        <span class="store-card-amount">{{ __('message.custom_pricing') }}</span>
+      </template>
+      <template v-else-if="!plan || plan.free">
+        <span class="store-card-amount">{{ __('message.free') }}</span>
+      </template>
+      <template v-else>
+        <s v-if="shown.original" class="store-card-was">{{ currencySymbol }}{{ shown.original }}</s>
+        <span class="store-card-amount tabular-nums">{{ currencySymbol }}{{ shown.amount }}</span>
+        <span class="store-card-per">{{ shown.per }}</span>
+      </template>
     </div>
-  </div>
+
+    <!-- Contact Sales goes to another page: a real link (new tab, copyable) -->
+    <a v-if="product.button.type === 'contact'" :href="product.button.url" target="_blank" rel="noopener"
+       class="btn store-card-btn" :class="product.highlighted ? 'btn-primary' : 'btn-outline-primary'">{{ product.button.label }}</a>
+    <button v-else type="button" class="btn store-card-btn" :class="product.highlighted ? 'btn-primary' : 'btn-outline-primary'"
+            :disabled="cartStore.loading" @click="handleOrder">
+      <!-- Spinner only on the card that was clicked; the others just wait -->
+      <span v-if="adding" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+      {{ product.button.label }}
+    </button>
+
+    <p class="store-card-today">{{ todayLine }}</p>
+
+    <!-- Features: the admin's list, with its hover explanations -->
+    <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
+    <div ref="descriptionEl" class="product-description store-card-features" v-html="product.description || ''"></div>
+  </article>
 
   <!-- Cloud domain modal — uses the shared Modal component -->
   <Modal
@@ -148,7 +114,7 @@ const props = defineProps({
   currencySymbol: { type: String,  default: '$' },
   cloudSubdomain: { type: String,  default: '' },
   dataCenters:    { type: Array,   default: () => [] },
-  billingCycle:   { type: String,  default: null },
+  term:           { type: String,  default: null }, // the page's billing term ("1 Year"); null when there's none
 })
 
 const cartStore = useCartStore()
@@ -162,6 +128,8 @@ const domainError        = ref('')
 const selectedDataCenter = ref(null)
 
 function initTooltips() {
+  // Lines with a hidden explanation (.tooltip-text): reachable by keyboard, so it opens on focus too
+  descriptionEl.value?.querySelectorAll('.tooltip-text-hover').forEach(node => { if (node.tabIndex < 0) node.tabIndex = 0 })
   if (!descriptionEl.value || !globalThis.bootstrap?.Tooltip) return
   descriptionEl.value.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(node => {
     globalThis.bootstrap.Tooltip.getInstance(node)?.dispose()
@@ -171,80 +139,52 @@ function initTooltips() {
   })
 }
 
-function applyListClasses() {
-  if (!descriptionEl.value) return
-  const classes = ['list', 'list-icons', 'list-icons-style-3', 'list-dark', 'list-icons-sm', 'ms-3']
-  descriptionEl.value.querySelectorAll('ul').forEach(ul => ul.classList.add(...classes))
-}
-
 function destroyTooltips() {
   descriptionEl.value?.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(node => {
     globalThis.bootstrap.Tooltip.getInstance(node)?.dispose()
   })
 }
 
-onMounted(() => nextTick(() => { initTooltips(); applyListClasses() }))
-watch(() => props.product.description, () => nextTick(() => { initTooltips(); applyListClasses() }))
+onMounted(() => nextTick(() => { initTooltips() }))
+watch(() => props.product.description, () => nextTick(() => { initTooltips() }))
 onBeforeUnmount(destroyTooltips)
 
-function findPlanForCycle(cycle) {
-  if (!cycle) return null
-  return props.product.plans.find(p => {
-    // Match on period (actual billing period e.g. "1 Month", "1 Year")
-    // NOT description which is the price label and may be identical across periods
-    const period = (p.period ?? '').toLowerCase()
-    if (cycle === 'yearly')  return period.includes('year') || period.includes('annual')
-    if (cycle === 'monthly') return period.includes('month')
-    return false
-  }) ?? null
-}
+// The page's term picks the plan when there is one (every product sells it). Without one, the card
+// starts on its cheapest paid plan and, selling more than one period, offers its own choice.
+const paidPlans = computed(() => props.product.plans.filter(p => !p.free))
+const ownChoice = computed(() => !props.term && props.product.button.type !== 'contact' && paidPlans.value.length > 1)
+const chosenId  = ref(props.product.fallback_plan_id)
+const periodOptions = computed(() => paidPlans.value.map(p => ({ id: p.id, name: p.term })))
+const plan = computed(() =>
+  (props.term && props.product.plans.find(p => p.term === props.term))
+  || props.product.plans.find(p => p.id === chosenId.value)
+  || props.product.plans[0] || null)
 
-const fallbackPlan = props.product.plans.find(p => p.is_default) ?? props.product.plans[0] ?? null
-const selectedPlanId = ref((findPlanForCycle(props.billingCycle) ?? fallbackPlan)?.id ?? null)
-
-watch(() => props.billingCycle, cycle => {
-  const match = findPlanForCycle(cycle) ?? fallbackPlan
-  selectedPlanId.value = match?.id ?? null
+// Longer terms read as a monthly price (like the original); the rest as the price for the term
+const shown = computed(() => {
+  const p = plan.value
+  if (p.per_month) return { amount: p.per_month, original: p.original_per_month, per: __('message.store_per_mo') }
+  if (p.one_time) return { amount: p.price, original: p.original, per: p.term }
+  return { amount: p.price, original: p.original, per: /^1 month$/i.test(p.term) ? __('message.store_per_mo') : `/ ${p.term}` }
 })
 
-const currentPlan = computed(() =>
-    props.product.plans.find(p => p.id === selectedPlanId.value) ?? fallbackPlan
-)
+const offerPct = computed(() => (props.product.button.type === 'contact' ? 0 : plan.value?.offer_pct || 0))
 
-const priceAmount = computed(() => {
-  const p = currentPlan.value
-  if (!p) return props.product.display_price ?? '—'
-  if (p.price_raw === 0) return __('message.free')
-  // Yearly toggle → show per-month equivalent; monthly → show actual price
-  return props.billingCycle === 'yearly'
-    ? (p.price_per_month ?? p.price_display ?? p.price_raw)
-    : (p.price_display ?? p.price_raw)
+// "You pay ₹X today for 1 Year. Renews at ₹Y." Free and contact-sales cards get their own line, so no card has a hole
+const todayLine = computed(() => {
+  const p = plan.value
+  if (props.product.button.type === 'contact') return __('message.store_contact_today')
+  if (!p || p.free) return __('message.store_free_today')
+  const amount = `${props.currencySymbol}${p.price}`
+  const today = p.one_time ? __('message.store_pay_today_once', { amount }) : __('message.store_pay_today', { amount, term: p.term })
+  return p.renew ? `${today} ${__('message.store_renews_at', { amount: `${props.currencySymbol}${p.renew}` })}` : today
 })
 
-const currentStrikePrice = computed(() => {
-  const p = currentPlan.value
-  if (!p || p.original_price_raw == null) return null
-  const amount = props.billingCycle === 'yearly'
-    ? (p.original_price_per_month ?? p.original_display ?? p.original_price_raw)
-    : (p.original_display ?? p.original_price_raw)
-  return `${props.currencySymbol}${amount}`
-})
-
-const currentLabel = computed(() => {
-  const p = currentPlan.value
-  if (!p) return (props.product.display_label ?? '').toUpperCase()
-  if (p.price_raw === 0) return __('message.free').toUpperCase()
-  // In toggle mode show the requested cycle label, not whatever the fallback plan's description is
-  if (props.billingCycle) return (p.description ?? '').toUpperCase()
-  return (p.description ?? '').toUpperCase()
-})
-
-// Map a plan's billing period to the cart's allowed cycle values.
-function resolveCycle(plan) {
-  if (props.billingCycle) return props.billingCycle
-  const period = (plan?.period ?? '').toLowerCase()
-  if (period.includes('year') || period.includes('annual')) return 'yearly'
-  if (period.includes('month')) return 'monthly'
+// The cart's billing-cycle value for a plan's term
+function resolveCycle(p) {
+  const term = (p?.term ?? '').toLowerCase()
+  if (term.includes('year')) return 'yearly'
+  if (term.includes('month')) return 'monthly'
   return 'onetime'
 }
 
@@ -264,16 +204,16 @@ const adding = ref(false)
 async function addToCart(domain = null, dataCenterId = null) {
   if (adding.value) return false // Enter / double-click while the first add is running
   adding.value = true
-  const plan      = currentPlan.value
+  const chosen    = plan.value
   const productId = props.product.button.product_id ?? props.product.id
 
   try {
     await cartStore.addItem({
       product_id:     productId,
-      plan_id:        plan?.id ?? null,
+      plan_id:        chosen?.id ?? null,
       quantity:       1,
       // No agents: the server uses the plan's own count (what its price covers).
-      billing_cycle:  resolveCycle(plan),
+      billing_cycle:  resolveCycle(chosen),
       ...(domain       ? { domain }                         : {}),
       ...(dataCenterId ? { data_center_id: dataCenterId }   : {}),
     })
@@ -312,41 +252,38 @@ async function onDomainConfirmed() {
 </script>
 
 <style scoped>
-/* Only the hover lift animates (Porto's transition-3ms animated every property) */
-.plan-card { transition: transform .3s ease, box-shadow .3s ease; }
-/* The plan name is an h2 (right level under the page h1) with the old h4 look */
-.plan-card-title { font-size: 1.4em; font-weight: 700; line-height: 27px; margin: 0 0 14px; }
-
+/* Admin feature list: small check rows; on the dark card the text turns light */
+:deep(.product-description ul) { margin: 0; padding: 0; }
 :deep(.product-description ul li) {
-  list-style: none;
   position: relative;
-  color: var(--c-muted);
+  padding: .3rem 0 .3rem 1.6rem;
+  list-style: none;
+  color: var(--c-ink);
+  font-size: .9rem;
+  line-height: 1.45;
 }
-
-:deep(.product-description ul li [data-bs-toggle="tooltip"]) {
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-underline-offset: 3px;
-  cursor: help;
-}
-
 :deep(.product-description ul li)::before {
   content: "\f00c";
-  font-family: "Font Awesome 7 Free", sans-serif;
-  font-weight: 900;
   position: absolute;
+  top: .4rem;
   left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 20px;
-  height: 20px;
-  background-color: black;
-  border-radius: 50%;
-  text-align: center;
-  line-height: 20px;
-  color: white;
+  font-family: "Font Awesome 7 Free", sans-serif;
+  font-size: .8rem;
+  font-weight: 900;
+  color: var(--c-success);
 }
-
+:deep(.product-description ul li [data-bs-toggle="tooltip"]) {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.is-featured :deep(.product-description ul li) { color: #e5e9f0; }
+/* The card's own period choice sits above its price, on a line of its own */
+.store-card-period { display: flex; align-items: center; gap: .5rem; flex-basis: 100%; margin-bottom: .75rem !important; }
+.store-card-period :deep(.form-label) { margin: 0 !important; font-size: .8125rem; font-weight: 600; color: var(--c-muted) !important; }
+.store-card-period :deep(.v-select) { flex: 1; min-width: 0; max-width: 10rem; }
+.is-featured .store-card-period :deep(.form-label) { color: #cbd5e1 !important; }
+.is-featured :deep(.product-description ul li)::before { color: #6ee7b7; }
 </style>
 
 <style>

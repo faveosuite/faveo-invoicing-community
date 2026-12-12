@@ -165,6 +165,21 @@ class CartControllerTest extends DBTestCase
         $response->assertJson(['success' => true]);
     }
 
+    public function test_checkout_shows_who_the_invoice_is_made_out_to_with_names_not_codes(): void
+    {
+        $user = User::factory()->create(['first_name' => 'Asha', 'last_name' => 'Rao', 'company' => 'Acme', 'address' => '12 Beach Road', 'town' => 'Puducherry', 'state' => 'PY', 'zip' => '605001', 'country' => 'IN', 'gstin' => null]);
+        $this->actingAs($user);
+
+        $billing = $this->getJson('my-cart/checkout')->assertOk()->json('data.billing');
+
+        $this->assertSame('Asha Rao', $billing['name']);
+        $this->assertSame('Acme', $billing['company']);
+        $this->assertSame('12 Beach Road', $billing['address'][0]);
+        $this->assertSame('Puducherry, '.getStateByCode('IN', 'PY')['name'].', 605001', $billing['address'][1]);
+        $this->assertSame(getCountryByCode('IN'), $billing['address'][2]);
+        $this->assertNull($billing['gstin']);
+    }
+
     public function test_place_order_with_cart_item_returns_invoice(): void
     {
         // Covers lines 101-108: successful placeOrder with item in cart

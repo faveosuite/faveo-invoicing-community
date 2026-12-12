@@ -49,7 +49,7 @@
                 <!-- LEFT: Personal + Address -->
                 <div class="col-md-7 p-4 border-end">
 
-                  <p class="op-section-label text-uppercase fw-semibold text-muted mb-3">{{ __('message.op_personal_info') }}</p>
+                  <p class="op-section-label fw-semibold text-muted mb-3">{{ __('message.op_personal_info') }}</p>
 
                   <ClientField name="name" :label="__('message.full_name')" placeholder="John Doe…" autocomplete="name"
                                v-model="form.name" :error="errors.name" :required="true"
@@ -74,7 +74,7 @@
                                v-model="form.company" :error="errors.company" :required="true"
                                @update:modelValue="setFieldError('company', undefined)" />
 
-                  <p class="op-section-label text-uppercase fw-semibold text-muted mb-3">{{ __('message.billing_address') }}</p>
+                  <p class="op-section-label fw-semibold text-muted mb-3">{{ __('message.billing_address') }}</p>
 
                   <ClientField name="address" :label="__('message.op_street_address')" placeholder="123 Main Street" autocomplete="street-address"
                                v-model="form.address" :error="errors.address" :required="true"
@@ -116,7 +116,7 @@
                 <!-- RIGHT: Payment -->
                 <div class="col-md-5 p-4 d-flex flex-column op-right-bg">
 
-                  <p class="op-section-label text-uppercase fw-semibold text-muted mb-3">{{ __('message.op_payment_info') }}</p>
+                  <p class="op-section-label fw-semibold text-muted mb-3">{{ __('message.op_payment_info') }}</p>
 
                   <ClientField name="amount" type="text" inputmode="decimal" autocomplete="off" :label="__('message.amount')" placeholder="0.00…"
                                v-model="form.amount" :error="errors.amount" :required="true"
@@ -186,11 +186,11 @@
                 <!-- Mobile + Company -->
                 <div class="row g-4 mb-4">
                   <div class="col-6">
-                    <div class="op-detail-label text-uppercase fw-bold text-dark mb-1">{{ __('message.mobile') }}</div>
+                    <div class="op-detail-label fw-bold text-dark mb-1">{{ __('message.mobile') }}</div>
                     <div class="text-dark">{{ form.mobile_code ? `+${form.mobile_code} ${form.mobile}` : form.mobile }}</div>
                   </div>
                   <div class="col-6">
-                    <div class="op-detail-label text-uppercase fw-bold text-dark mb-1">{{ __('message.company') }}</div>
+                    <div class="op-detail-label fw-bold text-dark mb-1">{{ __('message.company') }}</div>
                     <div class="text-dark">{{ form.company }}</div>
                   </div>
                 </div>
@@ -200,26 +200,26 @@
                      street address wraps under its own full-width line instead of
                      being squeezed into a narrow right-hand column. -->
                 <div class="border-top pt-4">
-                  <div class="op-detail-label text-uppercase fw-bold text-dark mb-3">{{ __('message.billing_address') }}</div>
+                  <div class="op-detail-label fw-bold text-dark mb-3">{{ __('message.billing_address') }}</div>
                   <div class="row g-3">
                     <div class="col-12">
-                      <div class="op-detail-label text-uppercase fw-bold text-dark mb-1">{{ __('message.op_street_address') }}</div>
+                      <div class="op-detail-label fw-bold text-dark mb-1">{{ __('message.op_street_address') }}</div>
                       <div class="text-dark">{{ form.address }}</div>
                     </div>
                     <div class="col-6">
-                      <div class="op-detail-label text-uppercase fw-bold text-dark mb-1">{{ __('message.city') }}</div>
+                      <div class="op-detail-label fw-bold text-dark mb-1">{{ __('message.city') }}</div>
                       <div class="text-dark">{{ form.city }}</div>
                     </div>
                     <div v-if="form.state" class="col-6">
-                      <div class="op-detail-label text-uppercase fw-bold text-dark mb-1">{{ __('message.state') }}</div>
+                      <div class="op-detail-label fw-bold text-dark mb-1">{{ __('message.state') }}</div>
                       <div class="text-dark">{{ form.state }}</div>
                     </div>
                     <div class="col-6">
-                      <div class="op-detail-label text-uppercase fw-bold text-dark mb-1">{{ __('message.op_zip_code') }}</div>
+                      <div class="op-detail-label fw-bold text-dark mb-1">{{ __('message.op_zip_code') }}</div>
                       <div class="text-dark">{{ form.zip }}</div>
                     </div>
                     <div class="col-6">
-                      <div class="op-detail-label text-uppercase fw-bold text-dark mb-1">{{ __('message.country') }}</div>
+                      <div class="op-detail-label fw-bold text-dark mb-1">{{ __('message.country') }}</div>
                       <div class="text-dark">{{ selectedCountryObj?.name || form.country }}</div>
                     </div>
                   </div>
@@ -323,7 +323,7 @@
                  above, so this receipt only needs Description + Amount Paid. -->
             <div class="card border-width-3 border-radius-0 mb-4">
               <div class="card-body">
-                <h4 class="font-weight-bold text-uppercase text-4 mb-3" aria-level="2">{{ __('message.op_payment_details') }}</h4>
+                <h4 class="font-weight-bold text-4 mb-3" aria-level="2">{{ __('message.op_payment_details') }}</h4>
                 <table class="shop_table cart-totals mb-0">
                   <thead class="visually-hidden"><tr><th>{{ __("message.description") }}</th><th>{{ __("message.value") }}</th></tr></thead>
                   <tbody>
@@ -346,7 +346,7 @@
 
             <!-- Action -->
             <div class="d-flex justify-content-center">
-              <button type="button" class="btn btn-dark btn-modern text-uppercase border-radius-0 px-5 py-2 fw-semibold" @click="reset">
+              <button type="button" class="btn btn-dark btn-modern border-radius-0 px-5 py-2 fw-semibold" @click="reset">
                 {{ __('message.op_make_another') }}
               </button>
             </div>
@@ -360,7 +360,7 @@
                 <i class="fas fa-times-circle fa-3x text-danger mb-3 d-block" aria-hidden="true"></i>
                 <h4 class="fw-bold mb-2" aria-level="2">{{ __('message.op_payment_failed') }}</h4>
                 <p class="text-muted mb-4">{{ result.message || __('message.op_something_went_wrong') }}</p>
-                <button type="button" class="btn btn-dark btn-modern text-uppercase border-radius-0 px-5 py-2 fw-semibold" @click="reset">
+                <button type="button" class="btn btn-dark btn-modern border-radius-0 px-5 py-2 fw-semibold" @click="reset">
                   {{ __('message.op_try_again') }}
                 </button>
               </div>
@@ -431,7 +431,7 @@
           </div>
 
           <!-- Pay button -->
-          <button type="button" class="btn btn-primary w-100 py-2 fw-bold text-uppercase" :disabled="stripeSubmitting" @click="payStripe">
+          <button type="button" class="btn btn-primary w-100 py-2 fw-bold" :disabled="stripeSubmitting" @click="payStripe">
             {{ stripeSubmitting ? __('message.please_wait') : __('message.pay_now') }}
           </button>
 

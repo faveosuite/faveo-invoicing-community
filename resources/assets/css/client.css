@@ -81,7 +81,8 @@
  * PAGE & CARDS: grey page, white cards (8px, thin border, no shadow).
  * .c-card / .c-card-title for new markup; Bootstrap .card gets the same look.
  * ═══════════════════════════════════════════════════════════════════════════ */
-#app-client #main-content { background: var(--c-page); }
+/* The panel's grey page only: the sign-in layout (AuthLayout) keeps its white form side */
+#app-client #main-content.main { background: var(--c-page); }
 #app-client #footer { background: var(--c-footer) !important; border-top-color: var(--c-line) !important; }
 #app-client :is(.c-card, .card) {
     border: 1px solid var(--c-line);
@@ -706,7 +707,7 @@ a.inv-card-meta:hover { text-decoration: underline; }
 #app-client .co-card + .co-card { margin-top: 1.5rem; }
 #app-client .co-card-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .875rem 1.25rem; background: var(--c-bg); border-bottom: 1px solid var(--c-line); }
 #app-client .co-card-body { padding: 1.25rem; }
-#app-client .co-title { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.4; text-transform: uppercase; letter-spacing: 0; color: var(--dark); }
+#app-client .co-title { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.4; letter-spacing: 0; color: var(--dark); }
 #app-client .co-note { font-size: .8125rem; color: var(--c-muted); }
 #app-client .co-summary { position: sticky; top: 1.5rem; }
 
@@ -756,6 +757,7 @@ a.inv-card-meta:hover { text-decoration: underline; }
 /* Credit balance opt-in */
 #app-client .co-credit { display: flex; align-items: flex-start; gap: .625rem; margin-bottom: 1rem; padding: .75rem; background: var(--c-primary-soft); cursor: pointer; font-size: .875rem; color: var(--dark); }
 #app-client .co-credit .form-check-input { flex: none; margin: .15rem 0 0; }
+#app-client .co-credit.form-check { align-items: flex-start; flex-wrap: nowrap; }
 /* Cart "customize" popup (Modal.vue teleports to <body>, outside #app-client) */
 .modal-dialog.co-modal { max-width: 560px; }
 /* Scrolling the options stops at their end instead of scrolling the page behind */
@@ -993,7 +995,7 @@ a.inv-card-meta:hover { text-decoration: underline; }
 #app-client .order-page .order-not-in-plan { padding-top: 1.25rem; border-top: 1px dashed var(--op-line); }
 #app-client .order-page .order-menu-hint { display: block; color: var(--c-success); font-size: .72rem; font-weight: 600; }
 /* Order page popups (Modal.vue teleports to <body>, so these sit outside .order-page) */
-.modal .download-section-label { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--c-muted); }
+.modal .download-section-label { margin-bottom: .5rem; font-size: .75rem; font-weight: 600; color: var(--c-muted); }
 .modal .cost-breakdown { background-color: var(--c-primary-soft); }
 .modal .future-credit-callout { background-color: var(--c-success-soft); border: 1px dashed var(--c-success); }
 .download-license-modal .modal-content { max-height: 60vh; }
@@ -1048,8 +1050,8 @@ a.inv-card-meta:hover { text-decoration: underline; }
 /* Home page runs its grey background down to the footer: drop the footer's 50px top gap there */
 /* The footer's own top margin showed the white body as a strip; keep the space inside the grey page */
 #app-client #footer { margin-top: 0; }
-#app-client #main-content { padding-bottom: 3rem; }
-#app-client #main-content:has(> .home-page) { padding-bottom: 0; }
+#app-client #main-content.main { padding-bottom: 3rem; }
+#app-client #main-content.main:has(> .home-page) { padding-bottom: 0; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * TABLE TOOLBAR: search (icon + clear) and the filter / sort menus beside it
@@ -1241,6 +1243,131 @@ a.inv-card-meta:hover { text-decoration: underline; }
 #app-client .datatable .VueTables__table td,
 #app-client :is(.list-tab-count, .order-menu-count, .dt-range, .account-stat-value, .co-amt) { font-variant-numeric: tabular-nums; }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * STORE: group pills, one term selector for the page, a grid of plan cards.
+ * The highlighted product is the dark card.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+#app-client .store-groups { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin: 0 auto 1.5rem; }
+#app-client .store-group { padding: .5rem 1.1rem; border: 1px solid var(--c-line-strong); border-radius: var(--c-radius-pill); background: var(--c-surface); color: var(--c-ink); font-size: .875rem; font-weight: 600; text-decoration: none; transition: background-color .15s, border-color .15s, color .15s; }
+#app-client .store-group:hover { border-color: var(--c-brand); color: var(--c-brand); text-decoration: none; }
+#app-client .store-group.active { border-color: var(--c-ink); background: var(--c-ink); color: #fff; }
+
+#app-client .store-terms { display: flex; flex-wrap: wrap; justify-content: center; width: fit-content; max-width: 100%; margin: 0 auto 2rem; padding: .3rem; gap: .25rem; border: 1px solid var(--c-line); border-radius: var(--c-radius-pill); background: var(--c-surface); }
+#app-client .store-term { display: inline-flex; align-items: center; gap: .5rem; min-height: 40px; padding: .4rem 1.1rem; border: 0; border-radius: var(--c-radius-pill); background: transparent; color: var(--c-text); font-size: .875rem; font-weight: 600; transition: background-color .15s, color .15s; }
+#app-client .store-term:hover { background: var(--c-bg); color: var(--c-ink); }
+#app-client .store-term.active { background: var(--c-ink); color: #fff; }
+#app-client .store-term-save { padding: .1rem .45rem; border-radius: var(--c-radius-pill); background: var(--c-success-soft); color: var(--c-success); font-size: .7rem; font-weight: 700; }
+#app-client .store-term.active .store-term-save { background: #6ee7b7; color: #064e3b; }
+
+/* Carousel: one row of cards that slides; 3 in view (2 on tablets, 1 on phones). Fewer cards sit centred. */
+#app-client .store-carousel { --store-in-view: 3; --store-gap: 1.25rem; position: relative; max-width: 1140px; margin-inline: auto; }
+#app-client .store-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(6, auto); grid-auto-columns: calc((100% - (var(--store-in-view) - 1) * var(--store-gap)) / var(--store-in-view));
+    column-gap: var(--store-gap); padding: .5rem .25rem 1rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: .25rem; scrollbar-width: none; }
+@media (prefers-reduced-motion: no-preference) { #app-client .store-grid { scroll-behavior: smooth; } }
+#app-client .store-grid::-webkit-scrollbar { display: none; }
+#app-client .store-grid.is-few { justify-content: center; } /* fewer cards than fit: centred, nothing to slide */
+#app-client .store-grid > .store-card { grid-row: 1 / span 6; scroll-snap-align: start; }
+@media (max-width: 991.98px) { #app-client .store-carousel { --store-in-view: 2; } }
+@media (max-width: 599.98px) { #app-client .store-carousel { --store-in-view: 1; } }
+#app-client .store-nav { display: grid; position: absolute; z-index: 2; top: 220px; place-items: center; width: 44px; height: 44px; border: 1px solid var(--c-line); border-radius: 50%; background: var(--c-surface); box-shadow: var(--c-shadow); color: var(--c-ink); transition: background-color .15s, color .15s; }
+#app-client .store-nav:hover { background: var(--c-ink); color: #fff; }
+#app-client .store-nav-prev { left: -22px; }
+#app-client .store-nav-next { right: -22px; }
+@media (max-width: 1199.98px) { #app-client .store-nav-prev { left: 0; } #app-client .store-nav-next { right: 0; } }
+
+/* Each card's 7 parts sit on the grid's shared rows (subgrid), so names, prices and buttons line up across cards */
+#app-client .store-card { display: grid; position: relative; grid-template-rows: subgrid; row-gap: 0; align-content: start; min-width: 0; padding: 2.5rem 1.5rem 1.75rem; border: 1px solid var(--c-line); border-radius: 14px; background: var(--c-surface); color: var(--c-text); }
+#app-client .store-card-tags { display: flex; gap: .3rem; position: absolute; top: .75rem; right: 1rem; }
+#app-client .store-card-tag { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .55rem; border-radius: var(--c-radius-pill); font-size: .75rem; font-weight: 700; }
+#app-client .store-card-tag-offer { background: var(--c-danger-solid); color: #fff; }
+#app-client .store-card-tag-popular { white-space: nowrap; background: color-mix(in srgb, var(--c-brand) 22%, transparent); color: #fff; }
+#app-client .store-card-name { margin: 0 0 .35rem; color: var(--c-ink); font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+#app-client .store-card-lede { margin: 0 0 1rem; font-size: .875rem; line-height: 1.5; }
+#app-client .store-card-lede > * { margin: 0; } /* the admin's description arrives as <p>…</p>: no second margin */
+#app-client .store-card-price { display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-end; column-gap: .35rem; margin-bottom: 1.25rem; }
+#app-client .store-card-was { flex-basis: 100%; color: var(--c-subtle); font-size: .9rem; }
+#app-client .store-card-amount { color: var(--c-ink); font-size: clamp(1.6rem, 2.1vw, 2.25rem); /* long prices (₹6,02,760.00) still fit 4 across */ font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
+#app-client .store-card-per { color: var(--c-muted); font-size: .95rem; }
+#app-client .store-card-note { flex-basis: 100%; margin-top: .35rem; color: var(--c-muted); font-size: .8rem; }
+#app-client .store-card-btn { width: 100%; height: var(--c-btn-h-lg); font-size: var(--c-btn-font-lg); font-weight: 600; }
+#app-client .store-card-today { margin: .75rem 0 0; color: var(--c-muted); font-size: .8rem; line-height: 1.5; }
+#app-client .store-card-features { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--c-line); }
+#app-client .store-card-today:empty { margin: 0; }
+/* Admin feature lines carry their explanation in a hidden span: it opens on hover or keyboard focus */
+#app-client .store-card-features .tooltip-text-hover { position: relative; cursor: help; text-decoration: underline dotted; text-decoration-color: var(--c-subtle); text-underline-offset: 3px; }
+#app-client .store-card-features .tooltip-text { display: none; position: absolute; z-index: 5; bottom: calc(100% + 8px); left: 0; width: min(260px, 70vw); padding: .55rem .75rem; border-radius: var(--c-radius); background: #0b2233; box-shadow: var(--c-shadow-lg); color: #fff; font-size: .8rem; font-weight: 400; line-height: 1.45; text-decoration: none; }
+#app-client .store-card-features .tooltip-text-hover:is(:hover, :focus-visible) .tooltip-text { display: block; }
+
+/* The highlighted product: dark card, light text */
+#app-client .store-card.is-featured { border-color: var(--c-ink); background: var(--c-ink); color: #c9d4de; box-shadow: var(--c-shadow-lg); }
+#app-client .store-card.is-featured :is(.store-card-name, .store-card-amount) { color: #fff; }
+#app-client .store-card.is-featured :is(.store-card-per, .store-card-today, .store-card-note, .store-card-was, .store-card-lede, .store-card-lede *) { color: #b8c6d3; }
+#app-client .store-card.is-featured .store-card-features { border-top-color: rgba(255, 255, 255, .14); }
+
+/* Cart: the plan picker on each line, and its offer */
+/* Cart: each plan its own card (name, period picker + price, add-ons); the summary lists before/after */
+#app-client .cart-items { display: grid; gap: 1rem; }
+#app-client .cart-item { padding: 1.25rem 1.5rem; border: 1px solid var(--c-line); border-radius: 14px; background: var(--c-surface); box-shadow: 0 1px 3px rgba(16, 24, 40, .06); }
+#app-client .cart-item-head { display: flex; align-items: flex-start; gap: 1rem; }
+#app-client .cart-item-head .co-thumb { border-radius: 10px; }
+#app-client .cart-item-remove { display: inline-grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--c-muted); transition: background-color .15s, color .15s; }
+#app-client .cart-item-remove:hover, #app-client .cart-item-remove:focus-visible { background: var(--c-bg); color: var(--c-danger); }
+#app-client .cart-item-period { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .75rem 1.5rem; margin-top: 1.25rem; }
+#app-client .cart-item-label { display: block; margin-bottom: .375rem; font-size: .8125rem; font-weight: 600; color: var(--c-ink); }
+#app-client .cart-item-select { width: 220px; max-width: 100%; }
+/* The period dropdown (ClientField): same label and width as the fixed-term box beside it */
+#app-client .cart-item-field.mb-3 { margin-bottom: 0 !important; }
+#app-client .cart-item-field .form-label { margin-bottom: .375rem; font-size: .8125rem; font-weight: 600; color: var(--c-ink); }
+#app-client .cart-item-field .v-select { width: 220px; max-width: 100%; }
+#app-client .cart-item .cart-item-fixed { display: flex; align-items: center; background: var(--c-bg); color: var(--c-ink); font-weight: 600; cursor: default; }
+/* − n + in the cart: own buttons, not .btn (the global button sizes squash the number) */
+#app-client .co-stepper { display: inline-flex; align-items: stretch; height: 36px; border: 1px solid var(--c-line-strong); border-radius: var(--c-radius); background: var(--c-surface); overflow: hidden; }
+#app-client .co-stepper-btn { display: grid; place-items: center; width: 36px; padding: 0; border: 0; background: none; color: var(--c-ink); font-size: .75rem; touch-action: manipulation; transition: background-color .15s; }
+#app-client .co-stepper-btn:hover:not(:disabled) { background: var(--c-bg); }
+#app-client .co-stepper-btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
+#app-client .co-stepper-btn:disabled { color: var(--c-subtle); cursor: not-allowed; }
+#app-client .co-stepper-value { width: 3rem; padding: 0; border: 0; border-inline: 1px solid var(--c-line); background: none; color: var(--c-ink); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+#app-client .cart-item-pricing { display: flex; align-items: center; gap: .75rem; }
+#app-client .cart-item-price { display: block; font-size: 1.25rem; font-weight: 700; color: var(--c-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#app-client .cart-item-price small { margin-left: .125rem; font-size: .8125rem; font-weight: 500; color: var(--c-muted); }
+#app-client .cart-item-was { display: block; font-size: .8125rem; color: var(--c-subtle); white-space: nowrap; }
+#app-client .cart-summary { border-radius: 14px; overflow: hidden; }
+#app-client .cart-summary .co-card-header { padding: 1.25rem 1.25rem 0; border-bottom: 0; background: none; }
+#app-client .cart-summary .co-title { font-size: 1.125rem; text-transform: none; letter-spacing: 0; }
+#app-client .cart-sum-item { padding-bottom: .5rem; }
+#app-client .cart-sum-item + .cart-sum-item { padding-top: .75rem; border-top: 1px dashed var(--c-line); }
+#app-client .cart-sum-was { margin-right: .4rem; font-size: .8125rem; color: var(--c-subtle); }
+#app-client .cart-saving { display: flex; align-items: center; gap: .5rem; margin: 1rem 0 .75rem; padding: .625rem .875rem; border-radius: var(--c-radius); border: 1px solid var(--c-success-line); background: var(--c-success-soft); color: var(--c-success); font-size: .875rem; font-weight: 600; }
+/* Checkout: numbered steps (Billing details, Payment) in the cart's card style; the chosen
+   payment method is outlined and opens below (card fields inline) */
+#app-client .co-step + .co-step { margin-top: 1rem; }
+#app-client .co-step-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+#app-client .co-step-title { display: flex; align-items: center; gap: .625rem; margin: 0; font-size: 1.125rem; font-weight: 700; color: var(--c-ink); text-transform: none; letter-spacing: 0; }
+#app-client .co-step-num { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; line-height: 1; border: 1px solid var(--c-line-strong); border-radius: 6px; font-size: .8125rem; font-weight: 600; color: var(--c-ink); }
+#app-client .co-billing { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1.5rem; font-size: .9375rem; line-height: 1.5; }
+#app-client .co-billing dt { font-weight: 500; color: var(--c-muted); }
+#app-client .co-billing dd { margin: 0; color: var(--c-ink); }
+/* Coupon: field + Apply as one control (own button, not .btn: the global sizes break the pair) */
+#app-client .co-coupon .form-label { margin-bottom: .25rem; font-size: .875rem; font-weight: 600; }
+#app-client .co-coupon .input-group { flex-wrap: nowrap; height: 42px; }
+#app-client .co-coupon .input-group > .form-control:not(.form-control-lg):not(.form-control-sm) { height: 100%; min-height: 0; min-width: 0; border-radius: var(--c-radius) 0 0 var(--c-radius); }
+#app-client .co-coupon-btn { flex: none; padding: 0 1.125rem; border: 1px solid var(--c-primary); border-radius: 0 var(--c-radius) var(--c-radius) 0; background: var(--c-primary); color: #fff; font-size: .875rem; font-weight: 600; transition: background-color .15s; }
+#app-client .co-coupon-btn:hover:not(:disabled) { background: var(--c-primary-hover); border-color: var(--c-primary-hover); }
+#app-client .co-coupon-btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+#app-client .co-coupon-btn:disabled { opacity: .55; cursor: not-allowed; }
+#app-client .co-payopt { border: 1.5px solid var(--c-line); border-radius: 12px; transition: border-color .15s, box-shadow .15s; }
+#app-client .co-payopt + .co-payopt { margin-top: .75rem; }
+#app-client .co-payopt:hover { border-color: var(--c-line-strong); }
+#app-client .co-payopt.is-selected { border-color: var(--c-primary); box-shadow: 0 0 0 1px var(--c-primary); }
+#app-client .co-payopt-head { display: flex; align-items: center; gap: .875rem; margin: 0; padding: 1rem 1.125rem; cursor: pointer; }
+#app-client .co-payopt-head .form-check-input { flex: none; margin: 0; }
+#app-client .co-payopt-head:has(:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: -2px; border-radius: 12px; }
+#app-client .co-payopt-head img { flex: none; width: auto; max-width: 100px; height: 24px; object-fit: contain; }
+#app-client .co-payopt-body { padding: 0 1.125rem 1.125rem; }
+#app-client .co-pay-btn { font-size: 1rem; font-weight: 600; }
+#app-client .co-sum-totals { margin-top: .25rem; padding-top: .5rem; border-top: 1px solid var(--c-line); }
+#app-client .co-save { padding: .1rem .5rem; border-radius: var(--c-radius-pill); background: var(--c-danger-solid); color: #fff; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+
 /* Skeletons: grey blocks shaped like the content while a page or list first loads */
 #app-client .skel { display: block; height: .75rem; max-width: 100%; border-radius: var(--c-radius-sm);
     background: linear-gradient(90deg, var(--c-bg) 25%, #e7ecf1 50%, var(--c-bg) 75%) 0 0 / 200% 100%;
@@ -1269,6 +1396,17 @@ a.inv-card-meta:hover { text-decoration: underline; }
 /* Footer widget titles are h2 (right level after the page h1) but keep the small h5 look */
 #app-client #footer .footer-widget-title { font-weight: 600; line-height: 18px; letter-spacing: normal; margin: 0 0 1rem; }
 /* Invoice number heading: the page's h1, keeping the look it had as an h3 */
-#app-client .invoice-title { font-size: 1.8em; font-weight: 400; line-height: 24px; text-transform: uppercase; }
+#app-client .invoice-title { font-size: 1.8em; font-weight: 400; line-height: 24px; }
 /* Deploy mode cards are labels around a hidden radio: show the keyboard focus on the card */
 #app-client .dw-mode:has(input:focus-visible) { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+
+/* Empty state (empty cart): one card, icon in a soft circle, heading, one line, one action */
+#app-client .empty-state { max-width: 520px; margin: 0 auto; padding: 3rem 2rem; text-align: center; background: #fff; border: 1px solid var(--c-line); border-radius: 14px; box-shadow: 0 1px 3px rgba(16, 24, 40, .06); }
+#app-client .empty-state-icon { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; margin-bottom: 1.25rem; border-radius: 50%; background: var(--c-primary-soft, rgba(0, 136, 204, .1)); color: var(--c-primary); font-size: 1.75rem; }
+#app-client .empty-state-title { margin: 0 0 .5rem; font-size: 1.25rem; font-weight: 700; color: var(--c-ink); }
+#app-client .empty-state-text { margin: 0 auto 1.5rem; max-width: 36ch; color: var(--c-muted); text-wrap: pretty; }
+
+
+/* Page title in the content area (the layout's, or a page's own like the cart's) */
+#app-client .page-title { margin: .75rem 0 1.25rem; font-size: 1.75rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; color: var(--c-ink); }
+@media (max-width: 575.98px) { #app-client .page-title { font-size: 1.375rem; margin-bottom: 1rem; } }

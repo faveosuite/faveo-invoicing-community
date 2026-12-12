@@ -29,6 +29,8 @@ class UpdateCartItemRequest extends FormRequest
     {
         return [
             'quantity' => ['sometimes', 'integer', 'min:1'],
+            // Another plan of the same product (CartService checks it belongs, is on sale and priced)
+            'plan_id' => ['sometimes', 'integer'],
             // {"<entitlement id>": quantity} — extras bought with the plan (0 removes one).
             'extras' => ['sometimes', 'array'],
             'extras.*' => ['integer', 'min:0', 'max:9999'],
