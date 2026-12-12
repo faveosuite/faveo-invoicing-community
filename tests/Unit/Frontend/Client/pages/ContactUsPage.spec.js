@@ -136,6 +136,36 @@ describe('ContactUsPage.vue', () => {
         expect(axiosMock.history.post.some(r => r.url.includes('contact-us'))).toBe(true)
     })
 
+    it('replaces the form with the sent message, and can start another', async () => {
+        validateForm.mockResolvedValueOnce(true)
+        axiosMock.onPost('contact-us').reply(200, { message: 'Thanks, we will reply soon.' })
+        await flushPromises()
+        await wrapper.find('form').trigger('submit')
+        await flushPromises()
+
+        expect(wrapper.find('form').exists()).toBe(false)
+        expect(wrapper.find('.contact-sent').text()).toContain('Thanks, we will reply soon.')
+        await wrapper.find('.contact-sent button').trigger('click')
+        expect(wrapper.find('form').exists()).toBe(true)
+    })
+
+    it('starts with the logged-in name and email filled in', async () => {
+        const w = mount(ContactUsPage, {
+            global: {
+                plugins: [createTestingPinia({ initialState: { auth: { user: { first_name: 'Asha', last_name: 'Rao', email: 'asha@example.com' } } } })],
+                stubs: ['alert', 'phone-field', 'recaptcha-field', 'loader', 'router-link'],
+            },
+        })
+        expect(w.vm.form.name).toBe('Asha Rao')
+        expect(w.vm.form.email).toBe('asha@example.com')
+    })
+
+    it('makes email and phone tappable', async () => {
+        await flushPromises()
+        expect(wrapper.find('a[href="mailto:info@example.com"]').exists()).toBe(true)
+        expect(wrapper.find('a[href="tel:+15555555"]').exists()).toBe(true)
+    })
+
     it('onMobileInput strips non-digit characters', () => {
         wrapper.vm.onMobileInput('+1 (555) 555-5555')
         expect(wrapper.vm.form.mobile).toMatch(/^\d+$/)

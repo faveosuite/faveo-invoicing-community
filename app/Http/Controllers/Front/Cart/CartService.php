@@ -79,9 +79,14 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
 
     /**
      * @param  array<mixed>  $data
+     * @return bool true when a plan change dropped add-ons the new plan doesn't sell
      */
-    public function updateItem(Request $request, int|string $itemId, array $data): void
+    public function updateItem(Request $request, int|string $itemId, array $data): bool
     {
+        if (isset($data['plan_id'])) {
+            return $this->changePlan($request, $itemId, (int) $data['plan_id']);
+        }
+
         // Quantity: fulfilment issues one order/licence for the line however many are
         // "bought", so a product that doesn't allow it must stay at 1.
         if (isset($data['quantity']) && ! $this->canModifyQuantity($this->itemProductId($request, $itemId))) {
@@ -97,10 +102,43 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             ], fn ($v): bool => $v !== null));
             $this->recalculateCoupon($item->cart);
 
-            return;
+            return false;
         }
 
         $this->guest->update((int) $itemId, $data);
+
+        return false;
+    }
+
+    /**
+     * Switches a cart line to another plan of its product: on sale, and priced in the cart's
+     * currency. Add-ons the new plan doesn't sell are dropped, so nothing unseen is charged.
+     */
+    private function changePlan(Request $request, int|string $itemId, int $planId): bool
+    {
+        $productId = $this->itemProductId($request, $itemId);
+        $currency = $request->user() ? ($this->dbCart($request->user())->currency ?? 'USD') : $this->guest->currency($this->resolveGuestCurrency($request));
+        if (! Plan::whereKey($planId)->where('status', 1)->exists()) {
+            abort(422, __('message.product_add_cart_no_plan'));
+        }
+        $planId = $this->resolvePlanId(['product_id' => $productId, 'plan_id' => $planId], $currency);
+
+        if (! $request->user()) {
+            $this->guest->update((int) $itemId, ['plan_id' => $planId]);
+
+            return false; // guests pick add-ons after logging in
+        }
+
+        $item = CartItem::findOrFail($itemId);
+        $item->plan_id = $planId;
+        $item->unsetRelation('plan');
+        $onSale = array_column($item->availableExtras($currency), 'entitlement_id');
+        $before = $item->extras ?? [];
+        $item->extras = array_intersect_key($before, array_flip($onSale));
+        $item->save();
+        $this->recalculateCoupon($item->cart);
+
+        return count($item->extras) < count($before);
     }
 
     public function removeItem(Request $request, int|string $itemId): void
@@ -194,6 +232,30 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             'credit_preview' => currencyFormat($creditUsed = min((float) $summary['grand_total'], $credit), $currency, includeSymbol: false),
             'grand_total_after_credit' => currencyFormat((float) $summary['grand_total'] - $creditUsed, $currency, includeSymbol: false),
             'auto_renew_gateways' => $this->autoRenewalGateways($gateways, (float) $summary['grand_total']),
+            'billing' => $this->billingDetails($user),
+        ];
+    }
+
+    /**
+     * Who the invoice is made out to, as checkout's "Billing details" shows it (names, not codes).
+     *
+     * @return array{name: string, company: ?string, email: ?string, address: list<string>, gstin: ?string}
+     */
+    private function billingDetails(Authenticatable $user): array
+    {
+        $country = (string) ($user->country ?? '');
+        $state = (string) ($user->state ?? '');
+
+        return [
+            'name' => trim(($user->first_name ?? '').' '.($user->last_name ?? '')),
+            'company' => $user->company ?: null,
+            'email' => $user->email ?? null,
+            'address' => array_values(array_filter([
+                $user->address ?? null,
+                implode(', ', array_filter([$user->town ?? null, $state !== '' && $country !== '' ? (getStateByCode($country, $state)['name'] ?: $state) : null, $user->zip ?? null])),
+                $country !== '' ? (getCountryByCode($country) ?? $country) : null,
+            ])),
+            'gstin' => $user->gstin ?: null,
         ];
     }
 

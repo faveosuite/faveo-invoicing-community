@@ -8,6 +8,12 @@
         </Skeleton>
 
         <template v-else>
+            <!-- Every product group, to switch here instead of only from the Store menu -->
+            <nav v-if="groups.length > 1" class="store-groups" :aria-label="__('message.store_product_groups')">
+                <RouterLink v-for="g in groups" :key="g.id" :to="`/store/${g.id}`" class="store-group"
+                            :class="{ active: g.id === selectedGroupId }" :aria-current="g.id === selectedGroupId ? 'page' : undefined">{{ g.name }}</RouterLink>
+            </nav>
+
             <!-- Tagline only — the group heading is shown in the page header via setPageTitle() -->
             <div v-if="currentGroup?.tagline" class="text-center mb-5">
                 <p class="text-muted">{{ currentGroup.tagline }}</p>
@@ -29,7 +35,9 @@
                 :currencySymbol="currencySymbol"
                 :cloudSubdomain="cloudSubdomain"
                 :dataCenters="dataCenters"
-                :switcher="currentGroup?.status === true"
+                :terms="terms"
+                :defaultTerm="defaultTerm"
+                :termSavings="termSavings"
             />
         </template>
     </div>
@@ -57,6 +65,9 @@ const cloudSubdomain  = ref('')
 const dataCenters     = ref([])
 const loadingGroups   = ref(true)
 const loadingProducts = ref(false)
+const terms           = ref([])
+const defaultTerm     = ref(null)
+const termSavings     = ref({})
 
 async function loadGroups() {
     try {
@@ -99,6 +110,9 @@ async function selectGroup(groupId) {
         currencySymbol.value  = data.currency_symbol ?? '$'
         cloudSubdomain.value  = data.cloud_subdomain ?? ''
         dataCenters.value     = data.data_centers ?? []
+        terms.value           = data.terms ?? []
+        defaultTerm.value     = data.default_term ?? null
+        termSavings.value     = data.term_savings ?? {}
 
         // heading = headline, falling back to name (resolved server-side).
         setPageTitle(data.group?.heading)

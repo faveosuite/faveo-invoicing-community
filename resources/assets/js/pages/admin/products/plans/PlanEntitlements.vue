@@ -46,10 +46,6 @@
 
                 <p v-if="!rows.length" class="text-center text-muted py-4 mb-0">{{ __('message.plan_features_none_yet') }}</p>
                 <v-client-table v-else ref="tableRef" :data="filtered" :columns="COLUMNS" :options="tableOptions" @pagination="p => (page = p)">
-                    <template #h__select>
-                        <input v-if="pageRows.length" type="checkbox" name="select_all_rows" :checked="allSelected"
-                               :aria-label="__('message.select_all')" @change="selectAll($event.target.checked)" />
-                    </template>
                     <template #select="{ row }">
                         <input type="checkbox" :name="`select_${row.id}`" :checked="selected.includes(row.id)"
                                :aria-label="__('message.plan_select_row', { name: row.label })" @change="toggleRow(row.id, $event.target.checked)" />
@@ -133,7 +129,7 @@
     </div>
 </template>
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
@@ -196,7 +192,11 @@ const COLUMNS  = ['select', 'label', 'category', 'mode', 'gives', 'price', 'acti
 const tableOptions = {
     skin:          'table table-hover table-striped table-bordered align-middle',
     headings: {
-        select:   '',
+        // A render function, not an #h__select slot: v-tables-3 prints a Vue 3 header slot as its source text
+        select:   () => pageRows.value.length ? h('input', {
+            type: 'checkbox', name: 'select_all_rows', checked: allSelected.value,
+            'aria-label': __('message.select_all'), onChange: e => selectAll(e.target.checked),
+        }) : '',
         label:    __('message.entitlement_name'),
         category: __('message.entitlement_category'),
         mode:     __('message.plan_mode'),

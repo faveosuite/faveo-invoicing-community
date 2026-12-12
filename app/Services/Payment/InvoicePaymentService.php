@@ -206,12 +206,15 @@ class InvoicePaymentService
             ? $this->payments->startCardPayment($gateway, $request)
             : $this->payments->start($gateway, $request);
 
-        PaymentAttempt::create([
+        // Stripe's idempotency key hands back the same PaymentIntent when the same payment is
+        // asked for again (a second click, a reload): that intent's attempt is already on record.
+        PaymentAttempt::createOrFirst([
+            'gateway' => strtolower($gateway),
+            'gateway_reference' => $session->id,
+        ], [
             'payable_type' => Invoice::class,
             'payable_id' => $invoice->id,
             'user_id' => $invoice->user_id,
-            'gateway' => strtolower($gateway),
-            'gateway_reference' => $session->id,
             'amount_minor' => $amountMinor,
             'currency' => $request->currency,
             'credit_applied' => $creditApplied,

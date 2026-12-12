@@ -1,7 +1,8 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
+const mockReplace = jest.fn(() => Promise.resolve())
+jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: mockReplace }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
 
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
@@ -97,9 +98,9 @@ describe('CheckoutPage.vue', () => {
         expect(wrapper.find('.fa-shopping-cart').exists()).toBeTruthy()
     })
 
-    it('shows the item list when cart has items', async () => {
+    it('lists the cart plans in the order summary', async () => {
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('li.co-item').exists()).toBeTruthy()
+        expect(wrapper.find('.cart-sum-item').text()).toContain('Product A')
     })
 
     it('shows payment gateway radio buttons', async () => {
@@ -116,9 +117,12 @@ describe('CheckoutPage.vue', () => {
         expect(wrapper.find('.fa-shopping-cart').exists()).toBeTruthy()
     })
 
-    it('shows coupon input when cart mode and no coupon applied', async () => {
+    it('opens the coupon field from its link when cart mode and no coupon applied', async () => {
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('input[type="text"]').exists()).toBeTruthy()
+        expect(wrapper.find('input[name="coupon_code"]').exists()).toBeFalsy()
+        await wrapper.find('[aria-controls="coupon-box"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('input[name="coupon_code"]').exists()).toBeTruthy()
     })
 
     it('hides coupon input for an all-free cart (nothing to discount)', async () => {
@@ -182,11 +186,6 @@ describe('CheckoutPage.vue', () => {
         expect(wrapper.find('img').exists()).toBe(true)
     })
 
-    it('shows product placeholder when item has no image', async () => {
-        await wrapper.vm.$nextTick()
-        expect(wrapper.find('.fa-box').exists()).toBe(true)
-    })
-
     it('shows tax total in summary when tax > 0', async () => {
         wrapper = createWrapper({
             ...cartStateWithItems,
@@ -230,7 +229,7 @@ describe('CheckoutPage.vue — proceed()', () => {
         expect(axiosMock.history.post.length).toBe(0)
     })
 
-    it('proceed POST /my-cart/place-order on success and pushes /place-order', async () => {
+    it('proceed POST /my-cart/place-order, then pays the new invoice on this page', async () => {
         axiosMock.onPost('/my-cart/place-order').reply(200, { data: { invoice_id: 99 } })
         wrapper.vm.selectedGateway = 'stripe'
 
@@ -238,6 +237,28 @@ describe('CheckoutPage.vue — proceed()', () => {
         await flushPromises()
 
         expect(axiosMock.history.post.some(r => r.url.includes('/my-cart/place-order'))).toBe(true)
+        expect(mockReplace).toHaveBeenCalledWith({ path: '/checkout', query: { invoice: 99, gateway: 'stripe', use_credit: '0', pay: '1' } })
+    })
+
+    it('turns renewal on, with no question, when the payment method can renew', async () => {
+        wrapper = createWrapper({ ...cartStateWithItems, cart: { ...cartStateWithItems.cart, auto_renew_gateways: ['stripe'] } })
+        axiosMock.onPost('/my-cart/place-order').reply(200, { data: { invoice_id: 99 } })
+        wrapper.vm.selectedGateway = 'stripe'
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('message.co_renews_note')
+
+        await wrapper.vm.proceed()
+        await flushPromises()
+        expect(JSON.parse(axiosMock.history.post[0].data).auto_renew_opt_in).toBe(true)
+    })
+
+    it('leaves renewal off for a method that cannot renew', async () => {
+        axiosMock.onPost('/my-cart/place-order').reply(200, { data: { invoice_id: 99 } })
+        wrapper.vm.selectedGateway = 'stripe'
+        await wrapper.vm.proceed()
+        await flushPromises()
+        expect(JSON.parse(axiosMock.history.post[0].data).auto_renew_opt_in).toBe(false)
+        expect(wrapper.text()).not.toContain('message.co_renews_note')
     })
 
     it('proceed resets placing to false on API error', async () => {
@@ -301,8 +322,8 @@ describe('CheckoutPage.vue — applyCode()', () => {
     })
 })
 
-// ─── removeCoupon() and remove() tests ───────────────────────────────────────
-describe('CheckoutPage.vue — removeCoupon() and remove()', () => {
+// ─── removeCoupon() tests ───────────────────────────────────────
+describe('CheckoutPage.vue — removeCoupon()', () => {
     let wrapper
     let axiosMock
 
@@ -329,42 +350,6 @@ describe('CheckoutPage.vue — removeCoupon() and remove()', () => {
         expect(cartStore.fetchCheckout).toHaveBeenCalled()
     })
 
-    it('remove asks first, then calls cartStore.removeItem and fetchCheckout', async () => {
-        const { useCartStore } = await import('@/core/stores/cart')
-        const cartStore = useCartStore()
-        cartStore.removeItem = jest.fn().mockResolvedValue()
-        cartStore.fetchCheckout = jest.fn().mockResolvedValue()
-
-        wrapper.vm.removingId = 1
-        await wrapper.vm.confirmRemove()
-        await flushPromises()
-
-        expect(cartStore.removeItem).toHaveBeenCalledWith(1)
-        expect(cartStore.fetchCheckout).toHaveBeenCalled()
-    })
-})
-
-// ─── onLogoError() tests ─────────────────────────────────────────────────────
-describe('CheckoutPage.vue — onLogoError()', () => {
-    let wrapper
-
-    beforeEach(() => {
-        wrapper = createWrapper(cartStateWithItems)
-    })
-
-    it('onLogoError replaces broken img with a span containing the gateway name', () => {
-        const img = document.createElement('img')
-        img.src = 'http://x.com/stripe.png'
-        const parent = document.createElement('div')
-        parent.appendChild(img)
-
-        const fakeEvent = { target: img }
-        wrapper.vm.onLogoError(fakeEvent, 'stripe')
-
-        expect(parent.querySelector('span')).not.toBeNull()
-        expect(parent.querySelector('span').textContent).toBe('stripe')
-        expect(parent.querySelector('img')).toBeNull()
-    })
 })
 
 // ─── gateways watcher ────────────────────────────────────────────────────────
@@ -384,16 +369,12 @@ describe('CheckoutPage.vue — gateways watcher auto-selects first gateway', () 
 })
 
 // ─── displayItems computed ────────────────────────────────────────────────────
-describe('CheckoutPage.vue — displayItems computed (cart mode)', () => {
-    it('maps cart items to displayItems shape', async () => {
-        const wrapper = createWrapper(cartStateWithItems)
+describe('CheckoutPage.vue — summaryItems computed (cart mode)', () => {
+    it('maps cart items to the summary lines, with the price before the offer', async () => {
+        const items = [{ id: 1, name: 'Product A', quantity: 1, period: '1 Year', plan_total: '90.00', plan_original_total: '100.00', extras: [] }]
+        const wrapper = createWrapper({ ...cartStateWithItems, cart: { ...cartStateWithItems.cart, items } })
         await wrapper.vm.$nextTick()
-        const items = wrapper.vm.displayItems
-        expect(items[0]).toMatchObject({
-            id: 1,
-            name: 'Product A',
-            line_total: 99,
-        })
+        expect(wrapper.vm.summaryItems[0]).toMatchObject({ id: 1, name: 'Product A', amount: '90.00', was: '100.00', line: 'message.cart_period_line' })
     })
 })
 

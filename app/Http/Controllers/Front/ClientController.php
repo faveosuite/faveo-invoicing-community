@@ -625,15 +625,8 @@ class ClientController extends BaseClientController
                 ->get()
                 ->filter(fn ($plan) => $plan->planPrice->isNotEmpty());
 
-            $planOptions = $plans->map(function ($plan) use ($currency): array {
-                $planPrice = $plan->planPrice->first();
-                $renewPrice = $planPrice instanceof PlanPrice ? $planPrice->renew_price : 0;
-
-                return [
-                    'id' => $plan->id,
-                    'name' => $plan->name.' (Renewal price: '.currencyFormat($renewPrice, $currency, includeSymbol: true).')',
-                ];
-            })->values();
+            // Names only: the renew window prices the chosen plan line by line
+            $planOptions = $plans->map(fn ($plan): array => ['id' => $plan->id, 'name' => $plan->name])->values();
 
             return successResponse('', [
                 'plans' => $planOptions,

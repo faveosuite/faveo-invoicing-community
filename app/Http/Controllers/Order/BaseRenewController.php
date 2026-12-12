@@ -135,6 +135,8 @@ class BaseRenewController extends Controller
             return successResponse('', [
                 'formatted_price' => $formattedCurrency,
                 'renewalPrice' => currencyFormat($renewalPrice, $currency, includeSymbol: false),
+                // What the total is made of: the plan, then each add-on that renews with it
+                'lines' => $this->renewalLines((int) $orderId, $planDetails['plan']),
             ]);
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -212,5 +214,27 @@ class BaseRenewController extends Controller
         $sales = resolve(EntitlementSalesService::class);
 
         return max(0.0, $sales->planPrice($planPrice, 'renewal') + $sales->renewalCost($orderId, $planPrice->currency, $planPrice->plan));
+    }
+
+    /**
+     * The renewal total line by line, as {@see renewalCost} adds it up: the plan's renewal price,
+     * then each add-on that renews (an extra below what the plan includes takes its price off).
+     *
+     * @param  PlanPrice|null  $planPrice  the plan_prices row in the customer's currency
+     * @return list<array{label: string, quantity: int, amount: string}>
+     */
+    private function renewalLines(int $orderId, ?object $planPrice): array
+    {
+        if (! $planPrice) {
+            return [];
+        }
+        $sales = resolve(EntitlementSalesService::class);
+        $money = fn (float $v): string => currencyFormat($v, $planPrice->currency, includeSymbol: true);
+        $lines = [['label' => (string) $planPrice->plan?->name, 'quantity' => 1, 'amount' => $money($sales->planPrice($planPrice, 'renewal'))]];
+        foreach ($sales->renewalExtras($orderId, $planPrice->currency, $planPrice->plan) as $extra) {
+            $lines[] = ['label' => $extra['label'], 'quantity' => $extra['quantity'], 'amount' => $money($extra['unit_price'] * $extra['quantity'])];
+        }
+
+        return $lines;
     }
 }

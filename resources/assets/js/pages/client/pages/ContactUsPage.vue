@@ -1,154 +1,117 @@
 <template>
-  <div>
-    <Alert componentName="contact-us-page" />
-
+  <div class="contact-page">
     <div v-if="loadingInfo" class="row justify-content-center py-3"><loader /></div>
 
-    <div v-else class="row py-4">
-      <!-- Contact form -->
-      <div class="col-lg-6">
-        <h1 class="font-weight-bold text-8 mt-2 mb-0">{{ __('message.contact_us') }}</h1>
-        <p class="mb-4">{{ __('message.feel_free') }}</p>
+    <template v-else>
+      <!-- 1. Header -->
+      <header class="contact-hero">
+        <h1 class="contact-title">{{ __('message.contact_us') }}</h1>
+        <p class="contact-lede">{{ __('message.feel_free') }}</p>
+      </header>
 
-        <form @submit.prevent="submit">
-          <div class="row">
-            <div class="form-group col-lg-6">
-              <label for="contact-name" class="form-label text-dark">
-                {{ __('message.name') }} <span class="text-color-danger">*</span>
-              </label>
-              <input
-                id="contact-name"
-                type="text"
-                name="conName"
-                autocomplete="name"
-                spellcheck="false"
-                :aria-invalid="errors.name ? 'true' : undefined"
-                :aria-describedby="errors.name ? 'contact-name-error' : undefined"
-                maxlength="100"
-                class="form-control"
-                :class="{ 'is-invalid': errors.name }"
-                v-model="form.name"
-                @input="setFieldError('name', undefined)"
-              />
-              <div v-if="errors.name" id="contact-name-error" class="invalid-feedback d-block" role="alert">{{ errors.name }}</div>
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <!-- 3. Message form / 4. sent -->
+          <section class="contact-card" aria-labelledby="contact-form-h">
+            <div v-if="sent" class="contact-sent" role="status">
+              <span class="contact-sent-icon" aria-hidden="true"><i class="fas fa-check"></i></span>
+              <h2 id="contact-form-h" class="contact-card-title">{{ __('message.contact_sent_title') }}</h2>
+              <p class="contact-sent-text">{{ sent }}</p>
+              <button type="button" class="btn btn-light" @click="sent = ''">{{ __('message.contact_send_another') }}</button>
             </div>
-            <div class="form-group col-lg-6">
-              <label for="contact-email" class="form-label text-dark">
-                {{ __('message.email_address') }} <span class="text-color-danger">*</span>
-              </label>
-              <input
-                id="contact-email"
-                type="email"
-                name="email"
-                autocomplete="email"
-                spellcheck="false"
-                :aria-invalid="errors.email ? 'true' : undefined"
-                :aria-describedby="errors.email ? 'contact-email-error' : undefined"
-                maxlength="100"
-                class="form-control"
-                :class="{ 'is-invalid': errors.email }"
-                v-model="form.email"
-                @input="setFieldError('email', undefined)"
-              />
-              <div v-if="errors.email" id="contact-email-error" class="invalid-feedback d-block" role="alert">{{ errors.email }}</div>
-            </div>
-          </div>
 
-          <div class="row">
-            <div class="form-group col">
-              <label class="form-label text-dark" for="Mobile">
-                {{ __('message.mobile') }} <span class="text-color-danger">*</span>
-              </label>
-              <PhoneField
-                name="Mobile"
-                :value="form.mobile"
-                :error="errors.mobile"
-                :onChange="onMobileInput"
-                @countryChange="onCountryChange"
-              />
-            </div>
-          </div>
+            <template v-else>
+              <h2 id="contact-form-h" class="contact-card-title">{{ __('message.contact_form_title') }}</h2>
+              <Alert :componentName="COMPONENT" />
+              <form novalidate @submit.prevent="submit">
+                  <div class="row">
+                    <ClientField class="col-lg-6" name="conName" :label="__('message.name')" required autocomplete="name" :spellcheck="false" maxlength="100"
+                                 v-model="form.name" :error="errors.name" @update:modelValue="setFieldError('name', undefined)" />
+                    <ClientField class="col-lg-6" name="email" type="email" :label="__('message.email_address')" required autocomplete="email" maxlength="100"
+                                 v-model="form.email" :error="errors.email" @update:modelValue="setFieldError('email', undefined)" />
+                  </div>
 
-          <div class="row">
-            <div class="form-group col">
-              <label for="contact-message" class="form-label text-dark">
-                {{ __('message.contact_message') }} <span class="text-color-danger">*</span>
-              </label>
-              <textarea
-                id="contact-message"
-                name="conmessage"
-                :aria-invalid="errors.message ? 'true' : undefined"
-                :aria-describedby="errors.message ? 'contact-message-error' : undefined"
-                maxlength="5000"
-                rows="8"
-                class="form-control"
-                :class="{ 'is-invalid': errors.message }"
-                v-model="form.message"
-                @input="setFieldError('message', undefined)"
-              ></textarea>
-              <div v-if="errors.message" id="contact-message-error" class="invalid-feedback d-block" role="alert">{{ errors.message }}</div>
-            </div>
-          </div>
+                  <div class="row">
+                    <div class="form-group col">
+                      <label class="form-label text-dark" for="Mobile">
+                        {{ __('message.mobile') }} <span class="text-color-danger">*</span>
+                      </label>
+                      <PhoneField
+                        name="Mobile"
+                        :value="form.mobile"
+                        :error="errors.mobile"
+                        :onChange="onMobileInput"
+                        @countryChange="onCountryChange"
+                      />
+                    </div>
+                  </div>
 
-          <div class="row">
-            <div class="form-group col">
-              <RecaptchaField ref="captchaRef" action="contact" />
-            </div>
-          </div>
+                  <ClientField name="conmessage" type="textarea" :label="__('message.contact_message')" required rows="8" maxlength="5000"
+                               v-model="form.message" :error="errors.message" @update:modelValue="setFieldError('message', undefined)" />
 
-          <div class="row">
-            <div class="form-group col">
-              <button
-                type="submit"
-                class="btn btn-primary btn-modern"
-                :disabled="submitting"
-              >
-                <span v-if="submitting" class="spinner-border spinner-border-sm me-1" aria-hidden="true" />
-                {{ __('message.contact_send_msg') }}
-              </button>
-            </div>
-          </div>
-        </form>
+                  <div class="row">
+                    <div class="form-group col">
+                      <RecaptchaField ref="captchaRef" action="contact" />
+                    </div>
+                  </div>
+
+                  <button type="submit" class="btn btn-primary btn-modern btn-px-4 contact-submit" :disabled="submitting">
+                    <span v-if="submitting" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    <i v-else class="fas fa-paper-plane me-2" aria-hidden="true"></i>{{ __('message.contact_send_msg') }}
+                  </button>
+              </form>
+            </template>
+          </section>
+        </div>
+        <div class="col-lg-5">
+          <!-- Other ways to reach us: one compact card, a row each -->
+          <aside v-if="info" class="contact-card" aria-labelledby="contact-ways-h">
+            <h2 id="contact-ways-h" class="contact-card-title">{{ __('message.contact_other_ways') }}</h2>
+            <ul class="contact-ways list-unstyled mb-0">
+              <li v-if="info.company_email">
+                <span class="contact-way-icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
+                <div class="contact-way-body">
+                  <h3 class="contact-way-title">{{ __('message.email') }}</h3>
+                  <a :href="`mailto:${info.company_email}`" class="contact-way-value text-break">{{ info.company_email }}</a>
+                </div>
+              </li>
+              <li v-if="info.phone">
+                <span class="contact-way-icon" aria-hidden="true"><i class="fas fa-phone"></i></span>
+                <div class="contact-way-body">
+                  <h3 class="contact-way-title">{{ __('message.phone') }}</h3>
+                  <a :href="`tel:+${info.phone_code}${String(info.phone).replace(/\s/g, '')}`" class="contact-way-value">+{{ info.phone_code }} {{ info.phone }}</a>
+                </div>
+              </li>
+              <li v-if="address">
+                <span class="contact-way-icon" aria-hidden="true"><i class="fas fa-location-dot"></i></span>
+                <div class="contact-way-body">
+                  <h3 class="contact-way-title">{{ __('message.our_office') }}</h3>
+                  <address class="contact-way-text">{{ address }}</address>
+                  <a :href="`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`" target="_blank" rel="noopener" class="co-link contact-way-link">
+                    {{ __('message.contact_open_maps') }}<span class="visually-hidden"> ({{ __('message.opens_new_tab') }})</span>
+                  </a>
+                </div>
+              </li>
+            </ul>
+          </aside>
+        </div>
       </div>
-
-      <!-- Office info -->
-      <div class="col-lg-6">
-        <template v-if="info">
-          <h2 class="office-heading mt-2 mb-1">{{ __('message.our_office') }}</h2>
-          <ul class="list list-icons list-icons-style-3 mt-2">
-            <li>
-              <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
-              <strong class="text-dark">{{ __('message.address') }}:</strong>
-              {{ info.address }}<br>
-              {{ [info.city, info.state, info.country, info.zip].filter(Boolean).join(', ') }}
-            </li>
-            <li>
-              <i class="fas fa-phone" aria-hidden="true"></i>
-              <strong class="text-dark">{{ __('message.phone') }}:</strong>
-              +{{ info.phone_code }} {{ info.phone }}
-            </li>
-            <li>
-              <i class="fas fa-envelope" aria-hidden="true"></i>
-              <strong class="text-dark">{{ __('message.email') }}: </strong>
-              <a :href="`mailto:${info.company_email}`">{{ info.company_email }}</a>
-            </li>
-          </ul>
-        </template>
-      </div>
-    </div>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, computed, onMounted } from 'vue'
 import { useForm } from 'vee-validate'
 import { validateForm } from '@/helpers/formUtils.js'
 import { __ } from '@/plugins/i18n'
 import { useAlertStore } from '@/core/stores/alert'
+import { useAuthStore } from '@/core/stores/auth'
 import { contactUsSchema } from '@/validations/client/contactUsValidations'
 import http from '@/plugins/axios'
 import Alert from '@/components/Reusable/Alert.vue'
 import PhoneField from '@/components/Reusable/FormField/PhoneField.vue'
+import ClientField from '@/themes/porto/components/forms/ClientField.vue'
 import { RecaptchaField } from '@recaptcha'
 
 const COMPONENT = 'contact-us-page'
@@ -162,9 +125,19 @@ const loadingInfo = ref(true)
 const info        = ref(null)
 const honeypot    = ref(null)
 
+// Logged in: who's writing is already known, so start with it filled in
+const authUser = useAuthStore().user
+const signedInName  = () => [authUser?.first_name, authUser?.last_name].filter(Boolean).join(' ')
+const signedInEmail = () => authUser?.email ?? ''
+const sent = ref('') // the server's "message sent" text, shown in place of the form
+
+const address = computed(() => info.value
+  ? [info.value.address, info.value.city, info.value.state, info.value.country, info.value.zip].filter(Boolean).join(', ')
+  : '')
+
 const form = reactive({
-  name:         '',
-  email:        '',
+  name:         signedInName(),
+  email:        signedInEmail(),
   mobile:       '',
   country_code: '',
   message:      '',
@@ -219,18 +192,14 @@ async function submit() {
       }
     }
     const res = await http.post('contact-us', payload)
-    form.name         = ''
-    form.email        = ''
+    form.name         = signedInName()
+    form.email        = signedInEmail()
     form.mobile       = ''
     form.country_code = ''
     form.message      = ''
     setErrors({})
     captchaRef.value?.reset()
-    alertStore.setAlert({
-      message:        res?.data?.message ?? __('message.message_sent_successfully_400'),
-      type:           'success',
-      component_name: COMPONENT,
-    })
+    sent.value = res?.data?.message ?? __('message.message_sent_successfully_400')
   } catch (e) {
     if (e?.response?.data?.data?.show_v2_recaptcha) {
       captchaRef.value?.triggerFallback()
@@ -249,12 +218,32 @@ async function submit() {
 </script>
 
 <style scoped>
-/* Section title for the office block (Porto uppercases h3, so undo that). */
-.office-heading {
-  font-size: 1.8em;
-  font-weight: 700;
-  line-height: 1.3;
-  text-transform: none;
-  color: var(--c-primary);
+.contact-page { max-width: 1080px; margin: 0 auto; padding: 1.5rem 0 2.5rem; }
+.contact-hero { text-align: center; margin-bottom: 2rem; }
+.contact-title { margin: 0 0 .5rem; font-size: 2rem; font-weight: 700; color: var(--c-ink); }
+.contact-lede { max-width: 52ch; margin: 0 auto; color: var(--c-text); text-wrap: pretty; }
+
+.contact-ways > li { display: flex; gap: 1rem; padding: 1rem 0; }
+.contact-ways > li + li { border-top: 1px solid var(--c-line); }
+.contact-ways > li:first-child { padding-top: 0; }
+.contact-ways > li:last-child { padding-bottom: 0; }
+.contact-way-body { min-width: 0; }
+.contact-way-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c-primary-soft); color: var(--c-primary); }
+.contact-way-title { margin: 0 0 .125rem; text-transform: none; letter-spacing: normal; font-size: .8125rem; font-weight: 500; line-height: 1.4; color: var(--c-muted); }
+.contact-way-value { font-weight: 600; color: var(--c-ink); text-decoration: none; }
+.contact-way-value:hover { color: var(--c-primary); text-decoration: underline; }
+.contact-way-text { margin: 0; font-style: normal; font-weight: 600; color: var(--c-ink); line-height: 1.5; }
+.contact-way-link { display: inline-block; margin-top: .375rem; font-size: .875rem; }
+
+.contact-card { padding: 1.75rem; background: #fff; border: 1px solid var(--c-line); border-radius: 14px; box-shadow: 0 1px 3px rgba(16, 24, 40, .06); }
+.contact-card-title { margin: 0 0 1.25rem; font-size: 1.25rem; font-weight: 700; color: var(--c-ink); }
+.contact-submit { margin-top: .5rem; }
+
+.contact-sent { padding: 1.5rem 0; text-align: center; }
+.contact-sent-icon { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin-bottom: 1rem; border-radius: 50%; background: var(--c-success); color: #fff; font-size: 1.5rem; box-shadow: 0 0 0 8px var(--c-success-soft); }
+.contact-sent .contact-card-title { margin-bottom: .5rem; }
+.contact-sent-text { max-width: 44ch; margin: 0 auto 1.25rem; color: var(--c-text); }
+@media (max-width: 575px) {
+  .contact-card { padding: 1.25rem; }
 }
 </style>

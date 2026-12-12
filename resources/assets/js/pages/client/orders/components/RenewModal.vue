@@ -12,43 +12,44 @@
             <Alert componentName="renew-modal" />
             <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
             <template v-else>
-                <!-- Current order info -->
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="fw-semibold text-dark">{{ __('message.current_plan') }}</span>
-                    <span class="text-dark">{{ order?.current_plan || '—' }}</span>
-                </div>
-                <!-- Agents only for products sold by agents (from the license code: 0 = unlimited) -->
-                <div v-if="order?.agents != null" class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="fw-semibold text-dark">{{ __('message.agents') }}</span>
-                    <span class="text-dark">{{ order.agents || __('message.unlimited') }}</span>
-                </div>
-                <!-- What renews with the plan, so the price below makes sense -->
-                <div v-if="renewing.length" class="d-flex justify-content-between align-items-start gap-3 mb-2">
-                    <span class="fw-semibold text-dark text-nowrap">{{ __('message.renew_addons') }}</span>
-                    <span class="text-dark text-end">{{ renewing.slice(0, 4).map(e => e.label).join(', ') }}<template v-if="renewing.length > 4"> {{ __('message.renew_addons_more', { count: renewing.length - 4 }) }}</template></span>
-                </div>
-                <div class="border-bottom mb-3"></div>
+                <p v-if="order?.product_name" class="renew-product">
+                    {{ order.product_name }}<span v-if="order.number" class="renew-number"> #{{ order.number }}</span>
+                </p>
 
-                <DynamicSelect name="plan"
-                             :label="__('message.plans')"
-                             :elements="plans"
-                             :value="selectedPlan"
-                             :onChange="onPlanChange"
-                             :required="true" />
+                <!-- Period: a choice when there is one, else the one plan in a read-only box (as in the cart) -->
+                <!-- Nothing to offer (no plan priced to renew in this currency): say so, not a blank window -->
+                <p v-if="!plans.length" class="renew-empty mb-0" role="status">
+                    {{ __('message.renew_no_plans') }} <RouterLink to="/contact-us" class="co-link">{{ __('message.contact_us') }}</RouterLink>
+                </p>
 
-                <div v-if="order?.autorenewal_enabled" class="form-check mt-3">
-                    <input id="renew-auto-renew-opt-in" v-model="optIn" class="form-check-input" type="checkbox">
-                    <label for="renew-auto-renew-opt-in" class="form-check-label">{{ __('message.auto_renewal_turn_on_with_renewal') }}</label>
+                <div v-else class="renew-period">
+                    <DynamicSelect v-if="plans.length > 1" name="renew-plan" :label="__('message.cart_period')"
+                                   :elements="plans" :value="selectedPlan" :disabled="pricing"
+                                   :clearable="false" :searchable="false" :onChange="p => p && onPlanChange(p)" />
+                    <template v-else-if="selectedPlan">
+                        <span id="renew-plan-label" class="form-label fw-semibold text-dark d-block">{{ __('message.cart_period') }}</span>
+                        <span class="form-control renew-fixed" role="textbox" aria-readonly="true" aria-labelledby="renew-plan-label">{{ selectedPlan.name }}</span>
+                    </template>
                 </div>
 
-                <!-- Price summary -->
-                <!-- Live: the new price is read out after a plan change -->
+                <!-- What the price is made of; live, so a plan change is read out -->
                 <div aria-live="polite">
-                <p v-if="pricing" class="small text-muted mb-0 mt-2"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
-                <div v-else-if="price" class="d-flex justify-content-between align-items-center border-top pt-3 mt-1">
-                    <span class="fw-bold text-dark">{{ __('message.price_to_be_paid') }}</span>
-                    <span class="fw-bold text-dark fs-5 tabular-nums">{{ price }}</span>
-                </div>
+                    <p v-if="pricing" class="small text-muted mb-0 mt-3"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
+                    <template v-else-if="price">
+                        <ul class="renew-lines list-unstyled">
+                            <li v-for="(line, i) in lines" :key="i">
+                                <span class="min-w-0">{{ line.label }}<template v-if="line.quantity > 1"> × {{ line.quantity }}</template></span>
+                                <span class="renew-amt">{{ line.amount }}</span>
+                            </li>
+                        </ul>
+                        <div class="renew-total">
+                            <span>{{ __('message.total') }}</span>
+                            <span class="renew-amt">{{ price }}</span>
+                        </div>
+                        <p class="renew-note">{{ __('message.renew_taxes_note') }}</p>
+                        <p v-if="lines.length > 1" class="renew-note">{{ __('message.renew_change_addons') }}</p>
+                        <p v-if="renews" class="renew-note">{{ __('message.co_renews_note') }}</p>
+                    </template>
                 </div>
             </template>
         </template>
@@ -56,9 +57,10 @@
             <action-button action="cancel" @click="close" />
             <action-button
                 action="confirm"
-                :label="__('message.renew')"
+                icon="fas fa-lock"
+                :label="__('message.co_continue_to_payment')"
                 :loading="submitting"
-                :disabled="!selectedPlan"
+                :disabled="!selectedPlan || pricing"
                 @click="submit"
             />
         </template>
@@ -66,12 +68,13 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { __ } from '@/plugins/i18n'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
 import Alert from '@/components/Reusable/Alert.vue'
+import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 
 const props = defineProps({
     show:  { type: Boolean, default: false },
@@ -90,9 +93,10 @@ const plans        = ref([])
 const selectedPlan = ref(null)
 const price        = ref('')
 const pricing      = ref(false)
-// The order's add-ons that renew (quantity > 0 at the next renewal)
-const renewing     = ref([])
-const optIn        = ref(false)
+// The total line by line (plan, then each add-on that renews), from the server
+const lines        = ref([])
+// Renewal turns auto-renew on whenever the order can auto-renew (as checkout does); the note says so
+const renews       = computed(() => !!props.order?.autorenewal_enabled || props.autoRenewOptIn)
 
 // Load renewal plans whenever the modal opens.
 watch(() => props.show, async (open) => {
@@ -100,8 +104,7 @@ watch(() => props.show, async (open) => {
     plans.value        = []
     selectedPlan.value = null
     price.value        = ''
-    renewing.value     = []
-    optIn.value        = props.autoRenewOptIn
+    lines.value        = []
     if (!props.order?.product_id) return
 
     loading.value = true
@@ -111,9 +114,6 @@ watch(() => props.show, async (open) => {
         })
         plans.value = res.data?.data?.plans ?? []
         if (plans.value.length) await onPlanChange(plans.value[0])
-        // Only an extra: the renewal still works without it
-        renewing.value = await http.get(`/my-order/${props.order.id}/extras`)
-            .then(r => (r.data?.data?.extras ?? []).filter(e => e.renew_quantity > 0), () => [])
     } catch (e) { errorHandler(e, 'renew-modal') }
     finally { loading.value = false }
 })
@@ -135,6 +135,7 @@ async function fetchCost() {
             params: { plan: selectedPlan.value.id, order: props.order?.id },
         })
         price.value = res.data?.data?.formatted_price ?? ''
+        lines.value = res.data?.data?.lines ?? []
     } catch (e) { errorHandler(e, 'renew-modal') } finally { pricing.value = false }
 }
 
@@ -145,7 +146,7 @@ async function submit() {
         const res = await http.post(`/client/renew/${props.order?.sub_id}`, {
             plan: selectedPlan.value.id,
             user: props.order?.client_id,
-            auto_renew_opt_in: optIn.value,
+            auto_renew_opt_in: renews.value,
         })
         const invoiceId = res.data?.data?.invoice_id
         if (invoiceId) router.push({ path: '/checkout', query: { invoice: invoiceId } })
@@ -157,3 +158,17 @@ async function submit() {
     }
 }
 </script>
+
+<style scoped>
+.renew-product { margin: 0 0 1rem; font-weight: 600; color: var(--c-ink); }
+.renew-number { font-weight: 400; color: var(--c-muted); }
+:is(#app-client, .modal) .renew-fixed.form-control:not(.form-control-lg) { background: var(--c-bg); color: var(--c-ink); cursor: default; }
+.renew-lines { margin: 1.25rem 0 0; padding: 0; }
+.renew-lines li { display: flex; justify-content: space-between; gap: 1rem; padding: .375rem 0; font-size: .875rem; color: var(--c-text); }
+.renew-amt { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--c-ink); }
+.renew-total { display: flex; justify-content: space-between; gap: 1rem; margin-top: .5rem; padding-top: .75rem; border-top: 1px solid var(--c-line); font-weight: 700; color: var(--c-ink); }
+.renew-total .renew-amt { font-size: 1.125rem; }
+.renew-empty { color: var(--c-text); }
+.renew-note { margin: .5rem 0 0; font-size: .8125rem; color: var(--c-muted); }
+.min-w-0 { min-width: 0; }
+</style>

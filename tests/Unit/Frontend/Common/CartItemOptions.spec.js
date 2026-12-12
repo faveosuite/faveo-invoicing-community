@@ -2,30 +2,29 @@ jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: je
 
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
-import CartCustomizeModal from '@/themes/porto/components/cart/CartCustomizeModal.vue'
+import CartItemOptions from '@/themes/porto/components/cart/CartItemOptions.vue'
 import { useAuthStore } from '@/core/stores/auth'
 
-const Modal = { props: ['showModal'], template: '<div v-if="showModal"><slot name="title" /><slot name="fields" /><slot name="controls" /></div>' }
 
 const item = {
     id: 9, name: 'Helpdesk', period: '1 Year', currency_symbol: '$', line_total: '120.00', quantity: 1,
     can_modify_quantity: false,
     extras: [
-        { entitlement_id: 3, label: 'Storage', type: 'number', quantity: 2, included: 10, unit_price: '2.00' },
-        { entitlement_id: 4, label: 'Chat', type: 'boolean', quantity: 0, included: null, unit_price: '10.00' },
+        { entitlement_id: 3, label: 'Storage', type: 'number', quantity: 2, included: 10, unit_price: '2.00', line_total: '4.00' },
+        { entitlement_id: 4, label: 'Chat', type: 'boolean', quantity: 0, included: null, unit_price: '10.00', line_total: '0.00' },
     ],
 }
 
 function make() {
-    const wrapper = mount(CartCustomizeModal, {
+    const wrapper = mount(CartItemOptions, {
         props: { item },
-        global: { plugins: [createTestingPinia()], stubs: { Modal, 'router-link': true } },
+        global: { plugins: [createTestingPinia()], stubs: { 'router-link': true } },
     })
     useAuthStore().isAuthenticated = true
     return wrapper
 }
 
-describe('CartCustomizeModal.vue', () => {
+describe('CartItemOptions.vue', () => {
     it('starts a limit the plan includes at the plan amount, and never below it', async () => {
         const wrapper = make()
         await wrapper.vm.$nextTick()
@@ -41,9 +40,9 @@ describe('CartCustomizeModal.vue', () => {
     })
 
     it('keeps the minus button off at the included amount', async () => {
-        const wrapper = mount(CartCustomizeModal, {
+        const wrapper = mount(CartItemOptions, {
             props: { item: { ...item, extras: [{ ...item.extras[0], quantity: 0 }] } },
-            global: { plugins: [createTestingPinia()], stubs: { Modal, 'router-link': true } },
+            global: { plugins: [createTestingPinia()], stubs: { 'router-link': true } },
         })
         useAuthStore().isAuthenticated = true
         await wrapper.vm.$nextTick()
@@ -54,9 +53,9 @@ describe('CartCustomizeModal.vue', () => {
 
     it('sells agents as an extra; a plan that includes 0 keeps at least one', async () => {
         const agents = { entitlement_id: 1, label: 'Agents', type: 'number', quantity: 1, included: 0, min: 1, unit_price: '30.00' }
-        const wrapper = mount(CartCustomizeModal, {
+        const wrapper = mount(CartItemOptions, {
             props: { item: { ...item, extras: [agents] } },
-            global: { plugins: [createTestingPinia()], stubs: { Modal, 'router-link': true } },
+            global: { plugins: [createTestingPinia()], stubs: { 'router-link': true } },
         })
         useAuthStore().isAuthenticated = true
         await wrapper.vm.$nextTick()
@@ -74,7 +73,13 @@ describe('CartCustomizeModal.vue', () => {
         await wrapper.vm.$nextTick()
         expect(wrapper.vm.topUps.map(e => e.label)).toEqual(['Storage'])
         expect(wrapper.vm.addons.map(e => e.label)).toEqual(['Chat'])
-        expect(wrapper.find('#extra-9-4').exists()).toBe(true) // Chat keeps its checkbox
-        expect(wrapper.find('#extra-9-3').exists()).toBe(false) // Storage is a stepper, not a tick
+        expect(wrapper.find('input[name="extra-9-4"]').exists()).toBe(true) // Chat keeps its checkbox
+        expect(wrapper.find('input[name="extra-9-3"]').exists()).toBe(false) // Storage is a stepper, not a tick
+    })
+
+    it('shows what each chosen extra adds, next to its control', async () => {
+        const wrapper = make()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.opt-amt').map(a => a.text())).toEqual(['+$4.00', '']) // Storage chosen, Chat not
     })
 })

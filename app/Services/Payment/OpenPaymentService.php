@@ -205,11 +205,13 @@ class OpenPaymentService
     /** Build the package payment request for an open-payment order. */
     private function recordAttempt(OpenPaymentOrder $order, PaymentRequest $request, PaymentSession $session): void
     {
-        PaymentAttempt::create([
-            'payable_type' => OpenPaymentOrder::class,
-            'payable_id' => $order->id,
+        // A repeated request can get the same gateway session back: keep its one attempt row
+        PaymentAttempt::createOrFirst([
             'gateway' => strtolower((string) $order->gateway),
             'gateway_reference' => $session->id,
+        ], [
+            'payable_type' => OpenPaymentOrder::class,
+            'payable_id' => $order->id,
             'amount_minor' => Money::toMinor($request->amount, $request->currency),
             'currency' => $request->currency,
         ]);

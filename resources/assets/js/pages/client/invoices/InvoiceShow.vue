@@ -62,7 +62,7 @@
                     <!-- From / To -->
                     <div class="row mb-4 mt-2">
                         <div class="col-sm-6">
-                            <p class="text-muted text-uppercase fw-bold small mb-2">{{ __('message.from') }}</p>
+                            <p class="text-muted fw-bold small mb-2">{{ __('message.from') }}</p>
                             <address v-if="from" class="mb-0 text-break">
                                 <strong>{{ from.company }}</strong><br>
                                 <span v-if="from.address">{{ from.address }}<br></span>
@@ -80,7 +80,7 @@
                             </address>
                         </div>
                         <div class="col-sm-6">
-                            <p class="text-muted text-uppercase fw-bold small mb-2">{{ __('message.to') }}</p>
+                            <p class="text-muted fw-bold small mb-2">{{ __('message.to') }}</p>
                             <address v-if="to" class="mb-0 text-break">
                                 <strong>{{ to.first_name }} {{ to.last_name }}</strong><br>
                                 <span v-if="to.address">{{ to.address }}<br></span>
@@ -177,7 +177,7 @@
 
                     <!-- Payment history -->
                     <template v-if="payments?.length">
-                        <h2 class="h5 fw-bold text-dark text-uppercase lh-sm mb-3 mt-4">{{ __('message.payments_section') }}</h2>
+                        <h2 class="h5 fw-bold text-dark lh-sm mb-3 mt-4">{{ __('message.payments_section') }}</h2>
                         <div class="table-responsive">
                             <table class="table table-bordered invoice-grid">
                                 <thead class="table-light">

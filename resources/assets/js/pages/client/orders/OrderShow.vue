@@ -651,7 +651,7 @@
 
                     <p class="text-muted text-2 mb-3">{{ __('message.auto_renewal_card_saved_note') }}</p>
 
-                    <button type="button" class="btn btn-primary w-100 py-2 fw-bold text-uppercase"
+                    <button type="button" class="btn btn-primary w-100 py-2 fw-bold"
                             :disabled="stripeRenewalBusy" @click="payRenewalStripe">
                         <span v-if="stripeRenewalBusy" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
                         {{ stripeRenewalBusy ? __('message.please_wait') : __('message.auto_renewal_save_card') }}

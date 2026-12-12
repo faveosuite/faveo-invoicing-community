@@ -94,6 +94,10 @@ class GuestCart
             $cart['items'][$id]['domain'] = $data['domain'];
         }
 
+        if (isset($data['plan_id'])) {
+            $cart['items'][$id]['plan_id'] = (int) $data['plan_id'];
+        }
+
         $this->write($cart);
     }
 
@@ -107,6 +111,12 @@ class GuestCart
     public function clear(): void
     {
         Session::forget(self::KEY);
+    }
+
+    /** The guest cart's currency; $fallback until something is added. */
+    public function currency(string $fallback): string
+    {
+        return $this->read()['currency'] ?? $fallback;
     }
 
     /** @return array<int, array<string, mixed>> raw item rows (for merge-on-login) */
