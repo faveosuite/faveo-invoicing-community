@@ -1,5 +1,6 @@
 <template>
-    <div class="mb-3">
+    <div :class="[{ 'mb-3': !/\bmb-\d/.test(classname ?? '') }, classname]">
+        <!-- classname="mb-0" (or any mb-*) replaces the default bottom margin, as on the other fields -->
         <label v-if="label" class="form-label fw-bold" :for="name">
             {{ label }}<span v-if="required && !hideRequiredMark" class="text-danger ms-1">*</span>
             <ToolTip v-if="tooltip" :message="tooltip" size="small" />
@@ -80,6 +81,7 @@ import { getSubStringValue } from '@/helpers/extraLogics'
 
 const props = defineProps({
     name:          { type: String, required: true },
+    classname:     { type: String, default: '' },
     label:         { type: String, default: '' },
     ariaLabel:     { type: String, default: '' },
     tooltip:       { type: String, default: '' },

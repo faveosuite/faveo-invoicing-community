@@ -5,7 +5,7 @@ import { createTestingPinia } from '@pinia/testing'
 import PlanCard from '@/pages/client/store/components/PlanCard.vue'
 
 // The theme's select is a global; a stub with the props the card passes
-const DynamicSelect = { name: 'dynamic-select', props: ['elements', 'value', 'onChange'], template: '<div class="store-card-period" />' }
+const DynamicSelect = { name: 'dynamic-select', props: ['elements', 'value', 'onChange'], template: '<div />' } // the cloud modal's data-center select
 
 const month = { id: 1, term: '1 Month', price: '10.00', original: null, offer_pct: 0, renew: '10.00', per_month: null, original_per_month: null, one_time: false, free: false }
 const year  = { id: 2, term: '1 Year', price: '96.00', original: '120.00', offer_pct: 20, renew: '110.00', per_month: '8.00', original_per_month: '10.00', one_time: false, free: false }
@@ -31,13 +31,28 @@ describe('PlanCard.vue', () => {
     it('with no page term, starts on its cheapest paid plan and lets the customer pick another', async () => {
         const w = card(null)
         expect(w.find('.store-card-amount').text()).toBe('$10.00')
-        const select = w.findComponent(DynamicSelect)
-        expect(select.props('elements').map(o => o.name)).toEqual(['1 Month', '1 Year'])
+        const pills = w.findAll('.store-card-period button')
+        expect(pills.map(b => b.text())).toEqual(['1 Month', '1 Year'])
+        expect(pills[0].attributes('aria-pressed')).toBe('true')
 
-        select.props('onChange')({ id: 2, name: '1 Year' })
-        await w.vm.$nextTick()
+        await pills[1].trigger('click')
         expect(w.find('.store-card-amount').text()).toBe('$8.00')
         expect(w.find('.store-card-today').text()).toContain('message.store_pay_today')
+    })
+
+    it('offers a free plan in its own choice too, next to the paid one', () => {
+        const free = { ...month, id: 3, term: 'One Time', price: null, free: true, one_time: true }
+        const w = card(null, { plans: [month, free], fallback_plan_id: 3 })
+        expect(w.findAll('.store-card-period button').map(b => b.text())).toEqual(['1 Month', 'One Time'])
+        expect(w.find('.store-card-amount').text()).toBe('message.free')
+    })
+
+    it('switches to a select when the periods would not fit on one line of pills', async () => {
+        const plans = ['1 Month', '3 Months', '6 Months', '1 Year'].map((term, i) => ({ ...month, id: 10 + i, term, price: `${i + 1}0.00` }))
+        const w = card(null, { plans, fallback_plan_id: 10 })
+        expect(w.find('.store-card-period button').exists()).toBe(false)
+        await w.find('select.store-card-period').setValue(13)
+        expect(w.find('.store-card-amount').text()).toBe('$40.00')
     })
 
     it('has no choice to offer when it sells a single period', () => {
@@ -56,5 +71,28 @@ describe('PlanCard.vue', () => {
         expect(w.find('.store-card-amount').text()).toBe('message.free')
         expect(w.find('.store-card-today').text()).toBe('message.store_free_today')
         expect(w.find('.store-card-tags').exists()).toBe(false)
+    })
+
+    it('offers the product\'s free trial in the shared trial window, this product chosen', async () => {
+        const { useOffers } = await import('@/themes/client/composables/useNavigation.js')
+        const w = card('1 Month', { trial_days: 14, trial_used: false })
+        await w.find('.store-card-trial').trigger('click')
+        expect(useOffers().showTrial.value).toBe(true)
+        expect(useOffers().trialProductId.value).toBe(9)
+    })
+
+    it('makes the popular plan the dark card with the one solid order button', () => {
+        const popular = card('1 Month', { highlighted: true })
+        expect(popular.find('.store-card-tags').text()).toContain('message.store_most_popular')
+        expect(popular.find('article').classes()).toContain('bg-ink-1')
+        expect(popular.find('article button').classes()).toContain('client-btn')
+        expect(card('1 Month').find('article button').classes()).toContain('client-btn-outline')
+    })
+
+    it('has no trial button without a trial, or once it is used', () => {
+        expect(card('1 Month').find('.store-card-trial').exists()).toBe(false)
+        const used = card('1 Month', { trial_days: 14, trial_used: true })
+        expect(used.find('.store-card-trial').exists()).toBe(false)
+        expect(used.text()).toContain('message.store_trial_used')
     })
 })

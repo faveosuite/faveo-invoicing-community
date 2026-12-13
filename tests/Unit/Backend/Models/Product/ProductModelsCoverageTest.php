@@ -154,21 +154,10 @@ class ProductModelsCoverageTest extends TestCase
         $this->assertInstanceOf(BelongsTo::class, new CloudProducts()->product());
     }
 
-    public function test_cloud_products_plan_is_belongs_to(): void
-    {
-        $this->assertInstanceOf(BelongsTo::class, new CloudProducts()->plan());
-    }
-
     public function test_cloud_products_product_uses_cloud_product_key(): void
     {
         $relation = new CloudProducts()->product();
         $this->assertSame('cloud_product', $relation->getForeignKeyName());
-    }
-
-    public function test_cloud_products_plan_uses_cloud_free_plan_key(): void
-    {
-        $relation = new CloudProducts()->plan();
-        $this->assertSame('cloud_free_plan', $relation->getForeignKeyName());
     }
 
     // =========================================================================
@@ -362,9 +351,7 @@ class ProductModelsCoverageTest extends TestCase
         $mappings = $ref->invoke($model);
         $this->assertIsArray($mappings);
         $this->assertArrayHasKey('cloud_product', $mappings);
-        $this->assertArrayHasKey('cloud_free_plan', $mappings);
         $this->assertArrayHasKey('cloud_product_key', $mappings);
-        $this->assertArrayHasKey('trial_status', $mappings);
     }
 
     public function test_cloud_products_get_log_name_column_returns_string(): void

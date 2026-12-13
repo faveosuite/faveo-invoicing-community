@@ -29,6 +29,7 @@ use Spatie\Activitylog\Models\Activity;
  * @property int $allow_tax
  * @property string|null $days
  * @property int $status
+ * @property bool $is_trial
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Activity> $activitiesAsSubject
@@ -68,7 +69,9 @@ class Plan extends BaseModel
 
     protected $table = 'plans';
 
-    protected $fillable = ['name', 'product', 'allow_tax', 'days', 'status'];
+    protected $fillable = ['name', 'product', 'allow_tax', 'days', 'status', 'is_trial'];
+
+    protected $casts = ['is_trial' => 'boolean'];
 
     protected string $logName = 'plan';
 
@@ -111,7 +114,20 @@ class Plan extends BaseModel
     }
 
     /**
-     * Plans a client may renew onto: the same product, active, not the 14-day trial, with a
+     * Products offering a free trial now: an active trial plan, set on the pricing page. The one
+     * place that decides whether a trial is on, for every way in (store card, menu, home page).
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function activeTrial(Builder $query): void
+    {
+        $query->where('is_trial', true)->where('status', 1)
+            ->whereHas('productRelation', fn ($q) => $q->where('hidden', '!=', 1));
+    }
+
+    /**
+     * Plans a client may renew onto: the same product, active, not its free trial, with a
      * renewal price in the currency, and the same kind (one-time stays one-time, recurring
      * stays recurring). The renew popup lists these and the renew endpoint accepts only these.
      *
@@ -122,7 +138,7 @@ class Plan extends BaseModel
     {
         $query->where('product', $productId)
             ->where('status', 1)
-            ->where('days', '!=', 14)
+            ->where('is_trial', false)
             ->when(
                 $oneTime,
                 fn ($q) => $q->whereHas('periods', fn ($p) => $p->where('name', 'One Time')),
@@ -142,7 +158,7 @@ class Plan extends BaseModel
 
     /**
      * Plans a cloud order on $product can switch to: another cloud product's plan, priced to
-     * renew, and not a free plan. Extras (agents too) follow the order there by the plan-change
+     * renew, and not a free trial. Extras (agents too) follow the order there by the plan-change
      * carry rule (EntitlementSalesService::carriedNumbers). The client's plan list and the
      * plan-change endpoints both read this, so only listed plans can be bought.
      *
@@ -154,7 +170,7 @@ class Plan extends BaseModel
         $query->where('product', '!=', $product->id)
             ->whereHas('productRelation', fn (\Illuminate\Contracts\Database\Query\Builder $q) => $q->whereIn('id', cloudPopupProducts()))
             ->whereHas('planPrice', fn (\Illuminate\Contracts\Database\Query\Builder $q) => $q->where('renew_price', '!=', 0))
-            ->where('name', 'not like', '%free%');
+            ->where('is_trial', false);
     }
 
     /**

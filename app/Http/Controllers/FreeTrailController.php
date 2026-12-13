@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Model\CloudDataCenters;
-use App\Model\Product\CloudProducts;
+use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Services\Payment\FreeTrialService;
 use App\User;
@@ -13,6 +13,7 @@ use Logger;
 use RuntimeException;
 use Throwable;
 
+/** Starting a free trial: the same endpoint for the menu, the home page and the store card. */
 class FreeTrailController extends Controller
 {
     public function __construct(
@@ -23,17 +24,14 @@ class FreeTrailController extends Controller
     public function startTrial(Request $request): JsonResponse
     {
         $request->validate([
-            'domain' => ['required', 'regex:/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$/'],
+            'domain' => ['nullable', 'regex:/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$/'],
             'product_id' => ['required', 'integer'],
         ], [
             'domain.regex' => __('validation.special_characters_not_allowed'),
         ]);
 
-        $cloudProduct = CloudProducts::where('cloud_product', $request->integer('product_id'))
-            ->where('trial_status', true)
-            ->first();
-
-        if (! $cloudProduct) {
+        $product = Product::find($request->integer('product_id'));
+        if (! $product instanceof Product) {
             return errorResponse(__('message.cannot_find_product'));
         }
 
@@ -41,17 +39,21 @@ class FreeTrailController extends Controller
         $user = auth()->user();
 
         try {
-            $this->freeTrialService->checkEligibility($user, $cloudProduct);
-            $result = $this->freeTrialService->provision($user, $request->input('domain'), $cloudProduct);
+            $result = $this->freeTrialService->start($user, $product, $request->input('domain'));
+            $cloud = $result['cloud'];
+            if ($cloud === null) {
+                return successResponse(__('message.free_trial_started'), ['order_id' => $result['order_id']]);
+            }
 
             // The cloud sends installationUrl as a ready-made <a> tag — keep only the address.
-            $siteUrl = trim(strip_tags((string) ($result['installationUrl'] ?? '')));
+            $siteUrl = trim(strip_tags((string) ($cloud['installationUrl'] ?? '')));
 
-            return successResponse(__('message.free_trial_started'), array_merge($result, [
-                // Instance is up either way; on "success_with_warning" the license install failed.
-                'warning' => ($result['status'] ?? '') === 'success_with_warning',
+            return successResponse(__('message.free_trial_started'), array_merge($cloud, [
+                'order_id' => $result['order_id'],
+                // Site is up either way; on "success_with_warning" the license install failed.
+                'warning' => ($cloud['status'] ?? '') === 'success_with_warning',
                 'site_url' => $siteUrl === '' || preg_match('#^https?://#i', $siteUrl) ? $siteUrl : 'https://'.$siteUrl,
-                'reason' => trim(strip_tags((string) ($result['reason'] ?? ''))),
+                'reason' => trim(strip_tags((string) ($cloud['reason'] ?? ''))),
             ]));
         } catch (RuntimeException $e) {
             return errorResponse($e->getMessage());
@@ -62,39 +64,31 @@ class FreeTrailController extends Controller
         }
     }
 
-    public function getCloudProducts(): JsonResponse
+    /** The products offering a free trial, for the trial window. */
+    public function trialProducts(): JsonResponse
     {
-        // Only products the admin has switched free trial on for.
-        $cloudProductIds = CloudProducts::where('trial_status', true)->pluck('cloud_product')->all();
+        $trials = Plan::query()->activeTrial()->with('productRelation:id,name')->orderBy('product')->get();
+        $cloud = cloudPopupProducts();
+        $userId = auth()->id();
 
-        if (empty($cloudProductIds)) {
-            return successResponse('', [
-                'cloud_subdomain' => cloudSubDomain() ?? '',
-                'data_centers' => [],
-                'products' => [],
-            ]);
-        }
-
-        $cloudPlans = CloudProducts::whereIn('cloud_product', $cloudProductIds)
-            ->pluck('cloud_free_plan', 'cloud_product');
-
-        $products = Product::whereIn('id', $cloudProductIds)
-            ->where('hidden', '!=', 1)
-            ->orderBy('id')
-            ->get();
+        $products = $trials->map(fn (Plan $plan): array => [
+            'id' => (int) $plan->product,
+            'name' => $plan->productRelation->name ?? '',
+            'days' => (int) $plan->days,
+            'is_cloud' => in_array($plan->product, $cloud),
+            'used' => $userId !== null && FreeTrialService::used((int) $userId, (int) $plan->product),
+        ])->values();
 
         return successResponse('', [
             'cloud_subdomain' => cloudSubDomain() ?? '',
-            'data_centers' => CloudDataCenters::select('id', 'cloud_countries', 'cloud_state', 'cloud_city')->get()
-                ->map(fn ($dc): array => [
-                    'id' => $dc->id,
-                    'name' => implode(', ', array_filter([$dc->cloud_city, $dc->cloud_state, $dc->cloud_countries])),
-                ])->values(),
-            'products' => $products->map(fn ($p): array => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'default_plan_id' => $cloudPlans->get($p->id),
-            ])->values(),
+            'data_centers' => $products->contains('is_cloud', true)
+                ? CloudDataCenters::select('id', 'cloud_countries', 'cloud_state', 'cloud_city')->get()
+                    ->map(fn ($dc): array => [
+                        'id' => $dc->id,
+                        'name' => implode(', ', array_filter([$dc->cloud_city, $dc->cloud_state, $dc->cloud_countries])),
+                    ])->values()
+                : [],
+            'products' => $products,
         ]);
     }
 }

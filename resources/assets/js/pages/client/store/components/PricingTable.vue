@@ -15,14 +15,15 @@
             </button>
         </div>
 
-        <!-- Carousel: 3 cards in view (2 on tablets, 1 on phones), arrows slide to the rest; swipe on touch.
-             One sliding grid with 6 rows, so names, prices and buttons line up across the cards. -->
+        <!-- Carousel: 3 cards in view (2 on tablets), arrows slide to the rest; swipe on touch. Phones show
+             one card and the edge of the next, which says "swipe" without an arrow over the card.
+             One sliding grid with 5 rows, so names, prices and buttons line up across the cards. -->
         <div class="relative mx-auto max-w-[1140px]">
             <button v-show="canPrev" type="button" :class="[arrow, 'start-0 xl:-start-[22px]']" :aria-label="__('message.previous')" @click="slide(-1)">
                 <mat-icon icon="fas fa-chevron-left icon-flip" />
             </button>
-            <div ref="track" class="grid snap-x snap-mandatory grid-flow-col grid-rows-[repeat(6,auto)] gap-x-5 overflow-x-auto overscroll-x-contain scroll-px-1 px-1 pt-2 pb-4
-                                    auto-cols-[100%] sm:auto-cols-[calc((100%-1.25rem)/2)] lg:auto-cols-[calc((100%-2.5rem)/3)]
+            <div ref="track" class="grid snap-x snap-mandatory grid-flow-col grid-rows-[repeat(5,auto)] gap-x-5 overflow-x-auto overscroll-x-contain scroll-px-1 px-1 pt-2 pb-4
+                                    auto-cols-[88%] sm:auto-cols-[calc((100%-1.25rem)/2)] lg:auto-cols-[calc((100%-2.5rem)/3)]
                                     [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
                  :class="{ 'justify-center': products.length < 3 }" @scroll.passive="updateNav">
                 <PlanCard v-for="product in products" :key="product.id"
@@ -54,7 +55,7 @@ const props = defineProps({
     dataCenters:    { type: Array,  default: () => [] },
 })
 
-const arrow = 'absolute top-[220px] z-[2] grid size-11 cursor-pointer place-items-center rounded-full border border-solid border-rule-soft bg-surface text-ink-1 shadow-md transition-colors hover:bg-portal-header hover:text-portal-btn-fg'
+const arrow = 'absolute top-[220px] z-[2] grid max-sm:hidden size-11 cursor-pointer place-items-center rounded-full border border-solid border-rule-soft bg-surface text-ink-1 shadow-md transition-colors hover:bg-portal-header hover:text-portal-btn-fg'
 
 // The chosen term lives in ?term=, so a reload or a shared link shows the same prices
 const route  = useRoute()

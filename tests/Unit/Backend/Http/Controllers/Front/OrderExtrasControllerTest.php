@@ -80,7 +80,7 @@ class OrderExtrasControllerTest extends DBTestCase
         $customer = User::factory()->create();
         $product = Product::factory()->create();
         $plan = Plan::factory()->create(['product' => $product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $product->id])->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $agents = EntitlementService::agents();
         $plan->entitlements()->attach($agents->id, ['value' => '5']);
         $order = Order::factory()->create(['client' => $customer->id, 'product' => $product->id, 'order_status' => 'executed', 'serial_key' => '1234567890120008']);
@@ -114,7 +114,7 @@ class OrderExtrasControllerTest extends DBTestCase
         $plan->entitlements()->attach($agents->id, ['value' => '5']);
         $agents->prices()->create(['plan_id' => $plan->id, 'currency' => $currency, 'unit_price' => 3]);
         if ($cloud) {
-            CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $product->id])->id]);
+            CloudProducts::create(['cloud_product' => $product->id]);
         }
         $order = Order::factory()->create(['client' => $customer->id, 'product' => $product->id, 'order_status' => 'executed', 'serial_key' => '1234567890120005']);
         Subscription::factory()->create(['order_id' => $order->id, 'plan_id' => $plan->id, 'product_id' => $product->id, 'ends_at' => now()->addDays(20)]);

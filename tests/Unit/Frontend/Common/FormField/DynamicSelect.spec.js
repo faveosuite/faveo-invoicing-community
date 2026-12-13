@@ -151,4 +151,11 @@ describe('DynamicSelect.vue', () => {
         wrapper = mountDynamic({ label: '', ariaLabel: 'Currency' })
         expect(wrapper.find('label.visually-hidden').text()).toBe('Currency')
     })
+
+    it('keeps its bottom margin unless classname sets one', () => {
+        expect(mountDynamic({}).classes()).toContain('mb-3')
+        const inline = mountDynamic({ classname: 'mb-0 w-100' })
+        expect(inline.classes()).toEqual(expect.arrayContaining(['mb-0', 'w-100']))
+        expect(inline.classes()).not.toContain('mb-3')
+    })
 })

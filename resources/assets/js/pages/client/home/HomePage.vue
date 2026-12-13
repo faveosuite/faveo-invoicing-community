@@ -27,16 +27,16 @@ import { RouterLink } from 'vue-router'
 import { __ } from '@/plugins/i18n'
 import { useOffers } from '@/themes/client/composables/useNavigation.js'
 
-const { showTrial, showDemo, cloudEnabled, demoEnabled } = useOffers()
-const canTry = cloudEnabled || demoEnabled
+const { openTrial, showDemo, trialEnabled, demoEnabled } = useOffers()
+const canTry = trialEnabled || demoEnabled
 
 const cards = [
     { key: 'plans', to: '/store', icon: 'fas fa-tags', tone: 'bg-brand-soft text-portal-header',
       title: __('message.home_plans_title'), text: __('message.home_plans_text') },
-    // Free trial when cloud is on, otherwise the demo form; both modals are rendered once by the layout
+    // Free trial when a product offers one, otherwise the demo form; both modals are rendered once by the layout
     ...(canTry ? [{ key: 'try', icon: 'fas fa-rocket', tone: 'bg-state-ok-bg text-state-ok',
-      title: __('message.home_try_title'), text: cloudEnabled ? __('message.home_try_text') : __('message.home_try_demo_text'),
-      onClick: () => { cloudEnabled ? (showTrial.value = true) : (showDemo.value = true) } }] : []),
+      title: __('message.home_try_title'), text: trialEnabled ? __('message.home_try_text') : __('message.home_try_demo_text'),
+      onClick: () => { trialEnabled ? openTrial() : (showDemo.value = true) } }] : []),
     { key: 'account', to: '/login', icon: 'fas fa-user-lock', tone: 'bg-state-warn-bg text-state-warn',
       title: __('message.home_account_title'), text: __('message.home_account_text') },
 ]

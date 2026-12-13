@@ -17,7 +17,6 @@ describe('CloudDetails.vue', () => {
             data: {
                 cloud_central_domain: '',
                 cloud_cname: '',
-                cloud_button: false,
                 cloud_top_message: '',
                 cloud_label_field: '',
                 cloud_label_radio: '',
@@ -28,7 +27,6 @@ describe('CloudDetails.vue', () => {
             },
         })
         globalThis.mockHttp.onPost(/\/cloud-details/).reply(200, { data: {} })
-        globalThis.mockHttp.onPost(/\/enable\/cloud/).reply(200, { data: {} })
         globalThis.mockHttp.onPost(/\/cloud-pop-up/).reply(200, { data: {} })
         globalThis.mockHttp.onPost(/\/cloud-product-store/).reply(200, { data: {} })
         globalThis.mockHttp.onPost(/\/cloud-data-center-store/).reply(200, { data: {} })
@@ -81,7 +79,6 @@ describe('CloudDetails.vue', () => {
     it('calls save settings endpoint on saveSettings', async () => {
         await flushPromises()
         globalThis.mockHttp.onPost(/\/cloud-details/).reply(200, { data: {} })
-        globalThis.mockHttp.onPost(/\/enable\/cloud/).reply(200, { data: {} })
         globalThis.mockHttp.onPost(/\/cloud-pop-up/).reply(200, { data: {} })
 
         const saveBtn = wrapper.find('[action="save"]')
@@ -91,9 +88,8 @@ describe('CloudDetails.vue', () => {
         }
     })
 
-    it('saveSettings calls all 3 POST endpoints', async () => {
+    it('saveSettings calls both POST endpoints', async () => {
         globalThis.mockHttp.onPost(/\/cloud-details/).reply(200, { message: 'ok' })
-        globalThis.mockHttp.onPost(/\/enable\/cloud/).reply(200, { message: 'ok' })
         globalThis.mockHttp.onPost(/\/cloud-pop-up/).reply(200, { message: 'ok' })
         await flushPromises()
         await wrapper.vm.saveSettings()
@@ -103,7 +99,6 @@ describe('CloudDetails.vue', () => {
 
     it('saveSettings handles error gracefully', async () => {
         globalThis.mockHttp.onPost(/\/cloud-details/).reply(500)
-        globalThis.mockHttp.onPost(/\/enable\/cloud/).reply(500)
         globalThis.mockHttp.onPost(/\/cloud-pop-up/).reply(500)
         await flushPromises()
         await expect(wrapper.vm.saveSettings()).resolves.not.toThrow()
@@ -162,22 +157,6 @@ describe('CloudDetails.vue', () => {
         globalThis.mockHttp.onPost(/\/cloud-data-center-store/).reply(500)
         await flushPromises()
         await expect(wrapper.vm.saveDataCenter()).resolves.not.toThrow()
-    })
-
-    it('toggleTrialStatus calls POST /update-trial-status', async () => {
-        globalThis.mockHttp.onPost(/\/update-trial-status/).reply(200, { message: 'ok' })
-        await flushPromises()
-        await wrapper.vm.toggleTrialStatus(1, true)
-        await flushPromises()
-        expect(globalThis.mockHttp.history.post.some(r => r.url.includes('update-trial-status'))).toBe(true)
-    })
-
-    it('toggleTrialStatus handles error gracefully', async () => {
-        globalThis.mockHttp.onPost(/\/update-trial-status/).reply(500)
-        await flushPromises()
-        // toggleTrialStatus doesn't have a try/catch so it throws — just verify it doesn't crash the suite
-        try { await wrapper.vm.toggleTrialStatus(1, false) } catch { /* expected */ }
-        await flushPromises()
     })
 
     it('confirmDeleteProduct sets pendingDeleteProduct as {id}', async () => {

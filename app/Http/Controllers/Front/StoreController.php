@@ -8,6 +8,7 @@ use App\Model\Payment\Currency;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
+use App\Services\Payment\FreeTrialService;
 use App\Services\Seo\SeoTemplateFormatter;
 use App\User;
 use Auth;
@@ -62,8 +63,8 @@ class StoreController extends Controller
             ->orderBy('id')
             ->get()
             // Cheapest plan (after offer) first, so a free product like Freelancer stays first
-            // even once a paid plan is added to it; ties (cloud products all carry a free
-            // trial) are broken by the cheapest PAID plan. Contact-sales products go last.
+            // even once a paid plan is added to it; ties are broken by the cheapest PAID plan.
+            // Free trials don't count: they are a button, not a price. Contact-sales products go last.
             ->sortBy([
                 fn (Product $a, Product $b): int => ($a->add_to_contact == 1) <=> ($b->add_to_contact == 1),
                 fn (Product $a, Product $b): int => $this->storePrices($a)->min() <=> $this->storePrices($b)->min(),
@@ -105,6 +106,7 @@ class StoreController extends Controller
     private function storePrices(Product $product): Collection
     {
         return $product->planRelation
+            ->reject(fn (Plan $pl): bool => $pl->is_trial)
             ->flatMap(fn ($pl) => $pl->planPrice)
             ->map(fn ($pp): float => (float) $pp->add_price * (1 - (float) ($pp->offer_price ?? 0) / 100));
     }
@@ -136,8 +138,11 @@ class StoreController extends Controller
     {
         $highlighted = (bool) $product->highlight;
 
-        $plans = $product->planRelation->map(fn (Plan $plan): ?array => $plan->offer($currency))
+        // The free trial is its own button, not a plan to choose
+        $plans = $product->planRelation->reject(fn (Plan $plan): bool => $plan->is_trial)
+            ->map(fn (Plan $plan): ?array => $plan->offer($currency))
             ->filter()->sortBy('term_order')->values();
+        $trial = $product->planRelation->first(fn (Plan $plan): bool => $plan->is_trial);
 
         return [
             'id' => $product->id,
@@ -147,8 +152,10 @@ class StoreController extends Controller
             'highlighted' => $highlighted,
             'is_cloud' => in_array($product->id, cloudPopupProducts(), strict: true),
             'plans' => $plans,
-            // The plan the card opens on when the page has no term to follow: its cheapest paid one
-            'fallback_plan_id' => ($plans->where('free', false)->sortBy('price_raw')->first() ?? $plans->first())['id'] ?? null,
+            'trial_days' => $trial ? (int) $trial->days : null,
+            'trial_used' => $trial && Auth::check() && FreeTrialService::used((int) Auth::id(), $product->id),
+            // The plan the card opens on when the page has no term to follow: its cheapest (a free one first)
+            'fallback_plan_id' => $plans->sortBy('price_raw')->first()['id'] ?? null,
             'button' => $this->buildButton($product, $highlighted ? 'btn-primary' : 'btn-dark'),
         ];
     }
@@ -169,8 +176,8 @@ class StoreController extends Controller
             $seen = [];
             foreach ($product->planRelation as $plan) {
                 $offer = $plan->offer($currency);
-                // A free plan (trial) isn't a billing term to choose
-                if ($offer === null || $offer['free'] || isset($seen[$offer['term']])) {
+                // The free trial is its own button, not a billing term; a free plan (Freelancer's One Time) is one
+                if ($plan->is_trial || $offer === null || isset($seen[$offer['term']])) {
                     continue;
                 }
                 $seen[$offer['term']] = true;

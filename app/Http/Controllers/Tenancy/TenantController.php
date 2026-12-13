@@ -10,7 +10,6 @@ use App\License\Services\InstallationService;
 use App\License\Services\LicenseService;
 use App\Model\Common\Country;
 use App\Model\Common\FaveoCloud;
-use App\Model\Common\StatusSetting;
 use App\Model\Mailjob\Condition;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Order;
@@ -78,20 +77,6 @@ class TenantController extends Controller
     private function cloudApi(): CloudApi
     {
         return new CloudApi($this->client, $this->cloud); // @phpstan-ignore property.notFound
-    }
-
-    public function enableCloud(Request $request): JsonResponse
-    {
-        try {
-            $statusSetting = StatusSetting::findOrFail(1);
-            $statusSetting->update([
-                'cloud_button' => $request->debug == 'true' ? '1' : '0',
-            ]);
-
-            return successResponse(__('message.updated-successfully'));
-        } catch (Exception) {
-            return errorResponse(__('message.something_went_wrong_try_again'));
-        }
     }
 
     public function getTenants(Request $request): JsonResponse
@@ -709,22 +694,16 @@ class TenantController extends Controller
         $request->validate(
             [
                 'cloud_product' => ['required', Rule::unique('cloud_products', 'cloud_product')],
-                'cloud_free_plan' => [
-                    'required',
-                    Rule::exists('plans', 'id')->where('product', $request->input('cloud_product')),
-                ],
                 'cloud_product_key' => ['required'],
             ],
             [
                 'cloud_product.required' => __('validation.cloud_tenant.cloud_product_required'),
                 'cloud_product.unique' => __('validation.cloud_tenant.cloud_product_unique'),
-                'cloud_free_plan.required' => __('validation.cloud_tenant.cloud_free_plan_required'),
-                'cloud_free_plan.exists' => __('validation.cloud_tenant.cloud_free_plan_invalid'),
                 'cloud_product_key.required' => __('validation.cloud_tenant.cloud_product_key_required'),
             ]
         );
         try {
-            CloudProducts::create($request->all());
+            CloudProducts::create($request->only('cloud_product', 'cloud_product_key'));
 
             return successResponse(__('message.saved_products'));
         } catch (Exception) {

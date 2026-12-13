@@ -51,6 +51,8 @@ class DatabaseSeeder extends Seeder
         $this->seedUnlimitedLicenseOverrides();
         $this->dropAgentColumns();
         $this->seedFixedCouponCurrency();
+        $this->seedTrialPlans();
+        $this->moveCloudTrialSettings(); // after seedTrialPlans: it reads cloud_free_plan first
         $this->stripExtrasFromInvoiceItemNames();
         $this->seedPluginFeatures();
         $this->seedDateFeatures();
@@ -355,6 +357,53 @@ class DatabaseSeeder extends Seeder
     {
         DB::table('promotions')->where('type', 2)->whereNull('currency')
             ->update(['currency' => (string) DB::table('settings')->value('default_currency')]);
+    }
+
+    /**
+     * Plans now say they are a free trial (plans.is_trial). Before, a trial was guessed from its 14
+     * days or "free" in its name, which also caught "Freelancer". Marks the 14-day plans, every
+     * cloud product's free plan, and plans named "free trial", as long as they cost nothing (a paid
+     * 14-day plan is no trial). Only ever sets the flag, so a re-run changes nothing.
+     */
+    public function seedTrialPlans(): void
+    {
+        $cloudFreePlan = Schema::hasColumn('cloud_products', 'cloud_free_plan');
+        Plan::where('is_trial', false)
+            ->whereDoesntHave('planPrice', fn ($q) => $q->where('add_price', '>', 0))
+            ->where(fn ($q) => $q->where('days', '14')
+                ->when($cloudFreePlan, fn ($q) => $q->orWhereIn('id', DB::table('cloud_products')->whereNotNull('cloud_free_plan')->select('cloud_free_plan')))
+                ->orWhereRaw("LOWER(name) REGEXP 'free[ -]?trial'"))
+            ->update(['is_trial' => true]);
+    }
+
+    /**
+     * The free trial is set on the pricing page now (the trial plan, on or off), for every product.
+     * Cloud settings had their own copy: a free plan per cloud product, a trial switch per product
+     * and one site-wide "free trial button". A trial switched off there is switched off on its plan,
+     * the old 14-day term comes off trial plans (a trial has its own days), and the columns go.
+     */
+    public function moveCloudTrialSettings(): void
+    {
+        $trials = Plan::where('is_trial', true);
+        if (Schema::hasColumn('status_settings', 'cloud_button') && ! (int) DB::table('status_settings')->value('cloud_button')) {
+            $trials->clone()->whereIn('product', DB::table('cloud_products')->select('cloud_product'))->update(['status' => 0]);
+        }
+        if (Schema::hasColumn('cloud_products', 'trial_status')) {
+            $trials->clone()->whereIn('product', DB::table('cloud_products')->where('trial_status', false)->select('cloud_product'))->update(['status' => 0]);
+        }
+        DB::table('plans_periods_relation')->whereIn('plan_id', $trials->clone()->select('id'))->delete();
+
+        if (Schema::hasColumn('cloud_products', 'cloud_free_plan')) {
+            Schema::table('cloud_products', function ($t): void {
+                $t->dropForeign(['cloud_free_plan']);
+                $t->dropColumn('cloud_free_plan');
+            });
+        }
+        foreach (['cloud_products' => 'trial_status', 'status_settings' => 'cloud_button'] as $table => $column) {
+            if (Schema::hasColumn($table, $column)) {
+                Schema::table($table, fn ($t) => $t->dropColumn($column));
+            }
+        }
     }
 
     /**

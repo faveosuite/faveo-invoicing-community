@@ -587,7 +587,8 @@ class ClientController extends BaseClientController
             $installation_path = $order->installedDomains()->first();
 
             $planIdOld = $subscription?->plan_id;
-            $planName = Plan::where('id', $planIdOld)->value('name');
+            $oldPlan = Plan::find($planIdOld, ['name', 'is_trial']);
+            $planName = $oldPlan?->name;
 
             // Plans available for upgrade/downgrade (other cloud products' plans, free excluded).
             $plans = $this->planPriceProductRelation($product);
@@ -606,7 +607,7 @@ class ClientController extends BaseClientController
                 'installation_path' => $installation_path,
                 'current_plan_id' => $planIdOld,
                 'current_plan_name' => $planName,
-                'is_free_plan' => $planName && stripos((string) $planName, 'free') !== false,
+                'is_free_plan' => (bool) $oldPlan?->is_trial,
                 'plan_expiry' => $subscription?->ends_at,
                 'plans' => $planOptions,
             ]);
@@ -973,11 +974,6 @@ class ClientController extends BaseClientController
             }
 
             $plans[$planId] .= ' (Renewal price: '.currencyFormat($renewalPrices[$planId], $currency, includeSymbol: true).')';
-        }
-
-        // Add more cloud IDs until we have a generic way to differentiate
-        if (in_array($product->id, cloudPopupProducts())) {
-            return array_filter($plans, fn ($value): bool => stripos((string) $value, 'free') === false);
         }
 
         return $plans;

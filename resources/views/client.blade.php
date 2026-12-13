@@ -1,7 +1,7 @@
 <?php
 $set = \App\Model\Common\Setting::findOrFail(1);
 $rtl = isRtlForLang();
-$cloudBtn = \App\Model\Common\StatusSetting::where('id', 1)->value('cloud_button');
+$hasTrial = \App\Model\Payment\Plan::query()->activeTrial()->exists(); // any product offering a free trial (pricing page)
 $demoPage = App\Demo_page::first();
 
 $cartCount = resolve(\App\Http\Controllers\Front\Cart\CartService::class)->resolveCart(request())->itemCount();
@@ -122,7 +122,7 @@ $routeSeo = $seoService->resolveClientRoutes();
      data-phone="{{ $set->phone ?? '' }}"
      data-phone-code="{{ $set->phone_code ?? '' }}"
      data-company-email="{{ $set->company_email ?? '' }}"
-     data-cloud="{{ ($cloudBtn == 1) ? 'true' : 'false' }}"
+     data-trial="{{ $hasTrial ? 'true' : 'false' }}"
      data-demo="{{ ($demoPage && $demoPage->status) ? 'true' : 'false' }}"
      data-cart-count="{{ $cartCount }}"
      data-social="{{ $social->toJson() }}"

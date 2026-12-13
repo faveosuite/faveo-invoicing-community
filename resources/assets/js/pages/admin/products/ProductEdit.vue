@@ -288,27 +288,15 @@
                             </div>
                         </div>
 
-                        <!-- Plans Tab -->
+                        <!-- Plans Tab: the billing options, prices and features live on the pricing page -->
                         <div v-show="tab === 'plans'">
                             <div class="card card-light">
-                                <div class="card-header">
-                                    <h4 class="card-title">{{ __('message.plans') }}</h4>
-                                    <div class="card-tools">
-                                        <router-link
-                                            to="/products/plans/create"
-                                            class="btn btn-tool"
-                                            v-tooltip="__('message.create_product_plan')"
-                                        >
-                                            <i class="fas fa-plus"></i>
-                                        </router-link>
-                                    </div>
-                                </div>
+                                <div class="card-header"><h4 class="card-title">{{ __('message.plans') }}</h4></div>
                                 <div class="card-body">
-                                    <DataTable
-                                        :url="plansApiUrl"
-                                        :dataColumns="planColumns"
-                                        :option="planTableOptions"
-                                    />
+                                    <p class="text-muted">{{ __('message.pricing_product_tab_help') }}</p>
+                                    <router-link :to="`/products/${route.params.id}/pricing`" class="btn btn-primary">
+                                        <i class="fas fa-tags me-1" aria-hidden="true"></i>{{ __('message.pricing_edit') }}
+                                    </router-link>
                                 </div>
                             </div>
                         </div>
@@ -371,7 +359,7 @@
 
 <script setup>
 import { h, reactive, ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter, RouterLink } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -510,48 +498,6 @@ const taxStatusOptions = [
     { id: 1, name: __('message.taxable') },
     { id: 0, name: __('message.none') },
 ]
-
-const plansApiUrl = `/dependency/product-plans?product_id=${route.params.id}`
-
-const planColumns = ['name', 'period', 'action']
-
-const planTableOptions = reactive({
-    headings: {
-        name:   __('message.name'),
-        period: __('message.period'),
-        action: __('message.action'),
-    },
-    columnsClasses: {
-        name:   'dt-name',
-        period: 'dt-code',
-        action: 'dt-action',
-    },
-    templates: {
-        // Same label as the plan list (Plan::periodLabel on the server).
-        period: (f, row) => row.period || '—',
-        action: (f, row) => h(RouterLink, { to: `/products/plans/${row.id}/edit`, class: 'btn btn-light table_btn', title: __('message.edit') }, () => h('i', { class: 'fas fa-edit' })),
-    },
-    sortable: ['name'],
-    filterable: true,
-    requestAdapter(data) {
-        return {
-            'sort-field':   data.orderBy ?? 'name',
-            'sort-order':   data.orderBy && data.ascending ? 'asc' : 'desc',
-            'search-query': (data.query ?? '').trim(),
-            page:           data.page,
-            limit:          data.limit,
-            paginate:       1,
-        }
-    },
-    responseAdapter({ data }) {
-        const res = data?.data
-        return {
-            data:  res?.data ?? [],
-            count: res?.total ?? 0,
-        }
-    },
-    orderBy: { column: 'name', ascending: true },
-})
 
 const form = reactive({
     name: '',

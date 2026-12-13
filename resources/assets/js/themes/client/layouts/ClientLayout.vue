@@ -40,7 +40,7 @@
             </div>
         </StoreShell>
 
-        <CloudTrialModal :show="showTrial" @close="showTrial = false" />
+        <TrialModal :show="showTrial" :productId="trialProductId" @close="showTrial = false" />
         <BookDemoModal :show="showDemo" @close="showDemo = false" />
     </RecaptchaProvider>
     <DownloadTray />
@@ -59,7 +59,7 @@ import { useAnalyticsScripts } from '@/core/composables/useAnalyticsScripts.js'
 import DownloadTray from '../components/ui/DownloadTray.vue'
 import ReuseLoader from '../components/ui/Spinner.vue'
 import { RecaptchaProvider } from '@recaptcha'
-import CloudTrialModal, { PENDING_TRIAL_KEY } from '../components/offers/CloudTrialModal.vue'
+import TrialModal, { PENDING_TRIAL_KEY } from '../components/offers/TrialModal.vue'
 import BookDemoModal from '../components/offers/BookDemoModal.vue'
 import StoreShell from './StoreShell.vue'
 import AccountNav from '../components/layout/AccountNav.vue'
@@ -73,7 +73,7 @@ const alertStore = useAlertStore()
 const authStore = useAuthStore()
 const notification = reactive(useNotification())
 const { pageTitle } = useBreadcrumb()
-const { showTrial, showDemo, cloudEnabled } = useOffers()
+const { showTrial, showDemo, trialProductId, trialEnabled } = useOffers()
 
 const { isAccountPage } = useNavigation()
 // Account menu beside account pages, except detail pages marked `sidebar: false` (order, invoice, profile), which get the full width
@@ -102,6 +102,6 @@ watch(() => cartStore.cart?.items_removed, (removed) => {
 
 // Guest started a trial, then logged in: reopen it with what they typed.
 onMounted(() => {
-    if (cloudEnabled && authStore.isAuthenticated && sessionStorage.getItem(PENDING_TRIAL_KEY)) showTrial.value = true
+    if (trialEnabled && authStore.isAuthenticated && sessionStorage.getItem(PENDING_TRIAL_KEY)) showTrial.value = true
 })
 </script>

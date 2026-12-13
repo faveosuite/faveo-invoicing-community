@@ -31,7 +31,6 @@ use Spatie\Activitylog\Models\Activity;
  * @property int $domain_check
  * @property int $stripe_auto_renewal
  * @property int $razorpay_auto_renewal
- * @property string $cloud_button
  * @property int $whatsapp_status
  * @property int $open_payment_status
  * @property-read Collection<int, Activity> $activitiesAsSubject
@@ -94,7 +93,7 @@ class StatusSetting extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['stripe_auto_renewal', 'razorpay_auto_renewal', 'auto_renewal_grace_days', 'auto_renewal_approval_days', 'github_status', 'mailchimp_status', 'twitter_status', 'msg91_status', 'mobileverification_status', 'emailverification_status', 'recaptcha_status', 'update_status', 'zoho_status', 'rzp_status', 'mailchimp_product_status', 'mailchimp_ispaid_status', 'terms', 'pipedrive_status', 'domain_check', 'email_validation_status', 'cloud_button', 'whatsapp_status'];
+    protected $fillable = ['stripe_auto_renewal', 'razorpay_auto_renewal', 'auto_renewal_grace_days', 'auto_renewal_approval_days', 'github_status', 'mailchimp_status', 'twitter_status', 'msg91_status', 'mobileverification_status', 'emailverification_status', 'recaptcha_status', 'update_status', 'zoho_status', 'rzp_status', 'mailchimp_product_status', 'mailchimp_ispaid_status', 'terms', 'pipedrive_status', 'domain_check', 'email_validation_status', 'whatsapp_status'];
 
     protected string $logName = 'api_key';
 
@@ -120,7 +119,6 @@ class StatusSetting extends Model
         'pipedrive_status',
         'domain_check',
         'email_validation_status',
-        'cloud_button',
     ];
 
     /**
@@ -152,7 +150,6 @@ class StatusSetting extends Model
             'pipedrive_status' => ['Pipedrive Status', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
             'domain_check' => ['Domain Check', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
             'email_validation_status' => ['Email Validation Status', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
-            'cloud_button' => ['Cloud Free Trial', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
         ];
     }
 
@@ -206,14 +203,9 @@ class StatusSetting extends Model
     public function getLogUrl(mixed $id = null): ?string
     {
         $fields = ['emailverification_status', 'mobileverification_status'];
-        $cloud = ['cloud_button'];
 
         if ($this->wasChanged($fields)) {
             return url('admin/settings/contact-options');
-        }
-
-        if ($this->wasChanged($cloud)) {
-            return url('admin/settings/cloud-details');
         }
 
         return url('admin/settings/api/third-party');
@@ -222,14 +214,9 @@ class StatusSetting extends Model
     public function getLogName(): string
     {
         $fields = ['emailverification_status', 'mobileverification_status'];
-        $cloud = ['cloud_button'];
 
         if ($this->wasChanged($fields)) {
             return 'contact_options';
-        }
-
-        if ($this->wasChanged($cloud)) {
-            return 'cloud';
         }
 
         return 'api_key';

@@ -17,7 +17,7 @@ export const siteData = {
     // Store groups and published CMS pages
     productGroups: Object.entries(parse(data.productGroups, {})).map(([id, g]) => ({ id: parseInt(id, 10), ...g })),
     pages: parse(data.publishedPages, []),
-    cloudEnabled: data.cloud === 'true',
+    trialEnabled: data.trial === 'true', // some product offers a free trial
     demoEnabled: data.demo === 'true',
 }
 

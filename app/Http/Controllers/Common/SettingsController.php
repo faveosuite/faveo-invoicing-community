@@ -501,7 +501,6 @@ class SettingsController extends BaseSettingsController
                 'cloud_auth_configured' => filled($cloud?->cloud_auth) || filled(config('custom.cloud_auth')),
                 'cloud_oauth_token_configured' => filled($cloud?->cloud_oauth_token) || filled(config('custom.cloud_oauth_token')),
                 'google_chat_webhook_configured' => filled($cloud?->google_chat_webhook) || filled(config('custom.google_chat')),
-                'cloud_button' => (bool) StatusSetting::value('cloud_button'),
                 'cloud_top_message' => $cloudPopUp->cloud_top_message ?? '',
                 'cloud_label_field' => $cloudPopUp->cloud_label_field ?? '',
                 'cloud_label_radio' => $cloudPopUp->cloud_label_radio ?? '',

@@ -1,55 +1,80 @@
 <template>
-  <!-- One plan: badges, name, price for the page's term, the order button, what you pay today /
-       it renews at, then the admin's feature list. The highlighted product gets the brand border.
-       Always these 6 parts: they line up across cards on the carousel's rows (subgrid). -->
-  <article class="relative row-span-6 grid min-w-0 snap-start grid-rows-subgrid content-start rounded-lg border-solid bg-surface px-6 pt-10 pb-7 text-ink-2"
-           :class="product.highlighted ? 'border-2 border-portal-header shadow-lg' : 'border border-rule-soft'"
+  <!-- One plan, top to bottom: name, description, the price (the old one above it), the order and trial
+       buttons with what is paid today, then all it includes. Always these 5
+       parts: they line up across the carousel's cards (subgrid). The most popular plan is the dark,
+       inverted card; badges sit in the top corner, out of the rows. -->
+  <article class="relative row-span-5 grid min-w-0 snap-start grid-rows-subgrid content-start rounded-3xl px-6 pt-12 pb-8"
+           :class="dark ? 'bg-ink-1 text-surface/80' : 'bg-surface text-ink-2'"
            :aria-labelledby="`plan-${product.id}`">
-    <h2 :id="`plan-${product.id}`" class="m-0 mb-1.5 text-[22px] leading-tight font-bold text-ink-1">{{ product.name }}</h2>
-    <!-- Badges sit in the top corner, out of the rows, so a card without them loses no space -->
-    <span v-if="product.highlighted || offerPct" class="store-card-tags absolute end-4 top-3 flex gap-1">
+    <span v-if="product.highlighted || offerPct" class="store-card-tags absolute end-4 top-4 flex gap-1">
       <span v-if="product.highlighted" :class="[tag, 'bg-portal-header text-portal-btn-fg']"><mat-icon icon="fas fa-star" />{{ __('message.store_most_popular') }}</span>
       <span v-if="offerPct" class="store-card-tag-offer" :class="[tag, 'bg-state-bad text-white']">{{ __('message.store_off', { pct: offerPct }) }}</span>
     </span>
+    <h2 :id="`plan-${product.id}`" class="m-0 mb-1.5 text-2xl leading-tight font-bold" :class="dark ? 'text-surface' : 'text-ink-1'">{{ product.name }}</h2>
     <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
-    <div class="mb-4 text-sm leading-normal [&>*]:m-0" v-html="product.short_description || ''"></div>
+    <div class="mb-5 text-sm leading-normal [&>*]:m-0" v-html="product.short_description || ''"></div>
 
-    <div class="mb-5 flex flex-wrap content-end items-baseline gap-x-1.5">
-      <!-- No page-wide term (the products sell different periods): this card picks its own -->
-      <!-- appendToBody: the sliding card row would clip a list that opens inside it -->
-      <dynamic-select v-if="ownChoice" class="store-card-period basis-full" panel="client" :name="`period-${product.id}`" :label="__('message.cart_period')"
-                      :elements="periodOptions" :value="periodOptions.find(o => o.id === chosenId)"
-                      :clearable="false" :searchable="false" appendToBody :onChange="o => o && (chosenId = o.id)" />
-      <span v-if="product.button.type === 'contact'" :class="amount">{{ __('message.custom_pricing') }}</span>
-      <span v-else-if="!plan || plan.free" :class="amount">{{ __('message.free') }}</span>
-      <template v-else>
-        <s v-if="shown.original" class="store-card-was basis-full text-sm text-ink-4">{{ currencySymbol }}{{ shown.original }}</s>
-        <span :class="amount">{{ currencySymbol }}{{ shown.amount }}</span>
-        <span class="text-[16px] text-ink-3">{{ shown.per }}</span>
-      </template>
+    <!-- The price: the old one struck out above it, as the saving's proof -->
+    <div class="mb-6 flex flex-col justify-end">
+      <!-- No page-wide term (the products sell different periods): this card picks its own. Up to 3
+           periods: the same pill switch as the page's term, on one line. More: the browser's own select,
+           which wraps nothing and opens the phone's picker (a list attached to the page floated off on scroll). -->
+      <select v-if="ownChoice && periodOptions.length > PILLS_MAX" v-model="chosenId" class="store-card-period store-card-period-select mb-4 h-11 w-full cursor-pointer rounded-md border border-solid px-3 text-sm font-semibold"
+              :class="dark ? 'border-surface/20 bg-ink-1 text-surface' : 'border-rule bg-surface text-ink-1'" :aria-label="__('message.cart_period')">
+        <option v-for="o in periodOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
+      </select>
+      <div v-else-if="ownChoice" class="store-card-period mb-4 flex w-fit max-w-full flex-wrap gap-1 rounded-full border border-solid p-1"
+           :class="dark ? 'border-surface/20' : 'border-rule-soft'" role="group" :aria-label="__('message.cart_period')">
+        <button v-for="o in periodOptions" :key="o.id" type="button"
+                class="min-h-9 cursor-pointer rounded-full border-0 px-3.5 text-[13px] font-semibold transition-colors"
+                :class="o.id === chosenId ? 'bg-portal-header text-portal-btn-fg' : dark ? 'bg-transparent text-surface/80 hover:bg-surface/10' : 'bg-transparent text-ink-2 hover:bg-hover hover:text-ink-1'"
+                :aria-pressed="o.id === chosenId" @click="chosenId = o.id">{{ o.name }}</button>
+      </div>
+      <s v-if="paid && shown.original" class="store-card-was text-sm" :class="dark ? 'text-surface/60' : 'text-ink-4'">{{ currencySymbol }}{{ shown.original }}</s>
+      <p class="m-0 flex flex-wrap items-baseline gap-x-1">
+        <span v-if="product.button.type === 'contact'" :class="amount">{{ __('message.custom_pricing') }}</span>
+        <span v-else-if="!paid" :class="amount">{{ __('message.free') }}</span>
+        <template v-else>
+          <span :class="amount">{{ currencySymbol }}{{ shown.amount }}</span>
+          <span class="text-base" :class="dark ? 'text-surface/70' : 'text-ink-3'">{{ shown.per }}</span>
+        </template>
+      </p>
     </div>
 
-    <!-- Contact Sales goes to another page: a real link (new tab, copyable) -->
-    <a v-if="product.button.type === 'contact'" :href="product.button.url" target="_blank" rel="noopener"
-       :class="[btn, 'no-underline']">{{ product.button.label }}</a>
-    <button v-else type="button" :class="btn" :disabled="cartStore.loading" @click="handleOrder">
-      <!-- Spinner only on the card that was clicked; the others just wait -->
-      <mat-icon v-if="adding" icon="fas fa-circle-notch fa-spin" />
-      {{ product.button.label }}
-    </button>
+    <!-- The order button, the product's free trial (the menu's trial window, this product chosen),
+         then the small print: what is paid today and what it renews at -->
+    <div class="mb-6">
+      <!-- Contact Sales goes to another page: a real link (new tab, copyable) -->
+      <a v-if="product.button.type === 'contact'" :href="product.button.url" target="_blank" rel="noopener"
+         :class="[btn, 'no-underline']">{{ product.button.label }}</a>
+      <button v-else type="button" :class="btn" :disabled="cartStore.loading" @click="handleOrder">
+        <!-- Spinner only on the card that was clicked; the others just wait -->
+        <mat-icon v-if="adding" icon="fas fa-circle-notch fa-spin" />
+        {{ product.button.label }}
+      </button>
+      <button v-if="product.trial_days && !product.trial_used" type="button" class="store-card-trial mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-md border-0 text-sm font-semibold transition-colors"
+              :class="dark ? 'bg-surface/10 text-surface hover:bg-surface/20' : 'bg-portal-tint text-portal-header hover:bg-portal-chip'"
+              @click="openTrial(product.id)">
+        <mat-icon icon="fas fa-rocket" />{{ __('message.store_start_trial', { days: product.trial_days }) }}
+      </button>
+      <p v-else-if="product.trial_days" class="m-0 mt-3 text-[13px]" :class="dark ? 'text-surface/60' : 'text-ink-4'">{{ __('message.store_trial_used') }}</p>
+      <p class="store-card-today m-0 mt-3 text-[13px] leading-normal" :class="dark ? 'text-surface/70' : 'text-ink-3'">{{ todayLine }}</p>
+    </div>
 
-    <p class="store-card-today m-0 mt-3 text-[13px] leading-normal text-ink-3">{{ todayLine }}</p>
+    <!-- What it includes: the admin's whole list after a line.
+         A line with a hidden explanation (.tooltip-text) opens it on hover and focus. -->
+    <div class="border-0 border-t border-solid pt-6" :class="dark ? 'border-surface/20' : 'border-rule-soft'">
+      <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
+      <div ref="descriptionEl" class="text-sm
+                  [&_ul]:m-0 [&_ul]:p-0 [&_li]:relative [&_li]:list-none [&_li]:py-1 [&_li]:ps-6 [&_li]:leading-snug
+                  [&_li]:before:absolute [&_li]:before:start-0 [&_li]:before:top-1.5 [&_li]:before:font-['Font_Awesome_7_Free'] [&_li]:before:text-xs [&_li]:before:font-black [&_li]:before:text-state-ok [&_li]:before:content-['\f00c']
+                  [&_[title]]:cursor-help [&_[title]]:underline [&_[title]]:decoration-dotted [&_[title]]:underline-offset-[3px]
+                  [&_.tooltip-text-hover]:relative [&_.tooltip-text-hover]:cursor-help [&_.tooltip-text-hover]:underline [&_.tooltip-text-hover]:decoration-dotted [&_.tooltip-text-hover]:decoration-ink-4 [&_.tooltip-text-hover]:underline-offset-[3px]
+                  [&_.tooltip-text]:absolute [&_.tooltip-text]:start-0 [&_.tooltip-text]:bottom-[calc(100%+8px)] [&_.tooltip-text]:z-[5] [&_.tooltip-text]:hidden [&_.tooltip-text]:w-[min(260px,70vw)] [&_.tooltip-text]:rounded-md [&_.tooltip-text]:bg-ink-1 [&_.tooltip-text]:px-3 [&_.tooltip-text]:py-2 [&_.tooltip-text]:text-xs [&_.tooltip-text]:font-normal [&_.tooltip-text]:text-surface [&_.tooltip-text]:no-underline [&_.tooltip-text]:shadow-lg
+                  [&_.tooltip-text-hover:hover_.tooltip-text]:block [&_.tooltip-text-hover:focus-visible_.tooltip-text]:block"
+           :class="[dark ? 'text-surface' : 'text-ink-1']" v-html="product.description || ''"></div>
 
-    <!-- Features: the admin's list. A line with a hidden explanation (.tooltip-text) opens it on hover and focus. -->
-    <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
-    <div ref="descriptionEl" class="mt-5 border-0 border-t border-solid border-rule-soft pt-5 text-sm text-ink-1
-                [&_ul]:m-0 [&_ul]:p-0 [&_li]:relative [&_li]:list-none [&_li]:py-1 [&_li]:ps-6 [&_li]:leading-snug
-                [&_li]:before:absolute [&_li]:before:start-0 [&_li]:before:top-1.5 [&_li]:before:font-['Font_Awesome_7_Free'] [&_li]:before:text-xs [&_li]:before:font-black [&_li]:before:text-state-ok [&_li]:before:content-['\f00c']
-                [&_[title]]:cursor-help [&_[title]]:underline [&_[title]]:decoration-dotted [&_[title]]:underline-offset-[3px]
-                [&_.tooltip-text-hover]:relative [&_.tooltip-text-hover]:cursor-help [&_.tooltip-text-hover]:underline [&_.tooltip-text-hover]:decoration-dotted [&_.tooltip-text-hover]:decoration-ink-4 [&_.tooltip-text-hover]:underline-offset-[3px]
-                [&_.tooltip-text]:absolute [&_.tooltip-text]:start-0 [&_.tooltip-text]:bottom-[calc(100%+8px)] [&_.tooltip-text]:z-[5] [&_.tooltip-text]:hidden [&_.tooltip-text]:w-[min(260px,70vw)] [&_.tooltip-text]:rounded-md [&_.tooltip-text]:bg-ink-1 [&_.tooltip-text]:px-3 [&_.tooltip-text]:py-2 [&_.tooltip-text]:text-xs [&_.tooltip-text]:font-normal [&_.tooltip-text]:text-surface [&_.tooltip-text]:no-underline [&_.tooltip-text]:shadow-lg
-                [&_.tooltip-text-hover:hover_.tooltip-text]:block [&_.tooltip-text-hover:focus-visible_.tooltip-text]:block"
-         v-html="product.description || ''"></div>
+    </div>
   </article>
 
   <!-- Cloud products: the site name and data center come first, then the cart -->
@@ -81,6 +106,7 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { __ } from '@/plugins/i18n'
 import { useCartStore } from '@/core/stores/cart'
+import { useOffers } from '@/themes/client/composables/useNavigation.js'
 import CloudDomainField from '@/themes/client/components/offers/CloudDomainField.vue'
 
 const props = defineProps({
@@ -91,13 +117,17 @@ const props = defineProps({
   term:           { type: String,  default: null }, // the page's billing term ("1 Year"); null when there's none
 })
 
-// Repeated class lists: the badges, the big price, and the order button (solid on the highlighted card)
-const tag    = 'store-card-tag inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold'
-const amount = 'store-card-amount text-[clamp(1.6rem,2.1vw,2.25rem)] leading-[1.1] font-bold tracking-tight text-ink-1 tabular-nums'
-const btn    = computed(() => [props.product.highlighted ? 'client-btn' : 'client-btn-outline', 'w-full !h-12'])
+// The most popular plan is the dark card, its order button the one solid one
+const dark = computed(() => !!props.product.highlighted)
+// Repeated class lists: the corner badges, the big price, the order button
+const tag        = 'store-card-tag inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold'
+const amount     = computed(() => ['store-card-amount text-[clamp(1.9rem,2.6vw,2.6rem)] leading-[1.05] font-bold tracking-tight tabular-nums', dark.value ? 'text-surface' : 'text-ink-1'])
+const btn        = computed(() => [dark.value ? 'client-btn' : 'client-btn-outline', 'w-full !h-12'])
+
 
 const cartStore = useCartStore()
 const router    = useRouter()
+const { openTrial } = useOffers()
 
 const descriptionEl      = ref(null)
 const showDomainModal    = ref(false)
@@ -114,17 +144,20 @@ onMounted(focusableHints)
 watch(() => props.product.description, () => nextTick(focusableHints))
 
 // The page's term picks the plan when there is one (every product sells it). Without one, the card
-// starts on its cheapest paid plan and, selling more than one period, offers its own choice.
-const paidPlans = computed(() => props.product.plans.filter(p => !p.free))
-const ownChoice = computed(() => !props.term && props.product.button.type !== 'contact' && paidPlans.value.length > 1)
+// starts on its cheapest plan and, selling more than one period (a free one counts), offers its own choice.
+const ownChoice = computed(() => !props.term && props.product.button.type !== 'contact' && props.product.plans.length > 1)
+const PILLS_MAX = 3 // more than this would wrap the pills onto ragged rows
 const chosenId  = ref(props.product.fallback_plan_id)
-const periodOptions = computed(() => paidPlans.value.map(p => ({ id: p.id, name: p.term })))
+const periodOptions = computed(() => props.product.plans.map(p => ({ id: p.id, name: p.term })))
 const plan = computed(() =>
   (props.term && props.product.plans.find(p => p.term === props.term))
   || props.product.plans.find(p => p.id === chosenId.value)
   || props.product.plans[0] || null)
 
 // Longer terms read as a monthly price; the rest as the price for the term
+// A price to show: not contact-sales, and a plan that costs something
+const paid = computed(() => props.product.button.type !== 'contact' && !!plan.value && !plan.value.free)
+
 const shown = computed(() => {
   const p = plan.value
   if (p.per_month) return { amount: p.per_month, original: p.original_per_month, per: __('message.store_per_mo') }

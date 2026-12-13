@@ -8,6 +8,7 @@ use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
 use App\Model\Payment\AutoRenewal;
+use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
@@ -244,6 +245,19 @@ class BaseCronController extends Controller
                 __('message.email_coverage_ends') => date(self::DATE_FORMAT, $endTime),
             ]),
         ];
+
+        // A free trial: what it takes to continue, the paid options the renew page offers.
+        if ($subscription?->plan?->is_trial) {
+            $currency = getCurrencyForClient((string) $user->country);
+            $options = Plan::renewableFor($productId, false, $currency)
+                ->with(['periods', 'planPrice' => fn ($q) => $q->where('currency', $currency)])->get()
+                ->map(fn (Plan $p): string => currencyFormat($p->planPrice->first()?->renew_price, $currency).' / '.$p->periodLabel());
+            $data['details'] = EmailLayout::details([
+                __('message.order') => $order->number,
+                __('message.email_trial_ends') => date(self::DATE_FORMAT, $endTime),
+                __('message.email_continue_with') => $options->implode(', ') ?: null,
+            ]);
+        }
 
         if ($template === 'auto_subscription_going_to_end') {
             // What the gateway will actually charge (agents, tax and fee included), when auto-renewal has priced it.

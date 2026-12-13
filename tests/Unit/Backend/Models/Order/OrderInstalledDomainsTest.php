@@ -19,7 +19,7 @@ class OrderInstalledDomainsTest extends DBTestCase
         $user = User::factory()->create();
         $product = Product::factory()->create();
         $plan = Plan::create(['name' => 'Trial', 'product' => $product->id, 'days' => 7]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => 'k']);
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => 'k']);
         $order = Order::factory()->create(['client' => $user->id, 'product' => $product->id]);
 
         // Original install, then a reissue: the old code keeps only an installations row,
@@ -41,7 +41,7 @@ class OrderInstalledDomainsTest extends DBTestCase
         $user = User::factory()->create();
         $product = Product::factory()->create();
         $plan = Plan::create(['name' => 'Trial', 'product' => $product->id, 'days' => 7]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => 'k']);
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => 'k']);
         $order = Order::factory()->create(['client' => $user->id, 'product' => $product->id]);
         $other = Order::factory()->create(['client' => $user->id, 'product' => $product->id]);
 

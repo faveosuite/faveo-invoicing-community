@@ -43,7 +43,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Gate;
-use Lang;
 use Logger;
 use RuntimeException;
 
@@ -701,15 +700,13 @@ class CloudExtraActivities extends Controller
             $sortField = $request->input('sort-field', 'updated_at');
             $sortOrder = $request->input('sort-order', 'desc');
 
-            $query = CloudProducts::with(['product', 'plan'])
+            $query = CloudProducts::with('product')
                 ->when($request->input('search-query'), fn ($q, string $s) => $q->whereHas('product', fn (Builder $q2) => $q2->where('name', 'like', likePattern($s))));
 
-            // cloud_product/cloud_free_plan display the related name (see transform
-            // below), not the raw FK — sort by that same name via a correlated
-            // subquery instead of ordering by the meaningless FK id.
+            // cloud_product displays the product's name (see transform below), not the raw
+            // FK — sort by that same name via a correlated subquery.
             match ($sortField) {
                 'cloud_product' => $query->orderBy(Product::select('name')->whereColumn('id', 'cloud_products.cloud_product'), $sortOrder),
-                'cloud_free_plan' => $query->orderBy(Plan::select('name')->whereColumn('id', 'cloud_products.cloud_free_plan'), $sortOrder),
                 default => $query->orderBy($sortField, $sortOrder),
             };
 
@@ -720,32 +717,11 @@ class CloudExtraActivities extends Controller
                 'cloud_product' => $model->product->name ?? null,
                 'cloud_product_id' => $model->product->id ?? null,
                 'cloud_product_key' => $model->cloud_product_key,
-                'cloud_free_plan' => $model->plan->name ?? null,
-                'cloud_free_plan_id' => $model->plan->id ?? null,
-                'trial_status' => (bool) $model->trial_status,
             ]);
 
             return successResponse('', $productPlanData);
         } catch (Exception) {
             return errorResponse(__('message.something_went_wrong'));
-        }
-    }
-
-    public function updateTrialStatus(Request $request): JsonResponse
-    {
-        try {
-            $cloudProduct = CloudProducts::findOrFail($request->input('id'));
-            if ($cloudProduct instanceof CloudProducts) {
-                $cloudProduct->update(['trial_status' => $request->input('status')]);
-            }
-
-            $msg = Lang::get('message.trial_status_updated');
-
-            return successResponse(is_array($msg) ? '' : $msg);
-        } catch (Exception) {
-            $msg = Lang::get('message.trial_status_error');
-
-            return errorResponse(is_array($msg) ? '' : $msg);
         }
     }
 

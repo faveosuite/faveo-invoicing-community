@@ -12,6 +12,5 @@ export const cloudSettingsSchema = yup.object({
 
 export const cloudProductSchema = yup.object({
     cloud_product:     yup.mixed().nullable().test('required', () => __('message.field_required'), (v) => v != null && v !== ''),
-    cloud_free_plan:   yup.mixed().nullable().test('required', () => __('message.field_required'), (v) => v != null && v !== ''),
     cloud_product_key: yup.string().required(() => __('message.field_required')),
 })

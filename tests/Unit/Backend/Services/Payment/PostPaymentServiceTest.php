@@ -325,7 +325,7 @@ class PostPaymentServiceTest extends DBTestCase
         $this->getLoggedInUser('user');
         $product = Product::factory()->create();
         $plan = Plan::factory()->create(['product' => $product->id]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
 
         /** @var Invoice $invoice */
         $invoice = Invoice::factory()->create([

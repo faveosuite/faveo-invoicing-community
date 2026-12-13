@@ -130,28 +130,6 @@ class TenantControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // POST /enable/cloud — enableCloud
-    // =========================================================================
-
-    public function test_enable_cloud_when_status_setting_exists_returns_200(): void
-    {
-        StatusSetting::create([
-            'emailverification_status' => 0,
-            'msg91_status' => 0,
-            'recaptcha_status' => 0,
-        ]);
-        $mock = new MockHandler([new Response(200, [], json_encode(['success' => true]))]);
-        $handlerStack = HandlerStack::create($mock);
-        $client = new Client(['handler' => $handlerStack]);
-        $cloud = FaveoCloud::create(['cloud_central_domain' => 'https://cloud.example.com', 'cloud_cname' => 'test.example.com']);
-        $controller = new TenantController($client, $cloud);
-        $request = new Request(['debug' => 'true']);
-        $response = $controller->enableCloud($request);
-        $data = json_decode((string) $response->getContent(), associative: true);
-        $this->assertTrue($data['success']);
-    }
-
-    // =========================================================================
     // POST /cloud-pop-up — cloudPopUp (direct controller call)
     // =========================================================================
 
@@ -207,7 +185,6 @@ class TenantControllerTest extends DBTestCase
         $plan = Plan::factory()->create(['product' => $product->id]);
         $request = new Request([
             'cloud_product' => $product->id,
-            'cloud_free_plan' => $plan->id,
             'cloud_product_key' => 'HELPDESK_KEY',
         ]);
         $response = $controller->cloudProductStore($request);
@@ -512,7 +489,7 @@ class TenantControllerTest extends DBTestCase
         FaveoCloud::updateOrCreate(['id' => 1], ['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
         $product = Product::factory()->create();
         $plan = Plan::create(['name' => 'Cloud '.uniqid(), 'product' => $product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $order = Order::factory()->create(['product' => $product->id]);
         $code = 'TEN'.uniqid();
         License::create(['product_id' => $order->product, 'license_code' => $code, 'license_order_number' => $order->number]);
@@ -534,7 +511,7 @@ class TenantControllerTest extends DBTestCase
         FaveoCloud::updateOrCreate(['id' => 1], ['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
         $product = Product::factory()->create();
         $plan = Plan::create(['name' => 'Cloud '.uniqid(), 'product' => $product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         // Created in this order, so ids ascend while numbers descend.
         foreach (['b.test.local' => '90000002', 'a.test.local' => '10000001'] as $domain => $number) {
             $order = Order::factory()->create(['product' => $product->id, 'number' => $number]);
@@ -561,7 +538,7 @@ class TenantControllerTest extends DBTestCase
         FaveoCloud::updateOrCreate(['id' => 1], ['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
         $product = Product::factory()->create();
         $plan = Plan::create(['name' => 'Cloud '.uniqid(), 'product' => $product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $order = Order::factory()->create(['client' => $client->id, 'product' => $product->id, 'order_status' => 'executed']);
         $sub = Subscription::factory()->create(['order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $client->id, 'plan_id' => $plan->id, 'is_deleted' => 0]);
         License::create(['product_id' => $product->id, 'license_code' => 'C'.$order->number, 'license_order_number' => $order->number]);
@@ -847,7 +824,6 @@ class TenantControllerTest extends DBTestCase
 
         $request = new Request([
             'cloud_product' => $product->id,
-            'cloud_free_plan' => $plan->id,
             'cloud_product_key' => 'KEY_'.uniqid(),
         ]);
         $response = $controller->cloudProductStore($request);
@@ -881,26 +857,6 @@ class TenantControllerTest extends DBTestCase
 
         $this->assertTrue($data['success']);
         $this->assertEquals(200, $response->getStatusCode());
-    }
-
-    // =========================================================================
-    // enableCloud — when status_settings row doesn't exist → 400
-    // =========================================================================
-
-    public function test_enable_cloud_returns_error_when_no_status_setting_row(): void
-    {
-        \DB::table('status_settings')->where('id', 1)->delete();
-
-        $client = new Client(['handler' => HandlerStack::create(new MockHandler([]))]);
-        $cloud = FaveoCloud::firstOrCreate([], ['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
-        $controller = new TenantController($client, $cloud);
-
-        $request = new Request(['debug' => 'false']);
-        $response = $controller->enableCloud($request);
-        $data = json_decode($response->getContent(), associative: true);
-
-        $this->assertFalse($data['success']);
-        $this->assertEquals(400, $response->getStatusCode());
     }
 
     // =========================================================================

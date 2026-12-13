@@ -171,75 +171,9 @@ class EntitlementController extends Controller
             'entitlements.*.prices.*.offer_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ])['entitlements'];
 
-        $items = Entitlement::whereIn('id', array_column($rows, 'id'))->get()->keyBy('id');
-        $currencies = $plan->planPrice()->pluck('currency')->unique()->all();
-
-        DB::transaction(function () use ($rows, $items, $plan, $currencies): void {
-            foreach ($rows as $i => $row) {
-                $item = $items->get($row['id']);
-                if (! $item) {
-                    continue;
-                }
-                $key = $item->code;
-                $fail = fn (string $message) => throw ValidationException::withMessages(["entitlements.$i.value" => $message]);
-                $prices = $this->pricesFrom((array) ($row['prices'] ?? []));
-                $sellable = in_array($item->type, ['boolean', 'number'], strict: true);
-                $agents = EntitlementService::isAgents($item);
-                // Agents can't be optional: a plan sold by agents needs a count on the license.
-                $mode = $agents && $row['mode'] === 'optional' ? 'included' : $row['mode'];
-
-                if ($mode === 'optional' && (! $sellable || $prices === [])) {
-                    $fail(__('message.entitlement_optional_needs_price', ['key' => $item->label]));
-                }
-
-                $plan->entitlements()->detach($item->id);
-                $value = null;
-                if ($mode === 'included') {
-                    $value = $item->normalize($row['value'] ?? null);
-                    // The license code carries agents in four digits.
-                    if ($value === false || ($agents && (int) $value > 9999)) {
-                        $fail(__('message.entitlement_invalid_value', ['key' => $key]));
-                    }
-                    // 0 included: every agent is paid, so every currency needs an agent price (else 0000 = unlimited).
-                    if ($agents && $value === '0' && array_diff($currencies, array_keys($prices)) !== []) {
-                        $fail(__('message.entitlement_agents_price_required'));
-                    }
-                    $plan->entitlements()->attach($item->id, ['value' => $value]);
-                }
-
-                // Prices: none → not sold; included on/off or unlimited → nothing more to buy.
-                $keep = $sellable && ($mode === 'optional' || ($mode === 'included' && $item->type === 'number' && $value !== null));
-                $item->prices()->where('plan_id', $plan->id)->delete();
-                foreach ($keep ? $prices : [] as $currency => $price) {
-                    $item->prices()->create(['plan_id' => $plan->id, 'currency' => $currency, ...$price]);
-                }
-            }
-        });
+        $this->service->savePlanFeatures($plan, $rows);
 
         return successResponse(__('message.updated-successfully'));
-    }
-
-    /**
-     * The filled-in prices per currency, ready to store.
-     *
-     * @param  array<mixed>  $input
-     * @return array<string, array<string, float|null>>
-     */
-    private function pricesFrom(array $input): array
-    {
-        $prices = [];
-        foreach ($input as $currency => $price) {
-            if (! is_array($price) || ! isset($price['unit_price']) || $price['unit_price'] === '') {
-                continue;
-            }
-            $prices[(string) $currency] = [
-                'unit_price' => (float) $price['unit_price'],
-                'renew_price' => isset($price['renew_price']) && $price['renew_price'] !== '' ? (float) $price['renew_price'] : null,
-                'offer_percent' => isset($price['offer_percent']) && $price['offer_percent'] !== '' ? (float) $price['offer_percent'] : null,
-            ];
-        }
-
-        return $prices;
     }
 
     /** Pushes the plan's current values to every live license already on it. */

@@ -161,16 +161,44 @@ class StoreControllerTest extends DBTestCase
         foreach (['Enterprise' => 300, 'SME' => 200, 'Startup' => 100] as $name => $price) {
             $product = Product::create(['name' => $name.' '.uniqid(), 'group' => $group->id, 'hidden' => 0]);
             foreach ([0, $price] as $amount) {
-                $plan = Plan::create(['name' => 'P'.uniqid(), 'product' => $product->id, 'days' => 30, 'status' => 1]);
+                $plan = Plan::create(['name' => 'P'.uniqid(), 'product' => $product->id, 'days' => $amount ? 30 : 14, 'status' => 1, 'is_trial' => ! $amount]);
                 PlanPrice::create(['plan_id' => $plan->id, 'currency' => $currency, 'add_price' => $amount, 'renew_price' => $amount, 'offer_price' => 0]);
             }
 
             $names[$name] = $product->name;
         }
+        \DB::table('free_trial_allowed')->insert(['user_id' => auth()->id(), 'product_id' => Product::where('name', $names['SME'])->value('id'), 'domain' => '']);
 
-        $listed = array_column($this->getJson("/store/{$group->id}/products")->assertOk()->json('data.products'), 'name');
+        $products = $this->getJson("/store/{$group->id}/products")->assertOk()->json('data.products');
 
-        $this->assertSame([$names['Startup'], $names['SME'], $names['Enterprise']], $listed);
+        $this->assertSame([$names['Startup'], $names['SME'], $names['Enterprise']], array_column($products, 'name'));
+        // The trial is its own button with its days, not a plan to choose; SME's is used already
+        $this->assertSame([14, 14, 14], array_column($products, 'trial_days'));
+        $this->assertSame([false, true, false], array_column($products, 'trial_used'));
+        $this->assertSame([1, 1, 1], array_map(fn (array $p): int => count($p['plans']), $products));
+    }
+
+    public function test_a_free_plan_is_a_term_to_choose_and_the_card_opens_on_it(): void
+    {
+        $tmpl = PricingTemplate::first();
+        if (! $tmpl) {
+            $this->markTestSkipped('No pricing template to attach a group to.');
+        }
+        $group = ProductGroup::create(['name' => 'Free term '.uniqid(), 'pricing_templates_id' => $tmpl->id, 'hidden' => 0]);
+        $currency = getCurrencyForClient((string) auth()->user()->country);
+        $product = Product::create(['name' => 'Freelancer '.uniqid(), 'group' => $group->id, 'hidden' => 0]);
+        $ids = [];
+        foreach (['One Time' => 0, '1 Month' => 100] as $term => $price) {
+            $plan = Plan::create(['name' => 'P'.uniqid(), 'product' => $product->id, 'days' => 30, 'status' => 1]);
+            $plan->periods()->attach(Period::firstOrCreate(['name' => $term], ['days' => $term === 'One Time' ? 0 : 30])->id);
+            PlanPrice::create(['plan_id' => $plan->id, 'currency' => $currency, 'add_price' => $price, 'renew_price' => $price, 'offer_price' => 0]);
+            $ids[$term] = $plan->id;
+        }
+
+        $data = $this->getJson("/store/{$group->id}/products")->assertOk()->json('data');
+
+        $this->assertEqualsCanonicalizing(['One Time', '1 Month'], $data['terms']);
+        $this->assertSame($ids['One Time'], $data['products'][0]['fallback_plan_id']);
     }
 
     public function test_a_free_product_stays_first_when_a_paid_plan_is_added_to_it(): void

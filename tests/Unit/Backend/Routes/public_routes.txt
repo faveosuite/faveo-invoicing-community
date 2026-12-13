@@ -49,7 +49,7 @@ GET|HEAD pricing/data
 GET|HEAD product/detail
 GET|HEAD pulse
 GET|HEAD recaptcha/config
-GET|HEAD store/cloud-products
+GET|HEAD store/trial-products
 GET|HEAD store/groups
 GET|HEAD store/{groupId}/products
 GET|HEAD verify/third-party-token

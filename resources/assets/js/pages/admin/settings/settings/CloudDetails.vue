@@ -109,9 +109,7 @@
                                     </div>
                                 </div>
                                 <hr />
-                                <p class="text-muted fw-bold mb-2">{{ __('message.set_cloud_free_trial') }}</p>
-                                <span class="form-label fw-bold d-block">{{ __('message.cloud_free_trial') }}</span>
-                                <Switch name="cloud_button" :value="form.cloud_button" :onChange="(val) => form.cloud_button = val" />
+                                <p class="text-muted mb-0">{{ __('message.cloud_trial_on_pricing') }}</p>
                             </div>
                             <div class="card-footer">
                                 <action-button action="save" :loading="saving" @click="saveSettings" />
@@ -209,21 +207,9 @@
                 :label="__('message.cloud_product')"
                 :elements="products"
                 :value="productForm.cloud_product"
-                :onChange="v => { setFieldError('cloud_product', undefined); productForm.cloud_product = v; productForm.cloud_free_plan = null }"
+                :onChange="v => { setFieldError('cloud_product', undefined); productForm.cloud_product = v }"
                 :searchable="true"
                 :error="errors.cloud_product"
-            />
-            <!-- Plan choices are scoped to the selected product's own plans -->
-            <DynamicSelect
-                v-if="productForm.cloud_product"
-                name="cloud_free_plan"
-                :label="__('message.cloud_free_plan')"
-                :apiEndpoint="`${baseUrl}/dependency/product-plans?product_id=${productForm.cloud_product.id}`"
-                dataKey="plans"
-                :value="productForm.cloud_free_plan"
-                :onChange="v => { setFieldError('cloud_free_plan', undefined); productForm.cloud_free_plan = v }"
-                :searchable="true"
-                :error="errors.cloud_free_plan"
             />
             <TextField
                 name="cloud_product_key"
@@ -311,7 +297,6 @@ import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import TextField from '@/components/Reusable/FormField/TextField.vue'
-import Switch from '@/components/Reusable/FormField/Switch.vue'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 import { cloudSettingsSchema, cloudProductSchema } from '@/validations/admin/cloudValidations'
 import ColumnSelector from '@/components/Reusable/ColumnSelector.vue'
@@ -338,19 +323,19 @@ const pendingDeleteTenant  = ref(null)   // tenant id and order number awaiting 
 const pendingDeleteProduct = ref(null)   // product id awaiting delete confirmation
 
 function openProductModal()  { resetForm(); showProductModal.value = true }
-function closeProductModal() { showProductModal.value = false; productForm.cloud_product = null; productForm.cloud_free_plan = null; productForm.cloud_product_key = '' }
+function closeProductModal() { showProductModal.value = false; productForm.cloud_product = null; productForm.cloud_product_key = '' }
 function openDCModal()  { showDCModal.value = true }
 function closeDCModal() { showDCModal.value = false; dcForm.cloud_countries = null; dcForm.cloud_state = null; dcForm.cloud_city = ''; states.value = [] }
 
 const form        = reactive({
-    cloud_central_domain: '', cloud_cname: '', cloud_button: false,
+    cloud_central_domain: '', cloud_cname: '',
     cloud_job_url: '', cloud_job_url_normal: '', cloud_user: '',
     cloud_delete_job_url_normal: '', cloud_delete_job_url_custom: '',
     cloud_auth: '', cloud_oauth_token: '', google_chat_webhook: '',
     cloud_auth_configured: false, cloud_oauth_token_configured: false, google_chat_webhook_configured: false,
 })
 const popup       = reactive({ cloud_top_message: '', cloud_label_field: '', cloud_label_radio: '' })
-const productForm = reactive({ cloud_product: null, cloud_free_plan: null, cloud_product_key: '' })
+const productForm = reactive({ cloud_product: null, cloud_product_key: '' })
 const dcForm      = reactive({ cloud_countries: null, cloud_state: null, cloud_city: '' })
 
 const products    = ref([])
@@ -396,7 +381,6 @@ onMounted(async () => {
             cloud_auth_configured:             data.cloud_auth_configured             ?? false,
             cloud_oauth_token_configured:      data.cloud_oauth_token_configured      ?? false,
             google_chat_webhook_configured:    data.google_chat_webhook_configured    ?? false,
-            cloud_button:         data.cloud_button         ?? false,
         })
         Object.assign(popup, {
             cloud_top_message: data.cloud_top_message ?? '',
@@ -483,7 +467,6 @@ async function saveSettings() {
                 cloud_oauth_token:           form.cloud_oauth_token || undefined,
                 google_chat_webhook:         form.google_chat_webhook || undefined,
             }),
-            http.post(`/enable/cloud`, { debug: form.cloud_button ? 'true' : 'false' }),
             http.post(`/cloud-pop-up`, popup),
         ])
         successHandler(res, COMPONENT)
@@ -497,7 +480,6 @@ async function saveProduct() {
     try {
         const res = await http.post(`/cloud-product-store`, {
             cloud_product:     productForm.cloud_product?.id     ?? '',
-            cloud_free_plan:   productForm.cloud_free_plan?.id   ?? '',
             cloud_product_key: productForm.cloud_product_key,
         })
         successHandler(res, COMPONENT)
@@ -539,43 +521,26 @@ async function fetchStates() {
 
 // ── Products DataTable ────────────────────────────────────────────────────────
 
-async function toggleTrialStatus(id, status) {
-    try {
-        await http.post(`/update-trial-status`, { id, status })
-    } catch (e) { errorHandler(e, COMPONENT, { setErrors }); productDtRef.value?.refresh() }
-}
-
 function confirmDeleteProduct(id) {
     pendingDeleteProduct.value = { id }
 }
 
-const productColumns = ['cloud_product', 'cloud_free_plan', 'cloud_product_key', 'trial_status', 'action']
+const productColumns = ['cloud_product', 'cloud_product_key', 'action']
 
 const productTableOptions = reactive({
     headings: {
         cloud_product:     __('message.cloud_product'),
-        cloud_free_plan:   __('message.cloud_free_plan'),
         cloud_product_key: __('message.cloud_product_key'),
-        trial_status:      __('message.trial_status_heading'),
         action:            __('message.action'),
     },
     columnsClasses: {
         cloud_product: 'dt-name',
-        cloud_free_plan: 'dt-name',
         cloud_product_key: 'dt-code',
-        trial_status: 'dt-status',
         action: 'dt-action',
     },
     templates: {
         cloud_product:     (f, row) => row.cloud_product     || '—',
-        cloud_free_plan:   (f, row) => row.cloud_free_plan   || '—',
         cloud_product_key: (f, row) => row.cloud_product_key || '—',
-        trial_status: (f, row) => h('input', {
-            type:     'checkbox',
-            checked:  row.trial_status,
-            class:    'form-check-input',
-            onChange: (e) => toggleTrialStatus(row.id, e.target.checked ? 1 : 0),
-        }),
         action: (f, row) => h('button', {
             class:   'btn btn-light table_btn',
             title:   __('message.Delete'),
