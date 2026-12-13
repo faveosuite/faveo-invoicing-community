@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\AutoRenewalStatus;
 use App\Enums\OrderAbility;
 use App\Model\Common\Setting;
 use App\Model\Order\Order;
@@ -61,11 +62,17 @@ class OrderPolicy
         return $reason === null ? Response::allow() : Response::deny($reason, self::RENEW_BLOCKED);
     }
 
-    /** Turn on auto-renewal: the renew rule, with a gateway this customer is actually offered. */
+    /**
+     * Turn on auto-renewal: the renew rule, with a gateway this customer is actually offered. A setup still
+     * waiting for the customer's approval ("Finish turning on") is let through: only a live one blocks it.
+     */
     public function enableAutoRenew(User $user, Order $order, string $gateway): Response
     {
         $renew = $this->renew($user, $order);
-        if ($renew->denied()) {
+        $waitingForApproval = $renew->message() === AutoRenewal::LIVE_V2_MESSAGE
+            && AutoRenewal::where('order_id', $order->id)->where('status', AutoRenewalStatus::SettingUp->value)->exists()
+            && ! AutoRenewal::where('order_id', $order->id)->live()->exists();
+        if ($renew->denied() && ! $waitingForApproval) {
             return $renew;
         }
 

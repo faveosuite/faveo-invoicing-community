@@ -298,6 +298,7 @@ class AutoRenewalManager
         }
 
         $row->update(['gateway_subscription_id' => $result->id, 'gateway_customer_id' => $result->customerReference ?? $customerReference,
+            'payment_method_label' => $result->paymentMethodLabel ?? $row->payment_method_label,
             'gateway_price_ref' => $result->priceReference, 'action_url' => $result->approval?->url,
             'current_period_end' => CarbonImmutable::createFromTimestamp($result->currentPeriodEnd ?? $firstChargeAt)]);
 

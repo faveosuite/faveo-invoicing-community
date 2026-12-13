@@ -179,9 +179,16 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
                 $params['shipping'] = $shipping;
             }
 
-            $intent = $this->client()->paymentIntents->create($params, [ // @phpstan-ignore argument.type
+            $intent = $this->liveIntent($this->client()->paymentIntents->create($params, [ // @phpstan-ignore argument.type
                 'idempotency_key' => $this->idempotencyKey('pi', $request->reference, $params),
-            ]);
+            ]));
+            // The key hands back the same intent, even one Stripe has since cancelled (it does after 10 failed
+            // attempts): that one can never be paid, so start the next one, keyed by the cancelled one.
+            while ($intent->status === 'canceled') {
+                $intent = $this->liveIntent($this->client()->paymentIntents->create($params, [ // @phpstan-ignore argument.type
+                    'idempotency_key' => $this->idempotencyKey('pi', $request->reference.':after:'.$intent->id, $params),
+                ]));
+            }
 
             return new PaymentSession(
                 gateway: $this->name(),
@@ -448,11 +455,14 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
                 'payment_settings' => ['save_default_payment_method' => 'on_subscription']
                     + ($this->dynamicPaymentMethods ? [] : ['payment_method_types' => ['card']]),
                 'metadata' => $this->stringMetadata($request->metadata),
-                'expand' => ['pending_setup_intent'],
+                'expand' => ['pending_setup_intent', 'default_payment_method'],
             ];
             if ($paymentMethod !== null) {
                 $params['default_payment_method'] = $paymentMethod;
                 $params['off_session'] = true;
+                // The card is already set up for later charges (the purchase saved it): default_incomplete would
+                // still open a SetupIntent the customer must confirm, leaving auto-renewal "setting up".
+                $params['payment_behavior'] = 'allow_incomplete';
             }
 
             // Keyed by the row and the params: a retry gets the same subscription back, never a second one.
@@ -462,9 +472,12 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
                 ? new SubscriptionApproval('stripe_setup_intent', $setup->id, ['client_secret' => $setup->client_secret, 'publishable_key' => $this->publishableKey])
                 : null;
 
+            $method = $subscription->default_payment_method;
+
             return new SubscriptionResult($this->name(), $subscription->id, (string) $subscription->status, $subscription->toArray(),
                 approval: $approval, currentPeriodEnd: $subscription->trial_end ?? $request->firstChargeAt,
-                customerReference: $customerId, priceReference: $priceId);
+                customerReference: $customerId, priceReference: $priceId,
+                paymentMethodLabel: $method instanceof \Stripe\PaymentMethod ? $this->paymentMethodLabel($method->toArray()) : null);
         } catch (ApiErrorException $apiErrorException) {
             throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
         }
@@ -481,9 +494,11 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
         $client = $this->client();
         $ref = (string) $request->paymentMethodReference;
 
+        // The card is billed on the customer it was saved to: Stripe refuses it on any other. A returning
+        // customer's earlier Stripe customer (customerReference) is only the fallback for a card with none.
         if (str_starts_with($ref, 'pi_')) {
             $intent = $client->paymentIntents->retrieve($ref);
-            $customer = $request->customerReference ?? (is_string($intent->customer) ? $intent->customer : $intent->customer?->id);
+            $customer = (is_string($intent->customer) ? $intent->customer : $intent->customer?->id) ?? $request->customerReference;
             $method = is_string($intent->payment_method) ? $intent->payment_method : $intent->payment_method?->id;
             if ($customer !== null) {
                 return [$customer, $method];
@@ -491,7 +506,7 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
         }
 
         if (str_starts_with($ref, 'pm_')) {
-            $customer = $request->customerReference ?? $client->paymentMethods->retrieve($ref)->customer;
+            $customer = $client->paymentMethods->retrieve($ref)->customer ?? $request->customerReference;
 
             if ($customer !== null) {
                 return [is_string($customer) ? $customer : $customer->id, $ref];
@@ -499,6 +514,17 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
         }
 
         return [$request->customerReference ?? $this->createCustomer($request->customer, $rowKey), null];
+    }
+
+    /**
+     * A replayed create (same idempotency key) returns the intent as it was when first made, not as it
+     * is now: fetch it again then, so a cancelled one is seen as cancelled.
+     */
+    private function liveIntent(\Stripe\PaymentIntent $intent): \Stripe\PaymentIntent
+    {
+        $replayed = $intent->getLastResponse()?->headers['Idempotent-Replayed'] ?? null;
+
+        return $replayed === 'true' ? $this->client()->paymentIntents->retrieve($intent->id) : $intent;
     }
 
     private function createCustomer(?Customer $customer, string $rowKey): string
@@ -555,8 +581,13 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
             $method = is_array($sub['default_payment_method'] ?? null) ? $sub['default_payment_method'] : null;
             $invoice = is_array($sub['latest_invoice'] ?? null) ? $sub['latest_invoice'] : [];
             $gatewayStatus = (string) ($sub['status'] ?? '');
+            // A card on the subscription whose setup (an Indian card's e-mandate) the customer hasn't finished:
+            // still setting up, or the first renewal charge would fail for want of that approval.
+            $setupOpen = is_array($sub['pending_setup_intent'] ?? null)
+                && ! in_array($sub['pending_setup_intent']['status'] ?? '', ['succeeded', 'canceled'], true);
             $status = match (true) {
                 in_array($gatewayStatus, ['canceled', 'unpaid', 'incomplete_expired'], true) => 'cancelled',
+                $gatewayStatus === 'trialing' && $setupOpen => 'setting_up',
                 $gatewayStatus === 'past_due' => $this->invoiceNeedsCustomer($invoice) ? 'action_required' : 'past_due',
                 $gatewayStatus === 'active' => 'active',
                 $gatewayStatus === 'trialing' && ($method !== null || is_string($sub['default_payment_method'] ?? null)) => 'active',

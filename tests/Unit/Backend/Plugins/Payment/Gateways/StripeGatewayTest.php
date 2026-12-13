@@ -36,6 +36,9 @@ class StripeGatewayTest extends TestCase
             /** @var list<array<mixed>> PaymentIntent create params, as sent */
             public array $intents = [];
 
+            /** @var list<string> PaymentIntents Stripe has since cancelled (it does after 10 failed attempts) */
+            public array $cancelled = [];
+
             private int $next = 0;
 
             public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null)
@@ -54,7 +57,14 @@ class StripeGatewayTest extends TestCase
                             'message' => 'Keys for idempotent requests can only be used with the same parameters they were first used with.']]), 400, []];
                     }
 
-                    return [$this->seen[$key]['body'], 200, []];
+                    // As Stripe: the original response again, as it was then, marked as a replay
+                    return [$this->seen[$key]['body'], 200, ['Idempotent-Replayed' => 'true']];
+                }
+
+                // Retrieving an intent gives its status now
+                if ($method === 'get' && preg_match('#/payment_intents/(pi_\d+)#', $absUrl, $m)) {
+                    return [json_encode(['id' => $m[1], 'object' => 'payment_intent', 'client_secret' => 'secret',
+                        'status' => in_array($m[1], $this->cancelled, true) ? 'canceled' : 'requires_payment_method']), 200, []];
                 }
 
                 $this->next++;
@@ -140,5 +150,19 @@ class StripeGatewayTest extends TestCase
         $afterProfileEdit = $this->gateway()->createCardPayment($this->cardRequest('2 New Road'));
 
         $this->assertNotSame($first->id, $afterProfileEdit->id);
+    }
+
+    public function test_an_intent_stripe_cancelled_is_replaced_so_the_invoice_can_still_be_paid(): void
+    {
+        $stripe = $this->fakeStripe();
+        ApiRequestor::setHttpClient($stripe);
+
+        $first = $this->gateway()->createCardPayment($this->cardRequest('1 Main St'));
+        $stripe->cancelled[] = $first->id; // ten declined cards later, Stripe cancels it
+
+        $again = $this->gateway()->createCardPayment($this->cardRequest('1 Main St'));
+
+        $this->assertNotSame($first->id, $again->id);
+        $this->assertSame('requires_payment_method', $again->clientConfig['status']);
     }
 }

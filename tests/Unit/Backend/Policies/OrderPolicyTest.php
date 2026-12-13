@@ -306,4 +306,19 @@ class OrderPolicyTest extends DBTestCase
         $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Stripe')->allowed());
         $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Razorpay')->denied());
     }
+
+    public function test_a_setup_waiting_for_approval_can_be_finished_but_a_live_one_blocks_turning_on_again(): void
+    {
+        $this->offerAutoRenewal();
+        $this->owner->update(['country' => 'IN']);
+        $order = $this->renewableOrder(user: $this->owner);
+
+        // "Finish turning on": the customer still has to approve (e.g. an Indian card's e-mandate)
+        $row = \App\Model\Payment\AutoRenewal::create(['order_id' => $order->id, 'user_id' => $this->owner->id, 'gateway' => 'stripe', 'status' => 'setting_up']);
+        $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Stripe')->allowed());
+        $this->assertTrue($this->policy->renew($this->owner, $order)->denied()); // renewing by hand still waits
+
+        $row->update(['status' => 'active']);
+        $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Stripe')->denied());
+    }
 }
