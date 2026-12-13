@@ -13,7 +13,6 @@ use App\Model\Order\OrderEntitlement;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
-use App\Model\Product\CloudProducts;
 use App\Model\Product\Entitlement;
 use App\Model\Product\Subscription;
 use App\Services\Payment\CreditBalanceService;
@@ -566,7 +565,7 @@ class EntitlementSalesService
             ! $subscription->termEndsAt() || $subscription->termEndsAt()->isPast() => 'extra_order_expired',
             // The open renewal invoice was priced without it: paying that would renew the extra free.
             $order->latestUnpaidInvoice() !== null => 'extra_renewal_pending',
-            CloudProducts::where('cloud_free_plan', $subscription->plan_id)->exists() => 'extra_free_trial',
+            (bool) Plan::whereKey($subscription->plan_id)->value('is_trial') => 'extra_free_trial',
             default => null,
         };
     }

@@ -21,7 +21,7 @@ class SubscriptionGraceTest extends DBTestCase
         $this->offerAutoRenewal();
         $expiry = now()->subDays($daysPastExpiry);
         $order = $this->renewableOrder(expiry: $expiry);
-        CloudProducts::create(['cloud_product' => $order->product, 'cloud_free_plan' => \App\Model\Product\Subscription::where('order_id', $order->id)->value('plan_id'), 'cloud_product_key' => 'k'.uniqid()]);
+        CloudProducts::create(['cloud_product' => $order->product, 'cloud_product_key' => 'k'.uniqid()]);
         Condition::where('job', 'cloud')->update(['active' => true, 'days' => '1']);
         if ($rowStatus !== null) {
             $this->autoRenewalRow($order, $rowStatus, extra: ['current_period_end' => $expiry]);

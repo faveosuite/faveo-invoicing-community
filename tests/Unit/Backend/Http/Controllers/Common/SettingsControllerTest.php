@@ -155,31 +155,15 @@ class SettingsControllerTest extends DBTestCase
         ]);
     }
 
-    public function test_free_trial_status_updating(): void
-    {
-        $user = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($user);
-        $this->withoutMiddleware();
-        $status = 1;
-        $product = Product::factory()->create([]);
-        $plan = Plan::factory()->create();
-        $cloud = CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => 12345]);
-        $response = $this->post('update-trial-status', ['id' => $cloud->id, 'status' => $status]);
-        $content = $response->json();
-        $this->assertEquals(expected: true, actual: $content['success']);
-        $cloud1 = CloudProducts::where('id', $cloud->id)->first();
-        $this->assertEquals(1, $cloud1->trial_status);
-    }
-
     public function test_free_product_receiving(): void
     {
         $user = User::factory()->create(['role' => 'admin']);
         $this->actingAs($user);
         $this->withoutMiddleware();
         $product = Product::factory()->create(['name' => 'good', 'hidden' => 0]);
-        $plan = Plan::factory()->create();
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => 12345, 'trial_status' => 1]);
-        $response = $this->getJson('store/cloud-products');
+        Plan::factory()->create(['product' => $product->id, 'is_trial' => true, 'status' => 1, 'days' => 14]);
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => 12345]);
+        $response = $this->getJson('store/trial-products');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
         $response->assertJsonStructure(['data' => ['products']]);

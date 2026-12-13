@@ -67,7 +67,7 @@ class CloudActivitiesTest extends DBTestCase
         DB::table((new FaveoCloud)->getTable())->updateOrInsert(['id' => 1], ['cloud_central_domain' => 'https://central.example.test', 'cloud_cname' => 'faveocloud.test']);
         $product = Product::factory()->create();
         $plan = Plan::create(['name' => 'Cloud '.uniqid(), 'product' => $product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $order = Order::factory()->create(['client' => $user->id, 'product' => $product->id, 'order_status' => 'executed', 'serial_key' => '1234567890120005']);
         Subscription::factory()->create(['order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $user->id, 'plan_id' => $plan->id, 'is_deleted' => 0]);
         $code = 'CLOUD'.uniqid();
@@ -84,7 +84,7 @@ class CloudActivitiesTest extends DBTestCase
     private function planChangeTarget(): Product
     {
         $product = Product::factory()->create();
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $product->id])->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
 
         return $product;
     }
@@ -171,7 +171,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'serial_key' => 'eyJpdiI6IkpI0009']);
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $product->id])->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 3000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 5000]);
@@ -269,7 +269,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'serial_key' => 'eyJpdiI6IkpI0000']);
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $product->id])->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 3000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 5000]);
@@ -333,7 +333,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0003']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 130]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 5000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 9000]);
@@ -367,7 +367,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0003']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 130]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 5000]);
         // Same add_price as the old plan — with agents always read from the
@@ -400,7 +400,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 130]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 5000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 3000]);
@@ -429,7 +429,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 3000]);
         $planPrice2 = PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 5000]);
@@ -463,7 +463,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 5000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 3000]);
@@ -514,7 +514,7 @@ class CloudActivitiesTest extends DBTestCase
         $oldOrder = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 5000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 3000]);
@@ -567,7 +567,7 @@ class CloudActivitiesTest extends DBTestCase
         $this->withoutMiddleware();
         $product = Product::create(['name' => 'Helpdesk Advance', 'description' => 'goodProduct']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 3000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 5000]);
@@ -637,7 +637,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 3000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 5000]);
@@ -666,7 +666,7 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $plan2 = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 2 year', 'product' => $this->planChangeTarget()->id, 'days' => 65]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 5000]);
         PlanPrice::factory()->create(['plan_id' => $plan2->id, 'currency' => 'INR', 'add_price' => 3000]);
@@ -699,9 +699,9 @@ class CloudActivitiesTest extends DBTestCase
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
             'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
         $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 5000]);
-        CloudProducts::create(['id' => 1, 'cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => 'HelpDesk']);
+        CloudProducts::create(['id' => 1, 'cloud_product' => $product->id, 'cloud_product_key' => 'HelpDesk']);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
             'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->subDays(8)]);
@@ -764,16 +764,6 @@ class CloudActivitiesTest extends DBTestCase
         $response->assertJson(['success' => true]);
     }
 
-    public function test_update_trial_status_with_nonexistent_id_returns_400(): void
-    {
-        $user = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($user);
-        $this->withoutMiddleware();
-        $response = $this->postJson('/update-trial-status', ['id' => 999999, 'status' => 1]);
-        $response->assertStatus(400);
-        $response->assertJson(['success' => false]);
-    }
-
     public function test_delete_product_config_with_nonexistent_id_returns_400(): void
     {
         $user = User::factory()->create(['role' => 'admin']);
@@ -823,12 +813,11 @@ class CloudActivitiesTest extends DBTestCase
         $product1 = Product::create(['name' => 'FreeHelpdesk Advance', 'description' => 'goodProduct']);
 
         $plan = Plan::create(['id' => 25, 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 15]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         PlanPrice::create(['plan_id' => $plan->id, 'add_price' => '1000', 'currency' => 'USD']);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => $product->name, 'trial_status' => 1]);
-        CloudProducts::create(['cloud_product' => $product1->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => $product1->name, 'trial_status' => 1]);
-        // Route changed from POST trial-cloud-products to GET store/cloud-products
-        $response = $this->call('GET', 'store/cloud-products');
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => $product->name]);
+        CloudProducts::create(['cloud_product' => $product1->id, 'cloud_product_key' => $product1->name]);
+        $response = $this->call('GET', 'store/trial-products');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
         $response->assertJsonStructure(['data' => ['products']]);
@@ -1045,40 +1034,6 @@ class CloudActivitiesTest extends DBTestCase
     }
 
     // =========================================================================
-    // updateTrialStatus – with existing subscription
-    // =========================================================================
-
-    public function test_update_trial_status_returns_success_with_existing_cloud_product(): void
-    {
-        // $this->user is set by getLoggedInUser('user') in setUp()
-        $product = Product::create(['name' => 'Test Cloud Product '.uniqid()]);
-        $plan = Plan::firstOrCreate(
-            ['name' => 'Trial Test Plan'],
-            ['product' => $product->id, 'days' => 30]
-        );
-        $cloudProduct = CloudProducts::create([
-            'cloud_product' => $product->id,
-            'cloud_product_key' => 'TRIAL_TEST_'.uniqid(),
-            'trial_status' => 0,
-            'cloud_free_plan' => $plan->id,
-        ]);
-
-        $response = $this->postJson('/update-trial-status', [
-            'id' => $cloudProduct->id,
-            'status' => 1,
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJson(['success' => true]);
-
-        // Verify the trial_status was actually updated to 1
-        $this->assertDatabaseHas('cloud_products', [
-            'id' => $cloudProduct->id,
-            'trial_status' => 1,
-        ]);
-    }
-
-    // =========================================================================
     // changeDomain — order-not-owned branch (precise assertion)
     // =========================================================================
 
@@ -1237,7 +1192,7 @@ class CloudActivitiesTest extends DBTestCase
 
         $product = Product::create(['name' => 'UGCostTest '.uniqid()]);
         $plan = Plan::create(['name' => 'UGCost Plan', 'product' => $product->id, 'days' => 365]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'INR', 'add_price' => 1000]);
         $order = Order::create([
             'client' => $user->id,
@@ -1343,7 +1298,7 @@ class CloudActivitiesTest extends DBTestCase
         $oldOrder = Order::create(['client' => $user->id, 'order_status' => 'executed', 'product' => $product->id,
             'number' => mt_rand(100000, 999999), 'serial_key' => 'eyJpdiI6IkpI0001']);
         $oldPlan = Plan::create(['name' => 'old', 'product' => $product->id, 'days' => $oldDays]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $oldPlan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
         $newPlan = Plan::create(['name' => 'new', 'product' => $this->planChangeTarget()->id, 'days' => $newDays]);
         foreach (['INR', 'USD'] as $currency) {
             PlanPrice::factory()->create(['plan_id' => $oldPlan->id, 'currency' => $currency, 'add_price' => $oldPrice, 'offer_price' => 0]);

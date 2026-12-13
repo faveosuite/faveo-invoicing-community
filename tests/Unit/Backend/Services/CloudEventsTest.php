@@ -34,7 +34,7 @@ class CloudEventsTest extends DBTestCase
         ThirdPartyApp::firstOrCreate(['app_name' => 'faveo_app_key'], ['app_key' => 'cloud-key', 'app_secret' => 'cloud-secret']);
         FaveoCloud::firstOrCreate([], ['cloud_central_domain' => 'https://central.test', 'cloud_cname' => 'test']);
         $this->product = Product::factory()->create();
-        CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $this->product->id])->id]);
+        CloudProducts::create(['cloud_product' => $this->product->id]);
     }
 
     /** @param  list<Response>  $responses */

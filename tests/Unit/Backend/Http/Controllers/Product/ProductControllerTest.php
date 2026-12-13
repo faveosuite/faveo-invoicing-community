@@ -827,7 +827,7 @@ class ProductControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $product = Product::factory()->create();
         $plan = Plan::create(['name' => 'Gone '.uniqid(), 'product' => $product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
 
         $this->deleteJson('/products', ['product_ids' => [$product->id]])->assertOk();
 

@@ -112,7 +112,7 @@ class OrderPolicyTest extends DBTestCase
     {
         $order = $this->order(['downloadable', 'keep_old_downloads'], ['update_ends_at' => now()->addMonth()]);
         $plan = Plan::factory()->create(['product' => $order->getRawOriginal('product')]);
-        CloudProducts::create(['cloud_product' => $order->getRawOriginal('product'), 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $order->getRawOriginal('product')]);
 
         $this->assertTrue($this->policy->download($this->owner, $order)->denied());
         $this->assertTrue($this->policy->downloadVersion($this->owner, $order, now()->subDay()->toDateTimeString())->denied());
@@ -206,7 +206,7 @@ class OrderPolicyTest extends DBTestCase
         $deleted = $this->order([], ['update_ends_at' => now()->addMonth(), 'is_deleted' => 1]);
         foreach ([$cloud, $deleted] as $order) {
             $plan = Plan::factory()->create(['product' => $order->getRawOriginal('product')]);
-            CloudProducts::create(['cloud_product' => $order->getRawOriginal('product'), 'cloud_free_plan' => $plan->id]);
+            CloudProducts::create(['cloud_product' => $order->getRawOriginal('product')]);
         }
 
         $this->assertTrue($this->policy->deleteCloud($this->owner, $selfHosted)->denied());
@@ -221,7 +221,7 @@ class OrderPolicyTest extends DBTestCase
     {
         $model = $this->order([], $subscription + ['update_ends_at' => now()->addMonth()], $order);
         $plan = Plan::factory()->create(['product' => $model->getRawOriginal('product')]);
-        CloudProducts::create(['cloud_product' => $model->getRawOriginal('product'), 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $model->getRawOriginal('product')]);
 
         return $model->fresh();
     }
@@ -255,7 +255,7 @@ class OrderPolicyTest extends DBTestCase
         $order = $this->cloudOrder();
         $samePlanProduct = Plan::factory()->create(['product' => $order->getRawOriginal('product'), 'name' => 'Yearly']);
         $target = Product::factory()->create();
-        CloudProducts::create(['cloud_product' => $target->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $target->id])->id]);
+        CloudProducts::create(['cloud_product' => $target->id]);
         $offered = Plan::factory()->create(['product' => $target->id, 'name' => 'Cloud Pro']);
         PlanPrice::factory()->create(['plan_id' => $offered->id, 'renew_price' => 100]);
         $free = Plan::factory()->create(['product' => $target->id, 'name' => 'Cloud free']);

@@ -412,6 +412,22 @@ class BaseCronControllerTest extends DBTestCase
         Queue::assertPushed(\App\Jobs\SendEmail::class, 1);
     }
 
+    public function test_a_trial_expiry_mail_lists_the_paid_options_to_continue_with(): void
+    {
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
+        \App\Model\Notify\NotifyTemplate::for('subscription_expiring') || $this->markTestSkipped('subscription_expiring template not seeded');
+        $currency = getCurrencyForClient((string) $this->user->country);
+        $trial = Plan::create(['name' => 'Trial', 'product' => $this->product->id, 'days' => 14, 'status' => 1, 'is_trial' => true]);
+        $this->plan->update(['status' => 1]);
+        $this->plan->planPrice()->create(['currency' => $currency, 'add_price' => 600, 'renew_price' => 600]);
+        $sub = Subscription::create(['user_id' => $this->user->id, 'order_id' => $this->order->id, 'product_id' => $this->product->id, 'plan_id' => $trial->id, 'ends_at' => now()->addDays(3)]);
+
+        $this->cron->expiryMail('subscription_expiring', $this->user, now()->addDays(3)->toDateString(), $this->product->id, $this->order, $sub->id);
+
+        Queue::assertPushed(\App\Jobs\SendEmail::class, fn ($job): bool => str_contains(serialize($job), __('message.email_continue_with'))
+            && str_contains(serialize($job), (string) currencyFormat(600, $currency)));
+    }
+
     // -------------------------------------------------------------------------
     // getExpiredInfo, getOnDayExpiryInfo, etc — builder return types
     // -------------------------------------------------------------------------

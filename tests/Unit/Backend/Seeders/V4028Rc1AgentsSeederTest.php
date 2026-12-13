@@ -183,7 +183,7 @@ class V4028Rc1AgentsSeederTest extends DBTestCase
             $this->markTestSkipped('The old agent columns are still on this database.');
         }
         $plan = Plan::factory()->create(['product' => $this->product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $this->product->id]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => $this->currency, 'add_price' => 100, 'renew_price' => 100]);
         $plan->entitlements()->attach($this->agents->id, ['value' => '5']); // an admin removed its agent price
 

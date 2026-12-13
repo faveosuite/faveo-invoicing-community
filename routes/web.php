@@ -60,7 +60,7 @@ use App\Http\Controllers\Payment\TaxController;
 use App\Http\Controllers\Product\BaseProductController;
 use App\Http\Controllers\Product\EntitlementController;
 use App\Http\Controllers\Product\GroupController;
-use App\Http\Controllers\Product\PlanController;
+use App\Http\Controllers\Product\ProductPricingController;
 use App\Http\Controllers\Product\ProductController;
 use App\Http\Controllers\Product\ProductPluginController;
 use App\Http\Controllers\Report\ReportController;
@@ -152,7 +152,7 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('store/{groupId}/products', [StoreController::class, 'getProducts'])
         ->where('groupId', '[0-9]+')
         ->name('store.group.products');
-    Route::get('store/cloud-products', [FreeTrailController::class, 'getCloudProducts'])->name('store.cloud.products');
+    Route::get('store/trial-products', [FreeTrailController::class, 'trialProducts'])->name('store.trial.products');
     Route::get('page-content/{slug}', [PageController::class, 'pageBySlug']);
     Route::get('contact-us-info', [PageController::class, 'contactUsInfo']);
     Route::post('contact-us', [PageController::class, 'postContactUs'])->middleware('recaptcha:contact');
@@ -434,12 +434,13 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('chunkupload', [ProductController::class, 'uploadFile']);
         Route::patch('upload/{id}', [ProductController::class, 'uploadUpdate']);
 
-        // Plans
-        Route::get('plans', [PlanController::class, 'getAllPlans']);
-        Route::post('plans', [PlanController::class, 'planCreate']);
-        Route::get('plan/{planId}', [PlanController::class, 'getPlan']);
-        Route::patch('plan/{planId}', [PlanController::class, 'updatePlan']);
-        Route::delete('plans', [PlanController::class, 'deleteBulkPlans']);
+        // Pricing: a product's billing options, prices and features, edited as one plan
+        Route::get('pricing/products', [ProductPricingController::class, 'products']);
+        Route::get('pricing/product/{productId}', [ProductPricingController::class, 'show'])->whereNumber('productId');
+        Route::put('pricing/product/{productId}', [ProductPricingController::class, 'save'])->whereNumber('productId');
+        Route::post('pricing/product/{productId}/apply', [ProductPricingController::class, 'apply'])->whereNumber('productId');
+        Route::get('pricing/group/{groupId}', [ProductPricingController::class, 'group'])->whereNumber('groupId');
+        Route::get('pricing/plan/{planId}', [ProductPricingController::class, 'planProduct'])->whereNumber('planId');
 
         // Product groups
         Route::get('groups', [GroupController::class, 'getProductGroups']);
@@ -648,9 +649,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('cloud-details', [TenantController::class, 'saveCloudDetails'])->name('cloud-details');
         Route::post('cloud-pop-up', [TenantController::class, 'cloudPopUp'])->name('cloud-pop-up');
         Route::post('cloud-product-store', [TenantController::class, 'cloudProductStore'])->name('cloud-product-store');
-        Route::post('enable/cloud', [TenantController::class, 'enableCloud'])->name('enable-cloud');
         Route::get('fetch-data', [CloudExtraActivities::class, 'fetchData'])->name('fetch-data');
-        Route::post('update-trial-status', [CloudExtraActivities::class, 'updateTrialStatus'])->name('update-trial-status');
         Route::delete('delete-cloud-product', [CloudExtraActivities::class, 'DeleteProductConfig'])->name('delete-cloud-product');
         Route::delete('remove-location', [CloudExtraActivities::class, 'removeLocation'])->name('remove-location');
         Route::post('cloud-data-center-store', [CloudExtraActivities::class, 'storeCloudDataCenter'])->name('cloud-data-center-store');

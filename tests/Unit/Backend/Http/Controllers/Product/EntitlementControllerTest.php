@@ -175,7 +175,7 @@ class EntitlementControllerTest extends DBTestCase
         $plan = Plan::factory()->create(['product' => $this->product->id, 'days' => 30]);
         $plan->entitlements()->attach(EntitlementService::agents()->id, ['value' => '5']);
         if ($cloud) {
-            \App\Model\Product\CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_free_plan' => Plan::factory()->create(['product' => $this->product->id])->id]);
+            \App\Model\Product\CloudProducts::create(['cloud_product' => $this->product->id]);
         }
         $code = 'AGNT'.random_int(10000000, 99999999).$digits;
         $order = Order::factory()->create(['product' => $this->product->id, 'number' => random_int(10000000, 99999999), 'order_status' => 'executed', 'serial_key' => \Illuminate\Support\Facades\Crypt::encrypt($code)]);
@@ -324,11 +324,6 @@ class EntitlementControllerTest extends DBTestCase
         // Agents can't be optional: a per-agent plan needs a count on the license.
         $save(['mode' => 'optional', 'value' => '3', 'prices' => ['INR' => ['unit_price' => 20]]])->assertOk();
         $this->assertSame('3', $value());
-        $this->patchJson("/plan/{$plan->id}", [
-            'name' => 'Renamed', 'product' => $this->product->id, 'status' => 0,
-            'currency' => ['INR'], 'add_price' => [500], 'renew_price' => [400], 'offer_price' => [null],
-        ])->assertOk();
-        $this->assertSame('3', $row()['value']); // a price edit keeps the agent count
 
         $save(['mode' => 'none', 'prices' => ['INR' => ['unit_price' => 20]]])->assertOk();
         $this->assertDatabaseMissing('plan_entitlements', ['plan_id' => $plan->id, 'entitlement_id' => $agents->id]);

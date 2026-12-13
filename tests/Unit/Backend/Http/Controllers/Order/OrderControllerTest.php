@@ -675,7 +675,7 @@ class OrderControllerTest extends DBTestCase
     {
         $product = Product::factory()->create();
         $freePlan = Plan::factory()->create(['product' => $product->id]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $freePlan->id, 'cloud_product_key' => 'k'.uniqid()]);
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => 'k'.uniqid()]);
         // 9 digits: longer than the factory's 8-digit numbers, so the list's substring search
         // (it also matches mobiles, emails…) finds only this order in a full-suite database.
         $order = Order::factory()->withRelations()->create(['product' => $product->id, 'order_status' => 'executed', 'number' => random_int(900000000, 999999999)]);

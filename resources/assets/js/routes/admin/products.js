@@ -1,3 +1,15 @@
+import http from '@/plugins/axios'
+
+// A plan is one billing option of its product's pricing: send the old plan page there.
+async function planToPricing(to) {
+    try {
+        const res = await http.get(`/pricing/plan/${to.params.id}`)
+        return `/products/${res.data.data.product_id}/pricing`
+    } catch {
+        return '/products/plans'
+    }
+}
+
 export default [
     { path: '/products',                    component: () => import('../../pages/admin/products/ProductIndex.vue'),               meta: { title: 'All Products', titleKey: 'message.all-products' } },
     { path: '/products/create',             component: () => import('../../pages/admin/products/ProductCreate.vue'),              meta: { title: 'Create New Product', titleKey: 'message.create_new_product' } },
@@ -6,8 +18,10 @@ export default [
     { path: '/products/:id/versions/create', component: () => import('../../pages/admin/products/ProductVersionCreate.vue'),      meta: { title: 'Add Version', titleKey: 'message.add_version' } },
     { path: '/products/:id/versions/:versionId/edit', component: () => import('../../pages/admin/products/ProductVersionEdit.vue'), meta: { title: 'Edit Version', titleKey: 'message.edit_version' } },
     { path: '/products/plans',              component: () => import('../../pages/admin/products/plans/PlanIndex.vue'),         meta: { title: 'All Plans',    titleKey: 'message.all_plans' } },
-    { path: '/products/plans/create',       component: () => import('../../pages/admin/products/plans/PlanCreate.vue'),       meta: { title: 'Create Plan',  titleKey: 'message.create_plan' } },
-    { path: '/products/plans/:id/edit',     component: () => import('../../pages/admin/products/plans/PlanEdit.vue'),         meta: { title: 'Edit Plan',    titleKey: 'message.edit_plan' } },
+    // Old plan links (orders, activity log) open the plan's product pricing
+    { path: '/products/plans/:id/edit',     component: { render: () => null }, beforeEnter: planToPricing },
+    { path: '/products/:id/pricing',        component: () => import('../../pages/admin/products/pricing/ProductPricing.vue'),  meta: { title: 'Pricing',      titleKey: 'message.pricing_edit' } },
+    { path: '/products/groups/:id/pricing', component: () => import('../../pages/admin/products/pricing/GroupPricing.vue'),    meta: { title: 'Compare Pricing', titleKey: 'message.pricing_compare' } },
     { path: '/products/features',           component: () => import('../../pages/admin/products/features/FeatureIndex.vue'),   meta: { title: 'Features',     titleKey: 'message.features' } },
     { path: '/products/coupons',            component: () => import('../../pages/admin/products/coupons/CouponIndex.vue'),       meta: { title: 'All Coupons',  titleKey: 'message.all_coupons' } },
     { path: '/products/coupons/create',     component: () => import('../../pages/admin/products/coupons/CouponCreate.vue'),     meta: { title: 'Create New Coupon', titleKey: 'message.create_new_coupon' } },

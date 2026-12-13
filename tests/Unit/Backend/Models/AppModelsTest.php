@@ -179,21 +179,4 @@ class AppModelsTest extends DBTestCase
         $name = $setting->getLogName();
         $this->assertSame('contact_options', $name);
     }
-
-    public function test_status_setting_get_log_url_returns_tenant_when_cloud_changed(): void
-    {
-        $setting = StatusSetting::firstOrCreate(['id' => 1]);
-        $original = $setting->cloud_button;
-
-        // Change cloud_button to trigger wasChanged() for cloud check
-        $setting->cloud_button = $original === '1' ? '0' : '1';
-        $setting->save();
-
-        $url = $setting->getLogUrl();
-        // cloud_button was changed → should contain 'view/tenant'
-        $this->assertStringContainsString('admin/settings/cloud-details', $url);
-
-        $name = $setting->getLogName();
-        $this->assertSame('cloud', $name);
-    }
 }

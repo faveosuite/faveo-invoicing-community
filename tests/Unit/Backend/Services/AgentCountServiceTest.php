@@ -125,7 +125,7 @@ class AgentCountServiceTest extends DBTestCase
     {
         ThirdPartyApp::firstOrCreate(['app_name' => 'faveo_app_key'], ['app_key' => 'test-key', 'app_secret' => 'test-secret']);
         FaveoCloud::firstOrCreate([], ['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
-        CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_free_plan' => $this->plan(false)->id, 'cloud_product_key' => 'x']);
+        CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_product_key' => 'x']);
         DB::table('licenses')->insert(['product_id' => $this->product->id, 'license_code' => 'ABCDEFGHIJKL0005', 'license_order_number' => $this->order->number, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('installations')->insert(['product_id' => $this->product->id, 'license_code' => 'ABCDEFGHIJKL0005', 'installation_domain' => 'tenant.example.test', 'created_at' => now(), 'updated_at' => now()]);
         $this->extra(2);
@@ -150,7 +150,7 @@ class AgentCountServiceTest extends DBTestCase
 
     public function test_a_cloud_order_without_an_installed_domain_still_gets_its_license_and_a_warning(): void
     {
-        CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_free_plan' => $this->plan(false)->id, 'cloud_product_key' => 'x']);
+        CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_product_key' => 'x']);
         \Logger::shouldReceive('exception')->once()->with(Mockery::on(fn (\Throwable $e): bool => str_contains($e->getMessage(), 'has no installed domain')));
         $licenses = Mockery::mock(LicenseService::class);
         $licenses->shouldReceive('updateLicenseCode')->once()->with('ABCDEFGHIJKL0005', 'ABCDEFGHIJKL0007')->andReturn(1);

@@ -5,10 +5,12 @@ import { useAuthStore } from '@/core/stores/auth'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { siteData } from './siteData.js'
 
-// The trial / demo modals: opened from any menu, rendered once by the layout.
+// The trial / demo modals: opened from any menu or store card, rendered once by the layout.
 const showTrial = ref(false)
 const showDemo = ref(false)
-export const useOffers = () => ({ showTrial, showDemo, cloudEnabled: siteData.cloudEnabled, demoEnabled: siteData.demoEnabled })
+const trialProductId = ref(null) // the store card's product, chosen already; null lets the customer pick
+const openTrial = (productId = null) => { trialProductId.value = productId; showTrial.value = true }
+export const useOffers = () => ({ showTrial, showDemo, trialProductId, openTrial, trialEnabled: siteData.trialEnabled, demoEnabled: siteData.demoEnabled })
 
 const ucfirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
 
@@ -70,7 +72,7 @@ export function useNavigation() {
                 children: kids.length ? [p, ...kids].map(c => ({ key: `page_${c.id}`, label: ucfirst(c.name), link: pageLink(c), active: () => isCurrentPage(c) })) : [],
             })
         }
-        if (siteData.cloudEnabled) items.push({ key: 'trial', label: __('message.start_free_trial'), icon: 'fa-solid fa-rocket', action: () => { showTrial.value = true } })
+        if (siteData.trialEnabled) items.push({ key: 'trial', label: __('message.start_free_trial'), icon: 'fa-solid fa-rocket', action: () => openTrial() })
         if (siteData.demoEnabled) items.push({ key: 'demo', label: __('message.request_for_demo'), icon: 'fa-solid fa-calendar-check', action: () => { showDemo.value = true } })
         return items
     })
