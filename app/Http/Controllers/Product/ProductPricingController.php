@@ -30,7 +30,9 @@ use Illuminate\Validation\ValidationException;
  */
 class ProductPricingController extends Controller
 {
-    public function __construct(private readonly EntitlementService $service) {}
+    public function __construct(private readonly EntitlementService $service)
+    {
+    }
 
     /** The pricing editor's data. */
     public function show(int $productId): JsonResponse
