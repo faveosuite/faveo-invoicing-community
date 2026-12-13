@@ -213,6 +213,18 @@ class StripeRenewalParsingTest extends TestCase
             [$snap->approval?->type, $snap->approval?->reference, $snap->approval?->clientConfig['client_secret'], $snap->approval?->clientConfig['publishable_key']]);
     }
 
+    public function test_a_card_still_waiting_for_its_mandate_is_not_reported_on(): void
+    {
+        // An Indian card: the card is on the subscription, but its e-mandate (the setup intent) still needs the customer
+        $this->api['GET /v1/subscriptions/sub_1'] = $this->subscription(['status' => 'trialing', 'default_payment_method' => 'pm_9',
+            'pending_setup_intent' => ['id' => 'seti_1', 'status' => 'requires_action', 'payment_method' => 'pm_9', 'client_secret' => 'seti_1_secret']]);
+
+        $snap = $this->stripe()->fetchSubscription('sub_1');
+
+        $this->assertSame('setting_up', $snap->status);
+        $this->assertSame(['stripe_setup_intent', 'seti_1_secret'], [$snap->approval?->type, $snap->approval?->clientConfig['client_secret']]);
+    }
+
     public function test_latest_paid_cycle_invoice_is_reported_as_latest_charge(): void
     {
         $this->api['GET /v1/subscriptions/sub_1'] = $this->subscription(['status' => 'active', 'latest_invoice' => $this->cycleInvoice()]);

@@ -28,6 +28,8 @@ final readonly class SubscriptionResult
         public ?int $currentPeriodEnd = null,
         public ?string $customerReference = null,
         public ?string $priceReference = null,
+        // The saved card, as the customer knows it ("Visa •••• 4242"), when the gateway has one now
+        public ?string $paymentMethodLabel = null,
     ) {
     }
 }

@@ -38,7 +38,8 @@ class StripeSubscriptionTest extends TestCase
             'GET /v1/prices' => ['object' => 'list', 'data' => [], 'has_more' => false, 'url' => '/v1/prices'],
             'POST /v1/products' => ['id' => 'prod_1', 'object' => 'product'],
             'POST /v1/prices' => ['id' => 'price_new', 'object' => 'price'],
-            'POST /v1/subscriptions' => ['id' => 'sub_1', 'object' => 'subscription', 'status' => 'trialing', 'trial_end' => 1_800_000_000, 'pending_setup_intent' => null],
+            'POST /v1/subscriptions' => ['id' => 'sub_1', 'object' => 'subscription', 'status' => 'trialing', 'trial_end' => 1_800_000_000, 'pending_setup_intent' => null,
+                'default_payment_method' => ['id' => 'pm_x', 'object' => 'payment_method', 'type' => 'card', 'card' => ['brand' => 'visa', 'last4' => '4242']]],
         ];
     }
 
@@ -124,7 +125,27 @@ class StripeSubscriptionTest extends TestCase
         $this->assertSame('cus_9', $sub['customer']);
         $this->assertSame('pm_x', $sub['default_payment_method']);
         $this->assertTrue((bool) $sub['off_session']);
+        $this->assertSame(['pending_setup_intent', 'default_payment_method'], $sub['expand']);
+        $this->assertSame('Visa •••• 4242', $r->paymentMethodLabel); // shown on the order page straight away
+        // The purchase already set the card up for later charges: no second setup step for the customer to approve
+        // (default_incomplete would open a pending SetupIntent even so)
+        $this->assertSame('allow_incomplete', $sub['payment_behavior']);
         $this->assertNotContains('POST /v1/customers', array_map(fn ($r) => "{$r['method']} {$r['url']}", $this->requests));
+    }
+
+    public function test_a_returning_customers_card_is_billed_on_the_customer_it_was_saved_to(): void
+    {
+        // An earlier auto-renewal left cus_old; this purchase saved its card to cus_9. Stripe refuses a card on a customer it isn't attached to.
+        $this->api['GET /v1/payment_intents/pi_1'] = ['id' => 'pi_1', 'object' => 'payment_intent', 'customer' => 'cus_9', 'payment_method' => 'pm_x'];
+        $request = new SubscriptionRequest(118000, 'INR', 12, 'Helpdesk Pro', 'pi_1', metadata: ['auto_renewal_id' => 7, 'order_id' => 9],
+            firstChargeAt: 1_800_000_000, customerReference: 'cus_old', priceKey: 'ar_9_inr_118000_12m');
+
+        $r = $this->stripe()->createSubscription($request);
+
+        $this->assertSame('cus_9', $r->customerReference);
+        $sub = $this->sent('POST /v1/subscriptions');
+        $this->assertSame('cus_9', $sub['customer']);
+        $this->assertSame('pm_x', $sub['default_payment_method']);
     }
 
     public function test_price_is_reused_by_lookup_key(): void
