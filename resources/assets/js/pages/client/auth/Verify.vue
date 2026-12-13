@@ -1,62 +1,45 @@
 <template>
     <div>
-        <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+        <div v-if="loading" class="flex justify-center py-3"><loader /></div>
 
         <template v-else>
-            <!-- Step progress: icon circles (Mobile / Email / Complete) joined by a line; a tick once done -->
-            <ol v-if="steps.length > 1" class="list-unstyled d-flex align-items-start mx-auto mb-5" style="max-width: 18rem"
-                :aria-label="__('message.verify_account')">
-                <template v-for="(s, i) in progressSteps" :key="s.key">
-                    <li v-if="i > 0" class="flex-grow-1 rounded-pill" style="height: 2px; margin-top: 1.0625rem"
-                        :class="progressSteps[i - 1].done ? 'bg-success' : 'bg-secondary-subtle'" aria-hidden="true"></li>
-                    <li class="d-flex flex-column align-items-center text-center flex-shrink-0" style="width: 4.5rem"
-                        :aria-current="s.active ? 'step' : undefined">
-                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center mb-2"
-                              style="width: 2.25rem; height: 2.25rem"
-                              :style="s.active ? { boxShadow: '0 0 0 4px rgba(var(--bs-primary-rgb), .18)' } : undefined"
-                              :class="s.done ? 'bg-success text-white' : s.active ? 'bg-color-primary text-white' : 'border border-2 text-body-secondary'">
-                            <i :class="s.done ? 'fas fa-check' : s.icon" aria-hidden="true"></i>
-                        </span>
-                        <span class="small fw-semibold lh-sm" :class="s.done ? 'text-success' : s.active ? 'text-body-emphasis' : 'text-body-secondary'">{{ s.label }}<span v-if="s.done" class="visually-hidden"> ({{ __('message.completed') }})</span></span>
-                    </li>
-                </template>
-            </ol>
+            <StepProgress v-if="steps.length > 1" class="mb-8 max-w-[18rem]" :steps="progressSteps" :label="__('message.verify_account')" />
 
             <!-- OTP entry -->
             <form v-if="current" @submit.prevent="verify" novalidate>
-                <h1 class="fw-bold text-body-emphasis fs-3 lh-sm mb-1">
+                <h1 class="m-0 text-2xl font-bold leading-tight text-ink-1">
                     {{ current.type === 'mobile' ? __('message.verify_mobile') : __('message.verify_email') }}
                 </h1>
                 <!-- Where the code went, masked (the user may have typed it wrong). -->
-                <p class="text-body-secondary mb-4">
-                    {{ sentTo[0] }}<span class="fw-medium text-body-emphasis text-nowrap" dir="ltr">{{ maskedTarget }}</span>{{ sentTo[1] }}
+                <p class="m-0 mb-6 mt-1 text-[16px] text-ink-3">
+                    {{ sentTo[0] }}<span class="whitespace-nowrap font-medium text-ink-1" dir="ltr">{{ maskedTarget }}</span>{{ sentTo[1] }}
                     <template v-if="current.type === 'email'">{{ __('message.otp_check_spam') }}</template>
                 </p>
 
                 <OtpInput :label="__('message.verification_code')" :model-value="form.otp" :error="errors.otp"
                           :disabled="locked" @update:modelValue="onOtpInput" />
 
-                <RecaptchaField ref="captchaRef" :action="captchaAction" class="mb-3" />
+                <RecaptchaField ref="captchaRef" :action="captchaAction" class="mb-4" />
 
-                <button type="submit" class="btn btn-primary w-100 py-2 fw-medium" :disabled="saving || redirecting || locked">
-                    <i v-if="saving || redirecting" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>
+                <button type="submit" class="client-auth-btn" :disabled="saving || redirecting || locked">
+                    <i v-if="saving || redirecting" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
                     {{ (saving || redirecting) ? __('message.verifying') : __('message.verify') }}
                 </button>
 
                 <!-- Resend: one muted line while waiting; once allowed, the question and its actions on one line -->
                 <!-- Live region announces only when resending becomes possible, not each tick -->
-                <p class="text-center small mt-4 mb-0">
-                    <span class="visually-hidden" aria-live="polite">{{ cooldown > 0 ? '' : __('message.didnt_get_code') }}</span>
-                    <span v-if="cooldown > 0" class="text-body-secondary tabular-nums">
-                        <i class="far fa-clock me-1" aria-hidden="true"></i>{{ __('message.resend_code_in', { time: countdown }) }}
+                <p class="m-0 mt-6 text-center text-[13px] text-ink-2">
+                    <span class="sr-only" aria-live="polite">{{ cooldown > 0 ? '' : __('message.didnt_get_code') }}</span>
+                    <span v-if="cooldown > 0" class="inline-flex items-center gap-1 text-ink-3 tabular-nums">
+                        <i class="far fa-clock" aria-hidden="true"></i>{{ __('message.resend_code_in', { time: countdown }) }}
                     </span>
-                    <span v-else class="d-inline-flex flex-wrap justify-content-center align-items-center column-gap-2 row-gap-1">
-                        <span class="text-body-secondary">{{ __('message.didnt_get_code') }}</span>
-                        <button type="button" class="btn btn-link text-color-primary text-decoration-none fw-medium p-0 small"
+                    <span v-else class="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                        <span class="text-ink-3">{{ __('message.didnt_get_code') }}</span>
+                        <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-portal-header hover:underline"
                                 :disabled="locked" @click="resend('text')">{{ __('message.resend_code') }}</button>
                         <template v-if="current.type === 'mobile'">
-                            <span class="text-body-secondary">{{ __('message.or') }}</span>
-                            <button type="button" class="btn btn-link text-color-primary text-decoration-none fw-medium p-0 small"
+                            <span class="text-ink-3">{{ __('message.or') }}</span>
+                            <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-portal-header hover:underline"
                                     :disabled="locked" @click="resend('voice')">
                                 <i class="fas fa-phone-alt me-1" aria-hidden="true"></i>{{ __('message.otp_call') }}
                             </button>
@@ -66,12 +49,12 @@
             </form>
 
             <!-- Closing row: leave, or get help -->
-            <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 mt-4 small">
-                <a :href="`${baseUrl}/login`" class="text-body-secondary text-decoration-none">{{ __('message.back_to_login') }}</a>
-                <span class="vr" aria-hidden="true"></span>
+            <div class="mt-6 flex flex-wrap items-center justify-center gap-2 text-[13px]">
+                <a :href="`${baseUrl}/login`" class="text-ink-3 no-underline hover:text-ink-1">{{ __('message.back_to_login') }}</a>
+                <span class="h-4 w-px bg-rule" aria-hidden="true"></span>
                 <span>
                     {{ __('message.need_help') }}
-                    <a :href="`${baseUrl}/contact-us`" class="text-color-primary fw-medium text-decoration-none" target="_blank" rel="noopener noreferrer">
+                    <a :href="`${baseUrl}/contact-us`" class="font-medium text-portal-header no-underline hover:underline" target="_blank" rel="noopener noreferrer">
                         {{ __('message.contact_support') }}
                     </a>
                 </span>
@@ -82,6 +65,7 @@
 
 <script setup>
 import { reactive, ref, computed, onMounted, watch } from 'vue'
+import StepProgress from '@/themes/client/components/ui/StepProgress.vue'
 import { useForm } from 'vee-validate'
 import { validateForm } from '@/helpers/formUtils.js'
 import http from '@/plugins/axios'

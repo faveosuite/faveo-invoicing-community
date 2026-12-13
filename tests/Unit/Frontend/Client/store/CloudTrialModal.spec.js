@@ -8,7 +8,7 @@ import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import { useAuthStore } from '@/core/stores/auth'
-import CloudTrialModal, { PENDING_TRIAL_KEY } from '@/themes/porto/components/store/CloudTrialModal.vue'
+import CloudTrialModal, { PENDING_TRIAL_KEY } from '@/themes/client/components/offers/CloudTrialModal.vue'
 
 const cloudData = {
     cloud_subdomain: 'cloud.example.com',
@@ -24,7 +24,7 @@ describe('CloudTrialModal.vue — guest trial resumes after login', () => {
         useAuthStore(pinia).user = loggedIn ? { id: 1, role: 'user' } : null
         const wrapper = mount(CloudTrialModal, {
             props: { show: false },
-            global: { plugins: [pinia], stubs: ['Modal', 'Alert', 'ClientField', 'DynamicSelect', 'action-button', 'loader'] },
+            global: { plugins: [pinia], stubs: ['modal', 'alert', 'reuse-loader', 'dynamic-select', 'mat-icon', 'CloudDomainField'] },
         })
         await wrapper.setProps({ show: true })
         await flushPromises()

@@ -1,199 +1,193 @@
 <template>
     <div>
-        <AppCard :title="__('message.two_factor_authentication')">
-            <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+        <alert componentName="client-page" />
+        <Skeleton v-if="loading" class="flex flex-col gap-10">
+            <div v-for="n in 1" :key="n" class="grid gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
+                <div><span class="skel skel-lg mb-2" style="width: 50%"></span><span class="skel" style="width: 85%"></span></div>
+                <div class="grid gap-4 md:grid-cols-2"><span v-for="f in 1" :key="f" class="skel skel-box !min-h-10" :class="{ 'md:col-span-2': 1 === 1 }"></span></div>
+            </div>
+        </Skeleton>
 
-            <section v-else class="profile-section" aria-labelledby="tf-title">
-                <h2 id="tf-title" class="profile-section-title">{{ __('message.two_step_verification') }}</h2>
-                <p class="profile-section-lede">{{ __('message.two_factor_authentication_description') }}</p>
+        <SettingsSection v-else id="tf-title" :title="__('message.two_step_verification')" :description="__('message.two_factor_authentication_description')">
 
-                <!-- One setting row: what it is, whether it's on, and the switch -->
-                <div class="profile-setting-row">
-                    <div class="two-factor-icon"><i class="fas fa-mobile-screen-button" aria-hidden="true"></i></div>
-                    <div class="flex-grow-1 min-w-0">
-                        <div class="profile-setting-title">
-                            {{ __('message.authenticator_app') }}
-                            <span class="badge rounded-pill ms-1" :class="is2faEnabled ? 'badge-soft-success' : 'badge-soft-secondary'">
-                                {{ is2faEnabled ? __('message.active') : __('message.inactive') }}
-                            </span>
-                        </div>
-                        <div class="profile-setting-hint">
-                            <template v-if="is2faEnabled && dateSinceEnabled">{{ __('message.2_step_verification') }} {{ dateSinceEnabled }}</template>
-                            <template v-else>{{ __('message.two_factor_off_hint') }}</template>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" role="switch"
-                               :checked="is2faEnabled"
-                               :aria-label="__('message.two_factor_authentication')"
-                               @click.prevent="onTwoFactorToggleClick"
-                               v-tooltip="is2faEnabled ? __('message.disable') : __('message.enable')">
-                    </div>
+            <!-- Status first: is the account protected by more than a password? -->
+            <div class="mb-3 flex items-start gap-3 rounded-[14px] border border-solid border-rule-soft bg-surface p-4" role="status">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[15px]"
+                      :class="is2faEnabled ? 'bg-green-500/15 text-green-600' : 'bg-amber-500/15 text-amber-600'">
+                    <mat-icon :icon="is2faEnabled ? 'fas fa-shield-alt' : 'fas fa-exclamation-triangle'" />
+                </span>
+                <div class="min-w-0">
+                    <p class="m-0 text-[14px] font-bold text-ink-1">
+                        {{ is2faEnabled ? __('message.two_fa_status_on') : __('message.two_fa_status_off') }}
+                    </p>
+                    <p class="m-0 mt-1 text-[13px] leading-5 text-ink-2">
+                        {{ is2faEnabled ? __('message.two_fa_status_on_hint') : __('message.two_fa_status_off_hint') }}
+                    </p>
                 </div>
-            </section>
-        </AppCard>
+            </div>
 
-        <!-- Enable 2FA Modal -->
-        <AppModal :showModal="showEnableModal" :onClose="closeEnableModal" :showCloseBtn="false">
+            <!-- The method: what it is, whether it's on, and one quiet on/off button -->
+            <div class="flex flex-col gap-3 rounded-[14px] border border-solid border-rule-soft bg-surface p-4 md:flex-row md:items-center">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-sky-500/10 text-[15px] text-sky-600">
+                    <mat-icon icon="fas fa-qrcode" />
+                </span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="m-0 text-[14px] font-bold normal-case text-ink-1">{{ __('message.authenticator_app') }}</h3>
+                        <span class="inline-flex items-center gap-1.5 rounded-full border border-solid border-[#9dd8b7] bg-[#f0fdf4] px-2.5 py-0.5 text-[11.5px] leading-[18px] font-medium text-[#166534]">
+                            <mat-icon icon="fas fa-check text-[9px]" />{{ __('message.recommended') }}
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 rounded-full border border-solid px-2.5 py-0.5 text-[11.5px] leading-[18px] font-medium"
+                              :class="is2faEnabled ? 'border-[#9dd8b7] bg-[#f0fdf4] text-[#166534]' : 'border-[#e5e7eb] bg-[#f7f9fb] text-[#4a5565]'">
+                            <mat-icon icon="fas fa-circle" class="text-[7px]" :class="is2faEnabled ? 'text-[#16a34a]' : 'text-ink-4'" />
+                            {{ is2faEnabled ? __('message.on') : __('message.off') }}
+                        </span>
+                    </div>
+                    <p class="m-0 mt-1 text-[13px] leading-5 text-ink-2">
+                        <template v-if="is2faEnabled && dateSinceEnabled">{{ __('message.2_step_verification') }} {{ dateSinceEnabled }}</template>
+                        <template v-else>{{ __('message.two_factor_off_hint') }}</template>
+                    </p>
+                </div>
+                <button type="button" class="client-btn-alt client-btn-sm shrink-0 whitespace-nowrap" @click="onTwoFactorToggleClick">
+                    <mat-icon icon="fas fa-power-off" />
+                    {{ is2faEnabled ? __('message.turn_off') : __('message.turn_on') }}
+                </button>
+            </div>
+        </SettingsSection>
+
+        <!-- Enable 2FA -->
+        <modal v-if="showEnableModal" :showModal="showEnableModal" :onClose="closeEnableModal" :showCloseBtn="false">
             <template #title>
-                <h2 class="modal-title h5 fw-bold">{{ __('message.setup_authenticator') }}</h2>
+                <h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.setup_authenticator') }}</h2>
             </template>
             <template #fields>
-                <div v-if="twoFaLoading" class="row justify-content-center py-3"><loader /></div>
+                <Skeleton v-if="twoFaLoading" :lines="4" />
                 <template v-else>
-
-                    <div v-if="modalError" class="alert alert-danger py-2 mb-3" role="alert">{{ modalError }}</div>
+                    <div v-if="modalError" class="mb-3 rounded-lg border border-solid border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700" role="alert">{{ modalError }}</div>
 
                     <!-- Step: Password -->
                     <form v-if="twoFaStep === 'password'" @submit.prevent="validatePassword">
-                        <p class="text-muted mb-3">{{ __('message.to_continue_first_verify') }}</p>
-                        <ClientField
-                            type="password"
-                            name="user_password"
-                            :label="__('message.password')"
-                            autocomplete="current-password"
-                            v-model="userPassword"
-                        />
+                        <p class="m-0 mb-3 text-[13px] text-ink-3">{{ __('message.to_continue_first_verify') }}</p>
+                        <text-field id="twofa_user_password" type="password" name="user_password" :label="__('message.password')"
+                                    autocomplete="current-password" placehold="" :value="userPassword" :onChange="v => (userPassword = v)" />
                     </form>
 
                     <!-- Step: Recovery Codes -->
                     <template v-if="twoFaStep === 'recovery'">
-                        <p class="text-muted mb-3">{{ __('message.recovery_codes_are_used') }}</p>
-                        <div class="card border mb-2">
-                            <div class="card-header d-flex align-items-center justify-content-between py-2">
-                                <span class="fw-bold text-2">{{ __('message.recovery_codes') }}</span>
-                                <button type="button" class="btn btn-sm btn-light" @click="copyRecovery"
-                                        :aria-label="__('message.copy_to_clipboard')">
-                                    <i :class="recoveryCopied ? 'fas fa-check' : 'fas fa-clipboard'" aria-hidden="true"></i>
+                        <p class="m-0 mb-3 text-[13px] text-ink-3">{{ __('message.recovery_codes_are_used') }}</p>
+                        <div class="mb-2 overflow-hidden rounded-lg border border-solid border-rule-soft">
+                            <div class="flex items-center justify-between border-0 border-b border-solid border-rule-soft bg-page px-3 py-2">
+                                <span class="text-[13px] font-semibold text-ink-1">{{ __('message.recovery_codes') }}</span>
+                                <button type="button" class="client-btn-alt client-btn-sm" @click="copyRecovery" :aria-label="__('message.copy_to_clipboard')">
+                                    <mat-icon :icon="recoveryCopied ? 'fas fa-check' : 'fas fa-clipboard'" />
                                 </button>
-                                <span class="visually-hidden" aria-live="polite">{{ recoveryCopied ? __('message.copied') : '' }}</span>
+                                <span class="sr-only" aria-live="polite">{{ recoveryCopied ? __('message.copied') : '' }}</span>
                             </div>
-                            <div ref="codesEl" class="card-body py-2">
-                                <div class="row">
-                                    <div v-for="code in recoveryCodes" :key="code" class="col-6 text-center">
-                                        <span class="font-monospace">{{ code }}</span>
-                                    </div>
-                                </div>
+                            <div ref="codesEl" class="grid grid-cols-2 gap-y-1 px-3 py-2 text-center">
+                                <span v-for="code in recoveryCodes" :key="code" class="font-mono text-sm text-ink-1">{{ code }}</span>
                             </div>
                         </div>
-                        <p class="text-muted mt-2">{{ __('message.treat_recovery_codes') }}</p>
+                        <p class="m-0 mt-2 text-[13px] text-ink-3">{{ __('message.treat_recovery_codes') }}</p>
                     </template>
 
                     <!-- Step: QR Code -->
                     <template v-if="twoFaStep === 'qr'">
                         <template v-if="!showSecretKey">
-                            <ul class="text-center list-unstyled mb-3">
+                            <ul class="m-0 mb-3 list-none p-0 text-center text-[13px] text-ink-2">
                                 <li>{{ __('message.get_authenticator_app') }}</li>
-                                <li>{{ __('message.choose') }} <b>{{ __('message.scan_a_barcode') }}</b></li>
+                                <li>{{ __('message.scan_qr_in_app') }}</li>
                             </ul>
-                            <div class="text-center mb-3" role="img" :aria-label="__('message.scan_a_barcode')" v-html="qrImage"></div> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
+                            <div class="mb-3 flex justify-center" role="img" :aria-label="__('message.qr_code_for_app')" v-html="qrImage"></div> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
                             <div class="text-center">
-                                <button type="button" class="border-0 bg-transparent p-0 text-color-primary text-decoration-underline text-3"
-                                   @click="showSecretKey = true">{{ __('message.cant_scan') }}</button>
+                                <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-portal-header hover:underline"
+                                        @click="showSecretKey = true">{{ __('message.cant_scan') }}</button>
                             </div>
                         </template>
                         <template v-else>
-                            <div class="form-group row mb-3">
-                                <label for="twofa-secret-key" class="col-lg-4 col-form-label form-control-label line-height-9 pt-2 text-2">
-                                    {{ __('message.secret_key_label') }}
-                                </label>
-                                <div class="col-lg-8">
-                                    <input id="twofa-secret-key" type="text" class="form-control text-3 h-auto py-2 bg-light-grey"
-                                           :value="qrSecret" readonly spellcheck="false" translate="no">
-                                </div>
-                            </div>
+                            <ClientField name="twofa_secret_key" :label="__('message.secret_key_label')" :modelValue="qrSecret" readonly :spellcheck="false" translate="no" />
                             <div class="text-center">
-                                <button type="button" class="border-0 bg-transparent p-0 text-color-primary text-decoration-underline text-3"
-                                   @click="showSecretKey = false">{{ __('message.scan_barcode') }}</button>
+                                <button type="button" class="cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-portal-header hover:underline"
+                                        @click="showSecretKey = false">{{ __('message.scan_barcode') }}</button>
                             </div>
                         </template>
                     </template>
 
                     <!-- Step: TOTP -->
                     <template v-if="twoFaStep === 'totp'">
-                        <p class="mb-3">{{ __('message.enter_the_code_you_see_in_the_app') }}</p>
-                        <ClientField name="totp_code" :label="__('message.authentication_code')" v-model="totp"
-                                     autocomplete="one-time-code" inputmode="numeric" :spellcheck="false" digitsOnly maxlength="6"
-                                     :placeholder="__('message.enter_passcode')" @keydown.enter="verify2fa" />
+                        <p class="m-0 mb-3 text-[13px] text-ink-2">{{ __('message.enter_the_code_you_see_in_the_app') }}</p>
+                        <text-field id="twofa_totp_code" name="totp_code" :label="__('message.authentication_code')" :value="totp"
+                                    autocomplete="one-time-code" :spellcheck="false" :max="6" :placehold="__('message.enter_passcode')"
+                                    :onChange="v => (totp = String(v ?? '').replace(/\D/g, '').slice(0, 6))"
+                                    :keydownListener="e => e.key === 'Enter' && verify2fa()" />
                         <Honeypot name="honeypot" v-model="totp2faCode" @ready="totpHpReady = $event" />
                     </template>
 
                     <!-- Step: Done -->
-                    <template v-if="twoFaStep === 'done'">
-                        <div class="text-center py-4">
-                            <i class="fas fa-check-circle text-success icon-3rem" aria-hidden="true"></i>
-                            <p class="mt-3 mb-0 fw-bold text-2">{{ __('message.you_are_all_set') }}</p>
-                        </div>
-                    </template>
-
+                    <div v-if="twoFaStep === 'done'" class="py-4 text-center">
+                        <mat-icon icon="fas fa-check-circle text-5xl text-state-ok" />
+                        <p class="m-0 mt-3 text-[16px] font-bold text-ink-1">{{ __('message.you_are_all_set') }}</p>
+                    </div>
                 </template>
             </template>
             <template #controls>
                 <template v-if="twoFaStep === 'password'">
-                    <action-button action="cancel" @click="closeEnableModal" />
-                    <action-button action="confirm" :label="__('message.validate')"
-                                   :loading="verifyingPassword"
-                                   @click="validatePassword" />
+                    <button type="button" class="client-btn-alt" @click="closeEnableModal">{{ __('message.cancel') }}</button>
+                    <button type="button" class="client-btn" :disabled="verifyingPassword" @click="validatePassword">
+                        <mat-icon v-if="verifyingPassword" icon="fas fa-circle-notch fa-spin" />{{ __('message.continue') }}
+                    </button>
                 </template>
                 <template v-if="twoFaStep === 'recovery'">
-                    <action-button action="cancel" @click="closeEnableModal" />
-                    <action-button action="confirm" icon="fas fa-arrow-right" :label="__('message.next')"
-                                   :loading="enabling2fa"
-                                   @click="goToQr" />
+                    <button type="button" class="client-btn-alt" @click="closeEnableModal">{{ __('message.cancel') }}</button>
+                    <button type="button" class="client-btn" :disabled="enabling2fa" @click="goToQr">
+                        <mat-icon :icon="enabling2fa ? 'fas fa-circle-notch fa-spin' : 'fas fa-arrow-right'" />{{ __('message.next') }}
+                    </button>
                 </template>
                 <template v-if="twoFaStep === 'qr'">
-                    <action-button action="back" :label="__('message.previous')"
-                                   @click="twoFaStep = 'recovery'; modalError = ''" />
-                    <action-button action="confirm" icon="fas fa-arrow-right" :label="__('message.next')"
-                                   @click="twoFaStep = 'totp'; modalError = ''; totp = ''" />
+                    <button type="button" class="client-btn-alt" @click="twoFaStep = 'recovery'; modalError = ''">{{ __('message.previous') }}</button>
+                    <button type="button" class="client-btn" @click="twoFaStep = 'totp'; modalError = ''; totp = ''">
+                        <mat-icon icon="fas fa-arrow-right" />{{ __('message.next') }}
+                    </button>
                 </template>
                 <template v-if="twoFaStep === 'totp'">
-                    <action-button action="back" :label="__('message.previous')"
-                                   @click="twoFaStep = 'qr'; modalError = ''; showSecretKey = false" />
-                    <action-button action="confirm" :label="__('message.verify')"
-                                   :loading="verifying2fa" :disabled="!totpHpReady"
-                                   @click="verify2fa" />
+                    <button type="button" class="client-btn-alt" @click="twoFaStep = 'qr'; modalError = ''; showSecretKey = false">{{ __('message.previous') }}</button>
+                    <button type="button" class="client-btn" :disabled="verifying2fa || !totpHpReady" @click="verify2fa">
+                        <mat-icon v-if="verifying2fa" icon="fas fa-circle-notch fa-spin" />{{ __('message.verify') }}
+                    </button>
                 </template>
-                <template v-if="twoFaStep === 'done'">
-                    <action-button action="confirm" :label="__('message.done')" @click="onEnableDone" />
-                </template>
+                <button v-if="twoFaStep === 'done'" type="button" class="client-btn" @click="onEnableDone">{{ __('message.done') }}</button>
             </template>
-        </AppModal>
+        </modal>
 
-        <!-- Disable 2FA Modal -->
-        <AppModal :showModal="showDisableModal" :onClose="closeDisableModal" :showCloseBtn="false">
+        <!-- Disable 2FA -->
+        <modal v-if="showDisableModal" :showModal="showDisableModal" :onClose="closeDisableModal" :showCloseBtn="false">
             <template #title>
-                <h2 class="modal-title h5 fw-bold">{{ __('message.turn_off_authenticator') }}</h2>
+                <h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.turn_off_authenticator') }}</h2>
             </template>
             <template #fields>
-                <div v-if="disableError" class="alert alert-danger py-2 mb-3" role="alert">{{ disableError }}</div>
-                <p class="mb-3">{{ __('message.turn_off_authenticator_setup') }}</p>
+                <div v-if="disableError" class="mb-3 rounded-lg border border-solid border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700" role="alert">{{ disableError }}</div>
+                <p class="m-0 mb-3 text-[13px] text-ink-2">{{ __('message.turn_off_authenticator_setup') }}</p>
                 <form @submit.prevent="disable2fa">
-                    <ClientField
-                        type="password"
-                        name="disable_password"
-                        :label="__('message.password')"
-                        autocomplete="current-password"
-                        v-model="disablePassword"
-                    />
+                    <text-field id="twofa_disable_password" type="password" name="disable_password" :label="__('message.password')"
+                                autocomplete="current-password" placehold="" :value="disablePassword" :onChange="v => (disablePassword = v)" />
                 </form>
             </template>
             <template #controls>
-                <action-button action="cancel" @click="closeDisableModal" />
-                <action-button action="delete" icon="fas fa-power-off" :label="__('message.disable')"
-                               :loading="disabling2fa" @click="disable2fa" />
+                <button type="button" class="client-btn-alt" @click="closeDisableModal">{{ __('message.cancel') }}</button>
+                <button type="button" class="client-btn border-state-bad bg-state-bad" :disabled="disabling2fa" @click="disable2fa">
+                    <mat-icon :icon="disabling2fa ? 'fas fa-circle-notch fa-spin' : 'fas fa-power-off'" />{{ __('message.turn_off') }}
+                </button>
             </template>
-        </AppModal>
+        </modal>
     </div>
 </template>
 
 <script setup>
+import Skeleton from '@/pages/client/components/Skeleton.vue'
+import SettingsSection from './components/SettingsSection.vue'
 import { ref, onMounted, watch, nextTick } from 'vue'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
-import Honeypot from '@/components/Reusable/Honeypot.vue'
-import ClientField from '@/themes/porto/components/forms/ClientField.vue'
 const el      = document.getElementById('app-client')
 const userId  = el?.dataset?.userId ?? ''
 
@@ -254,9 +248,9 @@ onMounted(async () => {
 // Each step swaps the modal's content: move focus to its first field (or the dialog)
 // so keyboard and screen-reader users aren't left on a button that no longer exists
 watch(twoFaStep, () => nextTick(() => {
-    const body = document.querySelector('.modal.show .modal-body')
+    const body = document.querySelector('.modal-content')
     const target = body?.querySelector('input:not([type=hidden]):not([tabindex="-1"]):not([readonly]), button')
-    ;(target ?? document.querySelector('.modal.show .modal-content'))?.focus?.()
+    ;(target ?? document.querySelector('.modal-content'))?.focus?.()
 }))
 
 function setModalError(e) {

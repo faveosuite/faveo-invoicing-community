@@ -69,7 +69,7 @@ function createWrapper(cartState = emptyCartState) {
                     },
                 }),
             ],
-            stubs: ['loader'],
+            stubs: { 'reuse-loader': true, 'mat-icon': { props: ['icon'], template: '<i :class="icon" />' } },
         },
     })
 }
@@ -100,7 +100,7 @@ describe('CheckoutPage.vue', () => {
 
     it('lists the cart plans in the order summary', async () => {
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('.cart-sum-item').text()).toContain('Product A')
+        expect(wrapper.find('[data-summary-item]').text()).toContain('Product A')
     })
 
     it('shows payment gateway radio buttons', async () => {
@@ -123,6 +123,17 @@ describe('CheckoutPage.vue', () => {
         await wrapper.find('[aria-controls="coupon-box"]').trigger('click')
         await flushPromises()
         expect(wrapper.find('input[name="coupon_code"]').exists()).toBeTruthy()
+    })
+
+    it('keeps the coupon link and closes the field on a second click', async () => {
+        const link = wrapper.find('[aria-controls="coupon-box"]')
+        await link.trigger('click')
+        await flushPromises()
+        expect(link.attributes('aria-expanded')).toBe('true')
+        await wrapper.find('[aria-controls="coupon-box"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('input[name="coupon_code"]').exists()).toBeFalsy()
+        expect(wrapper.find('[aria-controls="coupon-box"]').attributes('aria-expanded')).toBe('false')
     })
 
     it('hides coupon input for an all-free cart (nothing to discount)', async () => {

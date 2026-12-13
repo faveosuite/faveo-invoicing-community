@@ -1,0 +1,2230 @@
+/* ── Shared UI components ── */
+
+@layer components {
+  /* Filter panel selects */
+  .filter-select {
+    @apply w-full rounded-[6px] ps-3 pe-8 text-xs outline-none cursor-pointer;
+    height: 37px;
+    appearance: none;
+    border: 1px solid var(--c-border);
+    background-color: var(--c-surface);
+    color: var(--c-text-3);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236a7282' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+
+  /* Toggle switch */
+  .toggle-switch { position: relative; display: inline-block; width: 36px; height: 18px; flex-shrink: 0; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .toggle-slider {
+    position: absolute; inset: 0; background: var(--c-active); border-radius: 50px; cursor: pointer;
+    box-shadow: inset 0 4px 6px 2px rgba(0,0,0,0.1); transition: background 0.2s;
+  }
+  .toggle-slider::after {
+    content: ''; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px;
+    background: white; border-radius: 50%; box-shadow: 1px 1px 3px rgba(0,0,0,0.25);
+    transition: transform 0.2s;
+  }
+  .toggle-switch input:checked + .toggle-slider { background: var(--c-brand); }
+  .toggle-switch input:checked + .toggle-slider::after { transform: translateX(18px); }
+
+  /* Profile menu theme radio */
+  .theme-radio {
+    appearance: none; width: 20px; height: 20px; border-radius: 50%;
+    border: 1.7px solid var(--c-border); background: var(--c-surface);
+    cursor: pointer; flex-shrink: 0; transition: border-color 0.15s, border-width 0.15s;
+  }
+  .theme-radio:checked { border: 6px solid var(--c-brand); }
+
+  /* Color scheme swatch active state */
+  .color-swatch .swatch-circle { transition: box-shadow 0.15s; }
+  .color-swatch.swatch-active .swatch-circle { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #3da6d7; }
+  .color-swatch.swatch-active .swatch-circle i { opacity: 1 !important; }
+}
+
+/* floating-vue tooltips (v-tooltip directive): the library sets no
+   font-size, so tooltips inherit the 16px body size — too large.
+   Unlayered on purpose: floating-vue's own stylesheet is unlayered,
+   so an @layer rule could never override it. */
+.v-popper--theme-tooltip .v-popper__inner {
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 4px 8px;
+  /* classic (Bootstrap) tooltips wrapped at ~200px; without a cap long hint
+     texts render as one viewport-wide line */
+  max-width: 240px;
+  text-align: center;
+  /* unbroken strings (long numbers/emails/test data) must WRAP — the
+     library's inner container otherwise grows a scrollbar inside the
+     tooltip bubble */
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* floating-vue dropdowns (VDropdown poppers — hover cards, detail
+   popovers): align the library's default #ddd border / 30px-blur shadow
+   with the prototype's panel recipe. Unlayered for the same reason. */
+.v-popper--theme-dropdown .v-popper__inner {
+  border-color: #e5e7eb;
+  box-shadow: 0 5px 24px rgba(18, 52, 77, 0.14);
+}
+.v-popper--theme-dropdown .v-popper__arrow-outer {
+  border-color: #e5e7eb;
+}
+
+/* vue-select recipe (filter aside, modals, form fields — everywhere the
+   Tailwind bundle loads): sizes/colors set through the library's --vs-* vars,
+   plain rules can't reach them. Unlayered on purpose — vue-select's own
+   stylesheet is unlayered, so @layer rules could never override it. */
+.v-select,
+body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-scope the vars */ {
+  /* vue-select sizes/colors through its own CSS vars — plain font-size rules
+     can't reach the search input (it uses --vs-font-size, default 1rem) */
+  --vs-font-size: 13px;
+  --vs-line-height: 1.25;
+  --vs-search-input-placeholder-color: #9ca3af;
+  --vs-actions-padding: 0 3px;
+  --vs-dropdown-option-padding: 8px 10px;
+  --vs-dropdown-option--active-bg: #f1f5f9;
+  --vs-dropdown-option--active-color: #4a5565;
+  --vs-dropdown-max-height: 192px; /* matches the panel's other max-h-48 menus */
+  --vs-dropdown-box-shadow: 0 5px 24px rgba(18, 52, 77, 0.14);
+  font-size: 13px;
+  color: var(--c-text-3);
+}
+/* menu rows follow the prototype dropdown recipe (New menu): padded panel,
+   rounded rows, gray hover; long entries ellipsize via the option template's
+   truncate span */
+.vs__dropdown-option {
+  overflow: hidden;
+  border-radius: 4px;
+  color: #4a5565;
+  font-weight: 400;
+}
+.vs__dropdown-toggle {
+  min-height: 37px;
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  background-color: var(--c-surface);
+  padding: 0 6px;
+  align-items: center;
+}
+/* White, like every other field. The select and date-picker libraries' own stylesheets load
+   after this file and reset these backgrounds to transparent, so on a grey panel (the list
+   filter box) the fields took the panel's grey and looked disabled. Two classes outrank them. */
+.v-select .vs__dropdown-toggle,
+.mx-datepicker .mx-input { background-color: var(--color-surface); }
+.v-select.vs--disabled .vs__dropdown-toggle,
+.mx-datepicker .mx-input:disabled { background-color: #f1f5f9; }
+/* ...and the search box and value inside it stay see-through: vue-select paints them in its own
+   disabled grey, which showed as a lighter strip across the field */
+.v-select.vs--disabled .vs__search,
+.v-select.vs--disabled .vs__selected { background-color: transparent; }
+/* vue-select top-aligns via baked-in top margins — center instead */
+.vs__search,
+.vs__search:focus {
+  margin: 0;
+}
+.vs__search::placeholder {
+  color: #9ca3af;
+}
+.vs__selected {
+  font-size: 12px;
+  margin: 2px;
+  border-radius: 4px;
+  border-color: var(--c-border);
+  background-color: #f1f5f9;
+  color: var(--c-text-3);
+}
+/* SINGLE selects must not wrap (2026-08-08). vue-select puts the selected chip
+   and the search input in one wrapping flex row, so a label wider than the field
+   — e.g. the meta_name format "Divyaa Rao <divya.rao@acme.com>" on the org
+   department manager — pushed the input onto a second line (toggle grew past its
+   37px) and squeezed .vs__actions until the clear × vanished and the chevron
+   collapsed to a sliver. The option templates already carry `truncate`, but a
+   flex item resolves to its min-content width unless min-width:0 is set, so the
+   ellipsis never engaged. MULTI-select is deliberately untouched: its chips are
+   supposed to wrap. */
+.vs--single .vs__selected-options {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+.vs--single .vs__selected,
+.vs--single .vs__selected > * {
+  min-width: 0;
+  max-width: 100%;
+}
+/* a single select's value reads like a text field's (13px, the same ink), not like a 12px multi-select chip */
+.vs--single .vs__selected {
+  font-size: 13px;
+  color: var(--c-text-1); /* follows the theme, dark mode included */
+}
+/* the clear/chevron cluster keeps its width whatever the label does */
+.vs__actions {
+  flex-shrink: 0;
+}
+/* a disabled (read-only) select offers no clear x and no chevron: it reads as fixed text */
+.vs--disabled .vs__actions {
+  display: none;
+}
+/* MULTI-select chips (Notify to, and every tag field) are held to the field. dynamicSelectCommon.css says the same, but it
+   sits in the `legacy` layer and loses to vue-select's own unlayered stylesheet, so a chip with a long label
+   ("Agora Invoicing <agentone156@gmail.com> <Organizations: ...>") grew past the field: the box scrolled sideways and the
+   chip's x was out of reach, leaving a contact that could not be removed. Unlayered here so it applies: the chip never
+   outgrows the field, its label truncates, and the x keeps its width. */
+.vs__selected-options {
+  min-width: 0;
+}
+.vs__selected {
+  min-width: 0;
+  max-width: calc(100% - 4px);
+}
+.vs__selected .selected {
+  min-width: 0;
+}
+.vs__deselect {
+  flex-shrink: 0;
+}
+.vs__dropdown-menu {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.15);
+  font-size: 13px;
+  padding: 6px;
+}
+/* vue3-treeselect (the Parent picker on KB categories, and every other tree field).
+   Its own stylesheet sets `font-size: inherit` on the input and label, so the field
+   rendered at the 16px body size while every neighbouring field was 13px, and it
+   draws a #ddd / 5px-radius / 36px box of its own. Matched to the vue-select recipe
+   above — same 40px height, 6px radius, --c-border, 13px type — so a tree field and
+   a normal select are indistinguishable. Unlayered, like the vue-select block: the
+   library's stylesheet is unlayered too. */
+.vue-treeselect {
+  font-size: 13px;
+  color: var(--c-text-3);
+}
+.vue-treeselect__control {
+  height: auto;
+  min-height: 37px;
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  background-color: var(--c-surface);
+}
+/* both are absolutely positioned with the library's line-height:34px — re-centre
+   them in the taller control */
+.vue-treeselect__placeholder,
+.vue-treeselect__single-value {
+  line-height: 35px;
+}
+.vue-treeselect__placeholder {
+  color: #9ca3af;
+}
+.vue-treeselect__single-value {
+  color: var(--c-text-3);
+}
+.vue-treeselect--focused:not(.vue-treeselect--open) .vue-treeselect__control,
+.vue-treeselect--open .vue-treeselect__control {
+  border-color: #3da6d7;
+  box-shadow: none;
+}
+/* menu follows the house dropdown recipe (padded panel, rounded rows, grey hover) */
+.vue-treeselect__menu {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  box-shadow: 0 5px 24px rgba(18, 52, 77, 0.14);
+  padding: 6px;
+  font-size: 13px;
+}
+.vue-treeselect__option {
+  border-radius: 4px;
+}
+.vue-treeselect__option--highlight {
+  background: #f1f5f9;
+}
+.vue-treeselect__label {
+  color: #4a5565;
+}
+/* MULTI tree selects (Article → Category): the library lays the control out as a
+   display:table, so once the chips wrapped onto a second row the clear-all × and the
+   chevron — table cells, vertical-align:middle — floated at the middle of the tall box,
+   level with nothing, and the chip area stopped short of them. Flex instead: the chip
+   area takes the remaining width and the two icons stay pinned to the FIRST row (35px =
+   one chip row), the way the single-row state looks. Each chip is clipped to one line so
+   every row is the same height and the icons stay level with the first chip; the full
+   name is still shown in the option list. `height:auto` needs the doubled selector: the
+   library's own `height:36px` is declared later and, unlike on a table, a flex box
+   honours it as a fixed height. */
+.vue-treeselect.vue-treeselect--multi .vue-treeselect__control {
+  display: flex;
+  align-items: flex-start;
+  height: auto;
+  min-height: 37px;
+}
+.vue-treeselect--multi .vue-treeselect__value-container {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.vue-treeselect--multi .vue-treeselect__x-container,
+.vue-treeselect--multi .vue-treeselect__control-arrow-container {
+  display: flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  height: 35px;
+}
+.vue-treeselect--multi .vue-treeselect__multi-value-item-container {
+  max-width: 100%;
+}
+.vue-treeselect--multi .vue-treeselect__multi-value-item {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+.vue-treeselect--multi .vue-treeselect__multi-value-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* vue-datepicker-next range input: the library forces 363px via !important,
+   which overflows the 260px aside — stretch to the row instead */
+#filter-aside .mx-datepicker-range {
+  width: 100% !important;
+}
+/* custom-field rows render through the shared FormFieldTemplate, whose own
+   mb-3 stacks on the aside's gap-3 — the aside's flex gap alone spaces rows */
+#filter-aside .form-field-template {
+  margin-bottom: 0;
+}
+
+/* Ticket inbox table view: the legacy #tickets-index table skin is GONE —
+   the shared house skin in Extra/DataTable.vue (contacts-list standard,
+   2026-08-05) styles every .datatable identically now. */
+
+/* Wrapper flattening for injected plugin components (bootstrap.js
+   injectComponentIntoView): the helper wraps the mounted component in a plain
+   <div id="component-name">, which in a flex/grid host becomes the child that
+   gets sized instead of the component's own root. A host that marks its mount
+   point `data-inject-contents` gets this class on that wrapper — same
+   display:contents trick the sticky shell uses below, and for the same reason:
+   the box goes, the DOM and its selectors stay. */
+.inject-contents { display: contents; }
+
+/* ── Sticky datatable shell (contacts-list recipe, shared): put this class on
+   the element that owns the table's height and ONLY the rows scroll — the
+   search/limit strip shares one grid row (replaces the classic float hack)
+   and the sticky thead pins inside .table-responsive. Wrappers between the
+   shell and the datatable pieces are flattened with display:contents (boxes
+   vanish, DOM/selectors like .datatable-compact stay intact). ── */
+.dt-sticky-shell {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  /* row 3 is the library's pager: v-tables-3 renders <vt-pagination> AFTER
+     .table-responsive (VtDataTable.vue), so without a row of its own it landed
+     in an implicit row and was clipped by the overflow:hidden below. It costs
+     nothing on a table that doesn't paginate — an empty auto row is 0px. */
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.dt-sticky-shell section,
+.dt-sticky-shell .tabular-layout,
+.dt-sticky-shell .tabular-layout > div:not(.alert-container),
+.dt-sticky-shell #dynamic-datatable-container,
+.dt-sticky-shell .datatable,
+.dt-sticky-shell .VueTables,
+/* :not(.VuePagination) — the datatable library themes its pager with BOOTSTRAP
+   class names (`VuePagination row col-md-12`, nav `text-center`), so the pager
+   matched this flattening rule at (0,3,0), beat the (0,2,0) `.VuePagination`
+   block below, and was dissolved into the grid instead of being placed in its
+   own row. That is why the pager sat over the last table row with no band. */
+.dt-sticky-shell .VueTables > .row:not(.VuePagination),
+.dt-sticky-shell .VueTables > .row:not(.VuePagination) > [class*="col"] { display: contents; }
+
+/* `display: contents` REMOVES the box, so a `position: fixed` child dissolves
+   with it: a modal rendered inside a table component (the check-in confirm on
+   the licence seats table) lost its centring and its card was laid out as a
+   grid item in the next free cell — bottom-left of the table. .modal-mask is
+   excluded for that reason. A toast (<alert>, .alert-container) is the same
+   case: report pages mount it as a direct child of .tabular-layout, so it
+   dropped into the grid bottom-left instead of the top-centre of the screen.
+   …and any component wrapper sitting between the shell and the datatable. A
+   plugin's table is usually wrapped in its own root div (SD's .asset-list, a
+   Bill table component, …); left as a box it becomes the grid's single tall
+   child, so the rows never scroll and the shell's overflow:hidden clips them.
+   The three elements the grid actually places are excluded. */
+.dt-sticky-shell > *:not(.row):not(.table-responsive):not([class*="VueTables"]):not(.VuePagination):not(.pagination-container):not(.modal-mask):not(.alert-container) { display: contents; }
+
+/* 24px, matching the edge cells below (see thead/tbody :first-child). It was
+   16px, so the limit/sort/search strip sat 8px OUTSIDE the column it labels —
+   visible the moment a list's first column is text rather than a checkbox. */
+/* One toolbar row: search, Sort By and Filter on the LEFT (this strip); per-page and
+   the pager on the RIGHT (the library's limit row, below). */
+.dt-sticky-shell .datatable > .row.float-end,
+.dt-sticky-shell .datatable > .dt-search-strip {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: start;
+  margin: 20px 0 16px;
+  margin-inline-start: 24px;
+  /* Pinned here rather than left to the utilities on the element: as a grid item
+     this row was falling back to inline-level layout, so the search <input> and
+     the Columns button aligned on their TEXT BASELINES instead of their centres —
+     equal heights, but the button sitting a few px lower. */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* the search input is a flex item here; any inherited bottom margin would shift
+   it up off centre relative to the button beside it */
+.dt-sticky-shell .datatable > .row.float-end > *,
+.dt-sticky-shell .datatable > .dt-search-strip > * { margin-bottom: 0; }
+/* A dead 10px top/left margin on the Columns button survives ONLY inside the
+   built report bundle, assets/systemReport.css -- no source file declares
+   it any more, so rebuilding that plugin drops it. Until then its ID selector
+   outranks every utility on the button and shoves it down and right, which is
+   what knocked this strip off centre. Scoped here so the report pages keep
+   whatever spacing they currently render with. */
+.dt-sticky-shell .datatable > .row.float-end #dropdown-menu-columns,
+.dt-sticky-shell .datatable > .dt-search-strip #dropdown-menu-columns {
+  margin-top: 0;
+  margin-left: 0;
+}
+.dt-sticky-shell .VueTables__limit {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: end;
+  float: none !important;
+  margin: 20px 0 16px;
+  margin-inline-end: 24px;
+}
+/* The table's loader shares the rows' cell: placeholder rows sit under the header band
+   (first load); the refresh bar runs along the top of the table */
+.dt-sticky-shell .datatable-loader {
+  grid-row: 3;
+  grid-column: 1;
+  align-self: start;
+  margin: 0 24px;
+}
+.dt-sticky-shell .datatable-loader.skeleton { margin-top: 48px; background: var(--color-surface); }
+.dt-tab-shell .datatable-loader { margin-inline: 0; }
+/* The box under the toolbar (a list's filter panel): row 2, on the same 24px edge */
+.dt-sticky-shell .dt-below-toolbar {
+  grid-row: 2;
+  grid-column: 1;
+  margin: 0 24px 16px;
+}
+/* Per-page select: DataTable.vue already asks for 32px/13px, but that rule
+   ships in the DataTable chunk's own stylesheet and loses on the converted
+   shells — the select was rendering at the 16px it inherits from the page
+   (Tailwind preflight gives form controls `font: inherit`) while every other
+   control in the same strip is 13px, so "10" sat noticeably larger than the
+   Sort By button beside it. Pinned here because this file always loads, and
+   scoped to .dt-sticky-shell so unconverted Bootstrap lists are untouched. */
+.dt-sticky-shell .VueTables__limit-field select {
+  height: 32px;
+  padding-block: 0;
+  padding-inline-start: 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1rem;
+  color: var(--color-ink-2);
+  background-color: var(--color-surface);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 26px;
+  background-image: var(--chevron-down);
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: var(--chevron-size, 10px 10px);
+}
+/* ONE dropdown arrow for every select-like control: the native <select> (static select, per-page
+   picker) and vue-select (dynamic select) used to each draw their own. Defined once, with a dark
+   variant.
+
+   This is MATERIAL's `expand_more`, the same artwork `mat-icon` paints -- NOT a Font Awesome
+   chevron and not a hand-drawn one. MatIcon.vue is "the app-wide FA replacement": given
+   `fas fa-chevron-down` it looks the name up in matIcons.js and renders the Material path inline
+   (`viewBox 0 0 24 24`, `width/height: 1em`, `fill: currentColor`), falling back to the FA <i>
+   only for names it does not map. So every caret the user sees beside this select -- Change
+   Status, Sort By -- is Material, and a <select> painting any other chevron is the odd one out
+   (user, 2026-10-22: "limit dropdown caret symbol seems diff than others").
+
+   --chevron-size is the 1em BOX, not the ink: mat-icon draws the full 24-unit viewBox at 1em
+   square, and within it the glyph's ink spans 12 x 7.41 units. At the 10px those buttons use,
+   that is a 10x10 box carrying 5 x 3.09px of ink. Reproducing the whole box at 10px means the
+   select's arrow is the same artwork at the same scale by construction, rather than a size picked
+   to look close. The ink is centred horizontally in the box and within 0.3 of a unit vertically,
+   so `background-position: ... center` lands it where the old arrow sat.
+
+   The SIZE is a token too, not a literal, because the per-page select is painted by TWO rules of
+   equal specificity -- this file's `.dt-sticky-shell` one and DataTable.vue's `.datatable` one --
+   so whichever the bundler emits last would otherwise decide how large the arrow is. */
+:root { --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23525252'%3E%3Cpath d='M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6-1.41-1.41z'/%3E%3C/svg%3E"); --chevron-size: 10px 10px; }
+[data-theme="dark"] { --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23cbd5e1'%3E%3Cpath d='M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6-1.41-1.41z'/%3E%3C/svg%3E"); }
+
+/* native <select> that wears the shared arrow */
+.app-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 28px;
+  background-image: var(--chevron-down);
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: var(--chevron-size, 10px 10px);
+}
+[dir="rtl"] .app-select,
+[dir="rtl"] .dt-sticky-shell .VueTables__limit-field select,
+[dir="rtl"] .datatable .VueTables__limit-field select { background-position: left 11px center; }
+
+/* vue-select: keep its open/close turn, swap the bold caret for the shared arrow */
+.vs__open-indicator {
+  /* the element is the 1em box too, so the ink inside it matches mat-icon's 5 x 3.09px */
+  width: 10px;
+  height: 10px;
+  background: var(--chevron-down) no-repeat center / var(--chevron-size, 10px 10px);
+}
+.vs__open-indicator path { display: none; }
+
+.dt-sticky-shell .table-responsive {
+  grid-row: 3;
+  grid-column: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* Pager pinned under the scrolling rows: its own band, ruled off from the rows
+   and on the same 24px gutter as the strip above and the edge cells.
+   The library renders the count as a <p> AFTER the <ul> inside <nav>, so the
+   band is flexed and the count ordered first — count left, pages right. */
+/* `show_pagination` mode renders its own band (.pagination-container) instead of
+   the library's .VuePagination — same job, same row. Without this it fell through
+   to the display:contents flattening above and dissolved into the grid, so the
+   pager sat on top of the last row with no band. */
+.dt-sticky-shell .pagination-container {
+  grid-row: 4;
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 6px;
+  border-top: 1px solid #e5e7eb;
+  background: #fff;
+}
+
+/*
+   🔴 When `show_pagination` is on, the band is `.pagination-container` AND the
+   pager inside it is `<uib-pagination>` -- which renders a `div.VuePagination`.
+   So the rule below applied a SECOND time, nested, and drew its border-top and
+   padding above the page buttons: a short rule floating over them, inside the
+   band that already had one (user, 2026-09-15: "why the border on top?").
+   Nested, it is just the pager, not the band.
+*/
+.dt-sticky-shell .pagination-container .VuePagination {
+  grid-row: auto;
+  grid-column: auto;
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+  background: transparent;
+}
+
+/*
+   …and the band's own children bring their own spacing on top of its padding:
+   DataTable's skin puts `margin: 10px 0 0` on the pager <ul>, and `.datatable`
+   pads 10px top and bottom. Inside this band that is doubled up on both edges,
+   which is what made the strip twice as tall as the 28px buttons in it.
+*/
+.dt-sticky-shell .pagination-container .VuePagination nav,
+.dt-sticky-shell .pagination-container .VuePagination nav ul,
+.dt-sticky-shell .pagination-container > div { margin: 0 !important; }
+
+.dt-sticky-shell .VuePagination {
+  grid-row: 4;
+  grid-column: 1;
+  display: block;
+  margin: 0;
+  padding: 10px 24px 12px;
+  border-top: 1px solid #e5e7eb;
+  background: #fff;
+}
+/* justify-content:flex-end + an auto end-margin on the count, NOT
+   space-between: with the count hidden the nav has one child and
+   space-between parks the pages on the LEFT. This pins the pages to the right
+   edge either way, and the count — which the library renders AFTER the list —
+   is ordered first so it sits at the left of the same band. */
+/* row-reverse + space-between, and NOT `order` on the count:
+   the library renders <ul> then the count <p>, so reversing puts the pages at
+   the right edge and the count at the left — and with the count hidden the one
+   remaining child still packs at main-start, which in row-reverse IS the right
+   edge. `order` and `justify-content: space-between` each got this wrong in
+   one of the two cases. */
+.dt-sticky-shell .VuePagination nav {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap-reverse;
+}
+.dt-sticky-shell .VuePagination nav ul { margin: 0; }
+/* margin-inline-end:auto keeps the count at the LEFT of the band in every
+   combination: with pages beside it, and on a scroll-paginated (virtual) table
+   where the count is the band's only child. */
+.dt-sticky-shell .VuePagination__count { margin: 0; margin-inline-end: auto; }
+/* Edge columns: 12px, the same padding every interior cell already carries, on
+   top of the 12px gutter the shell now holds open (see the inset block below).
+   The two still add up to the 24px that puts the outer column on the same line
+   as the limit strip, the search strip and the pager band — it was one 24px
+   cell padding before the gutter existed. Splitting it matters: with the whole
+   24px on the gutter and none on the cell, the header label sits flush against
+   the corner of its grey band and reads as touching the edge. */
+.dt-sticky-shell .VueTables thead th:first-child,
+.dt-sticky-shell .VueTables tbody td:first-child { padding-inline-start: 12px; }
+.dt-sticky-shell .VueTables thead th:last-child,
+.dt-sticky-shell .VueTables tbody td:last-child { padding-inline-end: 12px; }
+
+/* ── Inset scroll edges (2026-08-22) ───────────────────────────────────────
+   On a list wide enough to scroll sideways, both edges were a hard cut: the
+   outermost VISIBLE column was sliced at the card border with nothing between
+   the two (SD's asset / licence / contract / problem / release / change lists
+   all carry 15+ columns, so they always scroll). The shell now pulls the whole
+   scroller — rows, header band and the horizontal scrollbar with it — 12px
+   clear of the border on BOTH sides, so columns are clipped at a gutter rather
+   than at the window edge. Every full-page list gets it; dt-tab-shell is out,
+   its compact strip sits at 0 and a gutter would step the columns off it.
+   WIDTH, not margin, on the trailing side: DataTable.vue's unscoped block pins
+   `.VueTables .table-responsive { width: 100% !important }` (it stops the wide
+   table dragging the whole page into a scroll), so a margin left the scroller
+   at full width and merely pushed it PAST its grid area, where the shell's
+   overflow:hidden clipped the difference — no visible change at all. Sizing it
+   instead beats that, and it needs the extra class plus !important to do so:
+   the SFC's styles are injected at runtime, so equal specificity would leave
+   the winner down to stylesheet order. The LEADING 12px is a margin, which the
+   width rule above has already made room for; both properties are logical, and
+   an explicitly sized grid item aligns to its inline start, so the pair holds
+   in RTL untouched.
+   The 24px is SPLIT, half gutter and half cell padding — see the edge-column
+   rules just above for why. ── */
+.dt-sticky-shell:not(.dt-tab-shell) .VueTables .table-responsive {
+  width: calc(100% - 48px) !important;
+  margin-inline-start: 24px;
+}
+
+/* ── Scroll-edge fades (2026-08-22) ────────────────────────────────────────
+   The gutters above say where the table ENDS; these say the table CONTINUES.
+   A soft fade rides each edge of the scroller while there is content past it —
+   the leading one arrives as you scroll away from the start, the trailing one
+   retires as you reach the end — so a column clipped mid-scroll reads as more
+   to come rather than as a cut. On a table that fits, neither appears.
+   The fades sit at the gutter the inset above holds open.
+   MASKS, not painted white gradients, so dark mode needs no counterpart —
+   whatever sits behind the table shows through.
+   Progressive enhancement: browsers without scroll-driven animations skip the
+   whole block and render the table exactly as before. ── */
+@supports (animation-timeline: scroll(self inline)) {
+
+  /* both default to 0px = no fade, which is also what an idle animation
+     leaves behind on a table that does not overflow (see below) */
+  @property --dt-fade-start {
+    syntax: "<length>";
+    initial-value: 0px;
+    inherits: false;
+  }
+  @property --dt-fade-end {
+    syntax: "<length>";
+    initial-value: 0px;
+    inherits: false;
+  }
+
+  /* `scroll(self …)`: the timeline IS the scroller, so a table with nothing to
+     scroll never starts the animation and both lengths stay at 0px — each pair
+     of gradient stops then collapses onto one position and the mask is inert. */
+  .dt-sticky-shell .table-responsive {
+    mask-image: linear-gradient(to right,
+      rgb(0 0 0 / 0.3) 0, rgb(0 0 0) var(--dt-fade-start),
+      rgb(0 0 0) calc(100% - var(--dt-fade-end)), rgb(0 0 0 / 0.3) 100%);
+    animation-name: dt-edge-fades;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(self inline);
+  }
+
+  /* RTL scrolls the other way, so the leading edge is the RIGHT one. Flipping
+     the gradient is the whole fix: the timeline still runs 0 → 1 from scroll
+     start to scroll end, so the two lengths keep their meaning. */
+  [dir="rtl"] .dt-sticky-shell .table-responsive {
+    mask-image: linear-gradient(to left,
+      rgb(0 0 0 / 0.3) 0, rgb(0 0 0) var(--dt-fade-start),
+      rgb(0 0 0) calc(100% - var(--dt-fade-end)), rgb(0 0 0 / 0.3) 100%);
+  }
+
+  /* each fade is held flat across the middle of the scroll and traded in or
+     out over the first / last stretch, so the outermost column always arrives
+     at full strength against its gutter */
+  @keyframes dt-edge-fades {
+    0%        { --dt-fade-start: 0px;  --dt-fade-end: 40px; }
+    12%, 88%  { --dt-fade-start: 40px; --dt-fade-end: 40px; }
+    100%      { --dt-fade-start: 40px; --dt-fade-end: 0px; }
+  }
+}
+
+/* narrow screens: the two strip clusters can't share one line — stack them,
+   and let the search input flex instead of its fixed 300px width */
+@media (max-width: 767px) {
+  .dt-sticky-shell {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  }
+  .dt-sticky-shell .VuePagination,
+  .dt-sticky-shell .pagination-container { grid-row: 5; }
+  .dt-sticky-shell .dt-below-toolbar { grid-row: 3; margin-top: 12px; }
+  /* stacked here: search / sort / filter first, then per-page (start) and the pager (end) */
+  .dt-sticky-shell .datatable > .row.float-end,
+  .dt-sticky-shell .datatable > .dt-search-strip {
+    grid-row: 1;
+    justify-self: stretch;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-bottom: 0;
+    margin-inline-end: 24px;
+  }
+  .dt-sticky-shell .VueTables__limit {
+    grid-row: 2;
+    justify-self: stretch;
+    justify-content: space-between;
+    margin-top: 8px;
+    margin-inline-start: 24px;
+  }
+  .dt-tab-shell .datatable > .dt-search-strip { margin-inline-end: 0; }
+  .dt-tab-shell .VueTables__limit { margin-inline-start: 0; }
+  .dt-sticky-shell .table-responsive,
+  .dt-sticky-shell .datatable-loader { grid-row: 4; }
+  .dt-sticky-shell .globe-search {
+    flex: 1 1 160px;
+    width: auto !important;
+    min-width: 0;
+  }
+}
+
+/* ── Quick-create tile (2026-08-22) ────────────────────────────────────────
+   The disc behind each glyph in the navbar's + New panel. Only --tile-h comes
+   from the markup, derived per nav section (AgentNavbar tileHue); saturation
+   and lightness are fixed here so the tint stays in one register no matter
+   which hue lands on it, and so dark.css can remap every tile with one rule
+   instead of needing to know the entries. ── */
+.nav-new-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  font-size: 13px;
+  background: hsl(var(--tile-h, 210) 68% 94%);
+  color: hsl(var(--tile-h, 210) 55% 40%);
+}
+
+/* ── Table row actions (2026-08-13) ────────────────────────────────────────
+   ONE definition of the action cell for every list in the system. It used to
+   live scoped inside DataTableActions.vue, which meant a list rendering its own
+   actions (the KB comment list's approve TOGGLE, which is not an edit/delete
+   pair) had to hand-copy the recipe and drifted from it. Shared here, any cell
+   that renders `.actions-row > .table_btn` gets the identical 28px square
+   button, whoever renders it.
+   NOTE: `.table_btn` is ALSO a dead legacy name in common.scss (background:
+   gainsboro !important) — that file is commented out of bootstrap.js, so this
+   is the only live definition. ── */
+.actions-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.actions-row .table_btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #d1d5dc;
+  border-radius: 4px;
+  background: #f5f7f9;
+  color: #4a5565 !important; /* beats the house skin's table link color */
+  font-family: inherit; /* these cells render <button>s now: UA button font would not inherit */
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.actions-row .table_btn:hover {
+  background: #e5e7eb;
+  color: #333 !important;
+}
+
+.actions-row .table_btn:disabled,
+.actions-row .table_btn.disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* Destructive variant: for a row action that REMOVES something and sits next to
+   non-destructive ones (the CAB pane's remove-approver beside send-reminder). The
+   colour has to be a rule here rather than a utility on the element, because the
+   base recipe sets `color` with !important to beat the house table-link skin. */
+.actions-row .table_btn--danger {
+  color: #e7515a !important;
+}
+
+.actions-row .table_btn--danger:hover {
+  background: #fdf2f3;
+  color: #d13d46 !important;
+}
+
+/* Touch-sized variant of the row actions: add `actions-row--touch` beside `actions-row` where two actions sit side by side and a
+   wrong tap does something (activating a storage driver instead of opening its settings). On a phone or tablet, or any
+   coarse-pointer screen, the buttons are 44px squares (Apple's minimum; WCAG 2.5.5 asks for 44, 2.5.8 for 24) with a gap that
+   keeps a finger on one of them. Left at the 28px recipe elsewhere, so the other tables do not change. */
+@media (max-width: 767px), (pointer: coarse) {
+  .actions-row--touch {
+    gap: 8px;
+  }
+
+  .actions-row--touch .table_btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ── House pager (2026-08-18) ───────────────────────────────────────────────
+   The datatable pager recipe above only applies inside `.datatable`. Lists that
+   render their own <uib-pagination> — the SD activity logs, for one — got no
+   styling at all: the <li>s stayed block-level and the pages stacked into a
+   vertical column. Add `house-pager` to any such pager for the identical row of
+   28px page buttons. Deliberately NOT a bare `.pagination` rule: that class is
+   Bootstrap's, and the client panel does load Bootstrap. ── */
+.house-pager nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.house-pager ul {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.house-pager li a,
+.house-pager li button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fff;
+  color: #4a5565;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.house-pager li.active a,
+.house-pager li.active button {
+  background: #3da6d7;
+  border-color: #3da6d7;
+  color: #fff;
+}
+
+.house-pager li.disabled a,
+.house-pager li.disabled button {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* plugin-injected actions (e.g. the Cloner's button mounted into the
+   #cloning_action-<id> slot) render as the same square button */
+.actions-row [id^="cloning_action-"] a,
+.actions-row [id^="cloning_action-"] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #d1d5dc;
+  border-radius: 4px;
+  background: #f5f7f9;
+  color: #4a5565 !important;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.actions-row [id^="cloning_action-"] a:hover,
+.actions-row [id^="cloning_action-"] button:hover {
+  background: #e5e7eb;
+  color: #333 !important;
+}
+
+/* Modal slide-down entrance. MARGIN-based on purpose: a transform (or
+   translate) animation makes the card a containing block for fixed
+   descendants WHILE IT RUNS — the Alert toast (fixed, rendered inside modal
+   slots) would sit inside the modal during the animation and then jump to the
+   viewport top when it ends. Margins never create a containing block, so the
+   toast anchors to the viewport for the whole entrance. */
+@keyframes modal-slide-down {
+  from { margin-top: -48px; opacity: 0; }
+  to   { margin-top: 0;     opacity: 1; }
+}
+.modal-slide-down {
+  animation: modal-slide-down 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Contenteditable editor */
+.composer-editor:focus {
+  outline: none;
+  box-shadow: none;
+}
+.composer-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #90a1b9;
+  pointer-events: none;
+}
+
+/* Scrollbar hidden, scrolling still works (mouse wheel / touch / drag) —
+   for `overflow-x-auto` rows that should scroll on narrow screens without
+   showing scrollbar chrome. Also sidesteps a browser quirk where dir="rtl"
+   flex containers with `gap` can report a few px of phantom scrollWidth
+   even with no real overflow, which would otherwise show a stray scrollbar. */
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@layer components {
+  /* layout banners (prototype #banner-yellow): stacked banners step lighter
+     per position — same idea as classic AgentPanelLayout's
+     getAlertBackgroundColor(index) color stepping */
+  /* base #ffd230 at 46% alpha (user call 2026-07-17); stacked banners step
+     lighter by dropping alpha, same idea as the old solid-color stepping */
+  .fv-banner-yellow {
+    background-color: #fff8e1;
+  }
+  .fv-banner-yellow ~ .fv-banner-yellow {
+    background-color: #fffbec;
+  }
+  .fv-banner-yellow ~ .fv-banner-yellow ~ .fv-banner-yellow {
+    background-color: #fffdf4;
+  }
+  .fv-banner-yellow ~ .fv-banner-yellow ~ .fv-banner-yellow ~ .fv-banner-yellow {
+    background-color: #fffefa;
+  }
+}
+
+@layer components {
+  /* topnav dropdown chrome — one surface + row recipe shared by the New,
+     notifications, status, language, updates and profile menus */
+}
+
+@layer components {
+  /* nav flyout tree hierarchy: parents stand out, children step down a level
+     (submenu-item's own 14px/500 from sidebar.css matches the prototype —
+     not overridden here) */
+  .submenu-item-parent {
+    font-weight: 600;
+  }
+  .submenu-item-parent[aria-expanded="true"] {
+    background: var(--c-hover);
+  }
+  /* 13px, not 12 (user, 2026-09-28: "increse text size bit"). The step down from
+     the parent's 14px is carried by the weight and the ink, so a single point of
+     size difference is enough to rank them without making the child level hard to
+     read in its own panel. */
+  .submenu-item-sub {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--c-text-2);
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  /* indented branch (hierarchy shown by indent + typography only) */
+  .submenu-branch {
+    margin-inline-start: 14px;
+    padding-inline-start: 6px;
+    padding-block: 2px;
+    gap: 3px;
+  }
+  /* breathing room between flyout rows */
+  .nav-submenu-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+}
+
+/* ── validation error state ─────────────────────────────────────────────
+   Replaces common.scss's dead `.has-error .form-control … { border-color }`
+   rule. FormFieldTemplate stamps `.has-error` on the field wrapper when the
+   field's name is in the vuex validation errors (easy-validator forms +
+   server 422s); vee-validate paths stamp `.field-danger` on the control
+   itself (DynamicSelect root, FileUpload, …). Unlayered + !important so it
+   also beats vue-select's / datepicker's own unlayered border rules — same
+   red as the text-red-500 error message. .vs__search is excluded: vue-select
+   gives its inner search input a transparent 1px border that would render
+   as a second red box inside the toggle. */
+.has-error input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.vs__search),
+.has-error textarea,
+.has-error select,
+.has-error .vs__dropdown-toggle,
+.has-error .mx-input,
+.has-error .tox-tinymce,
+.field-danger,
+.field-danger .vs__dropdown-toggle,
+.field-danger .tox-tinymce {
+  border-color: var(--color-red-500) !important;
+}
+
+/* TinyMCE's oxide skin draws its container border at 2px — painted red it reads
+   twice the weight of every other field's validation border, so cap the flagged
+   editor at the app-wide 1px */
+.has-error .tox-tinymce,
+.field-danger .tox-tinymce {
+  border-width: 1px !important;
+}
+
+/* The oxide skin paints its own focus ring INSIDE the editor — a 2px #006ce7
+   .tox-edit-area::before that fades in whenever the iframe takes focus. It sits
+   inside the field's own border, so a focused editor reads as a blue box nested
+   in a grey one, and when the field is flagged it fights the red validation
+   border for the same meaning. Per base.css, fields in this app signal focus
+   with their OWN border, so the skin's ring goes and the container border takes
+   over. The .has-error / .field-danger rules above are !important, so red still
+   wins over focus on a flagged editor. */
+.tox .tox-edit-area::before {
+  display: none;
+}
+
+.tox-tinymce:focus-within {
+  border-color: var(--color-sky-400);
+}
+
+/* `promotion: false` (set in TinyMCE.vue / TinyMCEWithValidation.vue) removes the
+   Cloud upsell LINK but TinyMCE still renders the empty .tox-promotion grid cell,
+   which carries the skin's own background:#fff — a 12px white sliver at the right
+   end of the toolbar. Both themes drop it: the cell can never hold anything now. */
+.tox .tox-promotion {
+  display: none;
+}
+
+/* ── Login-log OS / browser glyph colours (2026-08-07) ──────────────────────
+   Global rather than scoped: the device-logs table paints its cells through
+   DataTable's render context, which a scoped style never reaches. The session
+   cards tint a tile behind the glyph; these colour the glyph itself, where it
+   stands alone in a table cell. Same hues in both places. */
+.glyph-windows { color: #0078d4; }
+.glyph-apple   { color: #6d4aca; }
+.glyph-android { color: #34a853; }
+.glyph-linux   { color: #e95420; }
+.glyph-chrome  { color: #1a73e8; }
+.glyph-edge    { color: #0f7dc2; }
+.glyph-brave   { color: #fb542b; }
+.glyph-firefox { color: #ff7139; }
+.glyph-safari  { color: #0fb5ee; }
+.glyph-opera   { color: #ff1b2d; }
+.glyph-other   { color: #4a5565; }
+
+/* ── Login-log device tile (2026-08-07) ─────────────────────────────────────
+   Soft OS-tinted square behind a device glyph. Used by the session cards and
+   the session-detail modal, so it lives here rather than in either one's
+   scoped block. Colour goes on the tile, never painted onto the artwork. */
+.session-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  font-size: 17px;
+}
+.session-tile-lg { width: 52px; height: 52px; border-radius: 12px; font-size: 22px; }
+
+.tile-windows { background: #e7f2fb; color: #0078d4; }
+.tile-apple   { background: #efeafc; color: #6d4aca; }
+.tile-android { background: #e6f6ec; color: #34a853; }
+.tile-linux   { background: #fdeee7; color: #e95420; }
+.tile-other   { background: #f1f5f9; color: #4a5565; }
+
+/* ── dt-tab-shell (2026-08-07) ──────────────────────────────────────────────
+   Modifier for a dt-sticky-shell that lives inside a tab body rather than on a
+   full-page list. The base recipe carries the edge-to-edge pages' gutters
+   (16px on the pinned strip, 24px on the first/last cells); a tab already has
+   its own padding, so those push the strip and table right of everything above
+   them. Pair it with dt-sticky-shell: `class="dt-sticky-shell dt-tab-shell"`. */
+.dt-tab-shell .VueTables__limit { margin-inline-end: 0; }
+.dt-tab-shell .VueTables__limit,
+.dt-tab-shell .datatable > .dt-search-strip { margin-block: 12px 10px; }
+.dt-tab-shell .dt-below-toolbar { margin-inline: 0; }
+.dt-tab-shell .datatable > .row.float-end,
+.dt-tab-shell .datatable > .dt-search-strip { margin-inline-start: 0; }
+.dt-tab-shell .VueTables thead th:first-child,
+.dt-tab-shell .VueTables tbody td:first-child { padding-inline-start: 12px; }
+.dt-tab-shell .VueTables thead th:last-child,
+.dt-tab-shell .VueTables tbody td:last-child { padding-inline-end: 12px; }
+.dt-tab-shell .VuePagination { padding-inline: 12px; }
+
+/* ── Plugin tab slots (2026-08-07) ──────────────────────────────────────────
+   injectComponentIntoView (bootstrap.js) mounts each plugin app inside a bare
+   <div id="<component-name>"> it builds with document.createElement — Vue never
+   renders that element, so no class can be put on it from a template and the
+   tab body's height chain stops dead there. The plugin tabs in the contact
+   view need it to pass height through, or their dt-sticky-shell has nothing to
+   fill and the page scrolls instead of the rows.
+   The org view's two slots joined the list on 2026-08-08, when its stacked
+   plugin cards became tabs for the same reason. */
+#user-view-table > div,
+#user-page-table > div,
+#timeline-display-box-tasks > div,
+#org-page-div > div,
+#org-page-table > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── Sticky-shell row scrolling (2026-08-07) ────────────────────────────────
+   The shell pins the toolbar and the column headers and scrolls only the rows.
+   On an overlay-scrollbar platform nothing shows that until you try to scroll,
+   and inside a tab — where the page itself no longer moves — that reads as the
+   list being cut off. Give the row area a thin bar that is always there, and
+   stop its scroll chaining to whatever is behind it. Applies to every shell so
+   the list pages and the tabs behave the same. */
+.dt-sticky-shell .table-responsive {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+  overscroll-behavior: contain;
+}
+.dt-sticky-shell .table-responsive::-webkit-scrollbar { width: 8px; height: 8px; }
+.dt-sticky-shell .table-responsive::-webkit-scrollbar-track { background: transparent; }
+.dt-sticky-shell .table-responsive::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+.dt-sticky-shell .table-responsive::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* ── Modal action row (Common/Modal.vue, both the centred footer and the drawer
+      footer carry `.modal-actions`) ────────────────────────────────────────────
+   ONE declaration for the weight of everything in a dialog's action row, so a
+   modal behaves the same in every panel:
+   - callers each write their own `font-medium` (500) on the button; dialogs
+     therefore read under-weighted beside page primary buttons, which are 600.
+     `.modal-actions button` is (0,1,1) and beats `.font-medium` (0,1,0).
+   - UNLAYERED on purpose. The client panel still loads Bootstrap, whose
+     unlayered `.btn { font-weight: 400 }` outranks anything in @layer utilities —
+     so a utility-only fix would have bolded agent/admin and silently skipped
+     client. Unlayered + higher specificity applies everywhere.
+   - `a` is included because a few footers render their action as a router-link
+     (Extra/TicketSubjectHelper, Client/Pages/EmailVerify); without it those
+     footers would mix a 500 link with a 600 button. ── */
+.modal-actions button,
+.modal-actions a { font-weight: 600; }
+
+/* ── Date fields: match the house control box ───────────────────────────────────
+   vue-datepicker-next ships, UNLAYERED:
+     .mx-input { height: 34px; padding: 6px 30px 6px 10px; font-size: 14px; line-height: 1.4 }
+   which beats DateTimePicker.vue's own `py-2 px-3 text-[13px]` input-class utilities
+   (they live in @layer utilities). So every date field in the app rendered 34px tall with
+   14px text next to a 37px/13px input or select — visible the moment a picker sits beside
+   another field in a grid, which is what the API key form showed.
+   37px is the house control height: `.vs__dropdown-toggle` uses min-height 37px and
+   (ColorPicker.vue still hardcodes h-[37px]; it is not used in the client panel). The generous inline-end
+   padding stays — that is the calendar/clear icon's room. ── */
+.mx-input {
+  height: 37px;
+  padding-block: 8px;
+  padding-inline: 12px 30px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+/* ── Number inputs without the stepper arrows ───────────────────────────────────
+   Five ad-hoc copies of this rule existed (`hide-number-spinner` in TimeRangeFilter and
+   TimeRangeField, an `.ext-field :deep()` block in AgentCreateEdit, one inline
+   arbitrary-variant chain in kbSettings, and — as a bug — a bare
+   `input[type="number"]::-webkit-inner-spin-button` in an UNSCOPED block in
+   CreateUpdateAgent, which stripped the spinner from every number input in the app).
+
+   It cannot be expressed as a plain utility because it needs two vendor pseudo-elements, so
+   this is one of the few places a component class beats utilities in markup. Unlayered
+   because a spinner is painted by the UA, not by anything in @layer.
+
+   Works applied either straight to the input or to any ancestor of it, so it also covers the
+   case where the input belongs to a shared field component and only its wrapper is reachable. */
+input.hide-number-spinner[type="number"],
+.hide-number-spinner input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input.hide-number-spinner[type="number"]::-webkit-inner-spin-button,
+input.hide-number-spinner[type="number"]::-webkit-outer-spin-button,
+.hide-number-spinner input[type="number"]::-webkit-inner-spin-button,
+.hide-number-spinner input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* ── Client panel: auth screens ─────────────────────────────────────────────────
+   The same button repeats on all fourteen sign-in screens (login, register, forgot
+   and reset password, both 2FA challenges, email verify and activation, and the
+   parallel OAuth stack), and it also has to be passed as a STRING PROP —
+   TwoFactorChallenge.vue takes `buttonClass`, so a utility list in markup cannot
+   reach it. That is what makes this a component class rather than utilities.
+
+   Metrics measured off Figma node 3963:46319: 439x42 full-width, ~8px radius, white
+   label. The fill in that node is #8898ae, but that is the button's RESTING state
+   with an empty form — the enabled colour is the admin's client_button_color, so
+   these use the portal tokens and follow whatever is configured.
+
+   Added at the bottom under this marked section per the file's convention; nothing
+   above is interleaved. */
+.client-auth-btn,
+.client-auth-btn-alt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 42px;
+  /* 🔴 6px, the ONE button radius in this panel (user, 2026-09-25: "throughout the
+     panel rounded should be same for btns"). It was 8px -- the CARD radius -- which
+     made the sign-in and register submits the only buttons in the panel with a
+     different corner from .client-btn / .client-btn-alt / .client-table-action /
+     .client-pager button / .client-btn-sm, all of which are 6px.
+     ⚠️ Cards stay at 8px (.client-panel-card, .client-article-card). A card's corner
+     and a button's corner are separate decisions; this only unifies the buttons. */
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  transition: filter 0.15s, background-color 0.15s;
+}
+
+.client-auth-btn {
+  background-color: var(--color-portal-btn);
+  border-color: var(--color-portal-btn-border);
+  color: var(--color-portal-btn-fg);
+}
+
+.client-auth-btn:hover:not(:disabled) { filter: brightness(0.95); }
+
+/* the social / secondary buttons under the "Or sign in with" divider */
+.client-auth-btn-alt {
+  background-color: var(--color-surface);
+  border-color: var(--color-rule);
+  color: var(--color-ink-1);
+}
+
+.client-auth-btn-alt:hover:not(:disabled) { background-color: var(--color-hover); }
+
+.client-auth-btn:disabled,
+.client-auth-btn-alt:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Field label above a house <text-field>. 20px line, 10px clear of the input, and
+   the required marker in the Figma's #ff1f1f. */
+.client-auth-label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--color-gray-600);
+}
+
+.client-auth-label .req { color: #ff1f1f; }
+
+/* ── .client-btn ────────────────────────────────────────────────────────────────
+   The client panel's primary button where a FULL-WIDTH one is wrong: modal footers,
+   toolbars, inline actions. Same portal tokens as .client-auth-btn -- so it follows
+   Settings > Company -- but shrink-to-fit and shorter.
+
+   It exists because `btn btn-custom` is dead: bootstrap-5 came out of the client blade
+   in P0, and roughly thirty call sites across the client tree still name those two
+   classes. Callers converted so far pass `client-btn`; the rest turn up in P3-P5.
+   ⚠️ Do NOT reach for .client-auth-btn here -- it is `width: 100%`, and in a
+   shrink-wrapping footer that resolves to the label's own width, leaving a button with
+   no padding at all (which is exactly how the passkey modal's Create button rendered). */
+.client-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* The MODAL-FOOTER geometry, counted across the admin/agent modals: 45 of their
+     footer buttons are `px-6 py-2.5 text-[14px] leading-5 gap-1.5 rounded-[6px]`, i.e.
+     40px tall. ⚠️ NOT the h-8/px-3/13px toolbar button -- that one is for index-page
+     toolbars, and using it here made this button visibly smaller than every other
+     modal's.
+     The ONLY thing that differs from the house primary is the colour: portal tokens,
+     because the client panel follows Settings > Company. */
+  gap: 0.375rem;
+  height: 40px;
+  padding-inline: 1.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--color-portal-btn-border);
+  background-color: var(--color-portal-btn);
+  color: var(--color-portal-btn-fg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.client-btn:hover:not(:disabled) { filter: brightness(0.95); }
+.client-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+
+/* ── #login-box: the plugin-injected alternative sign-ins ───────────────────────
+   LDAP and Azure AD mount their own buttons into #login-box, so the login screens'
+   `scoped` styles cannot reach them -- and BOTH screens (LoginComponent.vue and
+   OAuthLogInPage.vue) have that mount point, so the rules live here rather than as
+   an unscoped block copied into each.
+
+   Selectors are generic (`button`, `a`), never a plugin's own class names, so core
+   keeps no plugin knowledge.
+
+   What was wrong: those buttons carry `btn btn-custom`, which stopped resolving when
+   Bootstrap left, so they lost all their SHAPE -- no width, padding or radius -- and
+   rendered as small coloured text chunks. Their COLOUR was never the problem: the
+   plugins bind an inline style from the vuex `getButtonStyle` getter, which returns
+   the very same portal colours as our tokens. So this supplies only the box, and
+   nothing here fights the inline style.
+
+   display:contents on the mount point itself is what keeps the gaps even: the host
+   is a `flex flex-col gap-2` column, and as a real box #login-box would eat a gap on
+   each side even while empty, then space its own children on a second gap value.
+   Flattened, every alternative sign-in -- ours and the plugins' -- is one sibling on
+   one gap.
+
+   ⬜ The Figma draws these alternative sign-ins PALE, like Google/Facebook. Doing that
+   means overriding the plugins' inline background, which needs either !important here
+   or a change inside each plugin -- deferred to P6 rather than forced from core. */
+#login-box { display: contents; }
+
+/* TWO plugins inject here -- Ldap and AzureActiveDirectory -- and a plugin that
+   mounts but renders nothing (no directory configured) still leaves its component
+   element behind with a single comment node inside. A zero-height flex item is still
+   a flex item, so each one ate a whole 8px gap: the login screen's alternatives came
+   out 24px / 16px / 8px apart, one step per phantom item, which reads as random.
+
+   `> * > *` is deliberately shallow -- it reaches the injected wrapper's component
+   element and stops. `#login-box *:empty` would also match a plugin button's icon
+   (`<i class="fa fa-key">` is :empty) and blank the icons. Comments and zero-length
+   text don't count toward :empty, which is exactly the case here. */
+#login-box > *:empty,
+#login-box > * > *:empty { display: none; }
+
+#login-box button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 42px;
+  padding-inline: 1rem;
+  border-radius: 8px;
+  border-width: 1px;
+  border-style: solid;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+#login-box button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+#login-box a {
+  display: inline-block;
+  font-size: 13.5px;
+  text-decoration: none;
+}
+
+#login-box a:hover { text-decoration: underline; }
+
+/* each provider is one block: button + its optional forgot-password link */
+#login-box .ldap-login-block { display: flex; flex-direction: column; gap: 4px; }
+
+/* ── Social brand marks ─────────────────────────────────────────────────────────
+   The networks' official hexes, in ONE place. They are used by two unrelated
+   components -- the footer's social row (SocialWidgets.vue) and the login screen's
+   "Sign in with ..." buttons (LoginComponent.vue / OAuthLogInPage.vue) -- and a
+   scoped copy in each would drift.
+
+   Deliberately literal: these are the networks' own colours, not house palette
+   values, exactly like the app keeping #e7515a for danger and #d97706 for warn.
+   They must not be remapped onto tokens.
+
+   Applied as `class="social-mark" :data-social="name"` so the value can be bound
+   from a provider name coming off the API without building class strings. */
+.social-mark[data-social="facebook"]   { color: #1877f2; }
+.social-mark[data-social="google"]     { color: #db4437; }
+.social-mark[data-social="twitter"]    { color: #1583c4; }
+.social-mark[data-social="linkedin"]   { color: #0a66c2; }
+.social-mark[data-social="vimeo"]      { color: #0f86ae; }
+.social-mark[data-social="youtube"]    { color: #ff0000; }
+.social-mark[data-social="pinterest"]  { color: #bd081c; }
+.social-mark[data-social="dribbble"]   { color: #db3f7b; }
+.social-mark[data-social="flickr"]     { color: #f00078; }
+.social-mark[data-social="instagram"]  { color: #e4405f; }
+.social-mark[data-social="rss"]        { color: #e0550f; }
+.social-mark[data-social="skype"]      { color: #0090c8; }
+.social-mark[data-social="deviantart"] { color: #039632; }
+.social-mark[data-social="stumble"]    { color: #eb4924; }
+.social-mark[data-social="github"]     { color: #181717; }
+.social-mark[data-social="microsoft"]  { color: #00a4ef; }
+.social-mark[data-social="apple"]      { color: #000000; }
+
+/* Measured in a browser against the portal footer bar itself (#e9eff4 light, #14171c dark), not the white card colour the first pass assumed:
+   every mark is >= 3.3:1 on the light bar and >= 4.2:1 on the dark one (WCAG 1.4.11 asks 3:1).
+
+   The same marks on the dark surface (#23272f): the two that fall under 3:1 there are lifted to the lightest tint that keeps
+   the brand hue (WCAG 1.4.11, 3:1 for graphical objects). The light-surface values above were darkened for the same rule. */
+[data-theme="dark"] .social-mark[data-social="linkedin"]  { color: #3a86d8; }
+[data-theme="dark"] .social-mark[data-social="pinterest"] { color: #d6495a; }
+
+/* ── Client panel: the home hero band ───────────────────────────────────────────
+   Figma node 3397:40743 -- a full-bleed 329px band under the top bar holding the
+   headline, one line of copy and the knowledge-base search.
+
+   It is a component class for two reasons: the fill is a GRADIENT mixed from the
+   admin's colour (no utility can express `color-mix` against a runtime custom
+   property), and the decorative art is positioned against the band's own box.
+
+   The design's band is #3da6d7 at the top fading to #2f80a6 at the bottom -- sampled
+   61,166,215 -> 47,128,166, i.e. the same hue at 77% lightness. So the gradient is
+   the portal colour to that same colour at 77%, and an install that configures its
+   own colour gets its own band. `in srgb` matches the sampled hex pair; oklab drifts
+   warmer, exactly as it does for --color-portal-tint.
+
+   ⚠️ DEPARTURE from the Figma, deliberate: the design sets the first half of the
+   headline in #333333 and the subtitle in #000000. Those work on the light cyan it
+   is drawn on and nowhere else -- and this band's colour is the CUSTOMER's, set in
+   Settings > Company, so no fixed ink is safe here whatever the stock default
+   happens to be. The band carries SOLID white text. The headline's two-tone used to come
+   from opacity (75% then 100%); it comes from weight now (regular, then semibold),
+   because a translucent white drops below WCAG AA on a light portal colour (QA 2026-11-04). */
+.client-hero {
+  background-image: linear-gradient(
+    to bottom,
+    var(--color-portal-header),
+    color-mix(in srgb, var(--color-portal-header) 77%, #000)
+  );
+}
+
+/* The hero's decorative art. Every shape is white at a low alpha or a darker mix
+   of the band itself, so the decoration tints with the band rather than being an
+   exported asset keyed to one cyan (which is why this is not a PNG like the auth
+   illustration). aria-hidden in the markup; pointer-events off so it can never
+   sit between the user and the search field. */
+.client-hero-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* the big ring bleeding off the bottom-left corner */
+.client-hero-ring {
+  position: absolute;
+  bottom: -94px;
+  inset-inline-start: -44px;
+  width: 247px;
+  height: 247px;
+  border-radius: 9999px;
+  border: 28px solid color-mix(in srgb, var(--color-portal-header) 82%, #000);
+  opacity: 0.4;
+}
+
+/* the light bar that crosses the ring, and the crosshair it reads as */
+.client-hero-bar {
+  position: absolute;
+  bottom: 35px;
+  inset-inline-start: 0;
+  width: 265px;
+  height: 4px;
+  /* solid at the band's edge, fading to nothing — it used to stop dead at 265px, which read as an
+     unfinished wireframe line. The end that fades also gets a round cap. */
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--color-portal-header) 55%, #fff) 0%,
+    color-mix(in srgb, var(--color-portal-header) 55%, #fff) 35%,
+    transparent 100%
+  );
+  border-start-end-radius: 9999px;
+  border-end-end-radius: 9999px;
+  opacity: 0.75;
+}
+.rtl .client-hero-bar {
+  background-image: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--color-portal-header) 55%, #fff) 0%,
+    color-mix(in srgb, var(--color-portal-header) 55%, #fff) 35%,
+    transparent 100%
+  );
+}
+
+/* Two dot fields, left and right, drawn as a repeating radial gradient on a 20px
+   grid -- the design has 5x2 dots at the left and a 6x2 plus a 1x5 column at the
+   right, all 2px white dots on a 20px pitch. A gradient rather than 30 elements. */
+.client-hero-dots {
+  position: absolute;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.75) 1.2px, transparent 1.3px);
+  background-size: 20px 20px;
+  background-position: center;
+  /* feather the field out at its two long ends instead of chopping the grid off, so the dots
+     dissolve into the band rather than ending in a hard rectangle. Along ONE axis only: the
+     dot rows sit right on the short edges of these 42px fields, so fading those would erase
+     two of the three rows. */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 30%, #000 70%, transparent);
+}
+/* the tall one-column field at the right edge fades top and bottom instead */
+.client-hero-dots-col {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+}
+
+/* ── Client panel pager ─────────────────────────────────────────────────────────
+   v-pagination-3 (`<uib-pagination>`) renders bootstrap3 class names --
+   `div.VuePagination > nav > ul.pagination > li.page-item > button.page-link` --
+   and bootstrap-5 left the client blade in P0, so all seven pagers in this panel
+   lost every one of their rules: the <li>s went back to list items and the pages
+   stacked into a vertical column of bare buttons.
+
+   ⚠️ The library puts its ACTIVE class on the button, not on the <li>
+   (`class: theme.link + ' ' + activeClass(page)`), which is why a `li.active a`
+   selector -- the shape `.house-pager` above uses -- matches nothing here.
+
+   Unlayered and by class name because the library owns this markup; a scoped
+   style could not reach it and utilities cannot be put on it at all.
+
+   🔴 The class goes on the HOST'S WRAPPER, never on <uib-pagination> itself, and
+   every selector below is a DESCENDANT one for that reason. `Pagination.render`
+   returns `h(RenderlessPagination, ...)`, and that child's render returns
+   `this.$slots.default(...)` -- a slot call, so an ARRAY. Vue normalises an array
+   root to a Fragment, and a fragment-rooted component DROPS fallthrough attrs, so
+   a `class` set on the tag never reaches the DOM. The symptom is silent and
+   specific: `options` still applies (it is a real prop), so the chevrons and the
+   hidden count line look right while every layout rule is missing and the pages
+   stack vertically. This is the same reason the admin panel styles its own pager
+   from `.dt-sticky-shell .VuePagination`.
+
+   Colours are the portal tokens, so the current page follows Settings > Company
+   like every other control in the panel. */
+/* 🔴 The wrapper is a FLEX BOX (user, 2026-09-25: "check alignment"). It was a plain
+   block, and in a `items-center` toolbar that centres the BLOCK -- whose height came out
+   ~5px taller than the <nav> inside it, with the buttons hanging at the bottom of it. The
+   pager therefore sat 2.5px below Sort and Reply beside it. Measured on the conversation
+   head: Sort's box centred on y=106.5 (original px), the page buttons on y=111.5.
+   Centring the nav inside the wrapper collapses that difference to zero. */
+.client-pager {
+  display: flex;
+  align-items: center;
+}
+
+.client-pager nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.client-pager ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.client-pager li { list-style: none; }
+
+.client-pager button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 🔴 32px, matching `.client-btn-sm` (user, 2026-09-25: "check alignment"). At 30px the
+     page buttons were 2px shorter than every toolbar control they sit beside -- Sort,
+     Reply, Filter, Export -- which reads as a row that does not line up even once the
+     centres agree. */
+  min-width: 32px;
+  height: 32px;
+  padding-inline: 7px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+  font-size: 12.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.client-pager button:hover:not(:disabled):not(.active) { background: var(--color-hover); }
+
+.client-pager button.active {
+  background: var(--color-portal-btn);
+  border-color: var(--color-portal-btn-border);
+  color: var(--color-portal-btn-fg);
+}
+
+.client-pager button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* "Showing 1 to 10 of 30 records" -- the library's own count line */
+.client-pager .VuePagination__count {
+  margin: 0;
+  color: var(--color-ink-3);
+  font-size: 12.5px;
+}
+
+/* ...and an OPT-IN modifier that drops it, for a pager whose section head already
+   states the total -- the ticket conversation prints `Conversation (35)` an inch
+   to the left, so the count line was saying it twice (user, 2026-09-15).
+
+   `display:none`, not `texts: {count: ''}`: the library still renders the <p> for
+   an empty string, and an empty flex item silently eats a whole `gap`. Added as a
+   modifier rather than changed on .client-pager itself -- the KB comments strip and
+   the guest ticket screens have no such heading and still need the line. */
+.client-pager-no-count .VuePagination__count { display: none; }
+
+/* ── Client panel: page furniture ───────────────────────────────────────────────
+   The knowledge base, the guest ticket screens and the error pages are built from
+   the same four pieces, and every one of them used to come out of the deleted
+   client.min.css (`.widget-area`, `.section`, `.section-title`, `.line`,
+   `.list-group-item`, `.badge-pill`, `.btn-tag`). They are component classes for
+   the same reason .client-btn is: each repeats across ten-odd files, and the
+   heading's accent rule and the count pill both have to carry the admin's colour.
+
+   No Figma exists for these pages (the supplied designs cover auth, home and the
+   agent ticket screens), so the shapes are the house language the rest of the
+   panel already established: a 1px rule-soft panel on the surface, a heading over
+   a portal-coloured hairline exactly like FooterWidgets', and rows that hover to
+   --color-hover rather than carrying their own borders. */
+/* The client panel's ONE card: 8px corners, 24px padding. In the components LAYER (unlike
+   most of this file) so a utility on the card -- `p-0`, `py-12` -- wins over the default;
+   unlayered, every padding utility written on a card was silently ignored. */
+@layer components {
+  .client-panel-card {
+    border: 1px solid var(--color-rule-soft);
+    border-radius: 8px;
+    background-color: var(--color-surface);
+    padding: 24px;
+  }
+}
+
+/* Tinted variant, added to .client-panel-card. Used ONLY by the article detail
+   page -- its title card and each comment (user call 2026-09-11, scoped there
+   deliberately: "dont change other cards bg"). #F3F5F6 is the tint the top bar
+   already carries, and a token, so dark.css needs no entry.
+
+   🔴 A COMPONENT class and not the `bg-page` utility, which would be inert here:
+   components.css is unlayered and beats @layer utilities whatever the markup says,
+   so `class="client-panel-card bg-page"` would still paint --color-surface. It has
+   to come after .client-panel-card in this file -- same specificity, source order
+   decides. */
+.client-card-tint {
+  background-color: var(--color-page);
+}
+
+/* The SIDEBAR variant, added to .client-panel-card. The knowledge base's three widget
+   cards -- Categories, Tags, Popular articles -- carry it so the column beside the
+   content reads as supporting material rather than as more of the same (user,
+   2026-09-24: "give diff bg to categories | tags | popular articles").
+
+   --color-portal-tint and NOT --color-page: the scroller itself is painted page ground
+   since 2026-09-24, so a page-tinted card in that column would be invisible against what
+   it sits on. The portal tint is the customer's own colour at 8% over the surface, which
+   is the same ground the "need more support" callout already carries -- so the page has
+   one accent surface used twice rather than two near-misses, and it follows Settings >
+   Company like everything else in this panel.
+
+   🔴 The border is the HOUSE one (user, 2026-09-24: "make border like others"). It was a
+   portal-tinted rim for a moment, on the reasoning that --color-rule-soft is #ebeff3
+   against a #edf7fb face and so draws no visible edge -- but every other card in the panel
+   is outlined in rule-soft, and a column of cards with a different rim read as a different
+   KIND of card rather than as the same card on a different ground. The fill is the whole
+   signal; the edge stays common.
+
+   🔴 A COMPONENT class and not the `bg-portal-tint` utility, for the same reason as the
+   rule above: components.css is unlayered and beats @layer utilities whatever the markup
+   says, so `class="client-panel-card bg-portal-tint"` would still paint --color-surface.
+   It has to come AFTER .client-panel-card in this file -- same specificity, source order
+   decides. */
+.client-card-aside {
+  background-color: var(--color-portal-tint);
+  /* 🔴 BETWEEN the two house rules: 60% of --color-rule (#cfd7df) over --color-rule-soft
+     (#ebeff3), i.e. about #dae1e7. Settled in three passes on 2026-09-24 -- rule-soft
+     against the #edf7fb tint is a 4-value difference and draws no edge at all ("make
+     border bit dark"), while the full rule was heavier than the white cards beside it
+     ("bit lighter"). A portal-coloured rim was tried first and turned down for not
+     matching the other cards, so this stays in the same greyscale family.
+
+     A color-mix of the two TOKENS rather than the literal hex: both have dark-mode
+     overrides, so the midpoint moves with them and dark.css needs no entry. */
+  border-color: color-mix(in srgb, var(--color-rule) 60%, var(--color-rule-soft));
+}
+
+/* 🔴 Two hover states have to follow the card, or they land on their own colour.
+
+   A row's hover is --color-hover, a light GREY, which reads as a smudge over a blue tint;
+   white inverts it instead, so a hovered row lifts off the card the way it sinks into a
+   white one.
+
+   A tag's hover was --color-portal-tint, which is now exactly what the card behind it is
+   painted -- so hovering a pill made it vanish into the card. 16% is the same colour a
+   step deeper than the card's 8%, which keeps the pill visible against both its own
+   resting white and the ground it sits on. */
+/* 🔴 …and the heading rule with them. `.client-card-title` draws a PORTAL-COLOURED 1px
+   line, which is the panel's section-label treatment -- on a white card it is a quiet
+   accent, but on a tinted one it is the strongest thing in the column, and three of them
+   stacked read as three coloured underlines rather than as three headings. It is the
+   neutral hairline here, which is what the category cards' own head was changed to and
+   what every other divider in the panel already uses.
+
+   Scoped to `.client-card-aside` on purpose: `.client-card-title` is shared with eight
+   other components -- the article box, the category box, the article sidebar, the ticket
+   form, the rating and secret-message pages -- and none of them asked to change. */
+.client-card-aside .client-card-title { border-bottom-color: var(--color-rule-soft); }
+
+.client-card-aside .client-list-row:hover { background-color: var(--color-surface); }
+
+.client-card-aside .client-tag:hover {
+  background-color: color-mix(in srgb, var(--color-portal-header) 16%, var(--color-surface));
+}
+
+/* The section heading. Replaces `h2.section-title.h4` plus the `<i class="line">`
+   that was a 35%-wide bordered inline element painted with client_header_color --
+   one border-bottom does the same job without an empty element to position. Same
+   1px/10px treatment as .footer-heading, without the uppercase tracking, because
+   these are content headings rather than a footer's column labels. */
+.client-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  /* no underline (user 2026-12-12: too many lines); 17px: the ONE card-heading size in the client panel (page title 28px, popup title 18px, labels 12px) */
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--color-ink-1);
+}
+
+/* Anything trailing in a card title -- an icon, a count -- sits at the far end */
+.client-card-title .title-end { margin-inline-start: auto; }
+
+/* One row in a KB list (categories, popular articles, article children). Was
+   `.list-group-item.list-group-item-action`, i.e. a bordered Bootstrap list item;
+   here the rows are separated by their hover state and their rhythm instead. */
+.client-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 6px;
+  padding: 7px 8px;
+  color: var(--color-ink-2);
+  font-size: 13.5px;
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.client-list-row:hover { background-color: var(--color-hover); color: var(--color-portal-header); }
+
+/* The count that sat at the end of those rows (`.badge.badge-pill` with an inline
+   backgroundColor). White on the admin's colour, which is why it is not one of the
+   house badge tokens. */
+.client-count {
+  flex: none;
+  margin-inline-start: auto;
+  min-width: 22px;
+  border-radius: 9999px;
+  padding: 1px 7px;
+  background-color: var(--color-portal-header);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 17px;
+  text-align: center;
+}
+
+/* A count chip that has to read on the PAGE GROUND, not only on a card.
+   🔴 MEASURED, because guessing failed twice (2026-09-24). A section count on the reports page
+   sits directly on --color-page (#f3f5f6), where the two obvious fills are invisible:
+     #f1f5f9 (--color-hover)            max channel delta 4
+     --color-portal-tint (portal 8%)    max channel delta 6   <- "badge is not visible"
+   Both are mixed for a WHITE background and vanish on the panel's own ground. 20% of the portal
+   colour puts the chip 27 off it, which reads as a chip at a glance while staying softer than
+   `.client-count`'s solid fill. It also still reads on white, so one class covers both grounds.
+   Token-based, so it follows Settings > Company and re-themes in dark with everything else. */
+.client-count-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  background-color: var(--color-portal-chip);
+  color: var(--color-portal-header);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+/* One pill in the tag cloud. Was `btn btn-tag btn-sm`, of which only btn-sm ever
+   existed in Bootstrap -- `btn-tag` came from client.min.css. */
+.client-tag {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-rule);
+  border-radius: 9999px;
+  padding: 3px 11px;
+  background-color: var(--color-surface);
+  color: var(--color-ink-2);
+  font-size: 12.5px;
+  line-height: 19px;
+  text-decoration: none;
+}
+
+.client-tag:hover {
+  border-color: var(--color-portal-header);
+  background-color: var(--color-portal-tint);
+  color: var(--color-portal-header);
+}
+
+/* ── Client panel checkbox ──────────────────────────────────────────────────────
+   🔴 Why this exists at all: with `accent-color` the UA draws the tick and picks its
+   colour from the accent's luminance. The default portal colour is #3da6d7,
+   light enough that Chrome chose a DARK checkmark (#3b5460 sampled) -- so a checked box
+   read as murky rather than crisp, and `accent-color` offers no way to say otherwise.
+   The tick has to be white (user call 2026-09-11), so the control is ours.
+
+   This is deliberately client-panel only. Admin and agent write `accent-[#3da6d7]`,
+   which refine.css remaps to --c-brand (#3da6d7); against ink that dark the UA already
+   picks white, so their 40-odd native checkboxes need nothing.
+
+   ⚠️ Size, cursor and the disabled state are ALL set here rather than left to utilities
+   in markup: this block is unlayered, so a `w-3.5` or `disabled:cursor-not-allowed`
+   beside it would be silently inert (the .client-auth-btn trap). Callers pass
+   `class="client-check"` and nothing else.
+
+   14px matches the house checkbox exactly -- the user's call 2026-09-11 was to keep the
+   native size and shape, so only the tick's colour changes. The check mark is a data-URI
+   SVG, the same idiom .filter-select uses for its chevron, because two pseudo-elements
+   cannot be applied to a replaced input. */
+.client-check {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--color-rule);
+  border-radius: 3px;
+  background-color: var(--color-surface);
+  cursor: pointer;
+}
+
+.client-check:checked {
+  border-color: var(--color-portal-header);
+  background-color: var(--color-portal-header);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M9.8 3.4L4.9 8.6 2.2 6' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 12px 12px;
+}
+
+.client-check:disabled { cursor: not-allowed; opacity: 0.55; }
+
+/* ── Client panel: the error pages' status number ───────────────────────────────
+   The 404/403/500 numeral under the hero band (Figma node 3397:45879). Its colour is
+   the only part that cannot be a utility: the design specifies the portal colour at
+   50% ALPHA -- `rgba(61, 166, 215, 0.5)` in the node, where #3da6d7 is the stock
+   portal header -- and there is no utility that can put an alpha on a runtime custom
+   property. `color-mix` with `transparent` is a true alpha, not a 50% mix over white,
+   so the numeral behaves correctly on any ground rather than only on the white page.
+
+   Size, weight and tracking stay as utilities in the markup so the three responsive
+   steps are visible where they are used -- and so nothing here can make them inert. */
+.client-error-code {
+  /* ⚠️ Contrast, not fidelity (QA 2026-11-04): the drawn 50% alpha is 1.63:1 against the white
+     page, and even the solid portal colour is only 2.75:1 — below the 3:1 WCAG asks of large
+     text. Mixed 25% toward black it is 4.65:1 for the stock #3da6d7 (4.5:1 is AA for ordinary
+     text too) and still tracks whatever colour Settings > Company sets. */
+  color: color-mix(in srgb, var(--color-portal-header) 75%, #000);
+}
+/* The mix above is not enough on its own: the portal colour is the CUSTOMER's, and a light one
+   (yellow #ffd54f, #ffeb3b) stays under 3:1 even after 25% black. Where relative colour syntax
+   exists, also cap the perceptual lightness at 0.55 (≈4.8:1 on white) — a dark colour is left
+   exactly as it was, a light one is pulled down to a readable tone of the same hue. Older
+   browsers keep the mix above. */
+@supports (color: oklch(from red l c h)) {
+  .client-error-code {
+    color: oklch(from color-mix(in srgb, var(--color-portal-header) 75%, #000) min(l, 0.55) c h);
+  }
+}
+
+/* ── .client-btn-alt ───────────────────────────────────────────────────────────
+   The pale, shrink-to-fit sibling of .client-btn: a secondary action standing beside a
+   primary one (Deny beside Approve, Cancel beside Submit). Same 40px modal-footer
+   geometry, the house secondary's colours -- surface ground, rule border, ink label --
+   which is what admin/agent's own secondary footer buttons use.
+
+   ⚠️ It exists because `.client-auth-btn-alt w-auto` DOES NOT WORK: that class is
+   `width: 100%` and unlayered, so a width utility beside it is inert. Same trap as
+   .client-auth-btn, and writing it out here is what stops the next caller hitting it.
+   Full width belongs to the auth screens; a button next to another button belongs here. */
+.client-btn-alt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 40px;
+  padding-inline: 1.5rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background-color: var(--color-surface);
+  color: var(--color-ink-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.client-btn-alt:hover:not(:disabled) { background-color: var(--color-hover); }
+.client-btn-alt:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* ── Client panel: an article card ──────────────────────────────────────────────
+   A whole-card link in the knowledge base's three article lists (/article-list, a
+   category's articles, search results).
+
+   It is a component class because the CARD IS THE LINK. Each of those lists used to
+   put two links in one card -- the title and a "Read more" -- pointing at the same
+   article, so a card had two hit areas and neither was the card. One link means the
+   whole surface is the target, and the title inside it is styled text rather than an
+   anchor. The hover state is on the card for the same reason: the thing that moves
+   under the cursor is the thing you are about to open. */
+.client-article-card {
+  display: block;
+  border: 1px solid var(--color-rule-soft);
+  border-radius: 8px;
+  background-color: var(--color-surface);
+  padding: 16px;
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.client-article-card:hover {
+  border-color: var(--color-portal-header);
+  box-shadow: 0 2px 8px rgba(18, 52, 77, 0.10);
+}
+
+/* the title tracks the card's hover, so the whole card reads as one control */
+.client-article-card .card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-portal-header);
+}
+
+.client-article-card:hover .card-title { text-decoration: underline; }
+
+/* ── Client panel: admin-authored prose ────────────────────────────────────────
+   Body copy written in the editor and rendered with v-html -- a CMS page today,
+   and anywhere else the admin's own HTML is dropped into the panel.
+
+   🔴 WHY THIS EXISTS AT ALL. Preflight resets h1-h6 to `font-size: inherit;
+   font-weight: inherit; margin: 0` and strips list markers, so an editor's
+   <h2> came out as a plain paragraph: a page written with headings and lists
+   rendered as one flat wall of text, with no way to tell a heading from body
+   copy (user, 2026-09-12). The editor shows it correctly, which is what makes
+   the difference so jarring -- the author sees structure, the reader does not.
+
+   It lives HERE and not in a component's <style scoped> for the reason the two
+   table blocks in KbPages and KbArticleDetails already carry: Vue scopes by
+   stamping an attribute on the elements its TEMPLATE renders, and v-html
+   children have none, so a scoped rule can never reach this content.
+
+   Deliberately NOT hung off `.ck-content`: that class is on editor output in
+   all three panels, and this is the client panel's type scale. It is applied by
+   adding the class, so nothing gains these rules by accident. */
+.client-prose > :first-child { margin-top: 0; }
+
+.client-prose > :last-child { margin-bottom: 0; }
+
+/* the scale steps down from the page title (18px) rather than competing with it */
+.client-prose h1 { margin: 24px 0 10px; font-size: 19px; line-height: 26px; font-weight: 600; color: var(--color-ink-1); }
+
+.client-prose h2 { margin: 22px 0 10px; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--color-ink-1); }
+
+.client-prose h3 { margin: 20px 0 8px;  font-size: 15px; line-height: 22px; font-weight: 600; color: var(--color-ink-1); }
+
+.client-prose h4,
+.client-prose h5,
+.client-prose h6 { margin: 18px 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--color-ink-1); }
+
+.client-prose p { margin: 0 0 12px; }
+
+/* the markers come back with the indent: preflight removes both */
+.client-prose ul,
+.client-prose ol { margin: 0 0 12px; padding-inline-start: 22px; }
+
+.client-prose ul { list-style: disc; }
+
+.client-prose ol { list-style: decimal; }
+
+.client-prose li { margin: 0 0 4px; }
+
+.client-prose li > ul,
+.client-prose li > ol { margin: 4px 0 0; }
+
+.client-prose blockquote {
+  margin: 0 0 12px;
+  border: 0;
+  border-inline-start: 3px solid var(--color-rule);
+  padding: 2px 0 2px 12px;
+  padding-inline-start: 12px;
+  color: var(--color-ink-3);
+}
+
+.client-prose a { color: var(--color-portal-header); text-decoration: none; }
+
+.client-prose a:hover { text-decoration: underline; }
+
+.client-prose strong, .client-prose b { font-weight: 600; }
+
+.client-prose hr { margin: 18px 0; border: 0; border-top: 1px solid var(--color-rule-soft); }
+
+.client-prose img { max-width: 100%; height: auto; }
+
+.client-prose code {
+  border-radius: 4px;
+  background-color: var(--color-page);
+  padding: 1px 5px;
+  font-size: 13px;
+}
+
+.client-prose pre {
+  margin: 0 0 12px;
+  border-radius: 6px;
+  background-color: var(--color-page);
+  padding: 12px;
+  overflow-x: auto;
+}
+
+/* a <code> inside a <pre> is the block's own text, not an inline chip */
+.client-prose pre code { background: none; padding: 0; }
+
+/* ── .client-table-action ──────────────────────────────────────────────────────
+   A square ICON BUTTON in a client-panel toolbar: filter, export, sort, download,
+   close. Not a table row action -- those use the shared `.actions-row .table_btn`
+   recipe above, which every list in the system shares and which the client panel
+   now uses too.
+
+   40px square, matching .client-btn / .client-btn-alt, because these sit in the
+   same toolbar row as those (ContactList's Create contact, the timeline's
+   custom-fields toggle) and a 28px icon beside a 40px button reads as a mistake.
+   Works as <button> or <router-link>, hence the explicit text-decoration. */
+.client-table-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-rule-soft);
+  border-radius: 6px;
+  background-color: var(--color-surface);
+  color: var(--color-ink-2);
+  font-size: 13px;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.client-table-action:hover:not(:disabled) {
+  background-color: var(--color-hover);
+  color: var(--color-ink-1);
+}
+
+.client-table-action:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* A COMPACT size for .client-table-action, added alongside it — the same
+   arrangement as .client-btn-sm for .client-btn / .client-btn-alt.
+
+   32px, for an icon button that sits in a TABLE TOOLBAR rather than a page
+   toolbar: the controls it lines up with there (the per-page select, Sort By,
+   Columns, the search box) are all 32px, so the 40px default reads as oversized.
+
+   ⚠ It has to restate width/height rather than leaving them to utilities:
+   .client-table-action pins both at 40px and is unlayered, so `h-8 w-8` beside it
+   is inert — the same trap documented on .client-btn-alt. */
+.client-table-action-sm {
+  width: 32px;
+  height: 32px;
+}
+
+/* ── .client-btn-sm ────────────────────────────────────────────────────────────
+   A COMPACT size for .client-btn / .client-btn-alt, added alongside one of them.
+   The panel's button is 40px with 1.5rem of side padding, which is right for a
+   page's primary action and too heavy for a row in a settings LIST -- the 2-step
+   tab had four of them stacked down one edge (user, 2026-09-15).
+
+   It has to be a class, not utilities: components.css is imported UNLAYERED
+   (main.css), so `.client-btn`'s height beats any `h-*` put on the element --
+   the same trap `.client-auth-btn`'s width:100% sets. Declared AFTER the base
+   classes so equal specificity resolves in source order. */
+.client-btn-sm {
+  height: 32px;
+  padding-inline: 0.875rem;
+  font-size: 13px;
+  gap: 0.375rem;
+}
+
+/* ── Sticky-shell pager: the page BUTTONS (2026-09-15) ──────────────────────
+   The band was placed correctly and all four items were in the DOM — prev,
+   page 1 (active), page 2, next — but only the disabled prev ever painted.
+
+   🔴 The house skin lives in Extra/DataTable.vue as `.datatable .pagination
+   li a/button`, and the library ALSO puts its active class on the BUTTON
+   rather than the <li> (`theme.link + ' ' + activeClass(page)`), so the
+   `li.active` half of that skin matches nothing. Combined with the global
+   `.VuePagination__pagination { float: right !important }` further down that
+   same file, the items inside the shell ended up unstyled and unplaced.
+
+   Everything the pager needs is stated here instead of inherited, so it cannot
+   depend on which of those two files wins. Both the `li.active` and the
+   `button.active` shapes are covered. ── */
+.dt-sticky-shell .VuePagination nav ul {
+  display: flex !important;
+  float: none !important;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 0 !important;
+  padding: 0;
+  list-style: none;
+}
+
+.dt-sticky-shell .VuePagination nav ul li { display: inline-flex; margin: 0; }
+
+.dt-sticky-shell .VuePagination nav ul li a,
+.dt-sticky-shell .VuePagination nav ul li button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--color-rule-soft);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+/* the active class lands on the BUTTON, not the <li> — cover both */
+.dt-sticky-shell .VuePagination nav ul li.active a,
+.dt-sticky-shell .VuePagination nav ul li.active button,
+.dt-sticky-shell .VuePagination nav ul li a.active,
+.dt-sticky-shell .VuePagination nav ul li button.active {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: #fff;
+}
+
+.dt-sticky-shell .VuePagination nav ul li a:hover:not(.active),
+.dt-sticky-shell .VuePagination nav ul li button:hover:not(:disabled):not(.active) {
+  background: var(--color-hover);
+}
+
+.dt-sticky-shell .VuePagination nav ul li.disabled a,
+.dt-sticky-shell .VuePagination nav ul li.disabled button,
+.dt-sticky-shell .VuePagination nav ul li button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── Empty table: no pager (2026-09-15) ────────────────────────────────────
+   With zero rows the library still renders its pager — a row of `<< < > >>`
+   arrows sitting under "No matching records", with nothing to page through.
+   `datatable-empty` is set by Extra/DataTable.vue when the server reports a
+   total of 0; both pager shapes are covered, the library's .VuePagination and
+   DataTable's own .pagination-container band. */
+.datatable-empty .VuePagination,
+.datatable-empty .pagination-container { display: none; }
+
+/* ── Single page: no pager (2026-09-16) ────────────────────────────────────
+   The same thing one step along (user: "why pagination section shows as it
+   has only few records"). With 5 rows and a page size of 10 the library still
+   drew `<< < > >>` — four controls that cannot reach anything, and inside a
+   .dt-sticky-shell they get a whole pinned band at the foot of the table for
+   it. `datatable-single-page` is set by Extra/DataTable.vue when the server's
+   reported total fits one page.
+   This is NOT a new opinion: DataTable's OWN `show_pagination` pager has
+   always been guarded by `total > serverPerPage` — the library's pager simply
+   never got the same test, so the two modes disagreed.
+   ⚠️ It hides the PAGER only, not `.pagination-container` — that band also holds
+   the "5 records" count line, which is still worth reading on a short list.
+   `.datatable-empty` above does take the whole container, because with zero rows
+   the count line has nothing to say either. */
+.datatable-single-page .VuePagination { display: none; }
+
+/* TinyMCE puts its toolbar tooltips, menus and dialogs in a container appended to <body> (.tox-tinymce-aux) whose
+   z-index is the variable below, 1300 by default. A maximised thread editor is z-2050 (its backdrop 2049) and the
+   expanded Threads panel, which can hold one, is z-2100 -- so the tooltips of the toolbar buttons opened underneath
+   the editor, hidden behind it. While either is open the container is lifted above both; otherwise the default stands.
+   (This rule used to sit in common.scss, which nothing imports any more, so it never applied.) */
+body:has(.rbtinymce-maximized),
+body:has([data-testid="tf-panel"][data-expanded="true"]) {
+    --tox-private-z-index-sink: 2200;
+}
+
+/* Article Properties: the Category (tree select) and Tags (vue-select) chips drew their remove (x) at 6px and 10px.
+   One size for both, so the two fields read as a pair. */
+#panel-article-aside .vs__deselect svg,
+#panel-article-aside .vue-treeselect__value-remove > svg {
+  width: 8px;
+  height: 8px;
+}

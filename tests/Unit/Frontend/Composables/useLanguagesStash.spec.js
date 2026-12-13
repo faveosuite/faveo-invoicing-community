@@ -1,6 +1,6 @@
 jest.mock('@/plugins/axios', () => ({ __esModule: true, default: { post: jest.fn(() => Promise.resolve({})) } }))
 
-import { useLanguages, restoreStashedForm } from '@/themes/porto/composables/useLanguages.js'
+import { useLanguages, restoreStashedForm } from '@/themes/client/composables/useLanguages.js'
 import { createTestingPinia } from '@pinia/testing'
 import { setActivePinia } from 'pinia'
 

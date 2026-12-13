@@ -34,10 +34,9 @@ describe('RenewModal.vue', () => {
             global: {
                 plugins: [createTestingPinia()],
                 stubs: [
-                    'app-modal',
-                    'select-field',
-                    'action-button',
-                    'loader',
+                    'modal',
+                    'dynamic-select',
+                    'alert',
                     'router-link',
                 ],
             },
@@ -161,12 +160,12 @@ describe('RenewModal.vue', () => {
             props: { show: false, order: defaultOrder },
             global: {
                 plugins: [createTestingPinia()],
-                stubs: { AppModal: { template: '<div><slot name="fields" /></div>' }, 'action-button': true, loader: true, Alert: true, RouterLink: { template: '<a><slot /></a>' } },
+                stubs: { modal: { template: '<div><slot name="fields" /></div>' }, 'reuse-loader': true, alert: true, RouterLink: { template: '<a><slot /></a>' } },
             },
         })
         await wrapper.setProps({ show: true })
         await flushPromises()
-        expect(wrapper.find('.renew-empty').text()).toContain('message.renew_no_plans')
+        expect(wrapper.find('[role="status"]').text()).toContain('message.renew_no_plans')
     })
 
     it('shows what the total is made of, line by line, with the one plan in a read-only box', async () => {
@@ -180,8 +179,8 @@ describe('RenewModal.vue', () => {
             global: {
                 plugins: [createTestingPinia()],
                 stubs: {
-                    AppModal: { template: '<div><slot name="fields" /><slot name="controls" /></div>' },
-                    'action-button': true, loader: true, Alert: true,
+                    modal: { template: '<div><slot name="fields" /><slot name="controls" /></div>' },
+                    'mat-icon': true, 'reuse-loader': true, alert: true,
                 },
             },
         })
@@ -189,9 +188,9 @@ describe('RenewModal.vue', () => {
         await flushPromises()
 
         expect(wrapper.find('select').exists()).toBe(false)
-        expect(wrapper.find('.renew-fixed').text()).toBe('Pro 1 year')
-        const rows = wrapper.findAll('.renew-lines li').map(li => li.findAll('span').map(s => s.text()))
+        expect(wrapper.find('[role="textbox"]').text()).toBe('Pro 1 year')
+        const rows = wrapper.findAll('ul li').map(li => li.findAll('span').map(s => s.text()))
         expect(rows).toEqual([['Pro 1 year', '₹100.00'], ['Agents × 3', '₹30.00']])
-        expect(wrapper.find('.renew-total').text()).toContain('₹130.00')
+        expect(wrapper.text()).toContain('₹130.00')
     })
 })

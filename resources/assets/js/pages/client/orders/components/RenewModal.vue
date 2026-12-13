@@ -1,80 +1,70 @@
 <template>
-    <AppModal
-        :showModal="show"
-        :onClose="close"
-        :showCloseBtn="false"
-    >
+    <modal v-if="show" :showModal="show" :onClose="close" :showCloseBtn="false">
         <template #title>
-            <h2 class="modal-title h5 fw-bold mb-0">{{ __('message.renew_your_order') }}</h2>
+            <h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.renew_your_order') }}</h2>
         </template>
         <template #fields>
             <!-- In-modal so errors aren't hidden behind the backdrop. -->
-            <Alert componentName="renew-modal" />
-            <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+            <alert componentName="renew-modal" />
+            <Skeleton v-if="loading" class="py-2" :lines="4" />
             <template v-else>
-                <p v-if="order?.product_name" class="renew-product">
-                    {{ order.product_name }}<span v-if="order.number" class="renew-number"> #{{ order.number }}</span>
+                <p v-if="order?.product_name" class="m-0 mb-4 text-[14px] font-semibold text-ink-1">
+                    {{ order.product_name }}<span v-if="order.number" class="font-normal text-ink-4"> #{{ order.number }}</span>
                 </p>
 
                 <!-- Period: a choice when there is one, else the one plan in a read-only box (as in the cart) -->
                 <!-- Nothing to offer (no plan priced to renew in this currency): say so, not a blank window -->
-                <p v-if="!plans.length" class="renew-empty mb-0" role="status">
-                    {{ __('message.renew_no_plans') }} <RouterLink to="/contact-us" class="co-link">{{ __('message.contact_us') }}</RouterLink>
+                <p v-if="!plans.length" class="m-0 text-[14px] text-ink-2" role="status">
+                    {{ __('message.renew_no_plans') }} <RouterLink to="/contact-us" class="font-medium text-portal-header no-underline hover:underline">{{ __('message.contact_us') }}</RouterLink>
                 </p>
 
-                <div v-else class="renew-period">
-                    <DynamicSelect v-if="plans.length > 1" name="renew-plan" :label="__('message.cart_period')"
-                                   :elements="plans" :value="selectedPlan" :disabled="pricing"
-                                   :clearable="false" :searchable="false" :onChange="p => p && onPlanChange(p)" />
+                <div v-else>
+                    <dynamic-select v-if="plans.length > 1" name="renew-plan" :label="__('message.cart_period')" panel="client"
+                                    :elements="plans" :value="selectedPlan" :disabled="pricing"
+                                    :clearable="false" :searchable="false" :onChange="p => p && onPlanChange(p)" />
                     <template v-else-if="selectedPlan">
-                        <span id="renew-plan-label" class="form-label fw-semibold text-dark d-block">{{ __('message.cart_period') }}</span>
-                        <span class="form-control renew-fixed" role="textbox" aria-readonly="true" aria-labelledby="renew-plan-label">{{ selectedPlan.name }}</span>
+                        <span id="renew-plan-label" class="client-auth-label">{{ __('message.cart_period') }}</span>
+                        <span class="block rounded-[4px] border border-solid border-[#d1d5dc] bg-page px-3 py-2 text-[13px] text-ink-1" role="textbox" aria-readonly="true" aria-labelledby="renew-plan-label">{{ selectedPlan.name }}</span>
                     </template>
                 </div>
 
                 <!-- What the price is made of; live, so a plan change is read out -->
                 <div aria-live="polite">
-                    <p v-if="pricing" class="small text-muted mb-0 mt-3"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
+                    <p v-if="pricing" class="m-0 mt-3 text-[13px] text-ink-3"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
                     <template v-else-if="price">
-                        <ul class="renew-lines list-unstyled">
-                            <li v-for="(line, i) in lines" :key="i">
+                        <ul class="m-0 mt-5 list-none p-0">
+                            <li v-for="(line, i) in lines" :key="i" class="flex justify-between gap-4 py-1.5 text-[14px] text-ink-2">
                                 <span class="min-w-0">{{ line.label }}<template v-if="line.quantity > 1"> × {{ line.quantity }}</template></span>
-                                <span class="renew-amt">{{ line.amount }}</span>
+                                <span class="whitespace-nowrap text-ink-1 tabular-nums">{{ line.amount }}</span>
                             </li>
                         </ul>
-                        <div class="renew-total">
+                        <div class="mt-2 flex justify-between gap-4 border-0 border-t border-solid border-rule-soft pt-3 font-bold text-ink-1">
                             <span>{{ __('message.total') }}</span>
-                            <span class="renew-amt">{{ price }}</span>
+                            <span class="text-lg whitespace-nowrap tabular-nums">{{ price }}</span>
                         </div>
-                        <p class="renew-note">{{ __('message.renew_taxes_note') }}</p>
-                        <p v-if="lines.length > 1" class="renew-note">{{ __('message.renew_change_addons') }}</p>
-                        <p v-if="renews" class="renew-note">{{ __('message.co_renews_note') }}</p>
+                        <p class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.renew_taxes_note') }}</p>
+                        <p v-if="lines.length > 1" class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.renew_change_addons') }}</p>
+                        <p v-if="renews" class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.co_renews_note') }}</p>
                     </template>
                 </div>
             </template>
         </template>
         <template #controls>
-            <action-button action="cancel" @click="close" />
-            <action-button
-                action="confirm"
-                icon="fas fa-lock"
-                :label="__('message.co_continue_to_payment')"
-                :loading="submitting"
-                :disabled="!selectedPlan || pricing"
-                @click="submit"
-            />
+            <button type="button" class="client-btn-alt" @click="close">{{ __('message.cancel') }}</button>
+            <button type="button" class="client-btn" :disabled="submitting || !selectedPlan || pricing" @click="submit">
+                <mat-icon :icon="submitting ? 'fas fa-circle-notch fa-spin' : 'fas fa-lock'" />{{ __('message.co_continue_to_payment') }}
+            </button>
         </template>
-    </AppModal>
+    </modal>
 </template>
 
 <script setup>
+import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { ref, computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { __ } from '@/plugins/i18n'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
-import Alert from '@/components/Reusable/Alert.vue'
-import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 
 const props = defineProps({
     show:  { type: Boolean, default: false },
@@ -158,17 +148,3 @@ async function submit() {
     }
 }
 </script>
-
-<style scoped>
-.renew-product { margin: 0 0 1rem; font-weight: 600; color: var(--c-ink); }
-.renew-number { font-weight: 400; color: var(--c-muted); }
-:is(#app-client, .modal) .renew-fixed.form-control:not(.form-control-lg) { background: var(--c-bg); color: var(--c-ink); cursor: default; }
-.renew-lines { margin: 1.25rem 0 0; padding: 0; }
-.renew-lines li { display: flex; justify-content: space-between; gap: 1rem; padding: .375rem 0; font-size: .875rem; color: var(--c-text); }
-.renew-amt { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--c-ink); }
-.renew-total { display: flex; justify-content: space-between; gap: 1rem; margin-top: .5rem; padding-top: .75rem; border-top: 1px solid var(--c-line); font-weight: 700; color: var(--c-ink); }
-.renew-total .renew-amt { font-size: 1.125rem; }
-.renew-empty { color: var(--c-text); }
-.renew-note { margin: .5rem 0 0; font-size: .8125rem; color: var(--c-muted); }
-.min-w-0 { min-width: 0; }
-</style>

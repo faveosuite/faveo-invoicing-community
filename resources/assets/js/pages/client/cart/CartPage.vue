@@ -1,134 +1,103 @@
 <template>
-  <div class="main shop pb-4">
-    <div class="container pt-4">
-      <!-- The page title, except on the empty cart: its centred card carries the heading there -->
-      <h1 v-if="!(cartStore.items.length === 0 && !cartStore.loading && !cartStore.error)" class="page-title">{{ __('message.shopping_cart') }}</h1>
+  <div class="pb-6">
+    <PageHeader :title="__('message.shopping_cart')" />
 
-      <!-- Loading -->
-      <div v-if="cartStore.loading && !cartStore.items.length" class="row justify-content-center py-3" role="status" aria-busy="true">
-        <loader /><span class="visually-hidden">{{ __('message.cart_loading') }}</span>
-      </div>
+    <!-- Loading -->
+<Skeleton v-if="cartStore.loading && !cartStore.items.length" class="grid items-start gap-5 lg:grid-cols-3">
+      <div class="flex flex-col gap-4 lg:col-span-2"><Skeleton v-for="n in 2" :key="n" card title :lines="2" /></div>
+      <Skeleton card title :lines="4" />
+    </Skeleton>
 
-      <!-- Error -->
-      <div v-else-if="cartStore.error"
-           class="d-flex flex-column align-items-center justify-content-center text-center py-5">
-        <i class="fas fa-exclamation-circle fa-3x text-danger mb-3 d-block" aria-hidden="true"></i>
-        <p class="text-color-grey mb-4" role="alert">{{ cartStore.error }}</p>
-        <router-link to="/store" class="btn btn-primary btn-modern btn-px-4 py-3">
-          {{ __('message.browse_products') }}
-        </router-link>
-      </div>
+    <!-- Error -->
+    <StatusCard v-else-if="cartStore.error" icon="fas fa-exclamation-circle" :text="cartStore.error" alert
+                to="/store" :linkLabel="__('message.browse_products')" />
 
-      <!-- Empty -->
-      <div v-else-if="cartStore.items.length === 0" class="py-4">
-        <div class="empty-state">
-          <span class="empty-state-icon" aria-hidden="true"><i class="fas fa-shopping-cart"></i></span>
-          <h1 class="empty-state-title">{{ __('message.cart_empty_title') }}</h1>
-          <p class="empty-state-text">{{ __('message.cart_empty_hint') }}</p>
-          <RouterLink to="/store" class="btn btn-primary btn-modern btn-px-4">{{ __('message.browse_products') }}</RouterLink>
-        </div>
-      </div>
+    <!-- Empty -->
+    <StatusCard v-else-if="cartStore.items.length === 0" icon="fas fa-shopping-cart" headingTag="h2"
+                :title="__('message.cart_empty_title')" :text="__('message.cart_empty_hint')"
+                to="/store" :linkLabel="__('message.browse_products')" />
 
-      <!-- Cart -->
-      <div v-else class="pb-5">
-        <!-- Back link at the top, as on checkout -->
-        <RouterLink to="/store" class="co-link mb-3">
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>{{ __('message.cart_continue_shopping') }}
-        </RouterLink>
-        <div class="row g-4">
-          <!-- Items -->
-          <div class="col-lg-8">
-            <section aria-labelledby="cart-h">
-              <h2 id="cart-h" class="visually-hidden">{{ __('message.cart_your_cart') }}</h2>
-              <!-- Said once, after a change that did more than asked (a new plan dropping add-ons) -->
-              <p v-if="cartStore.notice" class="alert alert-info d-flex align-items-start gap-2 mb-3" role="status">
-                <i class="fas fa-circle-info mt-1" aria-hidden="true"></i>
-                <span class="flex-grow-1">{{ cartStore.notice }}</span>
-                <button type="button" class="btn-close" :aria-label="__('message.close')" @click="cartStore.notice = null"></button>
-              </p>
-              <ul class="list-unstyled mb-0 cart-items">
-                <CartItemRow
-                  v-for="item in cartStore.items"
-                  :key="item.id"
-                  :item="item"
-                  :busy="cartStore.loading"
-                  @remove="removingId = $event"
-                  @update="onUpdate"
-                  @plan="onUpdate"
-                />
-              </ul>
-            </section>
+    <!-- Cart -->
+    <template v-else>
+      <!-- Back link at the top, as on checkout -->
+      <BackLink to="/store" :label="__('message.cart_continue_shopping')" />
+      <div class="grid items-start gap-5 lg:grid-cols-3">
+        <!-- Items -->
+        <section class="min-w-0 lg:col-span-2" aria-labelledby="cart-h">
+          <h2 id="cart-h" class="sr-only">{{ __('message.cart_your_cart') }}</h2>
+          <!-- Said once, after a change that did more than asked (a new plan dropping add-ons) -->
+          <p v-if="cartStore.notice" class="m-0 mb-3 flex items-start gap-2 rounded-md border border-solid border-brand-soft-rule bg-brand-soft px-3 py-2 text-[13px] text-ink-1" role="status">
+            <mat-icon icon="fas fa-circle-info" class="mt-0.5 shrink-0 text-portal-header" />
+            <span class="flex-1">{{ cartStore.notice }}</span>
+            <button type="button" class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ink-3 hover:text-ink-1"
+                    :aria-label="__('message.close')" @click="cartStore.notice = null"><mat-icon icon="fas fa-xmark" /></button>
+          </p>
+          <ul class="m-0 flex flex-col gap-4 p-0">
+            <CartItemRow
+              v-for="item in cartStore.items"
+              :key="item.id"
+              :item="item"
+              :busy="cartStore.loading"
+              @remove="removingId = $event"
+              @update="onUpdate"
+              @plan="onUpdate"
+            />
+          </ul>
+        </section>
+
+        <!-- Order summary -->
+        <OrderSummary :items="summaryItems" :symbol="symbol" :savings="cartStore.savings" :busy="cartStore.loading">
+          <!-- The totals are read out when they change (quantity, coupon, removing a line) -->
+          <div aria-live="polite" aria-atomic="true">
+            <!-- Subtotal only differs from the total when a coupon takes something off -->
+            <SummaryRow v-if="hasDiscount" :amount="symbol + cartStore.subtotal">{{ __('message.subtotal') }}</SummaryRow>
+            <SummaryRow v-if="hasDiscount" kind="discount" :amount="`−${symbol}${cartStore.couponDiscount}`">
+              {{ __('message.coupon') }}: <strong>{{ cartStore.couponCode }}</strong>
+            </SummaryRow>
+            <SummaryRow kind="total" :amount="symbol + cartStore.total">{{ __('message.total') }}</SummaryRow>
           </div>
-
-          <!-- Order summary -->
-          <div class="col-lg-4">
-            <aside class="co-card co-summary cart-summary" aria-labelledby="sum-h">
-              <div class="co-card-header"><h2 id="sum-h" class="co-title">{{ __('message.cart_totals') }}</h2></div>
-              <div class="co-card-body" :class="{ 'co-busy': cartStore.loading }" :aria-busy="cartStore.loading">
-                <!-- Each plan: its period (before and after the offer), then its add-ons -->
-                <div v-for="item in cartStore.items" :key="item.id" class="cart-sum-item">
-                  <div class="fw-semibold text-color-dark text-break">{{ item.name }}<template v-if="item.quantity > 1"> × {{ item.quantity }}</template></div>
-                  <div class="co-row">
-                    <span>{{ item.period ? __('message.cart_period_line', { term: item.period }) : __('message.cart_base_plan') }}</span>
-                    <span class="co-amt"><s v-if="item.plan_original_total" class="cart-sum-was">{{ symbol }}{{ item.plan_original_total }}</s>{{ symbol }}{{ item.plan_total }}</span>
-                  </div>
-                  <div v-if="addonCount(item)" class="co-row">
-                    <span>{{ addonText(item) }}</span>
-                    <span class="co-amt">+{{ symbol }}{{ item.extras_total }}</span>
-                  </div>
-                </div>
-                <!-- Subtotal only differs from the total when a coupon takes something off -->
-                <div v-if="hasDiscount" class="co-row">
-                  <span>{{ __('message.subtotal') }}</span>
-                  <span class="co-amt">{{ symbol }}{{ cartStore.subtotal }}</span>
-                </div>
-                <div v-if="hasDiscount" class="co-row is-discount">
-                  <span>{{ __('message.coupon') }}: <strong>{{ cartStore.couponCode }}</strong></span>
-                  <span class="co-amt">−{{ symbol }}{{ cartStore.couponDiscount }}</span>
-                </div>
-                <!-- The total is read out when it changes (quantity, coupon, removing a line) -->
-                <div class="co-row is-total" aria-live="polite" aria-atomic="true">
-                  <span>{{ __('message.total') }}</span>
-                  <span class="co-amt">{{ symbol }}{{ cartStore.total }}</span>
-                </div>
-                <p v-if="cartStore.savings" class="cart-saving"><i class="fas fa-tag" aria-hidden="true"></i>{{ __('message.cart_you_save', { amount: symbol + cartStore.savings }) }}</p>
-                <p class="co-note mb-3">{{ __('message.cart_tax_note') }}</p>
-                <button type="button" class="btn btn-primary btn-modern w-100 py-3 checkout" @click="checkout">
-                  <i class="fas fa-lock me-2" aria-hidden="true"></i>{{ __('message.proceed_checkout') }}
-                </button>
-              </div>
-            </aside>
-          </div>
-        </div>
-
+          <template #footer>
+            <p class="m-0 mt-3 mb-3 text-xs text-ink-3">{{ __('message.cart_tax_note') }}</p>
+            <button type="button" data-checkout class="client-btn w-full" @click="checkout">
+              <mat-icon icon="fas fa-lock" />{{ __('message.proceed_checkout') }}
+            </button>
+          </template>
+        </OrderSummary>
       </div>
-    </div>
+    </template>
 
     <CartDomainModal :show="showDomainModal" :items="domainItems" :error="domainError"
                      @close="showDomainModal = false" @save="saveDomains" />
 
-    <!-- Removing a plan takes its add-ons and settings with it: ask first -->
-    <!-- Same confirm as every other delete in the panel (e.g. My Invoices) -->
-    <Modal :showModal="!!removing" :onClose="() => (removingId = null)" :showCloseBtn="false">
-      <template #title><h2 class="modal-title h5 fw-bold">{{ __('message.cart_remove_heading') }}</h2></template>
-      <template #fields><p class="mb-0">{{ __('message.cart_remove_title', { name: removing?.name ?? '' }) }} {{ __('message.cart_remove_body') }}</p></template>
+    <!-- Removing a plan takes its add-ons and settings with it: ask first, like every other delete in the panel -->
+    <modal v-if="removing" :showModal="!!removing" :onClose="() => (removingId = null)" :showCloseBtn="false">
+      <template #title><h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.cart_remove_heading') }}</h2></template>
+      <template #fields><p class="m-0 text-sm text-ink-2">{{ __('message.cart_remove_title', { name: removing?.name ?? '' }) }} {{ __('message.cart_remove_body') }}</p></template>
       <template #controls>
-        <action-button action="cancel" @click="removingId = null" />
-        <action-button action="delete" :label="__('message.cart_remove_confirm')" :loading="cartStore.loading" @click="confirmRemove" />
+        <button type="button" class="client-btn-alt" @click="removingId = null">{{ __('message.cancel') }}</button>
+        <button type="button" class="client-btn border-state-bad bg-state-bad" :disabled="cartStore.loading" @click="confirmRemove">
+          <mat-icon v-if="cartStore.loading" icon="fas fa-circle-notch fa-spin" />{{ __('message.cart_remove_confirm') }}
+        </button>
       </template>
-    </Modal>
+    </modal>
   </div>
 </template>
 
 <script setup>
+import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { computed, onMounted, ref, watch } from 'vue'
+import PageHeader from '@/pages/client/components/PageHeader.vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useCartStore } from '@/core/stores/cart'
 import { useAlertStore } from '@/core/stores/alert'
 import { __ } from '@/plugins/i18n'
-import CartItemRow from '@/themes/porto/components/cart/CartItemRow.vue'
-import CartDomainModal from '@/themes/porto/components/cart/CartDomainModal.vue'
-import Modal from '@/themes/porto/components/common/Modal.vue'
+import CartItemRow from './components/CartItemRow.vue'
+import CartDomainModal from './components/CartDomainModal.vue'
+import OrderSummary from './components/OrderSummary.vue'
+import SummaryRow from './components/SummaryRow.vue'
+import StatusCard from './components/StatusCard.vue'
+import { cartSummaryLine } from './components/useCartLine'
+import BackLink from './components/BackLink.vue'
 import { useAuthStore } from '@/core/stores/auth'
 
 const router     = useRouter()
@@ -160,14 +129,10 @@ onMounted(async () => {
     }
 })
 
-// How many add-ons a plan holds (order summary), in words: "Plan only" / "Plan + 1 add-on" / "Plan + 3 add-ons".
-const addonCount = item => (item.extras ?? []).filter(e => e.quantity > 0).length
-function addonText(item) {
-  const n = addonCount(item)
-  return n === 0 ? __('message.cart_plan_only') : n === 1 ? __('message.cart_plan_with_addon') : __('message.cart_plan_with_addons', { count: n })
-}
+// The summary's lines: period, then add-ons
+const summaryItems = computed(() => cartStore.items.map(cartSummaryLine))
 
-// The plan waiting for the admin's "Remove" confirmation.
+// The plan waiting for the customer's "Remove" confirmation.
 const removingId = ref(null)
 const removing = computed(() => cartStore.items.find(i => i.id === removingId.value) ?? null)
 async function confirmRemove() {
@@ -222,7 +187,3 @@ function onUpdate({ id, ...payload }) {
   cartStore.updateItem(id, payload)
 }
 </script>
-
-<style scoped>
-.min-w-0 { min-width: 0; }
-</style>

@@ -17,6 +17,7 @@ use App\Model\Product\Product;
 use App\Services\EntitlementService;
 use App\Services\Payment\PostPaymentService;
 use App\User;
+use Illuminate\Support\Facades\Http;
 use Tests\DBTestCase;
 
 class InvoiceControllerTest extends DBTestCase
@@ -767,6 +768,42 @@ class InvoiceControllerTest extends DBTestCase
             $this->assertArrayHasKey('totals', $data);
             $this->assertArrayHasKey('payments', $data);
         }
+    }
+
+    public function test_pdf_logo_reads_own_public_file_from_disk_without_http(): void
+    {
+        Http::fake();
+        $logo = (new \ReflectionMethod(InvoiceController::class, 'pdfLogo'))
+            ->invoke(app(InvoiceController::class), asset('images/faveo_invoicing.png'));
+
+        $this->assertSame('data:image/png;base64,'.base64_encode((string) file_get_contents(public_path('images/faveo_invoicing.png'))), $logo);
+        Http::assertNothingSent();
+    }
+
+    public function test_pdf_logo_is_null_when_a_remote_logo_cannot_be_fetched(): void
+    {
+        Http::fake(['*' => Http::response('', 404)]);
+        $logo = (new \ReflectionMethod(InvoiceController::class, 'pdfLogo'))
+            ->invoke(app(InvoiceController::class), 'https://cdn.example.test/logo.png');
+
+        $this->assertNull($logo);
+    }
+
+    public function test_get_invoice_returns_paid_and_balance_for_an_unpaid_invoice(): void
+    {
+        $this->getLoggedInUser('admin');
+        if (! Setting::find(1)) {
+            Setting::factory()->create(['id' => 1]);
+        }
+        $user = User::factory()->create(['email' => 'inv-balance-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'grand_total' => 250.0, 'currency' => 'USD', 'status' => 'pending']);
+
+        $response = $this->getJson('/invoice/'.$invoice->id);
+
+        $response->assertOk();
+        $this->assertTrue($response->json('data.invoice.has_balance'));
+        $this->assertSame(currencyFormat($invoice->outstanding(), 'USD'), $response->json('data.invoice.balance_formatted'));
+        $this->assertSame(currencyFormat(0, 'USD'), $response->json('data.invoice.paid_formatted'));
     }
 
     // =========================================================================

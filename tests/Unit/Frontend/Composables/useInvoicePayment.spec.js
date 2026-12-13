@@ -97,11 +97,25 @@ describe('useInvoicePayment', () => {
         session()
         axiosMock.onPost('/invoice/42/stripe/confirm').reply(200, { success: true })
         mockCard.validate.mockReturnValue(undefined)
-        mockCard.confirm.mockResolvedValue({ error: { code: 'payment_intent_unexpected_state' } })
+        mockCard.confirm.mockResolvedValue({ error: { code: 'payment_intent_unexpected_state', payment_intent: { status: 'succeeded' } } })
         const pay = setup()
         await pay.continuePay()
         await pay.payStripe()
         expect(mockPush).toHaveBeenCalled()
+    })
+
+    it('drops a payment Stripe cancelled (after too many attempts), so Pay starts a fresh one', async () => {
+        session()
+        mockCard.validate.mockReturnValue(undefined)
+        mockCard.confirm.mockResolvedValue({ error: { code: 'payment_intent_unexpected_state', payment_intent: { status: 'canceled' } } })
+        const pay = setup()
+        await pay.continuePay()
+        await pay.payStripe()
+
+        expect(axiosMock.history.post.some(r => r.url === '/invoice/42/stripe/confirm')).toBe(false) // not taken as paid
+        expect(useAlertStore().setAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'message.co_payment_restart' }))
+        expect(pay.showCardForm.value).toBe(false)
+        expect(pay.busy.value).toBe(false)
     })
 
     it('shows a declined card in the Payment card, and lets the customer try again', async () => {

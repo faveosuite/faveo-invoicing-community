@@ -2,97 +2,68 @@
     <div>
 
         <!-- Step 0: Server Type — one choice, so a radio group (arrow keys move between the cards) -->
-        <div class="row g-3 mb-3" role="radiogroup" :aria-label="__('message.deploy')" :aria-describedby="modeError ? 'dw-mode-error' : undefined">
-            <div class="col-md-6">
-                <label class="card dw-mode border-radius-1 bg-color-light box-shadow-6 box-shadow-hover cur-pointer h-100 mb-0"
-                       :class="{ 'border border-primary': form.deploy_mode === 'extract_only' }">
-                    <input type="radio" class="visually-hidden" name="deploy_mode" value="extract_only" v-model="form.deploy_mode"
-                           @change="modeError = ''">
-                    <span class="card-body p-relative zindex-1 p-3">
-                        <span class="feature-box feature-box-style-6 text-center d-block">
-                            <span class="feature-box-icon justify-content-center">
-                                <i class="fas fa-upload text-primary" aria-hidden="true"></i>
-                            </span>
-                            <span class="feature-box-info d-block">
-                                <span class="d-block fw-semibold text-4 mt-3 mb-2 text-color-grey">{{ __('message.deploy_on_existing_server') }}</span>
-                                <span class="d-block mb-0 text-2">{{ __('message.deploy_existing_server_desc') }}</span>
-                            </span>
-                        </span>
-                    </span>
-                </label>
-            </div>
-            <div class="col-md-6">
-                <label class="card dw-mode border-radius-1 bg-color-light box-shadow-6 box-shadow-hover cur-pointer h-100 mb-0"
-                       :class="{ 'border border-primary': form.deploy_mode === 'fresh_install' }">
-                    <input type="radio" class="visually-hidden" name="deploy_mode" value="fresh_install" v-model="form.deploy_mode"
-                           @change="modeError = ''">
-                    <span class="card-body p-relative zindex-1 p-3">
-                        <span class="feature-box feature-box-style-6 text-center d-block">
-                            <span class="feature-box-icon justify-content-center">
-                                <i class="fas fa-server text-primary" aria-hidden="true"></i>
-                            </span>
-                            <span class="feature-box-info d-block">
-                                <span class="d-block fw-semibold text-4 mt-3 mb-2 text-color-grey">{{ __('message.deploy_on_fresh_server') }}</span>
-                                <span class="d-block mb-0 text-2">{{ __('message.deploy_fresh_server_desc') }}</span>
-                                <span class="badge bg-warning text-dark mt-2">{{ __('message.deploy_time_estimate') }}</span>
-                            </span>
-                        </span>
-                    </span>
-                </label>
-            </div>
+        <div class="mb-3 grid gap-3 md:grid-cols-2" role="radiogroup" :aria-label="__('message.deploy')" :aria-describedby="modeError ? 'dw-mode-error' : undefined">
+            <label v-for="mode in MODES" :key="mode.id"
+                   class="flex h-full cursor-pointer flex-col items-center rounded-lg border border-solid p-5 text-center transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-portal-header/40"
+                   :class="form.deploy_mode === mode.id ? 'border-portal-header bg-portal-tint' : 'border-rule-soft bg-surface hover:border-rule'">
+                <input type="radio" class="sr-only" name="deploy_mode" :value="mode.id" v-model="form.deploy_mode" @change="modeError = ''">
+                <span class="flex size-11 items-center justify-center rounded-full bg-portal-tint text-lg text-portal-header" aria-hidden="true"><i :class="mode.icon"></i></span>
+                <span class="mt-3 mb-1 block text-[16px] font-semibold text-ink-1">{{ mode.title }}</span>
+                <span class="block text-[13px] text-ink-3">{{ mode.desc }}</span>
+                <span v-if="mode.badge" class="mt-2 inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[12px] font-semibold text-amber-700">{{ mode.badge }}</span>
+            </label>
         </div>
-        <p v-if="modeError" id="dw-mode-error" class="text-danger small" role="alert">{{ modeError }}</p>
+        <p v-if="modeError" id="dw-mode-error" class="m-0 text-[13px] text-state-bad-ink" role="alert">{{ modeError }}</p>
 
-        <div class="dw-actions">
-            <a v-if="manualGuideUrl" :href="manualGuideUrl" target="_blank" rel="noopener noreferrer" class="dw-guide">
+        <div class="mt-5 flex flex-wrap items-center gap-4 border-0 border-t border-solid border-rule-soft pt-5">
+            <a v-if="manualGuideUrl" :href="manualGuideUrl" target="_blank" rel="noopener noreferrer" class="text-[14px] font-medium text-portal-header no-underline hover:underline">
                 {{ __('message.deploy_manual_guide_link') }}<i class="fas fa-external-link-alt ms-2" aria-hidden="true"></i>
             </a>
-            <button type="button" class="btn btn-primary btn-modern dw-btn ms-auto" @click="onContinue">
+            <button type="button" class="client-btn ms-auto" @click="onContinue">
                 {{ __('message.continue') }}
             </button>
         </div>
 
-        <Modal :showModal="showModal" :onClose="closeModal" :showCloseBtn="false"
+        <modal v-if="showModal" :showModal="showModal" :onClose="closeModal" :showCloseBtn="false"
                :showControls="!(step === 3 && deploying)" classname="modal-lg">
             <template #title>
-                <h2 class="modal-title h5 fw-bold">
-                    {{ form.deploy_mode === 'fresh_install' ? __('message.deploy_on_fresh_server') : __('message.deploy_on_existing_server') }}
-                </h2>
-                <p v-if="step <= 2" class="dw-subtitle mb-0">
-                    {{ __('message.deploy_step_of', { current: step, total: 2, name: step === 1 ? __('message.connection') : __('message.installation_details') }) }}
-                </p>
+                <div>
+                    <h2 class="m-0 text-lg font-semibold text-ink-1">
+                        {{ form.deploy_mode === 'fresh_install' ? __('message.deploy_on_fresh_server') : __('message.deploy_on_existing_server') }}
+                    </h2>
+                    <p v-if="step <= 2" class="m-0 mt-0.5 text-[13px] text-ink-4">
+                        {{ __('message.deploy_step_of', { current: step, total: 2, name: step === 1 ? __('message.connection') : __('message.installation_details') }) }}
+                    </p>
+                </div>
             </template>
 
             <template #fields>
-                <AppAlert v-if="step <= 2" :componentName="COMPONENT" />
+                <alert v-if="step <= 2" :componentName="COMPONENT" />
 
                 <!-- Step 1: Connection -->
                 <template v-if="step === 1">
-                    <div class="row">
-                        <div class="col-8 col-md-9">
-                            <ClientField type="text" name="host" :label="__('message.deploy_host_address')" :required="true"
-                                         v-model="form.host" placeholder="192.168.1.100 or example.com…" autocomplete="off" :spellcheck="false"
-                                         :error="errors.host" @update:modelValue="setFieldError('host', undefined)" />
-                        </div>
-                        <div class="col-4 col-md-3">
-                            <ClientField type="text" name="port" :label="__('message.port')" :required="true"
-                                         :model-value="String(form.port)" placeholder="22" inputmode="numeric" autocomplete="off"
-                                         :error="errors.port"
-                                         @update:modelValue="form.port = Number($event); setFieldError('port', undefined)" />
-                        </div>
+                    <div class="grid grid-cols-[2fr_1fr] gap-x-4 md:grid-cols-[3fr_1fr]">
+                        <ClientField type="text" name="host" :label="__('message.deploy_host_address')" :required="true"
+                                     v-model="form.host" placeholder="192.168.1.100 or example.com…" autocomplete="off" :spellcheck="false"
+                                     :error="errors.host" @update:modelValue="setFieldError('host', undefined)" />
+                        <ClientField type="text" name="port" :label="__('message.port')" :required="true"
+                                     :model-value="String(form.port)" placeholder="22" inputmode="numeric" autocomplete="off"
+                                     :error="errors.port"
+                                     @update:modelValue="form.port = Number($event); setFieldError('port', undefined)" />
                     </div>
                     <ClientField type="text" name="username" :label="__('message.username')" :required="true"
                                  v-model="form.username" placeholder="root or ubuntu…" autocomplete="off" :spellcheck="false"
                                  :error="errors.username" @update:modelValue="setFieldError('username', undefined)" />
 
-                    <div class="mb-3">
-                        <span :id="`${COMPONENT}-auth`" class="form-label text-dark d-block">{{ __('message.deploy_auth_method') }}</span>
-                        <div class="btn-group dw-toggle" role="radiogroup" :aria-labelledby="`${COMPONENT}-auth`">
-                            <template v-for="opt in authOptions" :key="opt.id">
-                                <input :id="`${COMPONENT}-auth-${opt.id}`" type="radio" class="btn-check"
-                                       name="auth_method" :value="opt.id" v-model="form.auth_method" />
-                                <label class="btn btn-outline-primary" :for="`${COMPONENT}-auth-${opt.id}`">{{ opt.name }}</label>
-                            </template>
+                    <div class="mb-4">
+                        <span :id="`${COMPONENT}-auth`" class="client-auth-label">{{ __('message.deploy_auth_method') }}</span>
+                        <div class="inline-flex overflow-hidden rounded-md border border-solid border-rule" role="radiogroup" :aria-labelledby="`${COMPONENT}-auth`">
+                            <label v-for="opt in authOptions" :key="opt.id"
+                                   class="min-w-32 cursor-pointer px-5 py-2 text-center text-[14px] transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-portal-header/40 has-[:focus-visible]:ring-inset"
+                                   :class="form.auth_method === opt.id ? 'bg-portal-header font-semibold text-white' : 'bg-white text-ink-1 hover:bg-hover'">
+                                <input :id="`${COMPONENT}-auth-${opt.id}`" type="radio" class="sr-only"
+                                       name="auth_method" :value="opt.id" v-model="form.auth_method" />{{ opt.name }}
+                            </label>
                         </div>
                     </div>
 
@@ -109,10 +80,10 @@
                                  :label="`${__('message.deploy_sudo_password')} (${__('message.optional')})`"
                                  v-model="form.sudo_password" autocomplete="new-password" describedby="dw-sudo-hint"
                                  :error="errors.sudo_password" @update:modelValue="setFieldError('sudo_password', undefined)" />
-                    <p id="dw-sudo-hint" class="form-text dw-hint">{{ __('message.deploy_sudo_hint') }}</p>
+                    <p id="dw-sudo-hint" class="-mt-3 mb-4 text-[13px] text-ink-4">{{ __('message.deploy_sudo_hint') }}</p>
 
-                    <p class="dw-note mb-0">
-                        <i class="fas fa-lock text-primary me-2" aria-hidden="true"></i>{{ __('message.deploy_credentials_notice') }}
+                    <p class="m-0 text-[13px] text-ink-3">
+                        <i class="fas fa-lock me-2 text-portal-header" aria-hidden="true"></i>{{ __('message.deploy_credentials_notice') }}
                     </p>
                 </template>
 
@@ -127,112 +98,93 @@
                                      v-model="form.install_domain" placeholder="helpdesk.example.com…" autocomplete="off" :spellcheck="false" />
                     </template>
 
-                    <template v-else>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <ClientField type="text" name="install_domain" :label="__('message.deploy_domain')" :required="true"
-                                             v-model="form.install_domain" placeholder="helpdesk.example.com…" autocomplete="off" :spellcheck="false"
-                                             :error="errors.install_domain" @update:modelValue="setFieldError('install_domain', undefined)" />
-                            </div>
-                            <div class="col-md-6">
-                                <ClientField type="email" name="install_email" :label="__('message.deploy_admin_email')" :required="true"
-                                             v-model="form.install_email" placeholder="admin@example.com…" autocomplete="off"
-                                             :error="errors.install_email" @update:modelValue="setFieldError('install_email', undefined)" />
-                            </div>
-                            <div class="col-md-6">
-                                <DynamicSelect name="web_server" :label="__('message.deploy_web_server')" :required="true"
-                                               :elements="webServerOptions"
-                                               :value="webServerOptions.find(o => o.id === form.web_server)"
-                                               :onChange="(val) => form.web_server = val?.id ?? 1"
-                                               :clearable="false" :searchable="false" />
-                            </div>
-                            <div class="col-md-6">
-                                <DynamicSelect name="ssl_type" :label="__('message.deploy_ssl_certificate')" :required="true"
-                                               :elements="sslOptions"
-                                               :value="sslOptions.find(o => o.id === form.ssl_type)"
-                                               :onChange="(val) => form.ssl_type = val?.id ?? 'A'"
-                                               :clearable="false" :searchable="false" />
-                            </div>
-                            <template v-if="form.ssl_type === 'C'">
-                                <div class="col-md-6">
-                                    <ClientField type="text" name="ssl_cert_path" :label="__('message.deploy_certificate_path')" :required="true"
-                                                 v-model="form.ssl_cert_path" placeholder="/etc/ssl/certs/cert.crt…" autocomplete="off" :spellcheck="false"
-                                                 :error="errors.ssl_cert_path" @update:modelValue="setFieldError('ssl_cert_path', undefined)" />
-                                </div>
-                                <div class="col-md-6">
-                                    <ClientField type="text" name="ssl_key_path" :label="__('message.deploy_key_path')" :required="true"
-                                                 v-model="form.ssl_key_path" placeholder="/etc/ssl/private/cert.key…" autocomplete="off" :spellcheck="false"
-                                                 :error="errors.ssl_key_path" @update:modelValue="setFieldError('ssl_key_path', undefined)" />
-                                </div>
-                                <div class="col-md-6">
-                                    <ClientField type="text" name="ssl_ca_path" :label="__('message.deploy_ca_path')" :required="true"
-                                                 v-model="form.ssl_ca_path" placeholder="/etc/ssl/certs/ca-bundle.crt…" autocomplete="off" :spellcheck="false"
-                                                 :error="errors.ssl_ca_path" @update:modelValue="setFieldError('ssl_ca_path', undefined)" />
-                                </div>
-                            </template>
-                        </div>
-                    </template>
+                    <div v-else class="grid gap-x-4 md:grid-cols-2">
+                        <ClientField type="text" name="install_domain" :label="__('message.deploy_domain')" :required="true"
+                                     v-model="form.install_domain" placeholder="helpdesk.example.com…" autocomplete="off" :spellcheck="false"
+                                     :error="errors.install_domain" @update:modelValue="setFieldError('install_domain', undefined)" />
+                        <ClientField type="email" name="install_email" :label="__('message.deploy_admin_email')" :required="true"
+                                     v-model="form.install_email" placeholder="admin@example.com…" autocomplete="off"
+                                     :error="errors.install_email" @update:modelValue="setFieldError('install_email', undefined)" />
+                        <dynamic-select name="web_server" panel="client" :label="__('message.deploy_web_server')" :required="true"
+                                        :elements="webServerOptions"
+                                        :value="webServerOptions.find(o => o.id === form.web_server)"
+                                        :onChange="(val) => form.web_server = val?.id ?? 1"
+                                        :clearable="false" :searchable="false" />
+                        <dynamic-select name="ssl_type" panel="client" :label="__('message.deploy_ssl_certificate')" :required="true"
+                                        :elements="sslOptions"
+                                        :value="sslOptions.find(o => o.id === form.ssl_type)"
+                                        :onChange="(val) => form.ssl_type = val?.id ?? 'A'"
+                                        :clearable="false" :searchable="false" />
+                        <template v-if="form.ssl_type === 'C'">
+                            <ClientField type="text" name="ssl_cert_path" :label="__('message.deploy_certificate_path')" :required="true"
+                                         v-model="form.ssl_cert_path" placeholder="/etc/ssl/certs/cert.crt…" autocomplete="off" :spellcheck="false"
+                                         :error="errors.ssl_cert_path" @update:modelValue="setFieldError('ssl_cert_path', undefined)" />
+                            <ClientField type="text" name="ssl_key_path" :label="__('message.deploy_key_path')" :required="true"
+                                         v-model="form.ssl_key_path" placeholder="/etc/ssl/private/cert.key…" autocomplete="off" :spellcheck="false"
+                                         :error="errors.ssl_key_path" @update:modelValue="setFieldError('ssl_key_path', undefined)" />
+                            <ClientField type="text" name="ssl_ca_path" :label="__('message.deploy_ca_path')" :required="true"
+                                         v-model="form.ssl_ca_path" placeholder="/etc/ssl/certs/ca-bundle.crt…" autocomplete="off" :spellcheck="false"
+                                         :error="errors.ssl_ca_path" @update:modelValue="setFieldError('ssl_ca_path', undefined)" />
+                        </template>
+                    </div>
 
                     <!-- Fresh install fetches its own release, so version and web user only apply to existing servers -->
-                    <div v-if="form.deploy_mode === 'extract_only'" class="row">
-                        <div class="col-md-6">
-                            <DynamicSelect name="version_id" :label="__('message.version')" :required="true"
-                                           :elements="versionOptions"
-                                           :value="versionOptions.find(v => v.id === form.version_id) ?? versionOptions[0]"
-                                           :onChange="(val) => form.version_id = val?.id ?? null"
-                                           :disabled="loadingVersions" :clearable="false" />
-                        </div>
-                        <div class="col-md-6">
-                            <ClientField type="text" name="web_user"
-                                         :label="`${__('message.deploy_web_user')} (${__('message.optional')})`"
-                                         v-model="form.web_user" :placeholder="__('message.deploy_web_user_placeholder')" autocomplete="off" :spellcheck="false" />
-                        </div>
+                    <div v-if="form.deploy_mode === 'extract_only'" class="grid gap-x-4 md:grid-cols-2">
+                        <dynamic-select name="version_id" panel="client" :label="__('message.version')" :required="true"
+                                        :elements="versionOptions"
+                                        :value="versionOptions.find(v => v.id === form.version_id) ?? versionOptions[0]"
+                                        :onChange="(val) => form.version_id = val?.id ?? null"
+                                        :disabled="loadingVersions" :clearable="false" />
+                        <ClientField type="text" name="web_user"
+                                     :label="`${__('message.deploy_web_user')} (${__('message.optional')})`"
+                                     v-model="form.web_user" :placeholder="__('message.deploy_web_user_placeholder')" autocomplete="off" :spellcheck="false" />
                     </div>
                 </template>
 
                 <!-- Step 3: Deploy (live progress) -->
                 <template v-else-if="step === 3">
-                    <div class="dw-head">
+                    <div class="mb-5 flex items-start justify-between gap-4 border-0 border-b border-solid border-rule-soft pb-4">
                         <div class="min-w-0">
-                            <p class="dw-head-title mb-1" :class="{ 'text-danger': errorMessage }">{{ headTitle }}</p>
-                            <p class="dw-head-sub mb-0 text-break">{{ form.install_domain || form.host }}</p>
+                            <p class="m-0 mb-1 text-[16px] font-semibold" :class="errorMessage ? 'text-state-bad-ink' : 'text-ink-1'">{{ headTitle }}</p>
+                            <p class="m-0 text-[13px] break-all text-ink-4">{{ form.install_domain || form.host }}</p>
                         </div>
-                        <span class="dw-clock">{{ totalTime }}</span>
+                        <span class="text-[16px] font-semibold text-ink-2 tabular-nums">{{ totalTime }}</span>
                     </div>
-                    <!-- Same timeline as the installer's database setup (databaseMigration.blade.php, AdminLTE .timeline):
-                         one item per step; once the install script runs, its own stages become items -->
-                    <div class="dw-timeline" aria-live="polite">
-                        <div v-for="row in rows" :key="row.key" :class="`is-${row.state}`">
-                            <i class="dw-tl-icon" :class="ROW_ICONS[row.state]" aria-hidden="true"></i>
-                            <div class="dw-tl-item">
-                                <span v-if="row.time" class="dw-tl-time" aria-hidden="true"><i class="far fa-clock me-1" aria-hidden="true"></i>{{ row.time }}</span>
-                                <h3 class="dw-tl-header">{{ row.label }}<span class="visually-hidden"> — {{ ROW_STATE_TEXT[row.state] }}</span></h3>
-                                <div v-if="row.state === 'error'" class="dw-tl-body" role="alert">
-                                    <strong class="d-block">{{ failure.reason || errorMessage }}</strong>
-                                    <span v-if="failure.rolledBack" class="d-block mt-1">{{ __('message.deploy_rolled_back') }}</span>
-                                    <span v-if="errorDetails.exit_code != null" class="d-block dw-muted mt-1">{{ __('message.deploy_exit_code', { code: errorDetails.exit_code }) }}</span>
+                    <!-- A timeline: one item per step; once the install script runs, its own stages become items -->
+                    <ol class="relative m-0 flex list-none flex-col gap-3 p-0 before:absolute before:start-[15px] before:top-0 before:bottom-3 before:w-0.5 before:rounded before:bg-rule-soft" aria-live="polite">
+                        <li v-for="row in rows" :key="row.key" class="relative flex items-start gap-3">
+                            <span class="relative flex size-8 shrink-0 items-center justify-center rounded-full text-[13px]" :class="ROW_TONES[row.state]" aria-hidden="true"><i :class="ROW_ICONS[row.state]"></i></span>
+                            <div class="min-w-0 flex-1 rounded-lg border border-solid border-rule-soft bg-surface">
+                                <div class="flex items-center gap-3 px-3 py-2">
+                                    <h3 class="m-0 flex-1 text-[14px] font-normal break-words" :class="ROW_TEXT[row.state]">{{ row.label }}<span class="sr-only"> — {{ ROW_STATE_TEXT[row.state] }}</span></h3>
+                                    <span v-if="row.time" class="shrink-0 text-xs text-ink-4 tabular-nums" aria-hidden="true"><i class="far fa-clock me-1" aria-hidden="true"></i>{{ row.time }}</span>
+                                </div>
+                                <div v-if="row.state === 'error'" class="border-0 border-t border-solid border-rule-soft px-3 py-2 text-[14px] text-state-bad-ink" role="alert">
+                                    <strong class="block">{{ failure.reason || errorMessage }}</strong>
+                                    <span v-if="failure.rolledBack" class="mt-1 block">{{ __('message.deploy_rolled_back') }}</span>
+                                    <span v-if="errorDetails.exit_code != null" class="mt-1 block text-ink-4">{{ __('message.deploy_exit_code', { code: errorDetails.exit_code }) }}</span>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                    <p v-if="deploying" class="dw-muted small mt-2 mb-0">{{ __('message.deploy_running_notice') }}</p>
+                        </li>
+                    </ol>
+                    <p v-if="deploying" class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.deploy_running_notice') }}</p>
 
                     <!-- Live script output: always there for a fresh install, open by default -->
-                    <div v-if="form.deploy_mode === 'fresh_install' || logLines.length" class="dw-log">
-                        <div class="d-flex align-items-center gap-3">
-                            <button type="button" class="btn btn-link p-0 dw-link" :aria-expanded="showLog" @click="showLog = !showLog">
+                    <div v-if="form.deploy_mode === 'fresh_install' || logLines.length" class="mt-5 border-0 border-t border-solid border-rule-soft pt-4">
+                        <div class="flex items-center gap-3">
+                            <button type="button" :class="LINK_BTN" :aria-expanded="showLog" @click="showLog = !showLog">
                                 <i :class="showLog ? 'fas fa-chevron-down' : 'fas fa-chevron-right'" class="me-1" aria-hidden="true"></i>{{ showLog ? __('message.deploy_hide_log') : __('message.deploy_show_log') }}
                             </button>
-                            <button type="button" class="btn btn-link p-0 dw-link ms-auto" :disabled="!logLines.length" @click="copyLog">
+                            <button type="button" :class="[LINK_BTN, 'ms-auto disabled:cursor-not-allowed disabled:opacity-50']" :disabled="!logLines.length" @click="copyLog">
                                 <i :class="copied ? 'fas fa-check' : 'far fa-copy'" class="me-1" aria-hidden="true"></i>{{ copied ? __('message.deploy_log_copied') : __('message.deploy_copy_log') }}
                             </button>
-                            <span class="visually-hidden" aria-live="polite">{{ copied ? __('message.deploy_log_copied') : '' }}</span>
+                            <span class="sr-only" aria-live="polite">{{ copied ? __('message.deploy_log_copied') : '' }}</span>
                         </div>
                         <!-- Focusable so keyboard users can scroll it; role=log but not live (screen readers would read every line) -->
-                        <div v-if="showLog" ref="terminal" class="dw-terminal p-3 rounded small mt-2" tabindex="0" role="log" aria-live="off"
+                        <div v-if="showLog" ref="terminal" class="dw-terminal mt-2 rounded-md p-3 text-[13px]" tabindex="0" role="log" aria-live="off"
                              :aria-label="__('message.deploy_show_log')" @scroll="onTerminalScroll">
-                            <p v-if="!logLines.length" class="dw-ansi-dim mb-0">{{ __('message.deploy_log_waiting') }}</p>
-                            <p v-if="logLines.length > MAX_LINES" class="dw-ansi-dim mb-2">{{ __('message.deploy_log_truncated', { count: MAX_LINES }) }}</p>
+                            <p v-if="!logLines.length" class="dw-ansi-dim m-0">{{ __('message.deploy_log_waiting') }}</p>
+                            <p v-if="logLines.length > MAX_LINES" class="dw-ansi-dim m-0 mb-2">{{ __('message.deploy_log_truncated', { count: MAX_LINES }) }}</p>
                             <div v-for="(line, i) in logLines.slice(-MAX_LINES)" :key="i" class="dw-line"><span
                                 v-for="(seg, j) in line.segments" :key="j" :class="seg.color && `dw-ansi-${seg.color}`">{{ seg.text }}</span></div>
                         </div>
@@ -241,51 +193,54 @@
 
                 <!-- Step 4: Done -->
                 <template v-else-if="step === 4">
-                    <div class="text-center py-2">
-                        <i class="fas fa-check-circle text-success fa-3x" aria-hidden="true"></i>
-                        <h3 class="text-4 mt-3 mb-1">{{ __('message.deploy_setup_complete') }}</h3>
-                        <p class="text-muted text-2">{{ __('message.deploy_success_desc') }}</p>
+                    <div class="py-2 text-center">
+                        <i class="fas fa-check-circle text-5xl text-state-ok" aria-hidden="true"></i>
+                        <h3 class="m-0 mt-3 mb-1 text-[16px] font-semibold text-ink-1">{{ __('message.deploy_setup_complete') }}</h3>
+                        <p class="m-0 text-[14px] text-ink-3">{{ __('message.deploy_success_desc') }}</p>
                     </div>
-                    <template v-if="result.setup_url">
-                        <hr>
-                        <p class="mb-1 fw-semibold">{{ __('message.deploy_web_installer') }}</p>
-                        <p class="text-muted small mb-2">{{ __('message.deploy_web_installer_desc') }}</p>
-                        <a :href="result.setup_url" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-modern">
-                            {{ __('message.deploy_visit_web_installer') }} <i class="fas fa-external-link-alt ms-1" aria-hidden="true"></i>
+                    <div v-if="result.setup_url" :class="DONE_BLOCK">
+                        <p class="m-0 mb-1 font-semibold text-ink-1">{{ __('message.deploy_web_installer') }}</p>
+                        <p class="m-0 mb-2 text-[13px] text-ink-3">{{ __('message.deploy_web_installer_desc') }}</p>
+                        <a :href="result.setup_url" target="_blank" rel="noopener noreferrer" class="client-btn no-underline">
+                            {{ __('message.deploy_visit_web_installer') }} <i class="fas fa-external-link-alt" aria-hidden="true"></i>
                         </a>
-                    </template>
-                    <template v-if="result.site_url">
-                        <hr>
-                        <p class="mb-1 fw-semibold">{{ __('message.deploy_detected_site_url') }}</p>
-                        <a :href="result.site_url" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-modern text-break mw-100">{{ result.site_url }}</a>
-                    </template>
-                    <template v-if="result.credentials">
-                        <hr>
-                        <p class="mb-1 fw-semibold">{{ __('message.deploy_admin_credentials') }}</p>
-                        <p class="text-muted small mb-2">{{ __('message.deploy_save_securely') }}</p>
-                        <pre class="dw-creds bg-light p-3 rounded small">{{ result.credentials }}</pre>
-                    </template>
+                    </div>
+                    <div v-if="result.site_url" :class="DONE_BLOCK">
+                        <p class="m-0 mb-1 font-semibold text-ink-1">{{ __('message.deploy_detected_site_url') }}</p>
+                        <a :href="result.site_url" target="_blank" rel="noopener noreferrer" class="client-btn-alt max-w-full break-all no-underline">{{ result.site_url }}</a>
+                    </div>
+                    <div v-if="result.credentials" :class="DONE_BLOCK">
+                        <p class="m-0 mb-1 font-semibold text-ink-1">{{ __('message.deploy_admin_credentials') }}</p>
+                        <p class="m-0 mb-2 text-[13px] text-ink-3">{{ __('message.deploy_save_securely') }}</p>
+                        <pre class="m-0 rounded-md bg-page p-3 text-[13px] leading-normal whitespace-pre-wrap">{{ result.credentials }}</pre>
+                    </div>
                 </template>
             </template>
 
             <template #controls>
                 <template v-if="step === 1">
-                    <action-button action="cancel" :disabled="checking" @click="closeModal" />
-                    <action-button action="confirm" icon="fas fa-arrow-right" :label="__('message.next')" :loading="checking" @click="nextStep" />
+                    <button type="button" class="client-btn-alt" :disabled="checking" @click="closeModal">{{ __('message.cancel') }}</button>
+                    <button type="button" class="client-btn" :disabled="checking" @click="nextStep">
+                        <mat-icon :icon="checking ? 'fas fa-circle-notch fa-spin' : 'fas fa-arrow-right'" />{{ __('message.next') }}
+                    </button>
                 </template>
                 <template v-else-if="step === 2">
-                    <action-button action="back" @click="step = 1" />
-                    <action-button action="confirm" :label="__('message.deploy')" :loading="deploying" @click="startDeploy" />
+                    <button type="button" class="client-btn-alt" @click="step = 1">{{ __('message.back') }}</button>
+                    <button type="button" class="client-btn" :disabled="deploying" @click="startDeploy">
+                        <mat-icon v-if="deploying" icon="fas fa-circle-notch fa-spin" />{{ __('message.deploy') }}
+                    </button>
                 </template>
                 <template v-else-if="step === 3">
-                    <action-button action="back" @click="step = 2" />
-                    <action-button v-if="errorMessage" action="confirm" icon="fas fa-redo" :label="__('message.retry')" @click="startDeploy" />
+                    <button type="button" class="client-btn-alt" @click="step = 2">{{ __('message.back') }}</button>
+                    <button v-if="errorMessage" type="button" class="client-btn" @click="startDeploy">
+                        <mat-icon icon="fas fa-redo" />{{ __('message.retry') }}
+                    </button>
                 </template>
                 <template v-else-if="step === 4">
-                    <action-button action="confirm" :label="__('message.done')" @click="resetWizard" />
+                    <button type="button" class="client-btn" @click="resetWizard">{{ __('message.done') }}</button>
                 </template>
             </template>
-        </Modal>
+        </modal>
 
     </div>
 </template>
@@ -296,8 +251,7 @@ import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
 import { validateForm } from '@/helpers/formUtils.js'
-import Modal from '@/themes/porto/components/common/Modal.vue'
-import AppAlert from '@/components/Reusable/Alert.vue'
+import ClientField from '@/themes/client/components/form/ClientField.vue'
 import { deploySchema } from '@/validations/client/deployWizard.js'
 import { parseLog, failureReason, stages } from '@/helpers/ansiLog.js'
 import { __ } from '@/plugins/i18n'
@@ -333,6 +287,14 @@ const result          = ref({})
 const MAX_LINES      = 2000         // rendered; Copy log still has everything
 // Same icons and colours as the installer's timeline: check / spinner / cross
 const ROW_ICONS      = { ok: 'fas fa-check', running: 'fas fa-spinner fa-spin', error: 'fas fa-times', pending: 'far fa-circle' }
+const ROW_TONES      = { ok: 'bg-state-ok text-white', running: 'bg-sky-500 text-white', error: 'bg-state-bad text-white', pending: 'bg-rule-soft text-ink-4' }
+const ROW_TEXT       = { ok: 'text-ink-3', running: 'font-semibold text-ink-1', error: 'font-semibold text-state-bad-ink', pending: 'text-ink-4' }
+const LINK_BTN       = 'cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-portal-header hover:underline'
+const DONE_BLOCK     = 'mt-4 border-0 border-t border-solid border-rule-soft pt-4 text-[14px]'
+const MODES = [
+    { id: 'extract_only', icon: 'fas fa-upload', title: __('message.deploy_on_existing_server'), desc: __('message.deploy_existing_server_desc') },
+    { id: 'fresh_install', icon: 'fas fa-server', title: __('message.deploy_on_fresh_server'), desc: __('message.deploy_fresh_server_desc'), badge: __('message.deploy_time_estimate') },
+]
 const ROW_STATE_TEXT = { ok: __('message.done'), running: __('message.in_progress'), error: __('message.failed'), pending: __('message.pending') }
 
 // ponytail: re-parses the whole log each poll (a few ms at 2000 lines); parse only the new tail if logs grow far bigger
@@ -646,6 +608,7 @@ function resetWizard() {
 </script>
 
 <style scoped>
+/* The live log is a dark terminal with ANSI colours */
 .dw-terminal {
     overscroll-behavior: contain;
     background: #1e1e1e;
@@ -663,108 +626,4 @@ function resetWizard() {
 .dw-ansi-blue   { color: #6cb6ff; }
 .dw-ansi-cyan   { color: #56d4dd; }
 .dw-ansi-dim    { color: #8b8b8b; }
-
-/* Progress: what is happening now, with the overall timer */
-.dw-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-bottom: 1rem;
-    margin-bottom: 1.25rem;
-    border-bottom: 1px solid var(--c-line);
-}
-.dw-head-title { font-size: 1.05rem; font-weight: 600; color: var(--c-ink); }
-.dw-head-sub   { font-size: .85rem; color: var(--c-muted); }
-.dw-clock      { font-size: 1.05rem; font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; }
-.dw-muted      { color: var(--c-muted); }
-
-/* AdminLTE's .timeline, as on the installer's database setup page — the client theme doesn't load AdminLTE */
-.dw-timeline { position: relative; margin: 0; }
-.dw-timeline::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 15px;
-    left: 31px;
-    width: 4px;
-    border-radius: .375rem;
-    background-color: var(--c-line);
-}
-.dw-timeline > div { position: relative; margin-right: 10px; margin-bottom: 15px; }
-.dw-timeline > div:last-child { margin-bottom: 0; }
-.dw-tl-icon {
-    position: absolute;
-    top: 0;
-    left: 18px;
-    width: 30px;
-    height: 30px;
-    font-size: 16px;
-    line-height: 30px;
-    text-align: center;
-    border-radius: 50%;
-    color: #fff;
-    background-color: var(--c-subtle);
-}
-.is-ok .dw-tl-icon      { background-color: var(--c-success); }
-.is-running .dw-tl-icon { background-color: var(--c-info); color: #000; }
-.is-error .dw-tl-icon   { background-color: var(--c-danger); }
-.is-pending .dw-tl-icon { background-color: var(--c-line); color: var(--c-subtle); }
-.dw-tl-item {
-    position: relative;
-    margin-left: 60px;
-    margin-right: 15px;
-    border-radius: .375rem;
-    background-color: #fff;
-    box-shadow: 0 0 1px rgba(33, 37, 41, .125), 0 1px 3px rgba(33, 37, 41, .2);
-}
-.dw-tl-time   { float: right; padding: 10px; font-size: 12px; color: var(--c-muted); font-variant-numeric: tabular-nums; }
-.dw-tl-header {
-    margin: 0;
-    padding: 10px;
-    font-size: 16px;
-    line-height: 1.1;
-    font-weight: 400;
-    color: var(--c-muted);
-    overflow-wrap: anywhere;
-    /* the client theme capitalises headings; the installer timeline does not */
-    text-transform: none;
-    letter-spacing: normal;
-}
-.is-running .dw-tl-header { color: var(--c-ink); font-weight: 600; }
-.is-error .dw-tl-header   { color: var(--c-danger); font-weight: 600; }
-.is-pending .dw-tl-header { color: var(--c-subtle); }
-.dw-tl-body { padding: 10px; font-size: .875rem; color: var(--c-danger); border-top: 1px solid var(--c-line); }
-
-.dw-log { margin-top: 1.25rem; padding-top: .9rem; border-top: 1px solid var(--c-line); }
-.dw-creds { line-height: 1.5; white-space: pre-wrap; }
-.dw-link { font-size: .875rem; text-decoration: none; }
-
-/* Tab view: footer row under the cards */
-.dw-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    margin-top: 1.5rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--c-line);
-}
-.dw-guide { font-weight: 500; }
-.dw-btn { font-size: .85rem; padding: .7rem 2rem; }
-
-/* Step line under the popup title */
-.dw-subtitle { font-size: .85rem; color: var(--c-muted); margin-top: .125rem; }
-
-/* Password / Private key toggle in the theme colour */
-.dw-toggle .btn { min-width: 8rem; padding: .55rem 1.25rem; font-size: .9rem; }
-.dw-toggle .btn-outline-primary { color: var(--c-ink); border-color: var(--c-line); background: #fff; }
-.dw-toggle .btn-check:checked + .btn-outline-primary {
-    color: #fff;
-    background-color: var(--c-primary);
-    border-color: var(--c-primary);
-}
-
-.dw-hint { margin-top: -.75rem; margin-bottom: 1rem; }
-.dw-note { color: var(--c-muted); }
 </style>

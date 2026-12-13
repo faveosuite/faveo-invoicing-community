@@ -37,7 +37,7 @@ describe('DashboardIndex.vue', () => {
         wrapper = mount(DashboardIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'RenewModal'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'RenewModal'],
             },
         })
     })
@@ -53,7 +53,7 @@ describe('DashboardIndex.vue', () => {
 
     it('hides loader after fetch resolves', async () => {
         await flushPromises()
-        expect(wrapper.find('loader-stub').exists()).toBeFalsy()
+        expect(wrapper.find('custom-loader-stub').exists()).toBeFalsy()
     })
 
     it('fetches GET /client-dashboard-details on mount', async () => {
@@ -63,7 +63,7 @@ describe('DashboardIndex.vue', () => {
 
     it('shows the amount due, active orders and renewals due', async () => {
         await flushPromises()
-        expect(wrapper.findAll('.account-stat-value').map(v => v.text())).toEqual(['₹500.00', '7', '2'])
+        expect(wrapper.vm.stats.map(v => String(v.value))).toEqual(['₹500.00', '7', '2'])
     })
 
     it('lists what needs attention: unpaid invoices first, then orders to renew', async () => {
@@ -74,23 +74,23 @@ describe('DashboardIndex.vue', () => {
 
     it('shows only the 3 most urgent rows and links to the full lists', async () => {
         await flushPromises()
-        expect(wrapper.find('.account-more').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('message.account_more_unpaid')
 
         const inv = n => ({ id: n, number: `INV${n}`, balance: '₹1' })
         axiosMock.onGet('/client-dashboard-details').reply(200, { data: { ...dashboardResponse.data, unpaid_invoices: [inv(1), inv(2), inv(3)] } })
-        wrapper = mount(DashboardIndex, { global: { plugins: [createTestingPinia()], stubs: ['loader', 'RenewModal'] } })
+        wrapper = mount(DashboardIndex, { global: { plugins: [createTestingPinia()], stubs: ['custom-loader', 'alert', 'mat-icon', 'RenewModal'] } })
         await flushPromises()
-        expect(wrapper.findAll('.account-rows li')).toHaveLength(3)
-        expect(wrapper.find('.account-more').text()).toContain('message.account_more_unpaid')
-        expect(wrapper.find('.account-more').text()).toContain('message.account_more_renewals')
+        expect(wrapper.findAll('section ul li')).toHaveLength(3)
+        expect(wrapper.text()).toContain('message.account_more_unpaid')
+        expect(wrapper.text()).toContain('message.account_more_renewals')
     })
 
     it('says all clear and nothing due when there is nothing to do', async () => {
         axiosMock.onGet('/client-dashboard-details').reply(200, { data: {} })
-        wrapper = mount(DashboardIndex, { global: { plugins: [createTestingPinia()], stubs: ['loader', 'RenewModal'] } })
+        wrapper = mount(DashboardIndex, { global: { plugins: [createTestingPinia()], stubs: ['custom-loader', 'alert', 'mat-icon', 'RenewModal'] } })
         await flushPromises()
         expect(wrapper.text()).toContain('message.account_all_clear')
-        expect(wrapper.find('.account-stat-value').text()).toBe('message.account_nothing_due')
+        expect(wrapper.vm.stats[0].value).toBe('message.account_nothing_due')
     })
 
     it('calls errorHandler when API returns 500', async () => {
@@ -99,7 +99,7 @@ describe('DashboardIndex.vue', () => {
         wrapper = mount(DashboardIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'RenewModal'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'RenewModal'],
             },
         })
 

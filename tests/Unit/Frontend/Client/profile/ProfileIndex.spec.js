@@ -59,13 +59,13 @@ describe('ProfileIndex.vue', () => {
                 stubs: [
                     'app-card',
                     'loader',
-                    'client-field',
+                    'text-field',
                     'select-field',
                     'dynamic-select',
                     'profile-image-upload',
                     'email-change-modal',
                     'mobile-change-modal',
-                    'app-alert',
+                    'alert',
                 ],
             },
         })
@@ -117,9 +117,9 @@ describe('ProfileIndex.vue', () => {
             global: {
                 plugins: [createTestingPinia()],
                 stubs: [
-                    'app-card', 'loader', 'client-field', 'select-field',
+                    'loader', 'text-field', 'select-field',
                     'dynamic-select', 'profile-image-upload', 'email-change-modal',
-                    'mobile-change-modal', 'app-alert',
+                    'mobile-change-modal', 'alert',
                 ],
             },
         })

@@ -30,8 +30,8 @@ describe('MobileChangeModal.vue', () => {
                     },
                 })],
                 stubs: {
-                    Modal: { template: '<div><slot name="fields" /><slot name="controls" /></div>' }, 'app-alert': true, 'client-field': true, 'action-button': true,
-                    PhoneField: { template: '<div />', methods: { validate: () => true } },
+                    modal: { template: '<div><slot name="fields" /><slot name="controls" /></div>' }, alert: true, 'text-field': true,
+                    'phone-with-country-code': true,
                 },
             },
         })
@@ -197,9 +197,10 @@ describe('MobileChangeModal.vue', () => {
         expect(wrapper.vm.newMobile).toBe('5551234567')
     })
 
-    it('onCountryChange updates countryIso and dialCode', () => {
-        wrapper.vm.onCountryChange({ iso: 'GB', dialCode: '44' })
-        expect(wrapper.vm.countryIso).toBe('GB')
-        expect(wrapper.vm.dialCode).toBe('44')
+    it('does not send an OTP while the phone field reports an invalid number', async () => {
+        wrapper.vm.onMobileInput('12345')
+        wrapper.vm.phoneValid = false
+        await wrapper.vm.submitMobile()
+        expect(axiosMock.history.post).toHaveLength(0)
     })
 })

@@ -1,21 +1,20 @@
 <template>
-    <div class="page-content py-3">
-        <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+    <div class="py-3">
+        <Skeleton v-if="loading" title :lines="8" />
 
-        <div v-else-if="page">
-            <!-- Content is sanitized server-side by HTMLPurifier on save (see BaseModel) -->
-            <div v-html="page.content"></div> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
-        </div>
+        <!-- Content is sanitized server-side by HTMLPurifier on save (see BaseModel) -->
+        <div v-else-if="page" class="page-body client-prose text-[14px] leading-6 text-ink-2" v-html="page.content"></div> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
 
-        <div v-else class="text-center py-5">
-            <i class="fas fa-file-alt fa-3x text-muted mb-3" aria-hidden="true"></i>
-            <h1 class="h2 text-muted">{{ __('message.page_not_found') }}</h1>
-            <RouterLink to="/" class="btn btn-primary mt-3">{{ __('message.go_to_home') }}</RouterLink>
+        <div v-else class="py-12 text-center">
+            <mat-icon icon="fa-solid fa-file-lines" class="mb-4 text-5xl text-ink-4" />
+            <h1 class="m-0 text-2xl font-semibold text-ink-3">{{ __('message.page_not_found') }}</h1>
+            <RouterLink to="/" class="client-btn mt-4">{{ __('message.go_to_home') }}</RouterLink>
         </div>
     </div>
 </template>
 
 <script setup>
+import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { ref, watch, onUnmounted } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import http from '@/plugins/axios'
@@ -64,3 +63,16 @@ watch(() => route.params.slug, (slug) => slug && loadPage(slug), { immediate: tr
 // Clear the override when leaving so other routes keep their own titles.
 onUnmounted(() => setPageTitle(null))
 </script>
+
+<style scoped>
+/* client-prose (components.css) styles headings, lists, links and images. Tables and a few
+   classes older pages were written with are covered here; :deep reaches the v-html content. */
+.page-body :deep(table) { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 12px; border-collapse: collapse; }
+.page-body :deep(th),
+.page-body :deep(td) { border: 1px solid var(--color-rule-soft); padding: 8px 12px; text-align: start; vertical-align: top; }
+.page-body :deep(th),
+.page-body :deep(thead td) { background-color: var(--color-page); font-weight: 600; color: var(--color-ink-1); }
+.page-body :deep(figure) { margin: 0 0 12px; }
+.page-body :deep(img) { border-radius: 6px; }
+.page-body :deep(.img-fluid) { max-width: 100%; height: auto; }
+</style>

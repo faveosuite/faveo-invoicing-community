@@ -27,7 +27,7 @@ describe('EmailChangeModal.vue', () => {
                         auth: { user: { id: 1, first_name: 'John', email: 'john@example.com' }, isAuthenticated: true },
                     },
                 })],
-                stubs: ['modal', 'app-alert', 'client-field', 'action-button'],
+                stubs: ['modal', 'alert', 'text-field'],
             },
         })
     }

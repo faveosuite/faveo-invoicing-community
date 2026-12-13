@@ -1,50 +1,45 @@
 <template>
     <div>
-        <!-- Loading: a row of grey product cards -->
-        <Skeleton v-if="loadingGroups" class="row g-4 justify-content-center">
-            <div v-for="n in 3" :key="n" class="col-md-6 col-lg-4">
-                <div class="skel-card p-4 d-flex flex-column gap-3"><span class="skel skel-lg" style="width: 55%"></span><span class="skel skel-xl" style="width: 40%"></span><span v-for="w in ['80%', '65%', '75%', '60%', '70%']" :key="w" class="skel" :style="{ width: w }"></span><span class="skel skel-xl mt-2"></span></div>
-            </div>
-        </Skeleton>
-
-        <template v-else>
+        <template v-if="!loadingGroups">
             <!-- Every product group, to switch here instead of only from the Store menu -->
-            <nav v-if="groups.length > 1" class="store-groups" :aria-label="__('message.store_product_groups')">
-                <RouterLink v-for="g in groups" :key="g.id" :to="`/store/${g.id}`" class="store-group"
-                            :class="{ active: g.id === selectedGroupId }" :aria-current="g.id === selectedGroupId ? 'page' : undefined">{{ g.name }}</RouterLink>
+            <nav v-if="groups.length > 1" class="mx-auto mb-6 flex flex-wrap justify-center gap-2" :aria-label="__('message.store_product_groups')">
+                <RouterLink v-for="g in groups" :key="g.id" :to="`/store/${g.id}`"
+                            class="rounded-full border border-solid px-[18px] py-2.5 text-[14px] font-semibold no-underline transition-colors"
+                            :class="g.id === selectedGroupId ? 'border-ink-1 bg-ink-1 text-white' : 'border-rule bg-surface text-ink-1 hover:border-portal-header hover:text-portal-header'"
+                            :aria-current="g.id === selectedGroupId ? 'page' : undefined">{{ g.name }}</RouterLink>
             </nav>
 
             <!-- Tagline only — the group heading is shown in the page header via setPageTitle() -->
-            <div v-if="currentGroup?.tagline" class="text-center mb-5">
-                <p class="text-muted">{{ currentGroup.tagline }}</p>
-            </div>
-
-            <!-- Products -->
-            <!-- Loading: a row of grey product cards -->
-            <Skeleton v-if="loadingProducts" class="row g-4 justify-content-center">
-                <div v-for="n in 3" :key="n" class="col-md-6 col-lg-4">
-                    <div class="skel-card p-4 d-flex flex-column gap-3"><span class="skel skel-lg" style="width: 55%"></span><span class="skel skel-xl" style="width: 40%"></span><span v-for="w in ['80%', '65%', '75%', '60%', '70%']" :key="w" class="skel" :style="{ width: w }"></span><span class="skel skel-xl mt-2"></span></div>
-                </div>
-            </Skeleton>
-            <div v-else-if="products.length === 0" class="text-center text-muted py-5">
-                {{ __('message.no_products_in_group') }}
-            </div>
-            <PricingTable
-                v-else
-                :products="products"
-                :currencySymbol="currencySymbol"
-                :cloudSubdomain="cloudSubdomain"
-                :dataCenters="dataCenters"
-                :terms="terms"
-                :defaultTerm="defaultTerm"
-                :termSavings="termSavings"
-            />
+            <p v-if="currentGroup?.tagline" class="m-0 mb-8 text-center text-ink-3">{{ currentGroup.tagline }}</p>
         </template>
+
+        <!-- loading: a row of plan cards in grey -->
+        <Skeleton v-if="loadingGroups || loadingProducts" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div v-for="n in 4" :key="n" class="client-panel-card flex flex-col gap-3">
+                <span class="skel skel-lg" style="width: 60%"></span><span class="skel" style="width: 85%"></span>
+                <span class="skel skel-xl my-3" style="width: 45%"></span><span class="skel skel-box !min-h-10"></span>
+                <span v-for="l in 5" :key="l" class="skel" :style="{ width: `${90 - l * 8}%` }"></span>
+            </div>
+        </Skeleton>
+        <p v-else-if="products.length === 0" class="m-0 py-12 text-center text-ink-3">
+            {{ __('message.no_products_in_group') }}
+        </p>
+        <PricingTable
+            v-else
+            :products="products"
+            :currencySymbol="currencySymbol"
+            :cloudSubdomain="cloudSubdomain"
+            :dataCenters="dataCenters"
+            :terms="terms"
+            :defaultTerm="defaultTerm"
+            :termSavings="termSavings"
+        />
     </div>
 </template>
 
 <script setup>
 import Skeleton from '@/pages/client/components/Skeleton.vue'
+import PricingTable from './components/PricingTable.vue'
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'

@@ -21,6 +21,7 @@ import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import { validateForm } from '@/helpers/formUtils.js'
 import ContactUsPage from '@/pages/client/pages/ContactUsPage.vue'
+import { store } from '@/themes/client/store.js'
 
 const contactInfoFixture = {
     address: '123 Main St',
@@ -47,9 +48,9 @@ describe('ContactUsPage.vue', () => {
                 plugins: [createTestingPinia()],
                 stubs: [
                     'alert',
-                    'phone-field',
+                    'phone-with-country-code',
                     'recaptcha-field',
-                    'loader',
+                    'custom-loader',
                     'router-link',
                 ],
             },
@@ -98,7 +99,7 @@ describe('ContactUsPage.vue', () => {
         const w = mount(ContactUsPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['alert', 'phone-field', 'recaptcha-field', 'loader', 'router-link'],
+                stubs: ['alert', 'phone-with-country-code', 'recaptcha-field', 'custom-loader', 'router-link'],
             },
         })
         await flushPromises()
@@ -153,7 +154,7 @@ describe('ContactUsPage.vue', () => {
         const w = mount(ContactUsPage, {
             global: {
                 plugins: [createTestingPinia({ initialState: { auth: { user: { first_name: 'Asha', last_name: 'Rao', email: 'asha@example.com' } } } })],
-                stubs: ['alert', 'phone-field', 'recaptcha-field', 'loader', 'router-link'],
+                stubs: ['alert', 'phone-with-country-code', 'recaptcha-field', 'custom-loader', 'router-link'],
             },
         })
         expect(w.vm.form.name).toBe('Asha Rao')
@@ -174,5 +175,14 @@ describe('ContactUsPage.vue', () => {
     it('onCountryChange sets the country_code with leading plus', () => {
         wrapper.vm.onCountryChange({ dialCode: '44' })
         expect(wrapper.vm.form.country_code).toBe('+44')
+    })
+
+    it('hands the mobile error to the theme store for the phone field', async () => {
+        wrapper.vm.setErrors({ mobile: 'Mobile is required' })
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({ Mobile: 'Mobile is required' })
+        wrapper.vm.onMobileInput('5')
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({})
     })
 })

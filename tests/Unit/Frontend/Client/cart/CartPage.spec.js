@@ -6,6 +6,10 @@ jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRout
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import CartPage from '@/pages/client/cart/CartPage.vue'
+import SummaryRow from '@/pages/client/cart/components/SummaryRow.vue'
+
+const MatIcon = { props: ['icon'], template: '<i :class="icon" />' }
+const discountRows = w => w.findAllComponents(SummaryRow).filter(r => r.props('kind') === 'discount')
 
 // Cart store state shape: { cart: <cart-object|null>, loading, error }
 // Getters (items, subtotal, etc.) derive from state.cart.
@@ -54,7 +58,7 @@ function createWrapper(cartState = emptyCartState, authState = { user: null, isA
                     },
                 }),
             ],
-            stubs: ['loader', 'cart-item-row', 'router-link'],
+            stubs: { 'reuse-loader': true, 'cart-item-row': true, 'router-link': true, 'mat-icon': MatIcon },
         },
     })
 }
@@ -87,19 +91,19 @@ describe('CartPage.vue', () => {
     it('shows coupon discount row when couponDiscount is greater than 0', async () => {
         wrapper = createWrapper(cartWithCoupon)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('.co-row.is-discount').exists()).toBeTruthy()
+        expect(discountRows(wrapper)).toHaveLength(1)
     })
 
     it('does not show coupon discount row when couponDiscount is 0', async () => {
         wrapper = createWrapper(cartWithItem)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('.co-row.is-discount').exists()).toBeFalsy()
+        expect(discountRows(wrapper)).toHaveLength(0)
     })
 
     it('checkout button is present when items exist', async () => {
         wrapper = createWrapper(cartWithItem)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('button.checkout').exists()).toBeTruthy()
+        expect(wrapper.find('[data-checkout]').exists()).toBeTruthy()
     })
 
     it('calls fetchCart on mount', async () => {
@@ -118,13 +122,13 @@ describe('CartPage.vue', () => {
         wrapper = mount(CartPage, {
             global: {
                 plugins: [createTestingPinia({ initialState: { cart: state, auth: { user: { id: 1 }, isAuthenticated: true }, alert: {} } })],
-                stubs: ['loader', 'cart-item-row', 'router-link', 'CartDomainModal'],
+                stubs: { 'reuse-loader': true, 'cart-item-row': true, 'router-link': true, CartDomainModal: true },
             },
         })
         const modal = () => wrapper.findComponent({ name: 'CartDomainModal' })
         expect(modal().props('show')).toBe(false)
 
-        await wrapper.find('button.checkout').trigger('click')
+        await wrapper.find('[data-checkout]').trigger('click')
 
         expect(modal().props('show')).toBe(true)
         expect(modal().props('items')).toHaveLength(1)
@@ -144,19 +148,13 @@ describe('CartPage.vue', () => {
         expect(wrapper.vm.removing).toBeNull()
     })
 
-    it('says 1 add-on, not 1 add-ons', () => {
-        wrapper = createWrapper(cartWithItem)
-        expect(wrapper.vm.addonText({ extras: [] })).toBe('message.cart_plan_only')
-        expect(wrapper.vm.addonText({ extras: [{ quantity: 1 }] })).toBe('message.cart_plan_with_addon')
-        expect(wrapper.vm.addonText({ extras: [{ quantity: 1 }, { quantity: 2 }] })).toBe('message.cart_plan_with_addons')
-    })
 
     it('keeps the domain modal open with the error when a domain is refused', async () => {
         const state = { ...cartWithItem, cart: { ...cartWithItem.cart, items: [{ ...cartWithItem.cart.items[0], require_domain: true, domain: null }] } }
         wrapper = mount(CartPage, {
             global: {
                 plugins: [createTestingPinia({ initialState: { cart: state, auth: { user: { id: 1 }, isAuthenticated: true }, alert: {} } })],
-                stubs: ['loader', 'cart-item-row', 'router-link', 'CartDomainModal'],
+                stubs: { 'reuse-loader': true, 'cart-item-row': true, 'router-link': true, CartDomainModal: true },
             },
         })
         const { useCartStore } = await import('@/core/stores/cart')

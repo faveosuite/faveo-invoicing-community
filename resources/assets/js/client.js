@@ -1,9 +1,8 @@
-import '../css/client.css'
+import '../css/client-app.css'
 import FloatingVue from 'floating-vue'
 import 'floating-vue/dist/style.css'
 // Imported at the entry so their CSS gets linked in prod: @vite only links CSS one import level deep.
 import 'flag-icons/css/flag-icons.min.css'
-import '@/components/Reusable/Alert.vue'
 import { createApp } from 'vue'
 import Client from './Client.vue'
 import clientRouter from './routes/client/clientRouter'
@@ -11,14 +10,12 @@ import pinia from './plugins/pinia.js'
 import i18n from './plugins/i18n.js'
 import VueProgressBarModule from '@aacassandra/vue3-progressbar'
 const VueProgressBar = VueProgressBarModule.default ?? VueProgressBarModule
-import { ServerTable } from 'v-tables-3'
-import SkeletonRows from '@/pages/client/components/SkeletonRows.vue'
 import mitt from 'mitt'
 
-import { components as themeComponents } from './themes/porto/index.js'
+import MatIcon from '@/themes/client/components/icons/MatIcon.vue'
+import clientTheme from '@/themes/client/index.js'
 
 import GlobalLoader  from './components/Reusable/GlobalLoader.vue'
-import Loader from './components/Reusable/Loader.vue'
 import { setupLoaderInterceptors } from './plugins/axios.js'
 import DateTimePlugin from './plugins/dateTime.js'
 import { useDateTimeStore } from './core/stores/dateTimeStore.js'
@@ -26,7 +23,7 @@ import { useAuthStore } from './core/stores/auth.js'
 import { initSentry, Sentry } from './plugins/sentry.js'
 
 const progressBarOptions = {
-    color: 'rgb(0, 154, 186)',
+    color: 'var(--color-portal-header)',
     failedColor: 'red',
     thickness: '3px',
     transition: { speed: '2s', opacity: '0.6s' },
@@ -47,17 +44,12 @@ app.config.errorHandler = (err, instance, info) => {
     Sentry.captureException(err)
 }
 
-Object.entries(themeComponents).forEach(([name, component]) => {
-    app.component(name, component)
-})
-
+app.component('mat-icon', MatIcon)
 app.component('global-loader',  GlobalLoader)
-app.component('loader', Loader)
-app.component('spinner-loader', Loader)
 
 app.use(pinia)
+app.use(clientTheme)
 app.use(DateTimePlugin)
-app.use(ServerTable, {}, 'bootstrap4', { noResultsRow: SkeletonRows }) // lists load with placeholder rows
 
 app.use(clientRouter)
 globalThis.__router = clientRouter

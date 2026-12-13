@@ -2,256 +2,181 @@
   <!-- One page, like the cart: 1 Billing details, 2 Payment (the chosen method opens below it: card fields
        inline, Razorpay's own window), and the order summary on the side. A cart becomes an invoice on
        "Continue to payment", then this same page pays it (?invoice=ID). -->
-  <div class="main shop pb-4">
-    <div class="container pt-4">
-      <!-- Loading -->
-      <div v-if="loading && !summaryItems.length" class="row justify-content-center py-3"><loader /></div>
+  <div class="pb-6">
+    <!-- Loading -->
+<Skeleton v-if="loading && !summaryItems.length" class="grid items-start gap-5 lg:grid-cols-3">
+      <div class="flex flex-col gap-4 lg:col-span-2"><Skeleton v-for="n in 2" :key="n" card title :lines="2" /></div>
+      <Skeleton card title :lines="4" />
+    </Skeleton>
 
-      <!-- Empty / not found -->
-      <div v-else-if="isEmpty" class="d-flex flex-column align-items-center justify-content-center text-center py-6">
-        <template v-if="mode === 'invoice'">
-          <i class="fas fa-file-invoice fa-3x text-color-grey-lighten mb-3 d-block" aria-hidden="true"></i>
-          <p class="text-color-grey mb-0">{{ invError || __('message.err_msg') }}</p>
-          <RouterLink to="/my-invoices" class="btn btn-light mt-3">{{ __('message.back_to_invoices') }}</RouterLink>
-        </template>
-        <template v-else>
-          <div class="empty-state">
-            <span class="empty-state-icon" aria-hidden="true"><i class="fas fa-shopping-cart"></i></span>
-            <h2 class="empty-state-title">{{ __('message.cart_empty_title') }}</h2>
-            <p class="empty-state-text">{{ __('message.cart_empty_hint') }}</p>
-            <RouterLink to="/store" class="btn btn-primary btn-modern btn-px-4">{{ __('message.browse_products') }}</RouterLink>
-          </div>
-        </template>
-      </div>
+    <!-- Empty / not found -->
+    <StatusCard v-else-if="isEmpty && mode === 'invoice'" icon="fas fa-file-invoice" :text="invError || __('message.err_msg')"
+                to="/my-invoices" :linkLabel="__('message.back_to_invoices')" alt />
+    <StatusCard v-else-if="isEmpty" icon="fas fa-shopping-cart" :title="__('message.cart_empty_title')" :text="__('message.cart_empty_hint')"
+                to="/store" :linkLabel="__('message.browse_products')" />
 
-      <!-- Checkout -->
-      <div v-else class="pb-5">
-        <RouterLink :to="mode === 'invoice' ? '/my-invoices' : '/cart'" class="co-link mb-3">
-          <i class="fas fa-arrow-left" aria-hidden="true"></i>{{ mode === 'invoice' ? __('message.back_to_invoices') : __('message.co_back_to_cart') }}
-        </RouterLink>
-        <div class="row g-4">
-          <div class="col-lg-7 col-xl-8">
-            <!-- 1. Billing details: who the invoice is made out to (tax follows this address) -->
-            <section v-if="mode === 'cart' && cartStore.billing" class="cart-item co-step" aria-labelledby="bill-h">
-              <div class="co-step-head">
-                <h2 id="bill-h" class="co-step-title"><span class="co-step-num" aria-hidden="true">1</span>{{ __('message.co_billing_details') }}</h2>
-                <RouterLink to="/my-profile" class="co-link">{{ __('message.edit') }}<span class="visually-hidden"> {{ __('message.co_billing_details') }}</span></RouterLink>
-              </div>
-              <!-- Label : value rows; the address on one line, as it prints on the invoice -->
-              <dl class="co-billing mb-0">
-                <dt>{{ __('message.name') }}</dt>
-                <dd>{{ cartStore.billing.name }}</dd>
-                <template v-if="cartStore.billing.company">
-                  <dt>{{ __('message.company') }}</dt>
-                  <dd>{{ cartStore.billing.company }}</dd>
-                </template>
-                <template v-if="cartStore.billing.address.length">
-                  <dt>{{ __('message.address') }}</dt>
-                  <dd>{{ cartStore.billing.address.join(', ') }}</dd>
-                </template>
-                <template v-if="cartStore.billing.email">
-                  <dt>{{ __('message.email') }}</dt>
-                  <dd class="text-break">{{ cartStore.billing.email }}</dd>
-                </template>
-                <template v-if="cartStore.billing.gstin">
-                  <dt>{{ __('message.gstin') }}</dt>
-                  <dd>{{ cartStore.billing.gstin }}</dd>
-                </template>
-              </dl>
-              <p v-if="!cartStore.billing.address.length" class="co-note mt-2 mb-0" role="status">
-                <i class="fas fa-info-circle me-1" aria-hidden="true"></i>{{ __('message.co_billing_missing') }}
-              </p>
-            </section>
+    <!-- Checkout -->
+    <template v-else>
+      <BackLink :to="mode === 'invoice' ? '/my-invoices' : '/cart'" :label="mode === 'invoice' ? __('message.back_to_invoices') : __('message.co_back_to_cart')" />
+      <div class="grid items-start gap-5 lg:grid-cols-3">
+        <div class="flex min-w-0 flex-col gap-5 lg:col-span-2">
+          <!-- 1. Billing details: who the invoice is made out to (tax follows this address) -->
+          <section v-if="mode === 'cart' && cartStore.billing" class="client-panel-card" aria-labelledby="bill-h">
+            <div :class="stepHead">
+              <h2 id="bill-h" :class="stepTitle"><span :class="stepNum" aria-hidden="true">1</span>{{ __('message.co_billing_details') }}</h2>
+              <RouterLink to="/my-profile" :class="link">{{ __('message.edit') }}<span class="sr-only"> {{ __('message.co_billing_details') }}</span></RouterLink>
+            </div>
+            <!-- Label : value rows; the address on one line, as it prints on the invoice -->
+            <dl class="m-0 grid grid-cols-[minmax(0,8rem)_1fr] gap-x-4 gap-y-2 text-[13px]">
+              <template v-for="row in billingRows" :key="row.label">
+                <dt class="text-ink-3">{{ row.label }}</dt>
+                <dd class="m-0 min-w-0 break-words text-ink-1">{{ row.value }}</dd>
+              </template>
+            </dl>
+            <p v-if="!cartStore.billing.address.length" class="m-0 mt-3 flex items-start gap-2 text-xs text-ink-3" role="status">
+              <mat-icon icon="fas fa-info-circle" class="mt-0.5 shrink-0" />{{ __('message.co_billing_missing') }}
+            </p>
+          </section>
 
-            <!-- 2. Payment -->
-            <section class="cart-item co-step" aria-labelledby="pay-h">
-              <div class="co-step-head">
-                <h2 id="pay-h" class="co-step-title"><span v-if="mode === 'cart' && cartStore.billing" class="co-step-num" aria-hidden="true">2</span>{{ mode === 'invoice' ? __('message.co_pay_invoice', { number: invoice.number }) : __('message.co_payment_method') }}</h2>
-                <span v-if="mode === 'invoice'" class="badge rounded-pill" :class="statusBadge.cls">{{ statusBadge.label }}</span>
-              </div>
+          <!-- 2. Payment -->
+          <section class="client-panel-card" aria-labelledby="pay-h">
+            <div :class="stepHead">
+              <h2 id="pay-h" :class="stepTitle"><span v-if="mode === 'cart' && cartStore.billing" :class="stepNum" aria-hidden="true">2</span>{{ mode === 'invoice' ? __('message.co_pay_invoice', { number: invoice.number }) : __('message.co_payment_method') }}</h2>
+              <span v-if="mode === 'invoice'" data-invoice-status class="shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold" :class="statusBadge.cls">{{ statusBadge.label }}</span>
+            </div>
 
-              <!-- Nothing left to charge (free / trial / credit covers it): no method to pick -->
-              <p v-if="!requiresGateway" class="co-note mb-0">{{ __('message.co_nothing_to_pay') }}</p>
-              <fieldset v-else :disabled="busy || placing">
-                <legend class="visually-hidden">{{ __('message.co_choose_payment') }}</legend>
-                <p v-if="!gateways.length" class="co-note mb-0">{{ __('message.no_payment_gateway') }}</p>
-                <div v-for="gateway in gateways" :key="gateway.name" class="co-payopt" :class="{ 'is-selected': selectedGateway === gateway.name }">
-                  <label class="co-payopt-head">
-                    <input v-model="selectedGateway" type="radio" class="form-check-input" name="payment_gateway" :value="gateway.name" />
-                    <span class="flex-grow-1 min-w-0">
-                      <span class="d-block fw-semibold text-color-dark">{{ gatewayTitle(gateway.name) }}</span>
-                      <span class="co-note">{{ gatewayNote(gateway.name) }}</span>
+            <!-- Nothing left to charge (free / trial / credit covers it): no method to pick -->
+            <p v-if="!requiresGateway" class="m-0 text-[13px] text-ink-3">{{ __('message.co_nothing_to_pay') }}</p>
+            <fieldset v-else :disabled="busy || placing" class="m-0 min-w-0 border-0 p-0">
+              <legend class="sr-only">{{ __('message.co_choose_payment') }}</legend>
+              <p v-if="!gateways.length" class="m-0 text-[13px] text-ink-3">{{ __('message.no_payment_gateway') }}</p>
+              <div class="flex flex-col gap-3">
+                <RadioCard v-for="gateway in gateways" :key="gateway.name" v-model="selectedGateway" name="payment_gateway" :value="gateway.name">
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-sm font-semibold text-ink-1">{{ gatewayTitle(gateway.name) }}</span>
+                      <span class="text-xs text-ink-3">{{ gatewayNote(gateway.name) }}</span>
                     </span>
-                    <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" alt="" width="100" height="24" @error="$event.target.remove()" />
-                  </label>
+                    <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" alt="" width="100" height="24" class="h-6 w-auto max-w-[100px] shrink-0 object-contain" @error="$event.target.remove()" />
 
                   <!-- Card fields (Stripe iframes), inside the Card option once the payment is set up -->
-                  <div v-if="selectedGateway === gateway.name && isStripe(gateway.name) && showCardForm" class="co-payopt-body">
-                    <div class="d-flex align-items-center justify-content-between mb-1">
-                      <label id="card-number-label" for="card-number" class="form-label fw-semibold mb-0" @click="card.focus('number')">{{ __('message.card_number') }}</label>
-                      <span class="d-flex gap-1">
-                        <img :src="`${baseUrl}/images/logo/cards/visa.svg`" alt="Visa" height="20" width="30">
-                        <img :src="`${baseUrl}/images/logo/cards/mastercard.svg`" alt="Mastercard" height="20" width="30">
-                        <img :src="`${baseUrl}/images/logo/cards/amex.svg`" alt="American Express" height="20" width="30">
-                      </span>
-                    </div>
-                    <div id="card-number" class="form-control h-auto py-3" :class="{ 'is-invalid': cardErrors.number }"></div>
-                    <div class="invalid-feedback d-block" aria-live="polite">{{ cardErrors.number }}</div>
-                    <div class="row g-3 mt-0">
-                      <div class="col-6">
-                        <label id="card-expiry-label" for="card-expiry" class="form-label fw-semibold mb-1" @click="card.focus('expiry')">{{ __('message.expiry_date') }}</label>
-                        <div id="card-expiry" class="form-control h-auto py-3" :class="{ 'is-invalid': cardErrors.expiry }"></div>
-                        <div class="invalid-feedback d-block" aria-live="polite">{{ cardErrors.expiry }}</div>
+                  <template #below><div v-if="selectedGateway === gateway.name && isStripe(gateway.name) && showCardForm" class="grid grid-cols-2 gap-x-3 gap-y-1 border-0 border-t border-solid border-rule-soft p-4">
+                    <div v-for="f in CARD_FIELDS" :key="f.key" :class="f.key === 'number' ? 'col-span-2' : 'col-span-1'">
+                      <div class="mb-1 flex items-center justify-between gap-2">
+                        <!-- Stripe's fields are iframes: the label focuses the field itself -->
+                        <label :id="`card-${f.key}-label`" :for="`card-${f.key}`" class="client-auth-label !mb-0" @click="card.focus(f.key)">{{ __(f.label) }}</label>
+                        <span v-if="f.key === 'number'" class="flex gap-1">
+                          <img v-for="brand in CARD_BRANDS" :key="brand.file" :src="`${baseUrl}/images/logo/cards/${brand.file}.svg`" :alt="brand.name" height="20" width="30">
+                        </span>
                       </div>
-                      <div class="col-6">
-                        <label id="card-cvc-label" for="card-cvc" class="form-label fw-semibold mb-1" @click="card.focus('cvc')">{{ __('message.cvc') }}</label>
-                        <div id="card-cvc" class="form-control h-auto py-3" :class="{ 'is-invalid': cardErrors.cvc }"></div>
-                        <div class="invalid-feedback d-block" aria-live="polite">{{ cardErrors.cvc }}</div>
-                      </div>
+                      <div :id="`card-${f.key}`" class="rounded-[4px] border border-solid bg-white px-3 py-3"
+                           :class="cardErrors[f.key] ? 'border-state-bad' : 'border-portal-input'"></div>
+                      <div class="min-h-5 text-xs text-state-bad-ink" aria-live="polite">{{ cardErrors[f.key] }}</div>
                     </div>
-                  </div>
-                </div>
-                <p v-if="selectedFee" class="co-note mt-3 mb-0" role="status">
-                  <i class="fas fa-info-circle me-1" aria-hidden="true"></i>{{ mode === 'invoice' ? __('message.co_fee_included', { fee: selectedFee }) : __('message.co_fee_note', { fee: selectedFee }) }}
-                </p>
-              </fieldset>
-
-              <AppAlert componentName="payment" class="mt-4 mb-0" />
-              <button type="button" class="btn btn-primary btn-modern w-100 py-3 mt-3 co-pay-btn"
-                      :disabled="!canProceed" :aria-describedby="needsGatewayChoice ? 'proceed-hint' : undefined" @click="proceed">
-                <span v-if="placing || busy" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-                <i v-else class="fas fa-lock me-2" aria-hidden="true"></i>{{ payLabel }}
-              </button>
-              <p v-if="renews" class="co-note text-center mt-2 mb-0">{{ __('message.co_renews_note') }}</p>
-              <p v-if="needsGatewayChoice" id="proceed-hint" class="co-note text-center mt-2 mb-0">{{ __('message.co_choose_payment_hint') }}</p>
-              <p class="co-note text-center mt-3 mb-0">
-                <i class="fas fa-shield-alt me-1" aria-hidden="true"></i>{{ isStripe(selectedGateway) ? __('message.co_card_note') : __('message.co_secure_payments') }}
+                  </div></template>
+                </RadioCard>
+              </div>
+              <p v-if="selectedFee" class="m-0 mt-3 flex items-start gap-2 text-xs text-ink-3" role="status">
+                <mat-icon icon="fas fa-info-circle" class="mt-0.5 shrink-0" />{{ mode === 'invoice' ? __('message.co_fee_included', { fee: selectedFee }) : __('message.co_fee_note', { fee: selectedFee }) }}
               </p>
-            </section>
-          </div>
+            </fieldset>
 
-          <!-- Order summary -->
-          <div class="col-lg-5 col-xl-4">
-            <aside class="co-card co-summary cart-summary" aria-labelledby="sum-h">
-              <div class="co-card-header">
-                <h2 id="sum-h" class="co-title">{{ __('message.cart_totals') }}</h2>
-                <RouterLink v-if="mode === 'cart'" to="/cart" class="co-link">{{ __('message.co_edit_cart') }}</RouterLink>
-              </div>
-              <div class="co-card-body">
-                <!-- Each plan: its period (before and after the offer), then its add-ons -->
-                <div v-for="item in summaryItems" :key="item.id" class="cart-sum-item">
-                  <div class="fw-semibold text-color-dark text-break">{{ item.name }}<template v-if="item.quantity > 1"> × {{ item.quantity }}</template></div>
-                  <div class="co-row">
-                    <span>{{ item.line }}</span>
-                    <span class="co-amt"><s v-if="item.was" class="cart-sum-was">{{ symbol }}{{ item.was }}</s>{{ symbol }}{{ item.amount }}</span>
-                  </div>
-                  <div v-for="(extra, i) in item.extras" :key="i" class="co-row">
-                    <span>{{ extra.label }}</span>
-                    <span v-if="extra.amount" class="co-amt">+{{ symbol }}{{ extra.amount }}</span>
-                  </div>
-                </div>
-
-                <div aria-live="polite" :aria-busy="loading" :class="{ 'co-busy': loading }" class="co-sum-totals">
-                  <!-- Cart mode -->
-                  <template v-if="mode === 'cart'">
-                    <div class="co-row">
-                      <span>{{ __('message.subtotal') }} <span v-if="toNumber(cartStore.taxTotal) > 0 && cartStore.taxLabel" class="co-note">(ex. {{ cartStore.taxLabel }})</span></span>
-                      <span class="co-amt">{{ symbol }}{{ cartStore.subtotalExTax }}</span>
-                    </div>
-                    <div v-if="toNumber(cartStore.couponDiscount) > 0" class="co-row is-discount align-items-center">
-                      <span class="d-inline-flex align-items-center gap-1">
-                        {{ __('message.coupon') }}: <strong>{{ cartStore.couponCode }}</strong>
-                        <button type="button" class="btn btn-sm p-0 px-1 border-0 text-color-grey" :aria-label="`${__('message.remove')} ${cartStore.couponCode}`" @click="removeCoupon">
-                          <i class="fas fa-times" aria-hidden="true"></i>
-                        </button>
-                      </span>
-                      <span class="co-amt">−{{ symbol }}{{ cartStore.couponDiscount }}</span>
-                    </div>
-                    <div v-for="tax in cartStore.taxes" :key="tax.label" class="co-row">
-                      <span>{{ tax.rate ? `${tax.label} ${tax.rate}%` : tax.label }}</span>
-                      <span class="co-amt">{{ symbol }}{{ tax.amount }}</span>
-                    </div>
-                    <div v-if="toNumber(cartCreditPreview) > 0" class="co-row is-discount">
-                      <span>{{ __('message.co_credit_balance') }}</span>
-                      <span class="co-amt">−{{ symbol }}{{ cartCreditPreview }}</span>
-                    </div>
-                    <div class="co-row is-total">
-                      <span>{{ __('message.total') }}</span>
-                      <span class="co-amt">{{ symbol }}{{ cartTotalPreview }}</span>
-                    </div>
-                  </template>
-
-                  <!-- Invoice mode: totals are final -->
-                  <template v-else>
-                    <div v-if="invSummary.subtotal_ex_tax !== undefined" class="co-row">
-                      <span>{{ __('message.subtotal') }} <span v-if="toNumber(invSummary.tax_total) > 0 && invSummary.tax_label" class="co-note">(ex. {{ invSummary.tax_label }})</span></span>
-                      <span class="co-amt">{{ symbol }}{{ invSummary.subtotal_ex_tax }}</span>
-                    </div>
-                    <div v-if="toNumber(invSummary.discount) > 0" class="co-row is-discount">
-                      <span>{{ invSummary.coupon_code ? __('message.coupon') + ':' : __('message.discount') }} <strong v-if="invSummary.coupon_code">{{ invSummary.coupon_code }}</strong></span>
-                      <span class="co-amt">−{{ symbol }}{{ invSummary.discount }}</span>
-                    </div>
-                    <div v-for="(tax, i) in (invSummary.taxes || [])" :key="i" class="co-row">
-                      <span>{{ tax.rate ? `${tax.label} ${tax.rate}%` : tax.label }}</span>
-                      <span class="co-amt">{{ symbol }}{{ tax.amount }}</span>
-                    </div>
-                    <div v-if="invPaidNumber > 0" class="co-row is-discount">
-                      <span>{{ __('message.co_already_paid') }}</span>
-                      <span class="co-amt">−{{ symbol }}{{ invPaid }}</span>
-                    </div>
-                    <div v-if="invCreditAppliedNumber > 0" class="co-row is-discount">
-                      <span>{{ __('message.co_credit_balance') }}</span>
-                      <span class="co-amt">−{{ symbol }}{{ invCreditApplied }}</span>
-                    </div>
-                    <div v-if="toNumber(feeAmount) > 0" class="co-row">
-                      <span>{{ __('message.processing_fee') }}<template v-if="feePercent"> ({{ feePercent }}%)</template></span>
-                      <span class="co-amt">{{ symbol }}{{ feeAmount }}</span>
-                    </div>
-                    <div class="co-row is-total">
-                      <span>{{ __('message.co_total_payable') }}</span>
-                      <span class="co-amt">{{ symbol }}{{ payable }}</span>
-                    </div>
-                  </template>
-                </div>
-
-                <!-- Credit balance: all or nothing -->
-                <ClientCheckbox v-if="availableCreditNumber > 0 && toNumber(grandTotal) > 0" class="co-credit mt-3" name="use_credit"
-                                :modelValue="useCredit" :disabled="loading || busy" @update:modelValue="v => { useCredit = v; onToggleCredit() }">
-                  {{ __('message.co_use_credit') }} <span class="co-note d-block">{{ __('message.co_available', { amount: symbol + availableCredit }) }}</span>
-                </ClientCheckbox>
-
-                <!-- Coupon (cart only): a link that opens the field; once applied it's a summary row -->
-                <div v-if="mode === 'cart' && !cartStore.couponCode && toNumber(cartStore.subtotal) > 0" class="mt-3">
-                  <button v-if="!couponOpen" type="button" class="co-link" :aria-expanded="false" aria-controls="coupon-box" @click="openCoupon">
-                    {{ __('message.co_have_coupon') }}
-                  </button>
-                  <div v-else id="coupon-box">
-                    <ClientField ref="couponEl" class="co-coupon" name="coupon_code" :label="__('message.coupon_code')" autocomplete="off" :spellcheck="false"
-                                 :placeholder="__('message.co_enter_code')" :disabled="couponBusy" :error="couponError"
-                                 v-model="couponInput" @update:modelValue="couponError = ''" @keyup.enter="applyCode">
-                      <template #append>
-                        <button type="button" class="co-coupon-btn" :disabled="!couponInput || couponBusy" @click="applyCode">
-                          <span v-if="couponBusy" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                          {{ couponBusy ? __('message.co_applying') : __('message.apply') }}
-                        </button>
-                      </template>
-                    </ClientField>
-                  </div>
-                </div>
-
-                <p v-if="mode === 'cart' && cartStore.savings" class="cart-saving"><i class="fas fa-tag" aria-hidden="true"></i>{{ __('message.cart_you_save', { amount: symbol + cartStore.savings }) }}</p>
-                <p v-if="mode === 'invoice'" class="co-note mt-3 mb-0"><i class="fas fa-lock me-1" aria-hidden="true"></i>{{ __('message.co_invoice_final') }}</p>
-              </div>
-            </aside>
-          </div>
+            <div class="mt-4"><alert componentName="payment" /></div>
+            <button type="button" data-pay class="client-btn mt-3 !h-12 w-full !text-[16px]"
+                    :disabled="!canProceed" :aria-describedby="needsGatewayChoice ? 'proceed-hint' : undefined" @click="proceed">
+              <mat-icon :icon="placing || busy ? 'fas fa-circle-notch fa-spin' : 'fas fa-lock'" />{{ payLabel }}
+            </button>
+            <p v-if="renews" data-renews-note :class="[note, 'mt-2']">{{ __('message.co_renews_note') }}</p>
+            <p v-if="needsGatewayChoice" id="proceed-hint" :class="[note, 'mt-2']">{{ __('message.co_choose_payment_hint') }}</p>
+            <p :class="[note, 'mt-3']">
+              <mat-icon icon="fas fa-shield-alt" class="me-1" />{{ isStripe(selectedGateway) ? __('message.co_card_note') : __('message.co_secure_payments') }}
+            </p>
+          </section>
         </div>
-      </div>
-    </div>
 
+        <!-- Order summary -->
+        <OrderSummary :items="summaryItems" :symbol="symbol" :busy="loading"
+                      :savings="mode === 'cart' ? cartStore.savings : null">
+          <template v-if="mode === 'cart'" #action>
+            <RouterLink to="/cart" :class="link">{{ __('message.co_edit_cart') }}</RouterLink>
+          </template>
+
+          <div aria-live="polite">
+            <!-- Cart mode -->
+            <template v-if="mode === 'cart'">
+              <SummaryRow :amount="symbol + cartStore.subtotalExTax">
+                {{ __('message.subtotal') }} <span v-if="toNumber(cartStore.taxTotal) > 0 && cartStore.taxLabel" class="text-xs text-ink-3">(ex. {{ cartStore.taxLabel }})</span>
+              </SummaryRow>
+              <SummaryRow v-if="toNumber(cartStore.couponDiscount) > 0" kind="discount" :amount="`−${symbol}${cartStore.couponDiscount}`">
+                <span class="inline-flex items-center gap-1">
+                  {{ __('message.coupon') }}: <strong>{{ cartStore.couponCode }}</strong>
+                  <button type="button" data-remove-coupon class="flex size-5 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-ink-3 hover:text-state-bad"
+                          :aria-label="`${__('message.remove')} ${cartStore.couponCode}`" @click="removeCoupon">
+                    <mat-icon icon="fas fa-times" />
+                  </button>
+                </span>
+              </SummaryRow>
+              <SummaryRow v-for="tax in cartStore.taxes" :key="tax.label" :amount="symbol + tax.amount">{{ taxLabel(tax) }}</SummaryRow>
+              <SummaryRow v-if="toNumber(cartCreditPreview) > 0" kind="discount" :amount="`−${symbol}${cartCreditPreview}`">{{ __('message.co_credit_balance') }}</SummaryRow>
+              <SummaryRow kind="total" :amount="symbol + cartTotalPreview">{{ __('message.total') }}</SummaryRow>
+            </template>
+
+            <!-- Invoice mode: totals are final -->
+            <template v-else>
+              <SummaryRow v-if="invSummary.subtotal_ex_tax !== undefined" :amount="symbol + invSummary.subtotal_ex_tax">
+                {{ __('message.subtotal') }} <span v-if="toNumber(invSummary.tax_total) > 0 && invSummary.tax_label" class="text-xs text-ink-3">(ex. {{ invSummary.tax_label }})</span>
+              </SummaryRow>
+              <SummaryRow v-if="toNumber(invSummary.discount) > 0" kind="discount" :amount="`−${symbol}${invSummary.discount}`">
+                {{ invSummary.coupon_code ? __('message.coupon') + ':' : __('message.discount') }} <strong v-if="invSummary.coupon_code">{{ invSummary.coupon_code }}</strong>
+              </SummaryRow>
+              <SummaryRow v-for="(tax, i) in (invSummary.taxes || [])" :key="i" :amount="symbol + tax.amount">{{ taxLabel(tax) }}</SummaryRow>
+              <SummaryRow v-if="invPaidNumber > 0" kind="discount" :amount="`−${symbol}${invPaid}`">{{ __('message.co_already_paid') }}</SummaryRow>
+              <SummaryRow v-if="invCreditAppliedNumber > 0" kind="discount" :amount="`−${symbol}${invCreditApplied}`">{{ __('message.co_credit_balance') }}</SummaryRow>
+              <SummaryRow v-if="toNumber(feeAmount) > 0" :amount="symbol + feeAmount">
+                {{ __('message.processing_fee') }}<template v-if="feePercent"> ({{ feePercent }}%)</template>
+              </SummaryRow>
+              <SummaryRow kind="total" :amount="symbol + payable">{{ __('message.co_total_payable') }}</SummaryRow>
+            </template>
+          </div>
+
+          <!-- Credit balance: all or nothing -->
+          <ClientCheckbox v-if="availableCreditNumber > 0 && toNumber(grandTotal) > 0" class="!mb-0 mt-3" name="use_credit"
+                          :modelValue="useCredit" :disabled="loading || busy" @update:modelValue="v => { useCredit = v; onToggleCredit() }">
+            {{ __('message.co_use_credit') }} <span class="block text-xs text-ink-3">{{ __('message.co_available', { amount: symbol + availableCredit }) }}</span>
+          </ClientCheckbox>
+
+          <!-- Coupon (cart only): the link stays and toggles the field below it; once applied it's a summary row -->
+          <div v-if="mode === 'cart' && !cartStore.couponCode && toNumber(cartStore.subtotal) > 0" class="mt-3 border-0 border-t border-solid border-rule-soft pt-3">
+            <button type="button" class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-start text-[13px] font-medium text-portal-header"
+                    :aria-expanded="couponOpen ? 'true' : 'false'" aria-controls="coupon-box" @click="toggleCoupon">
+              <mat-icon icon="fas fa-tag" />
+              <span class="flex-1">{{ __('message.co_have_coupon') }}</span>
+            </button>
+            <div v-if="couponOpen" id="coupon-box" class="mt-3">
+              <ClientField ref="couponEl" class="!mb-0" name="coupon_code" :ariaLabel="__('message.coupon_code')" autocomplete="off" :spellcheck="false"
+                           :placeholder="__('message.co_enter_code')" :disabled="couponBusy" :error="couponError"
+                           v-model="couponInput" @update:modelValue="couponError = ''" @keyup.enter="applyCode">
+                <template #append>
+                  <button type="button" class="client-btn ms-2 !h-auto shrink-0 !px-4" :disabled="!couponInput || couponBusy" @click="applyCode">
+                    <mat-icon v-if="couponBusy" icon="fas fa-circle-notch fa-spin" />
+                    {{ couponBusy ? __('message.co_applying') : __('message.apply') }}
+                  </button>
+                </template>
+              </ClientField>
+            </div>
+          </div>
+
+          <template v-if="mode === 'invoice'" #footer>
+            <p class="m-0 mt-3 flex items-center gap-1.5 text-xs text-ink-3"><mat-icon icon="fas fa-lock" />{{ __('message.co_invoice_final') }}</p>
+          </template>
+        </OrderSummary>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup>
+import RadioCard from '@/themes/client/components/form/RadioCard.vue'
+import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCartStore } from '@/core/stores/cart'
@@ -260,8 +185,13 @@ import http, { parseErrorMessage } from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { useInvoicePayment } from '@/core/composables/useInvoicePayment'
-import ClientField from '@/themes/porto/components/forms/ClientField.vue'
-import ClientCheckbox from '@/themes/porto/components/forms/ClientCheckbox.vue'
+import ClientField from '@/themes/client/components/form/ClientField.vue'
+import ClientCheckbox from '@/themes/client/components/form/ClientCheckbox.vue'
+import BackLink from '../cart/components/BackLink.vue'
+import OrderSummary from '../cart/components/OrderSummary.vue'
+import StatusCard from '../cart/components/StatusCard.vue'
+import SummaryRow from '../cart/components/SummaryRow.vue'
+import { cartSummaryLine } from '../cart/components/useCartLine'
 
 const baseUrl = useBaseUrl()
 
@@ -350,25 +280,44 @@ const summaryItems = computed(() => {
       extras: (it.extras ?? []).map(e => ({ label: e.quantity > 1 ? `${e.label} × ${e.quantity}` : e.label, amount: null })),
     }))
   }
-  return cartStore.items.map(it => {
-    const addons = (it.extras ?? []).filter(e => e.quantity > 0).length
-    return {
-      id: it.id,
-      name: it.name,
-      quantity: it.quantity,
-      line: it.period ? __('message.cart_period_line', { term: it.period }) : __('message.cart_base_plan'),
-      amount: it.plan_total,
-      was: it.plan_original_total,
-      extras: addons ? [{ label: addons === 1 ? __('message.cart_plan_with_addon') : __('message.cart_plan_with_addons', { count: addons }), amount: it.extras_total }] : [],
-    }
-  })
+  return cartStore.items.map(cartSummaryLine)
 })
 
 // Invoice status pill (invoice mode).
 const statusBadge = computed(() => ({
-  success: { label: __('message.paid'), cls: 'text-bg-success' },
-  'partially paid': { label: __('message.partially_paid'), cls: 'text-bg-warning' },
-}[invoice.value.status] ?? { label: __('message.unpaid'), cls: 'text-bg-warning' }))
+  success: { label: __('message.paid'), cls: 'bg-state-ok-bg text-state-ok-ink' },
+  'partially paid': { label: __('message.partially_paid'), cls: 'bg-state-warn-bg text-state-warn-ink' },
+}[invoice.value.status] ?? { label: __('message.unpaid'), cls: 'bg-state-warn-bg text-state-warn-ink' }))
+
+// Billing details as label / value rows (the address on one line, as it prints on the invoice)
+const billingRows = computed(() => {
+  const b = cartStore.billing ?? {}
+  return [
+    { label: __('message.name'), value: b.name },
+    { label: __('message.company'), value: b.company },
+    { label: __('message.address'), value: (b.address ?? []).join(', ') },
+    { label: __('message.email'), value: b.email },
+    { label: __('message.gstin'), value: b.gstin },
+  ].filter((row, i) => i === 0 || row.value)
+})
+
+const taxLabel = tax => (tax.rate ? `${tax.label} ${tax.rate}%` : tax.label)
+
+// Stripe's three card fields: the payment code mounts into #card-number / #card-expiry / #card-cvc
+const CARD_FIELDS = [
+  { key: 'number', label: 'message.card_number' },
+  { key: 'expiry', label: 'message.expiry_date' },
+  { key: 'cvc', label: 'message.cvc' },
+]
+const CARD_BRANDS = [{ file: 'visa', name: 'Visa' }, { file: 'mastercard', name: 'Mastercard' }, { file: 'amex', name: 'American Express' }]
+
+// Shared looks of the step cards
+const stepHead = 'mb-4 flex items-center justify-between gap-3'
+// no title margin of its own: stepHead spaces the row, and the Edit link centres on the title
+const stepTitle = 'client-card-title !mb-0'
+const stepNum = 'flex size-7 shrink-0 items-center justify-center rounded-full bg-portal-header text-[13px] font-bold text-portal-btn-fg'
+const link = 'text-[13px] font-medium text-portal-header no-underline hover:underline'
+const note = 'm-0 text-center text-xs text-ink-3'
 
 // Each method's name and one line under it.
 const isStripe = name => (name ?? '').toLowerCase() === 'stripe'
@@ -469,8 +418,10 @@ watch(gateways, (gws) => {
   if (gws.length && !selectedGateway.value) selectedGateway.value = gws[0].name
 }, { immediate: true })
 
-async function openCoupon() {
-  couponOpen.value = true
+// The link opens the field and closes it again (closing drops a half-typed code and its error)
+async function toggleCoupon() {
+  couponOpen.value = !couponOpen.value
+  if (!couponOpen.value) { couponInput.value = ''; couponError.value = ''; return }
   await nextTick()
   couponEl.value?.$el.querySelector('input')?.focus()
 }
@@ -529,7 +480,3 @@ async function submitOrder() {
   }
 }
 </script>
-
-<style scoped>
-.min-w-0 { min-width: 0; }
-</style>

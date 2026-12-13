@@ -96,7 +96,7 @@ describe('InvoiceShow.vue', () => {
         wrapper = mount(InvoiceShow, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'],
             },
         })
     })
@@ -117,7 +117,7 @@ describe('InvoiceShow.vue', () => {
 
     it('hides loader after fetch completes', async () => {
         await flushPromises()
-        expect(wrapper.find('loader-stub').exists()).toBeFalsy()
+        expect(wrapper.find('custom-loader-stub').exists()).toBeFalsy()
     })
 
     it('displays invoice number after load', async () => {
@@ -138,7 +138,7 @@ describe('InvoiceShow.vue', () => {
 
     it('renders line items table', async () => {
         await flushPromises()
-        expect(wrapper.find('table.table-bordered').exists()).toBeTruthy()
+        expect(wrapper.find('table').exists()).toBeTruthy()
     })
 
     it('displays product name in items table', async () => {
@@ -159,9 +159,7 @@ describe('InvoiceShow.vue', () => {
 
     it('shows paid badge for paid invoice', async () => {
         await flushPromises()
-        const badge = wrapper.find('.badge')
-        expect(badge.exists()).toBeTruthy()
-        expect(badge.classes()).toContain('bg-success')
+        expect(wrapper.vm.status.badge).toContain('bg-green-700')
     })
 
     it('calls errorHandler when API returns 500', async () => {
@@ -170,7 +168,7 @@ describe('InvoiceShow.vue', () => {
         wrapper = mount(InvoiceShow, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'],
             },
         })
 
@@ -185,7 +183,7 @@ describe('InvoiceShow.vue', () => {
         wrapper = mount(InvoiceShow, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'],
             },
         })
 

@@ -1,6 +1,6 @@
 <template>
     <div>
-        <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+        <div v-if="loading" class="flex justify-center py-3"><loader /></div>
 
         <form v-else @submit.prevent="submit" novalidate>
             <ClientField name="company" type="text" :label="__('message.company')" required
@@ -13,14 +13,14 @@
                          v-model="form.address" :error="errors.address"
                          @update:modelValue="setFieldError('address', undefined)"/>
 
-            <div class="row">
-                <div class="col-sm-6">
+            <div class="grid gap-x-4 sm:grid-cols-2">
+                <div>
                     <ClientField name="town" type="text" :label="`${__('message.town')} (${__('message.optional')})`"
                                  autocomplete="address-level2"
                                  v-model="form.town" :error="errors.town"
                                  @update:modelValue="setFieldError('town', undefined)"/>
                 </div>
-                <div class="col-sm-6">
+                <div>
                     <ClientField name="zip" type="text" :label="`${__('message.zip')} (${__('message.optional')})`"
                                  autocomplete="postal-code"
                                  v-model="form.zip" :error="errors.zip"
@@ -28,37 +28,36 @@
                 </div>
             </div>
 
-            <div class="row">
-                <div class="col-sm-6">
-                    <DynamicSelect name="country" :label="__('message.country')" required
-                                   :elements="countries" optionLabel="name"
-                                   :value="countries.find(c => c.code === form.country) ?? null"
-                                   :onChange="onCountryChange" :error="errors.country"/>
+            <div class="grid gap-x-4 sm:grid-cols-2">
+                <div>
+                    <dynamic-select name="country" :label="__('message.country')" required panel="client"
+                                    :elements="countries" optionLabel="name"
+                                    :value="countries.find(c => c.code === form.country) ?? null"
+                                    :onChange="onCountryChange"/>
                 </div>
-                <div class="col-sm-6">
-                    <DynamicSelect name="state" :label="__('message.state')" :required="states.length > 0"
-                                   :elements="states" optionLabel="name"
-                                   :value="states.find(s => s.id === form.state) ?? null"
-                                   :onChange="(v) => { form.state = v?.id ?? ''; setFieldError('state', undefined) }"
-                                   :error="errors.state"/>
+                <div>
+                    <dynamic-select name="state" :label="__('message.state')" :required="states.length > 0" panel="client"
+                                    :elements="states" optionLabel="name"
+                                    :value="states.find(s => s.id === form.state) ?? null"
+                                    :onChange="(v) => { form.state = v?.id ?? ''; setFieldError('state', undefined) }"/>
                 </div>
             </div>
 
-            <button type="submit" class="btn btn-primary w-100 py-2 fw-medium" :disabled="saving">
-                <i v-if="saving" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.save_and_continue') }}
+            <button type="submit" class="client-auth-btn" :disabled="saving">
+                <i v-if="saving" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>{{ __('message.save_and_continue') }}
             </button>
         </form>
 
-        <p class="text-center small mt-4 mb-0">
-            <LogoutForm class="d-inline">
-                <button type="submit" class="btn btn-link p-0 text-color-primary fw-medium text-decoration-none">{{ __('message.logout') }}</button>
+        <p class="m-0 mt-6 text-center text-[13px] text-ink-2">
+            <LogoutForm class="inline">
+                <button type="submit" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-portal-header hover:underline">{{ __('message.logout') }}</button>
             </LogoutForm>
         </p>
     </div>
 </template>
 
 <script setup>
-import LogoutForm from '@/themes/porto/components/common/LogoutForm.vue'
+import LogoutForm from '@/themes/client/components/layout/LogoutForm.vue'
 import { reactive, ref, onMounted } from 'vue'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'

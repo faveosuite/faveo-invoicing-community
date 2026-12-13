@@ -27,7 +27,7 @@ describe('ChangePassword.vue', () => {
                         auth: { user: { id: 1, first_name: 'John', email: 'john@example.com' }, isAuthenticated: true },
                     },
                 })],
-                stubs: ['app-card', 'client-field', 'app-alert'],
+                stubs: ['text-field', 'alert'],
             },
         })
     })
@@ -113,7 +113,7 @@ describe('ChangePassword.vue', () => {
     })
 
     it('keeps the requirements checklist visible after a failed save, without focus', async () => {
-        expect(wrapper.find('.profile-pw-rules').exists()).toBe(false)
+        expect(wrapper.find('ul').exists()).toBe(false)
 
         axiosMock.onPost('/my-password').reply(422, {
             errors: { new_password: ['message.password_requirements_not_met'] },
@@ -122,7 +122,7 @@ describe('ChangePassword.vue', () => {
         await wrapper.find('form').trigger('submit')
         await flushPromises()
 
-        expect(wrapper.findAll('.profile-pw-rules li')).toHaveLength(5)
+        expect(wrapper.findAll('ul li')).toHaveLength(5)
     })
 
     it('submit button is not disabled when not saving', () => {

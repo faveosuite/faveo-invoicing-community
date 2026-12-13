@@ -34,7 +34,7 @@ describe('TwoFactor.vue', () => {
                         auth: { user: { id: 1, first_name: 'John', email: 'john@example.com' }, isAuthenticated: true },
                     },
                 })],
-                stubs: ['app-card', 'app-modal', 'loader', 'client-field', 'app-alert'],
+                stubs: ['modal', 'loader', 'text-field', 'alert'],
             },
         })
     })
@@ -74,7 +74,7 @@ describe('TwoFactor.vue', () => {
         mount(TwoFactor, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['app-card', 'app-modal', 'loader', 'client-field', 'app-alert'],
+                stubs: ['modal', 'loader', 'text-field', 'alert'],
             },
         })
         await flushPromises()
@@ -91,7 +91,7 @@ describe('TwoFactor.vue', () => {
         const w = mount(TwoFactor, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['app-card', 'app-modal', 'loader', 'client-field', 'app-alert'],
+                stubs: ['modal', 'loader', 'text-field', 'alert'],
             },
         })
         await flushPromises()

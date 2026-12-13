@@ -19,11 +19,11 @@ try {
 } catch { /* ignore malformed/missing data */ }
 
 // Guest auth pages: full-screen AuthLayout instead of the site header/footer.
-const AUTH = { requiresAuth: false, sidebar: false, layout: 'auth' }
+const AUTH = { requiresAuth: false, layout: 'auth' }
 
 const routes = [
     // Guests land on the home page; guestOnly sends signed-in users to their dashboard.
-    { path: '/', meta: { title: 'Home', titleKey: 'message.home', sidebar: false, requiresAuth: false, guestOnly: true, bare: true }, component: () => import('@/pages/client/home/HomePage.vue') },
+    { path: '/', meta: { title: 'Home', titleKey: 'message.home', requiresAuth: false, guestOnly: true, bare: true }, component: () => import('@/pages/client/home/HomePage.vue') },
 
     // ── Guest auth pages (served at app root: /login, /verify, …) ────────────
     // These load on hard navigation from the client.blade shell; the server
@@ -42,32 +42,32 @@ const routes = [
     // Client panel pages use the pre-Vue-conversion (legacy) URLs so existing
     // links/emails keep working and they don't collide with the admin data APIs
     // at /orders, /invoices, /profile, /dashboard.
-    { path: '/client-dashboard', meta: { title: 'Dashboard' },     component: () => import('@/pages/client/dashboard/DashboardIndex.vue') },
-    { path: '/my-orders',    meta: { title: 'My Orders' },       component: () => import('@/pages/client/orders/OrderIndex.vue') },
-    { path: '/my-order/:id', meta: { title: 'Order Details',   sidebar: false, ownTitle: true, back: { to: '/my-orders', titleKey: 'message.my_orders' } }, component: () => import('@/pages/client/orders/OrderShow.vue') },
-    { path: '/my-invoices',  meta: { title: 'My Invoices' },     component: () => import('@/pages/client/invoices/InvoiceIndex.vue') },
-    { path: '/my-invoice/:id', meta: { title: 'Invoice Details', sidebar: false, ownTitle: true, back: { to: '/my-invoices', titleKey: 'message.my_invoices' } }, component: () => import('@/pages/client/invoices/InvoiceShow.vue') },
+    { path: '/client-dashboard', meta: { title: 'Dashboard', ownTitle: true },     component: () => import('@/pages/client/dashboard/DashboardIndex.vue') },
+    { path: '/my-orders',    meta: { title: 'My Orders', ownTitle: true },       component: () => import('@/pages/client/orders/OrderIndex.vue') },
+    { path: '/my-order/:id', meta: { title: 'Order Details',   ownTitle: true, sidebar: false, back: { to: '/my-orders', titleKey: 'message.my_orders' } }, component: () => import('@/pages/client/orders/OrderShow.vue') },
+    { path: '/my-invoices',  meta: { title: 'My Invoices', ownTitle: true },     component: () => import('@/pages/client/invoices/InvoiceIndex.vue') },
+    { path: '/my-invoice/:id', meta: { title: 'Invoice Details', ownTitle: true, sidebar: false, back: { to: '/my-invoices', titleKey: 'message.my_invoices' } }, component: () => import('@/pages/client/invoices/InvoiceShow.vue') },
     // Account settings: one full-width page, a tab per section (reached from the navbar profile menu)
-    { path: '/my-profile', meta: { sidebar: false, ownTitle: true }, component: () => import('@/pages/client/profile/ProfileShell.vue'), children: [
-        { path: '',                meta: { title: 'My Profile' },      component: () => import('@/pages/client/profile/ProfileIndex.vue') },
+    { path: '/my-profile', meta: { ownTitle: true, sidebar: false }, component: () => import('@/pages/client/profile/ProfileShell.vue'), children: [
+        { path: '',                meta: { title: 'Account Settings', titleKey: 'message.account_settings' }, component: () => import('@/pages/client/profile/ProfileIndex.vue') },
         { path: 'change-password', meta: { title: 'Change Password' }, component: () => import('@/pages/client/profile/ChangePassword.vue') },
         { path: '2fa',             meta: { title: 'Two-Factor Authentication', titleKey: 'message.two_factor_authentication' }, component: () => import('@/pages/client/profile/TwoFactor.vue') },
     ] },
-    { path: '/store',          meta: { title: 'Store', sidebar: false, centerTitle: true, requiresAuth: false, ownsDocumentTitle: true }, component: () => import('@/pages/client/store/StoreIndex.vue') },
-    { path: '/store/:groupId', meta: { title: 'Store', sidebar: false, centerTitle: true, requiresAuth: false, ownsDocumentTitle: true }, component: () => import('@/pages/client/store/StoreIndex.vue') },
-    { path: '/cart',           meta: { title: 'Shopping Cart', titleKey: 'message.shopping_cart', sidebar: false, requiresAuth: false, ownTitle: true }, component: () => import('@/pages/client/cart/CartPage.vue') },
+    { path: '/store',          meta: { title: 'Store', centerTitle: true, requiresAuth: false, ownsDocumentTitle: true }, component: () => import('@/pages/client/store/StoreIndex.vue') },
+    { path: '/store/:groupId', meta: { title: 'Store', centerTitle: true, requiresAuth: false, ownsDocumentTitle: true }, component: () => import('@/pages/client/store/StoreIndex.vue') },
+    { path: '/cart',           meta: { title: 'Shopping Cart', titleKey: 'message.shopping_cart', requiresAuth: false, ownTitle: true }, component: () => import('@/pages/client/cart/CartPage.vue') },
     { path: '/pricing',        redirect: to => ({ path: '/cart', query: to.query }) },
-    { path: '/checkout',       meta: { title: 'Checkout', sidebar: false }, component: () => import('@/pages/client/checkout/CheckoutPage.vue') },
+    { path: '/checkout',       meta: { title: 'Checkout' }, component: () => import('@/pages/client/checkout/CheckoutPage.vue') },
     // Paying moved onto the checkout page: old links and bookmarks land there and start paying
     { path: '/place-order', redirect: to => ({ path: '/checkout', query: { ...to.query, pay: '1' } }) },
-    { path: '/payment-success', meta: { title: 'Payment Successful', sidebar: false, ownTitle: true }, component: () => import('@/pages/client/checkout/PaymentSuccessPage.vue') },
-    { path: '/contact-us', meta: { sidebar: false, requiresAuth: false, ownTitle: true, title: 'Contact Us', titleKey: 'message.contact_us' }, component: () => import('@/pages/client/pages/ContactUsPage.vue') },
-    { path: '/pages/:slug', meta: { sidebar: false, requiresAuth: false, ownsDocumentTitle: true }, component: () => import('@/pages/client/pages/PageView.vue') },
-    { path: '/pay', meta: { requiresAuth: false, sidebar: false, title: 'Secure Payment' }, component: () => import('@/pages/client/open-payment/OpenPaymentPage.vue') },
-    { path: '/404', name: 'NotFound',    meta: { title: 'Not Found',    sidebar: false, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/NotFound.vue') },
-    { path: '/403', name: 'Forbidden',   meta: { title: 'Forbidden',    sidebar: false, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/Forbidden.vue') },
-    { path: '/500', name: 'ServerError', meta: { title: 'Server Error', sidebar: false, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/ServerError.vue') },
-    { path: '/:pathMatch(.*)*',          meta: { title: 'Not Found',    sidebar: false, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/NotFound.vue') },
+    { path: '/payment-success', meta: { title: 'Payment Successful', ownTitle: true }, component: () => import('@/pages/client/checkout/PaymentSuccessPage.vue') },
+    { path: '/contact-us', meta: { requiresAuth: false, ownTitle: true, title: 'Contact Us', titleKey: 'message.contact_us' }, component: () => import('@/pages/client/pages/ContactUsPage.vue') },
+    { path: '/pages/:slug', meta: { requiresAuth: false, ownsDocumentTitle: true }, component: () => import('@/pages/client/pages/PageView.vue') },
+    { path: '/pay', meta: { requiresAuth: false, title: 'Secure Payment' }, component: () => import('@/pages/client/open-payment/OpenPaymentPage.vue') },
+    { path: '/404', name: 'NotFound',    meta: { title: 'Not Found', ownTitle: true, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/NotFound.vue') },
+    { path: '/403', name: 'Forbidden',   meta: { title: 'Forbidden', ownTitle: true, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/Forbidden.vue') },
+    { path: '/500', name: 'ServerError', meta: { title: 'Server Error', ownTitle: true, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/ServerError.vue') },
+    { path: '/:pathMatch(.*)*',          meta: { title: 'Not Found', ownTitle: true, requiresAuth: false, isErrorPage: true }, component: () => import('@/pages/client/errors/NotFound.vue') },
 ]
 
 const router = createRouter({

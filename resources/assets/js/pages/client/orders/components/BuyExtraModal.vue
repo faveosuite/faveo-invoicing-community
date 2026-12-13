@@ -1,32 +1,34 @@
 <template>
     <!-- Buy an add-on: how many (for a limit), today's price, then checkout -->
-    <AppModal :showModal="!!item" :onClose="close" :showCloseBtn="false">
-        <template #title><h2 class="modal-title h5 fw-bold mb-0">{{ item?.label }}</h2></template>
+    <modal v-if="item" :showModal="!!item" :onClose="close" :showCloseBtn="false">
+        <template #title><h2 class="m-0 text-lg font-semibold text-ink-1">{{ item?.label }}</h2></template>
         <template #fields>
-            <Alert :componentName="MODAL" />
+            <alert :componentName="MODAL" />
             <template v-if="item">
-                <TextField v-if="item.type === 'number'" name="quantity" type="number" inputmode="numeric" autocomplete="off" :label="__('message.extra_how_many')"
-                           :required="true" :value="String(qty)" :onChange="onQty" />
-                <p class="small">{{ __('message.extra_buy_help') }}</p>
+                <text-field v-if="item.type === 'number'" name="quantity" type="number" from="buy-extra" :label="__('message.extra_how_many')"
+                            :required="true" :value="String(qty)" :onChange="onQty" />
+                <p class="m-0 mb-3 text-[13px] text-ink-3">{{ __('message.extra_buy_help') }}</p>
                 <!-- Live: the price is read out when it arrives, and "Calculating…" while it loads -->
                 <div aria-live="polite">
-                <p v-if="quoting" class="small text-muted mb-0"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
-                <div v-if="quote" class="d-flex justify-content-between align-items-center border-top pt-3">
-                    <span class="fw-bold text-dark">{{ __('message.price_to_be_paid') }}</span>
-                    <span class="fw-bold text-dark fs-5 tabular-nums">{{ quote.currency }} {{ quote.amount }}</span>
+                <p v-if="quoting" class="m-0 text-[13px] text-ink-3"><i class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.calculating_price') }}</p>
+                <div v-if="quote" class="flex items-center justify-between border-0 border-t border-solid border-rule-soft pt-3">
+                    <span class="font-bold text-ink-1">{{ __('message.price_to_be_paid') }}</span>
+                    <span class="text-lg font-bold text-ink-1 tabular-nums">{{ quote.currency }} {{ quote.amount }}</span>
                 </div>
-                <p v-if="quote" class="small text-muted mb-0">{{ __('message.extra_quote_detail', { days: quote.days_left, period: quote.plan_days }) }}</p>
+                <p v-if="quote" class="m-0 text-[13px] text-ink-4">{{ __('message.extra_quote_detail', { days: quote.days_left, period: quote.plan_days }) }}</p>
                 <!-- Why Pay is off: nothing to pay, or the quantity isn't valid yet -->
-                <p v-if="quote && quote.amount <= 0" class="small text-warning mb-0 mt-2">{{ __('message.extra_nothing_to_pay') }}</p>
-                <p v-else-if="!quote && !quoting" class="small text-muted mb-0 mt-2">{{ __('message.extra_enter_quantity') }}</p>
+                <p v-if="quote && quote.amount <= 0" class="m-0 mt-2 text-[13px] text-state-warn-ink">{{ __('message.extra_nothing_to_pay') }}</p>
+                <p v-else-if="!quote && !quoting" class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.extra_enter_quantity') }}</p>
                 </div>
             </template>
         </template>
         <template #controls>
-            <action-button action="cancel" @click="close" />
-            <action-button action="confirm" :label="__('message.extra_pay')" :loading="submitting" :disabled="!quote || quote.amount <= 0" @click="buy" />
+            <button type="button" class="client-btn-alt" @click="close">{{ __('message.cancel') }}</button>
+            <button type="button" class="client-btn" :disabled="submitting || !quote || quote.amount <= 0" @click="buy">
+                <mat-icon v-if="submitting" icon="fas fa-circle-notch fa-spin" />{{ __('message.extra_pay') }}
+            </button>
         </template>
-    </AppModal>
+    </modal>
 </template>
 
 <script setup>
@@ -35,8 +37,6 @@ import { useRouter } from 'vue-router'
 import { __ } from '@/plugins/i18n'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
-import Alert from '@/components/Reusable/Alert.vue'
-import TextField from '@/components/Reusable/FormField/TextField.vue'
 
 const props = defineProps({
     orderId: { type: [String, Number], required: true },

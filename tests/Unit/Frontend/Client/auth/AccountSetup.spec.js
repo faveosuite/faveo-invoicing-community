@@ -5,16 +5,18 @@ import AccountSetup from '@/pages/client/auth/AccountSetup.vue'
 
 const countries = [{ code: 'IN', name: 'India' }, { code: 'AQ', name: 'Antarctica' }]
 const Field = { props: ['name', 'error', 'modelValue', 'value', 'elements'], template: '<div :data-name="name" :data-error="error" />' }
+// The theme's select shows the form's own error for its name (vee-validate), not an error prop
+const ThemeSelect = { props: ['name'], template: '<div :data-name="name" />' }
 
 async function make(details = {}, states = []) {
     globalThis.mockHttp.onGet('/account-setup/details').reply(200, { data: { company: '', address: '', town: '', zip: '', country: '', state: '', ...details } })
     globalThis.mockHttp.onGet('/dependency/countries').reply(200, { data: { countries } })
     globalThis.mockHttp.onGet('/dependency/states').reply(200, { data: { states } })
-    const wrapper = mount(AccountSetup, { global: { stubs: { ClientField: Field, DynamicSelect: Field, loader: true } } })
+    const wrapper = mount(AccountSetup, { global: { stubs: { ClientField: Field, 'dynamic-select': ThemeSelect, loader: true } } })
     await flushPromises()
     return wrapper
 }
-const errorOf = (wrapper, name) => wrapper.find(`[data-name="${name}"]`).attributes('data-error')
+const errorOf = (wrapper, name) => wrapper.find(`[data-name="${name}"]`).attributes('data-error') ?? wrapper.vm.errors[name]
 const submit = async (wrapper) => { await wrapper.find('form').trigger('submit'); await flushPromises() }
 
 describe('AccountSetup.vue', () => {

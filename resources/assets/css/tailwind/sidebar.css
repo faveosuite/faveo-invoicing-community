@@ -1,0 +1,101 @@
+/* ── Sidebar component styles ── */
+
+@layer components {
+  .sidebar-nav {
+    @apply flex items-center justify-center rounded-[10px] cursor-pointer
+           border-none bg-transparent outline-none no-underline shrink-0
+           transition-colors duration-150 text-[20px];
+    height: 40px;
+    width: 48px;
+  }
+  /* --c-nav-hover, not --c-hover: see the note on the token. --c-hover is the white-surface
+     hover and is invisible against the sidebar's --c-page ground. */
+  .sidebar-nav:hover  { background: var(--c-nav-hover); color: #000; }
+  .sidebar-nav.active {
+    background: #c5cdd3b3;
+    border: 1px solid #c5cdd3;
+    color: #000;
+  }
+  /* fallback FA icon (unmapped iconClass) renders in the bold (solid, 900)
+     style when active, mirroring the filled Material variant */
+  .sidebar-nav.active .nav-icon { font-weight: 900; }
+
+  /* 🔴 Optical size match. `.sidebar-nav` is text-[20px]; a Material glyph is drawn on a
+     24-unit grid with ~2 units of padding each side, so at width/height:1em its INK is
+     ~20/24 of the box, while a Font Awesome glyph at the same font-size fills nearly the
+     whole em. Side by side the FA fallbacks (the brand marks, which have no Material
+     equivalent) read noticeably larger than everything around them. Scaling the FA ones
+     to 0.85em brings the two to the same visual weight. */
+  .sidebar-nav .nav-icon { font-size: 0.85em; }
+
+  /* Material Symbols pair per item (NavIcon.vue): outline by default,
+     filled when active */
+  .sidebar-nav .nav-ico-fill        { display: none; }
+  .sidebar-nav.active .nav-ico-line { display: none; }
+  .sidebar-nav.active .nav-ico-fill { display: block; }
+
+  .nav-submenu-panel {
+    position: fixed;
+    background: var(--c-raised);
+    border: 1px solid var(--c-border);
+    border-radius: 12px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.22);
+    padding: 6px;
+    z-index: 300;
+    min-width: 170px;
+    /* capped height so long menus (expanded My Filters etc.) scroll inside
+       instead of spanning the screen; viewport term guards short windows */
+    max-height: min(480px, calc(100vh - 48px));
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .submenu-item {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    color: var(--c-text-1);
+    font-size: 14px;
+    cursor: pointer;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    text-align: start;
+    text-decoration: none;
+    transition: background 0.15s;
+  }
+  /* heading that starts a run of related items inside a submenu */
+  .nav-submenu-heading {
+    padding: 10px 16px 4px;
+    color: var(--c-text-4);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .nav-submenu-heading:first-child { padding-top: 4px; }
+
+  /* first row of an admin flyout: jumps to that group on the admin home page */
+  .nav-submenu-goto {
+    display: block;
+    width: 100%;
+    padding: 8px 16px 6px;
+    color: var(--c-brand);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+  }
+  .nav-submenu-goto:hover { text-decoration: underline; }
+
+  .submenu-item:hover  { background: var(--c-hover); }
+  .submenu-item.active { background: var(--c-nav-active); }
+}
+
+/* Expanded sidebar drop shadow */
+#sidebar-expanded { box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18); }
+
+/* No visible scrollbar on sidebar */
+.sidebar-scroll { scrollbar-width: none !important; }
+.sidebar-scroll::-webkit-scrollbar { display: none !important; }

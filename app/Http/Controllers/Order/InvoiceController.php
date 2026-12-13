@@ -47,6 +47,7 @@ use Spatie\LaravelPdf\Enums\Format;
 use Spatie\LaravelPdf\Facades\Pdf;
 use Str;
 use Symfony\Component\HttpFoundation\Response;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class InvoiceController extends TaxRatesAndCodeExpiryController
@@ -528,6 +529,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                 'invoiceItems' => $invoiceItems,
                 'user' => $invoiceUser,
                 'set' => $set,
+                'logo' => $this->pdfLogo($set?->logo),
                 'date' => getDateHtml($invoice->date),
                 'symbol' => $invoice->currency,
                 'totals' => $totals,
@@ -546,6 +548,31 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             return errorResponse(Auth::user()?->role === 'admin'
                 ? __('message.invoice_pdf_failed')
                 : __('message.sorry_something_wrong'));
+        }
+    }
+
+    /**
+     * The logo as a data URI for the invoice PDF. One of our own public files is read from
+     * disk: fetching it over HTTP from ourselves breaks on a bad/expired local SSL cert.
+     * Null when it can't be loaded, so a broken logo never stops the PDF.
+     */
+    private function pdfLogo(?string $url): ?string
+    {
+        if (! $url) {
+            return null;
+        }
+        try {
+            $base = rtrim(asset(''), '/').'/';
+            $local = str_starts_with($url, $base) ? public_path(rawurldecode(substr($url, strlen($base)))) : null;
+            $content = $local !== null && is_file($local)
+                ? (string) file_get_contents($local)
+                : Http::get($url)->throw()->body();
+
+            return 'data:'.((new \finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: 'image/png').';base64,'.base64_encode($content);
+        } catch (Throwable $throwable) {
+            Logger::exception($throwable);
+
+            return null;
         }
     }
 
@@ -644,6 +671,10 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                     'currency' => $query->currency,
                     'coupon_code' => $query->coupon_code,
                     'processing_fee_label' => $query->processing_fee,
+                    // Paid so far and still owed, formatted here: the page never does money maths.
+                    'paid_formatted' => currencyFormat($query->paidTotal(), $query->currency),
+                    'balance_formatted' => currencyFormat($query->outstanding(), $query->currency),
+                    'has_balance' => $query->outstanding() > 0,
                 ],
                 'from' => $setting,
                 'to' => $query->user,

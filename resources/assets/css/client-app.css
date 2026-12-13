@@ -1,0 +1,81 @@
+/* Client SPA stylesheet entry (client.js): the Tailwind design system plus client-only additions. */
+@import './tailwind/main.css';
+
+/* Client-only additions (kept out of tailwind/*) */
+@layer components {
+  /* The top bar's 40px square icon button (sidebar toggle, cart) */
+  .bar-icon-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 2.5rem; height: 2.5rem; border: 0; border-radius: 6px;
+    background: transparent; color: var(--color-gray-500); cursor: pointer;
+  }
+  .bar-icon-btn:hover { background: var(--color-hover); color: var(--color-ink-1); }
+  /* Headings: bold and slightly tight, the storefront's look */
+  #app-client :is(h1, h2, h3) { letter-spacing: -0.02em; }
+
+  /* The storefront column: header rows, page body and footer all line up on it */
+  .client-container { width: 100%; max-width: 1140px; margin-inline: auto; padding-inline: 1rem; }
+
+  /* Page heading (the layout's title and PageHeader) */
+  .client-page-title { margin: 0; color: var(--color-ink-1); font-size: 1.75rem; font-weight: 700; line-height: 2.25rem; }
+
+  /* Side menu: the account menu and the order page's section menu. A card column on lg+,
+     a scrolling strip above the page below that. Rows: icon, label (optional hint line), count. */
+  .client-side-nav { display: flex; gap: .25rem; overflow-x: auto; }
+  @media (min-width: 1024px) {
+    .client-side-nav { flex-direction: column; overflow: visible; padding: .5rem; border: 1px solid var(--color-rule-soft); border-radius: .5rem; background: var(--color-surface); }
+  }
+  .client-side-row {
+    display: flex; flex: none; align-items: center; gap: .75rem; min-height: 2.5rem; padding: .375rem .875rem; border: 0; border-radius: .375rem;
+    background: transparent; color: var(--color-ink-2); font-size: 14px; font-weight: 500; text-align: start; white-space: nowrap; text-decoration: none; cursor: pointer;
+  }
+  .client-side-row:hover { background: var(--color-hover); color: var(--color-ink-1); }
+  .client-side-row.is-active { background: color-mix(in srgb, var(--color-portal-header) 10%, transparent); color: var(--color-portal-header); font-weight: 600; }
+  .client-side-row.is-active .client-side-count { background: var(--color-portal-header); color: #fff; }
+  /* the column (lg+) has taller rows */
+  @media (min-width: 1024px) {
+    .client-side-row { min-height: 3rem; }
+  }
+  .client-side-icon { width: 1rem; flex: none; text-align: center; font-size: 14px; }
+  .client-side-count { min-width: 1.375rem; padding: 0 .375rem; border-radius: 9999px; background: var(--color-portal-chip, var(--color-hover)); color: var(--color-ink-2); font-size: 12px; font-weight: 500; line-height: 1.375rem; text-align: center; }
+
+  /* Loading placeholders: grey pulsing shapes laid out like the page that is loading
+     (Skeleton.vue). The wrapper stays invisible for the first 200ms, so a fast load never
+     flashes them. */
+  .skeleton { animation: skel-wait 1ms 200ms both; }
+  .skel {
+    display: block; height: .75rem; max-width: 100%; border-radius: 4px;
+    background: color-mix(in srgb, var(--color-rule) 45%, var(--color-surface));
+    animation: skel-pulse 1.4s ease-in-out infinite;
+  }
+  .skel-lg { height: 1.25rem; }
+  .skel-xl { height: 1.75rem; }
+  .skel-box { height: auto; min-height: 5rem; border-radius: 8px; }
+  .skel-circle { border-radius: 9999px; }
+  @keyframes skel-wait { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes skel-pulse { 50% { opacity: .5; } }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+
+  /* Header dropdowns (store menu, language): the panel and its rows; the current row is tinted */
+  .client-dropdown {
+    position: absolute; top: 100%; z-index: 40; margin: .5rem 0 0; padding: .375rem; list-style: none; min-width: 11rem;
+    border: 1px solid var(--color-rule); border-radius: .5rem; background: var(--color-raised); box-shadow: 0 10px 15px -3px rgb(0 0 0 / .1), 0 4px 6px -4px rgb(0 0 0 / .1);
+  }
+  .client-dropdown-item {
+    display: flex; width: 100%; align-items: center; gap: .625rem; padding: .5rem .625rem; border: 0; border-radius: .375rem;
+    background: transparent; color: var(--color-ink-2); font-size: 13.5px; text-align: start; text-decoration: none; white-space: nowrap; cursor: pointer;
+  }
+  .client-dropdown-item:hover { background: var(--color-hover); color: var(--color-portal-header); }
+  .client-dropdown-item[aria-current] { background: color-mix(in srgb, var(--color-portal-header) 10%, transparent); color: var(--color-portal-header); font-weight: 500; }
+
+  /* Brand-outlined button (plan cards) and the dark one (Start free trial) */
+  .client-btn-outline, .client-btn-dark {
+    display: inline-flex; align-items: center; justify-content: center; gap: .375rem; height: 40px; padding-inline: 1.5rem;
+    border: 1px solid; border-radius: 6px; font-size: 14px; font-weight: 500; line-height: 1.25rem;
+    text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .15s, color .15s;
+  }
+  .client-btn-outline { border-color: var(--color-portal-header); background: var(--color-surface); color: var(--color-portal-header); }
+  .client-btn-outline:hover:not(:disabled) { background: var(--color-portal-header); color: var(--color-portal-btn-fg); }
+  .client-btn-dark { border-color: var(--color-ink-1); background: var(--color-ink-1); color: #fff; }
+  .client-btn-dark:hover:not(:disabled) { filter: brightness(1.15); }
+}

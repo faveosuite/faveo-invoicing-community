@@ -1,0 +1,52 @@
+/* ── Global resets & interactive element defaults ── */
+
+/* Fixed app shell: the converted layout (marked by #content-col) is an exact
+   100vh flex column that scrolls inside #main-content — the document itself
+   must never scroll. Without this, plugin widgets (health check, Elea bot)
+   that append their mount divs to <body> after the app root add document
+   height and produce a page scrollbar. Scoped via :has() so the unconverted
+   admin panel (which still relies on document scroll) is untouched. */
+html:has(#content-col),
+html:has(#content-col) body { height: 100%; overflow: hidden; }
+
+button, [role="button"] { cursor: pointer; }
+
+/* Edge draws its own "show password" eye inside every password input, and our fields already
+   carry their own toggle (TextField.vue) — so two eyes sat side by side on the login and change
+   password pages. One rule per pseudo-element on purpose: in a selector list a browser that does
+   not know `::-ms-*` would drop the whole rule. */
+input[type="password"]::-ms-reveal { display: none; }
+input[type="password"]::-ms-clear { display: none; }
+a:hover { text-decoration: none; }
+
+/* Focus rings (user call 2026-07-17, widened 2026-10-04): no outline anywhere. Tabbing onto a
+   tab, button or link used to draw a hard line around it (a vertical bar beside ticket tabs);
+   the active/selected styles of each control already show state, and fields signal focus via
+   their own border styles (focus:border-sky-400 etc.). */
+input:focus, textarea:focus, select:focus, [contenteditable]:focus,
+button:focus-visible, a:focus-visible, [role="tab"]:focus-visible, [tabindex]:focus-visible { outline: none; }
+
+/* Keyboard focus is shown as a hover-style tint instead of a ring: a translucent layer of the text
+   colour painted over whatever background the control already has (so brand/danger buttons keep
+   their colour and light/dark both work). Mouse clicks never match :focus-visible. */
+button:focus-visible:not(:disabled), a[href]:focus-visible, [role="tab"]:focus-visible, [role="button"]:focus-visible {
+  background-image: linear-gradient(color-mix(in srgb, var(--color-ink-1) 8%, transparent), color-mix(in srgb, var(--color-ink-1) 8%, transparent));
+}
+/* Underline-style tabs (the ticket/org strips: border-b-2 buttons): keyboard focus looks exactly like hover (text goes dark) — no pill,
+   no extra line. The active tab (font-semibold) keeps its brand look. */
+button[class*="border-b-2"]:focus-visible {
+  background-image: none;
+  border-radius: 0;
+}
+button[class*="border-b-2"]:not([class*="font-semibold"]):focus-visible { color: var(--color-ink-1); }
+
+/* Square controls (ticket/org tabs, plain links) get the system's 6px corner while focused so the tint reads as a soft pill;
+   anything that already carries a rounded-* utility keeps its own radius. */
+button:focus-visible:not(:disabled):not([class*="rounded"]), a[href]:focus-visible:not([class*="rounded"]), [role="tab"]:focus-visible:not([class*="rounded"]) {
+  border-radius: 6px;
+}
+
+/* Material Icons inline SVGs (app-wide FA replacement via MatIcon.vue) —
+   Tailwind's preflight sets svg to display:block; these replace inline <i>
+   font icons, so restore inline flow + FA's baseline alignment */
+.m-icon { display: inline-block; vertical-align: -0.125em; }

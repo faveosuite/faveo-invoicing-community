@@ -4,9 +4,9 @@ jest.mock('cropperjs/dist/cropper.css', () => {})
 
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
-import ProfileImageUpload from '@/themes/porto/components/common/ProfileImageUpload.vue'
+import ProfileImageUpload from '@/pages/client/profile/components/ProfileImageUpload.vue'
 
-const STUBS = ['AppModal', 'vue-cropper']
+const STUBS = ['modal', 'vue-cropper']
 
 const mockCropperInstance = {
     getCroppedCanvas: jest.fn(() => ({ toDataURL: () => 'data:image/png;base64,abc123def456' })),
@@ -35,7 +35,8 @@ describe('ProfileImageUpload.vue', () => {
     })
 
     it('shows initials when no src is provided', () => {
-        expect(wrapper.find('.client-avatar-initials').exists()).toBe(true)
+        expect(wrapper.find('img').exists()).toBe(false)
+        expect(wrapper.text()).toContain('JD')
     })
 
     it('shows img element when src prop is provided', async () => {
@@ -43,7 +44,7 @@ describe('ProfileImageUpload.vue', () => {
             props: { src: 'http://example.com/avatar.png', initials: 'JD', alt: 'Avatar' },
             global: { plugins: [createTestingPinia()], stubs: STUBS },
         })
-        expect(w.find('.client-avatar-img').exists()).toBe(true)
+        expect(w.find('img').attributes('src')).toBe('http://example.com/avatar.png')
     })
 
     it('showModal starts as false', () => {

@@ -13,7 +13,9 @@ const EXTRAS = [
 async function make() {
     const wrapper = mount(ExtrasPanel, {
         props: { orderId: 7, extras: EXTRAS },
-        global: { stubs: ['AppModal', 'Alert', 'loader', 'action-button', 'DynamicSelect', 'TextField'] },
+        global: { stubs: { modal: true, alert: true, 'reuse-loader': true, 'static-select': true, 'text-field': true, 'mat-icon': true,
+            // the row menu (floating-vue needs ResizeObserver): render the trigger and the items inline
+            VDropdown: { template: '<div><slot /><slot name="popper" :hide="() => {}" /></div>' } } },
     })
     await flushPromises()
     return wrapper
@@ -27,12 +29,12 @@ describe('ExtrasPanel.vue', () => {
         expect(wrapper.vm.available.map(e => e.label)).toEqual(['Custom Forms']) // not Agents
         expect(wrapper.vm.locked).toEqual([]) // unlimited agents: never shown, not even greyed
         expect(wrapper.text()).toContain("This isn't for sale.")
-        expect(wrapper.find('.row-menu-btn').attributes('aria-label')).toContain('Storage') // the row menu names its add-on
+        expect(wrapper.find('tbody button').attributes('aria-label')).toContain('Storage') // each row button names its add-on
     })
 
     it('asks the page to open the buy popup', async () => {
         const wrapper = await make()
-        await wrapper.find('.extras-offer button').trigger('click')
+        await wrapper.find('.client-btn').trigger('click')
         expect(wrapper.emitted('buy')[0][0].label).toBe('Custom Forms')
     })
 

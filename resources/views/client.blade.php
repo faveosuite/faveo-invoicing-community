@@ -77,45 +77,22 @@ $routeSeo = $seoService->resolveClientRoutes();
 
     <meta name="theme-color" content="#ffffff">
 
-    {{-- Google Fonts --}} {{-- NOSONAR --}}
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link id="googleFonts"
-          href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700,800&display=swap"
-          rel="stylesheet">
-
-    {{-- Porto vendor CSS --}}
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-animate') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-simple-icons') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-owl') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-owl-theme') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-magnific') }}">
-
-    {{-- Reuse common vendors (same as admin panel) --}}
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'bootstrap-rtl' : 'bootstrap') }}">
     <link rel="stylesheet" href="{{ assetLink('css', 'fontawesome') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-theme-rtl' : 'porto-theme') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-elements-rtl' : 'porto-elements') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-blog-rtl' : 'porto-blog') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-shop-rtl' : 'porto-shop') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-skin') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-custom') }}">
 
     {{-- defer: still runs before the module script below (both keep document order) --}}
     <script src="{{ url('js/lang') }}" defer></script>
 
     {{-- Vue client SPA — Vite injects its CSS at build time --}}
     @vite(['resources/assets/js/client.js'])
-    {{-- Admin-set brand colour (Settings > Company); html:root outranks client.css, which loads later --}}
+    {{-- Admin-set brand colour (Settings > Company) --}}
     @if(preg_match('/^#[0-9a-fA-F]{6}$/', (string) $set->client_brand_color))
-    <style>html:root { --c-brand: {{ $set->client_brand_color }}; }</style>
+    <style>html:root { --portal-header: {{ $set->client_brand_color }}; --portal-btn: {{ $set->client_brand_color }}; --portal-btn-border: {{ $set->client_brand_color }}; }</style>
     @endif
 </head>
 
 <body data-plugin-scroll-offset="85">
 
 <div id="app-client"
-     data-theme="porto"
      data-authenticated="{{ auth()->check() ? 'true' : 'false' }}"
      data-needs-setup="{{ auth()->user()?->needsAccountSetup() ? 'true' : 'false' }}"
      data-base-url="{{ url('/') }}"
@@ -157,8 +134,6 @@ $routeSeo = $seoService->resolveClientRoutes();
      data-route-seo="{{ json_encode($routeSeo) }}">
 </div>
 
-{{-- Bootstrap 5 bundle JS (includes Popper) — used for dropdowns, collapse, tooltips. --}}
-<script src="{{ assetLink('js', 'bootstrap') }}" defer></script>
 
 </body>
 </html>

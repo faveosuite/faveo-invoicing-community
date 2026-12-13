@@ -2,19 +2,19 @@
     <div>
         <!-- Sent: same wording whether or not the account exists (the server never says). -->
         <div v-if="sentTo" class="text-center" role="status">
-            <i class="fas fa-envelope-open-text text-color-primary fs-1 mb-3" aria-hidden="true"></i>
-            <h1 ref="sentHeading" tabindex="-1" class="fw-bold text-body-emphasis fs-4 mb-2">{{ __('message.check_your_email') }}</h1>
-            <p class="mb-1">{{ __('message.reset_link_sent_to', { email: sentTo }) }}</p>
-            <p class="small mb-4">{{ __('message.otp_check_spam') }}</p>
-            <button type="button" class="btn btn-primary w-100 py-2 fw-medium" @click="sendAgain">
+            <i class="fas fa-envelope-open-text mb-4 text-5xl text-portal-header" aria-hidden="true"></i>
+            <h1 ref="sentHeading" tabindex="-1" class="m-0 mb-2 text-xl font-bold text-ink-1">{{ __('message.check_your_email') }}</h1>
+            <p class="m-0 mb-1 text-[16px] text-ink-2">{{ __('message.reset_link_sent_to', { email: sentTo }) }}</p>
+            <p class="m-0 mb-6 text-[13px] text-ink-3">{{ __('message.otp_check_spam') }}</p>
+            <button type="button" class="client-auth-btn" @click="sendAgain">
                 {{ __('message.resend_link') }}
             </button>
         </div>
 
         <template v-else>
             <!-- Own heading (not the route titleKey) so it goes away with the form once the link is sent. -->
-            <h1 class="fw-bold text-body-emphasis fs-3 lh-sm mb-1">{{ __('message.forgot_password_title') }}</h1>
-            <p class="text-body-secondary mb-4">{{ __('message.forgot_password_subtitle') }}</p>
+            <h1 class="m-0 text-2xl font-bold leading-tight text-ink-1">{{ __('message.forgot_password_title') }}</h1>
+            <p class="m-0 mb-6 mt-1 text-[16px] text-ink-3">{{ __('message.forgot_password_subtitle') }}</p>
 
             <form @submit.prevent="submit" novalidate>
                 <ClientField name="email" type="email" :label="__('message.email_address')" required
@@ -24,20 +24,20 @@
 
                 <Honeypot name="honeypot" v-model="form.honeypot" @ready="hpReady = $event" />
 
-                <RecaptchaField ref="captchaRef" action="forgot" class="mb-3" />
+                <RecaptchaField ref="captchaRef" action="forgot" class="mb-4" />
 
                 <button type="submit"
-                        class="btn btn-primary w-100 py-2 fw-medium"
+                        class="client-auth-btn"
                         :disabled="saving || !hpReady">
-                    <i v-if="saving" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>
+                    <i v-if="saving" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
                     {{ saving ? __('message.sending') : __('message.send_reset_link') }}
                 </button>
             </form>
         </template>
 
-        <p class="text-center mt-4 mb-0">
+        <p class="m-0 mt-6 text-center text-[13px] text-ink-2">
             {{ __('message.remember_password') }}
-            <RouterLink to="/login" class="text-color-primary fw-medium text-decoration-none">{{ __('message.log_in') }}</RouterLink>
+            <RouterLink to="/login" class="font-medium text-portal-header no-underline hover:underline">{{ __('message.log_in') }}</RouterLink>
         </p>
     </div>
 </template>

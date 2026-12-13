@@ -29,7 +29,7 @@ describe('PageView.vue', () => {
             global: {
                 plugins: [createTestingPinia()],
                 stubs: [
-                    'loader',
+                    'custom-loader',
                     'router-link',
                 ],
             },
@@ -83,7 +83,7 @@ describe('PageView.vue', () => {
         const w = mount(PageView, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'router-link'],
             },
         })
         await flushPromises()
@@ -97,7 +97,7 @@ describe('PageView.vue', () => {
         const w = mount(PageView, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'router-link'],
             },
         })
         await flushPromises()
@@ -111,7 +111,7 @@ describe('PageView.vue', () => {
         const w = mount(PageView, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'router-link'],
             },
         })
         await flushPromises()
@@ -136,7 +136,7 @@ describe('PageView.vue', () => {
         const w = mount(PageView, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'router-link'],
             },
         })
         await flushPromises()

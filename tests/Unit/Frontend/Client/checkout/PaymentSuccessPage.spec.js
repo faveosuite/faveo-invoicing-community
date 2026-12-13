@@ -44,7 +44,7 @@ describe('PaymentSuccessPage.vue', () => {
         wrapper = mount(PaymentSuccessPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: { loader: true, 'router-link': { template: '<a><slot /></a>' } },
+                stubs: { 'reuse-loader': true, 'router-link': { template: '<a><slot /></a>' }, 'mat-icon': { props: ['icon'], template: '<i :class="icon" />' } },
             },
         })
     })
@@ -86,7 +86,7 @@ describe('PaymentSuccessPage.vue', () => {
 
     it('leads each product to its order page, where the licence is', async () => {
         await flushPromises()
-        const link = wrapper.find('.ok-order-actions .btn-primary')
+        const link = wrapper.find('[data-view-order]')
         expect(link.text()).toContain('message.co_view_order')
         expect(link.attributes('to')).toMatch(/^\/my-order\//)
     })
@@ -97,7 +97,7 @@ describe('PaymentSuccessPage.vue', () => {
         wrapper = mount(PaymentSuccessPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: { loader: true, 'router-link': { template: '<a><slot /></a>' } },
+                stubs: { 'reuse-loader': true, 'router-link': { template: '<a><slot /></a>' }, 'mat-icon': { props: ['icon'], template: '<i :class="icon" />' } },
             },
         })
 
@@ -125,7 +125,7 @@ describe('PaymentSuccessPage.vue — no invoice query param', () => {
         const w = localMount(Page, {
             global: {
                 plugins: [localPinia()],
-                stubs: { loader: true, 'router-link': { template: '<a><slot /></a>' } },
+                stubs: { 'reuse-loader': true, 'router-link': { template: '<a><slot /></a>' }, 'mat-icon': { props: ['icon'], template: '<i :class="icon" />' } },
             },
         })
 

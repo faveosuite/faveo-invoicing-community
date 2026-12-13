@@ -367,7 +367,15 @@ class Product extends BaseModel
         // The existence check can hit remote storage (about a second each); lists show many
         // products, so remember the answer for an hour. A new upload gets a new file name.
         // '' = missing, so a miss is remembered too (the cache skips null).
-        $url = Cache::remember('product-image:'.$file, 3600, fn (): string => Attach::exists($path) ? (string) Attach::getUrlPath($path) : '');
+        // A storage error (bad keys, outage) shows the placeholder instead of breaking the page;
+        // it is logged and not cached, so the image comes back once storage works again.
+        try {
+            $url = Cache::remember('product-image:'.$file, 3600, fn (): string => Attach::exists($path) ? (string) Attach::getUrlPath($path) : '');
+        } catch (\League\Flysystem\FilesystemException $e) {
+            report($e);
+
+            return null;
+        }
 
         return $url !== '' ? $url : null;
     }
