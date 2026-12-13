@@ -41,13 +41,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Http;
 use Logger;
 use Session;
 use Spatie\LaravelPdf\Enums\Format;
 use Spatie\LaravelPdf\Facades\Pdf;
 use Str;
 use Symfony\Component\HttpFoundation\Response;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class InvoiceController extends TaxRatesAndCodeExpiryController
