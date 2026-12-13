@@ -1,0 +1,112 @@
+/* ══════════════════════════════════════════════════════════════
+   REFINE — Freshdesk-style navy text temperature + soft borders
+   (2026-07-28). The prototype colors text via hard-coded arbitrary
+   utilities, so this remaps the recurring families onto the navy
+   token scale — same unlayered-override technique as dark.css.
+   Import order: after components.css, BEFORE dark.css (dark wins).
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Primary text: near-blacks → dark navy ── */
+.text-\[\#0a0a0a\],
+.text-\[\#333\],
+.text-\[\#404040\],
+.text-\[\#1a2332\],
+.text-\[\#1e2939\],
+.text-\[\#1e293b\],
+.text-\[\#374151\],
+.text-\[\#111827\],
+.text-\[\#334155\],
+.text-\[\#364153\] { color: var(--c-text-1); }
+
+/* ── Secondary text: mid grays → blue-gray ── */
+.text-\[\#444\],
+.text-\[\#525252\],
+.text-\[\#4a5565\],
+.text-\[\#3a4a5a\] { color: var(--c-text-2); }
+
+/* ── Muted text ── */
+.text-\[\#6a7282\],
+.text-\[\#777\],
+.text-\[\#64748b\],
+.text-\[\#99a1af\],
+.text-\[\#717182\],
+.text-gray-600,
+.text-gray-700 { color: var(--c-text-3); }
+
+/* ── Faint text ── */
+.text-\[\#9ca3af\],
+.text-\[\#94a3b8\],
+.text-gray-500 { color: var(--c-text-4); }
+
+/* ── Borders: neutral grays → soft blue-grays ── */
+.border-\[\#d1d5dc\] { border-color: var(--c-border); }
+.border-\[\#e5e7eb\],
+.border-gray-200 { border-color: var(--c-border-lt); }
+
+/* ── Brand accents: hard-coded cyan utilities → brand tokens
+      (user call 2026-07-28: Freshdesk deep blue) ── */
+.text-\[\#3da6d7\]   { color: var(--c-brand); }
+.bg-\[\#3da6d7\]     { background-color: var(--c-brand); }
+.border-\[\#3da6d7\] { border-color: var(--c-brand); }
+.focus\:border-\[\#3da6d7\]:focus { border-color: var(--c-brand); }
+.accent-\[\#3da6d7\] { accent-color: var(--c-brand); }
+
+/* ── Brand checkbox / radio: the indicator must be WHITE ────────────────────────
+   🔴 `accent-color` alone is not enough, and the note on .client-check in
+   components.css was wrong to say the panels were immune. With `accent-color` the UA
+   draws the indicator and picks its colour from the accent's LUMINANCE: --c-brand is
+   the default #3da6d7, light enough that Chrome chooses a dark contrast colour.
+   Measured off a selected radio in the Create Task modal (2026-11-09): blue rim, then
+   a #3b3b3b ring, then a blue centre -- the "dark line" in the report. A checkbox gets
+   the same treatment on its tick, which is exactly why .client-check had to take the
+   control over for the client panel back on 2026-09-11.
+
+   So the same thing is done here, once, for every panel control that opts into the
+   brand accent. It is keyed on `.accent-[#3da6d7]` rather than on the element type
+   because that class IS the opt-in: the ~30 agent/admin checkboxes that set no accent
+   at all keep Chrome's default dark-blue accent, which already picks a white
+   indicator, and are deliberately left alone.
+
+   ⚠️ NO width/height/cursor here. refine.css is unlayered and loads after Tailwind, so
+   any box property set here would silently beat the `h-3.5 w-3.5` / `h-4 w-4` the call
+   sites carry (the .client-auth-btn trap). Only painting is taken over; every caller
+   keeps its own size.
+
+   White is hard-coded rather than taken from --color-surface: the indicator sits on
+   the brand disc, not on the page, so it must stay white when the panel ground goes
+   dark. .client-check hard-codes `%23ffffff` in its tick for the same reason. */
+input[type="checkbox"].accent-\[\#3da6d7\],
+input[type="radio"].accent-\[\#3da6d7\] {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--c-border);
+  background-color: var(--color-surface);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+input[type="radio"].accent-\[\#3da6d7\]    { border-radius: 50%; }
+input[type="checkbox"].accent-\[\#3da6d7\] { border-radius: 3px; }
+
+input[type="checkbox"].accent-\[\#3da6d7\]:checked,
+input[type="radio"].accent-\[\#3da6d7\]:checked {
+  border-color: var(--c-brand);
+  background-color: var(--c-brand);
+}
+
+/* the radio keeps Chrome's own anatomy -- disc, ring, dot -- with the ring turned white.
+   An inset shadow rather than a radial-gradient: it is a true 2px ring at any of the three
+   sizes in use (14px, 16px) instead of a percentage that shifts with the box. */
+input[type="radio"].accent-\[\#3da6d7\]:checked {
+  box-shadow: inset 0 0 0 2px #ffffff;
+}
+
+/* the tick, same data-URI idiom .client-check uses -- two pseudo-elements cannot be applied
+   to a replaced input */
+input[type="checkbox"].accent-\[\#3da6d7\]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M9.8 3.4L4.9 8.6 2.2 6' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+}
+.hover\:bg-\[\#2d8fb8\]:hover,
+.hover\:bg-\[\#2d96c7\]:hover { background-color: var(--c-brand-hov); }
+.hover\:text-\[\#2d8fb8\]:hover { color: var(--c-brand-hov); }

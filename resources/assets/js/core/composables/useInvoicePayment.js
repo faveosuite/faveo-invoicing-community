@@ -108,9 +108,17 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
       const { paymentIntent, error: confirmError } = await card.confirm(clientSecret)
 
       if (confirmError) {
+        const status = confirmError.payment_intent?.status
         // Already completed by an earlier attempt: not an error, verify + fulfil (idempotent)
-        if (confirmError.code === 'payment_intent_unexpected_state' || confirmError.payment_intent?.status === 'succeeded') {
+        if (status === 'succeeded' || status === 'processing') {
           await finalizeStripe()
+          return
+        }
+        // Stripe cancelled this payment (it does after 10 failed attempts): it can't be paid any more.
+        // Drop it, so pressing Pay starts a fresh one.
+        if (status === 'canceled') {
+          reset()
+          fail(__('message.co_payment_restart'))
           return
         }
         fail(confirmError.message)

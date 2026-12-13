@@ -118,7 +118,7 @@ describe('Register.vue', () => {
     // ── onMobileCountryChange ────────────────────────────────────────
     it('onMobileCountryChange updates mobile_country_iso and mobile_code', () => {
         wrapper.vm.onMobileCountryChange({ iso: 'in', dialCode: '91' })
-        expect(wrapper.vm.form.mobile_country_iso).toBe('in')
+        expect(wrapper.vm.form.mobile_country_iso).toBe('IN')
         expect(wrapper.vm.form.mobile_code).toBe('91')
     })
 

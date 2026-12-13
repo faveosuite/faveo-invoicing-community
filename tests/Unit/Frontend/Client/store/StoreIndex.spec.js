@@ -48,7 +48,7 @@ describe('StoreIndex.vue', () => {
                         auth: { user: { id: 1, first_name: 'John', email: 'john@example.com' }, isAuthenticated: true },
                     },
                 })],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
     })
@@ -126,7 +126,7 @@ describe('StoreIndex.vue', () => {
         mount(StoreIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
         await flushPromises()
@@ -142,7 +142,7 @@ describe('StoreIndex.vue', () => {
         mount(StoreIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
         await flushPromises()
@@ -157,7 +157,7 @@ describe('StoreIndex.vue', () => {
         const w = mount(StoreIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
         await flushPromises()

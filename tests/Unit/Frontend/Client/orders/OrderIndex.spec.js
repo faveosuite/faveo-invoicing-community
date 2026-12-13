@@ -2,9 +2,10 @@ jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: je
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
 const mockReplace = jest.fn()
+const mockRoute = { params: {}, query: {} }
 jest.mock('vue-router', () => ({
     useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
-    useRoute: () => ({ params: {}, query: {} }),
+    useRoute: () => mockRoute,
     RouterLink: { template: '<a><slot /></a>' },
 }))
 jest.mock('@/core/composables/useDateTime', () => ({
@@ -15,37 +16,44 @@ jest.mock('@/core/composables/useDownload', () => ({
     useDownload: () => ({ downloadFile: mockDownloadFile }),
 }))
 
-import { mount, flushPromises } from '@vue/test-utils'
+import mitt from 'mitt'
+import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import OrderIndex from '@/pages/client/orders/OrderIndex.vue'
 
+const mountPage = () => mount(OrderIndex, {
+    global: {
+        plugins: [createTestingPinia()],
+        stubs: {
+            'data-table': { template: '<div class="data-table" :url="url"></div>', props: ['url', 'dataColumns', 'option'] },
+            'static-select': true,
+            'dynamic-select': true,
+            'date-time-picker': true,
+            'mat-icon': true,
+            alert: true,
+            modal: true,
+        },
+        directives: { tooltip: {} },
+    },
+})
+
 describe('OrderIndex.vue', () => {
     let wrapper
     let axiosMock
 
+    beforeAll(() => { globalThis.emitter = mitt() })
+
     beforeEach(() => {
         axiosMock = new MockAdapter(http)
 
-        wrapper = mount(OrderIndex, {
-            global: {
-                plugins: [createTestingPinia()],
-                stubs: [
-                    'app-card',
-                    'app-modal',
-                    'data-table',
-                    'action-button',
-                    'alert',
-                    'router-link',
-                    'renew-modal',
-                ],
-            },
-        })
+        wrapper = mountPage()
     })
 
     afterEach(() => {
         axiosMock.restore()
+        mockRoute.query = {}
         jest.clearAllMocks()
     })
 
@@ -116,8 +124,23 @@ describe('OrderIndex.vue', () => {
     })
 
     it('shows the counts the list sends back on its tabs', async () => {
-        wrapper.vm.onData({ counts: { all: 7, active: 5, expired: 2 }, products: [] })
+        wrapper.vm.tableOptions.responseAdapter({ data: { data: { data: [], total: 0, counts: { all: 7, active: 5, expired: 2 }, products: [] } } })
         await wrapper.vm.$nextTick()
-        expect(wrapper.findAll('.list-tab-count').map(c => c.text())).toEqual(['7', '5', '2'])
+        const tabs = wrapper.findAll('button[aria-pressed]').map(t => t.text())
+        expect(tabs).toEqual([expect.stringContaining('5'), expect.stringContaining('2'), expect.stringContaining('7')])
+    })
+
+    it('lists active orders by default; All is a tab away', () => {
+        expect(wrapper.vm.state).toBe('active')
+        expect(wrapper.vm.apiUrl).toBe('get-my-orders?state=active')
+        wrapper.vm.setState('all')
+        expect(mockReplace).toHaveBeenLastCalledWith({ query: { state: 'all' } })
+    })
+
+    it('sends several chosen products as an array', () => {
+        wrapper.unmount()
+        mockRoute.query = { state: 'all', product: '3,7' }
+        wrapper = mountPage()
+        expect(wrapper.vm.apiUrl).toBe('get-my-orders?product%5B%5D=3&product%5B%5D=7')
     })
 })

@@ -152,7 +152,7 @@ import { buildGatewaySchema } from '@/validations/admin/gatewayValidations'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import Tooltip from '@/components/Reusable/Tooltip.vue'
 import Switch from '@/components/Reusable/FormField/Switch.vue'
-import Modal from '@/themes/porto/components/common/Modal.vue'
+import Modal from '@/themes/adminlte/components/common/Modal.vue'
 
 const COMPONENT = 'payment-gateway-edit'
 const baseUrl = useBaseUrl()

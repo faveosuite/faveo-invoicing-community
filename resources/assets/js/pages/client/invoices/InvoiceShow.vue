@@ -1,218 +1,166 @@
 <template>
     <div>
+        <alert componentName="client-page" />
 
-        <div class="card">
-            <!-- Loading: header, addresses and line items, as grey blocks -->
-            <Skeleton v-if="loading" class="card-body">
-                <div class="row mb-4">
-                    <div class="col-sm-6"><span class="skel skel-box mb-3" style="width: 180px; min-height: 3.5rem"></span><span class="skel skel-xl" style="width: 45%"></span></div>
-                    <div class="col-sm-6 d-flex flex-column align-items-end gap-2"><span class="skel" style="width: 40%"></span><span class="skel skel-lg" style="width: 20%"></span></div>
-                </div>
-                <div class="row mb-4">
-                    <div v-for="n in 2" :key="n" class="col-sm-6"><span class="skel mb-2" style="width: 30%"></span><span class="skel mb-2" style="width: 60%"></span><span class="skel" style="width: 50%"></span></div>
-                </div>
-                <span v-for="n in 4" :key="n" class="skel skel-lg mb-3"></span>
-                <div class="d-flex flex-column align-items-end gap-2 mt-4"><span class="skel" style="width: 30%"></span><span class="skel skel-lg" style="width: 35%"></span></div>
-            </Skeleton>
-
-            <div v-else-if="!invoice" class="card-body text-center text-muted py-5">
-                <p class="mb-3">{{ __('message.invoice_not_found') }}</p>
-                <RouterLink to="/my-invoices" class="btn btn-light btn-sm">{{ __('message.back_to_invoices') }}</RouterLink>
+        <!-- loading: title, then the invoice document, in grey -->
+        <Skeleton v-if="loading">
+            <span class="skel skel-xl mb-3" style="width: 220px"></span><span class="skel mb-6" style="width: 120px"></span>
+            <div class="client-panel-card flex flex-col gap-8">
+                <div class="flex justify-between gap-6"><span class="skel skel-box !min-h-14" style="width: 160px"></span><div class="flex w-48 flex-col items-end gap-2"><span class="skel skel-xl"></span><span v-for="n in 3" :key="n" class="skel"></span></div></div>
+                <div class="grid gap-6 sm:grid-cols-2"><div v-for="n in 2" :key="n" class="flex flex-col gap-2"><span class="skel" style="width: 30%"></span><span v-for="l in 4" :key="l" class="skel" style="width: 70%"></span></div></div>
+                <span class="skel skel-box !min-h-40"></span>
             </div>
+        </Skeleton>
 
-            <template v-else>
-                <div class="card-body">
-
-                    <!-- Invoice header: logo (left) | number + date + status (right) -->
-                    <div class="row align-items-start mb-4">
-                        <div class="col-sm-6">
-                            <img v-if="from?.logo" :src="from.logo" :alt="from.company || __('message.invoice')" width="180" height="70" class="mb-3 d-block invoice-logo">
-                            <h1 class="invoice-title mb-0">
-                                {{ __('message.invoice') }}
-                                <span class="text-muted">#{{ invoice?.number }}</span>
-                            </h1>
-                        </div>
-                        <div class="col-sm-6 text-end">
-                            <p class="mb-1">
-                                {{ __('message.date') }}: <strong class="text-dark">{{ formatDate(invoice?.date) }}</strong>
-                            </p>
-                            <span class="badge" :class="statusBadgeClass">{{ capitalize(invoice?.status) }}</span>
-                            <div class="d-flex gap-2 justify-content-end mt-2">
-                                <RouterLink
-                                    v-if="['pending', 'partially paid'].includes(invoice?.status?.toLowerCase())"
-                                    :to="{ path: '/checkout', query: { invoice: invoiceId } }"
-                                    class="btn btn-success btn-sm"
-                                >
-                                    <i class="fas fa-credit-card me-1" aria-hidden="true"></i>{{ __('message.pay_now') }}
-                                </RouterLink>
-                                <!-- Fetched (not a plain link) so a failed PDF shows as an alert instead of raw JSON -->
-                                <button
-                                    type="button"
-                                    class="btn btn-outline-secondary btn-sm"
-                                    :title="__('message.download_pdf')"
-                                    :disabled="!!downloadingUrl"
-                                    @click="downloadFile(pdfUrl, `${__('message.invoice')} #${invoice?.number ?? ''}`)"
-                                >
-                                    <i :class="['me-1', downloadingUrl ? 'fas fa-spinner fa-spin' : 'fas fa-download']" aria-hidden="true"></i>{{ __('message.download_pdf') }}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- From / To -->
-                    <div class="row mb-4 mt-2">
-                        <div class="col-sm-6">
-                            <p class="text-muted fw-bold small mb-2">{{ __('message.from') }}</p>
-                            <address v-if="from" class="mb-0 text-break">
-                                <strong>{{ from.company }}</strong><br>
-                                <span v-if="from.address">{{ from.address }}<br></span>
-                                <span v-if="from.city">{{ from.city }}<br></span>
-                                <span v-if="from.state || from.zip">{{ from.state }} {{ from.zip }}<br></span>
-                                <span v-if="from.country">{{ from.country }}<br></span>
-                                <span v-if="from.phone">
-                                    <i class="fas fa-phone fa-xs me-1 text-muted" aria-hidden="true"></i>+{{ from.phone_code }} {{ from.phone }}<br>
-                                </span>
-                                <span v-if="from.company_email">
-                                    <i class="fas fa-envelope fa-xs me-1 text-muted" aria-hidden="true"></i>{{ from.company_email }}<br>
-                                </span>
-                                <span v-if="from.gstin">{{ __('message.gstin') }}: {{ from.gstin }}<br></span>
-                                <span v-if="from.cin_no">{{ __('message.cin') }}: {{ from.cin_no }}<br></span>
-                            </address>
-                        </div>
-                        <div class="col-sm-6">
-                            <p class="text-muted fw-bold small mb-2">{{ __('message.to') }}</p>
-                            <address v-if="to" class="mb-0 text-break">
-                                <strong>{{ to.first_name }} {{ to.last_name }}</strong><br>
-                                <span v-if="to.address">{{ to.address }}<br></span>
-                                <span v-if="to.town">{{ to.town }}<br></span>
-                                <span v-if="to.state || to.zip">{{ to.state }} {{ to.zip }}<br></span>
-                                <span v-if="to.country">{{ to.country }}<br></span>
-                                <span v-if="to.mobile">
-                                    <i class="fas fa-phone fa-xs me-1 text-muted" aria-hidden="true"></i>+{{ to.mobile_code }} {{ to.mobile }}<br>
-                                </span>
-                                <span v-if="to.email">
-                                    <i class="fas fa-envelope fa-xs me-1 text-muted" aria-hidden="true"></i>{{ to.email }}<br>
-                                </span>
-                                <span v-if="to.gstin">{{ __('message.gstin') }}: {{ to.gstin }}<br></span>
-                            </address>
-                        </div>
-                    </div>
-
-                    <!-- Line items -->
-                    <div class="table-responsive mb-4">
-                        <table class="table table-bordered table-striped invoice-grid">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>{{ __('message.order_no') }}</th>
-                                    <th>{{ __('message.product') }}</th>
-                                    <th>{{ __('message.price') }}</th>
-                                    <th>{{ __('message.qty') }}</th>
-                                    <th>{{ __('message.sub_total') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="item in items" :key="item.id">
-                                    <td>
-                                        <RouterLink v-if="item.order" :to="`/my-order/${item.order.id}`">
-                                            #{{ item.order.number }}
-                                        </RouterLink>
-                                        <span v-else>—</span>
-                                    </td>
-                                    <td>
-                                        {{ item.product_name }}
-                                        <!-- Add-ons charged on this line, one per line -->
-                                        <div v-for="e in (item.extras || [])" :key="e.entitlement_id" class="small text-muted">{{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></div>
-                                    </td>
-                                    <td class="tabular-nums">{{ item.regular_price_formatted }}</td>
-                                    <td class="tabular-nums">{{ item.quantity }}</td>
-                                    <td class="tabular-nums">{{ item.subtotal_formatted }}</td>
-                                </tr>
-                                <tr v-if="!items?.length">
-                                    <td colspan="5" class="text-center text-muted">{{ __('message.no_items_found') }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <!-- Totals -->
-                    <div class="row">
-                        <div class="col-lg-5 ms-auto">
-                            <table class="table table-sm table-borderless w-100 invoice-totals">
-                                <colgroup>
-                                    <col>
-                                    <col class="col-label-width">
-                                </colgroup>
-                                <thead class="visually-hidden"><tr><th>{{ __('message.description') }}</th><th>{{ __('message.amount') }}</th></tr></thead>
-                                <tbody>
-                                    <tr>
-                                        <td>{{ totals?.subtotal_label }}</td>
-                                        <td class="text-end tabular-nums">{{ totals?.subtotal }}</td>
-                                    </tr>
-                                    <tr v-if="totals?.credits">
-                                        <td>{{ __('message.discount') }} ({{ __('message.credits') }})</td>
-                                        <td class="text-end tabular-nums">{{ totals.credits }}</td>
-                                    </tr>
-                                    <tr v-if="totals?.discount">
-                                        <td>{{ __('message.discount') }} ({{ invoice?.coupon_code }})</td>
-                                        <td class="text-end tabular-nums">{{ totals.discount }}</td>
-                                    </tr>
-                                    <tr v-for="(value, name) in totals?.tax" :key="name">
-                                        <td>{{ name }}</td>
-                                        <td class="text-end tabular-nums">{{ value }}</td>
-                                    </tr>
-                                    <tr v-if="totals?.processing_fee && invoice?.processing_fee_label">
-                                        <td>
-                                            {{ __('message.processing_fee') }} ({{ invoice.processing_fee_label }})
-                                        </td>
-                                        <td class="text-end tabular-nums">{{ totals.processing_fee }}</td>
-                                    </tr>
-                                    <tr class="border-top">
-                                        <td class="fw-bold">{{ __('message.total') }}</td>
-                                        <td class="text-end fw-bold fs-5 tabular-nums">{{ totals?.total }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- Payment history -->
-                    <template v-if="payments?.length">
-                        <h2 class="h5 fw-bold text-dark lh-sm mb-3 mt-4">{{ __('message.payments_section') }}</h2>
-                        <div class="table-responsive">
-                            <table class="table table-bordered invoice-grid">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>{{ __('message.transaction_date') }}</th>
-                                        <th>{{ __('message.method') }}</th>
-                                        <th>{{ __('message.amount') }}</th>
-                                        <th>{{ __('message.status') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="pay in payments" :key="pay.id">
-                                        <td class="tabular-nums">{{ formatDate(pay.created_at) }}</td>
-                                        <td>{{ capitalize(pay.payment_method) }}</td>
-                                        <td class="tabular-nums">{{ pay.amount_formatted }}</td>
-                                        <td>
-                                            <span class="badge" :class="pay.payment_status === 'success' ? 'bg-success' : 'bg-secondary'">
-                                                {{ capitalize(pay.payment_status) }}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </template>
-
-                </div>
-            </template>
+        <div v-else-if="!invoice" class="client-panel-card flex flex-col items-center gap-3 py-12 text-center">
+            <p class="m-0 text-sm text-ink-3">{{ __('message.invoice_not_found') }}</p>
+            <RouterLink to="/my-invoices" class="client-btn-alt client-btn-sm">{{ __('message.back_to_invoices') }}</RouterLink>
         </div>
+
+        <template v-else>
+            <PageHeader>
+                <template #title>{{ __('message.invoice') }} <span class="text-ink-3" translate="no">#{{ invoice.number }}</span></template>
+                <RouterLink v-if="payable" :to="{ path: '/checkout', query: { invoice: invoiceId } }" class="client-btn client-btn-sm">
+                    <mat-icon icon="fas fa-credit-card" /> {{ __('message.pay_now') }}
+                </RouterLink>
+                <!-- Fetched (not a plain link) so a failed PDF shows as an alert instead of raw JSON -->
+                <button type="button" class="client-btn-alt client-btn-sm" :disabled="!!downloadingUrl" :aria-busy="downloadingUrl ? 'true' : 'false'"
+                        @click="downloadFile(pdfUrl, `${__('message.invoice')} #${invoice.number ?? ''}`)">
+                    <mat-icon :icon="downloadingUrl ? 'fas fa-circle-notch fa-spin' : 'far fa-file-pdf'" /> {{ __('message.download_pdf') }}
+                </button>
+            </PageHeader>
+
+            <!-- One plain document: header, parties, lines, payments beside totals, footer.
+                 Amounts all come formatted from the server. -->
+            <article class="client-panel-card !p-5 sm:!p-12">
+                <header class="flex items-start justify-between gap-6 border-0 border-b border-solid border-rule-soft pb-7">
+                    <img v-if="from?.logo" :src="from.logo" :alt="from.company || __('message.invoice')" width="180" height="70"
+                         class="block h-auto max-h-[52px] w-auto max-w-[160px]">
+                    <p v-else class="m-0 text-xl font-bold text-ink-1" translate="no">{{ from?.company }}</p>
+                    <div class="text-end">
+                        <h2 class="m-0 text-2xl font-semibold tracking-tight text-ink-1 sm:text-3xl">{{ __('message.invoice') }}</h2>
+                        <p class="m-0 mt-1 font-medium text-ink-1" translate="no">#{{ invoice.number }}</p>
+                        <p class="m-0 mt-2 flex flex-col items-end gap-1 text-[12px] sm:flex-row sm:items-center sm:gap-3">
+                            <span class="text-ink-3">{{ __('message.invoice_issued_on', { date: formatDate(invoice.date) }) }}</span>
+                            <span v-if="!invoice.has_balance" class="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 font-semibold text-green-700">
+                                <mat-icon icon="fa-solid fa-check" class="text-[10px]" />{{ __('message.invoice_paid_in_full') }}
+                            </span>
+                            <span v-else class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold" :class="status.badge">
+                                <mat-icon :icon="status.icon" class="text-[10px]" />{{ capitalize(invoice.status) }}
+                            </span>
+                        </p>
+                    </div>
+                </header>
+
+                <section class="mt-7 mb-9 grid gap-x-8 gap-y-6 text-[13px] text-ink-3 sm:grid-cols-2">
+                    <div class="min-w-0">
+                        <h3 class="m-0 mb-2 text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">{{ __('message.from') }}</h3>
+                        <address v-if="fromParty" class="m-0 leading-[1.7] break-words not-italic">
+                        <strong class="block text-[14px] text-ink-1">{{ fromParty.name }}</strong>
+                        <template v-for="(line, n) in fromParty.lines" :key="n"><span v-if="line" class="block">{{ line }}</span></template>
+                        <span v-if="fromParty.email" class="block">{{ fromParty.email }}</span>
+                        <span v-if="fromParty.phone" class="block">{{ fromParty.phone }}</span>
+                        <template v-for="(line, n) in fromParty.ids" :key="'id' + n"><span v-if="line" class="block">{{ line }}</span></template>
+                    </address>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="m-0 mb-2 text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">{{ __('message.billed_to') }}</h3>
+                        <address v-if="toParty" class="m-0 leading-[1.7] break-words not-italic">
+                        <strong class="block text-[14px] text-ink-1">{{ toParty.name }}</strong>
+                        <template v-for="(line, n) in toParty.lines" :key="n"><span v-if="line" class="block">{{ line }}</span></template>
+                        <span v-if="toParty.email" class="block">{{ toParty.email }}</span>
+                        <span v-if="toParty.phone" class="block">{{ toParty.phone }}</span>
+                        <template v-for="(line, n) in toParty.ids" :key="'id' + n"><span v-if="line" class="block">{{ line }}</span></template>
+                    </address>
+                    </div>
+                </section>
+
+                <!-- Lines. Fixed column widths; on phones only item and amount stay, with "qty × price" under the item. -->
+                <table class="w-full table-fixed border-separate border-spacing-0 text-start text-[13px]" :aria-label="__('message.invoice')">
+                    <thead class="text-ink-3">
+                        <tr>
+                            <th :class="[th, 'w-[6%] rounded-s-md text-start max-sm:hidden']">#</th>
+                            <th :class="[th, 'w-[44%] text-start max-sm:rounded-s-md']">{{ __('message.item') }}</th>
+                            <th :class="[th, 'w-[12%] text-center max-sm:hidden']">{{ __('message.qty') }}</th>
+                            <th :class="[th, 'w-[19%] text-end max-sm:hidden']">{{ __('message.unit_price') }}</th>
+                            <th :class="[th, 'w-[19%] rounded-e-md text-end']">{{ __('message.amount') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="(item, n) in items" :key="item.id">
+                            <td :class="[td, 'max-sm:hidden']">{{ n + 1 }}</td>
+                            <td :class="[td, 'break-words']">
+                                <strong class="text-ink-1">{{ item.product_name }}</strong>
+                                <!-- Add-ons charged on this line -->
+                                <span v-for="e in (item.extras || [])" :key="e.entitlement_id" class="mt-0.5 block text-[12px] text-ink-3">+ {{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></span>
+                                <RouterLink v-if="item.order" :to="`/my-order/${item.order.id}`" class="mt-1 block text-[12px] text-portal-header no-underline hover:underline" translate="no">{{ __('message.order_no') }} #{{ item.order.number }}</RouterLink>
+                                <span class="mt-1 block text-ink-3 sm:hidden">{{ item.quantity }} × {{ item.regular_price_formatted }}</span>
+                            </td>
+                            <td :class="[td, 'text-center max-sm:hidden']">{{ item.quantity }}</td>
+                            <td :class="[td, 'text-end max-sm:hidden']">{{ item.regular_price_formatted }}</td>
+                            <td :class="[td, 'text-end font-semibold whitespace-nowrap text-ink-1']">{{ item.subtotal_formatted }}</td>
+                        </tr>
+                        <tr v-if="!items?.length">
+                            <td colspan="5" class="px-3 py-6 text-center text-ink-4">{{ __('message.no_items_found') }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Totals on the right half -->
+                <section class="mt-6 grid gap-x-8 sm:grid-cols-2">
+                    <div class="max-sm:hidden"></div>
+                    <dl class="m-0 flex flex-col gap-3 pt-2 text-[13px] text-ink-2 tabular-nums">
+                        <div v-for="(row, n) in totalRows" :key="n" class="flex justify-between gap-4 px-3.5">
+                            <dt>{{ row.label }}</dt><dd class="m-0">{{ row.value }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-4 border-0 border-t border-solid border-rule-soft px-3.5 pt-3 font-bold text-ink-1">
+                            <dt>{{ __('message.total') }}</dt><dd class="m-0">{{ totals?.total }}</dd>
+                        </div>
+                        <div v-if="payments?.length" class="flex justify-between gap-4 px-3.5">
+                            <dt>{{ __('message.invoice_payment_received') }}</dt><dd class="m-0">− {{ invoice.paid_formatted }}</dd>
+                        </div>
+                        <div class="flex justify-between gap-4 rounded-lg bg-page px-3.5 py-3 text-[15px] font-bold text-ink-1">
+                            <dt>{{ __('message.account_amount_due') }}</dt><dd class="m-0">{{ invoice.balance_formatted }}</dd>
+                        </div>
+                    </dl>
+                </section>
+
+                <!-- Payments made against this invoice -->
+                <section v-if="payments?.length" class="mt-10">
+                    <h3 class="m-0 mb-3 text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">{{ __('message.invoice_payment_details') }}</h3>
+                    <table class="w-full table-fixed border-separate border-spacing-0 text-[13px]">
+                        <thead class="text-ink-3">
+                            <tr>
+                                <th :class="[th, 'rounded-s-md text-start']">{{ __('message.transaction_date') }}</th>
+                                <th :class="[th, 'text-start']">{{ __('message.method') }}</th>
+                                <th :class="[th, 'text-start max-sm:hidden']">{{ __('message.status') }}</th>
+                                <th :class="[th, 'w-[19%] rounded-e-md text-end']">{{ __('message.amount') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="pay in payments" :key="pay.id">
+                                <td :class="[td, '!py-3']">{{ formatDate(pay.created_at) }}</td>
+                                <td :class="[td, '!py-3']">{{ capitalize(pay.payment_method) }}</td>
+                                <td :class="[td, '!py-3 max-sm:hidden']">{{ capitalize(pay.payment_status) }}</td>
+                                <td :class="[td, '!py-3 text-end font-semibold whitespace-nowrap text-ink-1']">{{ pay.amount_formatted }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <footer class="mt-10 flex flex-wrap justify-between gap-2 border-0 border-t border-solid border-rule-soft pt-5 text-[12px] text-ink-3">
+                    <span>{{ __('message.invoice_questions') }} <RouterLink to="/contact-us" class="font-medium text-portal-header no-underline hover:underline">{{ __('message.contact_us') }}</RouterLink></span>
+                    <span v-if="invoice.currency">{{ __('message.invoice_amounts_in', { currency: invoice.currency }) }}</span>
+                </footer>
+            </article>
+        </template>
     </div>
 </template>
 
 <script setup>
 import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { ref, computed, onMounted } from 'vue'
+import PageHeader from '@/pages/client/components/PageHeader.vue'
 import { useRoute, RouterLink } from 'vue-router'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
@@ -239,15 +187,58 @@ const items = ref([])
 const totals = ref(null)
 const payments = ref([])
 
-const statusBadgeClass = computed(() => {
+
+// table cells: light header band, rows split by a hairline
+const th = 'bg-page px-3.5 py-2.5 text-[12px] font-semibold'
+const td = 'border-0 border-b border-solid border-rule-soft px-3.5 py-5 align-top text-ink-2 tabular-nums'
+
+const payable = computed(() => ['pending', 'partially paid'].includes(invoice.value?.status?.toLowerCase()))
+
+const STATUS = {
+    paid:      { badge: 'bg-green-700 text-white', icon: 'fa-solid fa-check' },
+    pending:   { badge: 'bg-red-50 text-red-700', icon: 'fa-solid fa-clock' },
+    partly:    { badge: 'bg-amber-50 text-amber-700', icon: 'fa-solid fa-clock' },
+    cancelled: { badge: 'bg-red-50 text-red-700', icon: 'fa-solid fa-xmark' },
+    other:     { badge: 'bg-page text-ink-3', icon: 'fa-solid fa-circle-info' },
+}
+const status = computed(() => {
     const s = invoice.value?.status?.toLowerCase()
-    if (s === 'success' || s === 'paid') return 'bg-success'
-    if (s === 'pending') return 'bg-warning text-dark'
-    if (s === 'partially paid') return 'bg-info text-dark'
-    if (s === 'cancelled') return 'bg-danger'
-    if (s === 'overdue') return 'bg-danger'
-    return 'bg-secondary'
+    if (s === 'success' || s === 'paid') return STATUS.paid
+    if (s === 'pending') return STATUS.pending
+    if (s === 'partially paid') return STATUS.partly
+    if (s === 'cancelled' || s === 'overdue') return STATUS.cancelled
+    return STATUS.other
 })
+
+// Subtotal, then each deduction / tax / fee the invoice carries
+const totalRows = computed(() => {
+    const t = totals.value ?? {}
+    return [
+        { label: t.subtotal_label, value: t.subtotal },
+        t.credits && { label: `${__('message.discount')} (${__('message.credits')})`, value: t.credits },
+        t.discount && { label: `${__('message.discount')} (${invoice.value?.coupon_code})`, value: t.discount },
+        ...Object.entries(t.tax ?? {}).map(([label, value]) => ({ label, value })),
+        t.processing_fee && invoice.value?.processing_fee_label && { label: `${__('message.processing_fee')} (${invoice.value.processing_fee_label})`, value: t.processing_fee },
+    ].filter(Boolean)
+})
+
+const parties = computed(() => [
+    from.value && {
+        key: 'from', title: __('message.from'), data: from.value, name: from.value.company,
+        lines: [from.value.address, [from.value.city, [from.value.state, from.value.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), from.value.country],
+        phone: from.value.phone && `+${from.value.phone_code} ${from.value.phone}`, email: from.value.company_email,
+        ids: [from.value.gstin && `${__('message.gstin')}: ${from.value.gstin}`, from.value.cin_no && `${__('message.cin')}: ${from.value.cin_no}`],
+    },
+    to.value && {
+        key: 'to', title: __('message.billed_to'), data: to.value, name: `${to.value.first_name ?? ''} ${to.value.last_name ?? ''}`.trim(),
+        lines: [to.value.address, [to.value.town, [to.value.state, to.value.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), to.value.country],
+        phone: to.value.mobile && `+${to.value.mobile_code} ${to.value.mobile}`, email: to.value.email,
+        ids: [to.value.gstin && `${__('message.gstin')}: ${to.value.gstin}`],
+    },
+].filter(Boolean))
+
+const fromParty = computed(() => parties.value.find(p => p.key === 'from'))
+const toParty = computed(() => parties.value.find(p => p.key === 'to'))
 
 function capitalize(str) {
     return str ? String(str).charAt(0).toUpperCase() + String(str).slice(1) : '—'
@@ -274,13 +265,3 @@ async function fetchInvoice() {
 
 onMounted(fetchInvoice)
 </script>
-
-<style scoped>
-.invoice-logo { max-height: 70px; max-width: 180px; width: auto; height: auto; }
-.tabular-nums { font-variant-numeric: tabular-nums; }
-.col-label-width { width: 140px; }
-/* Default #dee2e6 borders and light headers wash out against the card. */
-.invoice-grid { --bs-table-border-color: var(--c-subtle); }
-.invoice-grid thead th { font-weight: 600; color: var(--c-ink); }
-.invoice-totals td:first-child { font-weight: 600; }
-</style>

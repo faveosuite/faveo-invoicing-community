@@ -105,11 +105,18 @@ class ClientController extends BaseClientController
 
     public function getInvoices(Request $request): JsonResponse
     {
+        // type and product take one value or several (multi-select filters)
+        $request->merge([
+            'type' => array_values(array_filter((array) $request->input('type', []))),
+            'product' => array_values(array_filter((array) $request->input('product', []))),
+        ]);
         $request->validate([
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
-            'type' => ['nullable', 'in:'.implode(',', self::INVOICE_TYPES)],
-            'product' => ['nullable', 'integer'],
+            'type' => ['array'],
+            'type.*' => ['in:'.implode(',', self::INVOICE_TYPES)],
+            'product' => ['array'],
+            'product.*' => ['integer'],
             'order' => ['nullable', 'integer'],
             'amount_min' => ['nullable', 'numeric', 'min:0'],
             'amount_max' => ['nullable', 'numeric', 'min:0'],
@@ -121,7 +128,11 @@ class ClientController extends BaseClientController
         ])
             ->select('id', 'number', 'date', 'grand_total', 'billing_pay', 'status', 'currency', 'is_renewed', 'metadata')
             ->where('user_id', Auth::id())
-            ->when($request->input('type'), fn (Builder $q, string $type) => $this->whereInvoiceType($q, $type));
+            ->when($request->input('type'), fn (Builder $q, array $types) => $q->where(function (Builder $w) use ($types): void {
+                foreach ($types as $type) {
+                    $w->orWhere(fn (Builder $one) => $this->whereInvoiceType($one, $type));
+                }
+            }));
 
         $search = trim((string) $request->input('search-query', ''));
 
@@ -139,7 +150,7 @@ class ClientController extends BaseClientController
         // The filter panel
         $query->when($request->date('date_from'), fn (Builder $q, $from) => $q->where('date', '>=', $from->startOfDay()))
             ->when($request->date('date_to'), fn (Builder $q, $to) => $q->where('date', '<=', $to->endOfDay()))
-            ->when($request->integer('product'), fn (Builder $q, int $id) => $q->whereHas('invoiceItem', fn (Builder $i) => $i->where('product_id', $id)))
+            ->when($request->input('product'), fn (Builder $q, array $ids) => $q->whereHas('invoiceItem', fn (Builder $i) => $i->whereIn('product_id', $ids)))
             ->when($request->integer('order'), fn (Builder $q, int $id) => $q->whereHas('orders', fn (Builder $o) => $o->where('orders.id', $id)))
             // grand_total is a text column: compare it as a number, not as text ("50" > "100")
             ->when($request->filled('amount_min'), fn (Builder $q) => $q->whereRaw('cast(grand_total as decimal(15,2)) >= ?', [(float) $request->input('amount_min')]))
@@ -421,8 +432,11 @@ class ClientController extends BaseClientController
      */
     public function getClientOrder(Request $request): JsonResponse
     {
+        // product takes one value or several (multi-select filter)
+        $request->merge(['product' => array_values(array_filter((array) $request->input('product', [])))]);
         $request->validate([
-            'product' => ['nullable', 'integer'],
+            'product' => ['array'],
+            'product.*' => ['integer'],
             'ends_within' => ['nullable', 'in:30,60,90,never'],
             'ends_from' => ['nullable', 'date'],
             'ends_to' => ['nullable', 'date'],
@@ -459,7 +473,7 @@ class ClientController extends BaseClientController
         // The filter panel
         // The term end the list shows: ends_at, else update_ends_at (Subscription::termEndsAt)
         $termEnd = 'coalesce(ends_at, update_ends_at)';
-        $query->when($request->integer('product'), fn (Builder $q, int $id) => $q->where('product', $id))
+        $query->when($request->input('product'), fn (Builder $q, array $ids) => $q->whereIn('product', $ids))
             ->when($request->integer('ends_within'), fn (Builder $q, int $days) => $q->whereHas('subscription', fn (Builder $s) => $s->whereRaw("$termEnd between ? and ?", [now(), now()->addDays($days)])))
             ->when($request->input('ends_within') === 'never', fn (Builder $q) => $q->whereDoesntHave('subscription', fn (Builder $s) => $s->whereRaw("$termEnd is not null")))
             ->when($request->date('ends_from'), fn (Builder $q, $from) => $q->whereHas('subscription', fn (Builder $s) => $s->whereRaw("$termEnd >= ?", [$from->startOfDay()])))

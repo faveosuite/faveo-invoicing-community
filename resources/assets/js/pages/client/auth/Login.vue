@@ -11,28 +11,28 @@
                    v-model="form.password" :error="errors.password"
                    @update:modelValue="setFieldError('password', undefined)"/>
 
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <ClientCheckbox v-model="form.remember" :label="__('message.remember_me')"/>
-        <RouterLink class="text-decoration-none text-color-primary fw-medium small" to="/password/reset">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <ClientCheckbox v-model="form.remember" :label="__('message.remember_me')" class="!mb-0"/>
+        <RouterLink class="text-[13px] font-medium text-portal-header no-underline hover:underline" to="/password/reset">
           {{ __('message.forgot_password_link') }}
         </RouterLink>
       </div>
 
       <Honeypot name="honeypot" v-model="form.honeypot" @ready="hpReady = $event" />
 
-      <RecaptchaField ref="captchaRef" action="login" class="mb-3" />
+      <RecaptchaField ref="captchaRef" action="login" class="mb-4" />
 
-      <button type="submit" class="btn btn-primary w-100 py-2 fw-medium"
+      <button type="submit" class="client-auth-btn"
               :disabled="saving || !hpReady">
-        <i v-if="saving" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>{{ __('message.log_in') }}
+        <i v-if="saving" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>{{ __('message.log_in') }}
       </button>
     </form>
 
     <SocialButtons :social="social" :base-url="baseUrl" :redirect="redirect"/>
 
-    <p class="text-center mt-4 mb-0">
+    <p class="m-0 mt-6 text-center text-[13px] text-ink-2">
       {{ __('message.dont_have_account') }}
-      <RouterLink to="/register" class="text-color-primary fw-medium text-decoration-none">{{ __('message.create_account') }}</RouterLink>
+      <RouterLink to="/register" class="font-medium text-portal-header no-underline hover:underline">{{ __('message.create_account') }}</RouterLink>
     </p>
   </div>
 </template>

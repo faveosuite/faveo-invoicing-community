@@ -1,5 +1,4 @@
 <template>
-    <!-- app-alert hooks: the client panel (client.css) turns this into a floating toast; admin keeps the inline box. -->
     <div v-if="visible" ref="alertEl" :class="`app-alert app-alert-${store.type} alert alert-${store.type} alert-dismissible d-flex align-items-center`" role="alert">
         <i v-if="store.type === 'success'" class="app-alert-icon fas fa-circle-check me-2" aria-hidden="true"></i>
         <i v-else-if="store.type === 'danger'"  class="app-alert-icon fas fa-triangle-exclamation me-2" aria-hidden="true"></i>

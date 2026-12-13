@@ -1,0 +1,1055 @@
+/* ══════════════════════════════════════════════════════════════
+   DARK THEME — structural & utility overrides
+   Unlayered CSS wins over @layer utilities (Tailwind v4 cascade)
+   ══════════════════════════════════════════════════════════════ */
+
+/* Body & page chrome */
+[data-theme="dark"] body   { background: var(--c-page); color: var(--c-text-1); }
+[data-theme="dark"] footer { background: var(--c-surface); border-color: var(--c-border); color: var(--c-text-3); }
+/* The portal's copyright bar sits right under the CMS footer widgets and must share their ground (--color-footer), not the lighter surface the rule above gives every other footer: two tones made a seam. */
+[data-theme="dark"] footer.bg-footer { background: var(--color-footer); }
+
+/* Sidebar & toolbar — html prefix matches color-scheme specificity; dark.css loads last so it wins */
+html[data-theme="dark"] #sidebar,
+html[data-theme="dark"] #sidebar-expanded,
+html[data-theme="dark"] #content-col { background: var(--c-page); }
+html[data-theme="dark"] header#app-topnav { background: var(--c-page); border-color: var(--c-border); }
+
+/* Sidebar nav: override color-scheme text rules so icons/text stay visible in dark mode */
+html[data-theme="dark"] .sidebar-nav { color: var(--c-text-3); }
+html[data-theme="dark"] .sidebar-nav:hover  { background: var(--c-hover); color: var(--c-text-1); }
+html[data-theme="dark"] .sidebar-nav.active { background: var(--c-active); border-color: var(--c-border); color: var(--c-text-1); }
+html[data-theme="dark"] #sidebar .bg-gray-200,
+html[data-theme="dark"] #sidebar-expanded .bg-gray-200 { background-color: var(--c-border); }
+html[data-theme="dark"] .sidebar-adaptive { color: var(--c-text-2); }
+html[data-theme="dark"] .topnav-adaptive  { color: var(--c-text-2); }
+
+/* Main layout containers */
+[data-theme="dark"] #main-content { border-color: var(--c-border); }
+[data-theme="dark"] #views-panel  { background: var(--c-surface); border-color: var(--c-border); }
+[data-theme="dark"] #filter-aside { background: var(--c-surface); border-color: var(--c-border); }
+
+/* Dropdowns & overlays */
+[data-theme="dark"] #search-overlay,
+[data-theme="dark"] #notifications-dropdown,
+[data-theme="dark"] #profile-dropdown,
+[data-theme="dark"] #add-filter-dropdown {
+  background: var(--c-raised);
+  border-color: var(--c-border);
+  color: var(--c-text-1);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+}
+
+/* ── Background utilities ── */
+[data-theme="dark"] .bg-white         { background-color: var(--c-surface); }
+/* translucent-white busy overlays (13 loading scrims across core + SD/Bill/Jira/
+   Slack/GitHub/Teams/GChat/Elea). Tailwind emits these as their OWN classes, so
+   the .bg-white rule above never reaches them and they washed the panel light
+   grey in dark mode. Deliberately NOT applied to bg-white/10 and bg-white/30 —
+   those sit on filled brand buttons and must stay literal white. */
+[data-theme="dark"] .bg-white\/60     { background-color: color-mix(in oklab, var(--c-surface) 60%, transparent); }
+[data-theme="dark"] .bg-white\/95     { background-color: color-mix(in oklab, var(--c-surface) 95%, transparent); }
+[data-theme="dark"] .bg-\[\#F3F5F6\]  { background-color: var(--c-page); }
+[data-theme="dark"] .bg-\[\#f1f5f9\]  { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-\[\#f8fbfe\]  { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-\[\#f8fafc\]  { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-\[\#f3f4f6\]  { background-color: var(--c-raised); }
+[data-theme="dark"] .bg-\[\#cfcfcf\]  { background-color: var(--c-active); }
+[data-theme="dark"] .bg-\[\#e9e9e9\]  { background-color: var(--c-active); }
+[data-theme="dark"] .bg-\[\#e5e7eb\]  { background-color: var(--c-border); }
+[data-theme="dark"] .bg-\[\#d1d5dc\]  { background-color: var(--c-border); }
+[data-theme="dark"] .bg-gray-50        { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-gray-100      { background-color: var(--c-active); }
+[data-theme="dark"] .bg-gray-200      { background-color: var(--c-border); }
+[data-theme="dark"] .bg-\[\#dbeafe\]  { background-color: #1e3a5f; }
+[data-theme="dark"] .bg-green-100     { background-color: #14532d; }
+
+/* Extended neutral fills — detail pages (ticket-timeline & similar) */
+[data-theme="dark"] .bg-\[\#e2e8f0\]  { background-color: var(--c-border); }
+[data-theme="dark"] .bg-\[\#f3f3f3\],
+[data-theme="dark"] .bg-\[\#f8f9fa\],
+[data-theme="dark"] .bg-\[\#f0f2f5\],
+[data-theme="dark"] .bg-\[\#ededed\]  { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-\[\#c8d3e0\],
+[data-theme="dark"] .bg-\[\#d0d8e4\]  { background-color: var(--c-active); }
+
+/* Colored status/badge/avatar/banner pastels (ticket-timeline) — darken each
+   pastel fill to a deep shade of the same hue, keep the existing saturated
+   text/icon color as-is (matches the dbeafe→#1e3a5f / green-100→#14532d precedent) */
+[data-theme="dark"] .bg-\[\#def0ff\]  { background-color: #1e3a5f; } /* blue */
+[data-theme="dark"] .bg-\[\#f0f9ff\]  { background-color: #0c4a6e; } /* sky */
+[data-theme="dark"] .bg-\[\#dcfce7\],
+[data-theme="dark"] .bg-\[\#f0fdf4\]  { background-color: #14532d; } /* green */
+[data-theme="dark"] .bg-\[\#fef9c3\],
+[data-theme="dark"] .bg-\[\#fef3c7\],
+[data-theme="dark"] .bg-\[\#fff3cd\]  { background-color: #713f12; } /* yellow/amber */
+[data-theme="dark"] .bg-\[\#fff7ed\],
+[data-theme="dark"] .bg-\[\#fff6e4\],
+[data-theme="dark"] .bg-\[\#fef3e2\],
+[data-theme="dark"] .bg-\[\#ffedd4\],
+[data-theme="dark"] .bg-\[\#ffedd5\],
+[data-theme="dark"] .bg-\[\#f5cba7\],
+[data-theme="dark"] .bg-\[\#f5d0a9\]  { background-color: #7c2d12; } /* orange/brown */
+[data-theme="dark"] .bg-\[\#ffe4e6\],
+[data-theme="dark"] .bg-\[\#fee2e2\],
+[data-theme="dark"] .bg-\[\#ffe2e2\],
+[data-theme="dark"] .bg-\[\#ffe9ee\],
+[data-theme="dark"] .bg-\[\#ffdfdf\]  { background-color: #7f1d1d; } /* red/rose */
+[data-theme="dark"] .bg-\[\#f3e8ff\],
+[data-theme="dark"] .bg-\[\#ede9fe\],
+[data-theme="dark"] .bg-\[\#f5f3ff\]  { background-color: #4c1d95; } /* purple */
+[data-theme="dark"] .bg-\[\#f3fbff\]  { background-color: var(--c-hover); } /* subtle section tint, not a badge */
+[data-theme="dark"] .hover\:bg-\[\#fff1f1\]:hover { background-color: rgba(239,68,68,0.18); }
+[data-theme="dark"] .hover\:bg-\[\#f5f7f9\]:hover { background-color: var(--c-hover); }
+/* The UNANSWERED ticket-inbox row — these two classes have no other user in the codebase.
+   In LIGHT mode the tint is deepened (#eceff2, from #F3F5F6) so a hovered replied row cannot be
+   mistaken for an unanswered one; dark needs no such deepening, because --c-page already sits a
+   full step below the answered row's --c-surface.
+   What dark DOES need is its own hover. Every other hover goes to --c-hover, which is ABOVE both
+   page and surface, so pointing at an unanswered row lifted it past a resting answered row and
+   inverted the state cue — the dark-mode half of sheet "UI Feedback After Beta 1" #13. Half a
+   step toward the surface still reads as a hover (measured L 0.0122 -> 0.0158) while staying
+   clear of the answered row's 0.0221. */
+[data-theme="dark"] .bg-\[\#eceff2\]       { background-color: var(--c-page); }
+[data-theme="dark"] .hover\:bg-\[\#e4e8ed\]:hover { background-color: color-mix(in oklab, var(--c-page) 50%, var(--c-surface)); }
+[data-theme="dark"] .bg-\[\#eef6ff\]  { background-color: rgba(61,166,215,0.16); } /* ticket-inbox row-selection highlight (JS-toggled) */
+
+/* Theme-swatch color pickers must always show their true color, regardless of active theme */
+[data-theme="dark"] .swatch-circle.bg-white         { background-color: #fff; }
+[data-theme="dark"] .swatch-circle.bg-\[\#F3F5F6\]  { background-color: #F3F5F6; }
+[data-theme="dark"] .swatch-circle.bg-\[\#dbeafe\]  { background-color: #dbeafe; }
+[data-theme="dark"] .swatch-circle.bg-\[\#dcfce7\]  { background-color: #dcfce7; }
+[data-theme="dark"] .swatch-circle.bg-\[\#fee2e2\]  { background-color: #fee2e2; }
+
+/* The theme picker's "Light" preview (and the light half of "Auto") must always look light, whichever theme is active -- it shows what choosing
+   it will give. Its mini-UI is drawn with the very classes remapped above (bg-white, #f0f2f5, #c8d3e0, #d0d8e4, #f8f9fa), so in dark mode the
+   "Light" card turned dark. Same exception as the swatch circles. */
+[data-theme="dark"] .theme-preview-light.bg-\[\#f0f2f5\]      { background-color: #f0f2f5; }
+[data-theme="dark"] .theme-preview-light .bg-white            { background-color: #fff; }
+[data-theme="dark"] .theme-preview-light .bg-\[\#c8d3e0\]     { background-color: #c8d3e0; }
+[data-theme="dark"] .theme-preview-light .bg-\[\#d0d8e4\]     { background-color: #d0d8e4; }
+[data-theme="dark"] .theme-preview-light .bg-\[\#f8f9fa\]     { background-color: #f8f9fa; }
+[data-theme="dark"] .swatch-circle.bg-\[\#f3e8ff\]  { background-color: #f3e8ff; }
+[data-theme="dark"] .swatch-circle.bg-\[\#fef9c3\]  { background-color: #fef9c3; }
+[data-theme="dark"] .swatch-circle.bg-\[\#ffedd5\]  { background-color: #ffedd5; }
+
+/* ── Layout banners (yellow warning steps + red renew) — their light cream
+   fills have no dark equivalent while the #333 text inside remaps light →
+   pale-on-cream. Deep shades of the same hue (pastel→deep precedent above);
+   selector chains mirror components.css so every stacking step is covered. */
+[data-theme="dark"] .fv-banner-yellow,
+[data-theme="dark"] .fv-banner-yellow ~ .fv-banner-yellow,
+[data-theme="dark"] .fv-banner-yellow ~ .fv-banner-yellow ~ .fv-banner-yellow,
+[data-theme="dark"] .fv-banner-yellow ~ .fv-banner-yellow ~ .fv-banner-yellow ~ .fv-banner-yellow { background-color: #3a3113; }
+[data-theme="dark"] .bg-\[\#fdf1f2\] { background-color: #451a1c; } /* renew banner */
+/* banner CTAs: amber/red link colors sized for cream — lighten on the deep fills */
+[data-theme="dark"] .text-\[\#b7791f\] { color: #eab308; }
+[data-theme="dark"] .text-\[\#d92d20\] { color: #f97066; }
+[data-theme="dark"] .text-\[\#b42318\] { color: #f97066; }
+/* renew banner readability (user call 2026-07-30): all-red-on-maroon was muddy —
+   the message goes neutral-light (matching the yellow banner's dark text) so red
+   stays only on the icon + CTA; the remind trigger kept its light-mode white/70
+   fill under remapped light text, so it flips to a translucent dark chip */
+[data-theme="dark"] .bg-\[\#fdf1f2\] span.text-\[\#b42318\] { color: var(--c-text-1); }
+[data-theme="dark"] [role="alert"] .bg-white\/70 { background-color: rgb(255 255 255 / 0.14); }
+
+/* ── Text utilities ── */
+[data-theme="dark"] .text-\[\#0a0a0a\],
+[data-theme="dark"] .text-\[\#333\],
+[data-theme="dark"] .text-\[\#404040\],
+[data-theme="dark"] .text-\[\#1a2332\],
+[data-theme="dark"] .text-\[\#1e2939\],
+[data-theme="dark"] .text-\[\#1e293b\],
+[data-theme="dark"] .text-\[\#374151\],
+[data-theme="dark"] .text-\[\#111827\],
+[data-theme="dark"] .text-\[\#334155\],
+[data-theme="dark"] .text-\[\#364153\] { color: var(--c-text-1); }
+
+[data-theme="dark"] .text-\[\#444\],
+[data-theme="dark"] .text-\[\#525252\],
+[data-theme="dark"] .text-\[\#4a5565\],
+[data-theme="dark"] .text-\[\#4b5563\],
+[data-theme="dark"] .text-\[\#3a4a5a\] { color: var(--c-text-2); }
+
+[data-theme="dark"] .text-\[\#6a7282\],
+[data-theme="dark"] .text-\[\#6b7280\],
+[data-theme="dark"] .text-\[\#777\],
+[data-theme="dark"] .text-\[\#64748b\],
+[data-theme="dark"] .text-\[\#99a1af\],
+[data-theme="dark"] .text-\[\#717182\],
+[data-theme="dark"] .text-gray-600,
+[data-theme="dark"] .text-gray-700  { color: var(--c-text-3); }
+
+[data-theme="dark"] .text-\[\#9ca3af\],
+[data-theme="dark"] .text-\[\#94a3b8\],
+[data-theme="dark"] .text-\[\#cbd5e1\],
+[data-theme="dark"] .text-\[\#cbcbcb\],
+[data-theme="dark"] .text-\[\#d4d4d4\],
+[data-theme="dark"] .text-gray-500  { color: var(--c-text-4); }
+
+/* Badge/avatar text & icon colors — these were authored as -600/-700/-800-level
+   shades meant to sit on a near-white pastel background (good contrast in light
+   mode). Now that the matching bg-[#...] pastel above is darkened to a -900-level
+   shade of the same hue, these same dark-on-dark text colors drop below 2:1
+   contrast and become unreadable. Lighten each to a -200/-300-level tint of the
+   same hue instead of leaving it untouched. */
+[data-theme="dark"] .text-\[\#1e40af\],
+[data-theme="dark"] .text-\[\#1d4ed8\],
+[data-theme="dark"] .text-\[\#2563eb\],
+[data-theme="dark"] .text-\[\#276cf0\]  { color: #93c5fd; } /* blue */
+[data-theme="dark"] .text-\[\#0284c7\]  { color: #7dd3fc; } /* sky */
+[data-theme="dark"] .text-\[\#166534\],
+[data-theme="dark"] .text-\[\#16a34a\]  { color: #86efac; } /* green */
+[data-theme="dark"] .text-\[\#92400e\],
+[data-theme="dark"] .text-\[\#ca8a04\],
+[data-theme="dark"] .text-\[\#856404\]  { color: #fcd34d; } /* yellow/amber */
+[data-theme="dark"] .text-\[\#ea580c\],
+[data-theme="dark"] .text-\[\#c2410c\]  { color: #fdba74; } /* orange */
+[data-theme="dark"] .text-\[\#a0522d\]  { color: #e0a878; } /* avatar tan */
+[data-theme="dark"] .text-\[\#7c5c3a\]  { color: #d4b48a; } /* avatar tan */
+[data-theme="dark"] .text-\[\#991b1b\],
+[data-theme="dark"] .text-\[\#b91c1c\],
+[data-theme="dark"] .text-\[\#e11d48\],
+[data-theme="dark"] .text-\[\#ef4444\],
+[data-theme="dark"] .text-\[\#cd2629\]  { color: #fca5a5; } /* red/rose */
+[data-theme="dark"] .text-\[\#7c3aed\]  { color: #d8b4fe; } /* purple */
+[data-theme="dark"] .text-gray-400  { color: var(--c-text-3); }
+
+/* ── Border utilities ── */
+[data-theme="dark"] .border-\[\#d1d5dc\] { border-color: var(--c-border); }
+[data-theme="dark"] .border-\[\#d2d2d2\] { border-color: var(--c-border); }
+[data-theme="dark"] .border-\[\#e5e7eb\] { border-color: var(--c-border-lt); }
+[data-theme="dark"] .border-\[\#f1f5f9\] { border-color: var(--c-border-lt); }
+[data-theme="dark"] .border-\[\#f3f4f6\] { border-color: var(--c-border-lt); }
+[data-theme="dark"] .border-\[\#e2e8f0\] { border-color: var(--c-border-lt); }
+[data-theme="dark"] .ring-\[\#e2e8f0\]   { --tw-ring-color: var(--c-border-lt); }
+[data-theme="dark"] .border-gray-100,
+[data-theme="dark"] .border-gray-200  { border-color: var(--c-border-lt); }
+[data-theme="dark"] .divide-\[\#e5e7eb\] > :not(:last-child) { border-color: var(--c-border-lt); }
+[data-theme="dark"] .divide-\[\#d1d5dc\] > :not(:last-child) { border-color: var(--c-border); }
+[data-theme="dark"] .divide-y > :not(:last-child)             { border-color: var(--c-border-lt); }
+
+/* ── Hover states ── */
+[data-theme="dark"] .hover\:bg-\[\#f1f5f9\]:hover { background-color: var(--c-hover); }
+[data-theme="dark"] .hover\:bg-\[\#f8fafc\]:hover  { background-color: var(--c-hover); }
+[data-theme="dark"] .hover\:bg-\[\#d1d5dc\]:hover  { background-color: var(--c-active); }
+[data-theme="dark"] .hover\:bg-gray-50:hover        { background-color: var(--c-hover); }
+[data-theme="dark"] .hover\:text-\[\#4a5565\]:hover,
+[data-theme="dark"] .hover\:text-\[\#374151\]:hover,
+[data-theme="dark"] .hover\:text-\[\#333\]:hover,
+[data-theme="dark"] .hover\:text-\[\#1e293b\]:hover { color: var(--c-text-1); }
+
+/* ── Inputs & selects ──
+   .vs__search excluded: it's vue-select's borderless inner input — a raised
+   background on it paints a visible block inside the field (the toggle owns
+   the field surface; see the vue-select section below) */
+[data-theme="dark"] input:not([type="radio"]):not([type="checkbox"]):not([type="range"]):not(.vs__search),
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: var(--c-raised);
+  color: var(--c-text-1);
+  border-color: var(--c-border);
+}
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder { color: var(--c-text-2); }
+
+/* ── vue-select (DynamicSelect & friends) — the light recipe lives in
+   components.css; only the colors are re-themed here ── */
+[data-theme="dark"] .v-select {
+  color: var(--c-text-1); /* typed search text inherits this */
+  --vs-search-input-placeholder-color: var(--c-text-3);
+  --vs-dropdown-bg: var(--c-raised);
+  --vs-dropdown-option--active-bg: var(--c-active);
+  --vs-dropdown-option--active-color: var(--c-text-1);
+  --vs-controls-color: var(--c-text-3);
+  --vs-clear-color: var(--c-text-3);
+}
+/* components.css gives the toggle background-color: var(--c-surface), which in dark
+   is #23272f — the exact colour of the form surface behind it, so the field had no
+   fill and its --c-border edge (#3a4155) had nothing to read against. Text inputs
+   use --c-raised (see "Inputs & selects" above); selects are the same kind of
+   control, so they get the same surface and stop disappearing. */
+[data-theme="dark"] .vs__dropdown-toggle { background-color: var(--c-raised); }
+
+[data-theme="dark"] .vs__selected {
+  background-color: var(--c-active);
+  border-color: var(--c-border);
+  color: var(--c-text-1);
+}
+[data-theme="dark"] .vs__dropdown-menu   { border-color: var(--c-border); }
+[data-theme="dark"] .vs__dropdown-option { color: var(--c-text-2); }
+
+/* ── vue3-treeselect — the light recipe lives in components.css; same treatment as
+   vue-select above, including --c-raised on the control so the field is visible
+   against the form surface rather than blending into it ── */
+[data-theme="dark"] .vue-treeselect__control { background-color: var(--c-raised); }
+[data-theme="dark"] .vue-treeselect__single-value,
+[data-theme="dark"] .vue-treeselect__input,
+[data-theme="dark"] .vue-treeselect__label { color: var(--c-text-1); }
+[data-theme="dark"] .vue-treeselect__placeholder { color: var(--c-text-3); }
+[data-theme="dark"] .vue-treeselect__menu { background: var(--c-raised); border-color: var(--c-border); }
+[data-theme="dark"] .vue-treeselect__option--highlight { background: var(--c-active); }
+[data-theme="dark"] .vue-treeselect__x-container { color: var(--c-text-3); }
+
+/* ── TinyMCE (oxide skin) ──
+   The editor BODY is an iframe, so it is themed from content_style inside
+   TinyMCE.vue / TinyMCEWithValidation.vue. Everything below — menubar, toolbar,
+   status bar, and the menus TinyMCE teleports into .tox-tinymce-aux — renders in
+   our own DOM, so it is ours to re-theme. Done here rather than by swapping to the
+   oxide-dark skin because the self-hosted script path ships no dark skin asset. ── */
+[data-theme="dark"] .tox.tox-tinymce { border-color: var(--c-border); }
+/* light's `.tox-tinymce:focus-within` (components.css) is (0,2,0) and loses to the
+   rule above, so dark needs the focus border restated at matching weight —
+   otherwise the editor is the one field in the app with no focus signal here */
+[data-theme="dark"] .tox.tox-tinymce:focus-within { border-color: var(--color-sky-400); }
+/* html[] prefix, not [] alone: the skin's own header rule is
+   `.tox:not(.tox-tinymce-inline) .tox-editor-header` = (0,3,0), the SAME specificity
+   as `[data-theme="dark"] .tox .tox-editor-header`, and TinyMCE injects skin.min.css
+   at editor-init — after our stylesheets — so a tie goes to the skin. The element
+   prefix buys the extra weight. Second rule: the skin re-paints it white again at
+   (0,4,0) once .tox-tinymce--toolbar-sticky-on is added while scrolling; its
+   children are already dark, so what showed was the header's own `padding: 4px 0`
+   as a white band above the menubar and below the toolbar. */
+html[data-theme="dark"] .tox:not(.tox-tinymce-inline) .tox-editor-header,
+html[data-theme="dark"] .tox:not(.tox-tinymce-inline).tox-tinymce--toolbar-sticky-on .tox-editor-header {
+  background-color: var(--c-surface);
+  box-shadow: 0 2px 2px -2px rgba(0, 0, 0, .4), 0 8px 8px -4px rgba(0, 0, 0, .3);
+}
+[data-theme="dark"] .tox .tox-editor-header,
+[data-theme="dark"] .tox .tox-menubar,
+[data-theme="dark"] .tox .tox-toolbar,
+[data-theme="dark"] .tox .tox-toolbar__primary,
+[data-theme="dark"] .tox .tox-toolbar-overlord,
+[data-theme="dark"] .tox .tox-statusbar {
+  background-color: var(--c-surface);
+  border-color: var(--c-border);
+}
+/* the skin sets `background:#fff` on the buttons themselves
+   (.tox .tox-tbtn{background:#fff} / .tox-mbtn ditto), so colour alone left every
+   menubar and toolbar button as a white chip with pale text on it */
+[data-theme="dark"] .tox .tox-mbtn,
+[data-theme="dark"] .tox .tox-tbtn,
+[data-theme="dark"] .tox .tox-tbtn__select-label,
+[data-theme="dark"] .tox .tox-statusbar a,
+[data-theme="dark"] .tox .tox-statusbar__path-item,
+[data-theme="dark"] .tox .tox-statusbar__wordcount { color: var(--c-text-1); }
+[data-theme="dark"] .tox .tox-mbtn,
+[data-theme="dark"] .tox .tox-tbtn { background: transparent; }
+/* the iframe ELEMENT is white behind the body we colour via content_style */
+[data-theme="dark"] .tox .tox-edit-area__iframe { background-color: var(--c-raised); }
+/* form controls: toolbar pickers plus the fields inside link/image dialogs */
+[data-theme="dark"] .tox .tox-listboxfield .tox-listbox--select,
+[data-theme="dark"] .tox .tox-textarea,
+[data-theme="dark"] .tox .tox-textfield,
+[data-theme="dark"] .tox .tox-toolbar-textfield {
+  background-color: var(--c-raised);
+  border-color: var(--c-border);
+  color: var(--c-text-1);
+}
+/* the icons are SVGs that inherit the button colour */
+[data-theme="dark"] .tox .tox-tbtn svg,
+[data-theme="dark"] .tox .tox-mbtn svg { fill: currentColor; }
+[data-theme="dark"] .tox .tox-mbtn:hover:not(:disabled),
+[data-theme="dark"] .tox .tox-tbtn:hover:not(:disabled) { background-color: var(--c-hover); color: var(--c-text-1); }
+[data-theme="dark"] .tox .tox-mbtn--active,
+[data-theme="dark"] .tox .tox-tbtn--enabled { background-color: var(--c-active); color: var(--c-text-1); }
+[data-theme="dark"] .tox .tox-toolbar__group:not(:last-of-type) { border-color: var(--c-border); }
+/* menus/dropdowns are teleported out of the editor into .tox-tinymce-aux */
+[data-theme="dark"] .tox .tox-menu,
+[data-theme="dark"] .tox .tox-collection--list .tox-collection__group,
+[data-theme="dark"] .tox .tox-collection--horizontal,
+[data-theme="dark"] .tox .tox-dialog,
+[data-theme="dark"] .tox .tox-dialog__header,
+[data-theme="dark"] .tox .tox-dialog__footer,
+[data-theme="dark"] .tox .tox-dropzone { background-color: var(--c-raised); border-color: var(--c-border); }
+[data-theme="dark"] .tox .tox-collection__item,
+[data-theme="dark"] .tox .tox-dialog__body,
+[data-theme="dark"] .tox .tox-dialog__title { color: var(--c-text-1); }
+/* --enabled is the checked/selected row; --active is the hovered one */
+[data-theme="dark"] .tox .tox-collection--list .tox-collection__item--enabled:not(.tox-collection__item--state-disabled),
+[data-theme="dark"] .tox .tox-collection--toolbar .tox-collection__item--active:not(.tox-collection__item--state-disabled),
+[data-theme="dark"] .tox .tox-collection__item--active:not(.tox-collection__item--state-disabled) { background-color: var(--c-active); color: var(--c-text-1); }
+[data-theme="dark"] .tox .tox-collection__item-label { color: inherit; }
+
+/* ── Modal headings — Modal.vue colors its slotted h4/h5 via the arbitrary
+   variant [&_h4]:text-[#1e293b], whose class name the plain .text-[...]
+   mapping above can't reach ── */
+[data-theme="dark"] .\[\&_h4\]\:text-\[\#1e293b\] h4,
+[data-theme="dark"] .\[\&_h5\]\:text-\[\#1e293b\] h5 { color: var(--c-text-1); }
+
+/* ── Profile dropdown internals ── */
+[data-theme="dark"] #profile-main,
+[data-theme="dark"] #profile-theme-panel { background: var(--c-raised); }
+
+/* ── Avatar icon ── */
+[data-theme="dark"] button[aria-label="User profile"] i { color: #92400e; }
+
+/* ── Filter: add-filter button ── */
+[data-theme="dark"] #btn-add-filter { border-color: var(--c-border); }
+[data-theme="dark"] #btn-add-filter:hover { background: var(--c-hover); }
+
+/* ── Scrollbar (WebKit) ── */
+[data-theme="dark"] ::-webkit-scrollbar       { background: var(--c-surface); width: 6px; height: 6px; }
+[data-theme="dark"] ::-webkit-scrollbar-thumb { background: var(--c-border); border-radius: 3px; }
+
+/* ── Vue-port color gaps (2026-07-27 audit: utilities used by the timeline /
+   composer / create-ticket components but absent from the mappings above;
+   same conventions — pastel bg → -900 shade of its hue, dark companion
+   text → -200/-300 tint, neutral tints → tokens) ── */
+[data-theme="dark"] .bg-\[\#fef1e1\]    { background-color: #7c2d12; } /* internal-note bubble + note tab (near-identical to #fff6e4 in light) */
+[data-theme="dark"] .text-\[\#d7461f\]  { color: #fdba74; }            /* note tab active text */
+[data-theme="dark"] .border-\[\#fddbb5\] { border-color: #9a3412; }    /* note composer border */
+[data-theme="dark"] .border-\[\#c1e2ff\] { border-color: #1e3a5f; }    /* reply composer border */
+[data-theme="dark"] .border-\[\#cde9f6\],
+[data-theme="dark"] .border-\[\#b8dcff\] { border-color: #1e3a5f; }
+[data-theme="dark"] .bg-\[\#e9f5fb\]    { background-color: rgba(61,166,215,0.14); } /* sky tint rows */
+[data-theme="dark"] .bg-\[\#f4fafd\]    { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-\[\#eef0f2\]    { background-color: var(--c-hover); }
+[data-theme="dark"] .border-\[\#eef0f2\] { border-color: var(--c-border-lt); }
+[data-theme="dark"] .bg-\[\#e0e7ff\]    { background-color: #312e81; } /* indigo pill */
+[data-theme="dark"] .text-\[\#4f46e5\]  { color: #a5b4fc; }
+[data-theme="dark"] .bg-\[\#ccfbf1\]    { background-color: #134e4a; } /* teal pill */
+[data-theme="dark"] .text-\[\#0d9488\]  { color: #5eead4; }
+[data-theme="dark"] .text-\[\#101828\]  { color: var(--c-text-1); }
+[data-theme="dark"] .text-\[\#475569\]  { color: var(--c-text-2); }
+[data-theme="dark"] .text-\[\#1e6285\],
+[data-theme="dark"] .text-\[\#2d7fa8\]  { color: #7dd3fc; }
+[data-theme="dark"] .text-\[\#854d0e\]  { color: #fcd34d; } /* due-today badge text (bg #fef9c3 → #713f12 above) */
+
+/* ── Data tables — GLOBAL (user call 2026-07-27: every VueTables instance on
+   any page, not just the .datatable / #tickets-index house skins). The html
+   prefix lifts specificity to (0,2,3) so these beat the scoped light skins
+   (0,2,2) wherever the table renders; the id-scoped reply-direction rules
+   below still out-rank these for ticket rows. ── */
+html[data-theme="dark"] .table-responsive { border-color: var(--c-border); }
+html[data-theme="dark"] .VueTables__table {
+  background: var(--c-surface);
+}
+/* !important on the header cells: dark.css is duplicated across several
+   UNHASHED chunk css files (Loader.css, TabularReportLayout.css, …) and the
+   browser can cache mixed generations of them — the header kept resolving to
+   a stale light rule. No thead background anywhere else uses !important, so
+   this wins in every generation mix. */
+html[data-theme="dark"] .VueTables__table thead th {
+  background: var(--c-raised) !important;
+  color: var(--c-text-1) !important;
+  border-color: var(--c-border) !important;
+}
+html[data-theme="dark"] .VueTables__table tbody td {
+  color: var(--c-text-2);
+  border-color: var(--c-border);
+  background: var(--c-surface); /* house skin paints td #fff since the 08-05 zebra kill */
+}
+/* no zebra — the 2026-08-05 contacts-list house skin dropped striping in light too */
+html[data-theme="dark"] .VueTables__table tbody tr:hover td          { background: var(--c-active); }
+html[data-theme="dark"] .VueTables__limit-field select {
+  background: var(--c-raised); /* both house skins hardcode #fff here */
+  border-color: var(--c-border);
+  color: var(--c-text-2);
+}
+html[data-theme="dark"] .VueTables__table a:not(.client-btn):not(.client-btn-alt) { color: var(--c-brand); }
+html[data-theme="dark"] .globe-search {
+  background: var(--c-raised); /* house skin hardcodes #fff */
+  border-color: var(--c-border);
+  color: var(--c-text-1);
+}
+
+/* the legacy #tickets-index table skin is gone (house skin covers table view
+   now) — the GLOBAL dark rules above handle it like every other datatable */
+
+/* ── Ticket-table reply-direction row states (DynamicDatatable.vue paints
+   every tickets row white/#F3F5F6 via .answered/.unanswered — the actual
+   row surfaces of the inbox table view). Same relationship as light mode:
+   answered = surface, unanswered = one step darker page tint. ── */
+[data-theme="dark"] #dynamic-datatable-container .answered td   { background-color: var(--c-surface); }
+[data-theme="dark"] #dynamic-datatable-container .unanswered td { background-color: var(--c-page); }
+[data-theme="dark"] #dynamic-datatable-container .answered:hover td,
+[data-theme="dark"] #dynamic-datatable-container .unanswered:hover td { background-color: var(--c-hover); }
+
+/* ── floating-vue poppers (VDropdown hover cards / detail popovers) — the
+   library's default theme paints .v-popper__inner white, while the utility
+   text mappings above lighten the text inside → light-on-white. Tooltip
+   theme (black bg) is fine as-is. ── */
+[data-theme="dark"] .v-popper--theme-dropdown .v-popper__inner {
+  background: var(--c-raised);
+  border-color: var(--c-border);
+  color: var(--c-text-1);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+}
+[data-theme="dark"] .v-popper--theme-dropdown .v-popper__arrow-outer { border-color: var(--c-border); }
+[data-theme="dark"] .v-popper--theme-dropdown .v-popper__arrow-inner { border-color: var(--c-raised); }
+
+/* ── Columns panel (report column list) — inline bg replaced by
+   bg-[#eee] there; its scoped styles carry light-only colors ── */
+[data-theme="dark"] .bg-\[\#eee\] { background-color: var(--c-hover); }
+[data-theme="dark"] .column-panel { border-color: var(--c-border); }
+[data-theme="dark"] .ucp-panel { border-color: var(--c-border); }
+[data-theme="dark"] .cp-checkbox { background: var(--c-raised); border-color: var(--c-border); }
+[data-theme="dark"] .cp-checkbox--checked { background: #3da6d7; border-color: #3da6d7; }
+[data-theme="dark"] .cp-chooser-item:hover { background: rgba(255,255,255,0.06); }
+[data-theme="dark"] .cp-scroll-area::-webkit-scrollbar-thumb { background: var(--c-border); }
+
+/* ── Dashboard D1 (2026-07-30) ── */
+[data-theme="dark"] .bg-\[\#f7f9fa\]  { background-color: var(--c-page); }    /* widget canvas */
+[data-theme="dark"] .border-\[\#cdcdcd\] { border-color: var(--c-border); }   /* todo description underline */
+[data-theme="dark"] .bg-\[\#fdc700\]  { background-color: #8a6d00; color: #fef9c3; } /* reopened pill: darkened amber, pale text */
+
+/* ── Dashboard plugin chrome (2026-07-31): switcher pill, dropdowns, filter panel ── */
+[data-theme="dark"] .bg-\[\#eef4ff\]  { background-color: var(--c-active); }  /* open-trigger / active state */
+[data-theme="dark"] .bg-\[\#f5f7fa\]  { background-color: var(--c-hover); }
+[data-theme="dark"] .hover\:bg-\[\#f5f7fa\]:hover { background-color: var(--c-hover); }
+[data-theme="dark"] .border-\[\#e4e8ee\],
+[data-theme="dark"] .border-\[\#eef1f5\] { border-color: var(--c-border); }
+[data-theme="dark"] .focus-within\:border-\[\#2f7cf6\]:focus-within { border-color: var(--c-brand); }
+[data-theme="dark"] .text-\[\#2f7cf6\],
+[data-theme="dark"] .text-\[\#3da6d7\]  { color: var(--c-brand); }
+[data-theme="dark"] .border-\[\#2f7cf6\] { border-color: var(--c-brand); }
+[data-theme="dark"] .text-\[\#243244\]  { color: var(--c-text-1); }
+[data-theme="dark"] .text-\[\#f59e0b\]  { color: #fbbf24; }                   /* default-dashboard star */
+
+/* ── Dashboard builder / widget wizard (2026-07-31): module cards, theme picker, palette ── */
+[data-theme="dark"] .border-\[\#dee2e6\] { border-color: var(--c-border); }
+[data-theme="dark"] .hover\:border-\[\#cbd5e1\]:hover { border-color: var(--c-border); }
+[data-theme="dark"] .bg-\[\#e8f0fe\]  { background-color: var(--c-active); }  /* selected module/theme card */
+[data-theme="dark"] .hover\:bg-\[\#f0f5ff\]:hover { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-\[\#e9ecef\]  { background-color: var(--c-border); }  /* group divider line */
+[data-theme="dark"] .text-\[\#64748b\],
+[data-theme="dark"] .text-\[\#6c757d\] { color: var(--c-text-3); }
+[data-theme="dark"] .text-\[\#dc2626\] { color: #f87171; }                    /* required asterisks */
+/* same lift for the HOVER variant — the iframe-mapper delete button turns its glyph
+   red on hover over a #fef2f2 tint (dark: #3a1f1f), where #dc2626 is too dark to read */
+[data-theme="dark"] .hover\:text-\[\#dc2626\]:hover { color: #f87171; }
+
+/* ── Freshdesk-flat dashboard (2026-07-31): hairline borders + navy text ── */
+[data-theme="dark"] .bg-\[\#f5f7f9\]  { background-color: var(--c-raised); }  /* dashboards-panel gray cards */
+[data-theme="dark"] .bg-\[\#e4efff\]  { background-color: #1e3a5f; }  /* views-panel active row */
+[data-theme="dark"] .border-\[\#cfd7df\] { border-color: var(--c-border); }
+[data-theme="dark"] .hover\:border-\[\#3da6d7\]:hover { border-color: var(--c-brand); }
+[data-theme="dark"] .text-\[\#12344d\]  { color: var(--c-text-1); }
+
+/* ── Recent-activities type badges (2026-08-01): tinted action squares ── */
+[data-theme="dark"] .bg-\[\#e3f1fb\]  { background-color: #17324a; }          /* reply */
+[data-theme="dark"] .text-\[\#1774bb\] { color: #6cb8e8; }
+[data-theme="dark"] .bg-\[\#efeafa\]  { background-color: #2d2650; }          /* assign */
+[data-theme="dark"] .text-\[\#6d4fc4\] { color: #b39ff0; }
+[data-theme="dark"] .bg-\[\#e2f6e9\]  { background-color: #14532d; }          /* close */
+[data-theme="dark"] .text-\[\#1d8a4b\] { color: #6ee7a0; }
+[data-theme="dark"] .bg-\[\#fdf0d9\]  { background-color: #4a3510; }          /* priority flag */
+[data-theme="dark"] .text-\[\#b4720c\] { color: #f0c060; }
+[data-theme="dark"] .bg-\[\#eef1f5\]  { background-color: var(--c-raised); }  /* system */
+[data-theme="dark"] .hover\:bg-\[\#f5f9fc\]:hover { background-color: var(--c-hover); }
+
+/* ── Recent-activities L1 tiles (2026-08-01) ── */
+[data-theme="dark"] .bg-\[\#f8fafb\]  { background-color: var(--c-raised); }
+[data-theme="dark"] .hover\:bg-white:hover { background-color: var(--c-hover); }
+[data-theme="dark"] .hover\:border-\[\#bfe0f2\]:hover { border-color: var(--c-brand); }
+
+/* ── Performance gauges (2026-08-01) ── */
+[data-theme="dark"] .border-\[\#eef1f5\] { border-color: var(--c-border); }
+[data-theme="dark"] .stroke-\[\#f0f2f5\] { stroke: var(--c-border); }
+
+/* ── Dashboard builder widget-library tiles (2026-08-01) ── */
+[data-theme="dark"] .border-\[\#e5e9ee\] { border-color: var(--c-border); }
+
+/* ── System summary stat tiles (2026-08-03): alert tile border ── */
+[data-theme="dark"] .border-\[\#f0b9bd\] { border-color: #7f2d33; }
+
+/* ── Contacts list table skin (UserDirectory #my_user scoped overrides) ── */
+[data-theme="dark"] #my_user .VueTables thead th { background: var(--c-surface); color: var(--c-text-1); border-color: var(--c-border); }
+[data-theme="dark"] #my_user .VueTables tbody td { color: var(--c-text-2); border-color: var(--c-border); }
+[data-theme="dark"] #my_user .VueTables tbody tr:hover td { background: var(--c-hover); }
+[data-theme="dark"] #my_user .VueTables tbody td .dynamic-hyper-link a { color: var(--c-brand); }
+[data-theme="dark"] #my_user .VueTables__search-field input { background: var(--c-surface); border-color: var(--c-border); color: var(--c-text-2); }
+
+/* ── Login-log glyphs (2026-08-07): re-pitch only the hues that go muddy on a
+   dark surface; the oranges, green and cyan already read fine ── */
+[data-theme="dark"] .glyph-windows { color: #3fa4e8; }
+[data-theme="dark"] .glyph-apple   { color: #a892ea; }
+[data-theme="dark"] .glyph-chrome  { color: #6ba6f5; }
+[data-theme="dark"] .glyph-edge    { color: #49a8de; }
+[data-theme="dark"] .glyph-other   { color: var(--c-text-2); }
+
+/* ── Login-log device tiles (2026-08-07) ── */
+[data-theme="dark"] .tile-windows { background: #14293a; color: #4aa8e8; }
+[data-theme="dark"] .tile-apple   { background: #241f38; color: #a892ea; }
+[data-theme="dark"] .tile-android { background: #13291d; color: #4fc47a; }
+[data-theme="dark"] .tile-linux   { background: #33200f; color: #f07a4b; }
+[data-theme="dark"] .tile-other   { background: var(--c-active); color: var(--c-text-2); }
+
+/* ── Sticky-shell row scrollbar (2026-08-07) ── */
+[data-theme="dark"] .dt-sticky-shell .table-responsive { scrollbar-color: #3a4553 transparent; }
+[data-theme="dark"] .dt-sticky-shell .table-responsive::-webkit-scrollbar-thumb { background: #3a4553; }
+[data-theme="dark"] .dt-sticky-shell .table-responsive::-webkit-scrollbar-thumb:hover { background: #4b5867; }
+
+/* ══════════════════════════════════════════════════════════════
+   HOUSE TABLE CHROME + RECORD-PAGE TINTS (2026-08-20)
+   Two light-only gaps the asset-view dark review turned up. Both are
+   SHARED, not asset-specific — every converted module shows them:
+   1. the sticky shell's pager band, the library pager buttons and the
+      28px action square hardcode #fff / #e5e7eb (components.css and
+      DataTable.vue's own global skin), so a dark page ended with a
+      white band across the bottom and white action squares;
+   2. the record-page recipe uses near-black text and pale tint
+      utilities that this file never mapped, so the identity head's
+      title rendered dark-on-dark (invisible).
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Pager band: the shell's own band + both pager skins ── */
+[data-theme="dark"] .dt-sticky-shell .VuePagination {
+  background: var(--c-surface);
+  border-top-color: var(--c-border);
+}
+[data-theme="dark"] .datatable .pagination-container,
+[data-theme="dark"] .datatable .VuePagination__count { color: var(--c-text-3); }
+
+/* the library pager (DataTable.vue, unscoped) and the house pager share one
+   button skin; the .active page keeps its brand pill, which reads on both themes */
+[data-theme="dark"] .datatable .pagination li a,
+[data-theme="dark"] .datatable .pagination li button,
+[data-theme="dark"] .house-pager li a,
+[data-theme="dark"] .house-pager li button {
+  background: var(--c-raised);
+  border-color: var(--c-border);
+  color: var(--c-text-2);
+}
+
+/* ── The 28px action square and the plugin-injected twin. The !important
+      mirrors the light rule's — it is there to beat DataTable's table-link
+      skin, which colours anything in a cell brand-blue. ── */
+[data-theme="dark"] .actions-row .table_btn,
+[data-theme="dark"] .actions-row [id^="cloning_action-"] a,
+[data-theme="dark"] .actions-row [id^="cloning_action-"] button {
+  background: var(--c-raised);
+  border-color: var(--c-border);
+  color: var(--c-text-2) !important;
+}
+[data-theme="dark"] .actions-row .table_btn:hover,
+[data-theme="dark"] .actions-row [id^="cloning_action-"] a:hover,
+[data-theme="dark"] .actions-row [id^="cloning_action-"] button:hover {
+  background: var(--c-hover);
+  color: var(--c-text-1) !important;
+}
+
+
+/* the destructive row-action variant keeps its red in dark, just lifted for
+   contrast against the darker square */
+[data-theme="dark"] .actions-row .table_btn--danger { color: #ff8a91 !important; }
+[data-theme="dark"] .actions-row .table_btn--danger:hover { background: #4a2226; color: #ffa5aa !important; }
+
+[data-theme="dark"] .actions-row .table_btn:disabled,
+[data-theme="dark"] .actions-row .table_btn[disabled] {
+  background: var(--c-surface);
+  color: var(--c-text-4) !important;
+}
+
+/* ── Near-black text: record-page titles, ledger values, tab labels ── */
+[data-theme="dark"] .text-\[\#16222e\],
+[data-theme="dark"] .text-\[\#2b3a48\] { color: var(--c-text-1); }
+[data-theme="dark"] .hover\:text-\[\#16222e\]:hover { color: var(--c-text-1); }
+[data-theme="dark"] .text-\[\#7c8b98\],
+[data-theme="dark"] .text-\[\#9aa6b2\] { color: var(--c-text-3); }
+
+/* ── Pale surfaces: skeleton pulses and the tinted description card ── */
+[data-theme="dark"] .bg-\[\#eceef0\] { background-color: var(--c-active); }
+[data-theme="dark"] .bg-\[\#f7f8f9\] { background-color: var(--c-hover); }
+[data-theme="dark"] .bg-\[\#eef5fc\],
+[data-theme="dark"] .bg-\[\#f1f8fc\] { background-color: var(--c-raised); }
+[data-theme="dark"] .border-\[\#cfe3f5\] { border-color: var(--c-border); }
+[data-theme="dark"] .border-\[\#eef1f4\] { border-color: var(--c-border-lt); }
+/* the clamp fade must match the card it sits on — --tw-gradient-stops reads
+   --tw-gradient-from at use time, so overriding the var is enough */
+[data-theme="dark"] .from-\[\#eef5fc\] { --tw-gradient-from: var(--c-raised); }
+
+/* ── Tinted pills: keep the hue, drop the light ground (the same treatment
+      .bg-[#dbeafe] already gets above) ── */
+[data-theme="dark"] .bg-\[\#e0f2fe\] { background-color: #1e3a5f; }
+[data-theme="dark"] .text-\[\#075985\] { color: #9dc7f0; }
+[data-theme="dark"] .hover\:bg-\[\#fdf2f3\]:hover { background-color: #3a2427; }
+/* pairs with the tint above: the danger icon button's hover border (AiAgentResponse's
+   query rows). A hover variant compiles to its own selector, so it needs its own rule. */
+[data-theme="dark"] .hover\:border-\[\#fecdca\]:hover { border-color: #5b2f33; }
+/* the ink that rides that hover ground. `.text-[#b42318]` is registered above, but a HOVER
+   variant compiles to its own selector (`.hover\:text-...:hover`) which that rule cannot
+   reach — so the destructive hover on the API-config row-delete buttons needed its own
+   entry, matching the #f97066 the base rule uses. */
+[data-theme="dark"] .hover\:text-\[\#b42318\]:hover { color: #f97066; }
+
+/* quick-create tiles: same derived hue, dark register — the tint is computed
+   from --tile-h in the markup, so it is unreachable by a colour token and has
+   to be re-stated rather than remapped */
+[data-theme="dark"] .nav-new-tile {
+  background: hsl(var(--tile-h, 210) 30% 22%);
+  color: hsl(var(--tile-h, 210) 62% 70%);
+}
+
+/* ── My Profile (2026-08-22) ───────────────────────────────────────────────
+   Arbitrary-hex utilities the profile page introduced. Unregistered they stay
+   light-mode literal in dark, which is what makes a converted page look
+   half-broken rather than dark. The greys/blues it shares with the rest of the
+   app are already mapped above; these are the ones only this page uses. ── */
+[data-theme="dark"] .hover\:bg-\[\#24499e\]:hover { background-color: #2f5fd0; }
+[data-theme="dark"] .bg-\[\#eef2f7\]  { background-color: var(--c-border); }   /* 2FA progress track */
+[data-theme="dark"] .text-\[\#1f9d55\] { color: #4ade80; }                      /* method-on dot */
+[data-theme="dark"] .bg-\[\#f9fafb\]  { background-color: var(--c-raised); }   /* empty state / info banner */
+
+/* protected / unprotected pills — the pale tints go to a dark register rather
+   than to a token, so the two states stay distinguishable from each other */
+[data-theme="dark"] .border-\[\#9dd8b7\] { border-color: #2f6b47; }
+[data-theme="dark"] .text-\[\#166534\]   { color: #86efac; }
+[data-theme="dark"] .border-\[\#f0cb69\] { border-color: #7a5f18; }
+[data-theme="dark"] .bg-\[\#fffaf0\]    { background-color: #2c2410; }
+[data-theme="dark"] .text-\[\#8a6500\]   { color: #fcd34d; }
+[data-theme="dark"] .hover\:bg-\[\#fef2f7\]:hover,
+[data-theme="dark"] .hover\:bg-\[\#fef2f2\]:hover { background-color: #3a1f1f; }
+
+
+/* ── My Profile · identity rail (2026-08-24) ───────────────────────────────
+   The rail's own literals: the agent-type pill, and the row treatment — group
+   caption, row hairline, and the grey an unset value falls back to. The row
+   hairline is deliberately lighter than --c-border-lt in light mode, so in dark
+   it goes to the same soft border rather than the structural one. ── */
+[data-theme="dark"] .bg-\[\#f4f7fb\]     { background-color: var(--c-raised); }   /* type pill */
+[data-theme="dark"] .border-\[\#dbe3ee\] { border-color: var(--c-border); }       /* type pill */
+[data-theme="dark"] .text-\[\#47566b\]   { color: var(--c-text-2); }              /* type pill */
+[data-theme="dark"] .text-\[\#8b95a4\]   { color: var(--c-text-3); }              /* group caption */
+[data-theme="dark"] .text-\[\#b6bdc8\]   { color: var(--c-text-4); }              /* unset value */
+[data-theme="dark"] .border-\[\#f1f3f6\] { border-color: var(--c-border-lt); }    /* row hairline */
+
+/* the underline tab strip's active bar: .text-[#3da6d7] is remapped above, but
+   the ::after that draws the bar is a separate utility, so without this the
+   label went brand-blue in dark while its underline stayed literal */
+[data-theme="dark"] .after\:bg-\[\#3da6d7\]::after { background-color: var(--c-brand); }
+
+/* ── Security method badges (2026-08-24) ───────────────────────────────────
+   The three method rows state their facts as pills now. The green "on" tint
+   and its border/text were already mapped for the protected pill above; these
+   are the neutral pill and the blue "Recommended" one. ── */
+[data-theme="dark"] .bg-\[\#f7f9fb\]     { background-color: var(--c-raised); }  /* neutral badge */
+[data-theme="dark"] .bg-\[\#eef3fd\]     { background-color: #1e2a44; }          /* recommended badge */
+[data-theme="dark"] .border-\[\#c7d7f5\] { border-color: #33456b; }              /* recommended badge */
+
+/* ── ProductivitySuite (2026-08-24) ────────────────────────────────────────
+   The plugin's converted markup reuses the app's registered tints, so only the
+   destructive hover border it introduces needs a dark register here. The brand
+   hovers (#2d8fb8 / #2d96c7) are already remapped by refine.css. ── */
+[data-theme="dark"] .hover\:border-\[\#fecaca\]:hover { border-color: #7f1d1d; }
+
+/* status glyph amber — the open/in-progress/closed icons in the task status menus.
+   Its green and red siblings are mapped above; this one had no dark register. */
+[data-theme="dark"] .text-\[\#d97706\] { color: #fbbf24; }
+
+/* ══════════════════════════════════════════════════════════════
+   SEARCH RESULTS — the faceted rail, match highlighting and chips
+   Every arbitrary hex a module introduces is invisible in dark until
+   it is remapped here, so each new utility on /search-results is
+   listed rather than left to the light palette.
+   ══════════════════════════════════════════════════════════════ */
+
+/* rail + strip grounds (near-white washes in light) */
+[data-theme="dark"] .bg-\[\#fbfcfd\] { background-color: var(--c-surface); }
+[data-theme="dark"] .hover\:bg-\[\#f9fbfd\]:hover { background-color: var(--c-hover); }
+
+/* hairlines and the unticked checkbox / separator greys */
+[data-theme="dark"] .border-\[\#cdd5df\] { border-color: var(--c-border); }
+[data-theme="dark"] .text-\[\#cdd5df\]   { color: var(--c-text-4); }
+[data-theme="dark"] .bg-\[\#e4e7ec\]     { background-color: var(--c-border); }
+
+/* query highlighting: a light-mode yellow wash reads as a blank block on dark,
+   so the mark keeps a tint and picks the light text colour back up */
+[data-theme="dark"] .bg-\[\#fff1b8\] {
+  background-color: #6b5a1e;
+  color: var(--c-text-1);
+}
+
+/* "matched in" provenance badge */
+[data-theme="dark"] .text-\[\#1a7aa8\]   { color: #7cc4e4; }
+
+/* active-refinement chips and article category pills share one family */
+[data-theme="dark"] .border-\[\#bfe0f0\]       { border-color: #2f5568; }
+[data-theme="dark"] .text-\[\#12617f\]         { color: #8ecbe6; }
+
+/* article kind tile */
+[data-theme="dark"] .bg-\[\#f1eefc\]   { background-color: #2b2542; }
+[data-theme="dark"] .text-\[\#5b46b0\] { color: #b4a4e8; }
+
+/* unassigned — an amber that has to stay legible on a dark ground */
+[data-theme="dark"] .text-\[\#8a5b00\] { color: #d8ab5b; }
+
+
+/* search-result badges: the label/value pill family */
+[data-theme="dark"] .bg-\[\#fdf4e0\]   { background-color: #2a2114; }
+[data-theme="dark"] .text-\[\#b98a2a\] { color: #d6ab5b; }
+
+/* contact cards */
+[data-theme="dark"] .text-\[\#a3aeba\] { color: var(--c-text-3); }
+[data-theme="dark"] .bg-\[\#eef2f6\]   { background-color: var(--c-hover); }
+[data-theme="dark"] .text-\[\#5b6673\] { color: var(--c-text-2); }
+[data-theme="dark"] .text-\[\#475867\] { color: var(--c-text-2); }
+
+/* contact rows: copy affordances */
+[data-theme="dark"] .bg-\[\#f2f5f8\]           { background-color: var(--c-hover); }
+[data-theme="dark"] .hover\:bg-\[\#e2e8ef\]:hover { background-color: var(--c-active); }
+[data-theme="dark"] .text-\[\#98a2b3\]         { color: var(--c-text-3); }
+
+/* contact value chips: they need a real ground, not a white-on-white hairline */
+[data-theme="dark"] .bg-\[\#eef1f5\]           { background-color: var(--c-hover); }
+[data-theme="dark"] .border-\[\#dbe1e9\]       { border-color: var(--c-border); }
+[data-theme="dark"] .bg-\[\#f8fafc\]           { background-color: var(--c-page); }
+[data-theme="dark"] .hover\:bg-\[\#e3e9f1\]:hover { background-color: var(--c-active); }
+[data-theme="dark"] .bg-\[\#d8ecf9\]           { background-color: #1c3b4d; }
+[data-theme="dark"] .border-\[\#a5d3ea\]       { border-color: #34617a; }
+[data-theme="dark"] .text-\[\#0f5878\]         { color: #8fd0ec; }
+[data-theme="dark"] .hover\:bg-\[\#c6e5f6\]:hover { background-color: #244a5f; }
+
+/* contact role chips: agent-side vs requester-side vs manager */
+[data-theme="dark"] .bg-\[\#ede9fb\]   { background-color: #2b2542; }
+[data-theme="dark"] .bg-\[\#dcf1ec\]   { background-color: #15302a; }
+[data-theme="dark"] .text-\[\#0f6b5a\] { color: #6fc7ab; }
+[data-theme="dark"] .bg-\[\#fbf0da\]   { background-color: #2a2114; }
+
+/* ── intl-tel-input country dropdown (MobileField) ──
+   The vendor stylesheet is imported INSIDE MobileField.vue, so it ships in a
+   component CSS chunk that loads AFTER this file. Its `:root` variable block and a
+   plain `[data-theme="dark"]` block tie on specificity (0,1,0), and the later one
+   wins — which is why re-declaring the variables alone left the dropdown white.
+   Everything below is prefixed `html[data-theme="dark"]` (0,1,1+) so it outranks
+   the vendor rules whatever the load order. Variables first (they reach the parts
+   with no rule of their own), explicit rules after for the panel, rows and chip. */
+html[data-theme="dark"] {
+  --iti-country-selector-bg: var(--c-raised);
+  --iti-border-color: var(--c-border);
+  --iti-hover-color: var(--c-hover);
+  --iti-icon-color: var(--c-text-2);
+}
+
+html[data-theme="dark"] .iti__country-selector {
+  background-color: var(--c-raised);
+  border-color: var(--c-border);
+  color: var(--c-text-1);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+}
+
+html[data-theme="dark"] .iti__search-input {
+  background-color: var(--c-raised);
+  color: var(--c-text-1);
+}
+
+html[data-theme="dark"] .iti__country { color: var(--c-text-1); }
+
+html[data-theme="dark"] .iti__country.iti__highlight { background-color: var(--c-hover); }
+
+html[data-theme="dark"] .iti__dial-code { color: var(--c-text-3); }
+
+/* the flag/dial-code chip: PhoneWithCountryCode.vue paints its background with
+   `var(--c-hover) !important`, so only the text colour is set here */
+html[data-theme="dark"] .iti__selected-country,
+html[data-theme="dark"] .iti__selected-country-primary { color: var(--c-text-1); }
+
+html[data-theme="dark"] .iti__selected-dial-code { color: var(--c-text-2); }
+
+/* ══════════════════════════════════════════════════════════════
+   Admin Phase 4 — Add Ons · Developer Settings · Drivers · Debug
+   Only the pale fills and dark inks that go invisible in dark mode are
+   registered here. Saturated action colours (the #3da6d7 modal button, the
+   #dc2626 delete button, the #16a34a progress fill, the border-s accents on
+   the health/env-check rows) already carry white or high-contrast text, so
+   they are deliberately left alone.
+   ══════════════════════════════════════════════════════════════ */
+
+/* Amber notes. Both darken to the same deep amber the badge scale already uses,
+   so their ink has to be lifted with them (Phase-3 lesson: darkening a fill means
+   fixing its text colour in the same edit). */
+[data-theme="dark"] .bg-\[\#faf4bb\],
+[data-theme="dark"] .bg-\[\#fefce8\]  { background-color: #713f12; }
+[data-theme="dark"] .bg-\[\#faf4bb\] .text-\[\#1f2937\],
+[data-theme="dark"] .text-\[\#1f2937\]  { color: #fde68a; }
+[data-theme="dark"] .text-\[\#b45309\]  { color: #fcd34d; } /* "not recommended" hint on the skip-backup row */
+
+/* WordPress-blue plugin links (PluginsName / PluginActions): #2271b1 on the dark
+   page ground is below 3:1, so both the rest and hover shades are lifted */
+[data-theme="dark"] .text-\[\#2271b1\]        { color: #6cb6ec; }
+[data-theme="dark"] .hover\:text-\[\#135e96\]:hover { color: #9acdf5; }
+
+/* the legacy cyan still used for "?" help glyphs (health checks, health
+   alerts, the log-type tooltip) */
+[data-theme="dark"] .text-\[\#3c8dbc\]  { color: #6cb6ec; }
+
+/* the dash between the four license-code boxes */
+[data-theme="dark"] .text-\[\#838586\]  { color: var(--c-text-3); }
+
+/* Plugin list row tints (PluginsPage keys these off rowClassCallback, so they are
+   real CSS rules rather than utilities and need their own dark pass) */
+[data-theme="dark"] #plugins_list .plugin-activated td,
+[data-theme="dark"] #plugins_list .plugin-activated:hover td {
+  background-color: rgba(61,166,215,0.16) !important;
+}
+[data-theme="dark"] #plugins_list .plugin-inactive td,
+[data-theme="dark"] #plugins_list .plugin-inactive:hover td {
+  background-color: var(--c-surface) !important;
+}
+[data-theme="dark"] #plugins_list .plugin-not-installed td,
+[data-theme="dark"] #plugins_list .plugin-not-installed:hover td {
+  background-color: #3a2e18 !important;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Admin Phase 5 — Manage
+   Only three additions: every other hex the Manage conversion uses is either
+   already registered above, a token, or a saturated action colour the
+   "Admin Phase 4" block deliberately leaves alone (the bg-[#dc2626] /
+   hover:bg-[#b91c1c] delete buttons and the accent-[#3da6d7] checkboxes all
+   carry white, or a white check on a brand fill, so they read in both themes).
+   Audited and deliberately NOT mapped:
+     · bg-[#081637] — the webhook test-response terminal pane in
+       AutomatorCustomTypeField. An intentionally dark surface with text-white
+       on it, so it is already correct in dark; remapping it would turn a
+       terminal pane into an ordinary card.
+     · placeholder:text-[#9ca3af] — from the shared TextField baseInputClass.
+       #9ca3af on --c-surface still clears the placeholder contrast floor, and
+       lifting it would make placeholders compete with real values.
+   ══════════════════════════════════════════════════════════════ */
+
+/* The numbered timeline-step marker (the SLA and Automator wizards) draws its
+   ring and its number in the same #3c8dbc. The number is lifted to #6cb6ec
+   further up, so without this the ring stayed dark and one marker read as two
+   different blues. */
+[data-theme="dark"] .border-\[\#3c8dbc\] { border-color: #6cb6ec; }
+
+/* Row-action delete buttons tint their hover with the same pale red the badge
+   scale uses as a FILL — .bg-[#fee2e2] is mapped to #7f1d1d above, but the
+   hover VARIANT is a separate selector and was left light. */
+[data-theme="dark"] .hover\:bg-\[\#fee2e2\]:hover { background-color: #7f1d1d; }
+
+/* Disabled inputs. `.bg-white` is remapped to --c-surface unlayered, which beats
+   Tailwind's layered `disabled:bg-[#f1f5f9]`, so in dark a disabled field ended
+   up the SAME colour as an enabled one and lost its only visual cue. (It was not
+   rendering light grey — the unlayered rule did win.) The form builder's preview
+   fields are always disabled, so this is where it shows most.  */
+[data-theme="dark"] .disabled\:bg-\[\#f1f5f9\]:disabled { background-color: var(--c-hover); }
+
+/* ── System Logs: the log-type icons' identity tints ────────────────────────────
+   Entry.vue gives each log type a fixed icon colour (violet = scheduled work,
+   red = errors, green = messaging; mail uses the brand token and themes itself).
+   Only #059669 is new: #7c3aed is already mapped above (line ~194, to #d8b4fe) and
+   #dc2626 at ~497, so re-declaring either here would silently override the existing
+   value for every other user of that utility. ── */
+[data-theme="dark"] .text-\[\#059669\] { color: #34d399; }
+
+/* ── System Logs: the composition bar's three state fills ───────────────────────
+   Entry.vue's board cards draw delivered / in flight / problem as one stacked bar
+   in #57c98f / #e8b21f / #ef7f7f. They are registered here ONLY to record that the
+   omission is deliberate: these are light tints, measured at 3:1 or better against
+   the dark card fill (and separable for colour-blind readers, worst adjacent pair
+   ΔE 9.8 protan), so a dark override would make them WORSE, not better. Every other
+   arbitrary hex in this file needs a rule; these three are the exception.
+   They are also fills on a 6px bar with a count and a label beside every dot, so
+   the hue never carries the meaning on its own. ── */
+
+/* ══════════════════════════════════════════════════════════════
+   Arbitrary-value colour utilities that had no dark pairing
+   (added 2026-09-09 — every one of these was a light ground or a
+   near-black text that stayed put in dark mode). Same conventions as
+   the blocks above: a light semantic tint becomes a dark shade of the
+   SAME hue so the meaning survives, dark semantic text becomes the
+   light shade of its hue, and anything neutral goes to a token.
+   ══════════════════════════════════════════════════════════════ */
+
+/* -- light grounds -------------------------------------------------- */
+[data-theme="dark"] .bg-\[\#fffbeb\],
+[data-theme="dark"] .bg-\[\#fdf6e3\],
+[data-theme="dark"] .bg-\[\#fbf0d2\]  { background-color: #713f12; } /* amber */
+[data-theme="dark"] .bg-\[\#fdf2df\]  { background-color: #7c2d12; } /* orange */
+[data-theme="dark"] .bg-\[\#fdeaec\]  { background-color: #7f1d1d; } /* red */
+[data-theme="dark"] .bg-\[\#e6f6ef\],
+[data-theme="dark"] .bg-\[\#bbf7d0\]  { background-color: #14532d; } /* green */
+[data-theme="dark"] .bg-\[\#faf5ff\]  { background-color: #4c1d95; } /* purple */
+[data-theme="dark"] .bg-\[\#dbe9f7\],
+[data-theme="dark"] .bg-\[\#e9f1fd\],
+[data-theme="dark"] .bg-\[\#d5ebf7\],
+[data-theme="dark"] .bg-\[\#eaf5fc\],
+[data-theme="dark"] .bg-\[\#eff6ff\]  { background-color: #1e3a5f; } /* blue/sky */
+
+/* near-white with only a hint of hue — a surface, not a badge */
+[data-theme="dark"] .bg-\[\#fff\]     { background-color: var(--c-surface); }
+[data-theme="dark"] .bg-\[\#fafbfc\],
+[data-theme="dark"] .bg-\[\#f6f7f8\],
+[data-theme="dark"] .bg-\[\#f7fafd\],
+[data-theme="dark"] .bg-\[\#f8fbff\],
+[data-theme="dark"] .bg-\[\#f1f1f1\],
+[data-theme="dark"] .bg-\[\#f2f2f2\],
+[data-theme="dark"] .bg-\[\#f5f5f5\]  { background-color: var(--c-hover); }
+
+/* -- borders -------------------------------------------------------- */
+[data-theme="dark"] .border-\[\#bbf7d0\] { border-color: #166534; } /* green */
+[data-theme="dark"] .border-\[\#e6e9ec\],
+[data-theme="dark"] .border-\[\#d5ebf7\],
+[data-theme="dark"] .border-\[\#eae8e8\] { border-color: var(--c-border); }
+
+/* -- dark text on what is now a dark ground ------------------------- */
+[data-theme="dark"] .text-\[\#24292f\],
+[data-theme="dark"] .text-\[\#1f2d3d\]  { color: var(--c-text-1); }   /* near-black */
+[data-theme="dark"] .text-\[\#949494\],
+[data-theme="dark"] .text-\[\#7f8f99\],
+[data-theme="dark"] .text-\[\#808080\],
+[data-theme="dark"] .text-\[darkgray\]   { color: var(--c-text-3); }   /* muted greys */
+[data-theme="dark"] .text-\[\#0c4a6e\],
+[data-theme="dark"] .text-\[\#337ab7\],
+[data-theme="dark"] .text-\[\#0d6aad\],
+[data-theme="dark"] .text-\[\#2a97d6\],
+[data-theme="dark"] .text-\[\#2b8fc4\],
+[data-theme="dark"] .text-\[\#2d8fb8\]  { color: #7dd3fc; }           /* blue/teal links */
+[data-theme="dark"] .text-\[\#0052cc\]  { color: #93c5fd; }           /* Jira blue */
+[data-theme="dark"] .text-\[\#6264a7\]  { color: #a5b4fc; }           /* Teams indigo */
+[data-theme="dark"] .text-\[\#4a154b\]  { color: #d8b4fe; }           /* Slack aubergine */
+[data-theme="dark"] .text-\[\#7e22ce\],
+[data-theme="dark"] .text-\[\#9333ea\]  { color: #d8b4fe; }           /* purple */
+[data-theme="dark"] .text-\[\#15803d\],
+[data-theme="dark"] .text-\[\#017701\],
+[data-theme="dark"] .text-\[\#00832d\],
+[data-theme="dark"] .text-\[limegreen\]  { color: #86efac; }           /* green */
+[data-theme="dark"] .text-\[\#0e9f6e\]  { color: #6ee7b7; }           /* emerald */
+[data-theme="dark"] .text-\[\#9a3412\],
+[data-theme="dark"] .text-\[orange\],
+[data-theme="dark"] .text-\[orangered\]  { color: #fdba74; }           /* orange */
+[data-theme="dark"] .text-\[\#e7515a\],
+[data-theme="dark"] .text-\[\#dc3545\],
+[data-theme="dark"] .text-\[\#ff0000\],
+[data-theme="dark"] .text-\[red\]        { color: #fca5a5; }           /* red */
+[data-theme="dark"] .text-\[\#f43f5e\]  { color: #fda4af; }           /* rose */
+
+/* ══════════════════════════════════════════════════════════════
+   CLIENT PANEL — dark theme additions
+   Scoped by html[data-panel="client"] (set in client/layout/spa.blade.php), so the
+   agent and admin panels, which share this file, are untouched. Teleported modals
+   sit outside #app-client-panel, which is why the marker is on <html>.
+   ══════════════════════════════════════════════════════════════ */
+
+/* Captions and meta lines use text-ink-4. Its dark value (#4a5568) is a placeholder/disabled grey,
+   about 2.2:1 on the page ground, far too dim to read as text; this is ~4.9:1. */
+html[data-panel="client"][data-theme="dark"] { --color-ink-4: #7d8a99; }
+
+/* Paid / unpaid / overdue badges (billing): solid pastel fills and dark -700 inks are unreadable on dark surfaces. */
+html[data-panel="client"][data-theme="dark"] .bg-red-50   { background-color: rgb(239 68 68 / 0.14); }
+html[data-panel="client"][data-theme="dark"] .bg-green-50 { background-color: rgb(34 197 94 / 0.14); }
+html[data-panel="client"][data-theme="dark"] .text-red-700   { color: #fca5a5; }
+html[data-panel="client"][data-theme="dark"] .text-green-700 { color: #86efac; }
+
+/* Knowledge-base loading skeletons pass light gradient stops (#f3f3f3 / #dfd2d2, and #eaeced / #fff for the article page) to
+   vue-content-loader as attributes; a CSS stop-color beats the attribute, so the shimmer follows the theme. */
+html[data-panel="client"][data-theme="dark"] stop[stop-color="#f3f3f3" i] { stop-color: var(--color-rule-soft); }
+html[data-panel="client"][data-theme="dark"] stop[stop-color="#dfd2d2" i] { stop-color: var(--color-rule); }
+html[data-panel="client"][data-theme="dark"] stop[stop-color="#eaeced" i] { stop-color: var(--color-rule-soft); }
+html[data-panel="client"][data-theme="dark"] stop[stop-color="#ffffff" i] { stop-color: var(--color-rule); }
+
+/* Accent inks written as -600 (the home cards' icons, the 2-step banner, badges) are tuned for a light wash and sit near 2.5:1 on dark
+   surfaces; the -400 shade of each hue reads there. */
+html[data-panel="client"][data-theme="dark"] .text-blue-600    { color: #60a5fa; }
+html[data-panel="client"][data-theme="dark"] .text-indigo-600  { color: #818cf8; }
+html[data-panel="client"][data-theme="dark"] .text-amber-600   { color: #fbbf24; }
+html[data-panel="client"][data-theme="dark"] .text-emerald-600 { color: #34d399; }
+html[data-panel="client"][data-theme="dark"] .text-green-600   { color: #4ade80; }
+html[data-panel="client"][data-theme="dark"] .text-violet-600  { color: #a78bfa; }
+html[data-panel="client"][data-theme="dark"] .text-cyan-600    { color: #22d3ee; }
+html[data-panel="client"][data-theme="dark"] .text-sky-600     { color: #38bdf8; }
+html[data-panel="client"][data-theme="dark"] .text-slate-600   { color: #94a3b8; }
+html[data-panel="client"][data-theme="dark"] .text-red-600     { color: #f87171; }

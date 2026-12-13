@@ -254,6 +254,12 @@ class ClientControllerTest extends DBTestCase
         $ids = fn (string $q): array => collect($get($q)['data'])->pluck('id')->all();
 
         $this->assertSame([$soon->id], $ids("product={$soon->product}"));
+        // several products at once (multi-select filter)
+        $both = $ids("product[]={$soon->product}&product[]={$lapsed->product}");
+        sort($both);
+        $expected = [$soon->id, $lapsed->id];
+        sort($expected);
+        $this->assertSame($expected, $both);
         $this->assertContains($soon->id, $ids('ends_within=30'));
         $this->assertNotContains($lapsed->id, $ids('ends_within=30'));
         $this->assertSame([$soon->id], array_values(array_intersect([$soon->id, $lapsed->id], $ids('ordered_from=2026-01-01&ordered_to=2026-12-31'))));
@@ -291,6 +297,7 @@ class ClientControllerTest extends DBTestCase
         $numbers = fn (string $q): array => collect($get($q)['data'])->pluck('number')->sort()->values()->all();
 
         $this->assertSame(['ADV-PROD'], $numbers("product={$product->id}"));
+        $this->assertSame(['ADV-PROD'], $numbers("product[]={$product->id}&product[]=999999")); // any of several products
         $this->assertSame(['ADV-PROD'], $numbers("order={$order->id}"));
         $this->assertSame(['ADV-BIG'], $numbers('amount_min=500'));
         $this->assertSame(['ADV-PART', 'ADV-PROD'], $numbers('amount_min=50&amount_max=100'));
@@ -340,6 +347,10 @@ class ClientControllerTest extends DBTestCase
         $this->assertSame(['TYP-BUY'], $numbers('purchase'));
         $this->assertSame(['TYP-RENEW'], $numbers('renewal')); // not the upgrade, though it is flagged renewed
         $this->assertSame(['TYP-UP'], $numbers('upgrade_downgrade'));
+        // several types at once (multi-select filter)
+        $both = collect($this->getJson('/get-my-invoices?limit=100&search-query=TYP&type[]=purchase&type[]=renewal')->assertOk()->json('data.data'))->pluck('number')->sort()->values()->all();
+        $this->assertSame(['TYP-BUY', 'TYP-RENEW'], $both);
+        $this->getJson('/get-my-invoices?type[]=purchase&type[]=bogus')->assertStatus(412);
 
         $addon = collect($this->getJson('/get-my-invoices?limit=100&search-query=TYP-ADDON')->json('data.data'))->first();
         $this->assertSame('entitlement_purchase', $addon['type']);

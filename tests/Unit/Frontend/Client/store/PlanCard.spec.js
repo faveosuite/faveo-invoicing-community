@@ -2,14 +2,16 @@ jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }) }))
 
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
-import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
-import PlanCard from '@/themes/porto/components/store/PlanCard.vue'
+import PlanCard from '@/pages/client/store/components/PlanCard.vue'
+
+// The theme's select is a global; a stub with the props the card passes
+const DynamicSelect = { name: 'dynamic-select', props: ['elements', 'value', 'onChange'], template: '<div class="store-card-period" />' }
 
 const month = { id: 1, term: '1 Month', price: '10.00', original: null, offer_pct: 0, renew: '10.00', per_month: null, original_per_month: null, one_time: false, free: false }
 const year  = { id: 2, term: '1 Year', price: '96.00', original: '120.00', offer_pct: 20, renew: '110.00', per_month: '8.00', original_per_month: '10.00', one_time: false, free: false }
 const product = (over = {}) => ({ id: 9, name: 'Pro', short_description: '', description: '', highlighted: false, is_cloud: false,
     plans: [month, year], fallback_plan_id: 1, button: { type: 'order', label: 'Order Now', product_id: 9 }, ...over })
-const card = (term, over) => mount(PlanCard, { props: { product: product(over), term, currencySymbol: '$' }, global: { plugins: [createTestingPinia()] } })
+const card = (term, over) => mount(PlanCard, { props: { product: product(over), term, currencySymbol: '$' }, global: { plugins: [createTestingPinia()], stubs: { modal: true, 'mat-icon': true, CloudDomainField: true, 'dynamic-select': DynamicSelect } } })
 
 describe('PlanCard.vue', () => {
     it('shows the plan for the page term: a monthly price for a year, the offer and what is paid today', () => {

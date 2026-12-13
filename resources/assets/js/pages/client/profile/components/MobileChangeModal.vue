@@ -1,77 +1,65 @@
 <template>
-    <Modal :showModal="show" :onClose="close" :showCloseBtn="false">
+    <modal v-if="show" :showModal="show" :onClose="close" :showCloseBtn="false">
         <template #title>
-            <h2 class="modal-title h5 fw-bold">{{ __('message.change_mobile_number') }}</h2>
+            <h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.change_mobile_number') }}</h2>
         </template>
 
         <template #fields>
-            <AppAlert componentName="mobile-change" />
+            <alert componentName="mobile-change" />
 
-            <form @submit.prevent="onSubmit">
+            <form @submit.prevent="onSubmit" novalidate>
             <!-- Step 1: enter the new mobile -->
             <template v-if="step === 'enter'">
-                <PhoneField ref="phoneRef" name="newMobile" required
-                            :label="__('message.enter_new_mobile_no')"
-                            :value="newMobile"
-                            :error="mobileError"
-                            :initialCountry="(currentIso || 'auto').toLowerCase()"
-                            :onChange="onMobileInput"
-                            @countryChange="onCountryChange" />
+                <phone-with-country-code name="newMobile" labelName="enter_new_mobile_no" :required="true"
+                                         :value="newMobile" :countryIso="(currentIso || '').toLowerCase()" :countryCode="currentCode || null"
+                                         :onChange="onMobileInput" @countCode="dc => (dialCode = String(dc))"
+                                         @countIso="iso => (countryIso = String(iso).toUpperCase())"
+                                         @validPhoneNumber="(_, ok) => (phoneValid = ok)" />
             </template>
 
-            <!-- Step 2: verify the mobile OTP, Step 3: verify the auth-email OTP -->
             <template v-else-if="step === 'verify_mobile' || step === 'verify_mobile_email'">
-                <p class="text-muted mb-3">
+                <p class="m-0 mb-3 text-[13px] text-ink-3">
                     {{ step === 'verify_mobile' ? __('message.otp_description') : __('message.confirm_with_email') }}
                 </p>
-                <ClientField type="text" name="otp" required
-                             :label="__('message.enter_code')"
-                             v-model="otp"
-                             :autocomplete="'one-time-code'" inputmode="numeric" :spellcheck="false"
-                             digits-only :maxlength="6"
-                             :placeholder="__('message.otp_placeholder')"
-                             :error="otpError" />
-                <div class="d-flex align-items-center gap-2 mt-2">
-                    <button type="button" class="btn btn-link text-primary p-0 fw-semibold text-decoration-none"
+                <text-field id="change_otp" name="otp" :label="__('message.enter_code')" :required="true" :value="otp"
+                            autocomplete="one-time-code" :spellcheck="false" :max="6" :placehold="__('message.otp_placeholder')"
+                            :onChange="v => (otp = v ?? '')" />
+                <div class="-mt-1 flex items-center gap-2">
+                    <button type="button" class="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] font-semibold text-portal-header hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                             :disabled="cooldown > 0 || locked" @click="resend">
-                        <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>{{ __('message.resend_otp') }}
+                        <mat-icon icon="fas fa-sync-alt" />{{ __('message.resend_otp') }}
                     </button>
-                    <span v-if="cooldown > 0" class="text-muted fw-semibold tabular-nums">{{ String(cooldown).padStart(2, '0') }}s</span>
+                    <span v-if="cooldown > 0" class="text-[13px] font-semibold text-ink-4 tabular-nums">{{ String(cooldown).padStart(2, '0') }}s</span>
                 </div>
             </template>
 
-            <!-- Step 4: done -->
-            <template v-else-if="step === 'done'">
-                <div class="text-center py-4">
-                    <i class="fas fa-check-circle text-success fa-3x" aria-hidden="true"></i>
-                    <p class="mt-3 mb-0 fw-bold text-2">{{ doneMessage }}</p>
-                </div>
-            </template>
+            <div v-else-if="step === 'done'" class="py-4 text-center">
+                <mat-icon icon="fas fa-check-circle text-5xl text-state-ok" />
+                <p class="m-0 mt-3 text-[16px] font-bold text-ink-1">{{ doneMessage }}</p>
+            </div>
             </form>
         </template>
 
         <template #controls>
-            <action-button v-if="step !== 'done'" action="cancel" @click="close" />
-            <action-button v-if="step === 'enter'"
-                           action="confirm" :label="__('message.send_otp')"
-                           :loading="busy" :disabled="locked" @click="submitMobile" />
-            <action-button v-else-if="step === 'done'"
-                           action="confirm" :label="__('message.done')" @click="close" />
-            <action-button v-else
-                           action="confirm" :label="__('message.verify')"
-                           :loading="busy" :disabled="locked" @click="submitOtp" />
+            <button v-if="step !== 'done'" type="button" class="client-btn-alt" @click="close">{{ __('message.cancel') }}</button>
+            <button v-if="step === 'enter'" type="button" class="client-btn" :disabled="busy || locked" @click="submitMobile">
+                <mat-icon v-if="busy" icon="fas fa-circle-notch fa-spin" />{{ __('message.send_otp') }}
+            </button>
+            <button v-else-if="step === 'done'" type="button" class="client-btn" @click="close">{{ __('message.done') }}</button>
+            <button v-else type="button" class="client-btn" :disabled="busy || locked" @click="submitOtp">
+                <mat-icon v-if="busy" icon="fas fa-circle-notch fa-spin" />{{ __('message.verify') }}
+            </button>
         </template>
-    </Modal>
+    </modal>
 </template>
 
 <script setup>
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, ref, watch, onBeforeUnmount } from 'vue'
+import { store } from '@/themes/client/store.js'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
-import Modal from '@/themes/porto/components/common/Modal.vue'
-import AppAlert from '@/components/Reusable/Alert.vue'
-import PhoneField from '@/components/Reusable/FormField/PhoneField.vue'
+import { useForm } from 'vee-validate'
 import { useCooldown } from '@/core/composables/useCooldown'
 import { otpSchema } from '@/validations/client/authSchemas.js'
 
@@ -90,10 +78,16 @@ const newMobile   = ref('')
 const dialCode    = ref('')
 const countryIso  = ref('')
 const otp         = ref('')
-const phoneRef    = ref(null)
-// undefined (not '') so PhoneField's own invalid-number message can show.
+// The phone field checks the number itself (libphonenumber) and reports it here
+const phoneValid  = ref(true)
 const mobileError = ref(undefined)
 const otpError    = ref('')
+// The OTP field shows its error through this popup's own form (separate from the profile form under it)
+const { setFieldError } = useForm()
+watch(otpError, v => setFieldError('otp', v || undefined))
+// The phone field shows its error from the theme store
+watch(mobileError, msg => store.dispatch('setValidationError', msg ? { newMobile: msg } : {}))
+onBeforeUnmount(() => store.dispatch('unsetValidationError'))
 const busy        = ref(false)
 const locked      = ref(false)
 const doneMessage = ref('')
@@ -117,6 +111,7 @@ function reset() {
     countryIso.value = (props.currentIso || '').toUpperCase()
     otp.value = ''
     mobileError.value = undefined
+    phoneValid.value = true
     otpError.value = ''
     doneMessage.value = ''
     locked.value = false
@@ -143,10 +138,6 @@ function onMobileInput(value) {
     mobileError.value = undefined
 }
 
-function onCountryChange({ iso, dialCode: dc }) {
-    countryIso.value = iso
-    dialCode.value = dc
-}
 
 const cleanMobile = () => newMobile.value.replace(/\D/g, '')
 const fullMobile  = () => (dialCode.value + newMobile.value).replace(/\D/g, '')
@@ -157,8 +148,8 @@ async function submitMobile() {
         mobileError.value = __('message.mobile_required')
         return
     }
-    // Same libphonenumber check the registration form runs.
-    if (!phoneRef.value?.validate()) return
+    // Same libphonenumber check the registration form runs (the field shows the message).
+    if (!phoneValid.value) return
     busy.value = true
     try {
         const res = await http.post(`/profile/mobile/send-otp`, {
@@ -184,7 +175,7 @@ async function submitMobile() {
 
 // Each step swaps the form: move focus to its field so keyboard users aren't stranded
 watch(step, () => nextTick(() => {
-    document.querySelector('.modal.show .modal-body input:not([type=hidden]):not([tabindex="-1"])')?.focus()
+    document.querySelector('.modal-content input:not([type=hidden]):not([tabindex="-1"])')?.focus()
 }))
 
 // Enter key submits the current step (same guards as the footer buttons).

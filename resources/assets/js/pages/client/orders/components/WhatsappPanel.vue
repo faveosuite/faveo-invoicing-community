@@ -1,50 +1,24 @@
 <template>
     <div>
-        <AppAlert componentName="whatsapp-panel" />
+        <alert componentName="whatsapp-panel" />
 
         <!-- Add new number -->
         <div v-if="order.whatsapp_signup_enabled && order.whatsapp_app_id && order.whatsapp_config_id"
-             class="d-flex justify-content-end mb-3">
-            <button type="button" class="btn btn-primary btn-sm btn-modern" @click="openAddNumber">
-                <i class="fab fa-whatsapp me-1" aria-hidden="true"></i>{{ __('message.add_new_number') }}
+             class="mb-3 flex justify-end">
+            <button type="button" class="client-btn client-btn-sm" @click="openAddNumber">
+                <i class="fab fa-whatsapp" aria-hidden="true"></i>{{ __('message.add_new_number') }}
             </button>
         </div>
 
-        <DataTable v-if="active" :key="tableKey" :url="numbersUrl" :dataColumns="columns" :option="options">
-            <template #phone_number_id="{ row }">
-                <div class="d-flex align-items-center gap-2">
-                    <span aria-hidden="true">••••</span><span class="visually-hidden">{{ __('message.hidden_for_privacy') }}</span>
-                    <button type="button" class="btn btn-light btn-sm"
-                            :aria-label="`${__('message.copy_phone_number_id')} – ${row.phone_number}`"
-                            v-tooltip="{ content: copyText(row.id), hideTriggers: t => t }"
-                            @click="copyValue(row.id, row.phone_number_id)">
-                        <i :class="copiedId === row.id ? (copyFailed ? 'fas fa-xmark text-danger' : 'fas fa-check text-success') : 'fas fa-copy'" aria-hidden="true"></i>
-                    </button>
-                    <span class="visually-hidden" aria-live="polite">{{ copiedId === row.id ? copyText(row.id) : '' }}</span>
-                </div>
-            </template>
-            <template #action="{ row }">
-                <div class="d-flex gap-1">
-                    <button type="button" class="btn btn-light btn-sm"
-                            :aria-label="`${__('message.edit_webhook_url')} – ${row.phone_number}`"
-                            v-tooltip="__('message.edit_webhook_url')"
-                            @click="openEdit(row)">
-                        <i class="fas fa-edit" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" class="btn btn-light btn-sm"
-                            :aria-label="`${__('message.remove_number')} – ${row.phone_number}`"
-                            v-tooltip="__('message.remove_number')"
-                            @click="confirmDelete(row)">
-                        <i class="fas fa-trash" aria-hidden="true"></i>
-                    </button>
-                </div>
-            </template>
-        </DataTable>
+        <div class="dt-sticky-shell dt-tab-shell">
+            <data-table v-if="active" :key="tableKey" :url="numbersUrl" :dataColumns="columns" :option="options"
+                        scroll_to="whatsapp_numbers" alertComponentName="whatsapp-panel" :top-pager="true" />
+        </div>
 
         <!-- Add: webhook URL modal (before launching Facebook signup) -->
-        <Modal :showModal="showWebhookModal" :onClose="closeWebhookModal" :showCloseBtn="false">
+        <modal v-if="showWebhookModal" :showModal="showWebhookModal" :onClose="closeWebhookModal" :showCloseBtn="false">
             <template #title>
-                <h2 class="modal-title h5 fw-bold">{{ __('message.whatsapp_product_heading') }}</h2>
+                <h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.whatsapp_product_heading') }}</h2>
             </template>
             <template #fields>
                 <ClientField type="url" name="webhookUrl" required autocomplete="off" :spellcheck="false"
@@ -54,18 +28,17 @@
                              :error="webhookError" />
             </template>
             <template #controls>
-                <action-button action="cancel" @click="closeWebhookModal" />
-                <action-button action="confirm"
-                               :label="__('message.save')"
-                               :loading="webhookBusy"
-                               @click="submitWebhook" />
+                <button type="button" class="client-btn-alt" @click="closeWebhookModal">{{ __('message.cancel') }}</button>
+                <button type="button" class="client-btn" :disabled="webhookBusy" @click="submitWebhook">
+                    <mat-icon v-if="webhookBusy" icon="fas fa-circle-notch fa-spin" />{{ __('message.save') }}
+                </button>
             </template>
-        </Modal>
+        </modal>
 
         <!-- Edit webhook URL modal -->
-        <Modal :showModal="showEditModal" :onClose="closeEditModal" :showCloseBtn="false">
+        <modal v-if="showEditModal" :showModal="showEditModal" :onClose="closeEditModal" :showCloseBtn="false">
             <template #title>
-                <h2 class="modal-title h5 fw-bold">{{ __('message.edit_webhook_url') }}</h2>
+                <h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.edit_webhook_url') }}</h2>
             </template>
             <template #fields>
                 <ClientField type="url" name="editWebhookUrl" required autocomplete="off" :spellcheck="false"
@@ -75,38 +48,41 @@
                              :error="editError" />
             </template>
             <template #controls>
-                <action-button action="cancel" @click="closeEditModal" />
-                <action-button action="save"
-                               :loading="editBusy"
-                               @click="submitEdit" />
+                <button type="button" class="client-btn-alt" @click="closeEditModal">{{ __('message.cancel') }}</button>
+                <button type="button" class="client-btn" :disabled="editBusy" @click="submitEdit">
+                    <mat-icon v-if="editBusy" icon="fas fa-circle-notch fa-spin" />{{ __('message.save') }}
+                </button>
             </template>
-        </Modal>
+        </modal>
 
         <!-- Delete confirmation -->
-        <Modal :showModal="showDeleteModal" :onClose="closeDeleteModal" :showCloseBtn="false">
+        <modal v-if="showDeleteModal" :showModal="showDeleteModal" :onClose="closeDeleteModal" :showCloseBtn="false">
             <template #title>
-                <h2 class="modal-title h5 fw-bold">{{ __('message.are_you_sure') }}</h2>
+                <h2 class="m-0 text-lg font-semibold text-ink-1">{{ __('message.are_you_sure') }}</h2>
             </template>
             <template #fields>
-                <p class="mb-0">{{ __('message.delete_whatsapp_user_confirm') }} {{ deleteRow?.phone_number || '' }}?</p>
+                <p class="m-0 text-sm text-ink-2">{{ __('message.delete_whatsapp_user_confirm') }} {{ deleteRow?.phone_number || '' }}?</p>
             </template>
             <template #controls>
-                <action-button action="cancel" @click="closeDeleteModal" />
-                <action-button action="delete" :label="__('message.remove_number')" :loading="deleteBusy" @click="submitDelete" />
+                <button type="button" class="client-btn-alt" @click="closeDeleteModal">{{ __('message.cancel') }}</button>
+                <button type="button" class="client-btn border-state-bad bg-state-bad" :disabled="deleteBusy" @click="submitDelete">
+                    <mat-icon :icon="deleteBusy ? 'fas fa-circle-notch fa-spin' : 'fas fa-trash'" />{{ __('message.remove_number') }}
+                </button>
             </template>
-        </Modal>
+        </modal>
     </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { h, ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
-import Modal from '@/themes/porto/components/common/Modal.vue'
-import AppAlert from '@/components/Reusable/Alert.vue'
+import ClientField from '@/themes/client/components/form/ClientField.vue'
+import { makeRequestAdapter, paginatedResponse } from '@/helpers/tableUtils'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { useDateTime } from '@/core/composables/useDateTime'
+import RowActions from '@/themes/client/components/table/RowActions.vue'
 
 const props = defineProps({
     order:  { type: Object, default: null },
@@ -125,30 +101,44 @@ const copyText   = id => copiedId.value === id ? __(copyFailed.value ? 'message.
 const tableKey   = ref(0)
 const numbersUrl = computed(() => `${baseUrl}/whatsapp-client-numbers/${props.order.id}`)
 const columns    = ['phone_number', 'waba_id', 'phone_number_id', 'business_id', 'created_at', 'action']
-const options    = reactive({
-    toolbarPager: true,
+const icon       = cls => h('i', { class: cls, 'aria-hidden': 'true' })
+const options    = {
     headings: {
-        phone_number:    () => __('message.phone_number'),
-        waba_id:         () => __('message.waba_id'),
-        phone_number_id: () => __('message.phone_number_id'),
-        business_id:     () => __('message.business_id'),
-        created_at:      () => __('message.create_at'),
-        action:          () => __('message.action'),
-    },
-    columnsClasses: {
-        phone_number:    'dt-mobile',
-        waba_id:         'dt-code',
-        phone_number_id: 'dt-code',
-        business_id:     'dt-code',
-        created_at:      'dt-date',
-        action:          'dt-action',
+        phone_number:    __('message.phone_number'),
+        waba_id:         __('message.waba_id'),
+        phone_number_id: __('message.phone_number_id'),
+        business_id:     __('message.business_id'),
+        created_at:      __('message.create_at'),
+        action:          __('message.action'),
     },
     templates: {
-        created_at: (f, row) => formatDateTime(row.created_at),
+        // The id stays hidden on screen; the button copies it
+        phone_number_id: (_, row) => h('div', { class: 'flex items-center gap-2' }, [
+            h('span', { 'aria-hidden': 'true' }, '••••'),
+            h('span', { class: 'sr-only' }, __('message.hidden_for_privacy')),
+            h('button', { type: 'button', class: 'table_btn', title: copyText(row.id),
+                'aria-label': `${__('message.copy_phone_number_id')} – ${row.phone_number}`,
+                onClick: () => copyValue(row.id, row.phone_number_id) },
+            [icon(copiedId.value === row.id ? (copyFailed.value ? 'fas fa-xmark text-state-bad' : 'fas fa-check text-state-ok') : 'fas fa-copy')]),
+            h('span', { class: 'sr-only', 'aria-live': 'polite' }, copiedId.value === row.id ? copyText(row.id) : ''),
+        ]),
+        created_at: (_, row) => formatDateTime(row.created_at),
+        action: (_, row) => h(RowActions, {
+            name: row.phone_number,
+            items: [
+                { label: __('message.edit_webhook_url'), icon: 'fas fa-edit', onClick: () => openEdit(row) },
+                { label: __('message.remove_number'), icon: 'fas fa-trash', danger: true, onClick: () => confirmDelete(row) },
+            ],
+        }),
     },
+    columnsClasses: { action: 'whitespace-nowrap' },
     sortable:   ['phone_number', 'waba_id', 'business_id', 'created_at'],
     filterable: true,
-})
+    texts: { filter: '', limit: '' },
+    orderBy: { column: 'created_at', ascending: false },
+    requestAdapter: makeRequestAdapter('created_at'),
+    responseAdapter: paginatedResponse,
+}
 
 function refreshTable() {
     tableKey.value++

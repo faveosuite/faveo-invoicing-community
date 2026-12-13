@@ -1,107 +1,101 @@
 <template>
-  <div class="contact-page">
-    <div v-if="loadingInfo" class="row justify-content-center py-3"><loader /></div>
+  <div class="pb-10">
+    <!-- loading: centred title, then the form card and the contact card, in grey -->
+    <Skeleton v-if="loadingInfo">
+      <div class="mb-6 flex flex-col items-center gap-3"><span class="skel skel-xl" style="width: 220px"></span><span class="skel" style="width: 360px"></span></div>
+      <div class="grid items-start gap-6 lg:grid-cols-12">
+        <div class="client-panel-card grid gap-4 lg:col-span-7"><span class="skel skel-lg" style="width: 40%"></span><span v-for="n in 3" :key="n" class="skel skel-box !min-h-10"></span><span class="skel skel-box !min-h-32"></span></div>
+        <Skeleton card title :lines="6" class="lg:col-span-5" />
+      </div>
+    </Skeleton>
 
     <template v-else>
-      <!-- 1. Header -->
-      <header class="contact-hero">
-        <h1 class="contact-title">{{ __('message.contact_us') }}</h1>
-        <p class="contact-lede">{{ __('message.feel_free') }}</p>
+      <header class="mb-6 text-center">
+        <h1 class="client-page-title mb-2">{{ __('message.contact_us') }}</h1>
+        <p class="m-0 mx-auto max-w-[52ch] text-ink-2 text-pretty">{{ __('message.feel_free') }}</p>
       </header>
 
-      <div class="row g-4">
-        <div class="col-lg-7">
-          <!-- 3. Message form / 4. sent -->
-          <section class="contact-card" aria-labelledby="contact-form-h">
-            <div v-if="sent" class="contact-sent" role="status">
-              <span class="contact-sent-icon" aria-hidden="true"><i class="fas fa-check"></i></span>
-              <h2 id="contact-form-h" class="contact-card-title">{{ __('message.contact_sent_title') }}</h2>
-              <p class="contact-sent-text">{{ sent }}</p>
-              <button type="button" class="btn btn-light" @click="sent = ''">{{ __('message.contact_send_another') }}</button>
-            </div>
+      <div class="grid items-start gap-6 lg:grid-cols-12">
+        <!-- Message form, or the "sent" note in its place -->
+        <section class="client-panel-card lg:col-span-7" aria-labelledby="contact-form-h">
+          <div v-if="sent" class="contact-sent py-6 text-center" role="status">
+            <span class="mb-4 inline-flex size-16 items-center justify-center rounded-full bg-state-ok text-2xl text-white ring-8 ring-state-ok-bg" aria-hidden="true">
+              <mat-icon icon="fa-solid fa-check" />
+            </span>
+            <h2 id="contact-form-h" class="client-card-title">{{ __('message.contact_sent_title') }}</h2>
+            <p class="m-0 mx-auto mb-5 max-w-[44ch] text-ink-2">{{ sent }}</p>
+            <button type="button" class="client-btn-alt" @click="sent = ''">{{ __('message.contact_send_another') }}</button>
+          </div>
 
-            <template v-else>
-              <h2 id="contact-form-h" class="contact-card-title">{{ __('message.contact_form_title') }}</h2>
-              <Alert :componentName="COMPONENT" />
-              <form novalidate @submit.prevent="submit">
-                  <div class="row">
-                    <ClientField class="col-lg-6" name="conName" :label="__('message.name')" required autocomplete="name" :spellcheck="false" maxlength="100"
-                                 v-model="form.name" :error="errors.name" @update:modelValue="setFieldError('name', undefined)" />
-                    <ClientField class="col-lg-6" name="email" type="email" :label="__('message.email_address')" required autocomplete="email" maxlength="100"
-                                 v-model="form.email" :error="errors.email" @update:modelValue="setFieldError('email', undefined)" />
-                  </div>
+          <template v-else>
+            <h2 id="contact-form-h" class="client-card-title">{{ __('message.contact_form_title') }}</h2>
+            <alert :componentName="COMPONENT" />
+            <form novalidate @submit.prevent="submit">
+              <div class="grid gap-x-4 sm:grid-cols-2">
+                <ClientField name="conName" :label="__('message.name')" required autocomplete="name" :spellcheck="false" maxlength="100"
+                             v-model="form.name" :error="errors.name" @update:modelValue="setFieldError('name', undefined)" />
+                <ClientField name="email" type="email" :label="__('message.email_address')" required autocomplete="email" maxlength="100"
+                             v-model="form.email" :error="errors.email" @update:modelValue="setFieldError('email', undefined)" />
+              </div>
 
-                  <div class="row">
-                    <div class="form-group col">
-                      <label class="form-label text-dark" for="Mobile">
-                        {{ __('message.mobile') }} <span class="text-color-danger">*</span>
-                      </label>
-                      <PhoneField
-                        name="Mobile"
-                        :value="form.mobile"
-                        :error="errors.mobile"
-                        :onChange="onMobileInput"
-                        @countryChange="onCountryChange"
-                      />
-                    </div>
-                  </div>
+              <phone-with-country-code name="Mobile" labelName="mobile" required
+                                       :value="form.mobile" :countryCode="form.country_code"
+                                       :onChange="onMobileInput"
+                                       @countCode="dialCode => onCountryChange({ dialCode })" />
 
-                  <ClientField name="conmessage" type="textarea" :label="__('message.contact_message')" required rows="8" maxlength="5000"
-                               v-model="form.message" :error="errors.message" @update:modelValue="setFieldError('message', undefined)" />
+              <ClientField name="conmessage" type="textarea" :label="__('message.contact_message')" required rows="8" maxlength="5000"
+                           v-model="form.message" :error="errors.message" @update:modelValue="setFieldError('message', undefined)" />
 
-                  <div class="row">
-                    <div class="form-group col">
-                      <RecaptchaField ref="captchaRef" action="contact" />
-                    </div>
-                  </div>
+              <div class="mb-4">
+                <RecaptchaField ref="captchaRef" action="contact" />
+              </div>
 
-                  <button type="submit" class="btn btn-primary btn-modern btn-px-4 contact-submit" :disabled="submitting">
-                    <span v-if="submitting" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-                    <i v-else class="fas fa-paper-plane me-2" aria-hidden="true"></i>{{ __('message.contact_send_msg') }}
-                  </button>
-              </form>
-            </template>
-          </section>
-        </div>
-        <div class="col-lg-5">
-          <!-- Other ways to reach us: one compact card, a row each -->
-          <aside v-if="info" class="contact-card" aria-labelledby="contact-ways-h">
-            <h2 id="contact-ways-h" class="contact-card-title">{{ __('message.contact_other_ways') }}</h2>
-            <ul class="contact-ways list-unstyled mb-0">
-              <li v-if="info.company_email">
-                <span class="contact-way-icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
-                <div class="contact-way-body">
-                  <h3 class="contact-way-title">{{ __('message.email') }}</h3>
-                  <a :href="`mailto:${info.company_email}`" class="contact-way-value text-break">{{ info.company_email }}</a>
-                </div>
-              </li>
-              <li v-if="info.phone">
-                <span class="contact-way-icon" aria-hidden="true"><i class="fas fa-phone"></i></span>
-                <div class="contact-way-body">
-                  <h3 class="contact-way-title">{{ __('message.phone') }}</h3>
-                  <a :href="`tel:+${info.phone_code}${String(info.phone).replace(/\s/g, '')}`" class="contact-way-value">+{{ info.phone_code }} {{ info.phone }}</a>
-                </div>
-              </li>
-              <li v-if="address">
-                <span class="contact-way-icon" aria-hidden="true"><i class="fas fa-location-dot"></i></span>
-                <div class="contact-way-body">
-                  <h3 class="contact-way-title">{{ __('message.our_office') }}</h3>
-                  <address class="contact-way-text">{{ address }}</address>
-                  <a :href="`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`" target="_blank" rel="noopener" class="co-link contact-way-link">
-                    {{ __('message.contact_open_maps') }}<span class="visually-hidden"> ({{ __('message.opens_new_tab') }})</span>
-                  </a>
-                </div>
-              </li>
-            </ul>
-          </aside>
-        </div>
+              <button type="submit" class="client-btn mt-2" :disabled="submitting">
+                <mat-icon :icon="submitting ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-paper-plane'" class="icon-flip" />{{ __('message.contact_send_msg') }}
+              </button>
+            </form>
+          </template>
+        </section>
+
+        <!-- Other ways to reach us: one compact card, a row each -->
+        <aside v-if="info" class="client-panel-card lg:col-span-5" aria-labelledby="contact-ways-h">
+          <h2 id="contact-ways-h" class="client-card-title">{{ __('message.contact_other_ways') }}</h2>
+          <ul class="m-0 list-none divide-y divide-rule-soft p-0 [&>li]:flex [&>li]:gap-4 [&>li]:py-4 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
+            <li v-if="info.company_email">
+              <span :class="WAY_ICON" aria-hidden="true"><mat-icon icon="fa-solid fa-envelope" /></span>
+              <div class="min-w-0">
+                <h3 :class="WAY_TITLE">{{ __('message.email') }}</h3>
+                <a :href="`mailto:${info.company_email}`" :class="WAY_VALUE" class="break-words">{{ info.company_email }}</a>
+              </div>
+            </li>
+            <li v-if="info.phone">
+              <span :class="WAY_ICON" aria-hidden="true"><mat-icon icon="fa-solid fa-phone" /></span>
+              <div class="min-w-0">
+                <h3 :class="WAY_TITLE">{{ __('message.phone') }}</h3>
+                <a :href="`tel:+${info.phone_code}${String(info.phone).replace(/\s/g, '')}`" :class="WAY_VALUE" dir="ltr">+{{ info.phone_code }} {{ info.phone }}</a>
+              </div>
+            </li>
+            <li v-if="address">
+              <span :class="WAY_ICON" aria-hidden="true"><mat-icon icon="fa-solid fa-location-dot" /></span>
+              <div class="min-w-0">
+                <h3 :class="WAY_TITLE">{{ __('message.our_office') }}</h3>
+                <address class="m-0 font-semibold not-italic leading-normal text-ink-1">{{ address }}</address>
+                <a :href="`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`" target="_blank" rel="noopener"
+                   class="mt-1.5 inline-block text-sm text-portal-header no-underline hover:underline">
+                  {{ __('message.contact_open_maps') }}<span class="sr-only"> ({{ __('message.opens_new_tab') }})</span>
+                </a>
+              </div>
+            </li>
+          </ul>
+        </aside>
       </div>
     </template>
   </div>
 </template>
 
 <script setup>
-import { reactive, ref, computed, onMounted } from 'vue'
+import Skeleton from '@/pages/client/components/Skeleton.vue'
+import { reactive, ref, computed, onMounted, watch, onBeforeUnmount } from 'vue'
 import { useForm } from 'vee-validate'
 import { validateForm } from '@/helpers/formUtils.js'
 import { __ } from '@/plugins/i18n'
@@ -109,15 +103,23 @@ import { useAlertStore } from '@/core/stores/alert'
 import { useAuthStore } from '@/core/stores/auth'
 import { contactUsSchema } from '@/validations/client/contactUsValidations'
 import http from '@/plugins/axios'
-import Alert from '@/components/Reusable/Alert.vue'
-import PhoneField from '@/components/Reusable/FormField/PhoneField.vue'
-import ClientField from '@/themes/porto/components/forms/ClientField.vue'
+import ClientField from '@/themes/client/components/form/ClientField.vue'
+import { store } from '@/themes/client/store.js'
 import { RecaptchaField } from '@recaptcha'
 
 const COMPONENT = 'contact-us-page'
 
+// Repeated classes of the "other ways to reach us" rows
+const WAY_ICON  = 'inline-flex size-10 flex-none items-center justify-center rounded-full bg-brand-soft text-portal-header'
+const WAY_TITLE = 'm-0 mb-0.5 text-[13px] font-medium leading-snug text-ink-3'
+const WAY_VALUE = 'font-semibold text-ink-1 no-underline hover:text-portal-header hover:underline'
+
 const alertStore = useAlertStore()
 const { errors, setErrors, setFieldError } = useForm()
+
+// The phone field shows its error from the theme store
+watch(() => errors.value.mobile, msg => store.dispatch('setValidationError', msg ? { Mobile: msg } : {}))
+onBeforeUnmount(() => store.dispatch('unsetValidationError'))
 
 const captchaRef  = ref(null)
 const submitting  = ref(false)
@@ -216,34 +218,3 @@ async function submit() {
   }
 }
 </script>
-
-<style scoped>
-.contact-page { max-width: 1080px; margin: 0 auto; padding: 1.5rem 0 2.5rem; }
-.contact-hero { text-align: center; margin-bottom: 2rem; }
-.contact-title { margin: 0 0 .5rem; font-size: 2rem; font-weight: 700; color: var(--c-ink); }
-.contact-lede { max-width: 52ch; margin: 0 auto; color: var(--c-text); text-wrap: pretty; }
-
-.contact-ways > li { display: flex; gap: 1rem; padding: 1rem 0; }
-.contact-ways > li + li { border-top: 1px solid var(--c-line); }
-.contact-ways > li:first-child { padding-top: 0; }
-.contact-ways > li:last-child { padding-bottom: 0; }
-.contact-way-body { min-width: 0; }
-.contact-way-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--c-primary-soft); color: var(--c-primary); }
-.contact-way-title { margin: 0 0 .125rem; text-transform: none; letter-spacing: normal; font-size: .8125rem; font-weight: 500; line-height: 1.4; color: var(--c-muted); }
-.contact-way-value { font-weight: 600; color: var(--c-ink); text-decoration: none; }
-.contact-way-value:hover { color: var(--c-primary); text-decoration: underline; }
-.contact-way-text { margin: 0; font-style: normal; font-weight: 600; color: var(--c-ink); line-height: 1.5; }
-.contact-way-link { display: inline-block; margin-top: .375rem; font-size: .875rem; }
-
-.contact-card { padding: 1.75rem; background: #fff; border: 1px solid var(--c-line); border-radius: 14px; box-shadow: 0 1px 3px rgba(16, 24, 40, .06); }
-.contact-card-title { margin: 0 0 1.25rem; font-size: 1.25rem; font-weight: 700; color: var(--c-ink); }
-.contact-submit { margin-top: .5rem; }
-
-.contact-sent { padding: 1.5rem 0; text-align: center; }
-.contact-sent-icon { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin-bottom: 1rem; border-radius: 50%; background: var(--c-success); color: #fff; font-size: 1.5rem; box-shadow: 0 0 0 8px var(--c-success-soft); }
-.contact-sent .contact-card-title { margin-bottom: .5rem; }
-.contact-sent-text { max-width: 44ch; margin: 0 auto 1.25rem; color: var(--c-text); }
-@media (max-width: 575px) {
-  .contact-card { padding: 1.25rem; }
-}
-</style>

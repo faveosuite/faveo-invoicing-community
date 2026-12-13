@@ -1,32 +1,30 @@
 <template>
-    <!-- Account settings: a full-width page (no account menu) with one card and a tab
-         per section. Each tab is its own route, so old links still open the right one. -->
-    <div class="order-page profile-page">
-        <header class="profile-head">
-            <h1 class="profile-title">{{ __('message.my_profile') }}</h1>
-            <p class="profile-lede">{{ __('message.profile_page_description') }}</p>
-        </header>
-        <section class="order-panel">
-            <ListTabs :tabs="tabs" :active="active" :label="__('message.my_profile')" />
-            <div class="profile-body">
+    <!-- Account settings: one card with a tab per section. Each tab is its own route,
+         so old links still open the right one. -->
+    <div class="flex flex-1 flex-col">
+        <PageHeader :title="__('message.account_settings')" :subtitle="__('message.profile_page_description')" />
+        <div class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-solid border-rule-soft bg-surface">
+            <!-- tabs across the card's full width (same header as the order and invoice lists) -->
+            <div class="shrink-0 border-0 border-b border-solid border-rule-soft px-6 pt-4">
+                <ListTabs class="!border-0" :tabs="tabs" :active="active" :label="__('message.account_settings')" />
+            </div>
+            <!-- the sections fill the card, starting on the tabs' left edge (24px) -->
+            <div class="flex w-full flex-1 flex-col p-6 lg:py-8">
                 <RouterView />
             </div>
-        </section>
+        </div>
     </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
-import { __ } from '@/plugins/i18n'
+import PageHeader from '@/pages/client/components/PageHeader.vue'
+import { RouterView } from 'vue-router'
 import ListTabs from '@/pages/client/components/ListTabs.vue'
+import { useNavigation } from '@/themes/client/composables/useNavigation.js'
 
-const route  = useRoute()
-
-const tabs = computed(() => [
-    { id: '/my-profile', to: '/my-profile', label: __('message.profile_information') },
-    { id: '/my-profile/change-password', to: '/my-profile/change-password', label: __('message.change_password') },
-    { id: '/my-profile/2fa', to: '/my-profile/2fa', label: __('message.two_step_verification') },
-])
-const active = computed(() => route.path.replace(/\/$/, ''))
+// Same links as the account menus
+const { profileLinks } = useNavigation()
+const tabs = profileLinks.map(l => ({ id: l.key, to: l.link.to, label: l.label }))
+const active = computed(() => profileLinks.find(l => l.active())?.key ?? '')
 </script>

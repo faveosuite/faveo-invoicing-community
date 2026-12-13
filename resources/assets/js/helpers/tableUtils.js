@@ -22,6 +22,10 @@ export function makeRequestAdapter(defaultSort = 'created_at', filtersRef = null
 }
 
 
+/** responseAdapter for an endpoint that returns successResponse('', $paginator): rows plus the total. */
+export const paginatedResponse = ({ data }) => ({ data: data.data?.data ?? [], count: data.data?.total ?? 0 })
+
+
 // bg-info/bg-warning need text-dark to stay readable in Bootstrap 5.
 const INVOICE_TYPE_BADGE = {
     purchase:          'badge bg-primary',

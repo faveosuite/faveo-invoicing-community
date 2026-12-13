@@ -1,11 +1,11 @@
 <template>
     <div>
-        <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+        <div v-if="loading" class="flex justify-center py-3"><loader /></div>
 
         <form v-else @submit.prevent="submit" novalidate>
             <!-- Lets password managers save the new password against the right account -->
             <input type="email" name="username" autocomplete="username" :value="form.email" readonly hidden>
-            <div class="position-relative">
+            <div class="relative">
                 <ClientField name="password" type="password" :label="__('message.new_password')" required
                              autocomplete="new-password"
                              v-model="form.password" :error="errors.password"
@@ -21,19 +21,19 @@
 
             <Honeypot name="honeypot" v-model="form.honeypot" @ready="hpReady = $event" />
 
-            <RecaptchaField ref="captchaRef" action="reset" class="mb-3" />
+            <RecaptchaField ref="captchaRef" action="reset" class="mb-4" />
 
             <button type="submit"
-                    class="btn btn-primary w-100 py-2 fw-medium"
+                    class="client-auth-btn"
                     :disabled="saving || !hpReady">
-                <i v-if="saving" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>
+                <i v-if="saving" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
                 {{ __('message.reset_password') }}
             </button>
         </form>
 
-        <p class="text-center mt-4 mb-0">
+        <p class="m-0 mt-6 text-center text-[13px] text-ink-2">
             {{ __('message.remember_password') }}
-            <RouterLink to="/login" class="text-color-primary fw-medium text-decoration-none">{{ __('message.log_in') }}</RouterLink>
+            <RouterLink to="/login" class="font-medium text-portal-header no-underline hover:underline">{{ __('message.log_in') }}</RouterLink>
         </p>
     </div>
 </template>

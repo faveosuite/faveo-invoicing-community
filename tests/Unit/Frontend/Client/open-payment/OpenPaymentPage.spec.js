@@ -22,6 +22,13 @@ import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import { validateForm } from '@/helpers/formUtils.js'
 import OpenPaymentPage from '@/pages/client/open-payment/OpenPaymentPage.vue'
+import ReviewStep from '@/pages/client/open-payment/components/ReviewStep.vue'
+import StepProgress from '@/themes/client/components/ui/StepProgress.vue'
+import PaymentResult from '@/pages/client/open-payment/components/PaymentResult.vue'
+import { store } from '@/themes/client/store.js'
+
+// Client theme components are registered globally by the app, so stub them here
+const STUBS = ['alert', 'modal', 'ClientField', 'phone-with-country-code', 'dynamic-select', 'custom-loader', 'mat-icon', 'RecaptchaField', 'router-link']
 
 describe('OpenPaymentPage.vue', () => {
     let wrapper
@@ -41,17 +48,7 @@ describe('OpenPaymentPage.vue', () => {
         wrapper = mount(OpenPaymentPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: [
-                    'app-alert',
-                    'app-modal',
-                    'client-field',
-                    'phone-field',
-                    'dynamic-select',
-                    'select-field',
-                    'recaptcha-field',
-                    'global-loader',
-                    'router-link',
-                ],
+                stubs: STUBS,
             },
         })
     })
@@ -65,9 +62,9 @@ describe('OpenPaymentPage.vue', () => {
         expect(wrapper.exists()).toBeTruthy()
     })
 
-    it('renders the stepper with 3 steps', () => {
-        const steps = wrapper.findAll('.step-item')
-        expect(steps.length).toBe(3)
+    it('renders the stepper with 3 steps', async () => {
+        await flushPromises()
+        expect(wrapper.findComponent(StepProgress).findAll('li.flex-col').length).toBe(3)
     })
 
     it('starts on the form step', () => {
@@ -86,11 +83,7 @@ describe('OpenPaymentPage.vue', () => {
         const w = mount(OpenPaymentPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: [
-                    'app-alert', 'app-modal', 'client-field', 'phone-field',
-                    'dynamic-select', 'select-field', 'recaptcha-field',
-                    'global-loader', 'router-link',
-                ],
+                stubs: STUBS,
             },
         })
         await flushPromises()
@@ -136,12 +129,6 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
     let wrapper
     let axiosMock
 
-    const STUBS = [
-        'app-alert', 'app-modal', 'client-field', 'phone-field',
-        'dynamic-select', 'select-field', 'recaptcha-field',
-        'global-loader', 'router-link',
-    ]
-
     beforeEach(async () => {
         axiosMock = new MockAdapter(http)
         axiosMock.onGet('/pay/config').reply(200, {
@@ -178,14 +165,43 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
         expect(wrapper.vm.selectedCurrencySymbol).toBe('$')
     })
 
-    it('avatarInitials returns two letters for a full name', () => {
-        wrapper.vm.form.name = 'John Doe'
-        expect(wrapper.vm.avatarInitials).toBe('JD')
+    it('review step shows two initials for a full name', () => {
+        const review = mount(ReviewStep, { props: { form: { name: 'John Doe' }, calculation: {} }, global: { stubs: ['mat-icon'] } })
+        expect(review.vm.initials).toBe('JD')
     })
 
-    it('avatarInitials returns one letter for a single-word name', () => {
-        wrapper.vm.form.name = 'Alice'
-        expect(wrapper.vm.avatarInitials).toBe('A')
+    it('review step shows one initial for a single-word name', () => {
+        const review = mount(ReviewStep, { props: { form: { name: 'Alice' }, calculation: {} }, global: { stubs: ['mat-icon'] } })
+        expect(review.vm.initials).toBe('A')
+    })
+
+    it('review step labels the payer details and leaves an empty state out', () => {
+        const review = mount(ReviewStep, {
+            props: { form: { name: 'A B', mobile: '98765', mobile_code: '91', state: '' }, countryName: 'India', calculation: { total: '1,275.00' }, symbol: '₹' },
+            global: { stubs: ['mat-icon'] },
+        })
+        expect(review.text()).toContain('+91 98765')
+        expect(review.text()).toContain('₹1,275.00')
+        expect(review.text()).not.toContain('message.state')
+    })
+
+    it('hands the mobile error to the theme store, where the phone field reads it', async () => {
+        wrapper.vm.setErrors({ mobile: 'Required' })
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({ mobile: 'Required' })
+        wrapper.vm.setFieldError('mobile', undefined)
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({})
+    })
+
+    it('result screen shows the paid amount as sent and emits reset', async () => {
+        const res = mount(PaymentResult, {
+            props: { result: { success: true, transactionId: 'T1', amount: '1,275.00', gateway: 'Razorpay', description: '' }, symbol: '₹' },
+            global: { stubs: ['mat-icon'] },
+        })
+        expect(res.text()).toContain('₹1,275.00')
+        await res.find('button').trigger('click')
+        expect(res.emitted('reset')).toBeTruthy()
     })
 
     // ── State change helpers ─────────────────────────────────────────

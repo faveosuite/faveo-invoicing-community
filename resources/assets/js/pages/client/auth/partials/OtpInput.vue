@@ -1,21 +1,21 @@
 <template>
-    <!-- 6 single-digit boxes (Bootstrap form-controls) behaving like one field: typing moves on,
+    <!-- 6 single-digit boxes behaving like one field: typing moves on,
          Backspace moves back, arrows navigate, and a pasted/autofilled code fills every box. -->
-    <div class="mb-3">
+    <div class="mb-4">
         <!-- The page heading/sentence already explains the boxes; the label stays for screen readers. -->
-        <span :id="labelId" class="visually-hidden">{{ label }}</span>
-        <div class="d-flex gap-2 otp-boxes" role="group" :aria-labelledby="labelId" dir="ltr">
+        <span :id="labelId" class="sr-only">{{ label }}</span>
+        <div class="flex gap-2" role="group" :aria-labelledby="labelId" dir="ltr">
             <input v-for="i in LENGTH" :key="i" :ref="el => { boxes[i - 1] = el }"
                    type="text" inputmode="numeric"
                    :autocomplete="i === 1 ? 'one-time-code' : 'off'"
-                   class="form-control text-center fs-5 fw-medium px-0"
-                   :class="{ 'is-invalid': error }"
+                   class="h-12 w-full min-w-0 rounded-[4px] border border-solid bg-white px-0 text-center text-xl font-medium text-[#0a0a0a] outline-none transition-colors focus:border-sky-400 disabled:cursor-not-allowed disabled:bg-[#f1f5f9]"
+                   :class="error ? 'field-danger' : 'border-[#d1d5dc]'"
                    :value="digits[i - 1]" :disabled="disabled"
                    :aria-label="`${label} ${i}/${LENGTH}`"
                    :aria-invalid="error ? 'true' : undefined" :aria-describedby="error ? errorId : undefined"
                    @input="onInput(i - 1, $event)" @keydown="onKeydown(i - 1, $event)" @paste.prevent="onPaste">
         </div>
-        <div v-if="error" :id="errorId" class="invalid-feedback d-block" role="alert">{{ error }}</div>
+        <span v-if="error" :id="errorId" class="mt-1 block text-xs text-[#b91c1c]" role="alert">{{ error }}</span>
     </div>
 </template>
 

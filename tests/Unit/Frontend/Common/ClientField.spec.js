@@ -1,7 +1,7 @@
 jest.mock('@/plugins/i18n', () => ({ __: (key) => key }))
 
 import { mount } from '@vue/test-utils'
-import ClientField from '@/themes/porto/components/forms/ClientField.vue'
+import ClientField from '@/themes/client/components/form/ClientField.vue'
 
 describe('ClientField.vue digits-only', () => {
     it('strips non-digits from the box itself and caps the length', async () => {

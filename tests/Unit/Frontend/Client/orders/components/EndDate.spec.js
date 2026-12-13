@@ -5,13 +5,13 @@ jest.mock('@/core/composables/useDateTime', () => ({ useDateTime: () => ({ forma
 import EndDate from '@/pages/client/orders/components/EndDate.vue'
 
 const inDays = (n) => new Date(Date.now() + n * 86400000).toISOString()
-const tone = (date) => mount(EndDate, { props: { date } }).classes().find(c => c.startsWith('end-date-')) ?? 'plain'
+const tone = (date) => mount(EndDate, { props: { date } }).attributes('data-tone')
 
 describe('EndDate.vue', () => {
     it('colours an end date by what it means', () => {
-        expect(tone(null)).toBe('end-date-never')
-        expect(tone(inDays(-3))).toBe('end-date-ended')
-        expect(tone(inDays(10))).toBe('end-date-soon')
+        expect(tone(null)).toBe('never')
+        expect(tone(inDays(-3))).toBe('ended')
+        expect(tone(inDays(10))).toBe('soon')
         expect(tone(inDays(120))).toBe('plain')
     })
 

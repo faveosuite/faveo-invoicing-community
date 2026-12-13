@@ -104,7 +104,7 @@ describe('OrderShow.vue', () => {
         expect(wrapper.findAll('.order-limit').map(l => l.text())).toEqual(['Storagemessage.unlimited'])
         const rows = wrapper.findAll('.order-checklist li')
         expect(rows).toHaveLength(3) // same names, both shown
-        expect(rows[0].find('.badge').exists()).toBe(false) // from the plan: no badge
+        expect(rows[0].find('.rounded-full').exists()).toBe(false) // from the plan: no badge
         expect(rows[1].text()).toContain('message.order_feature_trial_until')
         expect(wrapper.vm.featureSummary).toBe('message.order_features_count, message.order_addons_count, message.order_trials_count')
 
@@ -138,7 +138,7 @@ describe('OrderShow.vue', () => {
         const installs = [{ id: 1, domain: 'help.acme.test', ip: '10.0.0.1', version: 'v4.0.2', last_active: '2026-12-09' }]
         wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 3, installations: installs, installations_count: 1 }
         await wrapper.vm.$nextTick()
-        expect(wrapper.findAll('.order-slots span').map(x => x.classes('is-used'))).toEqual([true, false, false])
+        expect(wrapper.findAll('.order-slots span').map(x => x.classes('bg-portal-header'))).toEqual([true, false, false])
         expect(wrapper.vm.installLeft).toBe('message.order_install_left')
         expect(wrapper.text()).not.toContain('help.acme.test') // no list on the overview
 
@@ -197,6 +197,15 @@ describe('OrderShow.vue', () => {
         wrapper.vm.openTab('features')
         await wrapper.vm.$nextTick()
         expect(wrapper.findAll('.order-not-in-plan li').map(l => l.text())).toEqual([expect.stringContaining('SLA')])
+    })
+
+    it('names the features when there are only a few, instead of a bare "1 feature"', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, entitlements: [
+            { code: 'reports', label: 'Reports', type: 'boolean', category: null, value: true, source: 'plan' },
+        ] }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.featureSummary).toBe('message.order_feature_one')
     })
 
     it('shows an unlimited limit (null) instead of hiding it', async () => {
