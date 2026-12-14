@@ -187,7 +187,7 @@ class Plan extends BaseModel
      * both read this, and the price is the one the cart charges (EntitlementSalesService).
      * Null when the plan has no price in the currency. Load `planPrice` and `periods` first.
      *
-     * @return array{id: int, term: string, term_order: int, price_raw: float, price: string|null, original: string|null, offer_pct: int, renew: string|null, per_month: string|null, original_per_month: string|null, one_time: bool, free: bool}|null
+     * @return array{id: int, term: string, term_order: int, price_raw: float, price: string|null, original: string|null, offer_pct: int, renew: string|null, per_month: string|null, original_per_month: string|null, one_time: bool, free: bool, note: string|null}|null
      */
     public function offer(string $currency): ?array
     {
@@ -224,6 +224,8 @@ class Plan extends BaseModel
             'original_per_month' => $perMonth !== null && $offerPct > 0 ? $money((float) $row->add_price / $months) : null,
             'one_time' => $oneTime,
             'free' => $free,
+            // The admin's note on this price ("Billed yearly"), shown under it on the store card
+            'note' => $row->price_description ?: null,
         ];
     }
 

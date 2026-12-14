@@ -794,6 +794,25 @@ class ProductControllerTest extends DBTestCase
         ], $overrides);
     }
 
+    public function test_the_add_product_page_learns_whether_files_can_come_from_github(): void
+    {
+        $this->getLoggedInUser('admin');
+        \App\Model\Common\StatusSetting::query()->update(['github_status' => 1]);
+
+        $this->getJson('/product/create-options')->assertOk()->assertJsonPath('data.github_status', true);
+    }
+
+    public function test_more_than_one_per_order_is_kept_only_for_a_service(): void
+    {
+        $this->getLoggedInUser('admin');
+
+        $this->postJson('/product', $this->productCreatePayload(['name' => 'Licensed '.uniqid(), 'can_modify_quantity' => 1, 'issues_license' => 1]))->assertOk();
+        $this->assertSame(0, (int) Product::latest('id')->value('can_modify_quantity')); // a licensed order makes one license
+
+        $this->postJson('/product', $this->productCreatePayload(['name' => 'Service '.uniqid(), 'can_modify_quantity' => 1, 'issues_license' => 0, 'downloadable' => 0]))->assertOk();
+        $this->assertSame(1, (int) Product::latest('id')->value('can_modify_quantity'));
+    }
+
     public function test_product_create_stores_config_and_license_file_paths(): void
     {
         $this->getLoggedInUser('admin');

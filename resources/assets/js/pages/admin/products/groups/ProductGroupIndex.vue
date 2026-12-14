@@ -76,7 +76,9 @@ const tableOptions = reactive({
     templates: {
         select: (f, row) => h('input', { type: 'checkbox', checked: selectedGroups.value.includes(row.id), onChange: () => toggleRow(row.id) }),
         name:   (f, row) => row.name || '—',
-        action: (f, row) => h(RouterLink, { to: `/products/groups/${row.id}/edit`, class: 'btn btn-light table_btn', title: __('message.edit') }, () => h('i', { class: 'fas fa-edit' })),
+        action: (f, row) => h('div', { class: 'd-flex gap-1' }, [
+            h(RouterLink, { to: `/products/groups/${row.id}/edit`, class: 'btn btn-light table_btn', title: __('message.edit'), 'aria-label': __('message.edit') }, () => h('i', { class: 'fas fa-edit', 'aria-hidden': 'true' })),
+        ]),
     },
     sortable: ['name'],
     filterable: true,

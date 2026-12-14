@@ -8,7 +8,7 @@
             api-key="no-api-key"
             licenseKey="gpl"
             :id="id"
-            :init="editorInit"
+            :init="init"
             v-model="editorValue"
         />
         <div v-if="fieldError" class="invalid-feedback d-block mt-1">{{ fieldError }}</div>
@@ -30,7 +30,11 @@ const props = defineProps({
     label:    { type: String,   default: '' },
     required: { type: Boolean,  default: false },
     error:    { type: String,   default: undefined },
+    // Optional: the editor's height in px (a short text needs less than the default)
+    height:   { type: Number,   default: null },
 })
+
+const init = props.height ? { ...editorInit, height: props.height } : editorInit
 
 const fieldError = computed(() => props.error ?? '')
 

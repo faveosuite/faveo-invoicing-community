@@ -12,6 +12,7 @@ jest.mock('@/validations/admin/productValidations', () => ({ productSchema: {} }
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import ProductEdit from '@/pages/admin/products/ProductEdit'
+import DeliveryCard from '@/pages/admin/products/components/DeliveryCard.vue'
 import { successHandler, errorHandler } from '@/helpers/responseHandler'
 
 const STUBS = [
@@ -84,7 +85,15 @@ describe('ProductEdit.vue', () => {
 
     it('offers the date features as the download limit, plus no limit', async () => {
         await flushPromises()
-        expect(wrapper.vm.downloadLimitOptions.map(o => o.id)).toEqual(['', 'updates'])
+        // The Delivery card offers them, in its Downloads part
+        const card = wrapper.findComponent(DeliveryCard)
+        expect(card.vm.$.setupState.dates.map(o => o.id)).toEqual(['updates'])
+    })
+
+    it('opens the pricing page from its header, with no Plans tab', async () => {
+        await flushPromises()
+        expect(wrapper.find('.card-tools').html()).toContain('/products/0/pricing')
+        expect(wrapper.findAll('.nav-link').map(t => t.text())).not.toContain('message.plans')
     })
 
     it('populates form with fetched product data', async () => {

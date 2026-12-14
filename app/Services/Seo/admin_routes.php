@@ -52,7 +52,6 @@ return [
     'products/*/versions/*/edit' => ['title' => 'message.edit_version', 'description' => 'Edit a product version.'],
     'products/plans' => ['title' => 'message.plans', 'description' => 'Manage pricing plans.'],
     'products/*/pricing' => ['title' => 'message.pricing_edit', 'description' => 'A product\'s billing options, prices and features.'],
-    'products/groups/*/pricing' => ['title' => 'message.pricing_compare', 'description' => 'A product group\'s pricing side by side.'],
     'products/coupons' => ['title' => 'message.coupons', 'description' => 'Manage discount coupons.'],
     'products/coupons/create' => ['title' => 'message.create_new_coupon', 'description' => 'Create a new discount coupon.'],
     'products/coupons/*/edit' => ['title' => 'message.edit_coupon', 'description' => 'Edit a discount coupon.'],

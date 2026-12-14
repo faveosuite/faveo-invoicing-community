@@ -225,6 +225,12 @@ class ProductController extends BaseProductController
         }
     }
 
+    /** What the Add Product page needs before there is a product: whether files can come from GitHub. */
+    public function createOptions(): JsonResponse
+    {
+        return successResponse('', ['github_status' => (bool) StatusSetting::value('github_status')]);
+    }
+
     public function getProduct(Request $request, int $productId): JsonResponse
     {
         try {
@@ -533,6 +539,8 @@ class ProductController extends BaseProductController
                 $validated['downloadable'] = $request->boolean('downloadable', default: true);
                 $validated['keep_old_downloads'] = $request->boolean('keep_old_downloads', default: true);
                 $validated['issues_license'] = $request->boolean('issues_license', default: true);
+                // More than 1 per order is only for services: a licensed product's order makes one license
+                $validated['can_modify_quantity'] = $validated['can_modify_quantity'] && ! $validated['issues_license'];
 
                 // Filter only fillable fields
                 $data = array_intersect_key($validated, array_flip((new Product)->getFillable()));
@@ -640,6 +648,8 @@ class ProductController extends BaseProductController
                 $validated['downloadable'] = $request->boolean('downloadable', default: true);
                 $validated['keep_old_downloads'] = $request->boolean('keep_old_downloads', default: true);
                 $validated['issues_license'] = $request->boolean('issues_license', default: true);
+                // More than 1 per order is only for services: a licensed product's order makes one license
+                $validated['can_modify_quantity'] = $validated['can_modify_quantity'] && ! $validated['issues_license'];
 
                 // Update product with only fillable fields
                 $fillableData = array_intersect_key($validated, array_flip($product->getFillable()));

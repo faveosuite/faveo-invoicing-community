@@ -408,6 +408,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('products', [ProductController::class, 'getAllProducts']);
         Route::delete('products', [ProductController::class, 'deleteBulkProducts']);
         Route::post('product', [ProductController::class, 'productCreate']);
+        Route::get('product/create-options', [ProductController::class, 'createOptions']); // before product/{productId}
         Route::get('product/{productId}', [ProductController::class, 'getProduct']);
         Route::patch('product/{productId}', [ProductController::class, 'updateProduct']);
         Route::get('product/{productId}/plugins', [ProductPluginController::class, 'index']);
@@ -439,7 +440,6 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('pricing/product/{productId}', [ProductPricingController::class, 'show'])->whereNumber('productId');
         Route::put('pricing/product/{productId}', [ProductPricingController::class, 'save'])->whereNumber('productId');
         Route::post('pricing/product/{productId}/apply', [ProductPricingController::class, 'apply'])->whereNumber('productId');
-        Route::get('pricing/group/{groupId}', [ProductPricingController::class, 'group'])->whereNumber('groupId');
         Route::get('pricing/plan/{planId}', [ProductPricingController::class, 'planProduct'])->whereNumber('planId');
 
         // Product groups

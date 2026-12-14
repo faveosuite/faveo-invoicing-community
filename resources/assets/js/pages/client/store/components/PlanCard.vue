@@ -39,6 +39,7 @@
           <span class="text-base" :class="dark ? 'text-surface/70' : 'text-ink-3'">{{ shown.per }}</span>
         </template>
       </p>
+      <p v-if="paid && plan.note" class="store-card-note m-0 mt-1 text-sm" :class="dark ? 'text-surface/70' : 'text-ink-3'">{{ plan.note }}</p>
     </div>
 
     <!-- The order button, the product's free trial (the menu's trial window, this product chosen),

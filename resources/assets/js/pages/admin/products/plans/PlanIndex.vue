@@ -42,7 +42,7 @@ const tableOptions = reactive({
     columnsClasses: { name: 'dt-name', group: 'dt-name', terms: 'dt-text', currencies: 'dt-code', warnings: 'dt-code', action: 'dt-action' },
     templates: {
         name:       (f, row) => h('span', [row.name, row.hidden ? h('span', { class: 'badge bg-light text-dark border ms-1' }, __('message.hidden')) : null]),
-        group:      (f, row) => row.group_id && row.group ? h(RouterLink, { to: `/products/groups/${row.group_id}/pricing`, title: __('message.pricing_compare') }, () => row.group) : '—',
+        group:      (f, row) => row.group_id && row.group ? h(RouterLink, { to: `/products/groups/${row.group_id}/edit` }, () => row.group) : '—',
         terms:      (f, row) => row.terms.length ? h('span', row.terms.map(badge)) : h('span', { class: 'text-muted' }, __('message.pricing_no_options')),
         currencies: (f, row) => row.currencies.join(', ') || '—',
         warnings:   (f, row) => row.warnings

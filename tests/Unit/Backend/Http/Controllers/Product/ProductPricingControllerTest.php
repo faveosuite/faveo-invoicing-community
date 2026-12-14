@@ -54,8 +54,11 @@ class ProductPricingControllerTest extends DBTestCase
                 ['id' => null, 'is_trial' => true, 'days' => 7, 'status' => true, 'prices' => ['USD' => ['add_price' => 50, 'renew_price' => 15]]],
             ],
             'features' => [
-                ['id' => $agents, 'mode' => 'included', 'value' => '5', 'trial_value' => '3', 'prices' => [['USD' => ['unit_price' => 2]], ['USD' => ['unit_price' => 20]], []]],
-                ['id' => $this->chat->id, 'mode' => 'optional', 'value' => null, 'prices' => [['USD' => ['unit_price' => 4]], ['USD' => ['unit_price' => 40]], []]],
+                // The trial sets its own: 3 agents, and chat included though the paid options sell it
+                ['id' => $agents, 'mode' => 'included', 'value' => '5', 'prices' => [['USD' => ['unit_price' => 2]], ['USD' => ['unit_price' => 20]], []],
+                    'terms' => [null, null, ['mode' => 'included', 'value' => '3']]],
+                ['id' => $this->chat->id, 'mode' => 'optional', 'value' => null, 'prices' => [['USD' => ['unit_price' => 4]], ['USD' => ['unit_price' => 40]], []],
+                    'terms' => [null, null, ['mode' => 'included', 'value' => '1']]],
             ],
             ...$overrides,
         ];
@@ -85,13 +88,73 @@ class ProductPricingControllerTest extends DBTestCase
         $this->assertDatabaseHas('entitlement_prices', ['plan_id' => $monthly->id, 'entitlement_id' => $this->chat->id, 'unit_price' => 4]);
         $this->assertDatabaseHas('entitlement_prices', ['plan_id' => $yearly->id, 'entitlement_id' => $this->chat->id, 'unit_price' => 40]);
         $this->assertDatabaseMissing('entitlement_prices', ['plan_id' => $trial->id]);
+        $this->assertDatabaseHas('plan_entitlements', ['plan_id' => $trial->id, 'entitlement_id' => $this->chat->id]); // the trial's own choice
+        $this->assertDatabaseMissing('plan_entitlements', ['plan_id' => $monthly->id, 'entitlement_id' => $this->chat->id]); // an add-on there
 
         $data = $this->getJson("/pricing/product/{$this->product->id}")->assertOk()->json('data');
         $chat = collect($data['features'])->firstWhere('id', $this->chat->id);
         $this->assertSame('optional', $chat['mode']);
         $this->assertEquals(40, $chat['prices'][1]['USD']['unit_price']);
-        $this->assertSame('3', collect($data['features'])->firstWhere('id', $agents)['trial_value']);
+        // The trial's own settings come back in its place in `terms`
+        $this->assertSame(['mode' => 'included', 'value' => '3'], collect($data['features'])->firstWhere('id', $agents)['terms'][2]);
+        $this->assertSame('included', $chat['terms'][2]['mode']);
         $this->assertFalse($data['mixed']);
+    }
+
+    public function test_every_problem_is_refused_before_saving_each_on_its_own_box(): void
+    {
+        $payload = $this->payload(['currencies' => ['USD', 'INR']]);
+        $payload['terms'][0]['prices']['INR'] = ['add_price' => 500, 'renew_price' => null, 'offer_price' => null]; // monthly: priced in both
+        // Yearly: no INR price. Agents: a limit that isn't a number on monthly. Chat: an add-on with no INR price on monthly,
+        // and a negative USD price on yearly. Updates: a custom length with no number on monthly.
+        $payload['features'][0]['terms'] = [['mode' => 'included', 'value' => 'lots'], null, ['mode' => 'included', 'value' => '3']];
+        $payload['features'][1]['prices'] = [['USD' => ['unit_price' => 4]], ['USD' => ['unit_price' => -1]], []];
+        $updates = Entitlement::create(['code' => 'upd_'.uniqid(), 'label' => 'Updates', 'type' => 'date', 'is_active' => true]);
+        $payload['terms'][0]['dates'] = [$updates->id => ['ends' => 'custom', 'every' => null, 'unit' => 'day']];
+
+        // The app answers a refused form with 412 and { message: { field: [text] } }
+        $fields = fn ($res): array => array_keys($res->assertStatus(412)->json('message'));
+
+        $this->assertContains('features.1.prices.1.USD.unit_price', $fields($this->putJson("/pricing/product/{$this->product->id}", $payload))); // negative
+        $this->assertSame(0, Plan::where('product', $this->product->id)->count()); // nothing was written
+
+        // With the negative price fixed, the rest come back together
+        $payload['features'][1]['prices'][1] = ['USD' => ['unit_price' => 40]];
+        $this->assertEqualsCanonicalizing([
+            'terms.1.prices.INR.add_price',            // yearly has no INR price
+            'features.0.terms.0.value',                // "lots" agents
+            'features.1.prices.0.INR.unit_price',      // the add-on has no INR price on monthly
+            'features.1.prices.1.INR.unit_price',      // …nor on yearly
+            "terms.0.dates.{$updates->id}",            // a custom length with no number
+        ], $fields($this->putJson("/pricing/product/{$this->product->id}", $payload)));
+        $this->assertSame(0, Plan::where('product', $this->product->id)->count());
+    }
+
+    public function test_each_option_can_set_a_feature_its_own_way(): void
+    {
+        $agents = EntitlementService::agents()->id;
+        $payload = $this->payload();
+        // Monthly: chat off, 5 agents. Yearly: chat included, 10 agents. Trial: as the feature says.
+        $payload['features'][0]['terms'] = [['mode' => 'included', 'value' => '5'], ['mode' => 'included', 'value' => '10'], null];
+        $payload['features'][1]['terms'] = [['mode' => 'none', 'value' => null], ['mode' => 'included', 'value' => '1'], null];
+        $payload['features'][1]['prices'] = [[], [], []];
+
+        $res = $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertOk();
+
+        $plans = Plan::where('product', $this->product->id)->get();
+        $monthly = $plans->firstWhere('days', '30');
+        $yearly = $plans->firstWhere('days', '366');
+        $this->assertDatabaseHas('plan_entitlements', ['plan_id' => $monthly->id, 'entitlement_id' => $agents, 'value' => '5']);
+        $this->assertDatabaseHas('plan_entitlements', ['plan_id' => $yearly->id, 'entitlement_id' => $agents, 'value' => '10']);
+        $this->assertDatabaseMissing('plan_entitlements', ['plan_id' => $monthly->id, 'entitlement_id' => $this->chat->id]);
+        $this->assertDatabaseHas('plan_entitlements', ['plan_id' => $yearly->id, 'entitlement_id' => $this->chat->id]);
+
+        // The editor gets each option's setting back, and chat counts as included because one option has it
+        $chat = collect($res->json('data.features'))->firstWhere('id', $this->chat->id);
+        $this->assertSame('included', $chat['mode']);
+        $this->assertSame('none', $chat['terms'][0]['mode']);
+        $this->assertSame('included', $chat['terms'][1]['mode']);
+        $this->assertSame('none', $chat['terms'][2]['mode']); // the trial sent nothing: an add-on isn't on it
     }
 
     public function test_saving_again_updates_the_same_rows(): void
@@ -147,8 +210,9 @@ class ProductPricingControllerTest extends DBTestCase
         $payload = $this->payload();
         $payload['features'][1]['prices'] = [['USD' => ['unit_price' => 4]], [], []];
 
+        // Said on the add-on's price box for that option, before anything is written
         $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertStatus(412)
-            ->assertJsonFragment(['1 Year: '.__('message.entitlement_optional_needs_price', ['key' => 'Chat'])]);
+            ->assertJsonPath('message', ['features.1.prices.1.USD.unit_price' => __('message.pricing_addon_price_required', ['feature' => 'Chat', 'term' => '1 Year', 'currencies' => 'USD'])]);
         $this->assertFalse(Plan::where('product', $this->product->id)->exists()); // all or nothing
     }
 
@@ -175,23 +239,21 @@ class ProductPricingControllerTest extends DBTestCase
         $this->assertFalse(Plan::whereKey($terms[1]['id'])->exists());
     }
 
-    public function test_warnings_and_the_lists(): void
+    public function test_warnings_and_the_list(): void
     {
         $payload = $this->payload(['currencies' => ['USD', 'INR']]);
         $payload['terms'][0]['prices']['INR'] = $this->price(800);
         $payload['terms'][1]['prices']['INR'] = $this->price(8000);
         $payload['features'][1]['prices'][0]['INR'] = ['unit_price' => 300]; // monthly chat in both, yearly only in USD
-        $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertOk()
-            ->assertJsonPath('data.warnings', [__('message.pricing_warn_addon_price', ['feature' => 'Chat', 'term' => '1 Year', 'currencies' => 'INR'])]);
+        // An add-on customers can't buy in INR isn't saved: the gap is said on its box
+        $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertStatus(412)
+            ->assertJsonPath('message', ['features.1.prices.1.INR.unit_price' => __('message.pricing_addon_price_required', ['feature' => 'Chat', 'term' => '1 Year', 'currencies' => 'INR'])]);
+        $payload['features'][1]['prices'][1]['INR'] = ['unit_price' => 3000];
+        $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertOk()->assertJsonPath('data.warnings', []);
 
         $row = collect($this->getJson('/pricing/products?limit=5&search-query=Desk')->assertOk()->json('data.data'))->firstWhere('id', $this->product->id);
         $this->assertSame(['1 Month', '1 Year', __('message.pricing_free_trial')], array_column($row['terms'], 'name'));
 
-        $group = \App\Model\Product\ProductGroup::factory()->create();
-        DB::table('products')->where('id', $this->product->id)->update(['group' => $group->id]);
-        $this->getJson("/pricing/group/{$group->id}")->assertOk()
-            ->assertJsonPath('data.products.0.product.id', $this->product->id)
-            ->assertJsonPath('data.products.0.terms.1.prices.USD.add_price', '100');
         $this->getJson('/pricing/plan/'.$row['terms'][0]['id'])->assertOk()->assertJsonPath('data.product_id', $this->product->id);
     }
 
