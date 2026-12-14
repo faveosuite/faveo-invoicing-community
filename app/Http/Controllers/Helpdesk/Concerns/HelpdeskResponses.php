@@ -55,8 +55,14 @@ trait HelpdeskResponses
         return $tokenId !== null ? 'api:token:'.$tokenId : 'admin:'.($request->user()->id ?? 0);
     }
 
+    /**
+     * The page size from ?limit=, or $default when none is sent. A limit outside 1..$max is a 412
+     * (as the other list limits are), not silently capped.
+     */
     protected function limit(Request $request, int $default = 15, int $max = 100): int
     {
-        return max(1, min($max, (int) $request->input('limit', $default)));
+        $request->validate(['limit' => ['nullable', 'integer', 'min:1', 'max:'.$max]]);
+
+        return $request->filled('limit') ? (int) $request->input('limit') : $default;
     }
 }

@@ -18,7 +18,8 @@
             </div>
             <!-- Wide enough for the longest role ("Technical contact") at any width. -->
             <div class="col-lg col-md" style="min-width: 12rem" data-test="member-role-col">
-                <label class="form-label fw-bold" for="member-role">{{ __('organizations.role') }}</label>
+                <!-- Applies to clients who join now; existing members keep their role (change it in the list). -->
+                <label class="form-label fw-bold" for="member-role" data-test="member-role-label">{{ __('organizations.role_for_new_members') }}</label>
                 <select id="member-role" v-model="newRole" class="form-select mb-3">
                     <option v-for="role in ORGANIZATION_ROLES" :key="role" :value="role">{{ roleLabel(role) }}</option>
                 </select>

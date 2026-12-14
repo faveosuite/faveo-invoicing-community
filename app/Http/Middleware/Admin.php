@@ -41,9 +41,10 @@ class Admin
             return $next($request);
         }
 
-        // The Helpdesk integration endpoints are staff-only and machine-to-machine: a client's
-        // token gets a JSON 403, never a redirect to the client panel.
-        if (HelpdeskScopes::isHelpdeskApiPath($request)) {
+        // Staff endpoints called machine-to-machine (the Helpdesk integration paths, or any call
+        // made with a bearer token) answer a client account with a JSON 403, never a redirect to
+        // the client panel that an API caller cannot use.
+        if (HelpdeskScopes::isHelpdeskApiPath($request) || HelpdeskScopes::tokenId($request) !== null) {
             return response()->json([
                 'success' => false,
                 'message' => __('helpdesk.staff_only'),

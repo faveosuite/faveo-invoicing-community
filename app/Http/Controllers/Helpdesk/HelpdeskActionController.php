@@ -166,6 +166,7 @@ class HelpdeskActionController extends Controller
             'send_email' => ['nullable', 'boolean'],
             'payment_link' => ['nullable', 'boolean'],
             'expires_in_hours' => ['nullable', 'integer', 'min:1', 'max:'.(int) config('helpdesk.payment_links.max_hours', 720)],
+            ...HelpdeskActor::REFERENCE_URL_RULES,
         ]);
 
         $order = Order::find($id);
@@ -227,6 +228,7 @@ class HelpdeskActionController extends Controller
             'when' => ['required', Rule::in(['end_of_term', 'now'])],
             'reason' => ['nullable', 'string', 'max:64'],
             'note' => ['nullable', 'string', 'max:1000'],
+            ...HelpdeskActor::REFERENCE_URL_RULES,
         ]);
 
         $order = Order::find($id);
@@ -271,6 +273,7 @@ class HelpdeskActionController extends Controller
             'fields' => ['nullable', 'array', 'min:1'],
             'fields.*' => ['string', 'distinct', Rule::in(SubscriptionActions::DATE_FIELDS)],
             'reason' => ['nullable', 'string', 'max:255'],
+            ...HelpdeskActor::REFERENCE_URL_RULES,
         ]);
 
         $order = Order::find($id);
@@ -300,7 +303,7 @@ class HelpdeskActionController extends Controller
      */
     public function reissueLicence(Request $request, int $id, SubscriptionActions $actions): JsonResponse
     {
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:255'], ...HelpdeskActor::REFERENCE_URL_RULES]);
 
         $order = Order::find($id);
         if (! $order instanceof Order) {

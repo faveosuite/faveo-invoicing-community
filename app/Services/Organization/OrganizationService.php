@@ -106,9 +106,10 @@ class OrganizationService
     }
 
     /**
-     * Adds clients (role=user) to the organisation. With a role, existing members are given that
-     * role (and the change is logged); without one, new members join as "member" and existing
-     * members keep the role they have.
+     * Adds clients (role=user) to the organisation; new members join with $role (default "member").
+     * Clients who are already members are left exactly as they are: adding is never a way to
+     * change a role (an admin pasting a list that includes an Owner would demote them without
+     * noticing). A role is changed with updateMember().
      *
      * @param  list<int>  $userIds
      * @return list<int> ids that were added (not those already members)
@@ -116,6 +117,7 @@ class OrganizationService
     public function addMembers(Organization $organization, array $userIds, ?string $role, ?User $actor): array
     {
         self::assertRole($role);
+        $role ??= 'member';
         $users = User::whereIn('id', $userIds)->get(['id', 'email', 'role']);
         $staff = $users->filter(fn (User $u): bool => $u->role === 'admin');
         if ($staff->isNotEmpty()) {
@@ -127,24 +129,17 @@ class OrganizationService
             throw ValidationException::withMessages(['user_ids' => __('organizations.users_not_found', ['ids' => implode(', ', $missing)])]);
         }
 
-        // user id => current role, for the clients who are already members.
         $existing = DB::table('organization_user')->where('organization_id', $organization->id)
-            ->whereIn('user_id', $userIds)->pluck('role', 'user_id')->mapWithKeys(fn ($r, $id): array => [(int) $id => (string) $r])->all();
+            ->whereIn('user_id', $userIds)->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
         $added = [];
-        $changed = [];
 
-        DB::transaction(function () use ($organization, $users, $existing, $role, $actor, &$added, &$changed): void {
+        DB::transaction(function () use ($organization, $users, $existing, $role, $actor, &$added): void {
             foreach ($users as $user) {
-                if (array_key_exists($user->id, $existing)) {
-                    if ($role !== null && $existing[$user->id] !== $role) {
-                        $organization->members()->updateExistingPivot($user->id, ['role' => $role]);
-                        $changed[$user->id] = $existing[$user->id];
-                    }
-
+                if (in_array($user->id, $existing, true)) {
                     continue;
                 }
                 $organization->members()->attach($user->id, [
-                    'role' => $role ?? 'member',
+                    'role' => $role,
                     'is_primary' => false,
                     'added_by' => $actor?->id,
                 ]);
@@ -155,14 +150,8 @@ class OrganizationService
         });
 
         foreach ($users->whereIn('id', $added) as $user) {
-            $this->log($organization, $actor, 'Organisation member added', ['user_id' => $user->id, 'role' => $role ?? 'member']);
-            OrganizationChanged::dispatch(OrganizationChanged::MEMBER_ADDED, $organization, ['user_id' => $user->id, 'email' => $user->email, 'role' => $role ?? 'member']);
-        }
-        foreach ($changed as $userId => $previousRole) {
-            $this->log($organization, $actor, 'Organisation member updated', ['user_id' => $userId, 'role' => $role, 'previous_role' => $previousRole]);
-        }
-        if ($changed !== []) {
-            OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['members']);
+            $this->log($organization, $actor, 'Organisation member added', ['user_id' => $user->id, 'role' => $role]);
+            OrganizationChanged::dispatch(OrganizationChanged::MEMBER_ADDED, $organization, ['user_id' => $user->id, 'email' => $user->email, 'role' => $role]);
         }
 
         return $added;

@@ -127,12 +127,19 @@ class ExactFiltersTest extends DBTestCase
     {
         $client = User::factory()->create();
 
+        // A link that is not http(s) is refused (412), not dropped without a word.
+        foreach (['javascript:alert(1)', 'ftp://files.example.test/x', 'not a url', 'https://desk.example.test/'.str_repeat('a', 520)] as $bad) {
+            $this->postJson("/user/{$client->id}/comments", ['description' => 'Refused', 'reference_url' => $bad])
+                ->assertStatus(412)->assertJsonStructure(['message' => ['reference_url']]);
+        }
+        $this->assertSame(0, Comment::where('user_id', $client->id)->count());
+
         $this->postJson("/user/{$client->id}/comments", [
             'description' => 'Customer asked for a refund',
             'source' => 'faveo_helpdesk',
             'reference' => 'Ticket #123',
-            'reference_url' => 'javascript:alert(1)',
-        ])->assertOk()->assertJsonPath('data.meta', ['source' => 'faveo_helpdesk', 'reference' => 'Ticket #123']);
+            'reference_url' => 'https://desk.example.test/tickets/123',
+        ])->assertOk()->assertJsonPath('data.meta', ['source' => 'faveo_helpdesk', 'reference' => 'Ticket #123', 'reference_url' => 'https://desk.example.test/tickets/123']);
 
         $this->postJson("/user/{$client->id}/comments", ['description' => 'Plain note'])->assertOk()->assertJsonPath('data.meta', null);
 

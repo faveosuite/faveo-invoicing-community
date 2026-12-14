@@ -281,26 +281,42 @@ class OrganizationControllerTest extends DBTestCase
         $this->assertSame([$b->id], $primary($john));
     }
 
-    public function test_adding_an_existing_member_keeps_their_role_unless_a_role_is_sent(): void
+    public function test_adding_an_existing_member_never_changes_their_role(): void
     {
         $this->actingAs($this->admin);
         $jane = $this->client('jane.doe@role-keep.test');
         $jane->forceFill(['first_name' => 'Jane', 'last_name' => 'Doe'])->save();
+        $john = $this->client('john.doe@role-keep.test');
         $org = Organization::factory()->create(['name' => 'Acme Role']);
-        $role = fn (): string => (string) DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $jane->id])->value('role');
+        $role = fn (User $u): string => (string) DB::table('organization_user')->where(['organization_id' => $org->id, 'user_id' => $u->id])->value('role');
         $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'role' => 'billing_contact'])->assertOk();
+        $this->assertSame('billing_contact', $role($jane));
 
-        // The client profile's "Add to organisation" sends no role: nothing changes and it says so.
-        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id]])->assertOk()
-            ->assertJsonPath('data.added', [])->assertJsonPath('data.already_members', [$jane->id])
-            ->assertJsonPath('message', __('organizations.already_members'));
-        $this->assertSame('billing_contact', $role());
-
-        // An explicit role is applied, and the trail records the change.
+        // The client profile's "Add to organisation" sends no role, the Members tab's form sends its
+        // default "member", the API may send any role: an existing member is left as they are, and
+        // the message says nothing changed.
         Event::fake([OrganizationChanged::class]);
-        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'role' => 'owner'])->assertOk()->assertJsonPath('data.added', []);
-        $this->assertSame('owner', $role());
-        Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::UPDATED && $e->changed === ['members']);
+        foreach ([[], ['role' => 'member'], ['role' => 'owner']] as $extra) {
+            $this->postJson("/organizations/{$org->id}/members", ['emails' => ['JANE.DOE@role-keep.test'], ...$extra])->assertOk()
+                ->assertJsonPath('data.added', [])->assertJsonPath('data.already_members', [$jane->id])
+                ->assertJsonPath('message', __('organizations.already_members'));
+            $this->assertSame('billing_contact', $role($jane));
+        }
+        Event::assertNotDispatched(OrganizationChanged::class);
+
+        // A mixed list adds the new client with the chosen role and says the others kept theirs.
+        $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id, $john->id], 'role' => 'technical_contact'])->assertOk()
+            ->assertJsonPath('data.added', [$john->id])->assertJsonPath('data.already_members', [$jane->id])
+            ->assertJsonPath('message', __('organizations.members_added_some_already'));
+        $this->assertSame('billing_contact', $role($jane));
+        $this->assertSame('technical_contact', $role($john));
+
+        $summaries = collect($this->getJson("/organizations/{$org->id}/activity")->assertOk()->json('data.data'))->pluck('summary')->implode("\n");
+        $this->assertStringNotContainsString('Member updated', $summaries);
+
+        // A role is changed in the member list (PATCH), and that is recorded.
+        $this->patchJson("/organizations/{$org->id}/members/{$jane->id}", ['role' => 'owner'])->assertOk();
+        $this->assertSame('owner', $role($jane));
         $summaries = collect($this->getJson("/organizations/{$org->id}/activity")->assertOk()->json('data.data'))->pluck('summary')->all();
         $this->assertContains('Member updated: Jane Doe <jane.doe@role-keep.test> (role: Billing contact → Owner)', $summaries);
     }

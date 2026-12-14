@@ -535,6 +535,15 @@ class WebhooksTest extends DBTestCase
 
         $this->withHeaders($this->bearer($this->hookToken))->getJson("/v3/helpdesk/webhooks/{$endpoint->id}/deliveries?status=success")
             ->assertOk()->assertJsonPath('data.total', 3);
+        // The page size is 1..100: outside that is a 412, as the other list limits are, never silently capped.
+        $this->withHeaders($this->bearer($this->hookToken))->getJson("/v3/helpdesk/webhooks/{$endpoint->id}/deliveries?limit=100")
+            ->assertOk()->assertJsonPath('data.per_page', 100);
+        foreach (['101', '0', 'abc'] as $limit) {
+            $this->withHeaders($this->bearer($this->hookToken))->getJson("/v3/helpdesk/webhooks/{$endpoint->id}/deliveries?limit={$limit}")
+                ->assertStatus(412)->assertJsonStructure(['message' => ['limit']]);
+        }
+        $this->withHeaders($this->bearer($this->hookToken))->getJson("/v3/helpdesk/webhooks/{$endpoint->id}/deliveries?limit=")
+            ->assertOk()->assertJsonPath('data.per_page', 20);
 
         $rotated = (string) $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/rotate-secret")->assertOk()->json('data.secret');
         $this->assertNotSame($secret, $rotated);

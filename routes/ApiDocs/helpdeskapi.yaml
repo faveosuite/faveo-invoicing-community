@@ -11,8 +11,12 @@ info:
     to the admin who issued it, needs no password or 2FA change, and can only reach the endpoints its
     scopes allow (any other endpoint answers `403 token_scope_insufficient`). Tokens without scopes
     (issued before connections existed, or by `POST /api/login`) keep working unchanged. Only staff
-    (admin) accounts can use this API: a client account's token gets `403 not_staff` (JSON, never a
+    (admin) accounts can use this API: a client account's token, scoped or not, gets `403 not_staff`
+    from every staff endpoint, including the existing ones listed under Lookups (JSON, never a
     redirect).
+
+    **Page sizes.** Every `limit` has a documented range; a value outside it is a 412 naming
+    `limit`, never silently capped.
 
     **Scopes.** `helpdesk.read`, `helpdesk.notes`, `helpdesk.invoices`, `helpdesk.subscriptions`,
     `helpdesk.payments`, `organizations.read`, `organizations.write`, `webhooks.manage`.
@@ -328,7 +332,7 @@ paths:
                 payment_link: { type: boolean, default: false }
                 expires_in_hours: { type: integer, minimum: 1, maximum: 720, default: 72 }
                 reference: { type: string, maxLength: 255, description: "Shown on the client note, e.g. \"Ticket #123\"" }
-                reference_url: { type: string, format: uri }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
       responses:
         "200":
           description: Invoice
@@ -375,7 +379,7 @@ paths:
                 reason: { type: string, maxLength: 64, default: customer_request }
                 note: { type: string, maxLength: 1000 }
                 reference: { type: string, maxLength: 255 }
-                reference_url: { type: string, format: uri }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
       responses:
         "200":
           description: Cancelled
@@ -423,7 +427,7 @@ paths:
                   description: Defaults to all three
                 reason: { type: string, maxLength: 255 }
                 reference: { type: string, maxLength: 255 }
-                reference_url: { type: string, format: uri }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
       responses:
         "200":
           description: Extended
@@ -461,7 +465,7 @@ paths:
               properties:
                 reason: { type: string, maxLength: 255 }
                 reference: { type: string, maxLength: 255 }
-                reference_url: { type: string, format: uri }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
       responses:
         "200":
           description: Reissued
@@ -676,6 +680,8 @@ paths:
                 $ref: "#/components/schemas/Envelope"
         "404":
           $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/Validation"
 
   /helpdesk/webhooks/deliveries/{id}/redeliver:
     post:
@@ -721,7 +727,7 @@ paths:
         - { in: query, name: account_manager_id, schema: { type: integer } }
         - { in: query, name: sort-field, schema: { type: string, enum: [name, created_at, members_count, updated_at] } }
         - { in: query, name: sort-order, schema: { type: string, enum: [asc, desc] } }
-        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
         - { in: query, name: page, schema: { type: integer } }
       responses:
         "200":
@@ -730,6 +736,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
     post:
       tags: [Organisations]
       summary: Create an organisation
@@ -817,7 +825,7 @@ paths:
     get:
       tags: [Organisations]
       summary: Organisation detail
-      description: Scope `organizations.read` or `helpdesk.read`.
+      description: "`data` is an Organization: its `external_refs` is a list of link records (`[]` when the organisation is not linked), unlike the `{system: id}` map that create requests and the short form inside other payloads use. Scope `organizations.read` or `helpdesk.read`."
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
@@ -826,7 +834,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelope"
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Organization" }
         "404":
           $ref: "#/components/responses/NotFound"
     patch:
@@ -874,7 +886,7 @@ paths:
       description: Scope `organizations.read` or `helpdesk.read`.
       parameters:
         - $ref: "#/components/parameters/Id"
-        - { in: query, name: limit, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { in: query, name: page, schema: { type: integer } }
       responses:
         "200":
@@ -883,10 +895,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
     post:
       tags: [Organisations]
       summary: Add members
-      description: "Clients only (staff accounts are refused). New members join with `role` (default `member`). Clients who are already members keep their role unless `role` is sent, and are listed in `data.already_members`; `data.added` lists only the new members. A client's first organisation becomes their primary one. Scope `organizations.write`."
+      description: "Clients only (staff accounts are refused). New members join with `role` (default `member`). Clients who are already members are left as they are, whatever `role` is sent, and are listed in `data.already_members` (the message says so); `data.added` lists only the new members. To change a member's role use `PATCH /organizations/{id}/members/{userId}`. A client's first organisation becomes their primary one. Scope `organizations.write`."
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -1016,7 +1030,7 @@ paths:
       description: Scope `organizations.read` or `helpdesk.read`.
       parameters:
         - $ref: "#/components/parameters/Id"
-        - { in: query, name: limit, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
         - { in: query, name: page, schema: { type: integer } }
       responses:
         "200":
@@ -1025,6 +1039,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
 
   /organizations/{id}/invoices:
     get:
@@ -1033,7 +1049,7 @@ paths:
       description: Scope `organizations.read` or `helpdesk.read`.
       parameters:
         - $ref: "#/components/parameters/Id"
-        - { in: query, name: limit, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
         - { in: query, name: page, schema: { type: integer } }
       responses:
         "200":
@@ -1042,6 +1058,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
 
   /organizations/{id}/payments:
     get:
@@ -1050,7 +1068,7 @@ paths:
       description: Scope `organizations.read` or `helpdesk.read`.
       parameters:
         - $ref: "#/components/parameters/Id"
-        - { in: query, name: limit, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
         - { in: query, name: page, schema: { type: integer } }
       responses:
         "200":
@@ -1059,6 +1077,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
 
   /users/{id}/organizations:
     get:
@@ -1095,6 +1115,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+    post:
+      tags: [Lookups]
+      summary: Create a client (existing endpoint)
+      description: |
+        Creates the account and, when e-mail sending is on, mails the client a welcome message with a
+        generated password. Scope `helpdesk.notes`. A connection (scoped) token creates clients only:
+        `role` must be `user` (`admin` is a 412 and nothing is created), and `email_verified` /
+        `mobile_verified` are ignored, so the client verifies their address and number as any new
+        client does. A token without scopes keeps the full admin form.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [first_name, last_name, email, company, address, mobile, country, timezone_id, role]
+              properties:
+                first_name: { type: string }
+                last_name: { type: string }
+                email: { type: string, format: email }
+                user_name: { type: string }
+                company: { type: string }
+                address: { type: string }
+                mobile: { type: string }
+                mobile_country_iso: { type: string, example: IN }
+                mobile_code: { type: string, example: "91" }
+                country: { type: string, description: ISO 3166-1 alpha-2, example: IN }
+                timezone_id: { type: integer }
+                role: { type: string, enum: [user, admin], description: Connection tokens may only send `user` }
+                email_verified: { type: boolean, description: Ignored for connection tokens }
+                mobile_verified: { type: boolean, description: Ignored for connection tokens }
+      responses:
+        "200":
+          description: Created client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
 
   /orders:
     get:
@@ -1170,7 +1230,7 @@ paths:
                 description: { type: string, minLength: 1, maxLength: 2000 }
                 source: { type: string, maxLength: 64, example: faveo_helpdesk }
                 reference: { type: string, maxLength: 255, example: "Ticket #123" }
-                reference_url: { type: string, format: uri }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
       responses:
         "200":
           description: Saved
@@ -1280,6 +1340,38 @@ components:
     MemberRole:
       type: string
       enum: [member, owner, billing_contact, technical_contact]
+    Organization:
+      type: object
+      description: An organisation as `GET /organizations` and `GET /organizations/{id}` return it.
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        slug: { type: string }
+        domains: { type: array, items: { type: string } }
+        account_manager:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            email: { type: string }
+        notes: { type: string, nullable: true }
+        source: { type: string, nullable: true }
+        external_refs:
+          type: array
+          description: Links to records in other systems; `[]` when there are none.
+          items:
+            type: object
+            properties:
+              system: { type: string, example: faveo }
+              system_label: { type: string, example: Faveo Helpdesk }
+              external_id: { type: string, example: "1207" }
+              external_url: { type: string, nullable: true }
+              linked_at: { type: string, format: date-time }
+              linked_by: { type: string, nullable: true, example: "api:token:3" }
+        members_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     OrganizationInput:
       type: object
       properties:
@@ -1289,6 +1381,7 @@ components:
         notes: { type: string, nullable: true }
         external_refs:
           type: object
+          description: "{system: external_id} in requests (the detail response lists link records instead, see Organization)"
           additionalProperties: { type: string }
           example: { faveo: "1207" }
     OrganizationUpdate:

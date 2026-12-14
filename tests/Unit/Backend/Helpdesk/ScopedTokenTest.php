@@ -7,6 +7,8 @@ namespace Tests\Unit\Backend\Helpdesk;
 use App\Model\Order\Order;
 use App\Services\Helpdesk\HelpdeskScopes;
 use App\User;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\InteractsWithV3Api;
 use Tests\DBTestCase;
 
@@ -129,6 +131,65 @@ class ScopedTokenTest extends DBTestCase
         $response = $this->withHeaders($this->bearer($token))->getJson('/v3/helpdesk/ping');
 
         $this->assertContains($response->status(), [302, 401, 403]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function newClient(string $email, array $overrides = []): array
+    {
+        return [
+            'first_name' => 'Jane', 'last_name' => 'Doe', 'company' => 'Acme Ltd', 'email' => $email,
+            'address' => '1 Example Street', 'mobile' => '9876543210', 'mobile_country_iso' => 'IN', 'mobile_code' => '91',
+            'country' => 'IN', 'timezone_id' => 1, 'role' => 'user', ...$overrides,
+        ];
+    }
+
+    public function test_a_helpdesk_connection_can_create_clients_but_never_staff_or_verified_accounts(): void
+    {
+        Mail::fake();
+        Queue::fake();
+        $notes = $this->bearer($this->issueToken($this->admin, [HelpdeskScopes::NOTES], HelpdeskScopes::TOKEN_PREFIX.'Notes'));
+
+        // role=admin is refused and nothing is created (the welcome mail would carry an admin password).
+        $this->withHeaders($notes)->postJson('/v3/users', $this->newClient('admin.probe@example.test', ['role' => 'admin', 'position' => 'manager']))
+            ->assertStatus(412)->assertJsonPath('message.role', __('helpdesk.connection_creates_clients_only'));
+        $this->assertDatabaseMissing('users', ['email' => 'admin.probe@example.test']);
+
+        // A client is created, but the token cannot vouch for the e-mail address or mobile number.
+        $this->withHeaders($notes)->postJson('/v3/users', $this->newClient('jane.doe@example.test', ['email_verified' => 1, 'mobile_verified' => 1]))
+            ->assertOk()->assertJsonPath('data.role', 'user');
+        $created = User::where('email', 'jane.doe@example.test')->firstOrFail();
+        $this->assertSame('user', $created->role);
+        $this->assertFalse((bool) $created->email_verified);
+        $this->assertFalse((bool) $created->mobile_verified);
+
+        // An admin's own (unscoped) token keeps the full form.
+        $full = $this->bearer($this->issueToken($this->admin));
+        $this->withHeaders($full)->postJson('/v3/users', $this->newClient('staff.member@example.test', ['role' => 'admin', 'email_verified' => 1]))
+            ->assertOk()->assertJsonPath('data.role', 'admin');
+        $this->assertTrue((bool) User::where('email', 'staff.member@example.test')->value('email_verified'));
+    }
+
+    public function test_a_client_token_gets_json_403_not_staff_from_staff_endpoints_never_a_redirect(): void
+    {
+        $client = User::factory()->create(['role' => 'user']);
+        $order = Order::factory()->create(['client' => $client->id]);
+        $tokens = [
+            'scoped' => $this->issueToken($client, HelpdeskScopes::all(), HelpdeskScopes::TOKEN_PREFIX.'Client'),
+            'unscoped' => $this->issueToken($client),
+        ];
+
+        foreach ($tokens as $kind => $token) {
+            foreach (['/v3/users', '/v3/orders', '/v3/order/'.$order->id, '/v3/invoices', '/v3/user/'.$client->id.'/comments'] as $uri) {
+                foreach (['application/json', 'text/html'] as $accept) {
+                    $this->app['auth']->forgetGuards();
+                    $response = $this->withHeaders([...$this->bearer($token), 'Accept' => $accept])->get($uri);
+                    $this->assertSame(403, $response->status(), "$kind token, $uri ($accept)");
+                    $this->assertSame(['success' => false, 'code' => 'not_staff'], ['success' => $response->json('success'), 'code' => $response->json('code')], "$kind token, $uri ($accept)");
+                }
+            }
+        }
     }
 
     public function test_unauthenticated_helpdesk_requests_get_401_without_an_accept_header(): void

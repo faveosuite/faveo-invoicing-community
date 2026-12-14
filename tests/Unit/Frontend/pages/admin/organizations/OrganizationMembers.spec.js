@@ -41,6 +41,10 @@ describe('OrganizationMembers.vue', () => {
         expect(btn.attributes('label')).toBe('organizations.add_members')
     })
 
+    it('says the role box is for new members only, so nobody expects it to change existing ones', () => {
+        expect(mountMembers().find('[data-test="member-role-label"]').text()).toBe('organizations.role_for_new_members')
+    })
+
     it('does nothing without input', async () => {
         const wrapper = mountMembers()
         await wrapper.vm.addMembers()

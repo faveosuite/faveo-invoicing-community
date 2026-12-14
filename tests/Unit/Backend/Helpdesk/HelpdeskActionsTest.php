@@ -413,6 +413,31 @@ class HelpdeskActionsTest extends DBTestCase
         $this->assertSame('licence_reissued', $activity->properties['action']);
     }
 
+    public function test_actions_refuse_a_reference_url_that_is_not_http_and_keep_a_valid_one_on_the_note(): void
+    {
+        [$order, $sub] = $this->licensedOrder(['Generate License Expiry Date', 'Generate Updates Expiry Date']);
+        $ends = (string) $sub->fresh()?->ends_at;
+
+        foreach ([
+            "/v3/helpdesk/orders/{$order->id}/extend" => ['days' => 3],
+            "/v3/helpdesk/orders/{$order->id}/reissue-licence" => [],
+            "/v3/helpdesk/orders/{$order->id}/cancel-subscription" => ['when' => 'end_of_term'],
+            "/v3/helpdesk/orders/{$order->id}/renewal-invoice" => [],
+        ] as $uri => $body) {
+            $this->action($uri, [...$body, 'reference_url' => 'javascript:alert(1)'])
+                ->assertStatus(412)->assertJsonStructure(['message' => ['reference_url']]);
+        }
+        // Refused before anything was done.
+        $this->assertSame($ends, (string) $sub->fresh()?->ends_at);
+        $this->assertSame(0, Comment::where('user_id', $this->client->id)->count());
+
+        $this->action("/v3/helpdesk/orders/{$order->id}/extend", ['days' => 3, 'fields' => ['ends_at'], 'reference' => 'Ticket #77', 'reference_url' => 'https://desk.example.test/tickets/77'])->assertOk();
+        $this->assertSame(
+            ['source' => 'helpdesk', 'reference' => 'Ticket #77', 'reference_url' => 'https://desk.example.test/tickets/77'],
+            Comment::where('user_id', $this->client->id)->latest('id')->firstOrFail()->meta,
+        );
+    }
+
     public function test_actions_on_unknown_orders_are_404(): void
     {
         $this->action('/v3/helpdesk/orders/987654321/extend', ['days' => 3])->assertStatus(404)->assertJsonPath('code', 'not_found');

@@ -22,6 +22,12 @@ final class HelpdeskActor
     private const MAX_HEADER_BYTES = 512;
 
     /**
+     * The optional link back to the helpdesk record (e.g. the ticket) that notes carry. Anything
+     * but an http(s) URL is a 412, not dropped without a word.
+     */
+    public const REFERENCE_URL_RULES = ['reference_url' => ['nullable', 'string', 'max:512', 'url:http,https']];
+
+    /**
      * @return array{id?: int|string, name?: string, email?: string}|null
      */
     public static function agent(Request $request): ?array

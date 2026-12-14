@@ -200,14 +200,19 @@ class OrganizationController extends Controller
             return errorResponse(['emails' => __('organizations.emails_not_found', ['emails' => implode(', ', $notFound)])], 412);
         }
 
-        // No role given: new members join as "member" and existing members keep the role they have.
+        // New members join with the role (default "member"); existing members are left as they are,
+        // and the message says so (a role is changed with PATCH members/{userId}).
         $userIds = array_values(array_unique($userIds));
         $added = $this->service->addMembers($organization, $userIds, $data['role'] ?? null, $this->actor($request));
         $already = array_values(array_diff($userIds, $added));
 
         return $this->ok(
             ['added' => $added, 'already_members' => $already, 'members_count' => $organization->members()->count()],
-            $added === [] && $already !== [] ? __('organizations.already_members') : __('organizations.members_added'),
+            match (true) {
+                $added === [] && $already !== [] => __('organizations.already_members'),
+                $already !== [] => __('organizations.members_added_some_already'),
+                default => __('organizations.members_added'),
+            },
         );
     }
 

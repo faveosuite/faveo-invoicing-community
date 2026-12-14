@@ -23,6 +23,8 @@ use App\Model\Order\UserCreditBalance;
 use App\Model\Product\Product;
 use App\Model\User\AccountActivate;
 use App\ReportColumn;
+use App\Services\Helpdesk\HelpdeskActor;
+use App\Services\Helpdesk\HelpdeskScopes;
 use App\Services\Organization\DomainNormalizer;
 use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\UnappliedPaymentService;
@@ -425,15 +427,23 @@ class ClientController extends AdvanceSearchController
                 'zip', 'timezone_id', 'mobile', 'skype', 'manager', 'account_manager',
             ]);
 
+            // A Helpdesk connection (scoped token) creates clients only (ClientRequest refuses
+            // role=admin) and cannot vouch for an address: its clients verify their e-mail and
+            // mobile as any new client does.
+            $trusted = ! HelpdeskScopes::isRestricted($request);
+
             $userData = array_merge($userData, [
                 'password' => $password,
                 'active' => 1,
-                'email_verified' => $request->boolean('email_verified'),
-                'mobile_verified' => $request->boolean('mobile_verified'),
+                'email_verified' => $trusted && $request->boolean('email_verified'),
+                'mobile_verified' => $trusted && $request->boolean('mobile_verified'),
                 'country' => strtoupper((string) $request->input('country')),
                 'mobile_code' => $mobile_code,
                 'ip' => $location['ip'] ?? null,
             ]);
+            if (! $trusted) {
+                $userData['role'] = 'user';
+            }
 
             // role, position, manager, account_manager and active aren't $fillable, so
             // create() would silently drop them; $userData is already a fixed whitelist.
@@ -809,8 +819,8 @@ class ClientController extends AdvanceSearchController
 
     public function storeUserComment(int $id, Request $request): JsonResponse
     {
-        // An empty note is never saved (a 412 names the missing field).
-        $request->validate(self::COMMENT_RULES);
+        // An empty note is never saved (a 412 names the missing field), nor a link that is not http(s).
+        $request->validate([...self::COMMENT_RULES, ...HelpdeskActor::REFERENCE_URL_RULES]);
 
         try {
             $user = User::find($id);

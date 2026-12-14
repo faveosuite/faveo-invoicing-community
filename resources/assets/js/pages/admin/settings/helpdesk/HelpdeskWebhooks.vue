@@ -58,6 +58,10 @@
                                 </td>
                                 <td data-test="endpoint-status">
                                     <span class="badge" :class="statusBadge(endpoint).class">{{ statusBadge(endpoint).label }}</span>
+                                    <!-- Switched off by Faveo Invoicing after repeated failures, not by a person. -->
+                                    <div v-if="!endpoint.active && endpoint.disabled_at" class="small text-danger mt-1" data-test="auto-disabled">
+                                        {{ __('helpdesk.webhook_auto_disabled', { time: formatDateTime(endpoint.disabled_at), count: endpoint.failure_count }) }}
+                                    </div>
                                     <!-- An endpoint that keeps failing is not healthy, even while it is switched on. -->
                                     <div v-if="endpoint.failing_since" class="small text-danger mt-1" data-test="failing-since">
                                         {{ __('helpdesk.webhook_failing_since', { time: formatDateTime(endpoint.failing_since) }) }}

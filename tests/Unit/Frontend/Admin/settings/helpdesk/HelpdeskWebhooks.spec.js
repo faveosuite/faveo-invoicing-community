@@ -235,6 +235,41 @@ describe('HelpdeskWebhooks.vue', () => {
         expect(healthy.find('[data-test="last-success"]').text()).toBe('helpdesk.webhook_never_delivered')
     })
 
+    it('tells an endpoint Faveo Invoicing turned off after repeated failures from one an admin turned off', async () => {
+        const original = globalThis.__
+        const tr = (key, params) => (params ? `${key}|${Object.values(params).join('|')}` : key)
+        globalThis.__ = tr
+        try {
+            globalThis.mockHttp.reset()
+            globalThis.mockHttp.onGet(/\/helpdesk\/webhooks$/).reply(200, { data: { endpoints: [
+                { ...ENDPOINT, active: false, failure_count: 248, failing_since: '2026-01-05T08:12:00Z', disabled_at: '2026-01-06T09:00:00Z', last_success_at: null },
+                { ...ENDPOINT, id: 6, active: false, failure_count: 0, failing_since: null, disabled_at: null },
+            ] } })
+            globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/events$/).reply(200, EVENTS)
+            const wrapper = mount(HelpdeskWebhooks, {
+                global: {
+                    plugins: [createTestingPinia()],
+                    stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                    directives: { tooltip: {} },
+                    mocks: { __: tr },
+                },
+            })
+            await flushPromises()
+
+            const auto = wrapper.find('[data-test="endpoint-5"] [data-test="endpoint-status"]')
+            expect(auto.find('.badge').text()).toBe('helpdesk.webhook_inactive')
+            const note = auto.find('[data-test="auto-disabled"]')
+            expect(note.exists()).toBe(true)
+            expect(note.text()).toMatch(/^helpdesk\.webhook_auto_disabled\|.+\|248$/)
+
+            const manual = wrapper.find('[data-test="endpoint-6"] [data-test="endpoint-status"]')
+            expect(manual.find('.badge').text()).toBe('helpdesk.webhook_inactive')
+            expect(manual.find('[data-test="auto-disabled"]').exists()).toBe(false)
+        } finally {
+            globalThis.__ = original
+        }
+    })
+
     it('shows the empty state', async () => {
         globalThis.mockHttp.reset()
         globalThis.mockHttp.onGet(/\/helpdesk\/webhooks$/).reply(200, { data: { endpoints: [] } })
