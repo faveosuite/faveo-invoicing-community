@@ -179,6 +179,26 @@ describe('OrganizationShow.vue', () => {
         expect(wrapper.vm.unlinkRef.system_label).toBe('Faveo Helpdesk')
     })
 
+    it('moves focus to the Helpdesk link heading after an unlink, not to the page', async () => {
+        const wrapper = mountPage({}, { attachTo: document.body })
+        await flushPromises()
+        globalThis.mockHttp.onGet(/\/organizations\/41$/).reply(200, { data: { ...organization, external_refs: [] } })
+
+        const unlink = wrapper.find('[data-test="unlink"]')
+        unlink.element.focus()
+        await unlink.trigger('click')
+        const modal = wrapper.findAllComponents({ name: 'DeleteModal' })
+            .find(m => m.attributes('deleteurl') === '/organizations/41/external-refs/faveo_helpdesk')
+        modal.vm.$emit('deleted')
+        await flushPromises()
+
+        expect(wrapper.find('[data-test="unlink"]').exists()).toBe(false)
+        const title = wrapper.find('[data-test="helpdesk-link-title"]')
+        expect(title.attributes('tabindex')).toBe('-1')
+        expect(document.activeElement).toBe(title.element)
+        wrapper.unmount()
+    })
+
     it('shows activity in plain words, naming the member', async () => {
         const wrapper = mountPage()
         await flushPromises()

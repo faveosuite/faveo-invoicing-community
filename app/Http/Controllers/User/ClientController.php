@@ -19,6 +19,7 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Order\PaymentInvoice;
+use App\Model\Organization\Organization;
 use App\Model\Order\UserCreditBalance;
 use App\Model\Product\Product;
 use App\Model\User\AccountActivate;
@@ -939,8 +940,7 @@ class ClientController extends AdvanceSearchController
                     ->whereRaw("REGEXP_REPLACE(mobile, '[^0-9]', '') = ?", [$digits])
                     ->orWhereRaw("CONCAT(REGEXP_REPLACE(COALESCE(mobile_code, ''), '[^0-9]', ''), REGEXP_REPLACE(mobile, '[^0-9]', '')) = ?", [$digits]));
             })
-            ->when($request->filled('organization_id'), fn ($q) => $q->whereIn('id', DB::table('organization_user')
-                ->where('organization_id', (int) $request->input('organization_id'))->select('user_id')))
+            ->when($request->filled('organization_id'), fn ($q) => $q->whereIn('id', Organization::liveMemberIdsQuery((int) $request->input('organization_id'))))
             ->when($request->hasAny(['reg_from', 'reg_till']), function ($q) use ($request): void {
                 $from = $request->filled('reg_from')
                     ? userDayStart($request->input('reg_from'))

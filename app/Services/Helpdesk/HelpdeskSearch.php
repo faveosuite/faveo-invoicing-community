@@ -12,6 +12,9 @@ use App\Model\Organization\OrganizationDomain;
 use App\Services\Organization\DomainNormalizer;
 use App\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Number;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Unified "find anything" for the helpdesk: exact order number, exact invoice number, full
@@ -46,7 +49,8 @@ class HelpdeskSearch
                 $push([
                     'type' => 'invoice',
                     'id' => $invoice->id,
-                    'label' => '#'.$invoice->number.' · '.RecordPresenter::money($invoice->grand_total).' '.$invoice->currency.' · '.strtolower((string) $invoice->status),
+                    // Same words as the invoice page: "₹1,500.00" and "Pending", not "1500.00 INR · pending".
+                    'label' => '#'.$invoice->number.' · '.$this->displayAmount($invoice->grand_total, (string) $invoice->currency).' · '.Str::ucfirst(Str::lower((string) $invoice->status)),
                     'client_id' => $invoice->user_id,
                     'client_email' => $invoice->user?->email,
                     'links' => ['admin_url' => RecordPresenter::adminUrl('invoices/'.$invoice->id)],
@@ -134,6 +138,20 @@ class HelpdeskSearch
         }
 
         return array_slice(array_values($results), 0, $limit);
+    }
+
+    /**
+     * An amount as the admin screens show it ("₹1,500.00"); a code that is not a currency keeps the plain form.
+     */
+    private function displayAmount(mixed $value, string $currency): string
+    {
+        try {
+            $formatted = $currency !== '' ? Number::currency((float) $value, $currency, 'en') : false;
+        } catch (Throwable) {
+            $formatted = false;
+        }
+
+        return is_string($formatted) && $formatted !== '' ? $formatted : trim($currency.' '.RecordPresenter::money($value));
     }
 
     /**

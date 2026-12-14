@@ -5,6 +5,7 @@ namespace App\Traits;
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
+use App\Model\Organization\Organization;
 use App\Services\Payment\CreditBalanceService;
 use Carbon\Exceptions\InvalidFormatException;
 use Exception;
@@ -12,7 +13,6 @@ use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 // ////////////////////////////////////////////////////////////////////////////
@@ -41,8 +41,7 @@ trait CoupCodeAndInvoiceSearch
             )
             ->when($request->client, fn ($query, $client) => $query->where('user_id', $client))
             // Invoices of every client in a (staff-only) organisation.
-            ->when($request->organization_id, fn ($query, $organizationId) => $query->whereIn('user_id', DB::table('organization_user')
-                ->where('organization_id', (int) $organizationId)->select('user_id')))
+            ->when($request->organization_id, fn ($query, $organizationId) => $query->whereIn('user_id', Organization::liveMemberIdsQuery((int) $organizationId)))
             ->when($request->updated_since, function ($query, $since): void {
                 try {
                     $query->where('updated_at', '>=', Date::parse((string) $since));

@@ -105,6 +105,25 @@ class ExactFiltersTest extends DBTestCase
         $this->getJson('/invoices?updated_since=not-a-date')->assertStatus(412)->assertJsonStructure(['message' => ['updated_since']]);
     }
 
+    public function test_a_deleted_organisation_filters_to_nobody_on_users_orders_and_invoices(): void
+    {
+        $client = User::factory()->create(['email' => 'former.member@acme-filters.test']);
+        Order::factory()->create(['client' => $client->id]);
+        Invoice::factory()->create(['user_id' => $client->id]);
+        $org = Organization::factory()->create(['name' => 'Acme Ltd']);
+        $org->members()->attach($client->id);
+        $org->delete();
+
+        // Soft delete keeps the membership rows; the filter must still behave as for an unknown id.
+        $this->assertTrue(DB::table('organization_user')->where('organization_id', $org->id)->exists());
+        $this->getJson('/users?organization_id='.$org->id)->assertOk()->assertJsonPath('data.total', 0);
+        $this->getJson('/orders?organization_id='.$org->id)->assertOk()->assertJsonPath('data.total', 0);
+        $this->getJson('/invoices?organization_id='.$org->id)->assertOk()->assertJsonPath('data.total', 0);
+
+        $org->restore();
+        $this->getJson('/users?organization_id='.$org->id)->assertOk()->assertJsonPath('data.total', 1);
+    }
+
     public function test_existing_list_shapes_keep_their_keys(): void
     {
         $client = User::factory()->create();

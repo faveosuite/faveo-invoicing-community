@@ -98,6 +98,31 @@ describe('GlobalSearch.vue', () => {
         expect(wrapper.find('[data-test="global-search-empty"]').text()).toBe('organizations.search_no_results')
     })
 
+    it('announces how many results it found, or that nothing matched', async () => {
+        const original = globalThis.__
+        globalThis.__ = (key, params = {}) => (params.count !== undefined ? `${key}:${params.count}` : key)
+        afterTest = () => { globalThis.__ = original }
+        globalThis.mockHttp.onGet(/\/admin-search$/).replyOnce(200, { data: { results: RESULTS } })
+        globalThis.mockHttp.onGet(/\/admin-search$/).replyOnce(200, { data: { results: [RESULTS[0]] } })
+        globalThis.mockHttp.onGet(/\/admin-search$/).replyOnce(200, { data: { results: [] } })
+        const wrapper = mountSearch()
+        const live = () => wrapper.find('[data-test="global-search-announce"]')
+
+        // The live region is there before any search, so the first result count is heard too.
+        expect(live().attributes('role')).toBe('status')
+        expect(live().attributes('aria-live')).toBe('polite')
+        expect(live().text()).toBe('')
+
+        await type(wrapper, 'acme')
+        expect(live().text()).toBe('organizations.search_results_many:2')
+        await type(wrapper, 'acme ltd')
+        expect(live().text()).toBe('organizations.search_results_one')
+        await type(wrapper, 'zz-nothing')
+        expect(live().text()).toBe('organizations.search_no_results')
+        // Only the live region speaks, so the empty message is not announced twice.
+        expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+    })
+
     it('opens on phones from a labelled icon button', async () => {
         const wrapper = mountSearch()
         const toggle = wrapper.find('[data-test="global-search-toggle"]')

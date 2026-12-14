@@ -212,6 +212,15 @@ class HelpdeskContextTest extends DBTestCase
         $this->api('/v3/helpdesk/search?q=x')->assertStatus(412);
     }
 
+    public function test_search_shows_an_invoice_amount_and_status_as_the_invoice_page_does(): void
+    {
+        Invoice::factory()->create(['user_id' => $this->client->id, 'number' => 'INV-LABEL-1', 'grand_total' => '1500.00', 'currency' => 'INR', 'status' => 'pending']);
+
+        $label = (string) $this->api('/v3/helpdesk/search?q=INV-LABEL-1&types=invoice')->assertOk()->json('data.results.0.label');
+
+        $this->assertSame('#INV-LABEL-1 · ₹1,500.00 · Pending', $label);
+    }
+
     public function test_name_search_matches_any_word_and_lists_names_that_start_with_it_first(): void
     {
         $jane = User::factory()->create(['role' => 'user', 'first_name' => 'Jane', 'last_name' => 'Wordsearch', 'email' => 'jane@wordsearch-one.test', 'company' => 'Example Traders']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Controller;
 use App\Model\Order\Order;
+use App\Model\Organization\Organization;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use DB;
@@ -50,8 +51,7 @@ class OrderSearchController extends Controller
         }
         // Orders of every client in a (staff-only) organisation.
         if ($request->filled('organization_id')) {
-            $query->whereIn('client', DB::table('organization_user')
-                ->where('organization_id', (int) $request->organization_id)->select('user_id'));
+            $query->whereIn('client', Organization::liveMemberIdsQuery((int) $request->organization_id));
         }
 
         if (in_array($request->renewal, ['expiring_subscription', 'expired_subscription'])) {

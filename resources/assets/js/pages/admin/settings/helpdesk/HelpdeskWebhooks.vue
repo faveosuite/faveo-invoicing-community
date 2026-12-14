@@ -3,7 +3,7 @@
         <AppAlert :componentName="COMPONENT" />
         <div class="card card-light">
             <div class="card-header">
-                <h4 class="card-title">{{ __('helpdesk.webhooks') }}</h4>
+                <h4 ref="titleEl" class="card-title focus-target" tabindex="-1" data-test="webhooks-title">{{ __('helpdesk.webhooks') }}</h4>
                 <div class="card-tools">
                     <button type="button" class="btn btn-tool" data-test="new-webhook" :aria-label="__('helpdesk.new_webhook')" v-tooltip="__('helpdesk.new_webhook')" @click="openCreate">
                         <i class="fas fa-plus fw-bold" aria-hidden="true"></i>
@@ -97,7 +97,7 @@
 
         <div v-if="selected" class="card card-light" data-test="delivery-log">
             <div class="card-header">
-                <h4 class="card-title">{{ __('helpdesk.webhook_deliveries') }}: <code>{{ selected.url }}</code></h4>
+                <h4 ref="deliveriesTitleEl" class="card-title focus-target" tabindex="-1" data-test="deliveries-title">{{ __('helpdesk.webhook_deliveries') }}: <code>{{ selected.url }}</code></h4>
                 <div class="card-tools">
                     <select v-model="statusFilter" class="form-select form-select-sm" :aria-label="__('helpdesk.webhook_status')" data-test="status-filter" @change="loadDeliveries">
                         <option value="">{{ __('helpdesk.webhook_status_all') }}</option>
@@ -227,6 +227,8 @@ const COMPONENT = 'helpdesk-webhooks'
 const API = '/helpdesk/webhooks'
 
 const loading = ref(true)
+const titleEl = ref(null)
+const deliveriesTitleEl = ref(null)
 const saving = ref(false)
 const endpoints = ref([])
 const catalogue = ref([])
@@ -402,6 +404,10 @@ async function redeliver(delivery) {
         const res = await http.post(`${API}/deliveries/${delivery.id}/redeliver`, {}, idempotent())
         successHandler(res, COMPONENT)
         await loadDeliveries()
+        // The log reloads (and a pending delivery has no Redeliver button), so the pressed button is
+        // gone: focus moves to the log's heading instead of falling to the page.
+        await nextTick()
+        deliveriesTitleEl.value?.focus()
     } catch (e) {
         errorHandler(e, COMPONENT)
     }
@@ -434,12 +440,16 @@ async function copySecret() {
     } catch { /* clipboard blocked: the field stays selectable */ }
 }
 
-function onDeleted() {
+async function onDeleted() {
     if (selected.value?.id === deleteId.value) selected.value = null
     // A deleted endpoint's secret is useless: stop showing it.
     if (issued.value?.id === deleteId.value) issued.value = null
     deleteId.value = null
-    load()
+    // The deleted row, and the Delete button the dialog would hand focus back to, are gone: focus
+    // moves to the list's heading instead of falling to the page (once the list has reloaded).
+    await load()
+    await nextTick()
+    titleEl.value?.focus()
 }
 
 // The admin's configured date/time format and timezone, as on every other admin page.
@@ -451,3 +461,8 @@ function formatDateTime(value) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+/* Focus is moved to the headings by script only (tabindex -1): no outline box around them. */
+.focus-target:focus { outline: none; }
+</style>

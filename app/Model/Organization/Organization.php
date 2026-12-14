@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -93,6 +95,19 @@ class Organization extends Model
     public function memberIds(): array
     {
         return array_values($this->members()->pluck('users.id')->map(fn ($id): int => (int) $id)->all());
+    }
+
+    /**
+     * Sub-query of the user ids in a live organisation, for "members of organisation X" list filters.
+     * A deleted organisation keeps its membership rows, so it must match nobody, as an unknown id does.
+     */
+    public static function liveMemberIdsQuery(int $organizationId): QueryBuilder
+    {
+        return DB::table('organization_user')
+            ->join('organizations', 'organizations.id', '=', 'organization_user.organization_id')
+            ->where('organization_user.organization_id', $organizationId)
+            ->whereNull('organizations.deleted_at')
+            ->select('organization_user.user_id');
     }
 
     public static function uniqueSlug(string $name, ?int $ignoreId = null): string

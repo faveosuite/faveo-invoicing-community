@@ -118,6 +118,42 @@ describe('HelpdeskWebhooks.vue', () => {
         expect(wrapper.find('[data-test="issued-secret"]').exists()).toBe(false)
     })
 
+    it('moves focus to the list heading after a delete, and to the log heading after a redelivery', async () => {
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/5\/deliveries/).reply(200, { data: { data: [
+            { id: 91, event: 'invoice.paid', status: 'failed', attempt: 7, response_code: 500, created_at: '2026-12-10T00:00:00Z' },
+        ] } })
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/deliveries\/91\/redeliver$/).reply(200, { data: {} })
+        const wrapper = mount(HelpdeskWebhooks, {
+            attachTo: document.body,
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                directives: { tooltip: {} },
+            },
+        })
+        await flushPromises()
+
+        await wrapper.find('[data-test="endpoint-5"] [data-test="deliveries"]').trigger('click')
+        await flushPromises()
+        const redeliver = wrapper.find('[data-test="delivery-91"] [data-test="redeliver"]')
+        redeliver.element.focus()
+        await redeliver.trigger('click')
+        await flushPromises()
+        expect(document.activeElement).toBe(wrapper.find('[data-test="deliveries-title"]').element)
+
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks$/).reply(200, { data: { endpoints: [] } })
+        const remove = wrapper.find('[data-test="endpoint-5"] [data-test="delete"]')
+        remove.element.focus()
+        await remove.trigger('click')
+        wrapper.findComponent({ name: 'DeleteModal' }).vm.$emit('deleted')
+        await flushPromises()
+
+        const title = wrapper.find('[data-test="webhooks-title"]')
+        expect(title.attributes('tabindex')).toBe('-1')
+        expect(document.activeElement).toBe(title.element)
+        wrapper.unmount()
+    })
+
     it('shows the SSRF refusal on the URL field', async () => {
         globalThis.mockHttp.onPost(/\/helpdesk\/webhooks$/).reply(422, { success: false, code: 'url_not_allowed', message: 'Private address' })
         const wrapper = mountPage()

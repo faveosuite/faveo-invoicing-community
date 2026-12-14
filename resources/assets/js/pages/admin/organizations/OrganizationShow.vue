@@ -41,7 +41,7 @@
                         </p>
 
                         <!-- Helpdesk link, in words rather than system keys -->
-                        <h6 class="fw-bold mt-3 mb-1">{{ __('organizations.helpdesk_link') }}</h6>
+                        <h6 ref="helpdeskLinkTitle" class="fw-bold mt-3 mb-1 focus-target" tabindex="-1" data-test="helpdesk-link-title">{{ __('organizations.helpdesk_link') }}</h6>
                         <p v-if="!org.external_refs.length" class="text-muted small mb-0" data-test="not-linked">{{ __('organizations.not_linked_explained') }}</p>
                         <ul v-else class="list-unstyled small mb-0" data-test="external-refs">
                             <li v-for="ref in org.external_refs" :key="ref.system" class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
@@ -179,7 +179,7 @@
             btnIcon="fa-unlink"
             :message="__('organizations.unlink_explained', { system: systemName(unlinkRef), id: unlinkRef.external_id })"
             :componentName="COMPONENT"
-            @deleted="() => { unlinkRef = null; reload() }"
+            @deleted="onUnlinked"
         />
     </div>
 </template>
@@ -207,6 +207,7 @@ const activity = ref([])
 const loadingActivity = ref(false)
 const showDelete = ref(false)
 const unlinkRef = ref(null)
+const helpdeskLinkTitle = ref(null)
 const activeTab = ref('overview')
 const mounted = reactive({ members: false, orders: false, invoices: false, payments: false })
 
@@ -325,6 +326,15 @@ function reload() {
     loadSummary()
 }
 
+// The Unlink button the dialog would hand focus back to is gone once the link is: focus moves to
+// the "Helpdesk link" heading instead of falling to the page (once the organisation has reloaded).
+async function onUnlinked() {
+    unlinkRef.value = null
+    await Promise.all([load(), loadSummary()])
+    await nextTick()
+    helpdeskLinkTitle.value?.focus()
+}
+
 onMounted(() => {
     load()
     loadSummary()
@@ -332,3 +342,8 @@ onMounted(() => {
     if (typeof tab === 'string' && tabs.value.some(t => t.key === tab)) activate(tab)
 })
 </script>
+
+<style scoped>
+/* Focus is moved to the heading by script only (tabindex -1): no outline box around it. */
+.focus-target:focus { outline: none; }
+</style>

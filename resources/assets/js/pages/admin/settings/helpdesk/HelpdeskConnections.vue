@@ -3,7 +3,7 @@
         <AppAlert :componentName="COMPONENT" />
         <div class="card card-light">
             <div class="card-header">
-                <h4 class="card-title">{{ __('helpdesk.helpdesk_connections') }}</h4>
+                <h4 ref="titleEl" class="card-title focus-target" tabindex="-1" data-test="connections-title">{{ __('helpdesk.helpdesk_connections') }}</h4>
                 <div class="card-tools">
                     <button type="button" class="btn btn-tool" data-test="new-connection" :aria-label="__('helpdesk.new_connection')" v-tooltip="__('helpdesk.new_connection')" @click="openCreate">
                         <i class="fas fa-plus fw-bold" aria-hidden="true"></i>
@@ -134,6 +134,7 @@ const issuedInput = ref(null)
 const scopesFieldset = ref(null)
 const copied   = ref(false)
 const revokeId = ref(null)
+const titleEl  = ref(null)
 
 const showCreate = ref(false)
 const form   = reactive({ name: '', scopes: [] })
@@ -220,10 +221,14 @@ async function copyToken() {
     } catch { /* clipboard blocked: the field stays selectable */ }
 }
 
-function onRevoked() {
+// The revoked row, and the Revoke button the dialog would hand focus back to, are gone: focus
+// moves to the list's heading instead of falling to the page (once the list has reloaded).
+async function onRevoked() {
     revokeId.value = null
     issued.value = null
-    load()
+    await load()
+    await nextTick()
+    titleEl.value?.focus()
 }
 
 // Each Revoke button names its own token. Two connections can share a name, so those also say
@@ -257,3 +262,8 @@ function formatDate(value) {
 onMounted(load)
 
 </script>
+
+<style scoped>
+/* Focus is moved to the heading by script only (tabindex -1): no outline box around it. */
+.focus-target:focus { outline: none; }
+</style>

@@ -54,10 +54,12 @@
                     <span class="badge text-bg-light border flex-shrink-0" :class="{ 'ms-auto': !item.suspended }">{{ typeLabel(item.type) }}</span>
                 </li>
             </ul>
-            <div v-else id="global-search-results" class="px-3 py-2 text-muted small" role="status" data-test="global-search-empty">
+            <div v-else id="global-search-results" class="px-3 py-2 text-muted small" data-test="global-search-empty">
                 {{ searched ? __('organizations.search_no_results', { q: searched }) : __('organizations.search_hint') }}
             </div>
         </div>
+        <!-- Always in the page so screen readers hear each change: how many results, or none. -->
+        <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-test="global-search-announce">{{ announcement }}</div>
     </div>
 </template>
 
@@ -92,6 +94,14 @@ const mobileOpen = ref(false)
 let seq = 0
 
 const showList = computed(() => open.value && query.value.trim().length >= MIN)
+
+const announcement = computed(() => {
+    if (!showList.value || loading.value) return ''
+    const count = results.value.length
+    if (count === 1) return __('organizations.search_results_one')
+    if (count > 1) return __('organizations.search_results_many', { count })
+    return searched.value ? __('organizations.search_no_results', { q: searched.value }) : __('organizations.search_hint')
+})
 
 function iconFor(type) {
     return ICONS[type] ?? 'fas fa-circle'
@@ -166,7 +176,7 @@ function toggleMobile() {
     if (mobileOpen.value) nextTick(() => inputRef.value?.focus())
 }
 
-defineExpose({ query, results, active, go, onInput, move, openActive })
+defineExpose({ query, results, active, announcement, go, onInput, move, openActive })
 </script>
 
 <style scoped>

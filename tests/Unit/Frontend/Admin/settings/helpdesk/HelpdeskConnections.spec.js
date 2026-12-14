@@ -165,6 +165,30 @@ describe('HelpdeskConnections.vue', () => {
         expect(wrapper.findAll('[data-test="revoke"]').every(b => b.attributes('title') === b.attributes('aria-label'))).toBe(true)
     })
 
+    it('moves focus to the list heading after a revoke, not to the page', async () => {
+        const attached = mount(HelpdeskConnections, {
+            attachTo: document.body,
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                directives: { tooltip: {} },
+            },
+        })
+        await flushPromises()
+        globalThis.mockHttp.onGet(/\/settings\/helpdesk-tokens$/).reply(200, { data: { ...LIST.data, tokens: [] } })
+
+        const revoke = attached.find('[data-test="revoke"]')
+        revoke.element.focus()
+        await revoke.trigger('click')
+        attached.findComponent({ name: 'DeleteModal' }).vm.$emit('deleted')
+        await flushPromises()
+
+        const title = attached.find('[data-test="connections-title"]')
+        expect(title.attributes('tabindex')).toBe('-1')
+        expect(document.activeElement).toBe(title.element)
+        attached.unmount()
+    })
+
     it('moves focus to the token shown once, which reads the "copy it now" message with it', async () => {
         globalThis.mockHttp.onPost(/\/settings\/helpdesk-tokens$/).reply(201, {
             data: { id: 'new', name: 'Support', scopes: ['helpdesk.read'], token: 'eyJ.secret.token' },

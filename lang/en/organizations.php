@@ -195,6 +195,8 @@ return [
     'search_label' => 'Search the admin panel',
     'search_no_results' => 'Nothing found for ":q".',
     'search_hint' => 'Type a name, e-mail, domain, order or invoice number.',
+    'search_results_one' => '1 result. Use the up and down arrow keys to move to it.',
+    'search_results_many' => ':count results. Use the up and down arrow keys to move through them.',
     'result_types' => [
         'client' => 'Client',
         'organization' => 'Organisation',
