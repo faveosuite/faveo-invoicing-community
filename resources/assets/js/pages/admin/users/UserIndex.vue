@@ -41,9 +41,11 @@
             />
             <div v-if="activeFilters.organization_id" class="alert alert-light border d-flex flex-wrap align-items-center gap-2 py-2" role="status" data-test="org-filter-banner">
                 <i class="fas fa-building text-muted" aria-hidden="true"></i>
-                <span>
+                <!-- A deleted or unknown organisation is said in words, never shown as a bare "#96". -->
+                <span v-if="filterOrganizationMissing" data-test="org-filter-missing">{{ __('organizations.filter_organization_missing') }}</span>
+                <span v-else>
                     {{ __('organizations.showing_members_of') }}
-                    <RouterLink :to="`/organizations/${activeFilters.organization_id}`">{{ filterOrganizationName || `#${activeFilters.organization_id}` }}</RouterLink>
+                    <RouterLink :to="`/organizations/${activeFilters.organization_id}`">{{ filterOrganizationName || '…' }}</RouterLink>
                 </span>
                 <button type="button" class="btn btn-xs btn-light ms-auto" data-test="clear-org-filter" @click="clearOrganizationFilter">{{ __('organizations.clear_organization_filter') }}</button>
             </div>
@@ -157,15 +159,23 @@ function onFilterApply(params) {
 }
 
 // The name of the organisation the list is narrowed to (from the filter or an organisation page link).
+// Missing: the id is not a number, or the organisation was deleted or never existed (404).
 const filterOrganizationName = ref('')
+const filterOrganizationMissing = ref(false)
 watch(() => activeFilters.value.organization_id, async (id) => {
     filterOrganizationName.value = ''
+    filterOrganizationMissing.value = false
     if (!id) return
+    if (!/^\d+$/.test(String(id))) {
+        filterOrganizationMissing.value = true
+        return
+    }
     try {
         const res = await http.get(`/organizations/${id}`)
         filterOrganizationName.value = res.data?.data?.name ?? ''
-    } catch {
-        filterOrganizationName.value = ''
+        filterOrganizationMissing.value = !filterOrganizationName.value
+    } catch (e) {
+        filterOrganizationMissing.value = e?.response?.status === 404
     }
 }, { immediate: true })
 

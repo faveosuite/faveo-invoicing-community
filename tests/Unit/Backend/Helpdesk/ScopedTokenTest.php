@@ -7,8 +7,11 @@ namespace Tests\Unit\Backend\Helpdesk;
 use App\Model\Order\Order;
 use App\Services\Helpdesk\HelpdeskScopes;
 use App\User;
+use Illuminate\Routing\Route as IlluminateRoute;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Tests\Concerns\InteractsWithV3Api;
 use Tests\DBTestCase;
 
@@ -57,6 +60,39 @@ class ScopedTokenTest extends DBTestCase
 
         $notes = $this->issueToken($this->admin, [HelpdeskScopes::NOTES], HelpdeskScopes::TOKEN_PREFIX.'Notes');
         $this->withHeaders($this->bearer($notes))->getJson('/v3/users')->assertForbidden();
+    }
+
+    public function test_an_unknown_v3_path_is_a_404_json_not_found_never_the_spa_page(): void
+    {
+        // As on a real /v3 request, only the mirror is registered (RouteServiceProvider::mapWebRoutes):
+        // the web routes' SPA fallback must not be there to answer for it.
+        Route::setRoutes(new RouteCollection);
+        $this->registerV3Routes();
+
+        $v3 = collect(Route::getRoutes()->getRoutes())->filter(fn (IlluminateRoute $r): bool => str_starts_with($r->uri(), 'v3'));
+        $this->assertNotEmpty($v3);
+        $this->assertFalse($v3->contains(fn (IlluminateRoute $r): bool => $r->isFallback), 'The /v3 mirror registers no SPA fallback.');
+        $this->assertFalse($v3->contains(fn (IlluminateRoute $r): bool => in_array($r->uri(), ['v3/admin/{any?}', 'v3', 'v3/my-orders'], true)), 'The /v3 mirror registers no SPA shell routes.');
+
+        $notFound = fn ($response) => $response->assertNotFound()->assertHeader('Content-Type', 'application/json')
+            ->assertJsonPath('success', false)->assertJsonPath('code', 'not_found');
+
+        // No token, with and without Accept: application/json.
+        $notFound($this->getJson('/v3/helpdesk/nonexistent'));
+        $notFound($this->get('/v3/helpdesk/nonexistent'));
+
+        $unscoped = $this->issueToken($this->admin);
+        $notFound($this->withHeaders($this->bearer($unscoped))->getJson('/v3/helpdesk/nonexistent'));
+        $notFound($this->withHeaders($this->bearer($unscoped))->getJson('/v3/organizations/999999/nonsense'));
+        $notFound($this->withHeaders($this->bearer($unscoped))->getJson('/v3/admin/users'));
+
+        // A scoped token is told the path does not exist, not that its scope is too small.
+        $scoped = $this->issueToken($this->admin, [HelpdeskScopes::READ], HelpdeskScopes::TOKEN_PREFIX.'Test');
+        $notFound($this->withHeaders($this->bearer($scoped))->getJson('/v3/helpdesk/context?email=jane%40acme.test'));
+
+        // Real routes still answer.
+        $this->withHeaders($this->bearer($scoped))->getJson('/v3/users')->assertOk();
+        $this->withHeaders($this->bearer($unscoped))->getJson('/v3/products')->assertOk();
     }
 
     public function test_session_admin_is_not_affected_by_scope_declarations(): void

@@ -1,0 +1,1 @@
+export{t as default}from"./DeleteModal-h_2xHXqv.js";

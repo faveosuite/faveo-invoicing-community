@@ -1,10 +1,11 @@
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 const mockReplace = jest.fn()
+let mockQuery = { organization_id: '41' }
 jest.mock('vue-router', () => {
     const { h } = require('vue')
     return {
         useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
-        useRoute: () => ({ path: '/users', params: {}, query: { organization_id: '41' } }),
+        useRoute: () => ({ path: '/users', params: {}, query: mockQuery }),
         RouterLink: { name: 'RouterLink', props: ['to'], render() { return h('a', { href: String(this.to) }, this.$slots.default?.()) } },
     }
 })
@@ -28,7 +29,27 @@ function mountIndex() {
 
 describe('UserIndex.vue organisations', () => {
     beforeEach(() => {
+        mockQuery = { organization_id: '41' }
         globalThis.mockHttp.onGet(/\/organizations\/41$/).reply(200, { data: { id: 41, name: 'Acme Ltd' } })
+    })
+
+    it.each([
+        ['a deleted organisation', '96'],
+        ['a malformed id', 'abc'],
+    ])('says in words when the list is filtered by %s, never "#id"', async (_, id) => {
+        mockQuery = { organization_id: id }
+        globalThis.mockHttp.onGet(/\/organizations\/96$/).reply(404, { success: false, message: 'Record not found', code: 'not_found' })
+        const wrapper = mountIndex()
+        await flushPromises()
+
+        const banner = wrapper.find('[data-test="org-filter-banner"]')
+        expect(banner.find('[data-test="org-filter-missing"]').text()).toBe('organizations.filter_organization_missing')
+        expect(banner.text()).not.toContain(`#${id}`)
+        expect(banner.find('a').exists()).toBe(false)
+        // A malformed id is not even asked for.
+        if (id === 'abc') expect(globalThis.mockHttp.history.get.some(r => r.url.includes('/organizations/abc'))).toBe(false)
+        // It can still be cleared.
+        expect(banner.find('[data-test="clear-org-filter"]').exists()).toBe(true)
     })
 
     it('asks the list for organisations and keeps the organisation filter from the link', () => {

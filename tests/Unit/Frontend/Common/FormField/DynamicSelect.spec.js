@@ -262,6 +262,39 @@ describe('DynamicSelect.vue focus after a choice', () => {
         wrapper.unmount()
     })
 
+    it('keeps focus in the combobox when Clear Selected is pressed (the button goes away)', async () => {
+        const onChange = jest.fn()
+        const wrapper = mountReal({ onChange, value: ORGS[0] })
+        await nextTick()
+        const clear = wrapper.find('.vs__clear')
+        expect(clear.exists()).toBe(true)
+
+        clear.element.focus()
+        await clear.trigger('click')
+        await flushPromises()
+
+        expect(onChange).toHaveBeenCalledWith(null, 'add_to_organization')
+        // vue-select hides the button once there is nothing to clear; focus must not stay on it.
+        expect(wrapper.find('.vs__clear').isVisible()).toBe(false)
+        expect(document.activeElement).toBe(wrapper.find('.vs__search').element)
+        expect(document.activeElement).not.toBe(document.body)
+        expect(isOpen(wrapper)).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('keeps focus in the combobox when a chip is deselected', async () => {
+        const wrapper = mountReal({ multiple: true, value: [ORGS[0], ORGS[1]] })
+        await nextTick()
+        const deselect = wrapper.find('.vs__deselect')
+        deselect.element.focus()
+        await deselect.trigger('click')
+        await flushPromises()
+
+        expect(wrapper.findAll('.vs__deselect')).toHaveLength(1)
+        expect(document.activeElement).toBe(wrapper.find('.vs__search').element)
+        wrapper.unmount()
+    })
+
     it('focus() puts focus in the combobox without opening the list', async () => {
         const wrapper = mountReal()
         wrapper.vm.focus()

@@ -37,8 +37,9 @@ class OrganizationMatcher
         $system = OrganizationExternalRef::normalizeSystem((string) ($item['external_system'] ?? OrganizationExternalRef::FAVEO));
 
         // 1. External reference.
-        if (! empty($item['external_id'])) {
-            $ref = OrganizationExternalRef::where('system', $system)->where('external_id', (string) $item['external_id'])
+        $externalId = OrganizationExternalRef::normalizeId($item['external_id'] ?? '');
+        if ($externalId !== '') {
+            $ref = OrganizationExternalRef::where('system', $system)->where('external_id', $externalId)
                 ->whereHas('organization')->first();
             if ($ref) {
                 return $result + $this->decided($ref->organization_id, 'external_ref', 'exact');

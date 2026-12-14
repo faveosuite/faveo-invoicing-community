@@ -562,8 +562,10 @@ paths:
       description: |
         An endpoint is switched off after 50 failed attempts in a row once it has also been failing for
         24 hours (a short outage never disables it); while a receiver is down each delivery run tries it
-        once and keeps its other deliveries for the next run. Turning an endpoint back on clears its
-        failure count. Scope `webhooks.manage`.
+        once and keeps its other deliveries for the next run. When an endpoint is switched off (by
+        this rule or with `active: false`) its pending deliveries are closed as `failed` (`error`
+        `endpoint_disabled` when they were never tried); redeliver them once it is back on. Turning
+        an endpoint back on clears its failure count. Scope `webhooks.manage`.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:

@@ -96,9 +96,9 @@ class HelpdeskContextController extends Controller
         if (! empty($data['organization_id'])) {
             $organization = Organization::find((int) $data['organization_id']);
             $by = 'organization_id';
-        } elseif (! empty($data['external_id'])) {
+        } elseif (($externalId = OrganizationExternalRef::normalizeId($data['external_id'] ?? '')) !== '') {
             $ref = OrganizationExternalRef::where('system', OrganizationExternalRef::normalizeSystem((string) ($data['external_system'] ?? OrganizationExternalRef::FAVEO)))
-                ->where('external_id', (string) $data['external_id'])->first();
+                ->where('external_id', $externalId)->first();
             $organization = $ref ? Organization::find($ref->organization_id) : null;
             $by = 'external_ref';
         } else {

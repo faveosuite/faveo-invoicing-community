@@ -17,6 +17,7 @@ use App\Services\Webhooks\WebhookErrors;
 use App\Services\Webhooks\WebhookEvents;
 use App\Services\Webhooks\WebhookSigner;
 use App\Services\Webhooks\WebhookUrlGuard;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -43,12 +44,7 @@ class HelpdeskWebhookController extends Controller
      */
     public function index(): JsonResponse
     {
-        $endpoints = WebhookEndpoint::query()
-            ->withCount([
-                'deliveries as pending_count' => fn ($q) => $q->where('status', WebhookDelivery::PENDING),
-                'deliveries as failed_count' => fn ($q) => $q->where('status', WebhookDelivery::FAILED),
-            ])
-            ->latest('id')->get();
+        $endpoints = self::withDeliveryCounts(WebhookEndpoint::query())->latest('id')->get();
 
         return $this->ok(['endpoints' => $endpoints->map($this->present(...))->values()->all()]);
     }
@@ -103,7 +99,7 @@ class HelpdeskWebhookController extends Controller
 
         HelpdeskActor::audit($request, 'webhook_created', $endpoint, ['url' => $endpoint->url, 'events' => $endpoint->events]);
 
-        return $this->ok($this->present($endpoint->refresh()) + ['secret' => $secret], __('helpdesk.webhook_created'), 201);
+        return $this->ok($this->present($this->counted($endpoint)) + ['secret' => $secret], __('helpdesk.webhook_created'), 201);
     }
 
     /**
@@ -148,7 +144,7 @@ class HelpdeskWebhookController extends Controller
         $endpoint->update($data);
         HelpdeskActor::audit($request, 'webhook_updated', $endpoint, ['changed' => array_keys($data)]);
 
-        return $this->ok($this->present($endpoint->refresh()), __('helpdesk.webhook_updated'));
+        return $this->ok($this->present($this->counted($endpoint)), __('helpdesk.webhook_updated'));
     }
 
     /**
@@ -181,7 +177,7 @@ class HelpdeskWebhookController extends Controller
         $endpoint->update(['secret' => $secret]);
         HelpdeskActor::audit($request, 'webhook_secret_rotated', $endpoint);
 
-        return $this->ok($this->present($endpoint) + ['secret' => $secret], __('helpdesk.webhook_secret_rotated'));
+        return $this->ok($this->present($this->counted($endpoint)) + ['secret' => $secret], __('helpdesk.webhook_secret_rotated'));
     }
 
     /**
@@ -224,7 +220,7 @@ class HelpdeskWebhookController extends Controller
             'error' => $result['error'],
             'error_message' => WebhookErrors::describe($result['error']),
             'delivery' => $this->presentDelivery($delivery),
-            'endpoint' => $this->present($endpoint->refresh()),
+            'endpoint' => $this->present($this->counted($endpoint)),
         ], $result['ok'] ? __('helpdesk.webhook_test_ok') : __('helpdesk.webhook_test_failed_because', [
             // Why it failed, in the words the delivery log uses.
             'reason' => WebhookErrors::describe($result['error']) ?? __('helpdesk.webhook_error_connection_failed'),
@@ -283,6 +279,29 @@ class HelpdeskWebhookController extends Controller
         HelpdeskActor::audit($request, 'webhook_redelivered', $original->endpoint, ['delivery_id' => $original->delivery_id, 'new_delivery_id' => $delivery->delivery_id]);
 
         return $this->ok($this->presentDelivery($delivery), __('helpdesk.webhook_redelivery_queued'));
+    }
+
+    /**
+     * Adds pending_count and failed_count, which every endpoint payload carries.
+     *
+     * @param  Builder<WebhookEndpoint>  $query
+     * @return Builder<WebhookEndpoint>
+     */
+    private static function withDeliveryCounts(Builder $query): Builder
+    {
+        return $query->withCount([
+            'deliveries as pending_count' => fn ($q) => $q->where('status', WebhookDelivery::PENDING),
+            'deliveries as failed_count' => fn ($q) => $q->where('status', WebhookDelivery::FAILED),
+        ]);
+    }
+
+    /**
+     * The endpoint as stored now, with the same delivery counts the list shows: a payload without
+     * them would report 0 pending and 0 failed whatever the log holds.
+     */
+    private function counted(WebhookEndpoint $endpoint): WebhookEndpoint
+    {
+        return self::withDeliveryCounts(WebhookEndpoint::query())->findOrFail($endpoint->id);
     }
 
     /**

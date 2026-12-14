@@ -13,8 +13,9 @@
                     :onChange="(val) => pickedClients = val ?? []"
                 />
             </div>
-            <div class="col-lg-4 col-md-6">
-                <TextField name="emails" type="textarea" :rows="1" :label="__('organizations.add_by_email')" :value="emailText" :onChange="(v) => emailText = v" placeholder="jane@acme.test" />
+            <!-- A refused address is reported on this box (aria-invalid + described by the message), not only at the top of the page. -->
+            <div ref="emailsEl" class="col-lg-4 col-md-6" data-test="emails-field">
+                <TextField name="emails" type="textarea" :rows="1" :label="__('organizations.add_by_email')" :value="emailText" :onChange="onEmailsInput" :error="emailError || undefined" placeholder="jane@acme.test" />
             </div>
             <!-- Wide enough for the longest role ("Technical contact") at any width. -->
             <div class="col-lg col-md" style="min-width: 12rem" data-test="member-role-col">
@@ -71,6 +72,20 @@ const newRole = ref('member')
 const adding = ref(false)
 const removing = ref(null)
 const tableEl = ref(null)
+const emailsEl = ref(null)
+const emailError = ref('')
+
+function onEmailsInput(value) {
+    emailText.value = value
+    emailError.value = ''
+}
+
+// The server's refusals of what was typed in the e-mail box ("emails", or "emails.2" for one line).
+function emailErrors(e) {
+    const messages = e?.response?.data?.message
+    if (!messages || typeof messages !== 'object') return []
+    return Object.entries(messages).filter(([key]) => key === 'emails' || key.startsWith('emails.')).map(([, text]) => String(text))
+}
 
 function refresh() {
     dtRef.value?.refresh?.()
@@ -91,9 +106,18 @@ async function addMembers() {
         successHandler(res, props.componentName)
         pickedClients.value = []
         emailText.value = ''
+        emailError.value = ''
         refresh()
     } catch (e) {
-        errorHandler(e, props.componentName)
+        const refused = emailErrors(e)
+        if (refused.length) {
+            // Shown under the box (it says nobody was added), and focus goes to the box to fix it.
+            emailError.value = refused.join(' ')
+            await nextTick()
+            emailsEl.value?.querySelector?.('textarea')?.focus()
+        } else {
+            errorHandler(e, props.componentName)
+        }
     } finally {
         adding.value = false
     }

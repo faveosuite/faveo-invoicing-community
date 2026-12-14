@@ -75,7 +75,7 @@
                                     <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_test')" :aria-label="rowLabel('helpdesk.webhook_test', endpoint)" data-test="test" @click="sendTest(endpoint)">
                                         <i class="fas fa-paper-plane"></i>
                                     </button>
-                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_deliveries')" :aria-label="rowLabel('helpdesk.webhook_deliveries', endpoint)" data-test="deliveries" @click="showDeliveries(endpoint)">
+                                    <button class="btn btn-light table_btn me-1" :title="__('helpdesk.webhook_deliveries')" :aria-label="rowLabel('helpdesk.webhook_deliveries', endpoint)" data-test="deliveries" aria-controls="webhook-delivery-log" :aria-expanded="selected?.id === endpoint.id ? 'true' : 'false'" @click="showDeliveries(endpoint)">
                                         <i class="fas fa-list"></i>
                                     </button>
                                     <button class="btn btn-light table_btn me-1" :title="endpoint.active ? __('helpdesk.webhook_turn_off') : __('helpdesk.webhook_turn_on')" :aria-label="rowLabel(endpoint.active ? 'helpdesk.webhook_turn_off' : 'helpdesk.webhook_turn_on', endpoint)" data-test="toggle" @click="toggle(endpoint)">
@@ -95,7 +95,7 @@
             </div>
         </div>
 
-        <div v-if="selected" class="card card-light" data-test="delivery-log">
+        <div v-if="selected" id="webhook-delivery-log" class="card card-light" data-test="delivery-log">
             <div class="card-header">
                 <h4 ref="deliveriesTitleEl" class="card-title focus-target" tabindex="-1" data-test="deliveries-title">{{ __('helpdesk.webhook_deliveries') }}: <code>{{ selected.url }}</code></h4>
                 <div class="card-tools">
@@ -383,9 +383,13 @@ async function rotate(endpoint) {
     if (rotated) await focusIssued()
 }
 
+// The log opens below the list, often out of view: focus moves to its heading (which scrolls it
+// into view and is read out with the endpoint's URL), as after Redeliver.
 async function showDeliveries(endpoint) {
     selected.value = endpoint
     statusFilter.value = ''
+    await nextTick()
+    deliveriesTitleEl.value?.focus()
     await loadDeliveries()
 }
 

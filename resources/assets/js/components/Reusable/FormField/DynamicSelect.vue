@@ -139,6 +139,7 @@ watch(() => props.label, () => nextTick(nameControlsByLabel))
 onMounted(() => {
     nameControlsByLabel()
     vsRef.value?.$el?.addEventListener?.('keydown', reopenOnKey, true)
+    vsRef.value?.$el?.addEventListener?.('click', keepFocusAfterClear, true)
     observer = new IntersectionObserver(([{ isIntersecting, target }]) => {
         if (!isIntersecting || isLoading.value || !hasNextPage.value) return
 
@@ -154,6 +155,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     vsRef.value?.$el?.removeEventListener?.('keydown', reopenOnKey, true)
+    vsRef.value?.$el?.removeEventListener?.('click', keepFocusAfterClear, true)
     disconnectObserver()
     onSearch.cancel()
 })
@@ -176,6 +178,13 @@ function focus() {
 function onOptionSelected() {
     const search = vsRef.value?.searchEl
     if (props.closeOnSelect && search && document.activeElement === search) nextTick(focus)
+}
+
+// "Clear Selected" (and a chip's "Deselect") disappears once pressed, which would drop focus to the
+// page: focus goes back to the search box, after vue-select has redrawn without the button.
+function keepFocusAfterClear(event) {
+    if (!event.target?.closest?.('.vs__clear, .vs__deselect')) return
+    Promise.resolve().then(() => nextTick(focus))
 }
 
 const PASSIVE_KEYS = ['Tab', 'Escape', 'Enter', 'Shift', 'Control', 'Alt', 'Meta']

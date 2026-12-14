@@ -17,7 +17,7 @@
                 <div v-if="lastAction" class="alert alert-success d-flex flex-wrap align-items-center gap-2 py-2" role="status" data-test="last-action">
                     <i class="fas fa-check-circle" aria-hidden="true"></i>
                     <span>{{ lastAction.message }}</span>
-                    <button ref="undoLastEl" type="button" class="btn btn-xs btn-light ms-auto" :disabled="busy === lastAction.row.id" :aria-label="__('organizations.undo_named', { name: lastAction.row.name })" data-test="undo-last" @click="undo(lastAction.row)">
+                    <button ref="undoLastEl" type="button" class="btn btn-xs btn-light ms-auto" :aria-disabled="busy === lastAction.row.id ? 'true' : 'false'" :aria-busy="busy === lastAction.row.id ? 'true' : 'false'" :aria-label="__('organizations.undo_named', { name: lastAction.row.name })" data-test="undo-last" @click="undo(lastAction.row)">
                         <i class="fas fa-undo me-1" aria-hidden="true"></i>{{ __('organizations.undo') }}
                     </button>
                 </div>
@@ -84,19 +84,21 @@
                                     <div v-if="row.members_count > row.members.length" class="text-muted">{{ __('organizations.more_members', { count: row.members_count - row.members.length }) }}</div>
                                 </td>
                                 <td v-if="status === 'pending'" class="text-end">
-                                    <!-- Stacked, so all three actions fit the card at laptop widths. Each names its row for screen readers. -->
+                                    <!-- Stacked, so all three actions fit the card at laptop widths. Each names its row for screen readers.
+                                         While a request runs they are marked busy (aria-disabled), not disabled: a disabled
+                                         button drops keyboard focus to the page. A press meanwhile is ignored. -->
                                     <div class="d-flex flex-column align-items-end gap-1">
                                         <!-- The domain already belongs to an organisation: merge into it, never create a second one. -->
-                                        <button v-if="row.matches_organization" class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`merge-match-${row.id}`" :aria-label="__('organizations.merge_into_named', { suggestion: row.name, name: row.matches_organization.name })" :disabled="busy === row.id" @click="mergeInto(row, row.matches_organization)">{{ __('organizations.merge_into_name', { name: row.matches_organization.name }) }}</button>
+                                        <button v-if="row.matches_organization" class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`merge-match-${row.id}`" :aria-label="__('organizations.merge_into_named', { suggestion: row.name, name: row.matches_organization.name })" :aria-disabled="busy === row.id ? 'true' : 'false'" :aria-busy="busy === row.id ? 'true' : 'false'" @click="mergeInto(row, row.matches_organization)">{{ __('organizations.merge_into_name', { name: row.matches_organization.name }) }}</button>
                                         <template v-else>
-                                            <button class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`accept-${row.id}`" :aria-label="__('organizations.accept_named', { name: names[row.id] || row.name })" :disabled="busy === row.id" @click="accept(row)">{{ __('organizations.accept') }}</button>
-                                            <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`merge-${row.id}`" :aria-label="__('organizations.merge_named', { name: row.name })" :disabled="busy === row.id" @click="mergeRow = row">{{ __('organizations.merge') }}</button>
+                                            <button class="btn btn-xs btn-primary text-nowrap" type="button" :data-test="`accept-${row.id}`" :aria-label="__('organizations.accept_named', { name: names[row.id] || row.name })" :aria-disabled="busy === row.id ? 'true' : 'false'" :aria-busy="busy === row.id ? 'true' : 'false'" @click="accept(row)">{{ __('organizations.accept') }}</button>
+                                            <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`merge-${row.id}`" :aria-label="__('organizations.merge_named', { name: row.name })" :aria-disabled="busy === row.id ? 'true' : 'false'" :aria-busy="busy === row.id ? 'true' : 'false'" @click="openMerge(row)">{{ __('organizations.merge') }}</button>
                                         </template>
-                                        <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`ignore-${row.id}`" :aria-label="__('organizations.ignore_named', { name: row.name })" :disabled="busy === row.id" @click="ignore(row)">{{ __('organizations.ignore') }}</button>
+                                        <button class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`ignore-${row.id}`" :aria-label="__('organizations.ignore_named', { name: row.name })" :aria-disabled="busy === row.id ? 'true' : 'false'" :aria-busy="busy === row.id ? 'true' : 'false'" @click="ignore(row)">{{ __('organizations.ignore') }}</button>
                                     </div>
                                 </td>
                                 <td v-else class="text-end">
-                                    <button v-if="row.can_undo" class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`undo-${row.id}`" :aria-label="__('organizations.undo_named', { name: row.name })" :disabled="busy === row.id" @click="undo(row)">
+                                    <button v-if="row.can_undo" class="btn btn-xs btn-light text-nowrap" type="button" :data-test="`undo-${row.id}`" :aria-label="__('organizations.undo_named', { name: row.name })" :aria-disabled="busy === row.id ? 'true' : 'false'" :aria-busy="busy === row.id ? 'true' : 'false'" @click="undo(row)">
                                         <i class="fas fa-undo me-1" aria-hidden="true"></i>{{ __('organizations.undo') }}
                                     </button>
                                 </td>
@@ -167,8 +169,10 @@ async function moveFocus(target, opener = null) {
     el?.focus()
 }
 
-async function load(p = page.value) {
-    loading.value = true
+// After an action the list is reloaded in place (quiet): swapping it for the loader would remove
+// the button that has focus while the request runs.
+async function load(p = page.value, { quiet = false } = {}) {
+    if (!quiet) loading.value = true
     try {
         const res = await http.get(API, { params: { status: status.value, strength: strength.value || undefined, 'search-query': search.value || undefined, page: p } })
         const data = res.data?.data ?? {}
@@ -199,12 +203,13 @@ async function refresh() {
 }
 
 async function act(row, path, payload = {}, opener = document.activeElement) {
+    if (busy.value !== null) return false
     busy.value = row.id
     try {
         const res = await http.post(`${API}/${row.id}/${path}`, payload)
         // Shown in the undo banner rather than the page alert, so it carries its Undo button.
         lastAction.value = { row: { id: row.id, name: payload.name || row.name }, message: res.data?.message ?? '' }
-        await load()
+        await load(page.value, { quiet: true })
         busy.value = null
         await moveFocus(undoLastEl)
         return true
@@ -217,12 +222,14 @@ async function act(row, path, payload = {}, opener = document.activeElement) {
 }
 
 async function undo(row) {
+    if (busy.value !== null) return
     const opener = document.activeElement
     busy.value = row.id
     try {
         successHandler(await http.post(`${API}/${row.id}/undo`), COMPONENT)
+        await load(page.value, { quiet: true })
+        // The banner (and its Undo button, which may have focus) goes only now, right before focus moves.
         lastAction.value = null
-        await load()
         busy.value = null
         await moveFocus(titleEl)
     } catch (e) {
@@ -233,6 +240,7 @@ async function undo(row) {
 }
 
 const accept = (row) => act(row, 'accept', { name: (names[row.id] || row.name).trim() })
+const openMerge = (row) => { if (busy.value === null) mergeRow.value = row }
 const ignore = (row) => act(row, 'ignore')
 
 const mergeInto = (row, organization, opener) => act(row, 'merge', { organization_id: organization.id }, opener)

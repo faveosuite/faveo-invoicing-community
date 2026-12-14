@@ -41,6 +41,15 @@ class OrganizationExternalRef extends Model
         return self::SYSTEM_ALIASES[$system] ?? $system;
     }
 
+    /**
+     * The id as stored and looked up: without surrounding whitespace (spaces, tabs, line breaks,
+     * no-break spaces), so " 8801" and "8801" are the same record and cannot be linked twice.
+     */
+    public static function normalizeId(mixed $externalId): string
+    {
+        return (string) preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', (string) $externalId);
+    }
+
     protected $casts = ['meta' => 'array'];
 
     /**

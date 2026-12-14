@@ -60,7 +60,7 @@ class OrganizationController extends Controller
             ->when($request->filled('domain'), fn ($q) => $q->whereHas('domains', fn ($d) => $d->where('domain', (string) $domain)))
             ->when($request->filled('external_id'), fn ($q) => $q->whereHas('externalRefs', fn ($r) => $r
                 ->where('system', OrganizationExternalRef::normalizeSystem((string) $request->input('external_system', OrganizationExternalRef::FAVEO)))
-                ->where('external_id', (string) $request->input('external_id'))))
+                ->where('external_id', OrganizationExternalRef::normalizeId($request->input('external_id')))))
             ->when($linked !== null && $linked !== '', fn ($q) => filter_var($linked, FILTER_VALIDATE_BOOLEAN)
                 ? $q->whereHas('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', OrganizationExternalRef::normalizeSystem((string) $request->input('external_system')))))
                 : $q->whereDoesntHave('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', OrganizationExternalRef::normalizeSystem((string) $request->input('external_system'))))))

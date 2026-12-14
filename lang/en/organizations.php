@@ -79,10 +79,11 @@ return [
     'member_updated' => 'Membership of :name updated.',
     'unlinked' => 'Link removed.',
     'linked_ok' => 'Linked.',
-    'staff_not_members' => 'Only clients can be organisation members. Remove these staff accounts: :emails',
-    'users_not_found' => 'No client with these ids: :ids',
-    'email_invalid' => '":input" is not a valid e-mail address.',
-    'emails_not_found' => 'No client with these e-mails: :emails',
+    // Members are added all together or not at all: each refusal says that nobody was added.
+    'staff_not_members' => 'Only clients can be organisation members. Remove these staff accounts and try again: :emails. Nobody was added.',
+    'users_not_found' => 'No client with these ids: :ids. Nobody was added.',
+    'email_invalid' => '":input" is not a valid e-mail address. Correct it and try again. Nobody was added.',
+    'emails_not_found' => 'No client with these e-mails: :emails. Remove them and try again. Nobody was added.',
     'domain_invalid' => '":domain" is not a valid domain.',
     'domain_free_mail' => ':domain is a free-mail domain and cannot identify an organisation.',
     'domain_taken' => ':domain already belongs to :name.',
@@ -191,6 +192,7 @@ return [
     'filter_by_organization' => 'Organisation',
     'showing_members_of' => 'Showing the members of',
     'clear_organization_filter' => 'Show all clients',
+    'filter_organization_missing' => 'The organisation this list is filtered by was deleted or was not found, so no clients are shown.',
     'more_organizations' => '+:count more',
     // Admin search box
     'search_everything' => 'Search clients, organisations, orders…',

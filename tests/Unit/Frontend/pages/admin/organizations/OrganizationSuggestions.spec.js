@@ -258,6 +258,64 @@ describe('OrganizationSuggestions.vue', () => {
             wrapper.unmount()
         })
 
+        it('keeps focus on the pressed button while its request runs, and ignores a second press', async () => {
+            let finish
+            globalThis.mockHttp.onPost(/\/5\/ignore$/).reply(() => new Promise(resolve => { finish = () => resolve([200, { message: 'Ignored.' }]) }))
+            const wrapper = mountAttached()
+            await flushPromises()
+
+            const btn = wrapper.find('[data-test="ignore-5"]')
+            await press(wrapper, '[data-test="ignore-5"]')
+            // Disabling the button would drop focus to the page: the row's actions are marked busy instead.
+            for (const action of ['accept-5', 'merge-5', 'ignore-5']) {
+                const el = wrapper.find(`[data-test="${action}"]`)
+                expect(el.attributes('disabled')).toBeUndefined()
+                expect(el.attributes('aria-disabled')).toBe('true')
+                expect(el.attributes('aria-busy')).toBe('true')
+            }
+            expect(document.activeElement).toBe(btn.element)
+            await btn.trigger('click')
+            await wrapper.find('[data-test="accept-5"]').trigger('click')
+            await wrapper.find('[data-test="merge-5"]').trigger('click')
+            expect(globalThis.mockHttp.history.post).toHaveLength(1)
+            expect(wrapper.vm.mergeRow).toBeNull()
+
+            finish()
+            await flushPromises()
+            expect(document.activeElement).toBe(wrapper.find('[data-test="undo-last"]').element)
+            wrapper.unmount()
+        })
+
+        it('keeps focus on Undo (banner and row) while the undo runs, the list never swapped for the loader', async () => {
+            globalThis.mockHttp.reset()
+            const ACCEPTED = { data: { current_page: 1, last_page: 1, data: [{ ...PAGE.data.data[0], status: 'accepted', can_undo: true, organization_id: 41, organization_name: 'Acme Ltd' }] } }
+            let list = () => [200, ACCEPTED]
+            globalThis.mockHttp.onGet(/\/organization-suggestions/).reply(() => list())
+            let finish
+            globalThis.mockHttp.onPost(/\/5\/undo$/).reply(() => new Promise(resolve => { finish = () => resolve([200, { message: 'Undone.' }]) }))
+            const wrapper = mountAttached()
+            await flushPromises()
+            wrapper.vm.status = 'accepted'
+            await flushPromises()
+
+            const undo = wrapper.find('[data-test="undo-5"]')
+            await press(wrapper, '[data-test="undo-5"]')
+            expect(undo.attributes('disabled')).toBeUndefined()
+            expect(undo.attributes('aria-busy')).toBe('true')
+            expect(document.activeElement).toBe(undo.element)
+
+            list = () => {
+                // The reload after the undo keeps the table (and the focused button) on the page.
+                expect(wrapper.find('[data-test="suggestions"]').exists()).toBe(true)
+                expect(document.activeElement).toBe(undo.element)
+                return [200, { data: { data: [], current_page: 1, last_page: 1 } }]
+            }
+            finish()
+            await flushPromises()
+            expect(document.activeElement).toBe(wrapper.find('h4.card-title').element)
+            wrapper.unmount()
+        })
+
         it('moves focus to the list heading after Undo, and back to the button when an action fails', async () => {
             globalThis.mockHttp.onPost(/\/5\/ignore$/).replyOnce(500, {}).onPost(/\/5\/ignore$/).reply(200, { message: 'Ignored.' })
             globalThis.mockHttp.onPost(/\/5\/undo$/).reply(200, { message: 'Undone.' })

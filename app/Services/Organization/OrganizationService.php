@@ -230,15 +230,21 @@ class OrganizationService
      * Links the organisation to a record in another system. One organisation per (system, id);
      * aliases of a system ("faveo_helpdesk") are stored under its canonical id ("faveo").
      * Sending the link the organisation already has changes nothing: no activity, no webhook.
+     * The id is stored without surrounding whitespace (OrganizationExternalRef::normalizeId), so a
+     * padded copy of an id that is already linked is refused like the id itself.
      *
      * @param  array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null}  $data
      *
      * @throws ExternalRefTakenException
+     * @throws ValidationException the id is blank
      */
     public function setExternalRef(Organization $organization, string $system, array $data, string $linkedBy, bool $announce = true): OrganizationExternalRef
     {
         $system = OrganizationExternalRef::normalizeSystem($system);
-        $externalId = (string) $data['external_id'];
+        $externalId = OrganizationExternalRef::normalizeId($data['external_id']);
+        if ($externalId === '') {
+            throw ValidationException::withMessages(['external_id' => __('validation.required', ['attribute' => 'external id'])]);
+        }
         $others = OrganizationExternalRef::where('system', $system)
             ->where('external_id', $externalId)
             ->where('organization_id', '!=', $organization->id);
@@ -262,7 +268,7 @@ class OrganizationService
 
         if ($announce) {
             activity('organization')->performedOn($organization)
-                ->withProperties(['system' => $system, 'external_id' => $data['external_id'], 'linked_by' => $linkedBy])
+                ->withProperties(['system' => $system, 'external_id' => $externalId, 'linked_by' => $linkedBy])
                 ->log('Organisation linked to '.$system);
             OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['external_refs']);
         }

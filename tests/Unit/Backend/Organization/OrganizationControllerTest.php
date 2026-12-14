@@ -118,16 +118,19 @@ class OrganizationControllerTest extends DBTestCase
         $this->postJson("/organizations/{$org->id}/members", ['emails' => ['nobody@acme.test']])->assertStatus(412);
         // A malformed address is named in the message, not as the array key "emails.2".
         $invalid = $this->postJson("/organizations/{$org->id}/members", ['emails' => ['john@acme.test', 'nobody@acme.test', 'not-an-email']])->assertStatus(412);
-        $this->assertContains('"not-an-email" is not a valid e-mail address.', array_values((array) $invalid->json('message')));
+        // Every refusal says that nobody was added, so staff know the valid addresses did not go in either.
+        $this->assertContains('"not-an-email" is not a valid e-mail address. Correct it and try again. Nobody was added.', array_values((array) $invalid->json('message')));
+        $this->postJson("/organizations/{$org->id}/members", ['emails' => ['nobody@acme.test']])
+            ->assertStatus(412)->assertJsonPath('message.emails', 'No client with these e-mails: nobody@acme.test. Remove them and try again. Nobody was added.');
         $this->assertStringNotContainsString('emails.2 must', (string) $invalid->getContent());
         // A staff account is named, against the box it was typed into, so staff know which entry to remove.
         $this->admin->forceFill(['email' => 'staff@acme.test'])->save();
         $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id], 'emails' => ['john@acme.test', 'Staff@acme.test']])
-            ->assertStatus(412)->assertJsonPath('message.emails', 'Only clients can be organisation members. Remove these staff accounts: staff@acme.test');
+            ->assertStatus(412)->assertJsonPath('message.emails', 'Only clients can be organisation members. Remove these staff accounts and try again: staff@acme.test. Nobody was added.');
         $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$this->admin->id]])
-            ->assertStatus(412)->assertJsonPath('message.user_ids', 'Only clients can be organisation members. Remove these staff accounts: staff@acme.test');
+            ->assertStatus(412)->assertJsonPath('message.user_ids', 'Only clients can be organisation members. Remove these staff accounts and try again: staff@acme.test. Nobody was added.');
         $this->postJson("/organizations/{$org->id}/members", ['user_ids' => [$jane->id, 987654]])
-            ->assertStatus(412)->assertJsonPath('message.user_ids', 'No client with these ids: 987654');
+            ->assertStatus(412)->assertJsonPath('message.user_ids', 'No client with these ids: 987654. Nobody was added.');
 
         // A client may belong to several organisations; the first one is primary.
         $this->postJson("/organizations/{$other->id}/members", ['user_ids' => [$jane->id]])->assertOk();
@@ -278,6 +281,37 @@ class OrganizationControllerTest extends DBTestCase
             $both->id.':faveo:900',
             $both->id.':jira:ACME-1',
         ], $links);
+    }
+
+    public function test_an_external_id_padded_with_whitespace_is_the_same_id(): void
+    {
+        $this->registerV3Routes();
+        $this->actingAs($this->admin);
+        $a = Organization::factory()->create(['name' => 'Acme Ltd']);
+        $b = Organization::factory()->create(['name' => 'Acme Group']);
+
+        $this->putJson("/organizations/{$a->id}/external-refs/faveo", ['external_id' => '8801'])->assertOk();
+        // Leading tab, leading space, line break, no-break space: all still Helpdesk #8801.
+        foreach (["\t8801", ' 8801', "8801\n", "\u{00A0}8801"] as $padded) {
+            $this->putJson("/organizations/{$b->id}/external-refs/faveo", ['external_id' => $padded])
+                ->assertStatus(409)->assertJsonPath('code', 'external_ref_taken')->assertJsonPath('data.organization_id', $a->id);
+        }
+        $this->postJson('/organizations', ['name' => 'Acme Copy', 'external_refs' => ['faveo' => "\t8801"]])->assertStatus(409);
+        $this->assertDatabaseCount('organization_external_refs', 1);
+
+        // A padded id is stored trimmed, and lookups trim what they are given.
+        $this->putJson("/organizations/{$b->id}/external-refs/faveo", ['external_id' => " 9902\t"])->assertOk()->assertJsonPath('data.external_id', '9902');
+        $this->assertDatabaseHas('organization_external_refs', ['organization_id' => $b->id, 'external_id' => '9902']);
+        $this->getJson('/organizations/lookup?external_id='.rawurlencode(' 9902'))->assertOk()->assertJsonPath('data.matches.0.organization.id', $b->id);
+        $this->getJson('/organizations?external_id='.rawurlencode("9902\t"))->assertOk()->assertJsonPath('data.data.0.id', $b->id);
+        $read = $this->issueToken($this->admin, [HelpdeskScopes::READ], HelpdeskScopes::TOKEN_PREFIX.'R');
+        $this->withHeaders($this->bearer($read))->getJson('/v3/helpdesk/organization-context?external_id='.rawurlencode(' 8801'))
+            ->assertOk()->assertJsonPath('data.organization.id', $a->id);
+        $this->actingAs($this->admin);
+
+        // Only whitespace is no id at all.
+        $this->putJson("/organizations/{$b->id}/external-refs/faveo", ['external_id' => "\u{00A0}"])->assertStatus(412);
+        $this->assertDatabaseHas('organization_external_refs', ['organization_id' => $b->id, 'external_id' => '9902']);
     }
 
     public function test_creating_with_an_external_ref_linked_elsewhere_is_409_and_creates_nothing(): void

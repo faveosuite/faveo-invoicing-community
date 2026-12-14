@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model\Webhook;
 
+use App\Services\Webhooks\WebhookErrors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -44,6 +45,26 @@ class WebhookEndpoint extends Model
         'disabled_at' => 'datetime',
         'last_success_at' => 'datetime',
     ];
+
+    /**
+     * Nothing is sent to an endpoint that is switched off (by a person or after repeated failures),
+     * and turning it on again does not send what was queued. Its queued deliveries are closed when
+     * it is switched off, so the log does not show them as pending with a next attempt that will
+     * never happen.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (self $endpoint): void {
+            if ($endpoint->wasChanged('active') && ! $endpoint->active) {
+                // A delivery that was tried keeps the reason its last attempt failed; one never
+                // tried says it was not sent because the endpoint was turned off.
+                $endpoint->deliveries()->where('status', WebhookDelivery::PENDING)->whereNull('error')
+                    ->update(['error' => WebhookErrors::ENDPOINT_DISABLED]);
+                $endpoint->deliveries()->where('status', WebhookDelivery::PENDING)
+                    ->update(['status' => WebhookDelivery::FAILED, 'next_attempt_at' => null]);
+            }
+        });
+    }
 
     /**
      * @return HasMany<WebhookDelivery, $this>

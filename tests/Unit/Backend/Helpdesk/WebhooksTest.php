@@ -650,6 +650,61 @@ class WebhooksTest extends DBTestCase
         $this->assertSame($copy + 1, WebhookDelivery::where('event_id', $original->event_id)->count());
     }
 
+    public function test_every_endpoint_payload_carries_the_real_delivery_counts(): void
+    {
+        [$endpoint] = $this->endpoint();
+        $make = fn (string $status) => WebhookDelivery::create([
+            'endpoint_id' => $endpoint->id, 'delivery_id' => (string) Str::uuid(), 'event_id' => 'evt_'.Str::lower((string) Str::ulid()),
+            'event' => WebhookEvents::CLIENT_CREATED, 'payload' => [], 'attempt' => 1, 'status' => $status,
+            'next_attempt_at' => $status === WebhookDelivery::PENDING ? now()->addHour() : null,
+        ]);
+        foreach ([WebhookDelivery::PENDING, WebhookDelivery::PENDING, WebhookDelivery::PENDING, WebhookDelivery::FAILED, WebhookDelivery::FAILED, WebhookDelivery::SUCCESS] as $status) {
+            $make($status);
+        }
+
+        $this->withHeaders($this->bearer($this->hookToken))->getJson('/v3/helpdesk/webhooks')
+            ->assertOk()->assertJsonPath('data.endpoints.0.pending_count', 3)->assertJsonPath('data.endpoints.0.failed_count', 2);
+        $this->withHeaders($this->bearer($this->hookToken))->patchJson("/v3/helpdesk/webhooks/{$endpoint->id}", ['description' => 'Acme helpdesk'])
+            ->assertOk()->assertJsonPath('data.description', 'Acme helpdesk')
+            ->assertJsonPath('data.pending_count', 3)->assertJsonPath('data.failed_count', 2);
+        $this->hookPost("/v3/helpdesk/webhooks/{$endpoint->id}/rotate-secret")
+            ->assertOk()->assertJsonPath('data.pending_count', 3)->assertJsonPath('data.failed_count', 2);
+    }
+
+    public function test_switching_an_endpoint_off_closes_its_queued_deliveries(): void
+    {
+        config(['helpdesk.webhooks.allow_private' => true]);
+        [$endpoint] = $this->endpoint([WebhookEvents::CLIENT_CREATED]);
+        $other = WebhookEndpoint::create(['url' => 'https://other.example.test/hook', 'secret' => WebhookSigner::newSecret(), 'events' => ['*'], 'active' => true]);
+        $endpoint->forceFill(['failure_count' => 49, 'failing_since' => now()->subHours(25)])->save();
+        Http::fake([self::RECEIVER => Http::response('down', 500), 'https://other.example.test/*' => Http::response('down', 500)]);
+
+        // One delivery is queued but not tried yet; the next event's failed attempt switches the endpoint off.
+        $queued = WebhookDelivery::create([
+            'endpoint_id' => $endpoint->id, 'delivery_id' => (string) Str::uuid(), 'event_id' => 'evt_queued',
+            'event' => WebhookEvents::CLIENT_CREATED, 'payload' => [], 'attempt' => 0, 'status' => WebhookDelivery::PENDING,
+            'next_attempt_at' => now()->addMinute(),
+        ]);
+        User::factory()->create(['role' => 'user']);
+
+        $this->assertFalse($endpoint->refresh()->active);
+        // Nothing will be sent while it is off, so nothing stays "pending" with a next attempt that never comes.
+        $this->assertSame(0, WebhookDelivery::where('endpoint_id', $endpoint->id)->where('status', WebhookDelivery::PENDING)->count());
+        $this->assertTrue(WebhookDelivery::where('endpoint_id', $endpoint->id)->get()
+            ->every(fn (WebhookDelivery $d): bool => $d->status === WebhookDelivery::FAILED && $d->next_attempt_at === null));
+        // The one never tried says why it was not sent; the one tried keeps the reason it failed.
+        $this->assertSame(WebhookErrors::ENDPOINT_DISABLED, $queued->refresh()->error);
+        $this->assertSame('http_500', WebhookDelivery::where('endpoint_id', $endpoint->id)->whereKeyNot($queued->id)->value('error'));
+        // Another endpoint's queue is left alone.
+        $this->assertGreaterThan(0, WebhookDelivery::where('endpoint_id', $other->id)->where('status', WebhookDelivery::PENDING)->count());
+
+        // Turned off by a person: the same.
+        $other->update(['active' => false]);
+        $this->assertSame(0, WebhookDelivery::where('endpoint_id', $other->id)->where('status', WebhookDelivery::PENDING)->count());
+        $this->withHeaders($this->bearer($this->hookToken))->getJson("/v3/helpdesk/webhooks/{$other->id}/deliveries?status=pending")
+            ->assertOk()->assertJsonCount(0, 'data.data');
+    }
+
     public function test_a_disabled_endpoint_receives_nothing(): void
     {
         config(['helpdesk.webhooks.allow_private' => true]);

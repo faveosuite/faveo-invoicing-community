@@ -66,11 +66,12 @@ class Handler extends ExceptionHandler
     }
 
     /**
-     * Determine whether the request expects an API response.
+     * Determine whether the request expects an API response. Everything under /v3 is the API,
+     * including a path it does not know (404 JSON, code not_found), whatever the Accept header says.
      */
     private function isApiRequest(Request $request): bool
     {
-        return $request->is('api/*')
+        return $request->is('api/*', 'v3', 'v3/*')
             || $request->ajax()
             || $request->wantsJson();
     }

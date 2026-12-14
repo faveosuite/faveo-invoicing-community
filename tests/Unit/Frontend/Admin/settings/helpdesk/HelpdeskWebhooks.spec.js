@@ -154,6 +154,37 @@ describe('HelpdeskWebhooks.vue', () => {
         wrapper.unmount()
     })
 
+    it('opens the delivery log with focus on its heading, and the Deliveries button says what it controls', async () => {
+        let finish
+        globalThis.mockHttp.onGet(/\/helpdesk\/webhooks\/5\/deliveries/).reply(() => new Promise(resolve => { finish = () => resolve([200, { data: { data: [] } }]) }))
+        const wrapper = mount(HelpdeskWebhooks, {
+            attachTo: document.body,
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                directives: { tooltip: {} },
+            },
+        })
+        await flushPromises()
+
+        const btn = wrapper.find('[data-test="endpoint-5"] [data-test="deliveries"]')
+        expect(btn.attributes('aria-controls')).toBe('webhook-delivery-log')
+        expect(btn.attributes('aria-expanded')).toBe('false')
+        btn.element.focus()
+        await btn.trigger('click')
+        await flushPromises()
+
+        // The log opens below the list, often out of view: focus (and so the scroll position and
+        // the screen reader) is on its heading at once, while the log is still loading.
+        expect(wrapper.find('[data-test="delivery-log"]').attributes('id')).toBe('webhook-delivery-log')
+        expect(document.activeElement).toBe(wrapper.find('[data-test="deliveries-title"]').element)
+        expect(btn.attributes('aria-expanded')).toBe('true')
+        finish()
+        await flushPromises()
+        expect(document.activeElement).toBe(wrapper.find('[data-test="deliveries-title"]').element)
+        wrapper.unmount()
+    })
+
     it('shows the SSRF refusal on the URL field', async () => {
         globalThis.mockHttp.onPost(/\/helpdesk\/webhooks$/).reply(422, { success: false, code: 'url_not_allowed', message: 'Private address' })
         const wrapper = mountPage()

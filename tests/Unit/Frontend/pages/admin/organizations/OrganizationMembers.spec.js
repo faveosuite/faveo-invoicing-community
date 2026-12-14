@@ -4,6 +4,8 @@ import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import OrganizationMembers from '@/pages/admin/organizations/components/OrganizationMembers.vue'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
+import TextField from '@/components/Reusable/FormField/TextField.vue'
+import { errorHandler } from '@/helpers/responseHandler'
 
 function mountMembers() {
     return mount(OrganizationMembers, {
@@ -17,6 +19,8 @@ function mountMembers() {
 }
 
 describe('OrganizationMembers.vue', () => {
+    beforeEach(() => jest.clearAllMocks())
+
     it('adds picked clients and e-mails with the chosen role', async () => {
         globalThis.mockHttp.onPost(/\/organizations\/41\/members$/).reply(200, { message: 'ok', data: { added: [1, 2] } })
         const wrapper = mountMembers()
@@ -43,6 +47,51 @@ describe('OrganizationMembers.vue', () => {
 
     it('says the role box is for new members only, so nobody expects it to change existing ones', () => {
         expect(mountMembers().find('[data-test="member-role-label"]').text()).toBe('organizations.role_for_new_members')
+    })
+
+    it('reports a refused address on the e-mail box, says nobody was added and moves focus there', async () => {
+        const message = '"not-an-email" is not a valid e-mail address. Correct it and try again. Nobody was added.'
+        globalThis.mockHttp.onPost(/\/organizations\/41\/members$/).reply(412, { success: false, message: { 'emails.1': message } })
+        const wrapper = mount(OrganizationMembers, {
+            props: { organizationId: 41 },
+            attachTo: document.body,
+            global: {
+                plugins: [createTestingPinia()],
+                components: { TextField },
+                stubs: ['DataTable', 'DynamicSelect', 'action-button', 'DeleteModal'],
+                directives: { tooltip: {} },
+            },
+        })
+
+        const box = wrapper.find('[data-test="emails-field"] textarea')
+        await box.setValue('jane@acme.test\nnot-an-email')
+        await wrapper.vm.addMembers()
+        await flushPromises()
+
+        // On the field, like the other fields' errors, not only in the alert at the top of the page.
+        expect(errorHandler).not.toHaveBeenCalled()
+        expect(box.attributes('aria-invalid')).toBe('true')
+        const described = document.getElementById(box.attributes('aria-describedby'))
+        expect(described.textContent).toBe(message)
+        expect(described.getAttribute('role')).toBe('alert')
+        expect(document.activeElement).toBe(box.element)
+        expect(wrapper.emitted('changed')).toBeFalsy()
+
+        // Fixing the box clears the error.
+        await box.setValue('jane@acme.test')
+        expect(box.attributes('aria-invalid')).toBeUndefined()
+        wrapper.unmount()
+    })
+
+    it('leaves other refusals to the page alert', async () => {
+        globalThis.mockHttp.onPost(/\/organizations\/41\/members$/).reply(412, { success: false, message: { user_ids: 'No client with these ids: 9. Nobody was added.' } })
+        const wrapper = mountMembers()
+        wrapper.vm.pickedClients = [{ id: 9, email: 'gone@acme.test' }]
+        await wrapper.vm.addMembers()
+        await flushPromises()
+
+        expect(errorHandler).toHaveBeenCalled()
+        expect(wrapper.vm.emailError).toBe('')
     })
 
     it('does nothing without input', async () => {
