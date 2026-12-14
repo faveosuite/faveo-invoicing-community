@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Organization;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Helpdesk\Concerns\HelpdeskResponses;
 use App\Model\Organization\Organization;
+use App\Model\Organization\OrganizationExternalRef;
 use App\Services\Organization\DomainNormalizer;
 use App\Services\Organization\ExternalRefTakenException;
 use App\Services\Organization\OrganizationMatcher;
@@ -58,11 +59,11 @@ class OrganizationController extends Controller
                 ->orWhereHas('domains', fn ($d) => $d->where('domain', 'like', likePattern(strtolower($search))))))
             ->when($request->filled('domain'), fn ($q) => $q->whereHas('domains', fn ($d) => $d->where('domain', (string) $domain)))
             ->when($request->filled('external_id'), fn ($q) => $q->whereHas('externalRefs', fn ($r) => $r
-                ->where('system', strtolower((string) $request->input('external_system', 'faveo')))
+                ->where('system', OrganizationExternalRef::normalizeSystem((string) $request->input('external_system', OrganizationExternalRef::FAVEO)))
                 ->where('external_id', (string) $request->input('external_id'))))
             ->when($linked !== null && $linked !== '', fn ($q) => filter_var($linked, FILTER_VALIDATE_BOOLEAN)
-                ? $q->whereHas('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', strtolower((string) $request->input('external_system')))))
-                : $q->whereDoesntHave('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', strtolower((string) $request->input('external_system'))))))
+                ? $q->whereHas('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', OrganizationExternalRef::normalizeSystem((string) $request->input('external_system')))))
+                : $q->whereDoesntHave('externalRefs', fn ($r) => $r->when($request->filled('external_system'), fn ($r) => $r->where('system', OrganizationExternalRef::normalizeSystem((string) $request->input('external_system'))))))
             ->when($request->filled('account_manager_id'), fn ($q) => $q->where('account_manager_id', (int) $request->input('account_manager_id')))
             ->orderBy($sortField, $sortOrder)
             ->orderBy('id')

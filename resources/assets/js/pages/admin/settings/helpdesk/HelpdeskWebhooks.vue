@@ -227,6 +227,7 @@ const COMPONENT = 'helpdesk-webhooks'
 const API = '/helpdesk/webhooks'
 
 const loading = ref(true)
+const loaded = ref(false)
 const titleEl = ref(null)
 const deliveriesTitleEl = ref(null)
 const saving = ref(false)
@@ -261,12 +262,16 @@ function idempotent() {
     return { headers: { 'Idempotency-Key': key } }
 }
 
+// The spinner stands in for the table only until it has loaded once. Later reloads (after Send
+// test, Turn on/off, Delete, ...) update the rows in place, so the button that was pressed keeps
+// focus instead of being swapped out for a spinner and dropping focus to the page.
 async function load() {
-    loading.value = true
+    loading.value = !loaded.value
     try {
         const [list, events] = await Promise.all([http.get(API), http.get(`${API}/events`)])
         endpoints.value = list.data?.data?.endpoints ?? []
         catalogue.value = events.data?.data?.events ?? []
+        loaded.value = true
     } catch (e) {
         errorHandler(e, COMPONENT)
     } finally {

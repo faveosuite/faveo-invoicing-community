@@ -5,7 +5,7 @@
             <div class="card-header">
                 <h4 ref="titleEl" class="card-title focus-target" tabindex="-1">{{ __('organizations.suggestions') }}</h4>
                 <div class="card-tools">
-                    <button class="btn btn-tool" type="button" data-test="refresh" :disabled="refreshing" :aria-label="__('organizations.refresh_suggestions')" v-tooltip="__('organizations.refresh_suggestions')" @click="refresh">
+                    <button class="btn btn-tool" type="button" data-test="refresh" :aria-disabled="refreshing ? 'true' : 'false'" :aria-busy="refreshing ? 'true' : 'false'" :aria-label="__('organizations.refresh_suggestions')" v-tooltip="__('organizations.refresh_suggestions')" @click="refresh">
                         <i class="fas fa-sync" :class="{ 'fa-spin': refreshing }"></i>
                     </button>
                 </div>
@@ -183,7 +183,10 @@ async function load(p = page.value) {
     }
 }
 
+// The button stays enabled (aria-disabled) while refreshing: disabling it would drop keyboard
+// focus to the page. A second press while one refresh runs is ignored.
 async function refresh() {
+    if (refreshing.value) return
     refreshing.value = true
     try {
         successHandler(await http.post(`${API}/refresh`), COMPONENT)

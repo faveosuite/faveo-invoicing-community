@@ -209,5 +209,44 @@ describe('OrganizationShow.vue', () => {
         const text = wrapper.find('[data-test="activity"]').text()
         expect(text).toContain('Member added: Jane Doe <jane@acme.test>')
         expect(text).toContain('Organisation created')
+        // Everything fits on one page: no "Show older entries".
+        expect(wrapper.find('[data-test="activity-more"]').exists()).toBe(false)
+    })
+
+    it('reaches older activity a page at a time and moves focus to the first older entry', async () => {
+        const entry = id => ({ id, description: `Entry ${id}`, causer: 'Admin', created_at: '2026-12-10T09:00:00Z' })
+        globalThis.mockHttp.onGet(/\/organizations\/41\/activity$/).reply(config => {
+            const page = config.params?.page ?? 1
+            const ids = page === 1 ? [5, 4] : page === 2 ? [3, 2] : [1]
+            return [200, { data: { data: ids.map(entry), current_page: page, last_page: 3, total: 5 } }]
+        })
+        const wrapper = mountPage({}, { attachTo: document.body })
+        await flushPromises()
+        wrapper.vm.activate('activity')
+        await flushPromises()
+
+        const items = () => wrapper.findAll('[data-test="activity"] li').map(li => li.find('strong').text())
+        expect(items()).toEqual(['Entry 5', 'Entry 4'])
+        expect(wrapper.find('[data-test="activity-count"]').text()).toBe('organizations.activity_shown')
+
+        const more = wrapper.find('[data-test="activity-more"]')
+        more.element.focus()
+        await more.trigger('click')
+        await flushPromises()
+        expect(items()).toEqual(['Entry 5', 'Entry 4', 'Entry 3', 'Entry 2'])
+        expect(document.activeElement.textContent).toContain('Entry 3')
+
+        await wrapper.find('[data-test="activity-more"]').trigger('click')
+        await flushPromises()
+        expect(items()).toEqual(['Entry 5', 'Entry 4', 'Entry 3', 'Entry 2', 'Entry 1'])
+        // The last page is shown: the button goes, and focus is on the entry it brought in.
+        expect(wrapper.find('[data-test="activity-more"]').exists()).toBe(false)
+        expect(document.activeElement.textContent).toContain('Entry 1')
+
+        // Opening the tab again starts from the newest entries.
+        wrapper.vm.activate('activity')
+        await flushPromises()
+        expect(items()).toEqual(['Entry 5', 'Entry 4'])
+        wrapper.unmount()
     })
 })

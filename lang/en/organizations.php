@@ -46,6 +46,8 @@ return [
     'activity_primary_unset' => 'no longer primary organisation',
     'activity_linked' => 'Linked to :system',
     'activity_unlinked' => 'Unlinked from :system',
+    'activity_show_older' => 'Show older entries',
+    'activity_shown' => 'Showing :shown of :total',
     'a_removed_client' => 'a removed client',
     'overview' => 'Overview',
     'activity' => 'Activity',

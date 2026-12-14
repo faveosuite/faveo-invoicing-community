@@ -149,7 +149,7 @@ paths:
       tags: [Context]
       summary: Unified search
       description: |
-        Recognises an exact order number, invoice number, full licence code (answered masked), e-mail,
+        Recognises an exact order number or invoice number (with or without the leading `#` the app shows), full licence code (answered masked), e-mail,
         domain, then the start of any word in a client's name, company or e-mail, or an organisation's
         name or domain ("smith" finds Jane Smith). An exact e-mail also finds a suspended client (`suspended: true`);
         their `links.admin_url` opens the suspended clients list filtered to that address, since a
@@ -866,7 +866,7 @@ paths:
     delete:
       tags: [Organisations]
       summary: Delete an organisation
-      description: Scope `organizations.write`.
+      description: Its external links are released, so those records can be linked to another organisation; the `organization.deleted` webhook still lists them in `external_refs`. Scope `organizations.write`.
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
@@ -965,7 +965,12 @@ paths:
     put:
       tags: [Organisations]
       summary: Link the organisation to a helpdesk organisation
-      description: One organisation per (system, external_id); otherwise `409 external_ref_taken` with the other organisation's id. Scope `organizations.write`.
+      description: |
+        One organisation per (system, external_id); otherwise `409 external_ref_taken` with the other organisation's id.
+        An organisation has one link per system: linking again moves it. `faveo_helpdesk` and `faveo-helpdesk` are
+        other spellings of `faveo` and are stored as `faveo`. Sending the link the organisation already has
+        (same `external_id`, `external_url` and `meta`) changes nothing: no activity entry and no
+        `organization.updated` webhook. Scope `organizations.write`.
       parameters:
         - $ref: "#/components/parameters/Id"
         - { in: path, name: system, required: true, schema: { type: string, example: faveo } }

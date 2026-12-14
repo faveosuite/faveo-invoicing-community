@@ -94,14 +94,22 @@ class OrganizationService
 
     public function delete(Organization $organization, ?User $actor): void
     {
+        // The organization.deleted webhook still names the links the organisation had, so the
+        // other system knows which of its records lost their counterpart.
+        $organization->loadMissing('externalRefs');
+        $refs = OrganizationPresenter::externalRefMap($organization);
+
         DB::transaction(function () use ($organization): void {
             $memberIds = $organization->memberIds();
             $organization->delete();
+            // A deleted organisation no longer holds its links: the external records can be
+            // linked to another organisation (one organisation per system and external id).
+            $organization->externalRefs()->delete();
             self::reopenSuggestionsOf([$organization->id]);
             // Clients whose primary organisation this was get another one of theirs as primary.
             self::settlePrimary($memberIds);
         });
-        $this->log($organization, $actor, 'Organisation deleted');
+        $this->log($organization, $actor, 'Organisation deleted', array_filter(['external_refs' => (array) $refs]));
         OrganizationChanged::dispatch(OrganizationChanged::DELETED, $organization);
     }
 
@@ -219,7 +227,9 @@ class OrganizationService
     }
 
     /**
-     * Links the organisation to a record in another system. One organisation per (system, id).
+     * Links the organisation to a record in another system. One organisation per (system, id);
+     * aliases of a system ("faveo_helpdesk") are stored under its canonical id ("faveo").
+     * Sending the link the organisation already has changes nothing: no activity, no webhook.
      *
      * @param  array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null}  $data
      *
@@ -227,24 +237,28 @@ class OrganizationService
      */
     public function setExternalRef(Organization $organization, string $system, array $data, string $linkedBy, bool $announce = true): OrganizationExternalRef
     {
-        $system = strtolower($system);
-        $taken = OrganizationExternalRef::where('system', $system)
-            ->where('external_id', $data['external_id'])
-            ->where('organization_id', '!=', $organization->id)
-            ->first();
+        $system = OrganizationExternalRef::normalizeSystem($system);
+        $externalId = (string) $data['external_id'];
+        $others = OrganizationExternalRef::where('system', $system)
+            ->where('external_id', $externalId)
+            ->where('organization_id', '!=', $organization->id);
+        // A link left behind by a deleted organisation is released.
+        (clone $others)->whereDoesntHave('organization')->delete();
+        $taken = (clone $others)->first();
         if ($taken) {
             throw new ExternalRefTakenException($taken->organization_id);
         }
 
-        $ref = OrganizationExternalRef::updateOrCreate(
-            ['organization_id' => $organization->id, 'system' => $system],
-            [
-                'external_id' => $data['external_id'],
-                'external_url' => $data['external_url'] ?? null,
-                'meta' => $data['meta'] ?? null,
-                'linked_by' => $linkedBy,
-            ],
-        );
+        $values = [
+            'external_id' => $externalId,
+            'external_url' => $data['external_url'] ?? null,
+            'meta' => $data['meta'] ?? null,
+        ];
+        $ref = OrganizationExternalRef::firstOrNew(['organization_id' => $organization->id, 'system' => $system]);
+        if ($ref->exists && $ref->external_id === $values['external_id'] && $ref->external_url === $values['external_url'] && $ref->meta == $values['meta']) {
+            return $ref;
+        }
+        $ref->fill($values + ['linked_by' => $linkedBy])->save();
 
         if ($announce) {
             activity('organization')->performedOn($organization)
@@ -258,9 +272,10 @@ class OrganizationService
 
     public function removeExternalRef(Organization $organization, string $system, ?User $actor): bool
     {
-        $deleted = $organization->externalRefs()->where('system', strtolower($system))->delete() > 0;
+        $system = OrganizationExternalRef::normalizeSystem($system);
+        $deleted = $organization->externalRefs()->where('system', $system)->delete() > 0;
         if ($deleted) {
-            $this->log($organization, $actor, 'Organisation unlinked from '.strtolower($system), ['system' => strtolower($system)]);
+            $this->log($organization, $actor, 'Organisation unlinked from '.$system, ['system' => $system]);
             OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['external_refs']);
         }
 

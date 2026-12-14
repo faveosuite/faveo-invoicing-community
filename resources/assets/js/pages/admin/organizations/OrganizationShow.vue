@@ -145,14 +145,23 @@
 
                             <!-- Activity -->
                             <div v-show="activeTab === 'activity'" id="org-panel-activity" role="tabpanel" aria-labelledby="org-tab-activity" tabindex="0">
-                                <div v-if="loadingActivity" class="row justify-content-center py-3"><loader /></div>
-                                <ul v-else class="list-unstyled small" data-test="activity">
-                                    <li v-for="item in activity" :key="item.id" class="border-bottom py-1">
-                                        <strong>{{ item.summary || item.description }}</strong>
-                                        <span class="text-muted"> — {{ item.causer || 'API' }}, {{ formatDate(item.created_at) }}</span>
-                                    </li>
-                                    <li v-if="!activity.length" class="text-muted">—</li>
-                                </ul>
+                                <div v-if="loadingActivity && !activity.length" class="row justify-content-center py-3"><loader /></div>
+                                <template v-else>
+                                    <ul class="list-unstyled small" data-test="activity">
+                                        <li v-for="item in activity" :key="item.id" :ref="el => { if (el) activityItems[item.id] = el }" class="border-bottom py-1" tabindex="-1">
+                                            <strong>{{ item.summary || item.description }}</strong>
+                                            <span class="text-muted"> — {{ item.causer || 'API' }}, {{ formatDate(item.created_at) }}</span>
+                                        </li>
+                                        <li v-if="!activity.length" class="text-muted">—</li>
+                                    </ul>
+                                    <!-- Older entries, a page at a time; the button stays enabled (and focused) while they load. -->
+                                    <div v-if="activityPage < activityLastPage" class="d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-xs btn-light" :aria-busy="loadingActivity ? 'true' : 'false'" data-test="activity-more" @click="loadMoreActivity">
+                                            <i class="fas me-1" :class="loadingActivity ? 'fa-spinner fa-spin' : 'fa-history'" aria-hidden="true"></i>{{ __('organizations.activity_show_older') }}
+                                        </button>
+                                        <span class="small text-muted" data-test="activity-count">{{ __('organizations.activity_shown', { shown: activity.length, total: activityTotal }) }}</span>
+                                    </div>
+                                </template>
                             </div>
                         </div>
                     </div>
@@ -204,6 +213,10 @@ const loading = ref(true)
 const org = ref(null)
 const summary = ref(null)
 const activity = ref([])
+const activityItems = {}
+const activityPage = ref(0)
+const activityLastPage = ref(0)
+const activityTotal = ref(0)
 const loadingActivity = ref(false)
 const showDelete = ref(false)
 const unlinkRef = ref(null)
@@ -309,16 +322,37 @@ async function loadSummary() {
     }
 }
 
-async function loadActivity() {
+// Newest first, a page at a time: opening the tab shows the first page again, "Show older
+// entries" appends the next one.
+async function loadActivity(page = 1) {
+    if (loadingActivity.value) return false
     loadingActivity.value = true
     try {
-        const res = await http.get(`/organizations/${id}/activity`)
-        activity.value = res.data?.data?.data ?? []
+        const res = await http.get(`/organizations/${id}/activity`, { params: { page } })
+        const data = res.data?.data ?? {}
+        const items = data.data ?? []
+        const known = page === 1 ? [] : activity.value
+        const seen = new Set(known.map(item => item.id))
+        activity.value = [...known, ...items.filter(item => !seen.has(item.id))]
+        activityPage.value = data.current_page ?? page
+        activityLastPage.value = data.last_page ?? page
+        activityTotal.value = data.total ?? activity.value.length
+        return items.length > 0
     } catch (e) {
         errorHandler(e, COMPONENT)
+        return false
     } finally {
         loadingActivity.value = false
     }
+}
+
+// Focus moves to the first of the entries just added, so keyboard and screen-reader users carry on
+// reading where the list grew (the button itself goes away after the last page).
+async function loadMoreActivity() {
+    const before = activity.value.length
+    if (!await loadActivity(activityPage.value + 1)) return
+    await nextTick()
+    activityItems[activity.value[before]?.id]?.focus()
 }
 
 function reload() {

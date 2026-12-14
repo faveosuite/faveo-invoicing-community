@@ -34,7 +34,7 @@ class OrganizationMatcher
     public function match(array $item): array
     {
         $result = ['key' => $item['key'] ?? ($item['external_id'] ?? null)];
-        $system = strtolower((string) ($item['external_system'] ?? 'faveo'));
+        $system = OrganizationExternalRef::normalizeSystem((string) ($item['external_system'] ?? OrganizationExternalRef::FAVEO));
 
         // 1. External reference.
         if (! empty($item['external_id'])) {

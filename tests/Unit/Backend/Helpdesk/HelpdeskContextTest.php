@@ -187,6 +187,8 @@ class HelpdeskContextTest extends DBTestCase
 
         $this->api('/v3/helpdesk/organization-context?organization_id='.$org->id)->assertOk()->assertJsonPath('data.match.by', 'organization_id');
         $this->api('/v3/helpdesk/organization-context?external_id=999')->assertOk()->assertJsonPath('data.organization', null);
+        // Another spelling of the Helpdesk system names the same link.
+        $this->api('/v3/helpdesk/organization-context?external_system=faveo_helpdesk&external_id=1207')->assertOk()->assertJsonPath('data.organization.id', $org->id);
         $this->api('/v3/helpdesk/organization-context')->assertStatus(412);
     }
 
@@ -200,6 +202,9 @@ class HelpdeskContextTest extends DBTestCase
 
         $this->api('/v3/helpdesk/search?q=55500011')->assertOk()->assertJsonPath('data.results.0.type', 'order')->assertJsonPath('data.results.0.id', $order->id);
         $this->api('/v3/helpdesk/search?q=INV-SEARCH-1')->assertOk()->assertJsonPath('data.results.0.type', 'invoice')->assertJsonPath('data.results.0.id', $invoice->id);
+        // Numbers are shown as "#55500011": typed with the "#", they are still found.
+        $this->api('/v3/helpdesk/search?q='.urlencode('#55500011'))->assertOk()->assertJsonPath('data.results.0.type', 'order')->assertJsonPath('data.results.0.id', $order->id);
+        $this->api('/v3/helpdesk/search?q='.urlencode('#INV-SEARCH-1'))->assertOk()->assertJsonPath('data.results.0.type', 'invoice')->assertJsonPath('data.results.0.id', $invoice->id);
 
         $licence = $this->api('/v3/helpdesk/search?q=LICSEARCH0000025')->assertOk()->assertJsonPath('data.results.0.type', 'licence');
         $this->assertStringNotContainsString('LICSEARCH0000025', (string) $licence->getContent());

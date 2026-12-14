@@ -174,6 +174,112 @@ class OrganizationControllerTest extends DBTestCase
         $this->deleteJson("/organizations/{$a->id}/external-refs/faveo")->assertNotFound();
     }
 
+    public function test_deleting_an_organisation_releases_its_external_links(): void
+    {
+        $this->actingAs($this->admin);
+        $gone = Organization::factory()->create();
+        $other = Organization::factory()->create();
+        $this->putJson("/organizations/{$gone->id}/external-refs/faveo", ['external_id' => 'acme-ref-1'])->assertOk();
+        Event::fake([OrganizationChanged::class]);
+
+        $this->deleteJson("/organizations/{$gone->id}")->assertOk();
+
+        // The organization.deleted webhook still names the link the organisation had.
+        Event::assertDispatched(OrganizationChanged::class, fn (OrganizationChanged $e): bool => $e->type === OrganizationChanged::DELETED
+            && (array) \App\Services\Organization\OrganizationPresenter::externalRefMap($e->organization) === ['faveo' => 'acme-ref-1']);
+        $this->assertDatabaseMissing('organization_external_refs', ['organization_id' => $gone->id]);
+        $this->putJson("/organizations/{$other->id}/external-refs/faveo", ['external_id' => 'acme-ref-1'])->assertOk();
+        $this->postJson('/organizations/match', ['items' => [['external_id' => 'acme-ref-1']]])->assertOk()
+            ->assertJsonPath('data.results.0.status', 'matched')->assertJsonPath('data.results.0.organization.id', $other->id);
+
+        // A link a deleted organisation still holds (from before links were released) is freed too.
+        $older = Organization::factory()->create();
+        $older->externalRefs()->create(['system' => 'faveo', 'external_id' => 'acme-ref-2']);
+        $older->delete();
+        $this->putJson("/organizations/{$other->id}/external-refs/jira", ['external_id' => 'acme-ref-2'])->assertOk();
+        $this->putJson("/organizations/{$other->id}/external-refs/faveo", ['external_id' => 'acme-ref-2'])->assertOk();
+        $this->assertDatabaseMissing('organization_external_refs', ['organization_id' => $older->id]);
+    }
+
+    public function test_spellings_of_the_helpdesk_system_are_one_system(): void
+    {
+        $this->actingAs($this->admin);
+        $a = Organization::factory()->create();
+        $b = Organization::factory()->create();
+        $this->putJson("/organizations/{$a->id}/external-refs/faveo_helpdesk", ['external_id' => '42'])->assertOk()->assertJsonPath('data.system', 'faveo');
+
+        // One Helpdesk organisation, one organisation here, whichever spelling is used.
+        foreach (['faveo', 'faveo-helpdesk', 'FAVEO_HELPDESK'] as $system) {
+            $this->putJson("/organizations/{$b->id}/external-refs/{$system}", ['external_id' => '42'])
+                ->assertStatus(409)->assertJsonPath('code', 'external_ref_taken')->assertJsonPath('data.organization_id', $a->id);
+        }
+        $this->getJson('/organizations?external_system=faveo-helpdesk&external_id=42')->assertOk()
+            ->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.id', $a->id);
+
+        // And one Helpdesk link per organisation: a second spelling moves the link, it does not add one.
+        $this->putJson("/organizations/{$b->id}/external-refs/faveo", ['external_id' => '900'])->assertOk();
+        $this->putJson("/organizations/{$b->id}/external-refs/faveo_helpdesk", ['external_id' => '901'])->assertOk();
+        $this->getJson("/organizations/{$b->id}")->assertOk()
+            ->assertJsonCount(1, 'data.external_refs')
+            ->assertJsonPath('data.external_refs.0.system', 'faveo')
+            ->assertJsonPath('data.external_refs.0.external_id', '901');
+        $this->deleteJson("/organizations/{$b->id}/external-refs/faveo-helpdesk")->assertOk();
+        $this->assertDatabaseMissing('organization_external_refs', ['organization_id' => $b->id]);
+    }
+
+    public function test_sending_the_same_link_again_changes_nothing(): void
+    {
+        $this->actingAs($this->admin);
+        $org = Organization::factory()->create();
+        $body = ['external_id' => '778', 'external_url' => 'https://helpdesk.example.test/organizations/778'];
+        Event::fake([OrganizationChanged::class]);
+
+        $this->putJson("/organizations/{$org->id}/external-refs/faveo", $body)->assertOk();
+        $this->putJson("/organizations/{$org->id}/external-refs/faveo", $body)->assertOk()->assertJsonPath('data.external_id', '778');
+        $this->putJson("/organizations/{$org->id}/external-refs/faveo_helpdesk", $body)->assertOk();
+
+        Event::assertDispatchedTimes(OrganizationChanged::class, 1);
+        $linked = fn (): int => DB::table('activity_log')->where('subject_id', $org->id)->where('description', 'Organisation linked to faveo')->count();
+        $this->assertSame(1, $linked());
+
+        // A real change (another URL) is still recorded and announced.
+        $this->putJson("/organizations/{$org->id}/external-refs/faveo", ['external_id' => '778', 'external_url' => 'https://helpdesk.example.test/o/778'])->assertOk();
+        Event::assertDispatchedTimes(OrganizationChanged::class, 2);
+        $this->assertSame(2, $linked());
+    }
+
+    public function test_the_link_repair_migration_releases_deleted_links_and_merges_spellings(): void
+    {
+        $now = now();
+        $gone = Organization::factory()->create();
+        $first = Organization::factory()->create();
+        $later = Organization::factory()->create();
+        $both = Organization::factory()->create();
+        $row = fn (Organization $o, string $system, string $id, int $minutes): array => ['organization_id' => $o->id, 'system' => $system, 'external_id' => $id, 'created_at' => $now->copy()->addMinutes($minutes), 'updated_at' => $now->copy()->addMinutes($minutes)];
+        DB::table('organization_external_refs')->insert([
+            $row($gone, 'faveo', 'gone-1', 0),
+            $row($first, 'faveo_helpdesk', '42', 1),
+            $row($later, 'faveo', '42', 2),
+            $row($later, 'faveo-helpdesk', '43', 3),
+            $row($both, 'faveo', '900', 4),
+            $row($both, 'faveo_helpdesk', '901', 5),
+            $row($both, 'jira', 'ACME-1', 6),
+        ]);
+        $gone->delete();
+
+        (require base_path('database/migrations/2026_12_14_000001_normalise_organization_external_refs.php'))->up();
+
+        $links = DB::table('organization_external_refs')->orderBy('organization_id')->orderBy('system')->get(['organization_id', 'system', 'external_id'])
+            ->map(fn ($r): string => $r->organization_id.':'.$r->system.':'.$r->external_id)->all();
+        // The link made first wins: #42 stays with $first, $later keeps its own #43, $both keeps #900.
+        $this->assertSame([
+            $first->id.':faveo:42',
+            $later->id.':faveo:43',
+            $both->id.':faveo:900',
+            $both->id.':jira:ACME-1',
+        ], $links);
+    }
+
     public function test_creating_with_an_external_ref_linked_elsewhere_is_409_and_creates_nothing(): void
     {
         $this->registerV3Routes();
@@ -521,7 +627,7 @@ class OrganizationControllerTest extends DBTestCase
         $this->postJson("/organizations/{$id}/members", ['user_ids' => [$jane->id]])->assertOk();
         $this->putJson("/organizations/{$id}/external-refs/faveo_helpdesk", ['external_id' => '1207'])->assertOk();
         $this->getJson("/organizations/{$id}")->assertOk()
-            ->assertJsonPath('data.external_refs.0.system', 'faveo_helpdesk')
+            ->assertJsonPath('data.external_refs.0.system', 'faveo')
             ->assertJsonPath('data.external_refs.0.system_label', 'Faveo Helpdesk');
         $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['role' => 'technical_contact'])->assertOk();
         $this->patchJson("/organizations/{$id}/members/{$jane->id}", ['is_primary' => true])->assertOk();

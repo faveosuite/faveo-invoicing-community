@@ -37,15 +37,19 @@ class HelpdeskSearch
             $results[$row['type'].':'.$row['id']] ??= $row;
         };
 
+        // Order and invoice numbers are shown as "#99000001" everywhere, so they are often typed
+        // (or pasted) that way: a leading "#" is not part of the number.
+        $number = (string) preg_replace('/^#\s*/', '', $q);
+
         // orders.number is an integer column: MySQL would read "acme" as 0 and "12ab" as 12.
-        if ($want('order') && ctype_digit($q)) {
-            foreach (Order::with(['productRelation:id,name', 'user:id,email'])->where('number', $q)->limit($limit)->get() as $order) {
+        if ($want('order') && ctype_digit($number)) {
+            foreach (Order::with(['productRelation:id,name', 'user:id,email'])->where('number', $number)->limit($limit)->get() as $order) {
                 $push($this->orderRow($order, 'order'));
             }
         }
 
-        if ($want('invoice')) {
-            foreach (Invoice::with('user:id,email')->where('number', $q)->limit($limit)->get() as $invoice) {
+        if ($want('invoice') && $number !== '') {
+            foreach (Invoice::with('user:id,email')->where('number', $number)->limit($limit)->get() as $invoice) {
                 $push([
                     'type' => 'invoice',
                     'id' => $invoice->id,

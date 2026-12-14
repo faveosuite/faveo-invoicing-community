@@ -234,6 +234,33 @@ describe('HelpdeskWebhooks.vue', () => {
         expect(globalThis.mockHttp.history.post.some(r => r.url.endsWith('/5/test'))).toBe(true)
     })
 
+    it('keeps focus on Send test and Turn on/off while the list reloads', async () => {
+        globalThis.mockHttp.onPatch(/\/helpdesk\/webhooks\/5$/).reply(200, { data: {} })
+        globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/test$/).reply(200, { data: { delivered: true } })
+        const wrapper = mount(HelpdeskWebhooks, {
+            attachTo: document.body,
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'AppModal', 'TextField', 'action-button', 'DeleteModal', 'spinner-loader'],
+                directives: { tooltip: {} },
+            },
+        })
+        await flushPromises()
+
+        for (const action of ['test', 'toggle']) {
+            const button = wrapper.find(`[data-test="endpoint-5"] [data-test="${action}"]`)
+            button.element.focus()
+            await button.trigger('click')
+            // While the list reloads the rows stay in place; no spinner takes the table's place.
+            expect(wrapper.find('spinner-loader-stub').exists()).toBe(false)
+            await flushPromises()
+            expect(button.element.isConnected).toBe(true)
+            expect(document.activeElement).toBe(button.element)
+        }
+        expect(globalThis.mockHttp.history.get.filter(r => /\/helpdesk\/webhooks$/.test(r.url))).toHaveLength(3)
+        wrapper.unmount()
+    })
+
     it('shows a failed test as an error with the reason, not as a success', async () => {
         globalThis.mockHttp.onPost(/\/helpdesk\/webhooks\/5\/test$/).reply(200, {
             success: true, message: 'The test delivery failed: HTTP 500.', data: { delivered: false, response_code: 500 },

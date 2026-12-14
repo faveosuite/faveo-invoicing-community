@@ -56,6 +56,38 @@ describe('OrganizationSuggestions.vue', () => {
         expect(btn.attributes('type')).toBe('button')
     })
 
+    it('keeps focus on Refresh while it runs and ignores a second press', async () => {
+        let finish
+        globalThis.mockHttp.onPost(/\/organization-suggestions\/refresh$/).reply(() => new Promise(resolve => { finish = () => resolve([200, { data: {} }]) }))
+        const wrapper = mount(OrganizationSuggestions, {
+            attachTo: document.body,
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { AppAlert: true, AppModal: true, DynamicSelect: true, 'action-button': true, loader: true, RouterLink: RouterLinkStub },
+                directives: { tooltip: {} },
+            },
+        })
+        await flushPromises()
+
+        const btn = wrapper.find('[data-test="refresh"]')
+        btn.element.focus()
+        await btn.trigger('click')
+        await flushPromises()
+        // Disabling the button would drop focus to the page: it is marked busy instead.
+        expect(btn.attributes('disabled')).toBeUndefined()
+        expect(btn.attributes('aria-disabled')).toBe('true')
+        expect(btn.attributes('aria-busy')).toBe('true')
+        expect(document.activeElement).toBe(btn.element)
+        await btn.trigger('click')
+        expect(globalThis.mockHttp.history.post.filter(r => r.url.endsWith('/refresh'))).toHaveLength(1)
+
+        finish()
+        await flushPromises()
+        expect(btn.attributes('aria-disabled')).toBe('false')
+        expect(document.activeElement).toBe(btn.element)
+        wrapper.unmount()
+    })
+
     it('accepts with the edited name', async () => {
         globalThis.mockHttp.onPost(/\/organization-suggestions\/5\/accept$/).reply(201, { message: 'ok', data: { organization_id: 9 } })
         const wrapper = mountPage()

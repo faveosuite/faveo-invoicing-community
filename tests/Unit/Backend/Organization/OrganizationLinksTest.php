@@ -109,6 +109,9 @@ class OrganizationLinksTest extends DBTestCase
             ->assertJsonPath('data.results.0.path', '/users/'.$this->jane->id);
         $this->getJson('/admin-search?q=98765431')->assertOk()->assertJsonPath('data.results.0.path', '/orders/'.$order->id);
         $this->getJson('/admin-search?q=QWLINK-INV-1')->assertOk()->assertJsonPath('data.results.0.path', '/invoices/'.$invoice->id);
+        // Typed as the app shows them ("#98765431"), numbers are still found.
+        $this->getJson('/admin-search?q='.urlencode('#98765431'))->assertOk()->assertJsonPath('data.results.0.path', '/orders/'.$order->id);
+        $this->getJson('/admin-search?q='.urlencode('#QWLINK-INV-1'))->assertOk()->assertJsonPath('data.results.0.path', '/invoices/'.$invoice->id);
         $this->getJson('/admin-search?q=a')->assertStatus(412);
     }
 
