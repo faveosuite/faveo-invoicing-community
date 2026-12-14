@@ -21,7 +21,6 @@ export default [
     // Old plan links (orders, activity log) open the plan's product pricing
     { path: '/products/plans/:id/edit',     component: { render: () => null }, beforeEnter: planToPricing },
     { path: '/products/:id/pricing',        component: () => import('../../pages/admin/products/pricing/ProductPricing.vue'),  meta: { title: 'Pricing',      titleKey: 'message.pricing_edit' } },
-    { path: '/products/groups/:id/pricing', component: () => import('../../pages/admin/products/pricing/GroupPricing.vue'),    meta: { title: 'Compare Pricing', titleKey: 'message.pricing_compare' } },
     { path: '/products/features',           component: () => import('../../pages/admin/products/features/FeatureIndex.vue'),   meta: { title: 'Features',     titleKey: 'message.features' } },
     { path: '/products/coupons',            component: () => import('../../pages/admin/products/coupons/CouponIndex.vue'),       meta: { title: 'All Coupons',  titleKey: 'message.all_coupons' } },
     { path: '/products/coupons/create',     component: () => import('../../pages/admin/products/coupons/CouponCreate.vue'),     meta: { title: 'Create New Coupon', titleKey: 'message.create_new_coupon' } },

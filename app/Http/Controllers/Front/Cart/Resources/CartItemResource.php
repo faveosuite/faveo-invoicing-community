@@ -40,7 +40,8 @@ class CartItemResource extends JsonResource
             'require_domain' => $this->needsDomain(), // @phpstan-ignore method.notFound
             'billing_cycle' => $this->billing_cycle, // @phpstan-ignore property.notFound
             // Product-level edit permissions (drive which steppers are editable).
-            'can_modify_quantity' => (bool) $this->product?->can_modify_quantity, // @phpstan-ignore property.notFound
+            // More than 1 only for a service: a licensed order makes one license
+            'can_modify_quantity' => (bool) $this->product?->can_modify_quantity && ! $this->product?->issues_license, // @phpstan-ignore property.notFound
             // Extras the customer can add to this plan (signed-in carts only; guests pick them after logging in).
             // Each extra shows as its own line under the plan, so it carries its own subtotal.
             'extras' => $request->user() ? array_map(fn (array $e): array => [

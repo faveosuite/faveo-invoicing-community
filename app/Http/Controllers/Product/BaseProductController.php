@@ -63,7 +63,8 @@ class BaseProductController extends ExtendedBaseProductController
             return false;
         }
 
-        return $product->can_modify_quantity == 1;
+        // More than 1 only for a service: a licensed order makes one license
+        return $product->can_modify_quantity == 1 && ! $product->issues_license;
     }
 
     /**

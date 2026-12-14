@@ -22,6 +22,11 @@ describe('PlanCard.vue', () => {
         expect(w.find('.store-card-today').text()).toBe('message.store_pay_today message.store_renews_at')
     })
 
+    it('shows the admin\'s note under a paid price, and none without one', () => {
+        expect(card('1 Year', { plans: [month, { ...year, note: 'Billed yearly' }] }).find('.store-card-note').text()).toBe('Billed yearly')
+        expect(card('1 Month').find('.store-card-note').exists()).toBe(false)
+    })
+
     it('with a page term, follows it and offers no choice of its own', () => {
         const w = card('1 Month')
         expect(w.find('.store-card-period').exists()).toBe(false)

@@ -7,6 +7,8 @@ jest.mock('@/validations/admin/productValidations', () => ({ productSchema: {} }
 
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
+import DeliveryCard from '@/pages/admin/products/components/DeliveryCard.vue'
+import StoreCard from '@/pages/admin/products/components/StoreCard.vue'
 import ProductCreate from '@/pages/admin/products/ProductCreate'
 import { successHandler, errorHandler } from '@/helpers/responseHandler'
 
@@ -28,6 +30,8 @@ describe('ProductCreate.vue', () => {
             data: { tax_classes: [{ id: 1, name: 'Standard' }] },
         })
         globalThis.mockHttp.onPost(/\/product$/).reply(201, { data: { id: 1 } })
+        globalThis.mockHttp.onGet(/\/product\/create-options/).reply(200, { data: { github_status: true } })
+        globalThis.mockHttp.onGet(/\/entitlements/).reply(200, { data: { entitlements: [{ code: 'updates', label: 'Updates', type: 'date', is_active: true }] } })
 
         wrapper = mount(ProductCreate, {
             global: {
@@ -93,6 +97,15 @@ describe('ProductCreate.vue', () => {
         expect(mockPush).toHaveBeenCalledWith('/products')
     })
 
+    it('has the same Delivery and Store cards as the edit page, GitHub as Settings say', async () => {
+        await flushPromises()
+        const delivery = wrapper.findComponent(DeliveryCard)
+        expect(delivery.exists()).toBe(true)
+        expect(delivery.props('githubEnabled')).toBe(true)
+        expect(delivery.props('dateFeatures').map(f => f.code)).toEqual(['updates'])
+        expect(wrapper.findComponent(StoreCard).exists()).toBe(true)
+    })
+
     it('sends every field, with switches as 1/0, in a fixed order', async () => {
         await flushPromises()
         Object.assign(wrapper.vm.form, {
@@ -107,12 +120,15 @@ describe('ProductCreate.vue', () => {
 
         const fd = globalThis.mockHttp.history.post.find(r => /\/product$/.test(r.url)).data
         expect([...fd.entries()]).toEqual([
-            ['name', 'P'], ['product_type', 'addon'], ['config_file_path', 'c'], ['license_file_path', ''],
+            ['name', 'P'], ['product_type', 'addon'], ['downloads_limited_by', ''], ['config_file_path', 'c'], ['license_file_path', ''],
             ['product_path', 'pp'], ['group', '3'], ['parent', ''], ['description', 'd'], ['short_description', 's'],
             ['product_description', 'pd'], ['product_sku', 'SKU'],
             ['highlight', '0'], ['add_to_contact', '1'],
             ['can_modify_quantity', '1'], ['require_domain', '0'], ['hidden', '1'], ['invoice_hidden', '0'],
-            ['whatsapp_integration', '1'], ['tax_status', '1'], ['tax_class_id', '7'],
+            ['whatsapp_integration', '1'], ['tax_status', '1'],
+            // What customers get, from the Delivery card: a new product starts as downloadable software with a license
+            ['downloadable', '1'], ['keep_old_downloads', '1'], ['issues_license', '1'],
+            ['tax_class_id', '7'], ['github_owner', ''], ['github_repository', ''],
         ])
     })
 

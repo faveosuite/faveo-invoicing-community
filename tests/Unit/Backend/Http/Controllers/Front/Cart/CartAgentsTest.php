@@ -550,10 +550,20 @@ class CartAgentsTest extends DBTestCase
         $this->assertEqualsWithDelta(100.0, $line->lineTotal(), 0.001); // one licence, charged once
     }
 
-    public function test_quantity_still_changes_on_a_product_that_allows_it(): void
+    public function test_a_licensed_product_stays_at_one_even_if_it_allowed_more(): void
     {
         [$product, $plan] = $this->product(price: 100);
-        \DB::table('products')->where('id', $product->id)->update(['can_modify_quantity' => 1]);
+        \DB::table('products')->where('id', $product->id)->update(['can_modify_quantity' => 1, 'issues_license' => 1]); // set before the rule
+        $this->service->addItem($this->request(), ['product_id' => $product->id, 'plan_id' => $plan->id]);
+        $this->service->updateItem($this->request(), $this->line()->id, ['quantity' => 3]);
+
+        $this->assertSame(1, $this->line()->quantity); // one order makes one license
+    }
+
+    public function test_quantity_still_changes_on_a_service_that_allows_it(): void
+    {
+        [$product, $plan] = $this->product(price: 100);
+        \DB::table('products')->where('id', $product->id)->update(['can_modify_quantity' => 1, 'issues_license' => 0]);
         $this->service->addItem($this->request(), ['product_id' => $product->id, 'plan_id' => $plan->id]);
         $this->service->updateItem($this->request(), $this->line()->id, ['quantity' => 3]);
         $this->service->addItem($this->request(), ['product_id' => $product->id, 'plan_id' => $plan->id]);

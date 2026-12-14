@@ -12,10 +12,8 @@ use Illuminate\Support\Carbon;
  * decides what happens at renewal:
  *
  *  - subscription: ends with the subscription, so it follows every renewal and plan change
- *  - custom:       N days / months / years from purchase; a renewal adds N again, from the
- *                  current end, or from today when it has already ended
- *  - month_end:    the last day of this month; a renewal moves it to the next month's end
- *  - year_end:     31 December of this year; a renewal moves it to the next year's end
+ *  - custom:       N days / months / years from purchase, given once: a renewal keeps the end
+ *                  it has (so a monthly plan with 1 year of updates doesn't stack a year a month)
  *  - fixed:        one date
  *  - never:        no end
  *
@@ -23,7 +21,7 @@ use Illuminate\Support\Carbon;
  */
 final class DateRules
 {
-    public const array ENDS = ['subscription', 'custom', 'month_end', 'year_end', 'fixed', 'never'];
+    public const array ENDS = ['subscription', 'custom', 'fixed', 'never'];
 
     public const array UNITS = ['day', 'month', 'year'];
 
@@ -91,22 +89,20 @@ final class DateRules
      */
     public static function ends(array $rule, string $event, ?string $current, ?string $subscriptionEnd): ?string
     {
-        $today = Carbon::today();
-        // A renewal continues from a date still running; anything else starts today.
-        $from = $event === 'renewal' && $current !== null && Carbon::parse($current)->gte($today) ? Carbon::parse($current) : null;
-
         if ($rule['ends'] === 'subscription') {
             return $subscriptionEnd; // as given, time included: old columns keep the exact subscription end
         }
+        // A custom length is given once: a renewal keeps the end it has. A plan change starts it again.
+        if ($rule['ends'] === 'custom' && $event === 'renewal' && $current !== null) {
+            return $current;
+        }
 
         $end = match ($rule['ends']) {
-            'custom' => ($from ?? $today)->copy()->{match ($rule['unit'] ?? 'day') {
+            'custom' => Carbon::today()->{match ($rule['unit'] ?? 'day') {
                 'month' => 'addMonthsNoOverflow',
                 'year' => 'addYearsNoOverflow',
                 default => 'addDays',
             }}((int) ($rule['every'] ?? 0)),
-            'month_end' => $from ? $from->copy()->addMonthNoOverflow()->endOfMonth() : $today->copy()->endOfMonth(),
-            'year_end' => $from ? $from->copy()->addYearNoOverflow()->endOfYear() : $today->copy()->endOfYear(),
             'fixed' => Carbon::parse((string) ($rule['date'] ?? '')),
             default => null,
         };

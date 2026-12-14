@@ -65,6 +65,17 @@ class DatabaseSeeder extends Seeder
         $this->seedEmailCatalog();
         $this->seedInvoiceReminderTask();
         $this->moveLegacyAutoRenewals(); // after the templates: it sends auto-renewal emails
+        $this->quantityOnlyForServices();
+    }
+
+    /**
+     * Buying more than 1 is only for services now: a licensed product's order makes one license and one
+     * subscription whatever its quantity, so "3" was charged three times for one. Licensed products stop
+     * offering it; more capacity is sold as extras (Agents). Safe to run again.
+     */
+    public function quantityOnlyForServices(): void
+    {
+        DB::table('products')->where('can_modify_quantity', 1)->where('issues_license', 1)->update(['can_modify_quantity' => 0]);
     }
 
     /**

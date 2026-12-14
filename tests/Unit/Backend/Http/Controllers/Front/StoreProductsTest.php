@@ -64,6 +64,14 @@ class StoreProductsTest extends DBTestCase
         $this->assertNull($offer['renew']);
     }
 
+    public function test_the_admins_price_note_goes_to_the_store_card(): void
+    {
+        $plan = Plan::factory()->create(['days' => 365]);
+        PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 50, 'offer_price' => 0, 'renew_price' => 50, 'price_description' => 'Billed yearly']);
+
+        $this->assertSame('Billed yearly', $plan->load('planPrice', 'periods')->offer('USD')['note']);
+    }
+
     public function test_a_plan_with_unlimited_agents_can_be_renewed_without_an_agent_price(): void
     {
         $product = Product::factory()->create();

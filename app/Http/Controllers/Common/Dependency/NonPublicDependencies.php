@@ -66,7 +66,8 @@ class NonPublicDependencies extends BaseDependencyController
                 $query->where('code', 'like', likePattern($searchQuery));
             });
 
-        return $this->get('currencies', $baseQuery, fn ($item): array => ['id' => $item->code, 'name' => $item->code]);
+        // symbol and label (the full name) for screens that show more than the code
+        return $this->get('currencies', $baseQuery, fn ($item): array => ['id' => $item->code, 'name' => $item->code, 'symbol' => $item->symbol, 'label' => $item->name]);
     }
 
     /**

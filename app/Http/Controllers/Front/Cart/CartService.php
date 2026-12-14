@@ -444,9 +444,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
         return (int) $planId;
     }
 
+    /** More than 1 in the cart: only a service (no license), as a licensed order makes a single license */
     private function canModifyQuantity(?int $productId): bool
     {
-        return (bool) Product::whereKey($productId)->value('can_modify_quantity');
+        return Product::whereKey($productId)->where('can_modify_quantity', 1)->where('issues_license', 0)->exists();
     }
 
     private function itemProductId(Request $request, int|string $itemId): ?int
