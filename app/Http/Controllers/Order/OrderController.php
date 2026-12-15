@@ -313,9 +313,15 @@ class OrderController extends BaseOrderController
         try {
             $logs = Order::find($orderId)->installationLogs ?? collect();
 
-            $installationDetails = $logs->map(function ($log): array {
+            // Same rule as the orders list (Version column, Active / Inactive installation
+            // filters): checked in within the last ACTIVE_INSTALL_DAYS days. now()->diffInDays()
+            // is signed since Carbon 3, so a past date gave a negative number and every
+            // installation, however old, showed as Active.
+            $threshold = now()->subDays(OrderSearchController::ACTIVE_INSTALL_DAYS);
+
+            $installationDetails = $logs->map(function ($log) use ($threshold): array {
                 $lastActive = $log->installation_last_active_date;
-                $isActive = $lastActive && now()->diffInDays($lastActive) <= 7;
+                $isActive = $lastActive && $lastActive->greaterThanOrEqualTo($threshold);
 
                 return [
                     'path' => $log->installation_domain,
@@ -326,7 +332,9 @@ class OrderController extends BaseOrderController
                 ];
             })->values()->all();
 
-            return successResponse('', $installationDetails);
+            // Always a list: successResponse() drops an empty "data", and API callers (the
+            // Faveo Helpdesk app reads $.data) then got null instead of "no installations".
+            return response()->json(['success' => true, 'data' => $installationDetails]);
         } catch (Exception $exception) {
             \Logger::exception($exception);
 
