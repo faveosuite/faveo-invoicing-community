@@ -87,7 +87,7 @@
       <SettingsSection id="profile-sec-4" :title="__('message.settings_preferences')" :description="__('message.settings_preferences_hint')">
         <div class="grid gap-x-4 md:grid-cols-2">
           <dynamic-select name="timezone_id" panel="client" :label="__('message.timezone')" :required="true"
-                          :apiEndpoint="`${baseUrl}/dependency/time-zones`" data_key="time_zones" optionLabel="name"
+                          :apiEndpoint="`${baseUrl}/dependency/time-zones`" dataKey="time_zones" optionLabel="name"
                           :value="selectedTimezone" :onChange="onTimezoneChange" />
         </div>
       </SettingsSection>
