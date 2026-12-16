@@ -70,6 +70,8 @@ final class RecordPresenter
             'auto_renew_state' => $subscription->autoRenewState(),
             'expiring' => $daysLeft !== null && $daysLeft >= 0 && $daysLeft <= 30,
             'expired' => $daysLeft !== null && $daysLeft < 0,
+            // the dates the helpdesk's Extend may move for this product (its licence type decides)
+            'extendable' => SubscriptionActions::extendable($subscription),
         ];
     }
 

@@ -96,6 +96,9 @@ paths:
         - { in: query, name: invoices_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
         - { in: query, name: payments_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
         - { in: query, name: include_inactive_orders, schema: { type: boolean, default: false } }
+        - { in: query, name: orders_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }, description: "Which page of orders; `next_page.orders` names the next one (null on the last)" }
+        - { in: query, name: invoices_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: payments_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
       responses:
         "200":
           description: "Context (or `client: null`)"
@@ -114,6 +117,7 @@ paths:
                   invoices: [{ id: 5531, number: "INV-0331", date: "2026-12-01T00:00:00.000000Z", type: renew, status: pending, grand_total: "1180.00", paid: "0.00", balance: "1180.00", currency: USD, due_at: null, updated_at: "2026-12-01T00:00:00.000000Z", order_numbers: ["93744120"], links: { admin_url: "https://billing.example.com/admin/invoices/5531" } }]
                   payments: []
                   has_more: { orders: false, invoices: true, payments: false }
+                  next_page: { orders: null, invoices: 2, payments: null }
         "412":
           $ref: "#/components/responses/Validation"
 
@@ -134,6 +138,9 @@ paths:
         - { in: query, name: orders_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
         - { in: query, name: invoices_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
         - { in: query, name: payments_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
+        - { in: query, name: orders_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }, description: "Which page of orders; `next_page.orders` names the next one (null on the last)" }
+        - { in: query, name: invoices_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: payments_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
       responses:
         "200":
           description: Organisation, summary, up to 20 members, orders, invoices and payments
@@ -407,7 +414,8 @@ paths:
       summary: Extend subscription dates
       description: |
         Pushes the chosen dates out by `days` (1 to `HELPDESK_MAX_EXTEND_DAYS`, default 90), only for dates the
-        product's licence type allows staff to set. Scope `helpdesk.subscriptions`.
+        product's licence type allows staff to set (each order's `subscription.extendable` lists them). The answer's
+        `dates` has the new value of each date that moved. Scope `helpdesk.subscriptions`.
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -792,6 +800,8 @@ paths:
       description: |
         Up to 100 items. Rules in order: external reference, single domain (both decisive), then member
         e-mails and name (suggestions only). Each result has `status` `matched`, `ambiguous` or `none`.
+        An organisation unlinked from the item's `external_id` is never offered for it again, and one linked
+        to another external record of the system is only `ambiguous` (a candidate), never `matched`.
         Scope `organizations.read` or `helpdesk.read`.
       requestBody:
         required: true
@@ -968,8 +978,10 @@ paths:
       tags: [Organisations]
       summary: Link the organisation to a helpdesk organisation
       description: |
-        One organisation per (system, external_id); otherwise `409 external_ref_taken` with the other organisation's id.
-        An organisation has one link per system: linking again moves it. `faveo_helpdesk` and `faveo-helpdesk` are
+        One organisation per (system, external_id); otherwise `409 external_ref_taken` with the other organisation's id,
+        unless `replace` is true: then the link moves here from the other organisation. An organisation has one link
+        per system: linking again moves it. A link removed (or moved away) is remembered, and `/organizations/match`
+        no longer offers that organisation for that external record until the two are linked again. `faveo_helpdesk` and `faveo-helpdesk` are
         other spellings of `faveo` and are stored as `faveo`. Sending the link the organisation already has
         (same `external_id`, `external_url` and `meta`) changes nothing: no activity entry and no
         `organization.updated` webhook. Scope `organizations.write`.
@@ -987,6 +999,7 @@ paths:
                 external_id: { type: string, maxLength: 191 }
                 external_url: { type: string, format: uri }
                 meta: { type: object }
+                replace: { type: boolean, default: false, description: Move the external record here when another organisation has it }
       responses:
         "200":
           description: Linked
@@ -1114,6 +1127,7 @@ paths:
         - { in: query, name: organization_id, schema: { type: integer } }
         - { in: query, name: with_trashed, schema: { type: boolean }, description: Include deleted clients (adds deleted_at) }
         - { in: query, name: with_organizations, schema: { type: boolean }, description: "Adds organizations: [{id, name, is_primary}] to each row, primary first ([] when none)" }
+        - { in: query, name: clients_only, schema: { type: boolean }, description: Leave out admin (staff) accounts }
         - { in: query, name: search-query, schema: { type: string }, description: Existing substring search }
       responses:
         "200":
@@ -1223,7 +1237,9 @@ paths:
     post:
       tags: [Lookups]
       summary: Add a note to a client (existing endpoint, optional source and reference)
-      description: Scope `helpdesk.notes`.
+      description: |
+        With a helpdesk token, the agent named in `X-Faveo-Agent` is kept on the note (`meta.agent`) and in the
+        helpdesk activity log, and the note reads as written by them. Scope `helpdesk.notes`.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:

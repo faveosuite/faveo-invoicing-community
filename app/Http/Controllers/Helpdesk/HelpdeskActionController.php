@@ -295,7 +295,7 @@ class HelpdeskActionController extends Controller
             'order_number' => $order->number, 'days' => (int) $data['days'], 'fields' => $fields, 'reason' => $data['reason'] ?? null, 'dates' => $dates,
         ]);
 
-        return $this->ok(['order_id' => $order->id, 'days' => (int) $data['days'], 'subscription' => $actions->subscriptionSnapshot($order)], __('helpdesk.subscription_extended'));
+        return $this->ok(['order_id' => $order->id, 'days' => (int) $data['days'], 'dates' => $dates, 'subscription' => $actions->subscriptionSnapshot($order)], __('helpdesk.subscription_extended'));
     }
 
     /**

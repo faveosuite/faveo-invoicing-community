@@ -796,7 +796,8 @@ class ClientController extends AdvanceSearchController
     public function getUserComments(int $id): JsonResponse
     {
         try {
-            $comments = Comment::with('user:id,first_name,last_name')
+            // the note's writer (updated_by_user_id), not the client it is about
+            $comments = Comment::with('author:id,first_name,last_name')
                 ->where('user_id', $id)->latest()
                 ->get()
                 ->map(fn ($c): array => [
@@ -805,9 +806,7 @@ class ClientController extends AdvanceSearchController
                     'meta' => $c->meta,
                     'created_at' => $c->created_at,
                     'updated_at' => $c->updated_at,
-                    'author' => $c->user
-                        ? trim($c->user->first_name.' '.$c->user->last_name)
-                        : null,
+                    'author' => HelpdeskActor::noteAuthor($c->author ? trim($c->author->first_name.' '.$c->author->last_name) : null, $c->meta),
                 ]);
 
             return successResponse('', $comments);
@@ -829,12 +828,14 @@ class ClientController extends AdvanceSearchController
                 return errorResponse(__('message.user_not_found'), 404);
             }
 
-            // Optional origin of the note, e.g. {"source": "faveo_helpdesk", "reference": "Ticket #123"}.
+            // Optional origin of the note, e.g. {"source": "faveo_helpdesk", "reference": "Ticket #123"},
+            // and the helpdesk agent who wrote it (X-Faveo-Agent) when it comes through a helpdesk token.
             $meta = array_filter([
                 'source' => $request->filled('source') ? Str::limit(trim((string) $request->input('source')), 64, '') : null,
                 'reference' => $request->filled('reference') ? Str::limit(trim((string) $request->input('reference')), 255, '') : null,
                 'reference_url' => filter_var($request->input('reference_url'), FILTER_VALIDATE_URL) && preg_match('#^https?://#i', (string) $request->input('reference_url'))
                     ? Str::limit((string) $request->input('reference_url'), 512, '') : null,
+                'agent' => HelpdeskScopes::tokenId($request) !== null ? HelpdeskActor::agent($request) : null,
             ]);
 
             $comment = Comment::create([
@@ -844,13 +845,17 @@ class ClientController extends AdvanceSearchController
                 'meta' => $meta === [] ? null : $meta,
             ]);
 
+            if (isset($meta['agent'])) {
+                HelpdeskActor::audit($request, 'note_added', $user, ['comment_id' => $comment->id]);
+            }
+
             return successResponse(__('message.saved-successfully'), [
                 'id' => $comment->id,
                 'description' => $comment->description,
                 'meta' => $comment->meta,
                 'created_at' => $comment->created_at,
                 'updated_at' => $comment->updated_at,
-                'author' => trim(auth()->user() instanceof User ? auth()->user()->first_name.' '.auth()->user()->last_name : ''),
+                'author' => HelpdeskActor::noteAuthor(trim(auth()->user() instanceof User ? auth()->user()->first_name.' '.auth()->user()->last_name : ''), $comment->meta),
             ]);
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -923,6 +928,8 @@ class ClientController extends AdvanceSearchController
             )
             // Exact lookups for integrations; search-query stays a substring search.
             ->when($request->filled('email'), fn ($q) => $q->where(DB::raw('LOWER(email)'), Str::lower(trim((string) $request->input('email')))))
+            // clients only: staff and admin accounts are never a helpdesk's customers
+            ->when($request->boolean('clients_only'), fn ($q) => $q->where('role', '!=', 'admin'))
             ->when($request->filled('email_domain'), function ($q) use ($request): void {
                 $domain = DomainNormalizer::normalize((string) $request->input('email_domain'));
                 $domain === null

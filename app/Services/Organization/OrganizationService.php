@@ -8,6 +8,7 @@ use App\Events\Organization\OrganizationChanged;
 use App\Model\Organization\Organization;
 use App\Model\Organization\OrganizationDomain;
 use App\Model\Organization\OrganizationExternalRef;
+use App\Model\Organization\OrganizationLinkDismissal;
 use App\Model\Organization\OrganizationSuggestion;
 use App\User;
 use Illuminate\Support\Facades\DB;
@@ -233,7 +234,7 @@ class OrganizationService
      * The id is stored without surrounding whitespace (OrganizationExternalRef::normalizeId), so a
      * padded copy of an id that is already linked is refused like the id itself.
      *
-     * @param  array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null}  $data
+     * @param  array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null, replace?: bool|null}  $data  replace: move the external record here when another organisation has it
      *
      * @throws ExternalRefTakenException
      * @throws ValidationException the id is blank
@@ -251,9 +252,16 @@ class OrganizationService
         // A link left behind by a deleted organisation is released.
         (clone $others)->whereDoesntHave('organization')->delete();
         $taken = (clone $others)->first();
-        if ($taken) {
+        if ($taken && empty($data['replace'])) {
             throw new ExternalRefTakenException($taken->organization_id);
         }
+        if ($taken) {
+            // "replace": the external record moves here from the organisation that had it, which is
+            // remembered as not being it (the person linking said so)
+            $this->dismiss($taken, $linkedBy, null);
+        }
+        // linked again: this pair is no longer one someone removed
+        OrganizationLinkDismissal::query()->where(['organization_id' => $organization->id, 'system' => $system, 'external_id' => $externalId])->delete();
 
         $values = [
             'external_id' => $externalId,
@@ -263,6 +271,10 @@ class OrganizationService
         $ref = OrganizationExternalRef::firstOrNew(['organization_id' => $organization->id, 'system' => $system]);
         if ($ref->exists && $ref->external_id === $values['external_id'] && $ref->external_url === $values['external_url'] && $ref->meta == $values['meta']) {
             return $ref;
+        }
+        if ($ref->exists && $ref->external_id !== $externalId) {
+            // the organisation's link moves to another record: it is no longer the one it had
+            OrganizationLinkDismissal::record($organization->id, $system, $ref->external_id, $linkedBy);
         }
         $ref->fill($values + ['linked_by' => $linkedBy])->save();
 
@@ -276,16 +288,33 @@ class OrganizationService
         return $ref;
     }
 
-    public function removeExternalRef(Organization $organization, string $system, ?User $actor): bool
+    /**
+     * Unlink the organisation from the system. The pair is remembered as removed, so matching no
+     * longer offers this organisation for that record and nothing links them again by itself.
+     */
+    public function removeExternalRef(Organization $organization, string $system, ?User $actor, ?string $removedBy = null): bool
     {
         $system = OrganizationExternalRef::normalizeSystem($system);
-        $deleted = $organization->externalRefs()->where('system', $system)->delete() > 0;
-        if ($deleted) {
-            $this->log($organization, $actor, 'Organisation unlinked from '.$system, ['system' => $system]);
-            OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['external_refs']);
+        $refs = $organization->externalRefs()->where('system', $system)->get();
+        foreach ($refs as $ref) {
+            $this->dismiss($ref, $removedBy ?? $this->linkedBy($actor), $actor);
         }
 
-        return $deleted;
+        return $refs->isNotEmpty();
+    }
+
+    /**
+     * Remove one link and remember the pair as removed.
+     */
+    private function dismiss(OrganizationExternalRef $ref, ?string $by, ?User $actor): void
+    {
+        OrganizationLinkDismissal::record($ref->organization_id, $ref->system, $ref->external_id, $by);
+        $ref->delete();
+        $organization = Organization::find($ref->organization_id);
+        if ($organization instanceof Organization) {
+            $this->log($organization, $actor, 'Organisation unlinked from '.$ref->system, ['system' => $ref->system, 'external_id' => $ref->external_id, 'unlinked_by' => $by]);
+            OrganizationChanged::dispatch(OrganizationChanged::UPDATED, $organization, null, ['external_refs']);
+        }
     }
 
     /**

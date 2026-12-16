@@ -28,17 +28,18 @@ class CustomerContextService
     public function __construct(private readonly OrganizationRollup $rollup) {}
 
     /**
-     * @param  array{orders: int, invoices: int, payments: int, include_inactive: bool}  $limits
+     * @param  array{orders: int, invoices: int, payments: int, include_inactive: bool, pages?: array{orders?: int, invoices?: int, payments?: int}}  $limits
      * @return array<string, mixed>
      */
     public function forClient(User $client, string $matchedBy, string $value, array $limits): array
     {
         $organizations = $client->organizations()->with('externalRefs')
             ->orderByDesc('organization_user.is_primary')->orderBy('name')->get();
+        $pages = self::pages($limits);
 
-        [$orders, $moreOrders] = $this->orders([$client->id], $limits['orders'], $limits['include_inactive']);
-        [$invoices, $moreInvoices] = $this->invoices([$client->id], $limits['invoices']);
-        [$payments, $morePayments] = $this->payments([$client->id], $limits['payments']);
+        [$orders, $moreOrders] = $this->orders([$client->id], $limits['orders'], $limits['include_inactive'], false, $pages['orders']);
+        [$invoices, $moreInvoices] = $this->invoices([$client->id], $limits['invoices'], false, $pages['invoices']);
+        [$payments, $morePayments] = $this->payments([$client->id], $limits['payments'], false, $pages['payments']);
 
         return [
             'match' => ['by' => $matchedBy, 'value' => $value, 'ambiguous' => false],
@@ -52,21 +53,23 @@ class CustomerContextService
             'invoices' => $invoices,
             'payments' => $payments,
             'has_more' => ['orders' => $moreOrders, 'invoices' => $moreInvoices, 'payments' => $morePayments],
+            'next_page' => self::nextPages($pages, ['orders' => $moreOrders, 'invoices' => $moreInvoices, 'payments' => $morePayments]),
         ];
     }
 
     /**
-     * @param  array{orders: int, invoices: int, payments: int, include_inactive: bool}  $limits
+     * @param  array{orders: int, invoices: int, payments: int, include_inactive: bool, pages?: array{orders?: int, invoices?: int, payments?: int}}  $limits
      * @return array<string, mixed>
      */
     public function forOrganization(Organization $organization, string $matchedBy, array $limits): array
     {
         $organization->loadMissing(OrganizationPresenter::WITH)->loadCount('members');
         $memberIds = $organization->memberIds();
+        $pages = self::pages($limits);
 
-        [$orders, $moreOrders] = $this->orders($memberIds, $limits['orders'], $limits['include_inactive'], true);
-        [$invoices, $moreInvoices] = $this->invoices($memberIds, $limits['invoices'], true);
-        [$payments, $morePayments] = $this->payments($memberIds, $limits['payments'], true);
+        [$orders, $moreOrders] = $this->orders($memberIds, $limits['orders'], $limits['include_inactive'], true, $pages['orders']);
+        [$invoices, $moreInvoices] = $this->invoices($memberIds, $limits['invoices'], true, $pages['invoices']);
+        [$payments, $morePayments] = $this->payments($memberIds, $limits['payments'], true, $pages['payments']);
 
         $members = $organization->members()
             ->select('users.id', 'users.first_name', 'users.last_name', 'users.email')
@@ -88,6 +91,40 @@ class CustomerContextService
             'invoices' => $invoices,
             'payments' => $payments,
             'has_more' => ['members' => count($memberIds) > 20, 'orders' => $moreOrders, 'invoices' => $moreInvoices, 'payments' => $morePayments],
+            'next_page' => self::nextPages($pages, ['orders' => $moreOrders, 'invoices' => $moreInvoices, 'payments' => $morePayments]),
+        ];
+    }
+
+    /**
+     * The page asked for of each list (1 = the latest).
+     *
+     * @param  array{pages?: array{orders?: int, invoices?: int, payments?: int}}  $limits
+     * @return array{orders: int, invoices: int, payments: int}
+     */
+    private static function pages(array $limits): array
+    {
+        $pages = $limits['pages'] ?? [];
+
+        return [
+            'orders' => max(1, (int) ($pages['orders'] ?? 1)),
+            'invoices' => max(1, (int) ($pages['invoices'] ?? 1)),
+            'payments' => max(1, (int) ($pages['payments'] ?? 1)),
+        ];
+    }
+
+    /**
+     * The next page of each list, or null when this one was its last.
+     *
+     * @param  array{orders: int, invoices: int, payments: int}  $pages
+     * @param  array{orders: bool, invoices: bool, payments: bool}  $more
+     * @return array{orders: int|null, invoices: int|null, payments: int|null}
+     */
+    private static function nextPages(array $pages, array $more): array
+    {
+        return [
+            'orders' => $more['orders'] ? $pages['orders'] + 1 : null,
+            'invoices' => $more['invoices'] ? $pages['invoices'] + 1 : null,
+            'payments' => $more['payments'] ? $pages['payments'] + 1 : null,
         ];
     }
 
@@ -150,7 +187,7 @@ class CustomerContextService
      * @param  list<int>  $userIds
      * @return array{0: list<array<string, mixed>>, 1: bool}
      */
-    private function orders(array $userIds, int $limit, bool $includeInactive, bool $withClient = false): array
+    private function orders(array $userIds, int $limit, bool $includeInactive, bool $withClient = false, int $page = 1): array
     {
         $rows = Order::with([...RecordPresenter::ORDER_WITH, 'installationLogs'])
             ->whereIn('client', $userIds)
@@ -161,6 +198,7 @@ class CustomerContextService
                     ->orWhereDoesntHave('subscription')))
             ->orderByDesc(Subscription::select('ends_at')->whereColumn('subscriptions.order_id', 'orders.id')->limit(1))
             ->orderByDesc('id')
+            ->offset(($page - 1) * $limit)
             ->limit($limit + 1)
             ->get();
 
@@ -187,11 +225,12 @@ class CustomerContextService
      * @param  list<int>  $userIds
      * @return array{0: list<array<string, mixed>>, 1: bool}
      */
-    private function invoices(array $userIds, int $limit, bool $withClient = false): array
+    private function invoices(array $userIds, int $limit, bool $withClient = false, int $page = 1): array
     {
         $rows = Invoice::with(['orders:orders.id,number', 'user:id,first_name,last_name,email'])
             ->whereIn('user_id', $userIds)
             ->orderByDesc('date')->orderByDesc('id')
+            ->offset(($page - 1) * $limit)
             ->limit($limit + 1)
             ->get();
 
@@ -202,11 +241,12 @@ class CustomerContextService
      * @param  list<int>  $userIds
      * @return array{0: list<array<string, mixed>>, 1: bool}
      */
-    private function payments(array $userIds, int $limit, bool $withClient = false): array
+    private function payments(array $userIds, int $limit, bool $withClient = false, int $page = 1): array
     {
         $rows = Payment::with([...RecordPresenter::PAYMENT_WITH, 'user:id,first_name,last_name,email'])
             ->whereIn('user_id', $userIds)
             ->orderByDesc('created_at')->orderByDesc('id')
+            ->offset(($page - 1) * $limit)
             ->limit($limit + 1)
             ->get();
 

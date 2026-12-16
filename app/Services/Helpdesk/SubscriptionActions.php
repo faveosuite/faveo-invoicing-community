@@ -92,9 +92,9 @@ final class SubscriptionActions
         }
 
         $subscription = $this->subscription($order);
-        $permissions = LicensePermissionsController::getPermissionsForProduct((int) $subscription->product_id);
+        $extendable = self::extendable($subscription);
 
-        $blocked = array_values(array_filter($fields, fn (string $field): bool => ! ($permissions[self::PERMISSION_MAP[$field]] ?? false) || blank($subscription->$field)));
+        $blocked = array_values(array_diff($fields, $extendable));
         if ($blocked !== []) {
             throw new HelpdeskActionException('field_not_permitted', __('helpdesk.extend_field_not_permitted', ['fields' => implode(', ', $blocked)]), 422, ['fields' => $blocked]);
         }
@@ -129,6 +129,21 @@ final class SubscriptionActions
         if (($response->getData(true)['success'] ?? false) !== true) {
             throw new HelpdeskActionException('reissue_failed', __('message.sorry_something_wrong'), 500);
         }
+    }
+
+    /**
+     * The end dates staff may push out on this subscription: those its product's licence type lets
+     * them set (as "update-license-details" checks) and that are set at all. The helpdesk offers
+     * only these. Each product's permissions are read once per request.
+     *
+     * @return list<string>
+     */
+    public static function extendable(Subscription $subscription): array
+    {
+        $productId = (int) $subscription->product_id;
+        $permissions = once(fn (): array => LicensePermissionsController::getPermissionsForProduct($productId));
+
+        return array_values(array_filter(self::DATE_FIELDS, fn (string $field): bool => ($permissions[self::PERMISSION_MAP[$field]] ?? false) && ! blank($subscription->$field)));
     }
 
     /**

@@ -187,13 +187,17 @@ class HelpdeskContextController extends Controller
             'orders_limit' => ['nullable', 'integer', 'min:1', 'max:25'],
             'invoices_limit' => ['nullable', 'integer', 'min:1', 'max:25'],
             'payments_limit' => ['nullable', 'integer', 'min:1', 'max:25'],
+            // which page of each list (1, the latest, by default); the answer's next_page says whether there is another
+            'orders_page' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'invoices_page' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'payments_page' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'include_inactive_orders' => ['nullable', Rule::in(['0', '1', 0, 1, true, false, 'true', 'false'])],
         ];
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{orders: int, invoices: int, payments: int, include_inactive: bool}
+     * @return array{orders: int, invoices: int, payments: int, include_inactive: bool, pages: array{orders: int, invoices: int, payments: int}}
      */
     private function limits(array $data): array
     {
@@ -202,6 +206,11 @@ class HelpdeskContextController extends Controller
             'invoices' => (int) ($data['invoices_limit'] ?? 5),
             'payments' => (int) ($data['payments_limit'] ?? 5),
             'include_inactive' => filter_var($data['include_inactive_orders'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'pages' => [
+                'orders' => (int) ($data['orders_page'] ?? 1),
+                'invoices' => (int) ($data['invoices_page'] ?? 1),
+                'payments' => (int) ($data['payments_page'] ?? 1),
+            ],
         ];
     }
 }

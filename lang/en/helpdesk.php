@@ -37,6 +37,7 @@ return [
     'idempotency_key_reused' => 'This Idempotency-Key was already used for a different request.',
     'idempotency_in_progress' => 'A request with this Idempotency-Key is still being processed. Try again shortly.',
     'note_by_agent' => '(by :agent from the helpdesk)',
+    'note_author_agent' => ':agent (helpdesk, via :owner)',
     'invoice_sent' => 'Invoice e-mail queued.',
     'invoice_send_throttled' => 'This invoice was sent too often. Try again in :minutes minutes.',
     'mail_not_configured' => 'E-mail sending is turned off or no invoice e-mail template is selected.',

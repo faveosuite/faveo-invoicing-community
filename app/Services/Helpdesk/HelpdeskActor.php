@@ -56,6 +56,21 @@ final class HelpdeskActor
     }
 
     /**
+     * Who a client note reads as written by: the helpdesk agent named when it came from the helpdesk
+     * ("Priya Sharma (helpdesk, via Support Bot)"), else the account that saved it.
+     */
+    public static function noteAuthor(?string $owner, mixed $meta): ?string
+    {
+        $agent = is_array($meta) && is_array($meta['agent'] ?? null) ? $meta['agent'] : [];
+        $name = $agent['name'] ?? $agent['email'] ?? null;
+        if (! is_string($name) || $name === '') {
+            return $owner;
+        }
+
+        return __('helpdesk.note_author_agent', ['agent' => $name, 'owner' => (string) $owner]);
+    }
+
+    /**
      * Activity log entry (log "helpdesk") for an action, caused by the token owner.
      *
      * @param  array<string, mixed>  $properties

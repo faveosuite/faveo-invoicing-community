@@ -7,6 +7,7 @@ namespace App\Services\Organization;
 use App\Model\Organization\Organization;
 use App\Model\Organization\OrganizationDomain;
 use App\Model\Organization\OrganizationExternalRef;
+use App\Model\Organization\OrganizationLinkDismissal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +20,9 @@ use Illuminate\Support\Facades\DB;
  *  3. shared member e-mails              → ambiguous, medium (staff/agent confirms)
  *  4. normalised name                    → ambiguous, low    (never auto-linked)
  *  5. nothing                            → none
- * More than one candidate at any rule is "ambiguous".
+ * More than one candidate at any rule is "ambiguous". An organisation someone unlinked from this
+ * record (OrganizationLinkDismissal) is never offered for it again by rules 2-4, and one already
+ * linked to another record of the system is only a candidate (linking it would move that link).
  */
 class OrganizationMatcher
 {
@@ -46,18 +49,21 @@ class OrganizationMatcher
             }
         }
 
+        // Organisations someone unlinked from this record are not it.
+        $dismissed = OrganizationLinkDismissal::organizationIds($system, $externalId);
+
         // 2. Domain (free-mail domains never match).
         $domains = array_values(array_filter(
             DomainNormalizer::many($item['domains'] ?? []),
             fn (string $d): bool => ! DomainNormalizer::isFreeMail($d),
         ));
         if ($domains !== []) {
-            $orgIds = OrganizationDomain::whereIn('domain', $domains)->whereHas('organization')
-                ->distinct()->pluck('organization_id')->map(fn ($id): int => (int) $id)->all();
-            if (count($orgIds) === 1) {
+            $orgIds = array_values(array_diff(OrganizationDomain::whereIn('domain', $domains)->whereHas('organization')
+                ->distinct()->pluck('organization_id')->map(fn ($id): int => (int) $id)->all(), $dismissed));
+            if (count($orgIds) === 1 && ! $this->linkedElsewhere($orgIds[0], $system, $externalId)) {
                 return $result + $this->decided($orgIds[0], 'domain', 'high');
             }
-            if (count($orgIds) > 1) {
+            if ($orgIds !== []) {
                 return $result + $this->ambiguous(array_map(fn (int $id): array => ['id' => $id, 'matched_by' => 'domain'], $orgIds));
             }
         }
@@ -71,6 +77,7 @@ class OrganizationMatcher
                 ->join('organizations', 'organizations.id', '=', 'organization_user.organization_id')
                 ->whereNull('organizations.deleted_at')
                 ->whereIn(DB::raw('LOWER(users.email)'), $emails->all())
+                ->whereNotIn('organization_user.organization_id', $dismissed)
                 ->groupBy('organization_user.organization_id')
                 ->selectRaw('organization_user.organization_id as id, COUNT(*) as shared')
                 ->orderByDesc('shared')
@@ -87,7 +94,7 @@ class OrganizationMatcher
         // 4. Name.
         $name = Organization::normaliseName((string) ($item['name'] ?? ''));
         if ($name !== '') {
-            $candidates = $this->byNormalisedName($name);
+            $candidates = $this->byNormalisedName($name)->diff($dismissed)->values();
             if ($candidates->isNotEmpty()) {
                 return $result + $this->ambiguous($candidates->map(fn (int $id): array => ['id' => $id, 'matched_by' => 'name'])->values()->all(), 'name', 'low');
             }
@@ -138,6 +145,16 @@ class OrganizationMatcher
             'matched_by' => $c['matched_by'],
             'confidence' => $match['confidence'],
         ], (array) $match['candidates']));
+    }
+
+    /**
+     * The organisation is already linked to another record of the system: linking it here would
+     * move that link, so it is never done without someone choosing it.
+     */
+    private function linkedElsewhere(int $organizationId, string $system, string $externalId): bool
+    {
+        return $externalId !== '' && OrganizationExternalRef::where('organization_id', $organizationId)->where('system', $system)
+            ->where('external_id', '!=', $externalId)->exists();
     }
 
     /**

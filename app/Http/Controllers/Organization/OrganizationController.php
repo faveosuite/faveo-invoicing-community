@@ -286,6 +286,8 @@ class OrganizationController extends Controller
             'external_id' => ['required', 'string', 'max:191'],
             'external_url' => ['nullable', 'url', 'max:512'],
             'meta' => ['nullable', 'array'],
+            // true: an external record linked to another organisation moves here instead of a 409
+            'replace' => ['nullable', 'boolean'],
         ]);
 
         try {
@@ -309,7 +311,7 @@ class OrganizationController extends Controller
     public function deleteExternalRef(Request $request, int $id, string $system): JsonResponse
     {
         $organization = Organization::findOrFail($id);
-        if (! $this->service->removeExternalRef($organization, $system, $this->actor($request))) {
+        if (! $this->service->removeExternalRef($organization, $system, $this->actor($request), $this->linkedBy($request))) {
             return $this->fail(__('message.record_not_found'), 'not_found', 404);
         }
 
