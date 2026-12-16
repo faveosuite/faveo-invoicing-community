@@ -27,7 +27,7 @@ final class JobFailedAlert
                 'Job' => $job,
                 'Queue' => $event->connectionName.' / '.$event->job->getQueue(),
                 'Job ID' => $event->job->getJobId(),
-                'Failed at' => now()->format('M d, Y H:i T'),
+                'Failed at' => getTimeInLoggedInUserTimeZone(now()->toDateTimeString(), systemDateTimeFormat().' T'),
                 'Error' => class_basename($e).': '.$e->getMessage(),
                 'Where' => $e->getFile().':'.$e->getLine(),
             ]).'<h2>Stack trace</h2><pre style="white-space:pre-wrap;font-size:12px;">'.e($e->getTraceAsString()).'</pre>'

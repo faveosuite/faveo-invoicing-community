@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Throwable;
 
 /**
  * The free trial, one flow for every product. The product's trial plan (pricing page) says whether
@@ -71,8 +72,13 @@ class FreeTrialService
         }
 
         // Committed before the site is made: the new tenant calls back to check its license from
-        // another connection and can't see uncommitted rows.
+        // another connection and can't see uncommitted rows. The trial is claimed in the same
+        // transaction, under a lock on the customer, so two submits can't both pass the check.
         $order = DB::transaction(function () use ($user, $product, $plan, $domain): Order {
+            User::whereKey($user->id)->lockForUpdate()->first();
+            $this->checkEligibility($user, $product);
+            DB::table('free_trial_allowed')->insert(['user_id' => $user->id, 'product_id' => $product->id, 'domain' => $domain]);
+
             $invoice = Invoice::create([
                 'user_id' => $user->id,
                 'number' => random_int(11111111, 99999999),
@@ -90,13 +96,19 @@ class FreeTrialService
             return $order instanceof Order ? $order : throw new RuntimeException(__('message.cannot_generate_freetrial_cloud_instance'));
         });
 
-        $result = $cloud ? $this->createSite($order, $domain) : null;
+        $result = null;
+        if ($cloud) {
+            try {
+                $result = $this->createSite($order, $domain);
+            } catch (Throwable $e) {
+                // No site: the customer may try again
+                DB::table('free_trial_allowed')->where('user_id', $user->id)->where('product_id', $product->id)->delete();
 
-        DB::table('free_trial_allowed')->insert([
-            'user_id' => $user->id,
-            'product_id' => $product->id,
-            'domain' => $result['Free_trial_domain'] ?? $domain,
-        ]);
+                throw $e;
+            }
+            DB::table('free_trial_allowed')->where('user_id', $user->id)->where('product_id', $product->id)
+                ->update(['domain' => $result['Free_trial_domain'] ?? $domain]);
+        }
 
         return ['order_id' => $order->id, 'cloud' => $result];
     }

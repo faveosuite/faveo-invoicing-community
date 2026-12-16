@@ -1,21 +1,14 @@
 <template>
     <!-- The store as a customer sees it, in one currency: a card per billing option with its price, what it
          includes and the add-ons it sells -->
-    <div class="card card-light mb-0">
-        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div>
-                <h5 class="card-title">{{ __('message.pricing_store_preview') }}</h5>
-                <div class="text-muted" style="font-size: .75rem">{{ info.label || currency }}</div>
+    <div>
+        <div class="pp-row mb-3">
+            <div class="pp-segment" role="group" :aria-label="__('message.pricing_preview_currency')">
+                <button v-for="c in p.currencies.value" :key="c" type="button" translate="no" :class="{ selected: c === currency }" :aria-pressed="c === currency" @click="emit('update:currency', c)">{{ c }}</button>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <div class="btn-group btn-group-sm" role="group" :aria-label="__('message.pricing_preview_currency')">
-                    <button v-for="c in p.currencies.value" :key="c" type="button" class="btn d-inline-flex align-items-center px-2" style="height: 28px; font-size: .74rem" translate="no"
-                            :class="c === currency ? 'btn-primary' : 'btn-light border text-secondary'" :aria-pressed="c === currency" @click="emit('update:currency', c)">{{ c }}</button>
-                </div>
-                <action-button v-if="collapsible"  v-tooltip="__('message.pricing_hide_preview')" :label="__('message.pricing_hide_preview')" @click="emit('collapse')" variant="light" class="table_btn" icon="fas fa-angles-right" :iconOnly="true" />
-            </div>
+            <small>{{ info.label || currency }}</small>
         </div>
-        <div class="card-body d-flex flex-column gap-3">
+        <div class="d-flex flex-column gap-3">
             <div v-if="trial?.status" class="alert alert-success border py-2 px-3 mb-0 small d-flex align-items-center gap-2 rounded-2">
                 <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
                 <strong>{{ trialOk ? __('message.pricing_trial_banner', { days: trial.days }) : __('message.pricing_trial_bad') }}</strong>
@@ -64,12 +57,11 @@ import { isEmpty } from '../../plans/planFeatures'
 import { describeRule } from '../dateRules'
 
 const props = defineProps({
-    p:           { type: Object, required: true },  // usePricing
-    all:         { type: Array, required: true },   // every enabled currency: { id, symbol, label }
-    currency:    { type: String, required: true },
-    collapsible: { type: Boolean, default: false },
+    p:        { type: Object, required: true }, // usePricing
+    all:      { type: Array, required: true },  // every enabled currency: { id, symbol, label }
+    currency: { type: String, required: true },
 })
-const emit = defineEmits(['update:currency', 'collapse'])
+const emit = defineEmits(['update:currency'])
 
 const p = props.p
 const info = computed(() => props.all.find(c => c.id === props.currency) ?? {})

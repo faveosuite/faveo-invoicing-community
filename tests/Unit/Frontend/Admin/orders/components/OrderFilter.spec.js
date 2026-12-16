@@ -68,6 +68,21 @@ describe('OrderFilter.vue', () => {
         expect(payload.act_ins).toBe('installed')
     })
 
+    it('filters by auto-renewal state and gateway, and opens with the ones already applied', () => {
+        expect(wrapper.vm.autoRenewalOptions.map(o => o.id)).toEqual(['active', 'setting_up', 'action_required', 'past_due', 'off'])
+        wrapper.vm.form.auto_renewal = { id: 'past_due' }
+        wrapper.vm.form.auto_renewal_gateway = { id: 'stripe' }
+        wrapper.vm.apply()
+        expect(wrapper.emitted('apply')[0][0]).toMatchObject({ auto_renewal: 'past_due', auto_renewal_gateway: 'stripe' })
+
+        const reopened = mount(OrderFilter, {
+            props: { show: true, initialValues: { auto_renewal: 'off', auto_renewal_gateway: 'razorpay' } },
+            global: { plugins: [createTestingPinia()], stubs: ['TextField', 'DynamicSelect', 'DatePicker', 'action-button'] },
+        })
+        expect(reopened.vm.form.auto_renewal.id).toBe('off')
+        expect(reopened.vm.form.auto_renewal_gateway.id).toBe('razorpay')
+    })
+
     it('resets form fields and emits "reset" when reset() is called', () => {
         wrapper.vm.form.order_no = 'ORD-003'
         wrapper.vm.reset()

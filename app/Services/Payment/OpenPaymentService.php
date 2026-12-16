@@ -124,7 +124,9 @@ class OpenPaymentService
             return false;
         }
 
-        $this->markPaid($order, $result->reference);
+        // The paid session: Razorpay's order (on the payment, or the fetched order itself), Stripe's PaymentIntent
+        $session = $result->raw['order_id'] ?? $result->raw['id'] ?? $result->reference;
+        $this->markPaid($order, $result->reference, is_string($session) ? $session : null);
 
         return true;
     }
@@ -147,13 +149,18 @@ class OpenPaymentService
             && (int) $captured >= Money::toMinor((float) $order->amount, (string) $order->currency);
     }
 
-    /** Mark an order paid, recording the gateway's transaction reference, and send emails. */
-    /** True only for the caller that actually moved the order to paid (browser and webhook race). */
-    public function markPaid(OpenPaymentOrder $order, ?string $gatewayReference): bool
+    /**
+     * Mark an order paid, recording the gateway's transaction reference, and send emails. Only the attempt
+     * of the gateway session that was paid ($sessionReference) succeeds: another session the payer opened stays as it is.
+     * True only for the caller that actually moved the order to paid (browser and webhook race).
+     */
+    public function markPaid(OpenPaymentOrder $order, ?string $gatewayReference, ?string $sessionReference): bool
     {
-        PaymentAttempt::where('payable_type', OpenPaymentOrder::class)->where('payable_id', $order->id)
-            ->where('status', PaymentAttempt::STARTED)
-            ->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $gatewayReference]);
+        if ((string) $sessionReference !== '') {
+            PaymentAttempt::where('payable_type', OpenPaymentOrder::class)->where('payable_id', $order->id)
+                ->where('gateway_reference', $sessionReference)->where('status', PaymentAttempt::STARTED)
+                ->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $gatewayReference]);
+        }
 
         $claimed = OpenPaymentOrder::whereKey($order->id)->where('payment_status', '!=', 'completed')->update([
             'payment_status' => 'completed',

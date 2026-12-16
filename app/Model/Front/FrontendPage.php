@@ -106,7 +106,7 @@ class FrontendPage extends BaseModel
             'type' => ['Type', fn ($value) => $value],
             'created_at' => [
                 'Publishing Date',
-                fn ($value) => Date::parse($value)->format('d M Y, h:i A'),
+                fn ($value) => getTimeInLoggedInUserTimeZone(Date::parse($value)->toDateTimeString()),
             ],
             'meta_title' => ['Meta Title', fn ($value) => $value],
             'meta_description' => ['Meta Description', fn ($value) => $value],

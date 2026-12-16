@@ -10,6 +10,7 @@ use App\Http\Middleware\Install;
 use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
+use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Payment\AutoRenewal;
@@ -338,6 +339,23 @@ class OrderControllerTest extends DBTestCase
         $response = $this->getJson('/order/'.$order->id);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+    }
+
+    public function test_get_order_sums_what_is_still_owed(): void
+    {
+        $this->getLoggedInUser('admin');
+        $order = Order::factory()->withRelations()->create();
+        $paid = Invoice::factory()->create(['user_id' => $order->client, 'currency' => 'INR', 'grand_total' => '100', 'status' => 'success']);
+        $open = Invoice::factory()->create(['user_id' => $order->client, 'currency' => 'INR', 'grand_total' => '80', 'status' => 'partially paid']);
+        $order->invoices()->sync([$paid->id, $open->id]); // only these two
+        Payment::create(['user_id' => $order->client, 'amount' => '100', 'currency' => 'INR', 'payment_status' => 'success'])->invoices()->attach($paid->id, ['amount' => 100]);
+        Payment::create(['user_id' => $order->client, 'amount' => '30', 'currency' => 'INR', 'payment_status' => 'success'])->invoices()->attach($open->id, ['amount' => 30]);
+
+        $billing = $this->getJson('/order/'.$order->id)->assertOk()->json('data.billing');
+
+        $this->assertArrayNotHasKey('paid', $billing);
+        $this->assertSame(currencyFormat(50, 'INR'), $billing['unpaid']);
+        $this->assertSame(1, $billing['unpaid_count']);
     }
 
     public function test_get_order_includes_license_domain_and_machine_id_from_the_matching_license(): void

@@ -57,6 +57,15 @@ class AutoRenewalManagerEnableTest extends DBTestCase
         return (int) AutoRenewalManager::expiry(Subscription::where('order_id', $order->id)->first())?->getTimestamp();
     }
 
+    public function test_expiry_is_the_subscription_end_not_an_earlier_updates_end(): void
+    {
+        $sub = new Subscription(['ends_at' => '2027-12-01 00:00:00', 'update_ends_at' => '2027-03-01 00:00:00']);
+        $this->assertSame('2027-12-01', AutoRenewalManager::expiry($sub)?->toDateString());
+
+        $lifetime = new Subscription(['ends_at' => null, 'update_ends_at' => '2027-03-01 00:00:00']);
+        $this->assertSame('2027-03-01', AutoRenewalManager::expiry($lifetime)?->toDateString());
+    }
+
     public function test_enable_with_approval_creates_setting_up_row_and_returns_approval(): void
     {
         $order = $this->renewableOrder();

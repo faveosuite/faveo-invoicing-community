@@ -87,6 +87,28 @@
                 </div>
                 <div class="col-md-4">
                     <DynamicSelect
+                        name="auto_renewal"
+                        :label="__('message.auto_renewal_state')"
+                        :elements="autoRenewalOptions"
+                        :searchable="false"
+                        :value="form.auto_renewal"
+                        :onChange="(val) => form.auto_renewal = val"
+                    />
+                </div>
+                <div class="col-md-4">
+                    <DynamicSelect
+                        name="auto_renewal_gateway"
+                        :label="__('message.auto_renewal_gateway')"
+                        :elements="gatewayOptions"
+                        :searchable="false"
+                        :value="form.auto_renewal_gateway"
+                        :onChange="(val) => form.auto_renewal_gateway = val"
+                    />
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-4">
+                    <DynamicSelect
                         name="version"
                         :label="__('message.version')"
                         :apiEndpoint="`${baseUrl}/dependency/order-versions`"
@@ -131,9 +153,19 @@ const subscriptionOptions = [
     { id: 'expired_subscription',  name: __('message.expired') },
 ]
 
+// By the order's auto-renewal, and the gateway of the one set up or waiting
+const autoRenewalOptions = [
+    { id: 'active',          name: __('message.auto_renewal_filter_on') },
+    { id: 'setting_up',      name: __('message.auto_renewal_filter_waiting') },
+    { id: 'action_required', name: __('message.auto_renewal_filter_approval') },
+    { id: 'past_due',        name: __('message.auto_renewal_filter_failed') },
+    { id: 'off',             name: __('message.auto_renewal_filter_off') },
+]
+const gatewayOptions = [{ id: 'stripe', name: 'Stripe' }, { id: 'razorpay', name: 'Razorpay' }]
+
 const empty = () => ({
     order_no: '', product_id: null, plan_id: null, from: null, till: null,
-    domain: '', act_ins: null, renewal: null, version: null,
+    domain: '', act_ins: null, renewal: null, version: null, auto_renewal: null, auto_renewal_gateway: null,
 })
 
 const form = reactive({
@@ -144,6 +176,8 @@ const form = reactive({
     till:     props.initialValues.till     ?? null,
     act_ins:  installationOptions.find(o => o.id === props.initialValues.act_ins)  ?? null,
     renewal:  subscriptionOptions.find(o => o.id === props.initialValues.renewal)  ?? null,
+    auto_renewal:         autoRenewalOptions.find(o => o.id === props.initialValues.auto_renewal) ?? null,
+    auto_renewal_gateway: gatewayOptions.find(o => o.id === props.initialValues.auto_renewal_gateway) ?? null,
 })
 
 // Only a real product has plans (not the paid / unpaid choices)

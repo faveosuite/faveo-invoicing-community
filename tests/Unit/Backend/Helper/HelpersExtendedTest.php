@@ -40,10 +40,14 @@ class HelpersExtendedTest extends TestCase
         $this->assertSame('--', $result);
     }
 
-    public function test_get_date_html_with_valid_date(): void
+    public function test_get_date_html_uses_the_settings_date_format(): void
     {
-        $result = getDateHtml('2025-01-01 12:00:00');
-        $this->assertIsString($result);
+        \App\Model\Common\Setting::query()->update(['date_format' => 'Y/m/d']);
+        \Illuminate\Support\Facades\Cache::forget('system_date_format');
+
+        $this->assertSame('2025/01/01', getDateHtml('2025-01-01 12:00:00'));
+        $this->assertSame('2025/01/01', getDateHtml(\Illuminate\Support\Facades\Date::parse('2025-01-01 12:00:00')));
+        \Illuminate\Support\Facades\Cache::forget('system_date_format');
     }
 
     // =========================================================================

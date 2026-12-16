@@ -1,6 +1,10 @@
 import { ref, computed, watch } from 'vue'
 import http from '@/plugins/axios'
 import { isEmpty, canBeAddon } from '../plans/planFeatures'
+import { describeRule } from './dateRules'
+
+// A one-time option is paid once: it has no renewal
+export const isOnce = row => row.label === 'One Time'
 
 /**
  * A product's pricing as one plan: its billing options (plans rows) with prices per currency, the
@@ -42,7 +46,8 @@ export function usePricing(productId) {
     // The price matrix: every term is a row, enabled when it's on sale. An old plan saved with no
     // term keeps a row of its own.
     const optionRows = computed(() => [
-        ...periods.value.map(p => ({ period: p, term: paidTerms.value.find(t => t.period_id === p.id) ?? null })),
+        // A retired plan may share its term with the one on sale: the row shows the one on sale
+        ...periods.value.map(p => ({ period: p, term: paidTerms.value.find(t => t.period_id === p.id && t.status) ?? paidTerms.value.find(t => t.period_id === p.id) ?? null })),
         ...paidTerms.value.filter(t => !periods.value.some(p => p.id === t.period_id)).map(t => ({ period: null, term: t })),
     ].map(({ period, term }) => ({
         key:     period ? `p${period.id}` : `t${term.key}`,
@@ -161,6 +166,19 @@ export function usePricing(productId) {
     function priceOf(term, cur) {
         term.prices[cur] ??= { add_price: '', renew_price: '', offer_price: '' }
         return term.prices[cur]
+    }
+
+    // A renewal price not set apart follows the price: kept empty, which means "same as the price"
+    const customRenew = (term, cur) => {
+        const pr = term.prices[cur] ?? {}
+        return !isEmpty(pr.renew_price) && String(pr.renew_price) !== String(pr.add_price ?? '')
+    }
+    // One box of the price table as it reads: the renewal only when it differs from the price
+    const boxValue = (term, cur, field) => (field === 'renew_price' && !customRenew(term, cur) ? '' : String(term.prices[cur]?.[field] ?? ''))
+    function setBox(term, cur, field, v) {
+        const pr = priceOf(term, cur)
+        if (field === 'add_price' && !customRenew(term, cur)) pr.renew_price = ''
+        pr[field] = v
     }
 
     // ── Currencies and billing options ──
@@ -296,6 +314,63 @@ export function usePricing(productId) {
 
     const dirty = computed(() => saved.value !== '' && JSON.stringify(payload()) !== saved.value)
 
+    // ── What changed, box by box ──
+    function cellText(f, cell) {
+        if (cell.mode === 'optional') return __('message.pricing_paid_addon')
+        if (cell.mode !== 'included') return __('message.pricing_excluded')
+        if (f.type === 'number') return isEmpty(cell.value) ? __('message.unlimited') : String(cell.value)
+        return f.type === 'boolean' || isEmpty(cell.value) ? __('message.pricing_mode_included') : String(cell.value)
+    }
+    // Sells extra units on an option: a number it includes, with a limit
+    const sellsExtra = (f, term) => f.type === 'number' && cellOf(f, term).mode === 'included' && !isEmpty(cellOf(f, term).value)
+
+    // Everything on the page as { box: { label, value, of } }, `of` being what the box belongs to
+    function boxes() {
+        const out = {}
+        const put = (id, label, value, of = []) => { out[id] = { label, value: isEmpty(value) ? '' : String(value), of } }
+        currencies.value.forEach(cur => put(`cur-${cur}`, cur, __('message.pricing_on_sale')))
+        const cols = optionRows.value.filter(r => r.term).map(r => ({ key: r.key, label: r.label, term: r.term }))
+        cols.forEach(({ key, label, term }) => {
+            const of = [`opt-${key}`]
+            put(`opt-${key}`, label, __(term.status ? 'message.pricing_on_sale' : 'message.pricing_off_sale_state'))
+            put(`note-${key}`, `${label} · ${__('message.pricing_description')}`, term.price_description, of)
+            currencies.value.forEach(cur => [['price', 'add_price', 'price'], ['offer', 'offer_price', 'pricing_offer_pct'], ['renew', 'renew_price', 'pricing_renewal_price']].forEach(([id, field, text]) =>
+                put(`${id}-${key}-${cur}`, `${label} ${cur} · ${__(`message.${text}`)}`, boxValue(term, cur, field), [...of, `cur-${cur}`])))
+            listedDates.value.forEach(d => put(`date-${d.id}-${key}`, `${label} · ${d.label}`, describeRule(term.dates[d.id]), [...of, `feat-${d.id}`]))
+        })
+        if (trial.value?.status) {
+            put('trial-days', __('message.pricing_free_trial'), __('message.pricing_days', { days: trial.value.days }))
+            cols.push({ key: 'trial', label: __('message.pricing_free_trial'), term: trial.value })
+        }
+        listedDates.value.forEach(d => put(`feat-${d.id}`, d.label, __('message.pricing_on_product')))
+        listed.value.forEach(f => {
+            put(`feat-${f.id}`, f.label, __('message.pricing_on_product'))
+            cols.forEach(({ key, label, term }) => {
+                const of = [`feat-${f.id}`, key === 'trial' ? 'trial-days' : `opt-${key}`]
+                put(`cell-${f.id}-${key}`, `${label} · ${f.label}`, cellText(f, cellOf(f, term)), of)
+                if (term.is_trial) return
+                const kind = cellOf(f, term).mode === 'optional' ? 'addon' : f.buyMore && sellsExtra(f, term) ? 'extra' : null
+                if (kind) currencies.value.forEach(cur => put(`${kind}-${f.id}-${key}-${cur}`, `${label} ${cur} · ${kind === 'extra' ? __('message.pricing_extra_of', { feature: f.label }) : f.label}`, f.prices[term.key]?.[cur]?.unit_price, [...of, `cur-${cur}`]))
+            })
+        })
+        return out
+    }
+    const savedBoxes = ref({})
+    // What was edited since the last save: { id, label, before, after }. Something removed is one line, not
+    // one per box it had; something added lists the prices typed for it, not every box it starts with.
+    const changes = computed(() => {
+        const [was, now] = [savedBoxes.value, boxes()]
+        return [...new Set([...Object.keys(was), ...Object.keys(now)])].flatMap(id => {
+            const { label, of } = now[id] ?? was[id]
+            const [before, after] = [was[id]?.value ?? '', now[id]?.value ?? '']
+            if (before === after || of.some(x => !now[x])) return []
+            if (of.some(x => !was[x]) && !/^(price|offer|renew|addon|extra)-/.test(id)) return []
+            return [{ id, label, before, after }]
+        })
+    })
+    const changedIds = computed(() => new Set(changes.value.map(c => c.id)))
+    const isChanged = id => changedIds.value.has(id)
+
     // PHP sends an empty map as [].
     const map = v => (Array.isArray(v) || !v ? {} : v)
 
@@ -327,6 +402,7 @@ export function usePricing(productId) {
         warnings.value = d.warnings ?? []
         mixed.value = !!d.mixed
         saved.value = JSON.stringify(payload())
+        savedBoxes.value = boxes()
     }
 
     // Back to what was last loaded or saved
@@ -346,7 +422,7 @@ export function usePricing(productId) {
     return {
         product, currencies, periods, terms, features, dateFeatures, listedDates, warnings, mixed,
         paidTerms, trial, liveLicenses, listed, included, addons, addable, optionRows, pricedRows, active, shown, isPriced, problems, missingPrice, issues, problemAt, serverErrors, setServerErrors,
-        termLabel, priceOf, addCurrency, removeCurrency, addTerm, removeTerm, setOption, setTrial,
+        termLabel, priceOf, boxValue, setBox, sellsExtra, changes, isChanged, addCurrency, removeCurrency, addTerm, removeTerm, setOption, setTrial,
         cellOf, setCell, setAll, setCellUnlimited, include, sellAsAddon, remove, copyToTrial, addPicked, setEnds, payload, dirty, discard, load, save,
     }
 }

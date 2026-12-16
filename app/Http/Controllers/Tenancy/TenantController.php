@@ -617,7 +617,7 @@ class TenantController extends Controller
                 'reason' => e($reason),
                 'details' => EmailLayout::details([
                     __('message.email_cloud_address') => $domain,
-                    __('message.date') => now()->format('M d, Y'),
+                    __('message.date') => getDateHtml(now()),
                     __('message.email_deletion_reason') => $reason,
                 ]),
             ]);

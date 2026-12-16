@@ -138,7 +138,7 @@ class ProductPricingController extends Controller
         $onTrial = $trialPlan ? $on($trialPlan) : collect();
         $catalog = Entitlement::where(fn ($q) => $q->where('is_active', true)
             ->orWhereIn('id', DB::table('plan_entitlements')->whereIn('plan_id', $plans->modelKeys())->select('entitlement_id')))
-            ->orderBy('sort')->orderBy('id')->get();
+            ->inCategoryOrder()->get();
 
         $termPrices = fn (Plan $plan, int $entitlementId): array => ($prices[$plan->id][$entitlementId] ?? collect())
             ->mapWithKeys(fn ($p): array => [$p->currency => [
@@ -287,7 +287,8 @@ class ProductPricingController extends Controller
         if ($terms->where('is_trial', true)->count() > 1) {
             throw ValidationException::withMessages(['terms' => __('message.pricing_one_trial')]);
         }
-        $periods = $terms->where('is_trial', false)->pluck('period_id');
+        // Only options on sale must differ: an upgraded product may keep a retired plan on the same term, still in use.
+        $periods = $terms->where('is_trial', false)->filter(fn ($t): bool => (bool) $t['status'])->pluck('period_id');
         if ($periods->filter()->duplicates()->isNotEmpty()) {
             throw ValidationException::withMessages(['terms' => __('message.pricing_duplicate_term')]);
         }

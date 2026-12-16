@@ -28,7 +28,7 @@ final class PaymentReceipt
         $currency = (string) $payment->currency;
         $invoices = $payment->invoices()->get();
         $rows = [
-            __('message.date') => Date::parse($payment->created_at ?? now())->format('M d, Y'),
+            __('message.date') => getDateHtml($payment->created_at ?? now()),
             __('message.email_paid_with') => ucfirst((string) $payment->payment_method),
             __('message.email_reference') => $payment->gateway_reference,
         ];
@@ -39,7 +39,7 @@ final class PaymentReceipt
                 /** @var Order $order */
                 $end = $order->subscription?->update_ends_at;
                 if ($end) {
-                    $rows[__('message.email_order_updates_until', ['number' => $order->number])] = Date::parse($end)->format('M d, Y');
+                    $rows[__('message.email_order_updates_until', ['number' => $order->number])] = getDateHtml($end);
                 }
             }
             if ($invoice->outstanding() > 0) {

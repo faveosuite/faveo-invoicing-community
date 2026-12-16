@@ -4,12 +4,36 @@
         <div class="card-header">
             <h4 class="card-title">{{ __('message.features') }}</h4>
             <div class="card-tools">
+                <button type="button" class="btn btn-tool" v-tooltip="__('message.filter')" :aria-label="__('message.filter')"
+                        :aria-expanded="showFilter" @click="showFilter = !showFilter">
+                    <i class="fas fa-filter" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="btn btn-tool" v-tooltip="__('message.entitlement_categories')" :aria-label="__('message.entitlement_categories')" @click="openCategories()">
+                    <i class="fas fa-tags" aria-hidden="true"></i>
+                </button>
                 <button type="button" class="btn btn-tool" v-tooltip="__('message.entitlement_add')" :aria-label="__('message.entitlement_add')" @click="openEditor()">
                     <i class="fas fa-plus" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
         <div class="card-body">
+            <!-- Same filter panel as the other lists: pick, then Apply -->
+            <div v-if="showFilter" class="card card-light mb-3">
+                <div class="card-header"><h4 class="card-title">{{ __('message.filter') }}</h4></div>
+                <div class="card-body">
+                    <div class="row">
+                        <DynamicSelect name="filter_category" :label="__('message.entitlement_category')" :elements="filterCategories"
+                                       :value="filterForm.category" :onChange="(o) => (filterForm.category = o)" class="col-md-4" />
+                        <DynamicSelect name="filter_type" :label="__('message.entitlement_type')" :elements="typeOptions" :searchable="false"
+                                       :value="filterForm.type" :onChange="(o) => (filterForm.type = o)" class="col-md-4" />
+                    </div>
+                </div>
+                <div class="card-footer d-flex gap-2">
+                    <action-button action="apply" type="button" @click="applyFilter" />
+                    <action-button action="reset" type="button" @click="resetFilter" />
+                    <action-button action="cancel" type="button" @click="showFilter = false" />
+                </div>
+            </div>
             <DataTable ref="dtRef" url="/entitlements" :dataColumns="columns" :option="tableOptions" />
         </div>
 
@@ -57,11 +81,11 @@
                         <TextField name="code" :label="__('message.entitlement_code')" :value="editing.code" autocomplete="off" :spellcheck="false" translate="no"
                                    :placeholder="slugify(editing.label) || __('message.entitlement_code_placeholder')" :disabled="editing.in_use || editing.system"
                                    :hint="__('message.entitlement_code_help')" :onChange="set" :error="errors.code" classname="col-md-6" />
-                        <!-- Pick an existing category, or type a new one: no near-duplicates from typos -->
+                        <!-- Pick a category; the last choice opens the Categories pop-up to add one -->
                         <DynamicSelect name="category" :label="__('message.entitlement_category')" :tooltip="__('message.entitlement_category_help')"
                                        :elements="categoryOptions" :value="editing.category ? { name: editing.category } : null"
-                                       :taggable="true" :createOption="toCategory" :placeholder="__('message.entitlement_category_placeholder')"
-                                       :onChange="(o) => set(o?.name ?? '', 'category')" class="col-md-6" />
+                                       :placeholder="__('message.entitlement_category_none')"
+                                       :key="`category-${categoryKey}`" :onChange="pickCategory" class="col-md-6" />
 
                         <div v-if="editing.id && !editing.system" class="col-md-12">
                             <Checkbox name="is_active" :label="__('message.entitlement_active_label')"
@@ -88,6 +112,16 @@
             :btnIcon="removing.in_use ? 'fa-box-archive' : 'fa-trash'"
             @deleted="reload"
         />
+
+        <!-- Categories: add, rename, order and delete in one pop-up. Last, so it opens on top of the
+             feature editor when "+ Create category" is picked there -->
+        <AppModal :showModal="!!managing" :onClose="() => (managing = false)" classname="modal-lg">
+            <template #title><h4>{{ __('message.entitlement_categories') }}</h4></template>
+            <template #fields>
+                <CategoryList v-if="managing" :categories="categories" :focusAdd="managing === 'pick'"
+                              @saved="onCategoriesChanged" @changed="onCategoryDeleted" />
+            </template>
+        </AppModal>
     </div>
 </template>
 
@@ -103,6 +137,8 @@ import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
 import RadioButton from '@/components/Reusable/FormField/RadioButton.vue'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
+import { makeRequestAdapter } from '@/helpers/tableUtils'
+import CategoryList from './CategoryList.vue'
 
 const COMPONENT = 'features'
 const EDITOR    = 'entitlement-editor'
@@ -165,6 +201,7 @@ const tableOptions = reactive({
     sortable:      ['label', 'category', 'type'],
     filterable:    true,
     syncUrl:       true, // search and page in the URL, so a reload keeps them
+    requestAdapter: makeRequestAdapter('created_at', computed(() => activeFilters.value)),
     texts:         { noResults: __('message.entitlement_none') },
 })
 
@@ -172,26 +209,76 @@ const reload = () => dtRef.value?.refresh()
 // A choice feature's options, for picking its default.
 const defaultChoices = computed(() => splitOptions(editing.value?.optionsText).map(o => ({ id: o, name: o })))
 
-// The categories already in use, offered in the Category box: loaded once, again only after a
-// save adds a new one.
-const categoryOptions = ref([])
-let categoriesLoaded = false
+// The admins' categories, in their order: the filter, the Category box and the Categories pop-up.
+const managing    = ref(false) // true, or 'pick' when opened from the editor to add a category for the feature
+const categories  = ref([])
+const categoryKey = ref(0)     // redraws the Category box so "+ Create category" never stays shown as picked
 
 async function loadCategories() {
-    categoriesLoaded = true
     try {
-        const items = (await http.get('/entitlements')).data?.data?.entitlements ?? []
-        const names = items.map(i => i.category?.trim()).filter(Boolean)
-        categoryOptions.value = [...new Set(names)].sort((a, b) => a.localeCompare(b)).map(name => ({ name }))
+        categories.value = (await http.get('/entitlement-categories')).data?.data?.categories ?? []
     } catch {
-        categoryOptions.value = [] // only suggestions: typing still works
+        categories.value = []
     }
 }
+loadCategories()
 
-// A typed category that matches an existing one apart from case uses the existing one.
-function toCategory(text) {
-    const name = String(typeof text === 'string' ? text : text?.name ?? '').trim()
-    return categoryOptions.value.find(c => c.name.toLowerCase() === name.toLowerCase()) ?? { name }
+async function openCategories(mode = true) {
+    await loadCategories() // fresh feature counts
+    managing.value = mode
+}
+
+// The editor's Category box: the categories, then "+ Create category"
+const CREATE = { name: __('message.entitlement_category_create'), create: true }
+const categoryOptions = computed(() => [...categories.value.map(c => ({ name: c.name })), CREATE])
+
+function pickCategory(option) {
+    if (option?.create) {
+        categoryKey.value++
+        openCategories('pick')
+        return
+    }
+    set(option?.name ?? '', 'category')
+}
+
+// Any change in the pop-up. One added from the editor is picked for the feature, and the pop-up closes.
+function onCategoriesChanged(list, added = null) {
+    categories.value = list
+    if (added && managing.value === 'pick' && editing.value) {
+        set(added, 'category')
+        managing.value = false
+    }
+    if (editing.value?.category && !list.some(c => c.name === editing.value.category)) set('', 'category')
+    if (activeFilters.value.category && activeFilters.value.category !== 'none' && !list.some(c => c.name === activeFilters.value.category)) {
+        activeFilters.value = { ...activeFilters.value, category: undefined }
+    }
+    reload() // renamed or removed categories show on the features at once
+}
+
+async function onCategoryDeleted() {
+    await loadCategories()
+    onCategoriesChanged(categories.value)
+}
+
+// Filter panel, like the other lists: the form is applied only on Apply
+const showFilter    = ref(false)
+const activeFilters = ref({})
+const filterForm    = reactive({ category: null, type: null })
+const filterCategories = computed(() => [
+    ...categories.value.map(c => ({ id: c.name, name: c.name })),
+    { id: 'none', name: __('message.entitlement_category_none') },
+])
+
+function applyFilter() {
+    activeFilters.value = { category: filterForm.category?.id || undefined, type: filterForm.type?.id || undefined }
+    showFilter.value = false
+    reload()
+}
+
+function resetFilter() {
+    Object.assign(filterForm, { category: null, type: null })
+    activeFilters.value = {}
+    reload()
 }
 
 // The editor as opened, to warn before closing it with unsaved changes.
@@ -203,7 +290,6 @@ function openEditor(item = null) {
         ? { ...item, optionsText: (item.options ?? []).join(', '), default_value: item.default_value ?? '', unlimited: item.type === 'number' && item.default_value === null }
         : { id: null, label: '', description: '', code: '', category: '', type: 'boolean', optionsText: '', default_value: '0', unlimited: false, is_active: true, in_use: false }
     opened = JSON.stringify(editing.value)
-    if (!categoriesLoaded) loadCategories()
 }
 
 function closeEditor() {
@@ -256,7 +342,7 @@ async function saveEditor() {
         editing.value = null
         reload()
         const category = e.category?.trim()
-        if (category && !categoryOptions.value.some(c => c.name === category)) loadCategories()
+        if (category && !categories.value.some(c => c.name === category)) loadCategories() // its feature count changed
     } catch (err) {
         errorHandler(err, EDITOR, { setErrors })
     } finally {

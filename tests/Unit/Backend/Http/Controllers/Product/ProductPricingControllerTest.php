@@ -199,6 +199,9 @@ class ProductPricingControllerTest extends DBTestCase
         $twice = $this->payload();
         $twice['terms'][1]['period_id'] = $this->period('1 Month');
         $this->putJson("/pricing/product/{$this->product->id}", $twice)->assertStatus(412);
+        $twice['terms'][1]['status'] = false; // a retired plan may share the term of the one on sale
+        $this->putJson("/pricing/product/{$this->product->id}", $twice)->assertOk();
+        Plan::where('product', $this->product->id)->get()->each->delete();
 
         $trials = $this->payload();
         $trials['terms'][1] = $trials['terms'][2];

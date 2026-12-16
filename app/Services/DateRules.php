@@ -13,7 +13,8 @@ use Illuminate\Support\Carbon;
  *
  *  - subscription: ends with the subscription, so it follows every renewal and plan change
  *  - custom:       N days / months / years from purchase, given once: a renewal keeps the end
- *                  it has (so a monthly plan with 1 year of updates doesn't stack a year a month)
+ *                  it has (so a monthly plan with 1 year of updates doesn't stack a year a month).
+ *                  On a One Time plan the renewal is what buys another N, so it extends the end.
  *  - fixed:        one date
  *  - never:        no end
  *
@@ -86,19 +87,23 @@ final class DateRules
      * @param  'purchase'|'renewal'|'change'  $event
      * @param  string|null  $current  its end date today (Y-m-d), for renewals
      * @param  string|null  $subscriptionEnd  the subscription's (new) end (null = never)
+     * @param  bool  $renewalExtends  a One Time plan: a renewal adds N to a custom end (from today once it has passed)
      */
-    public static function ends(array $rule, string $event, ?string $current, ?string $subscriptionEnd): ?string
+    public static function ends(array $rule, string $event, ?string $current, ?string $subscriptionEnd, bool $renewalExtends = false): ?string
     {
         if ($rule['ends'] === 'subscription') {
             return $subscriptionEnd; // as given, time included: old columns keep the exact subscription end
         }
         // A custom length is given once: a renewal keeps the end it has. A plan change starts it again.
-        if ($rule['ends'] === 'custom' && $event === 'renewal' && $current !== null) {
+        if ($rule['ends'] === 'custom' && $event === 'renewal' && $current !== null && ! $renewalExtends) {
             return $current;
         }
+        $from = $rule['ends'] === 'custom' && $event === 'renewal' && $current !== null
+            ? Carbon::parse($current)->max(Carbon::today())
+            : Carbon::today();
 
         $end = match ($rule['ends']) {
-            'custom' => Carbon::today()->{match ($rule['unit'] ?? 'day') {
+            'custom' => $from->{match ($rule['unit'] ?? 'day') {
                 'month' => 'addMonthsNoOverflow',
                 'year' => 'addYearsNoOverflow',
                 default => 'addDays',

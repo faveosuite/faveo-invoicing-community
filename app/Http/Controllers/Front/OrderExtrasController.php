@@ -79,10 +79,10 @@ class OrderExtrasController extends Controller
         if ($extra->renew_quantity !== null) {
             $ends = $order->subscription?->termEndsAt();
             OrderEmails::send('extras_changed', $order, [
-                'date' => $ends ? $ends->format('M d, Y') : '',
+                'date' => $ends ? getDateHtml($ends) : '',
                 'details' => EmailLayout::details([
                     __('message.email_extra') => $item->label,
-                    __('message.email_expected_renewal_date') => $ends?->format('M d, Y'),
+                    __('message.email_expected_renewal_date') => $ends ? getDateHtml($ends) : null,
                     __('message.email_extra_now') => $extra->quantity,
                     __('message.email_extra_next') => $extra->renew_quantity,
                 ]),

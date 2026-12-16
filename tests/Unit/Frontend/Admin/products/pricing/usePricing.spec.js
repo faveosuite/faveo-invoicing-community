@@ -159,4 +159,23 @@ describe('usePricing', () => {
         p.trial.value.days = ''
         expect(p.problems.value.filter(x => !x.id.startsWith('addon-')).map(x => x.key)).toEqual(['trial']) // (chat's INR add-on price is still open)
     })
+
+    it('lists what changed since the last save: a removed currency is one line, prices typed for a new one are listed', async () => {
+        const p = await loaded()
+        expect(p.changes.value).toEqual([])
+        const row = p.optionRows.value.find(r => r.periodId === 10)
+        const was = p.boxValue(row.term, 'USD', 'add_price')
+        p.setBox(row.term, 'USD', 'add_price', '77')
+        expect(p.changes.value).toMatchObject([{ id: `price-${row.key}-USD`, before: was, after: '77' }])
+        expect(p.isChanged(`price-${row.key}-USD`)).toBe(true)
+        p.setBox(row.term, 'USD', 'add_price', was)
+        expect(p.changes.value).toEqual([]) // typed back
+
+        p.addCurrency('INR')
+        p.setBox(row.term, 'INR', 'add_price', '800')
+        expect(p.changes.value.map(c => c.id)).toEqual(['cur-INR', `price-${row.key}-INR`])
+        p.discard()
+        p.removeCurrency('USD')
+        expect(p.changes.value.map(c => c.id)).toEqual(['cur-USD'])
+    })
 })

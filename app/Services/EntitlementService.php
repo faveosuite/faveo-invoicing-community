@@ -169,8 +169,12 @@ class EntitlementService
     public function dateEnds(?int $planId, string $event, ?string $subscriptionEnd, array $current = []): array
     {
         $ends = [];
-        foreach ($this->dateRules($planId) as $code => $rule) {
-            $ends[$code] = DateRules::ends($rule, $event, $current[$code] ?? null, $subscriptionEnd);
+        $rules = $this->dateRules($planId);
+        // A One Time plan has no next term: renewing it is buying more updates and support.
+        $extends = $event === 'renewal' && $rules !== []
+            && Plan::whereKey($planId)->whereHas('periods', fn ($q) => $q->where('name', 'One Time'))->exists();
+        foreach ($rules as $code => $rule) {
+            $ends[$code] = DateRules::ends($rule, $event, $current[$code] ?? null, $subscriptionEnd, $extends);
         }
 
         return $ends;

@@ -9,10 +9,12 @@ use App\License\Models\License;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Entitlement;
+use App\Model\Product\EntitlementCategory;
 use App\Model\Product\Grant;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
+use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
 
 class EntitlementControllerTest extends DBTestCase
@@ -67,6 +69,68 @@ class EntitlementControllerTest extends DBTestCase
             ->assertJsonPath('data.total', $total)->assertJsonPath('data.per_page', 2)->assertJsonCount(2, 'data.data');
         $this->getJson('/entitlements?limit=10&search-query=knowledge')
             ->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.code', 'kb');
+    }
+
+    public function test_a_feature_saved_with_a_new_category_adds_it_once_spelled_as_listed(): void
+    {
+        $this->postJson('/entitlements', $this->row(['category' => 'Reporting zz']))->assertOk();
+        $this->postJson('/entitlements', $this->row(['code' => 'chat', 'category' => ' reporting ZZ ']))->assertOk();
+
+        $this->assertSame(1, EntitlementCategory::where('name', 'Reporting zz')->count());
+        $this->assertSame('Reporting zz', Entitlement::where('code', 'chat')->value('category'));
+        $this->getJson('/entitlement-categories')->assertOk()
+            ->assertJsonFragment(['name' => 'Reporting zz', 'features' => 2]);
+    }
+
+    public function test_a_category_is_added_at_the_end_and_its_name_is_unique_in_any_case(): void
+    {
+        $this->postJson('/entitlement-categories', ['name' => ' Reports zz '])->assertOk()
+            ->assertJsonPath('data.categories.'.(EntitlementCategory::count() - 1).'.name', 'Reports zz');
+
+        $this->postJson('/entitlement-categories', ['name' => 'reports ZZ'])->assertStatus(412)->assertJsonStructure(['message' => ['name']]);
+        $this->postJson('/entitlement-categories', ['name' => '  '])->assertStatus(412);
+    }
+
+    public function test_renaming_a_category_moves_its_features_and_deleting_leaves_them_without_one(): void
+    {
+        $category = EntitlementCategory::create(['name' => 'Old name zz', 'sort' => 1]);
+        Entitlement::create($this->row(['category' => 'Old name zz']));
+
+        $this->patchJson("/entitlement-categories/{$category->id}", ['name' => 'New name zz'])->assertOk();
+        $this->assertSame('New name zz', Entitlement::where('code', 'sla')->value('category'));
+        $this->patchJson("/entitlement-categories/{$category->id}", ['name' => 'new NAME zz'])->assertOk(); // its own name, new case
+
+        $this->deleteJson("/entitlement-categories/{$category->id}")->assertOk();
+        $this->assertNull(Entitlement::where('code', 'sla')->value('category'));
+        $this->assertNull(EntitlementCategory::find($category->id));
+    }
+
+    public function test_categories_take_the_order_sent(): void
+    {
+        $a = EntitlementCategory::create(['name' => 'Order a zz', 'sort' => 1]);
+        $b = EntitlementCategory::create(['name' => 'Order b zz', 'sort' => 2]);
+
+        $this->putJson('/entitlement-categories/order', ['ids' => [$b->id, $a->id]])->assertOk();
+        $this->assertLessThan($a->fresh()->sort, $b->fresh()->sort);
+    }
+
+    public function test_the_list_follows_the_category_order_and_filters_by_category(): void
+    {
+        EntitlementCategory::query()->update(['sort' => DB::raw('sort + 10')]);
+        EntitlementCategory::create(['name' => 'Second zz', 'sort' => 2]);
+        EntitlementCategory::create(['name' => 'First zz', 'sort' => 1]);
+        Entitlement::create($this->row(['code' => 'b_zz', 'category' => 'Second zz']));
+        Entitlement::create($this->row(['code' => 'a_zz', 'category' => 'First zz']));
+        Entitlement::create($this->row(['code' => 'n_zz']));
+
+        $codes = $this->getJson('/entitlements?limit=100')->json('data.data.*.code');
+        $this->assertSame(['a_zz', 'b_zz'], array_slice($codes, 0, 2));
+        $this->assertSame('First zz', $this->getJson('/entitlements')->json('data.entitlements.0.category'));
+
+        $this->getJson('/entitlements?limit=10&category=Second%20zz')->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.code', 'b_zz');
+        $this->assertContains('n_zz', $this->getJson('/entitlements?limit=100&category=none')->json('data.data.*.code'));
+        $this->assertNotContains('a_zz', $this->getJson('/entitlements?limit=100&category=none')->json('data.data.*.code'));
+        $this->assertSame(['number'], array_values(array_unique($this->getJson('/entitlements?limit=100&type=number')->json('data.data.*.type'))));
     }
 
     public function test_update_saves_one_item_and_never_touches_the_others(): void

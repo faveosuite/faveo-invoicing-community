@@ -5,9 +5,10 @@ import FeatureIndex from '@/pages/admin/products/features/FeatureIndex.vue'
 
 async function make() {
     globalThis.mockHttp.onGet('/entitlements').reply(200, { data: { entitlements: [] } })
+    globalThis.mockHttp.onGet('/entitlement-categories').reply(200, { data: { categories: [{ id: 1, name: 'Core', features: 2 }] } })
     globalThis.mockHttp.onPost('/entitlements').reply(200, { data: { message: 'ok' } })
     const wrapper = mount(FeatureIndex, {
-        global: { stubs: ['DataTable', 'AppAlert', 'AppModal', 'DeleteModal', 'action-button', 'TextField', 'StaticSelect', 'Checkbox', 'RadioButton'] },
+        global: { stubs: { CategoryList: true, DataTable: { template: '<div />', methods: { refresh() {} } }, AppAlert: true, AppModal: true, DeleteModal: true, 'action-button': true, TextField: true, StaticSelect: true, Checkbox: true, RadioButton: true } },
     })
     wrapper.vm.openEditor()
     Object.assign(wrapper.vm.editing, { label: 'Storage', type: 'number', default_value: '' })
@@ -47,11 +48,9 @@ describe('FeatureIndex.vue', () => {
     })
 
     it('shows a server error on its field', async () => {
-        globalThis.mockHttp.reset()
-        globalThis.mockHttp.onGet('/entitlements').reply(200, { data: { entitlements: [] } })
-        globalThis.mockHttp.onPost('/entitlements').reply(412, { message: { code: ['taken'] } })
         const { errorHandler } = require('@/helpers/responseHandler')
         const wrapper = await make()
+        globalThis.mockHttp.onPost('/entitlements').reply(412, { message: { code: ['taken'] } }) // replaces make()'s reply
         wrapper.vm.setLimit('', true)
         await wrapper.vm.saveEditor()
         expect(errorHandler).toHaveBeenCalledWith(expect.anything(), 'entitlement-editor', expect.objectContaining({ setErrors: expect.any(Function) }))
@@ -86,15 +85,45 @@ describe('FeatureIndex.vue', () => {
         expect(buttons.every(b => [b.children].flat()[0].props['aria-hidden'] === 'true')).toBe(true)
     })
 
-    it('offers the categories already in use, and a new one typed in another case reuses the existing one', async () => {
-        globalThis.mockHttp.onGet('/entitlements').reply(200, { data: { entitlements: [
-            { id: 1, category: 'Channels' }, { id: 2, category: 'Plugins' }, { id: 3, category: 'Channels' }, { id: 4, category: null },
-        ] } })
-        const wrapper = mount(FeatureIndex, { global: { stubs: ['DataTable', 'AppAlert', 'AppModal', 'DeleteModal', 'action-button'] } })
-        wrapper.vm.openEditor()
+    it('the Category box lists the categories in order, then Create category, which opens the Categories pop-up to add one', async () => {
+        const wrapper = await make()
         await flushPromises()
-        expect(wrapper.vm.categoryOptions).toEqual([{ name: 'Channels' }, { name: 'Plugins' }])
-        expect(wrapper.vm.toCategory('channels ')).toEqual({ name: 'Channels' })
-        expect(wrapper.vm.toCategory('Reports')).toEqual({ name: 'Reports' })
+        expect(wrapper.vm.categoryOptions.map(o => o.name)).toEqual(['Core', 'message.entitlement_category_create'])
+
+        wrapper.vm.pickCategory(wrapper.vm.categoryOptions.at(-1))
+        await flushPromises()
+        expect(wrapper.vm.managing).toBe('pick')
+        expect(wrapper.vm.editing.category).toBe('') // not set to the "Create" choice itself
+
+        wrapper.vm.onCategoriesChanged([{ id: 1, name: 'Core', features: 2 }, { id: 9, name: 'Channels', features: 0 }], 'Channels')
+        expect(wrapper.vm.editing.category).toBe('Channels') // the one just added is picked
+        expect(wrapper.vm.managing).toBe(false)
+    })
+
+    it('filters only on Apply, like the other lists, and Reset clears it', async () => {
+        const wrapper = await make()
+        await flushPromises()
+        const adapter = wrapper.vm.tableOptions.requestAdapter
+        wrapper.vm.filterForm.category = { id: 'none', name: 'message.entitlement_category_none' }
+        wrapper.vm.filterForm.type = { id: 'number', name: 'Number' }
+        expect(adapter({ page: 1, limit: 10 }).category).toBeUndefined()
+
+        wrapper.vm.applyFilter()
+        expect(adapter({ page: 1, limit: 10 })).toMatchObject({ category: 'none', type: 'number' })
+
+        wrapper.vm.resetFilter()
+        expect(adapter({ page: 1, limit: 10 }).category).toBeUndefined()
+    })
+
+    it('a saved category list drops a filter or a pick on a category that was removed', async () => {
+        const wrapper = await make()
+        await flushPromises()
+        wrapper.vm.filterForm.category = { id: 'Core', name: 'Core' }
+        wrapper.vm.applyFilter()
+        wrapper.vm.editing.category = 'Core'
+        wrapper.vm.onCategoriesChanged([{ id: 2, name: 'Channels', features: 0 }])
+        expect(wrapper.vm.categories).toEqual([{ id: 2, name: 'Channels', features: 0 }])
+        expect(wrapper.vm.activeFilters.category).toBeUndefined()
+        expect(wrapper.vm.editing.category).toBe('')
     })
 })

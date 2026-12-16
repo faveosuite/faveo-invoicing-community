@@ -168,6 +168,14 @@ function systemDateTimeFormat(): string
 }
 
 /**
+ * Returns the system-level date format from settings (cached), without the time.
+ */
+function systemDateFormat(): string
+{
+    return Cache::remember('system_date_format', 60, fn (): string => Setting::value('date_format') ?: 'd/m/Y');
+}
+
+/**
  * Returns the system-level timezone name from settings (cached).
  */
 function systemTimezone(): string
@@ -228,16 +236,17 @@ function userDate(mixed $utc, string $format = 'Y-m-d'): string
 }
 
 /**
- * Gets date in a formatted HTML.
+ * A stored UTC date or time as a date in the settings' date format and the user's timezone
+ * (emails, PDFs and other text the SPA doesn't render). '--' when there is none.
  */
-function getDateHtml(?string $dateTimeString = null): string
+function getDateHtml(DateTimeInterface|string|null $dateTimeString = null): string
 {
     try {
         if (! $dateTimeString) {
             return '--';
         }
 
-        return getTimeInLoggedInUserTimeZone($dateTimeString, 'M j, Y');
+        return getTimeInLoggedInUserTimeZone(Date::parse($dateTimeString)->toDateTimeString(), systemDateFormat());
     } catch (Exception) {
         return '--';
     }
@@ -674,7 +683,7 @@ function getContactData(): array
             <td valign="top">
                 <p style="line-height: 20px;">'.$setting->company.'<br />
                 Email: <a href="mailto:'.$setting->company_email.'">'.$setting->company_email.'</a><br />
-                Website: <a href="https://www.faveohelpdesk.com">'.$setting->website.'</a><br />
+                Website: <a href="'.e(preg_match('#^https?://#i', (string) $setting->website) ? $setting->website : 'https://'.$setting->website).'">'.$setting->website.'</a><br />
                 Tel: +'.$countryCode.' '.$setting->phone.'</p>
             </td>
         </tr>

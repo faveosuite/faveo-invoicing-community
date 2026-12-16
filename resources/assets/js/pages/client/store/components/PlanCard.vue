@@ -48,7 +48,8 @@
       <!-- Contact Sales goes to another page: a real link (new tab, copyable) -->
       <a v-if="product.button.type === 'contact'" :href="product.button.url" target="_blank" rel="noopener"
          :class="[btn, 'no-underline']">{{ product.button.label }}</a>
-      <button v-else type="button" :class="btn" :disabled="cartStore.loading" @click="handleOrder">
+      <!-- No plan on sale (only a free trial): nothing to order, the trial button below is the way in -->
+      <button v-else-if="plan" type="button" :class="btn" :disabled="cartStore.loading" @click="handleOrder">
         <!-- Spinner only on the card that was clicked; the others just wait -->
         <mat-icon v-if="adding" icon="fas fa-circle-notch fa-spin" />
         {{ product.button.label }}

@@ -43,7 +43,7 @@ describe('OrderShow.vue', () => {
 
     beforeEach(() => {
         globalThis.mockHttp.onGet(/\/order\/0/).reply(200, { data: orderFixture })
-        globalThis.mockHttp.onGet(/\/get-installation-details\/0/).reply(200, { data: [] })
+        globalThis.mockHttp.onGet(/\/get-installation-details\/0/).reply(200, { data: { data: [], total: 6 } })
         globalThis.mockHttp.onGet(/\/getOrderInvoices\/0/).reply(200, { data: [] })
         globalThis.mockHttp.onGet(/\/getOrderPayments\/0/).reply(200, { data: [] })
         globalThis.mockHttp.onPatch(/\/reissue-license/).reply(200, { data: { message: 'Reissued' } })
@@ -87,14 +87,19 @@ describe('OrderShow.vue', () => {
         expect(wrapper.find('.alert-danger').text()).toContain('message.order_license_missing')
     })
 
-    it('a cloud order shows its instance instead of installations', async () => {
+    it('a cloud order shows its instance and its installs, without unbind or the license file', async () => {
         await flushPromises()
         wrapper.vm.kind = 'cloud'
         wrapper.vm.cloudDomain = 'acme.faveocloud.com'
+        wrapper.vm.installs = [{ id: 1, domain: 'acme.faveocloud.com', active: true }]
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('message.order_cloud_instance')
-        expect(wrapper.find('a[href="https://acme.faveocloud.com"]').exists()).toBe(true)
-        expect(wrapper.text()).not.toContain('message.order_current_installs')
+        const open = jest.spyOn(window, 'open').mockImplementation(() => null)
+        await wrapper.findAll('action-button-stub').find(b => b.attributes('label') === 'message.open').trigger('click')
+        expect(open).toHaveBeenCalledWith('https://acme.faveocloud.com', '_blank', 'noopener')
+        expect(wrapper.vm.tabs[0]).toMatchObject({ key: 'installations', count: 1 })
+        expect(wrapper.find('#installs-panel-current tbody tr action-button-stub').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('message.localized_license')
     })
 
     it('populates order data after fetch', async () => {
@@ -187,6 +192,25 @@ describe('OrderShow.vue', () => {
         expect(globalThis.mockHttp.history.post.some(r => /license-binding/.test(r.url))).toBe(false)
     })
 
+    it('an unbound license file asks to activate first; once activated it lists the files', async () => {
+        await flushPromises()
+        wrapper.vm.licenseDetails = { ...wrapper.vm.licenseDetails, license_domain: null, license_ip: null, license_machine_id: null }
+        wrapper.vm.openLicenseModal('files')
+        expect(wrapper.vm.licenseModal).toBe('activate')
+
+        globalThis.mockHttp.onPost('/license-binding').reply(200, { message: 'ok' })
+        wrapper.vm.bindingForm.activationCode = 'FLC1.abc'
+        await wrapper.vm.submitBinding()
+        await flushPromises()
+        expect(JSON.parse(globalThis.mockHttp.history.post.find(r => /license-binding/.test(r.url)).data)).toMatchObject({ activation_code: 'FLC1.abc' })
+        expect(wrapper.vm.licenseModal).toBe('files')
+
+        wrapper.vm.licenseDetails = { ...wrapper.vm.licenseDetails, license_domain: 'desk.acme.test', license_machine_id: 'm' }
+        wrapper.vm.openLicenseModal('files')
+        expect(wrapper.vm.licenseModal).toBe('files')
+        expect(wrapper.vm.boundHost).toBe('desk.acme.test')
+    })
+
     it('arrow keys move between tabs', async () => {
         await flushPromises()
         const e = { key: 'ArrowRight', preventDefault: jest.fn() }
@@ -229,7 +253,7 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.licenseEditModal.show).toBe(true)
     })
 
-    it('opens on the Invoices tab, with the license and its installs above the tabs', async () => {
+    it('opens on Invoices; installs, features and renewal history are tabs with counts', async () => {
         await flushPromises()
         wrapper.vm.installs = [
             { id: 1, domain: 'support.acme.com', ip: '10.0.0.1', version: 'v9.2.1', active: true, last_active: '2026-11-20' },
@@ -237,21 +261,25 @@ describe('OrderShow.vue', () => {
         ]
         await wrapper.vm.$nextTick()
         expect(wrapper.vm.tab).toBe('invoices')
-        expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['invoices', 'payments', 'features'])
+        expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['installations', 'invoices', 'payments', 'features'])
+        expect(wrapper.vm.tabs[0].count).toBe(2)
         wrapper.vm.autoRenewalEvents = [{ date: '2026-11-01', event: 'charged' }]
-        expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['invoices', 'payments', 'features', 'renewals'])
-        const rows = wrapper.findAll('.table-striped.mb-0 tbody tr')
+        expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['installations', 'invoices', 'payments', 'features', 'renewals'])
+        const rows = wrapper.findAll('#installs-panel-current tbody tr')
         expect(rows.map(r => r.find('td').text())).toEqual(['support.acme.com 10.0.0.1', '10.0.0.2'])
         expect(rows[0].find('.badge').classes()).toContain('bg-success')
         expect(rows[1].find('.badge').classes()).toContain('bg-secondary')
     })
 
-    it('shows current installs first; the history tab loads its table on first open', async () => {
+    it('In use and History are pills with counts; History loads its table on first open', async () => {
+        wrapper.vm.installs = [{ id: 1, domain: 'a.test', active: true }]
+        await wrapper.vm.reload()
         await flushPromises()
+        wrapper.vm.installs = [{ id: 1, domain: 'a.test', active: true }]
+        expect(wrapper.vm.installTabs.map(t => [t.key, t.count])).toEqual([['current', 1], ['history', 6]])
         expect(wrapper.vm.installTab).toBe('current')
         expect(wrapper.vm.historySeen).toBe(false)
         wrapper.vm.selectInstallTab('history')
-        expect(wrapper.vm.installTab).toBe('history')
         expect(wrapper.vm.historySeen).toBe(true)
         expect(mockReplace).toHaveBeenLastCalledWith({ query: { installs: 'history' } })
     })
@@ -260,7 +288,7 @@ describe('OrderShow.vue', () => {
         await flushPromises()
         wrapper.vm.installs = [{ id: 7, domain: 'a.test', ip: '10.0.0.1', active: true }]
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('.table-striped.mb-0 tbody tr action-button-stub').attributes('icon')).toBe('fas fa-link-slash')
+        expect(wrapper.find('#installs-panel-current tbody tr action-button-stub').attributes('icon')).toBe('fas fa-link-slash')
         wrapper.vm.unbinding = wrapper.vm.installs[0] // what the row's Unbind button does
 
         const reloads = globalThis.mockHttp.history.get.length
@@ -269,18 +297,18 @@ describe('OrderShow.vue', () => {
         expect(globalThis.mockHttp.history.get.length).toBeGreaterThan(reloads)
     })
 
-    it('masks the key but its last group, and says what installs are left', async () => {
+    it('masks the key but its last group, and says how many installs are used', async () => {
         await flushPromises()
         wrapper.vm.licenseDetails = { ...wrapper.vm.licenseDetails, licence_code: 'AAAABBBBCCCC0025', installation_limit: 2 }
         wrapper.vm.installs = [{ domain: 'a.test', active: true }, { domain: 'b.test', active: false }]
         wrapper.vm.keyHidden = true
         await wrapper.vm.$nextTick()
         expect(wrapper.vm.keyText).toBe('•••• •••• •••• 0025')
-        expect(wrapper.vm.installLeft).toBe('message.order_install_none_left')
+        expect(wrapper.vm.installUsage).toBe('message.order_install_used')
 
         wrapper.vm.licenseDetails = { ...wrapper.vm.licenseDetails, installation_limit: 0 } // unlimited
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.installLeft).toBe('message.order_install_no_limit')
+        expect(wrapper.vm.installUsage).toBe('message.order_install_used_no_limit')
     })
 
     it('shows the same state badge the customer sees', async () => {
@@ -291,12 +319,35 @@ describe('OrderShow.vue', () => {
         expect(wrapper.text()).toContain('message.order_state_expired')
     })
 
-    it('puts the license end on the header bar and the other dates with the features', async () => {
+    it('an open invoice shows an Unpaid badge; the last problem shows only when there is one', async () => {
+        await flushPromises()
+        wrapper.vm.canRenew = true
+        wrapper.vm.autoRenewal = { state: 'past_due', state_label: 'Payment failed', status_reason: null }
+        wrapper.vm.billing = { unpaid: '₹50.00', unpaid_count: 1 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('message.order_unpaid_badge')
+
+        expect(wrapper.vm.autoRenewalFacts.map(f => f[0])).not.toContain('message.auto_renewal_last_failure')
+        wrapper.vm.autoRenewal = { state: 'past_due', state_label: 'Payment failed', status_reason: 'Card declined' }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.autoRenewalFacts.at(-1)).toEqual(['message.auto_renewal_last_failure', 'Card declined', true])
+        expect(wrapper.find('tr.table-danger').text()).toContain('Card declined')
+    })
+
+    it('Delete is a header button that asks first', async () => {
+        await flushPromises()
+        const del = wrapper.findAll('action-button-stub').find(b => b.attributes('action') === 'delete')
+        expect(del.attributes('label')).toBe('message.order_delete_button')
+        await del.trigger('click')
+        expect(wrapper.vm.showDeleteModal).toBe(true)
+    })
+
+    it('puts the license end with the subscription and the other dates with the features', async () => {
         await flushPromises()
         const ymd = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
         wrapper.vm.order.created_at = ymd(-30)
         wrapper.vm.rights.dates = [
-            { code: 'license', label: 'License', ends_at: ymd(30) },
+            { code: 'license', label: 'License', ends_at: ymd(60) },
             { code: 'updates', label: 'Updates', ends_at: ymd(20) },
             { code: 'support', label: 'Support', ends_at: ymd(-3) },
         ]
@@ -320,15 +371,15 @@ describe('OrderShow.vue', () => {
         wrapper.vm.order.subscription = { plan: { name: 'Gold' } }
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('Test Product')
-        expect(wrapper.text()).toContain('message.planGold')
+        expect(wrapper.text()).toContain('message.planGold') // its own row in the summary
     })
 
     it('keeps the open tab in the URL and mounts its table on first visit', async () => {
         await flushPromises()
+        expect(wrapper.vm.tab).toBe('invoices') // the first billing tab
         expect(wrapper.vm.seen.invoices).toBe(true)
-        wrapper.vm.selectTab('features')
-        expect(wrapper.vm.tab).toBe('features')
-        expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: 'features' } })
+        wrapper.vm.selectTab('payments')
+        expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: 'payments' } })
         wrapper.vm.selectTab('invoices')
         expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: undefined } })
     })
