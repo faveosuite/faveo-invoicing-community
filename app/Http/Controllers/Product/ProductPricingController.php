@@ -182,6 +182,7 @@ class ProductPricingController extends Controller
                 'name' => $this->termName($plan),
                 'period_id' => $plan->is_trial ? null : $plan->periods->first()?->id,
                 'days' => (int) $plan->days,
+                'one_time' => $plan->isOneTime(),
                 'is_trial' => $plan->is_trial,
                 'status' => (bool) $plan->status,
                 'in_use' => in_array($plan->id, $inUse, strict: true),
@@ -500,7 +501,7 @@ class ProductPricingController extends Controller
     {
         return $plans->sortBy(fn (Plan $p): array => [
             (int) $p->is_trial,
-            $p->periodLabel() === 'One Time' ? 1 : 0,
+            $p->isOneTime() ? 1 : 0,
             (int) $p->days,
         ])->values();
     }
@@ -515,11 +516,11 @@ class ProductPricingController extends Controller
         return __('message.pricing_free_trial');
     }
 
-    /** @return array<int, array{id: int, name: string, days: int}> */
+    /** @return array<int, array{id: int, name: string, days: int, kind: string}> */
     private function periods(): array
     {
-        return Period::orderByRaw("name = 'One Time'")->orderByRaw('CAST(days AS UNSIGNED)')->get()
-            ->map(fn (Period $p): array => ['id' => $p->id, 'name' => $p->name, 'days' => (int) $p->days])
+        return Period::orderByRaw('kind = ?', [Period::ONE_TIME])->orderByRaw('CAST(days AS UNSIGNED)')->get()
+            ->map(fn (Period $p): array => ['id' => $p->id, 'name' => $p->name, 'days' => (int) $p->days, 'kind' => $p->kind])
             ->values()->all();
     }
 }

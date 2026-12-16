@@ -102,8 +102,7 @@ POST pay/prepare
 POST pay/stripe/card-session
 POST pay/verify/razorpay
 POST pay/verify/stripe
-POST pay/webhook/razorpay
-POST pay/webhook/stripe
+POST pay/webhook/{gateway}
 POST posting
 POST renewurl
 POST resend_otp

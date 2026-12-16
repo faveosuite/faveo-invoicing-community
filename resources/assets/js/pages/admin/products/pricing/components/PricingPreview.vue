@@ -52,6 +52,7 @@
 </template>
 
 <script setup>
+import { isOnce } from '../usePricing'
 import { computed } from 'vue'
 import { isEmpty } from '../../plans/planFeatures'
 import { describeRule } from '../dateRules'
@@ -72,7 +73,7 @@ const trialOk = computed(() => Number(trial.value?.days) >= 1 && Number(trial.va
 const price = r => p.priceOf(r.term, props.currency)
 const has = r => !isEmpty(price(r).add_price)
 const offer = r => (Number(price(r).offer_price) > 0 ? price(r).offer_price : 0)
-const renews = r => r.label !== 'One Time' && !isEmpty(price(r).renew_price) && String(price(r).renew_price) !== String(price(r).add_price)
+const renews = r => !isOnce(r) && !isEmpty(price(r).renew_price) && String(price(r).renew_price) !== String(price(r).add_price)
 const unitPrice = (f, r) => f.prices[r.term.key]?.[props.currency]?.unit_price
 
 // What an option includes, in the words of a store card: "5 Agents (+$5 / extra)", "Support: Priority", "Updates: 365 days"

@@ -97,7 +97,7 @@ class SoftDeleteController extends ClientController
                     $user->tokens()->delete();
                     $user->subscription()->delete();
                     $user->comments()->delete();
-                    $user->auto_renewal()->delete();
+                    \App\Billing\Payments\PaymentMethod::where('user_id', $user->id)->delete();
                     $user->export_details()->delete();
                     $user->userLinkReports()->delete();
                     $user->whatsappUsers()->delete();

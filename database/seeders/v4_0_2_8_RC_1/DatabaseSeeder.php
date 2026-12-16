@@ -25,7 +25,6 @@ use App\Services\AgentCountService;
 use App\Services\EmailCatalog;
 use App\Services\EntitlementService;
 use App\Services\LegacyDates;
-use App\Services\Payment\AutoRenewal\LegacyAutoRenewalMover;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +39,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->classifyPeriods(); // first: later steps ask a plan whether it is one-time or renews
         $this->packageRemoval();
         $this->fillEmptyNumberLimits();
         $this->seedAgentsEntitlements();
@@ -64,6 +64,7 @@ class DatabaseSeeder extends Seeder
         $this->moveTemplatesToNotify(); // before the catalog: it brings over admins' reply-to addresses
         $this->seedEmailCatalog();
         $this->seedInvoiceReminderTask();
+        $this->backfillBillingColumns(); // before moving auto-renewals: they need each subscription's period
         $this->moveLegacyAutoRenewals(); // after the templates: it sends auto-renewal emails
         $this->quantityOnlyForServices();
     }
@@ -530,7 +531,7 @@ class DatabaseSeeder extends Seeder
             foreach (Plan::where('product', $product->id)->get() as $plan) {
                 $days = (int) $plan->days;
                 $followsTerm = $permissions['generateLicenseExpiryDate'] && $days > 0
-                    && ! $plan->periods()->where('name', 'One Time')->exists();
+                    && ! $plan->isOneTime();
                 foreach ($items as $code => $item) {
                     $rule = match (true) {
                         ! $permissions[$permissionOf[$code]] || $days <= 0 => ['ends' => 'never'],
@@ -602,7 +603,7 @@ class DatabaseSeeder extends Seeder
                 return;
             }
             foreach (Plan::where('product', $product->id)->get() as $plan) {
-                if ((int) $plan->days > 0 && ! $plan->periods()->where('name', 'One Time')->exists()) {
+                if ((int) $plan->days > 0 && ! $plan->isOneTime()) {
                     $this->command?->warn("Plan {$plan->id} ({$plan->name}) of {$product->name}: its licenses never expired; they now end with each {$plan->days}-day period.");
                 }
             }
@@ -730,39 +731,78 @@ class DatabaseSeeder extends Seeder
      * calls, some customer emails), then drop its columns. Runs here, not in a migration, because the update runs
      * every migration before any seeder and the move needs the old columns. Safe to run again.
      */
+    /**
+     * Gives every renewing subscription the billing engine's period: paid through its current end
+     * date (license end, else updates end), renewing on the day after it, collected manually until
+     * auto-renewal is moved or turned on. One-time plans and closed orders are left alone. Only rows
+     * without a period are touched, so it can run again.
+     */
+    public function backfillBillingColumns(): void
+    {
+        $grace = \App\Model\Common\StatusSetting::autoRenewalGraceDays();
+        $today = \Carbon\CarbonImmutable::today();
+        $plans = [];
+        DB::table('subscriptions')
+            ->join('orders', 'orders.id', '=', 'subscriptions.order_id')
+            ->join('plans', 'plans.id', '=', 'subscriptions.plan_id')
+            ->whereNull('subscriptions.current_period_end')
+            ->where('orders.order_status', '!=', 'Terminated')
+            ->where(fn ($q) => $q->whereNotNull('subscriptions.ends_at')->orWhereNotNull('subscriptions.update_ends_at'))
+            ->select('subscriptions.id', 'subscriptions.ends_at', 'subscriptions.update_ends_at', 'subscriptions.plan_id')
+            ->orderBy('subscriptions.id')
+            ->chunk(500, function ($rows) use ($grace, $today, &$plans): void {
+                foreach ($rows as $row) {
+                    // Only plans that renew: a one-time plan's end date is its updates window, not a renewal.
+                    $plans[$row->plan_id] ??= Plan::with('periods')->find((int) $row->plan_id);
+                    if ($plans[$row->plan_id]?->renews() !== true) {
+                        continue;
+                    }
+                    $end = \Carbon\CarbonImmutable::parse((string) ($row->ends_at ?? $row->update_ends_at))->startOfDay();
+                    DB::table('subscriptions')->where('id', $row->id)->update([
+                        'current_period_end' => $end->toDateString(),
+                        'billing_anchor_day' => $end->addDay()->day,
+                        'billing_status' => $end->addDays($grace)->lt($today) ? 'expired' : 'active',
+                        'collection' => 'manual',
+                    ]);
+                }
+            });
+    }
+
+    /**
+     * Stores what each period is, read for the last time from its old name and days: "One Time" is
+     * bought once (its days are the updates window), under 4 weeks is a trial, the rest renew every
+     * N months. Only periods still unclassified are touched, so it is safe to run again.
+     */
+    public function classifyPeriods(): void
+    {
+        foreach (\App\Model\Payment\Period::where('kind', \App\Model\Payment\Period::RECURRING)->whereNull('interval_months')->get() as $period) {
+            $days = (int) $period->days;
+            [$kind, $months] = match (true) {
+                strcasecmp(trim($period->name), 'One Time') === 0 => [\App\Model\Payment\Period::ONE_TIME, null],
+                $days < 28 => [\App\Model\Payment\Period::TRIAL, null],
+                $days >= 360 => [\App\Model\Payment\Period::RECURRING, (int) round($days / 365) * 12],
+                default => [\App\Model\Payment\Period::RECURRING, (int) round($days / 30)],
+            };
+            $period->update(['kind' => $kind, 'interval_months' => $months]);
+        }
+    }
+
     public function moveLegacyAutoRenewals(): void
     {
-        if (Schema::hasColumn('auto_renewals', 'payment_method')) {
-            $report = resolve(LegacyAutoRenewalMover::class)->run();
-            Log::info('Moved legacy auto-renewals to the new engine', ['orders' => $report]);
-            $this->command?->table(['Order', 'Before', 'Done', 'Dates'], $report);
+        $report = resolve(\App\Billing\Migration\LegacyMover::class)->run();
+        if ($report !== []) {
+            Log::info('Moved legacy auto-renewals to the billing engine', ['orders' => $report]);
+            $this->command?->table(['Order', 'Before', 'Result'], $report);
         }
 
-        // Outside the check above: a run that stopped part-way (schema changes can't roll back)
+        // Outside the move: a run that stopped part-way (schema changes can't roll back)
         // still finishes the clean-up when run again.
         $this->dropLegacyAutoRenewalColumns();
     }
 
+    /** The old auto-renewal's storage: the billing engine keeps what it needs on subscriptions and payment_methods. */
     public function dropLegacyAutoRenewalColumns(): void
     {
-        if (Schema::hasColumn('auto_renewals', 'payment_method')) {
-            $deleted = DB::table('auto_renewals')->whereNull('status')->orWhereNull('gateway')->delete();
-            $this->command?->info("Deleted {$deleted} old auto-renewal row(s) that were never in use.");
-
-            // The table rebuild re-checks foreign keys, and production has rows whose user was deleted.
-            Schema::disableForeignKeyConstraints();
-            if (Schema::hasIndex('auto_renewals', 'auto_renewals_order_gateway_unique')) {
-                Schema::table('auto_renewals', function (Blueprint $table) {
-                    $table->dropUnique('auto_renewals_order_gateway_unique');
-                });
-            }
-            Schema::table('auto_renewals', function (Blueprint $table) {
-                $table->dropColumn(['payment_method', 'customer_id', 'payment_intent_id', 'invoice_number']);
-                $table->string('gateway', 20)->nullable(false)->change();
-            });
-            Schema::enableForeignKeyConstraints();
-        }
-
         // Each part only if it's still there: installs differ (some never had the index)
         if (Schema::hasIndex('subscriptions', 'subscriptions_subscribe_id_index')) {
             Schema::table('subscriptions', function (Blueprint $table) {
@@ -775,6 +815,9 @@ class DatabaseSeeder extends Seeder
                 $table->dropColumn($old);
             });
         }
+        Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('auto_renewals');
+        Schema::enableForeignKeyConstraints();
         if (Schema::hasColumn('status_settings', 'stripe_auto_renewal_engine')) {
             Schema::table('status_settings', function (Blueprint $table) {
                 $table->dropColumn(['stripe_auto_renewal_engine', 'razorpay_auto_renewal_engine']);

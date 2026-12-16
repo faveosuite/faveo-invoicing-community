@@ -69,7 +69,7 @@ describe('OrderFilter.vue', () => {
     })
 
     it('filters by auto-renewal state and gateway, and opens with the ones already applied', () => {
-        expect(wrapper.vm.autoRenewalOptions.map(o => o.id)).toEqual(['active', 'setting_up', 'action_required', 'past_due', 'off'])
+        expect(wrapper.vm.autoRenewalOptions.map(o => o.id)).toEqual(['on', 'off', 'past_due', 'suspended', 'cancelled', 'expired'])
         wrapper.vm.form.auto_renewal = { id: 'past_due' }
         wrapper.vm.form.auto_renewal_gateway = { id: 'stripe' }
         wrapper.vm.apply()

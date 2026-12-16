@@ -44,6 +44,29 @@ class PaymentControllerTest extends DBTestCase
         $this->postJson('/pay/webhook/stripe', ['id' => 'evt_1'], ['Stripe-Signature' => 'good-sig'])->assertStatus(200);
     }
 
+    public function test_razorpay_webhook_passes_signature_and_event_id_headers(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->once()
+            ->with('Razorpay', Mockery::type('string'), 'rzp-sig', 'evt_rzp_1')
+            ->andReturn(true);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
+
+        $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], ['X-Razorpay-Signature' => 'rzp-sig', 'X-Razorpay-Event-Id' => 'evt_rzp_1'])
+            ->assertStatus(200);
+    }
+
+    public function test_webhook_for_unknown_gateway_is_404(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldNotReceive('receive');
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
+
+        $this->postJson('/pay/webhook/paypal', [])->assertStatus(404);
+    }
+
     public function test_stripe_webhook_returns_400_for_invalid_signature(): void
     {
         $inbox = Mockery::mock(WebhookInbox::class);

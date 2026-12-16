@@ -202,6 +202,7 @@ class CronController extends BaseCronController
             })
                 ->join('orders', 'subscriptions.order_id', '=', 'orders.id')
                 ->where('orders.order_status', 'executed')
+                ->whereNull('subscriptions.current_period_end') // the billing engine sends its own renewal and overdue emails
                 ->where('subscriptions.is_subscribed', '0') // Apply this condition correctly
                 ->select([
                     'subscriptions.*',
@@ -238,6 +239,7 @@ class CronController extends BaseCronController
             })
                 ->join('orders', 'subscriptions.order_id', '=', 'orders.id')
                 ->where('orders.order_status', 'executed')
+                ->whereNull('subscriptions.current_period_end') // the billing engine sends its own renewal and overdue emails
                 ->where('subscriptions.is_subscribed', '1') // Apply this condition correctly
                 ->where('subscriptions.is_deleted', 0) // deleted cloud instance — nothing to remind about
                 ->select([
@@ -279,6 +281,7 @@ class CronController extends BaseCronController
             })
                 ->join('orders', 'subscriptions.order_id', '=', 'orders.id')
                 ->where('orders.order_status', 'executed')
+                ->whereNull('subscriptions.current_period_end') // the billing engine sends its own renewal and overdue emails
                 ->where('subscriptions.is_deleted', 0) // deleted cloud instance — no post-expiry reminders
                 ->outsideAutoRenewalGrace() // gateway still retrying a paying customer
                 ->select([

@@ -30,7 +30,7 @@ class StoreProductsTest extends DBTestCase
         $both = Product::factory()->create(['group' => $group->id, 'hidden' => 0, 'add_to_contact' => 0]);
         $monthly = $plan($both, 'Test Month', 30, 100);
         $yearly = $plan($both, 'Test Year', 360, 1200, offer: 25, renew: 1100);
-        $plan($both, 'Test Trial', 14, 0); // a free trial is not a term to pick
+        $free = $plan($both, 'Test Trial', 14, 0); // a free trial is not a term to pick
         $yearOnly = Product::factory()->create(['group' => $group->id, 'hidden' => 0, 'add_to_contact' => 0]);
         $plan($yearOnly, 'Test Year', 360, 600);
 
@@ -48,7 +48,7 @@ class StoreProductsTest extends DBTestCase
         $this->assertSame(currencyFormat(1100, $currency, includeSymbol: false), $year['renew']);
         $this->assertSame(currencyFormat(75, $currency, includeSymbol: false), $year['per_month']); // 900 / 12
         $this->assertSame(currencyFormat(100, $currency, includeSymbol: false), $year['original_per_month']);
-        $this->assertSame($monthly->id, $card['fallback_plan_id']); // cheapest paid plan
+        $this->assertSame($free->id, $card['fallback_plan_id']); // the card opens on its cheapest plan, a free one first
     }
 
     public function test_a_plan_with_no_period_or_days_is_sold_one_time_not_as_a_blank_term(): void

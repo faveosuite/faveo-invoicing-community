@@ -327,10 +327,6 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.showCloudTab).toBe(false)
     })
 
-    it('showAutoRenewTab is false when autorenewal_enabled is false', async () => {
-        await flushPromises()
-        expect(wrapper.vm.showAutoRenewTab).toBe(false)
-    })
 
     it('billTone gives invoice and payment statuses the same pill tones as the invoice list', async () => {
         await flushPromises()
@@ -389,15 +385,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
     afterEach(() => { axiosMock.restore(); jest.clearAllMocks() })
 
     // ── Computed properties ──────────────────────────────────────────
-    it('gatewayOptions shows all gateways when order has no available_gateways', () => {
-        wrapper.vm.order = { ...orderFixture, available_gateways: [] }
-        expect(wrapper.vm.gatewayOptions.map(g => g.id)).toEqual(['stripe', 'razorpay'])
-    })
 
-    it('gatewayOptions filters to available_gateways when set', () => {
-        wrapper.vm.order = { ...orderFixture, available_gateways: ['stripe'] }
-        expect(wrapper.vm.gatewayOptions.map(g => g.id)).toEqual(['stripe'])
-    })
 
     // The server decides (OrderPolicy::manageCloud) — the page only reads can_manage_cloud.
     it('showCloudTab follows can_manage_cloud from the server', () => {
@@ -410,15 +398,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(wrapper.vm.showCloudTab).toBe(false)
     })
 
-    it('showAutoRenewTab is true when autorenewal_enabled is true', () => {
-        wrapper.vm.order = { ...orderFixture, autorenewal_enabled: true }
-        expect(wrapper.vm.showAutoRenewTab).toBe(true)
-    })
 
-    it('showAutoRenewTab is false when nothing on the order expires', () => {
-        wrapper.vm.order = { ...orderFixture, autorenewal_enabled: true, can_renew: false }
-        expect(wrapper.vm.showAutoRenewTab).toBe(false)
-    })
 
     // ── Domain modal ─────────────────────────────────────────────────
     it('openDomainModal opens the domain modal and clears form', () => {
@@ -552,116 +532,21 @@ describe('OrderShow.vue — modal and state helpers', () => {
     })
 
     // ── Auto-renewal modals ──────────────────────────────────────────
-    it('closeRenewalModal closes the renewal modal and clears gateway', () => {
-        wrapper.vm.showRenewalModal = true
-        wrapper.vm.selectedGateway = 'stripe'
-        wrapper.vm.closeRenewalModal()
-        expect(wrapper.vm.showRenewalModal).toBe(false)
-        expect(wrapper.vm.selectedGateway).toBe('')
-    })
 
-    it('closeStripeRenewalModal closes the Stripe renewal modal', () => {
-        wrapper.vm.showStripeRenewalModal = true
-        wrapper.vm.stripeRenewalBusy = true
-        wrapper.vm.closeStripeRenewalModal()
-        expect(wrapper.vm.showStripeRenewalModal).toBe(false)
-        expect(wrapper.vm.stripeRenewalBusy).toBe(false)
-    })
 
-    it('closeDisableRenewalModal closes the disable renewal modal', () => {
-        wrapper.vm.showDisableRenewalModal = true
-        wrapper.vm.closeDisableRenewalModal()
-        expect(wrapper.vm.showDisableRenewalModal).toBe(false)
-    })
 
-    it('confirmDisableRenewal posts to disable endpoint and updates order state', async () => {
-        axiosMock.onPost('/auto-renewal/1/disable').reply(200, { message: 'Disabled' })
-        wrapper.vm.order = { ...orderFixture, is_subscribed: true }
-        await wrapper.vm.confirmDisableRenewal()
-        await flushPromises()
-        expect(wrapper.vm.order.is_subscribed).toBe(false)
-        expect(wrapper.vm.renewalBusy).toBe(false)
-    })
 
-    it('confirmDisableRenewal calls errorHandler on failure', async () => {
-        axiosMock.onPost('/auto-renewal/1/disable').reply(500)
-        wrapper.vm.order = { ...orderFixture, is_subscribed: true }
-        await wrapper.vm.confirmDisableRenewal()
-        await flushPromises()
-        expect(errorHandler).toHaveBeenCalled()
-    })
 
-    it('enableAutoRenewal returns early when no gateway selected', async () => {
-        wrapper.vm.selectedGateway = ''
-        await wrapper.vm.enableAutoRenewal()
-        expect(axiosMock.history.post.length).toBe(0)
-    })
 
-    it('enableAutoRenewal posts the gateway and shows the new state when no approval is needed', async () => {
-        axiosMock.onPost('/auto-renewal/1/enable').reply(200, { data: { approval: null, auto_renewal: { state: 'active' } } })
-        wrapper.vm.selectedGateway = 'stripe'
-        await wrapper.vm.enableAutoRenewal()
-        await flushPromises()
-        expect(JSON.parse(axiosMock.history.post[0].data)).toEqual({ gateway: 'stripe' })
-        expect(wrapper.vm.order.is_subscribed).toBe(true)
-        expect(wrapper.vm.renewalBusy).toBe(false)
-    })
 
-    it('enableAutoRenewal refused (422) keeps the modal open and offers renew with opt-in', async () => {
-        axiosMock.onPost('/auto-renewal/1/enable').reply(422, { message: 'Too close to expiry' })
-        wrapper.vm.selectedGateway = 'razorpay'
-        await wrapper.vm.enableAutoRenewal()
-        await flushPromises()
-        expect(wrapper.vm.showRenewalModal).toBe(true)
-        expect(wrapper.vm.offerRenewWithOptIn).toBe(true)
-        expect(wrapper.vm.renewalBusy).toBe(false)
-    })
 
     // ── payRenewalStripe — card validation ───────────────────────────
-    it('payRenewalStripe sets errors on empty card fields and returns', async () => {
-        wrapper.vm.renewalCard.complete.number = false
-        wrapper.vm.renewalCard.complete.expiry = false
-        wrapper.vm.renewalCard.complete.cvc    = false
-        await wrapper.vm.payRenewalStripe()
-        expect(wrapper.vm.renewalCardErrors.number).toBeTruthy()
-        expect(wrapper.vm.renewalCardErrors.expiry).toBeTruthy()
-        expect(wrapper.vm.renewalCardErrors.cvc).toBeTruthy()
-    })
 
-    it('payRenewalStripe does not confirm when card is incomplete', async () => {
-        wrapper.vm.renewalCard.complete.number = false
-        await wrapper.vm.payRenewalStripe()
-        expect(axiosMock.history.post.length).toBe(0)
-    })
 
     // ── finalizeV2 ───────────────────────────────────────────────────
-    it('finalizeV2 confirms the setup and shows the new state', async () => {
-        axiosMock.onPost('/auto-renewal/1/confirm').reply(200, { data: { auto_renewal: { state: 'active' } } })
-        wrapper.vm.order = { ...orderFixture, is_subscribed: false }
-        await wrapper.vm.finalizeV2({ setup_intent: 'seti_1' })
-        await flushPromises()
-        expect(JSON.parse(axiosMock.history.post[0].data)).toEqual({ setup_intent: 'seti_1' })
-        expect(wrapper.vm.order.is_subscribed).toBe(true)
-        expect(wrapper.vm.showStripeRenewalModal).toBe(false)
-    })
 
-    it('finalizeV2 closes the card modal on failure', async () => {
-        axiosMock.onPost('/auto-renewal/1/confirm').reply(500)
-        wrapper.vm.showStripeRenewalModal = true
-        await wrapper.vm.finalizeV2({ setup_intent: 'seti_1' })
-        await flushPromises()
-        expect(wrapper.vm.showStripeRenewalModal).toBe(false)
-        expect(errorHandler).toHaveBeenCalled()
-    })
 
     // ── loadScript ───────────────────────────────────────────────────
-    it('loadScript resolves immediately for already-loaded scripts', async () => {
-        const src = 'https://checkout.razorpay.com/v1/checkout.js'
-        const s = document.createElement('script')
-        s.src = src
-        document.head.appendChild(s)
-        await expect(wrapper.vm.loadScript(src)).resolves.toBeUndefined()
-    })
 
     // ── loadCloud ─────────────────────────────────────────────────────────
     it('loadCloud loads cloud data on success', async () => {
@@ -807,26 +692,8 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(wrapper.vm.showCloudTab).toBe(false)
     })
 
-    it('showAutoRenewTab is true when autorenewal_enabled', async () => {
-        await flushPromises()
-        wrapper.vm.order = { ...orderFixture, autorenewal_enabled: true }
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.showAutoRenewTab).toBe(true)
-    })
 
-    it('gatewayOptions returns lowercase gateway list', async () => {
-        await flushPromises()
-        wrapper.vm.order = { ...orderFixture, available_gateways: ['Stripe', 'Razorpay'] }
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.gatewayOptions).toContainEqual(expect.objectContaining({ id: 'stripe' }))
-    })
 
-    it('gatewayOptions returns all gateways when available_gateways is empty', async () => {
-        await flushPromises()
-        wrapper.vm.order = { ...orderFixture, available_gateways: [] }
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.gatewayOptions.length).toBeGreaterThan(0)
-    })
 
     it('onPlanChange sets planForm.planId from object with id', () => {
         wrapper.vm.onPlanChange({ id: '7' })

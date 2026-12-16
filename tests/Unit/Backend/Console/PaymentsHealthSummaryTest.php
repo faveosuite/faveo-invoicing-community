@@ -66,11 +66,12 @@ class PaymentsHealthSummaryTest extends DBTestCase
             'failed_24h' => 1,
             'inbox_failing' => 1,
             'inbox_unprocessed_over_1h' => 1,
-            'auto_renewals_action_required' => 0,
-            'auto_renewals_past_due' => 0,
-            'auto_renewals_stuck' => 0,
-            'auto_renewal_alerts_24h' => 0,
-            'auto_renewals_out_of_sync_24h' => 0,
+            'renewals_waiting_for_customer' => 0,
+            'renewal_charges_unknown' => 0,
+            'subscriptions_past_due' => 0,
+            'subscriptions_suspended' => 0,
+            'subscriptions_needing_attention' => 0,
+            'billing_events_stuck' => 0,
         ], app(PaymentsHealthSummary::class)->collect());
     }
 
@@ -90,21 +91,22 @@ class PaymentsHealthSummaryTest extends DBTestCase
         Queue::assertPushed(SendEmail::class, 1);
     }
 
-    public function test_collect_counts_auto_renewal_rows(): void
+    public function test_collect_counts_billing_engine_problems(): void
     {
-        $order = \App\Model\Order\Order::factory()->create();
-        $row = fn (string $status, array $extra = []) => \App\Model\Payment\AutoRenewal::create($extra + ['order_id' => \App\Model\Order\Order::factory()->create()->id,
-            'user_id' => $order->client, 'gateway' => 'stripe', 'status' => $status, 'gateway_subscription_id' => 'sub_'.uniqid()]);
+        $sub = \App\Model\Product\Subscription::factory()->create();
+        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $sub->user_id]);
+        $attempt = fn (string $outcome) => \App\Model\Payment\PaymentAttempt::create(['payable_type' => \App\Model\Order\Invoice::class, 'payable_id' => $invoice->id,
+            'gateway' => 'stripe', 'amount_minor' => 1, 'currency' => 'INR', 'status' => 'collecting', 'idempotency_key' => (string) \Illuminate\Support\Str::uuid(),
+            'trigger' => 'auto', 'outcome' => $outcome]);
         $before = (new \App\Console\Commands\PaymentsHealthSummary)->collect();
-        $row('action_required');
-        $row('past_due');
-        $stuck = $row('active', ['current_period_end' => now()->subDays(2)]);
-        \App\Model\Payment\AutoRenewalEvent::create(['auto_renewal_id' => $stuck->id, 'gateway' => 'stripe', 'type' => 'alert', 'charge_key' => 'k'.uniqid(), 'source' => 'manager', 'created_at' => now()]);
-        \App\Model\Payment\AutoRenewalEvent::create(['auto_renewal_id' => $stuck->id, 'gateway' => 'stripe', 'type' => 'payment_failed', 'charge_key' => 'k'.uniqid(), 'source' => 'reconciler', 'created_at' => now()]);
+        $attempt('requires_action');
+        $attempt('unknown');
+        $sub->update(['billing_status' => 'suspended', 'needs_attention_at' => now()]);
+        \App\Model\Product\Subscription::factory()->create()->update(['billing_status' => 'past_due']);
 
         $after = (new \App\Console\Commands\PaymentsHealthSummary)->collect();
 
-        foreach (['auto_renewals_action_required', 'auto_renewals_past_due', 'auto_renewals_stuck', 'auto_renewal_alerts_24h', 'auto_renewals_out_of_sync_24h'] as $key) {
+        foreach (['renewals_waiting_for_customer', 'renewal_charges_unknown', 'subscriptions_past_due', 'subscriptions_suspended', 'subscriptions_needing_attention'] as $key) {
             $this->assertSame(($before[$key] ?? 0) + 1, $after[$key], $key);
         }
     }

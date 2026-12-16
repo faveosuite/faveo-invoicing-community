@@ -7,14 +7,12 @@ use App\Model\Mailjob\Condition;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\EmailLayout;
 use App\Services\Notifier;
-use App\Services\Payment\AutoRenewal\RenewalQuote;
 use App\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -256,23 +254,6 @@ class BaseCronController extends Controller
                 __('message.order') => $order->number,
                 __('message.email_trial_ends') => date(self::DATE_FORMAT, $endTime),
                 __('message.email_continue_with') => $options->implode(', ') ?: null,
-            ]);
-        }
-
-        if ($template === 'auto_subscription_going_to_end') {
-            // What the gateway will actually charge (agents, tax and fee included), when auto-renewal has priced it.
-            $renewal = AutoRenewal::liveFor($order->id);
-            $quote = $renewal?->quote !== null ? RenewalQuote::fromArray($renewal->quote) : null;
-            $currency = $quote?->currency ?? getCurrencyForClient((string) $user->country);
-            $price = $quote?->total ?? PlanPrice::where('plan_id', $subscription?->plan_id)->where('currency', $currency)->value('renew_price');
-            $data['renewPrice'] = $price !== null ? currencyFormat($price, $currency) : '';
-            $data['details'] = EmailLayout::details([
-                __('message.order') => $order->number,
-                __('message.email_expected_renewal_date') => $renewal?->current_period_end?->format(self::DATE_FORMAT),
-                ($quote !== null ? __('message.email_renewal_total') : __('message.email_estimated_renewal_total')) => $data['renewPrice'],
-                __('message.email_renewal_tax') => $quote !== null && $quote->taxAmount > 0 ? currencyFormat($quote->taxAmount, $currency) : null,
-                __('message.email_renewal_fee') => $quote !== null && $quote->feeAmount > 0 ? currencyFormat($quote->feeAmount, $currency) : null,
-                __('message.email_payment_method') => $renewal?->payment_method_label,
             ]);
         }
 

@@ -155,11 +155,12 @@ const subscriptionOptions = [
 
 // By the order's auto-renewal, and the gateway of the one set up or waiting
 const autoRenewalOptions = [
-    { id: 'active',          name: __('message.auto_renewal_filter_on') },
-    { id: 'setting_up',      name: __('message.auto_renewal_filter_waiting') },
-    { id: 'action_required', name: __('message.auto_renewal_filter_approval') },
-    { id: 'past_due',        name: __('message.auto_renewal_filter_failed') },
-    { id: 'off',             name: __('message.auto_renewal_filter_off') },
+    { id: 'on',        name: __('message.auto_renewal_filter_on') },
+    { id: 'off',       name: __('message.auto_renewal_filter_off') },
+    { id: 'past_due',  name: __('message.billing_status_past_due') },
+    { id: 'suspended', name: __('message.billing_status_suspended') },
+    { id: 'cancelled', name: __('message.billing_status_cancelled') },
+    { id: 'expired',   name: __('message.billing_status_expired') },
 ]
 const gatewayOptions = [{ id: 'stripe', name: 'Stripe' }, { id: 'razorpay', name: 'Razorpay' }]
 

@@ -51,6 +51,7 @@ export function useNavigation() {
         { key: 'dashboard', label: __('message.dashboard'), icon: 'fa-solid fa-gauge-high', link: to('/client-dashboard'), active: exact('/client-dashboard') },
         { key: 'orders', label: __('message.my_orders'), icon: 'fa-solid fa-box', link: to('/my-orders'), active: under('/my-orders', '/my-order/'), countKey: 'total_orders_count' },
         { key: 'invoices', label: __('message.my_invoices'), icon: 'fa-solid fa-file-invoice', link: to('/my-invoices'), active: under('/my-invoices', '/my-invoice/'), countKey: 'unpaid_invoices_count' },
+        { key: 'payment-methods', label: __('message.billing_payment_methods'), icon: 'fa-regular fa-credit-card', link: to('/payment-methods'), active: under('/payment-methods') },
         { key: 'settings', label: __('message.account_settings'), icon: 'fa-solid fa-gear', link: to('/my-profile'), active: under('/my-profile'), children: profileLinks },
     ] : []))
 

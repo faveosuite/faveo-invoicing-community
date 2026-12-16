@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Front\Cart;
 
+use App\Services\Payment\PaymentService;
 use App\Http\Controllers\Common\SettingsController;
 use App\Http\Controllers\Front\ClientController;
 use App\Model\Cart\Cart;
@@ -231,7 +232,9 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             // "Use my balance" preview, formatted here so the page doesn't do money maths.
             'credit_preview' => currencyFormat($creditUsed = min((float) $summary['grand_total'], $credit), $currency, includeSymbol: false),
             'grand_total_after_credit' => currencyFormat((float) $summary['grand_total'] - $creditUsed, $currency, includeSymbol: false),
-            'auto_renew_gateways' => $this->autoRenewalGateways($gateways, (float) $summary['grand_total']),
+            // Auto-renewal is offered (and the card or mandate saved) only when something in the cart renews.
+            'auto_renew' => $renewing = $this->renewingItems($cart),
+            'auto_renew_gateways' => $renewing !== [] ? $this->autoRenewalGateways($gateways, (float) $summary['grand_total'], $currency) : [],
             'billing' => $this->billingDetails($user),
         ];
     }
@@ -260,6 +263,21 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
     }
 
     /**
+     * The cart's products that renew (a plan with a renewal period) and the day each will renew.
+     *
+     * @return list<array{product: string, date: string}>
+     */
+    private function renewingItems(Cart $cart): array
+    {
+        $cart->loadMissing('items.plan', 'items.product');
+
+        return array_values($cart->items
+            ->filter(fn ($item): bool => $item->plan?->renews() === true)
+            ->map(fn ($item): array => ['product' => (string) $item->product?->name, 'date' => now()->addDays((int) $item->plan?->days)->toDateString()])
+            ->all());
+    }
+
+    /**
      * Which of the active gateways can actually run auto-renewal right now —
      * mirrors {@see ClientController::autoRenewalGateways()},
      * the same check the existing post-purchase "Enable auto-renewal" tab
@@ -274,17 +292,21 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
      * @param  array<int, array{name: string, processing_fee: float|null}>  $gateways
      * @return array<int, string>
      */
-    private function autoRenewalGateways(array $gateways, float $grandTotal): array
+    private function autoRenewalGateways(array $gateways, float $grandTotal, ?string $currency = null): array
     {
         if ($grandTotal <= 0) {
             return [];
         }
 
         $active = array_map(fn (array $g): string => strtolower($g['name']), $gateways);
+        $manager = resolve(PaymentService::class)->manager();
 
         return array_values(array_filter(
-            ['Stripe', 'Razorpay'],
+            $manager->recurring(),
             fn (string $gateway): bool => StatusSetting::autoRenewalEnabledFor($gateway) && in_array(strtolower($gateway), $active, strict: true)
+                // and it can renew in this currency (Razorpay mandates are rupees only)
+                && ($currency === null || ! ($driver = $manager->gateway($gateway)) instanceof \App\Plugins\Payment\Contracts\RecurringPaymentGateway
+                    || in_array(strtoupper($currency), $driver->recurringCapabilities()->currencies, true))
         ));
     }
 
@@ -330,7 +352,7 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
                 // against the specific selected gateway, not "any gateway" —
                 // auto-renew must only apply if it's actually available for
                 // however this invoice ends up getting paid.
-                'metadata' => $autoRenewOptIn && $gateway && in_array($gateway, $this->autoRenewalGateways($this->activeGateways($cart->currency ?? 'USD'), (float) $summary['grand_total']), strict: true)
+                'metadata' => $autoRenewOptIn && $gateway && $this->renewingItems($cart) !== [] && in_array($gateway, $this->autoRenewalGateways($this->activeGateways($cart->currency ?? 'USD'), (float) $summary['grand_total'], $cart->currency ?? 'USD'), strict: true)
                     ? ['auto_renew_opt_in' => true]
                     : null,
             ];

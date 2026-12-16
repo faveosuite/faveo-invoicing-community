@@ -32,6 +32,18 @@ use Spatie\Activitylog\Models\Activity;
  * @property string|null $version_updated_at
  * @property int|null $is_subscribed
  * @property int $is_deleted
+ * @property \App\Billing\Subscriptions\BillingStatus $billing_status
+ * @property string $collection auto|manual
+ * @property int|null $payment_method_id
+ * @property \Carbon\CarbonImmutable|null $current_period_start
+ * @property \Carbon\CarbonImmutable|null $current_period_end
+ * @property int|null $billing_anchor_day
+ * @property \Carbon\CarbonImmutable|null $cancel_at
+ * @property Carbon|null $cancel_requested_at
+ * @property string|null $cancel_reason
+ * @property bool $dunning_exempt
+ * @property Carbon|null $needs_attention_at
+ * @property string|null $legacy_gateway_subscription_id "gateway:id" of a pre-engine auto-renewal still at the gateway
  * @property-read Collection<int, Activity> $activitiesAsSubject
  * @property-read int|null $activities_as_subject_count
  * @property-read Order|null $order
@@ -77,7 +89,9 @@ class Subscription extends Model
     protected $table = 'subscriptions';
 
     protected $fillable = ['name', 'description', 'days', 'ends_at', 'update_ends_at',
-        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'support_ends_at', 'version_updated_at', 'is_subscribed', 'is_deleted'];
+        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'support_ends_at', 'version_updated_at', 'is_subscribed', 'is_deleted',
+        'billing_status', 'collection', 'payment_method_id', 'current_period_start', 'current_period_end', 'billing_anchor_day',
+        'cancel_at', 'cancel_requested_at', 'cancel_reason', 'dunning_exempt', 'needs_attention_at', 'legacy_gateway_subscription_id'];
 
     protected string $logName = 'subscriptions';
 
@@ -161,26 +175,20 @@ class Subscription extends Model
     }
 
     /**
-     * Leaves out subscriptions whose auto-renewal is live and whose period ended less than the grace
-     * period ago: the gateway is still retrying a paying customer, so they are not expired yet.
+     * Leaves out subscriptions whose renewal is past due: billing is still collecting from a paying
+     * customer (reminders, retries), so they are not expired yet.
      *
      * @param  \Illuminate\Database\Eloquent\Builder<Subscription>  $query
      */
     public function scopeOutsideAutoRenewalGrace(\Illuminate\Database\Eloquent\Builder $query): void
     {
-        $graceStart = now()->subDays(\App\Model\Common\StatusSetting::autoRenewalGraceDays());
-        $query->whereNotExists(fn ($q) => $q->selectRaw('1')->from('auto_renewals')
-            ->whereColumn('auto_renewals.order_id', 'subscriptions.order_id')
-            ->whereIn('auto_renewals.status', ['active', 'action_required', 'past_due'])
-            ->where('auto_renewals.current_period_end', '>', $graceStart));
+        $query->where(fn ($q) => $q->whereNull('subscriptions.billing_status')->orWhere('subscriptions.billing_status', '!=', 'past_due'));
     }
 
     /** Same rule as {@see scopeOutsideAutoRenewalGrace()}, for one subscription. */
     public function inAutoRenewalGrace(): bool
     {
-        return \App\Model\Payment\AutoRenewal::where('order_id', $this->order_id)->live()
-            ->where('current_period_end', '>', now()->subDays(\App\Model\Common\StatusSetting::autoRenewalGraceDays()))
-            ->exists();
+        return $this->billing_status === \App\Billing\Subscriptions\BillingStatus::PastDue;
     }
 
     /**
@@ -207,11 +215,26 @@ class Subscription extends Model
     //     $tz = \Auth::user()->timezone()->first()->name;
     //     $date1->setTimezone(new DateTimeZone($tz));
 
+    /** The saved card or mandate billing charges this subscription's renewals to. */
+    public function paymentMethod(): ?\App\Billing\Payments\PaymentMethod
+    {
+        return $this->payment_method_id !== null ? \App\Billing\Payments\PaymentMethod::find($this->payment_method_id) : null;
+    }
+
     #[Override]
     protected function casts(): array
     {
         return [
             'ends_at' => 'datetime',
+            'billing_status' => \App\Billing\Subscriptions\BillingStatus::class,
+            'current_period_start' => 'immutable_date',
+            'current_period_end' => 'immutable_date',
+            'cancel_at' => 'immutable_date',
+            'cancel_requested_at' => 'datetime',
+            'needs_attention_at' => 'datetime',
+            'dunning_exempt' => 'boolean',
+            'billing_anchor_day' => 'integer',
+            'payment_method_id' => 'integer',
         ];
     }
 }

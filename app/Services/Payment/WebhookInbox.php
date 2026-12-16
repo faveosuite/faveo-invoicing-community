@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Payment;
 
+use App\Billing\Migration\LegacyChargeRecorder;
+use App\Billing\Payments\OutcomeApplier;
+use App\Billing\Payments\PaymentMethod;
+use App\Billing\Payments\PaymentMethodService;
+use App\Plugins\Payment\Dto\ChargeResult;
+use App\Plugins\Payment\Dto\LegacySubscriptionCharge;
+use App\Plugins\Payment\Dto\MethodEvent;
 use App\Jobs\ProcessGatewayEvent;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\GatewayEvent;
 use App\Plugins\Payment\Dto\PaymentEvent;
-use App\Plugins\Payment\Dto\RenewalEvent;
-use App\Services\Payment\AutoRenewal\RenewalProcessor;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -26,7 +30,6 @@ class WebhookInbox
     public function __construct(
         private readonly PaymentService $payments,
         private readonly PaymentProcessor $processor,
-        private readonly RenewalProcessor $renewals,
     ) {
     }
 
@@ -37,9 +40,9 @@ class WebhookInbox
             return false;
         }
 
-        $gateway = strtolower($gateway);
         $payload = json_decode($rawPayload, associative: true) ?: [];
-        $eventId = $gateway === 'stripe' ? (string) ($payload['id'] ?? '') : (string) $eventIdHeader;
+        $eventId = $this->payments->webhookEventId($gateway, $payload, $eventIdHeader);
+        $gateway = strtolower($gateway);
         if ($eventId === '') {
             $eventId = 'sha256:'.hash('sha256', $rawPayload);
         }
@@ -92,19 +95,22 @@ class WebhookInbox
             $payload = $event->payload ?? [];
             $events = $this->payments->parseWebhook(ucfirst($event->gateway), $payload);
             $paymentEvents = array_filter($events, fn ($e): bool => $e instanceof PaymentEvent);
-            $renewalEvents = array_filter($events, fn ($e): bool => $e instanceof RenewalEvent);
-
-            // The webhook can beat the save of a new subscription's id: try once more later (job backoff or payments:replay).
-            if ($event->attempts === 0 && $this->unknownSubscription($event->gateway, $renewalEvents)) {
-                throw new RuntimeException('Subscription not saved yet; will retry.');
-            }
 
             foreach ($paymentEvents as $paymentEvent) {
                 $this->processor->handle($event->gateway, $paymentEvent, 'webhook');
             }
 
-            foreach ($renewalEvents as $renewalEvent) {
-                $this->renewals->apply($event->gateway, $renewalEvent, 'webhook', $event->event_id);
+            // Billing engine: answers to charges on saved methods, and news about the methods themselves.
+            foreach ($events as $item) {
+                if ($item instanceof ChargeResult && isset($item->raw['attempt_key'])) {
+                    resolve(OutcomeApplier::class)->applyByKey((string) $item->raw['attempt_key'], $item);
+                } elseif ($item instanceof MethodEvent && $item->type === MethodEvent::INVALIDATED) {
+                    resolve(PaymentMethodService::class)->invalidate($event->gateway, $item->methodRef, (string) $item->reason);
+                } elseif ($item instanceof LegacySubscriptionCharge) {
+                    resolve(LegacyChargeRecorder::class)->record($event->gateway, $item);
+                } elseif ($item instanceof MethodEvent && $item->type === MethodEvent::CONFIRMED) {
+                    PaymentMethod::where('gateway', $event->gateway)->where('gateway_method_ref', $item->methodRef)->update(['mandate_status' => 'active']);
+                }
             }
         } catch (Throwable $e) {
             $event->update(['attempts' => $event->attempts + 1, 'last_error' => mb_substr($e->getMessage(), 0, 2000)]);
@@ -113,17 +119,5 @@ class WebhookInbox
         }
 
         $event->update(['attempts' => $event->attempts + 1, 'processed_at' => now(), 'last_error' => null]);
-    }
-
-    /** @param  array<RenewalEvent>  $events */
-    private function unknownSubscription(string $gateway, array $events): bool
-    {
-        foreach ($events as $e) {
-            if (! AutoRenewal::where('gateway', $gateway)->where('gateway_subscription_id', $e->gatewaySubscriptionId)->exists()) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

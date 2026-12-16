@@ -9,7 +9,6 @@ use App\Http\Middleware\Install;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\Model\Order\Order;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Subscription;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -196,24 +195,29 @@ class OrderSearchControllerTest extends DBTestCase
         $this->assertSame([$onPlan->id], $ids);
     }
 
-    public function test_auto_renewal_filters_by_state_off_and_gateway(): void
+    public function test_auto_renewal_filters_by_collection_status_and_gateway(): void
     {
         $this->getLoggedInUser('admin');
-        [$on, $waiting, $failed, $off] = Order::factory()->count(4)->create()->all();
-        $row = fn (Order $o, string $status, string $gateway = 'stripe') => AutoRenewal::create(['order_id' => $o->id, 'user_id' => $o->client,
-            'gateway' => $gateway, 'status' => $status, 'gateway_subscription_id' => 'sub_'.uniqid()]);
-        $row($on, 'active');
-        $row($waiting, 'setting_up', 'razorpay');
-        $row($failed, 'past_due');
-        $row($off, 'cancelled');
+        [$auto, $razorpay, $pastDue, $manual] = Order::factory()->count(4)->create()->all();
+        $sub = function (Order $o, array $fields, ?string $gateway = null): void {
+            $s = Subscription::factory()->create(['order_id' => $o->id, 'user_id' => $o->client]);
+            if ($gateway !== null) {
+                $fields['payment_method_id'] = \App\Billing\Payments\PaymentMethod::create(['user_id' => $o->client, 'gateway' => $gateway, 'type' => 'card',
+                    'gateway_customer_ref' => 'c', 'gateway_method_ref' => 'pm_'.uniqid(), 'status' => 'active'])->id;
+            }
+            $s->update($fields);
+        };
+        $sub($auto, ['collection' => 'auto', 'billing_status' => 'active'], 'stripe');
+        $sub($razorpay, ['collection' => 'auto', 'billing_status' => 'active'], 'razorpay');
+        $sub($pastDue, ['collection' => 'manual', 'billing_status' => 'past_due']);
+        $sub($manual, ['collection' => 'manual', 'billing_status' => 'active']);
         $ids = fn (array $filter) => $this->controller->advanceOrderSearch(new Request($filter))
-            ->whereIn('orders.id', [$on->id, $waiting->id, $failed->id, $off->id])->orderBy('orders.id')->pluck('orders.id')->all();
+            ->whereIn('orders.id', [$auto->id, $razorpay->id, $pastDue->id, $manual->id])->orderBy('orders.id')->pluck('orders.id')->all();
 
-        $this->assertSame([$on->id], $ids(['auto_renewal' => 'active']));
-        $this->assertSame([$failed->id], $ids(['auto_renewal' => 'past_due']));
-        $this->assertSame([$off->id], $ids(['auto_renewal' => 'off'])); // only a cancelled one: off
-        $this->assertSame([$waiting->id], $ids(['auto_renewal_gateway' => 'razorpay']));
-        $this->assertSame([$on->id, $failed->id], $ids(['auto_renewal_gateway' => 'stripe']));
+        $this->assertSame([$auto->id, $razorpay->id], $ids(['auto_renewal' => 'on']));
+        $this->assertSame([$pastDue->id, $manual->id], $ids(['auto_renewal' => 'off']));
+        $this->assertSame([$pastDue->id], $ids(['auto_renewal' => 'past_due']));
+        $this->assertSame([$razorpay->id], $ids(['auto_renewal_gateway' => 'razorpay']));
         $this->assertCount(4, $ids(['auto_renewal' => 'bogus', 'auto_renewal_gateway' => 'paypal'])); // unknown values filter nothing
     }
 

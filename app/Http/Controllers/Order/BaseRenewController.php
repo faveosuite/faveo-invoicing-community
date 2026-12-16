@@ -211,9 +211,7 @@ class BaseRenewController extends Controller
             throw new Exception(__('message.record_not_found')); // no price for this plan in the customer's currency
         }
 
-        $sales = resolve(EntitlementSalesService::class);
-
-        return max(0.0, $sales->planPrice($planPrice, 'renewal') + $sales->renewalCost($orderId, $planPrice->currency, $planPrice->plan));
+        return \App\Billing\Invoicing\RenewalPricer::net($orderId, $planPrice); // one renewal price everywhere
     }
 
     /**

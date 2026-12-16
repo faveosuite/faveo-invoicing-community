@@ -422,7 +422,7 @@ class TenantController extends Controller
         $order->subscription()->update(['is_deleted' => 1]);
 
         try {
-            resolve(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class)->disable($order, 'order_closed', notify: false); // the deletion sends its own email
+            resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->closeForOrder($order); // the deletion sends its own email
         } catch (Throwable $throwable) {
             // The instance is already gone; don't fail the deletion over this — log it for follow-up.
             Logger::exception($throwable);

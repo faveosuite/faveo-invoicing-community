@@ -2,26 +2,31 @@
 
 namespace App\Plugins\Payment\Gateways;
 
+use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\Plugins\Payment\Contracts\PaymentGateway;
-use App\Plugins\Payment\Contracts\SubscriptionGateway;
+use App\Plugins\Payment\Contracts\RecurringPaymentGateway;
+use App\Plugins\Payment\Dto\ChargeOutcome;
+use App\Plugins\Payment\Dto\ChargeRequest;
+use App\Plugins\Payment\Dto\ChargeResult;
 use App\Plugins\Payment\Dto\Customer;
+use App\Plugins\Payment\Dto\LegacySubscriptionCharge;
+use App\Plugins\Payment\Dto\MethodEvent;
 use App\Plugins\Payment\Dto\PaymentEvent;
-use App\Plugins\Payment\Dto\PaymentMethodInfo;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
-use App\Plugins\Payment\Dto\RenewalEvent;
-use App\Plugins\Payment\Dto\SubscriptionApproval;
-use App\Plugins\Payment\Dto\SubscriptionCapabilities;
-use App\Plugins\Payment\Dto\SubscriptionRequest;
-use App\Plugins\Payment\Dto\SubscriptionResult;
-use App\Plugins\Payment\Dto\SubscriptionSnapshot;
+use App\Plugins\Payment\Dto\RecurringCapabilities;
+use App\Plugins\Payment\Dto\SavedMethod;
+use App\Plugins\Payment\Dto\SetupOptions;
+use App\Plugins\Payment\Dto\SetupSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Exceptions\SignatureVerificationException;
 use App\Plugins\Payment\Support\Money;
 use Razorpay\Api\Api;
+use Razorpay\Api\Errors\BadRequestError;
 use Razorpay\Api\Errors\Error;
 use Razorpay\Api\Errors\SignatureVerificationError;
+use Throwable;
 
 /**
  * Razorpay driver — Orders flow.
@@ -42,7 +47,7 @@ use Razorpay\Api\Errors\SignatureVerificationError;
  *   // open Checkout with $session->clientConfig; on the handler callback:
  *   $result   = $razorpay->capturePayment($handlerResponse); // throws on a bad signature
  */
-final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGateway
+final readonly class RazorpayGateway implements GatewayDescriptor, PaymentGateway, RecurringPaymentGateway
 {
     /** @var array<int, string> */
     private const array SUPPORTED = [
@@ -74,13 +79,17 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
 
     public function createPayment(PaymentRequest $request): PaymentSession
     {
+        $amount = Money::toMinor($request->amount, $request->currency);
         try {
+            $mandate = $this->mandateFor($request, $amount);
             $order = $this->api()->order->create([
                 'receipt' => $request->reference,
-                'amount' => Money::toMinor($request->amount, $request->currency),
+                'amount' => $amount,
                 'currency' => $request->currency,
                 'payment_capture' => 1,
-                'notes' => $this->stringMetadata($request->metadata),
+                // The order does not return its customer: kept in the notes so Checkout can be reopened in recurring mode.
+                'notes' => $this->stringMetadata($request->metadata) + (isset($mandate['customer_id']) ? ['mandate_customer' => $mandate['customer_id']] : []),
+                ...$mandate,
             ]);
         } catch (Error $error) {
             throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
@@ -89,25 +98,59 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
         return new PaymentSession(
             gateway: $this->name(),
             id: $order['id'],
-            clientConfig: $this->checkoutConfig($order['id'], (int) $order['amount'], (string) $order['currency'], $request),
+            clientConfig: $this->checkoutConfig($order['id'], (int) $order['amount'], (string) $order['currency'], $request, $mandate['customer_id'] ?? null),
             raw: $order->toArray(),
         );
+    }
+
+    /**
+     * Auto-renewal chosen at checkout (rupees only): the purchase itself registers the mandate (card or UPI),
+     * so the one payment both pays and gives the token renewals are charged to. Room for renewals up to
+     * 2× this payment when the app gives none, at least ₹15,000, within Razorpay's card limit.
+     *
+     * @return array{customer_id?: string, token?: array{max_amount: int, expire_at: int, frequency: string}}
+     */
+    private function mandateFor(PaymentRequest $request, int $amountMinor): array
+    {
+        if (! $request->saveForFutureUse || strtoupper($request->currency) !== 'INR') {
+            return [];
+        }
+        $customer = (string) $this->api()->customer->create(array_filter([
+            'name' => $request->customer?->name, 'email' => $request->customer?->email, 'contact' => $request->customer?->phone, 'fail_existing' => '0',
+        ], static fn (?string $v): bool => $v !== null && $v !== ''))['id'];
+
+        return ['customer_id' => $customer, 'token' => [
+            'max_amount' => min($request->mandateMaxMinor ?? max(2 * $amountMinor, 1500000), self::MANDATE_LIMITS['card']),
+            'expire_at' => now()->addYears(10)->getTimestamp(),
+            'frequency' => 'as_presented',
+        ]];
     }
 
     /** Open Checkout again for an order already created for this payment, so a second click can't pay twice. */
     public function resumePayment(string $orderId, PaymentRequest $request): PaymentSession
     {
+        $customer = null;
+        if ($request->saveForFutureUse) {
+            try {
+                $customer = $this->api()->order->fetch($orderId)->toArray()['notes']['mandate_customer'] ?? null;
+            } catch (Error $error) {
+                throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
+            }
+        }
+
         return new PaymentSession(
             gateway: $this->name(),
             id: $orderId,
-            clientConfig: $this->checkoutConfig($orderId, Money::toMinor($request->amount, $request->currency), $request->currency, $request),
+            clientConfig: $this->checkoutConfig($orderId, Money::toMinor($request->amount, $request->currency), $request->currency, $request, is_string($customer) ? $customer : null),
         );
     }
 
     /** @return array<string, mixed> */
-    private function checkoutConfig(string $orderId, int $amountMinor, string $currency, PaymentRequest $request): array
+    private function checkoutConfig(string $orderId, int $amountMinor, string $currency, PaymentRequest $request, ?string $mandateCustomer = null): array
     {
         return [
+            // A purchase that also registers the renewal mandate opens Checkout in recurring mode for this customer.
+            ...($mandateCustomer !== null ? ['customer_id' => $mandateCustomer, 'recurring' => '1'] : []),
             'key' => $this->keyId,
             'order_id' => $orderId,
             'amount' => $amountMinor,
@@ -248,12 +291,30 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
 
     /**
      * @param  array<mixed>  $event
-     * @return list<PaymentEvent|RenewalEvent>
+     * @return list<PaymentEvent|LegacySubscriptionCharge|ChargeResult|MethodEvent>
      */
     public function parseWebhook(array $event): array
     {
         $type = $event['event'] ?? '';
         $payment = $event['payload']['payment']['entity'] ?? [];
+        if (str_starts_with($type, 'token.')) {
+            $token = (string) ($event['payload']['token']['entity']['id'] ?? '');
+            $kind = match ($type) {
+                'token.confirmed' => MethodEvent::CONFIRMED,
+                'token.cancelled', 'token.paused', 'token.rejected' => MethodEvent::INVALIDATED,
+                default => null,
+            };
+
+            return $token === '' || $kind === null ? [] : [new MethodEvent($kind, $token, $type)];
+        }
+        // A charge we started on a saved mandate (billing engine): answered by our attempt key, not as an order payment.
+        if (isset($payment['notes']['attempt_key']) && in_array($type, ['payment.captured', 'payment.failed'], true)) {
+            $result = $this->paymentResult($payment, (string) ($payment['order_id'] ?? ''));
+
+            return [new ChargeResult($result->outcome, $result->gatewayRef, $result->declineCode, $result->hardDecline,
+                amountMinor: $result->amountMinor, currency: $result->currency, reason: $result->reason,
+                raw: ['attempt_key' => (string) $payment['notes']['attempt_key'], 'payment_id' => $payment['id'] ?? null])];
+        }
         if (str_starts_with($type, 'subscription.')) {
             return $this->renewalEvents($type, $event);
         }
@@ -280,82 +341,20 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
     }
 
     /**
+     * A renewal charged by a subscription from before the billing engine. Its other events are not ours to act on.
+     *
      * @param  array<mixed>  $event
-     * @return list<RenewalEvent>
+     * @return list<LegacySubscriptionCharge>
      */
     private function renewalEvents(string $type, array $event): array
     {
-        $subscription = $event['payload']['subscription']['entity'] ?? [];
-        $id = (string) ($subscription['id'] ?? '');
-        if ($id === '') {
+        $id = (string) ($event['payload']['subscription']['entity']['id'] ?? '');
+        $payment = $event['payload']['payment']['entity'] ?? [];
+        if ($type !== 'subscription.charged' || $id === '' || ! isset($payment['id'])) {
             return [];
         }
-        $periodEnd = isset($subscription['current_end']) ? (int) $subscription['current_end'] : null;
-        $at = isset($event['created_at']) ? (int) $event['created_at'] : null;
-        $payment = $event['payload']['payment']['entity'] ?? [];
 
-        $renewal = match ($type) {
-            'subscription.authenticated', 'subscription.activated' => new RenewalEvent(RenewalEvent::ACTIVATED, $id, periodEnd: $periodEnd, occurredAt: $at),
-            'subscription.charged' => isset($payment['id']) ? new RenewalEvent(RenewalEvent::RENEWED, $id, (string) $payment['id'], (int) ($payment['amount'] ?? 0),
-                strtoupper((string) ($payment['currency'] ?? '')), $periodEnd, paymentMethodLabel: $this->paymentMethodLabel($payment), occurredAt: $at) : null,
-            'subscription.pending' => new RenewalEvent(RenewalEvent::PAYMENT_FAILED, $id, reason: 'Payment pending, Razorpay is retrying', occurredAt: $at),
-            // Halted is not cancelled: a payment can still revive it (design 7.3); the reconciler gives up after the grace period.
-            'subscription.halted' => new RenewalEvent(RenewalEvent::PAYMENT_FAILED, $id, reason: 'Razorpay stopped retrying', occurredAt: $at),
-            'subscription.cancelled', 'subscription.completed' => new RenewalEvent(RenewalEvent::CANCELLED, $id, occurredAt: $at),
-            default => null,
-        };
-
-        return $renewal === null ? [] : [$renewal];
-    }
-
-    /** @param array<mixed> $payment */
-    private function paymentMethodLabel(array $payment): ?string
-    {
-        $method = (string) ($payment['method'] ?? '');
-
-        return match (true) {
-            $method === '' => null,
-            $method === 'card' && isset($payment['card']['last4']) => 'Card •••• '.$payment['card']['last4'],
-            default => strtoupper($method),
-        };
-    }
-
-    public function fetchSubscription(string $subscriptionId): SubscriptionSnapshot
-    {
-        try {
-            $sub = $this->api()->subscription->fetch($subscriptionId)->toArray();
-            $status = match ((string) ($sub['status'] ?? '')) {
-                'created' => 'setting_up',
-                'authenticated', 'active' => 'active',
-                'pending', 'halted' => 'past_due',
-                'cancelled', 'completed', 'expired' => 'cancelled',
-                default => 'setting_up',
-            };
-            $shortUrl = isset($sub['short_url']) ? (string) $sub['short_url'] : null;
-            $paid = $status === 'setting_up' ? [] : array_values(array_filter(
-                $this->api()->invoice->all(['subscription_id' => $subscriptionId])->toArray()['items'] ?? [],
-                static fn (array $i): bool => ($i['status'] ?? '') === 'paid' && ! empty($i['payment_id']),
-            ));
-            usort($paid, static fn (array $a, array $b): int => (int) ($b['paid_at'] ?? 0) <=> (int) ($a['paid_at'] ?? 0));
-            $latest = $paid[0] ?? null;
-            $periodEnd = $sub['current_end'] ?? $sub['charge_at'] ?? $sub['start_at'] ?? null;
-        } catch (Error $error) {
-            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
-        }
-
-        return new SubscriptionSnapshot(
-            id: (string) ($sub['id'] ?? $subscriptionId),
-            status: $status,
-            currentPeriodEnd: $periodEnd === null ? null : (int) $periodEnd,
-            actionUrl: $status === 'setting_up' ? $shortUrl : null,
-            latestChargeId: $latest['payment_id'] ?? null,
-            latestChargeAmountMinor: isset($latest['amount_paid']) ? (int) $latest['amount_paid'] : null,
-            latestChargeCurrency: isset($latest['currency']) ? strtoupper((string) $latest['currency']) : null,
-            latestChargePeriodEnd: isset($latest['billing_end']) ? (int) $latest['billing_end'] : null,
-            customerReference: isset($sub['customer_id']) ? (string) $sub['customer_id'] : null,
-            approval: $status === 'setting_up' ? new SubscriptionApproval('razorpay_subscription', $subscriptionId, ['subscription_id' => $subscriptionId, 'key' => $this->keyId], $shortUrl) : null,
-            raw: $sub,
-        );
+        return [new LegacySubscriptionCharge($id, (string) $payment['id'], (int) ($payment['amount'] ?? 0), strtoupper((string) ($payment['currency'] ?? 'INR')))];
     }
 
     /** Order (order_…) → its captured payment if any, else unpaid with the order status. */
@@ -414,137 +413,277 @@ final readonly class RazorpayGateway implements PaymentGateway, SubscriptionGate
         return self::SUPPORTED;
     }
 
-    /**
-     * The customer authorises now in the popup; the first charge is at start_at (the order's expiry).
-     * No upfront addon: the current period is already paid. Razorpay has no plan lookup, so one plan per subscription.
-     */
-    public function createSubscription(SubscriptionRequest $request): SubscriptionResult
+    /** Razorpay error reasons that mean the mandate itself is gone: stop retrying, ask for a new one. */
+    private const array MANDATE_GONE = ['mandate_cancelled', 'mandate_paused', 'mandate_expired', 'token_cancelled', 'token_paused',
+        'token_expired', 'mandate_not_active', 'card_expired'];
+
+    public function checkoutFlow(): string
     {
-        try {
-            $api = $this->api();
-            // Banks reject mandates spanning more than 20 years.
-            ['period' => $period, 'interval' => $interval, 'totalCount' => $totalCount] = $this->planPeriod($request->intervalMonths);
-
-            $plan = $api->plan->create(['period' => $period, 'interval' => $interval,
-                'item' => ['name' => $request->planName, 'amount' => $request->amountMinor, 'currency' => $request->currency]]);
-
-            $startAt = (int) $request->firstChargeAt;
-            // Already due (an overdue order changing its payment method): no start_at, so Razorpay charges on approval.
-            $dueNow = $startAt - time() < 1800;
-            // Unapproved by then, Razorpay expires it; never after the first charge is due.
-            $expireBy = $dueNow ? ($request->approvalDeadline ?? time() + 7 * 86400) : min($request->approvalDeadline ?? $startAt - 900, $startAt - 900);
-            $subscription = $api->subscription->create(array_filter([
-                'plan_id' => $plan['id'],
-                'total_count' => $totalCount,
-                'quantity' => 1,
-                'start_at' => $dueNow ? null : $startAt,
-                'expire_by' => $expireBy,
-                'customer_notify' => 1,
-                'notes' => $this->stringMetadata($request->metadata),
-            ], fn ($v): bool => $v !== null));
-
-            return new SubscriptionResult($this->name(), $subscription['id'], (string) $subscription['status'], $subscription->toArray(),
-                approval: new SubscriptionApproval('razorpay_subscription', (string) $subscription['id'],
-                    ['subscription_id' => (string) $subscription['id'], 'key' => $this->keyId, 'name' => $this->checkoutName],
-                    $subscription['short_url'] ?? null),
-                currentPeriodEnd: $startAt, priceReference: (string) $plan['id']);
-        } catch (Error $error) {
-            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
-        }
+        return 'hosted_checkout';
     }
 
-    /** @return array{period: string, interval: int, totalCount: int} */
-    private function planPeriod(int $months): array
+    public function webhookSignatureHeader(): string
     {
-        $months = max(1, $months);
-
-        return $months % 12 === 0
-            ? ['period' => 'yearly', 'interval' => intdiv($months, 12), 'totalCount' => max(1, intdiv(20, intdiv($months, 12)))]
-            : ['period' => 'monthly', 'interval' => $months, 'totalCount' => min(100, intdiv(240, $months))];
+        return 'X-Razorpay-Signature';
     }
 
-    public function capabilities(): SubscriptionCapabilities
+    public function webhookEventIdHeader(): string
     {
-        return new SubscriptionCapabilities([1, 3, 6, 12], 400, 15, false, true);
+        return 'X-Razorpay-Event-Id';
+    }
+
+    public function webhookEventId(array $payload, ?string $headerValue): string
+    {
+        return (string) $headerValue;
+    }
+
+    public function recurringCapabilities(): RecurringCapabilities
+    {
+        // Charges run after the bank's pre-debit notice (cards/UPI ~36 h; e-mandate T+2 working days),
+        // and above ₹15,000 each card/UPI charge needs the customer's approval (RBI).
+        return new RecurringCapabilities(['INR'], ['card', 'upi', 'emandate'], true, 48, 1500000, 'INR', 72);
     }
 
     /**
-     * @param  array<string, scalar>  $metadata
+     * The largest mandate Razorpay accepts per method, in paise (asking for more fails the order):
+     * cards ₹10 lakh, UPI Autopay ₹25,000 for "as presented" in most business categories (NPCI), e-mandate ₹1 crore.
      */
-    public function startPaymentMethodChange(?string $customerReference, ?Customer $customer, array $metadata = []): SubscriptionApproval
+    private const array MANDATE_LIMITS = ['card' => 100000000, 'upi' => 2500000, 'emandate' => 1000000000];
+
+    public function startMethodSetup(Customer $customer, ?string $customerRef, SetupOptions $options): SetupSession
     {
-        throw new PaymentException('Razorpay changes the payment method by replacing the subscription');
+        $method = (string) ($options->metadata['method'] ?? 'card');
+        try {
+            $customerRef ??= (string) $this->api()->customer->create(array_filter([
+                'name' => $customer->name, 'email' => $customer->email, 'contact' => $customer->phone, 'fail_existing' => '0',
+            ], static fn (?string $v): bool => $v !== null && $v !== ''))['id'];
+            $order = $this->api()->order->create([
+                // Cards and UPI authorise the mandate with a ₹1 payment (refunded by Razorpay); e-mandate with none.
+                'amount' => $method === 'emandate' ? 0 : 100,
+                'currency' => 'INR',
+                'customer_id' => $customerRef,
+                'method' => $method,
+                'payment_capture' => 1,
+                'token' => array_filter([
+                    'max_amount' => $options->maxAmountMinor !== null ? min($options->maxAmountMinor, self::MANDATE_LIMITS[$method] ?? self::MANDATE_LIMITS['card']) : null,
+                    'expire_at' => $method === 'card' ? null : now()->addYears(10)->getTimestamp(),
+                    'frequency' => 'as_presented',
+                ], static fn (mixed $v): bool => $v !== null),
+                'notes' => ['purpose' => 'mandate', ...$this->stringMetadata($options->metadata)],
+            ]);
+        } catch (Error $error) {
+            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
+        }
+
+        return new SetupSession((string) $order['id'], [
+            'order_id' => (string) $order['id'], 'key' => $this->keyId, 'customer_id' => $customerRef, 'customer_ref' => $customerRef,
+            'recurring' => '1', 'method' => $method, 'name' => $this->checkoutName,
+        ]);
     }
 
-    public function completePaymentMethodChange(string $setupReference, ?string $subscriptionId): PaymentMethodInfo
+    /**
+     * Razorpay issues a new token per mandate and no card fingerprint, so the same card (network, last 4,
+     * expiry) or UPI id stands in; it is only compared within one customer. Bank mandates: none known.
+     *
+     * @param  array<mixed>  $token
+     * @param  array<mixed>  $card
+     */
+    private function identity(array $token, array $card): ?string
     {
-        throw new PaymentException('Razorpay changes the payment method by replacing the subscription');
+        $vpa = is_array($token['vpa'] ?? null) ? $token['vpa'] : [];
+
+        return match (true) {
+            isset($card['last4'], $card['expiry_month'], $card['expiry_year']) => sprintf('card:%s:%s:%d/%d', strtolower((string) ($card['network'] ?? '')), $card['last4'], $card['expiry_month'], $card['expiry_year']),
+            isset($vpa['username'], $vpa['handle']) => strtolower('upi:'.$vpa['username'].'@'.$vpa['handle']),
+            default => null,
+        };
     }
 
-    public function cancelSubscription(string $subscriptionId): SubscriptionResult
+    public function completeMethodSetup(string $reference): SavedMethod
     {
         try {
-            $current = $this->api()->subscription->fetch($subscriptionId);
-            // Cancelling twice is not an error: already ended is what was asked for.
-            if (in_array($current['status'], ['cancelled', 'completed', 'expired'], true)) {
-                return new SubscriptionResult($this->name(), $subscriptionId, 'cancelled', $current->toArray());
+            $payment = str_starts_with($reference, 'pay_')
+                ? $this->api()->payment->fetch($reference)->toArray()
+                : $this->firstPaidPayment($this->orderPayments($reference));
+            if ($payment === null || empty($payment['token_id']) || empty($payment['customer_id'])) {
+                throw new PaymentException('The mandate setup is not finished.');
             }
-            $subscription = $current->cancel();
+            $token = $this->api()->customer->fetch((string) $payment['customer_id'])->tokens()->fetch((string) $payment['token_id'])->toArray();
+        } catch (Error $error) {
+            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
+        }
+        $status = (string) ($token['recurring_details']['status'] ?? 'initiated');
+        if ($status === 'rejected') {
+            throw new PaymentException('The bank rejected the mandate.');
+        }
+        $card = is_array($token['card'] ?? null) ? $token['card'] : [];
+        $expires = isset($token['expired_at']) ? \Carbon\CarbonImmutable::createFromTimestamp((int) $token['expired_at']) : null;
 
-            return new SubscriptionResult(
-                gateway: $this->name(),
-                id: $subscription['id'] ?? $subscriptionId,
-                status: (string) ($subscription['status'] ?? 'cancelled'),
-                raw: $subscription->toArray(),
-            );
+        return new SavedMethod(
+            customerRef: (string) $payment['customer_id'],
+            methodRef: (string) $token['id'],
+            type: (string) ($token['method'] ?? $payment['method'] ?? 'card'),
+            brand: isset($card['network']) ? strtolower((string) $card['network']) : (isset($token['bank']) ? (string) $token['bank'] : null),
+            last4: isset($card['last4']) ? (string) $card['last4'] : null,
+            expMonth: isset($card['expiry_month']) ? (int) $card['expiry_month'] : null,
+            expYear: isset($card['expiry_year']) ? (int) $card['expiry_year'] : null,
+            mandateRef: (string) $token['id'],
+            mandateMaxMinor: isset($token['max_amount']) ? (int) $token['max_amount'] : null,
+            mandateCurrency: 'INR',
+            mandateStatus: $status === 'confirmed' ? 'active' : 'pending',
+            mandateExpiresAt: $expires,
+            fingerprint: $this->identity($token, $card),
+        );
+    }
+
+    public function removeMethod(string $customerRef, string $methodRef): void
+    {
+        try {
+            $this->api()->customer->fetch($customerRef)->tokens()->delete($methodRef);
         } catch (Error $error) {
             throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
         }
     }
 
-    public function updateSubscriptionPrice(string $subscriptionId, SubscriptionRequest $request): SubscriptionResult
+    /** Cancels a pre-engine subscription and says whether it is now really ended. */
+    public function cancelLegacySubscription(string $id): bool
     {
+        $ended = ['cancelled', 'completed', 'expired'];
         try {
-            $api = $this->api();
-            $current = $api->subscription->fetch($subscriptionId);
-            $currentPlan = $api->plan->fetch($current['plan_id']);
-            ['period' => $period, 'interval' => $interval] = $this->planPeriod($request->intervalMonths);
-
-            // Already billing the requested price/interval — nothing to do.
-            if ((int) $currentPlan->item->amount === $request->amountMinor
-                && $currentPlan->item->currency === $request->currency
-                && (string) $currentPlan->period === $period
-                && (int) $currentPlan->interval === $interval) {
-                return new SubscriptionResult($this->name(), $current['id'], (string) $current['status'], $current->toArray(), priceReference: (string) $current['plan_id']);
+            $current = $this->api()->subscription->fetch($id);
+            if (! in_array($current['status'], $ended, true)) {
+                $current->cancel();
             }
 
-            // Razorpay can only re-plan an active subscription.
-            if ($current['status'] !== 'active') {
-                return new SubscriptionResult($this->name(), $current['id'], (string) $current['status'], $current->toArray());
-            }
-
-            $plan = $api->plan->create([
-                'period' => $period,
-                'interval' => $interval,
-                'item' => [
-                    'name' => $request->planName,
-                    'amount' => $request->amountMinor,
-                    'currency' => $request->currency,
-                ],
-            ]);
-
-            $updated = $api->subscription->fetch($subscriptionId)->update([
-                'plan_id' => $plan['id'],
-                'quantity' => 1,
-                'remaining_count' => $current['remaining_count'],
-                'customer_notify' => 0, // we email the customer ourselves (AutoRenewalNotifier::amountChanged)
-                'schedule_change_at' => 'cycle_end',
-            ]);
-
-            return new SubscriptionResult($this->name(), $updated['id'], (string) $updated['status'], $updated->toArray(), priceReference: (string) $plan['id']);
-        } catch (Error $error) {
-            throw new PaymentException($error->getMessage(), (int) $error->getCode(), $error);
+            return in_array((string) $this->api()->subscription->fetch($id)['status'], $ended, true);
+        } catch (Throwable) {
+            return false;
         }
+    }
+
+    public function charge(ChargeRequest $request): ChargeResult
+    {
+        $max = isset($request->metadata['mandate_max_minor']) ? (int) $request->metadata['mandate_max_minor'] : null;
+        if (strtoupper($request->currency) !== 'INR') {
+            return new ChargeResult(ChargeOutcome::RequiresAction, null, reason: 'currency');
+        }
+        if ($max !== null && $request->amountMinor > $max) {
+            return new ChargeResult(ChargeOutcome::RequiresAction, null, reason: 'above_mandate_max');
+        }
+
+        try {
+            $order = $this->api()->order->create([
+                'amount' => $request->amountMinor,
+                'currency' => 'INR',
+                'payment_capture' => 1,
+                'receipt' => substr($request->idempotencyKey, 0, 40),
+                'notes' => ['attempt_key' => $request->idempotencyKey],
+            ]);
+        } catch (Throwable $e) {
+            // No order, no payment: nothing can have been charged.
+            return new ChargeResult(ChargeOutcome::TechnicalError, null, reason: $e->getMessage());
+        }
+        $orderId = (string) $order['id'];
+
+        try {
+            $this->api()->payment->createRecurring([
+                'email' => (string) ($request->metadata['email'] ?? ''),
+                'contact' => (string) ($request->metadata['contact'] ?? ''),
+                'amount' => $request->amountMinor,
+                'currency' => 'INR',
+                'order_id' => $orderId,
+                'customer_id' => $request->customerRef,
+                'token' => $request->methodRef,
+                'recurring' => '1',
+                'description' => $request->description,
+                'notes' => ['attempt_key' => $request->idempotencyKey],
+            ]);
+        } catch (BadRequestError $e) {
+            $hard = $this->isMandateGone((string) $e->getMessage());
+
+            return new ChargeResult(ChargeOutcome::Declined, $orderId, (string) $e->getCode(), $hard, reason: $e->getMessage());
+        } catch (Throwable $e) {
+            return new ChargeResult(ChargeOutcome::Unknown, $orderId, reason: $e->getMessage());
+        }
+
+        // The bank debits after its pre-debit notice: the result arrives by webhook (or fetchCharge).
+        return new ChargeResult(ChargeOutcome::Pending, $orderId, amountMinor: $request->amountMinor, currency: 'INR');
+    }
+
+    public function fetchCharge(string $idempotencyKey, ?string $gatewayRef): ChargeResult
+    {
+        if ($gatewayRef === null || ! str_starts_with($gatewayRef, 'order_')) {
+            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef);
+        }
+        try {
+            $payments = $this->orderPayments($gatewayRef);
+        } catch (Throwable $e) {
+            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef, reason: $e->getMessage());
+        }
+        if ($payments === []) {
+            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef);
+        }
+        $paid = $this->firstPaidPayment($payments);
+
+        return $this->paymentResult($paid ?? $payments[array_key_last($payments)], $gatewayRef);
+    }
+
+    /** @param array<string, mixed> $payment */
+    private function paymentResult(array $payment, string $orderId): ChargeResult
+    {
+        $status = (string) ($payment['status'] ?? '');
+        $outcome = match ($status) {
+            'captured' => ChargeOutcome::Succeeded,
+            'failed' => ChargeOutcome::Declined,
+            'created', 'authorized' => ChargeOutcome::Pending,
+            default => ChargeOutcome::Unknown,
+        };
+        $reason = (string) ($payment['error_reason'] ?? $payment['error_description'] ?? '');
+
+        return new ChargeResult(
+            outcome: $outcome,
+            gatewayRef: $orderId !== '' ? $orderId : null,
+            declineCode: $outcome === ChargeOutcome::Declined ? (string) ($payment['error_reason'] ?? $payment['error_code'] ?? '') : null,
+            hardDecline: $outcome === ChargeOutcome::Declined && $this->isMandateGone($reason),
+            amountMinor: isset($payment['amount']) ? (int) $payment['amount'] : null,
+            currency: isset($payment['currency']) ? strtoupper((string) $payment['currency']) : null,
+            reason: $reason !== '' ? $reason : null,
+        );
+    }
+
+    private function isMandateGone(string $reason): bool
+    {
+        $reason = strtolower($reason);
+        foreach (self::MANDATE_GONE as $code) {
+            if (str_contains($reason, $code) || str_contains($reason, str_replace('_', ' ', $code))) {
+                return true;
+            }
+        }
+
+        return str_contains($reason, 'not active');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function orderPayments(string $orderId): array
+    {
+        $items = $this->api()->order->fetch($orderId)->payments()->toArray()['items'] ?? [];
+
+        return array_values(array_filter($items, 'is_array'));
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $payments
+     * @return array<string, mixed>|null
+     */
+    private function firstPaidPayment(array $payments): ?array
+    {
+        foreach ($payments as $payment) {
+            if (in_array($payment['status'] ?? '', ['captured', 'authorized'], true)) {
+                return $payment;
+            }
+        }
+
+        return null;
     }
 
     private function api(): Api

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Model\Payment\AutoRenewal;
-use App\Model\Payment\AutoRenewalEvent;
+use App\Model\Product\Subscription;
+use App\Billing\Events\BillingEvent;
 use App\Model\Payment\GatewayEvent;
 use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\PaymentRefund;
@@ -67,11 +67,12 @@ class PaymentsHealthSummary extends Command
             'failed_24h' => PaymentAttempt::where('status', PaymentAttempt::FAILED)->where('updated_at', '>=', $since)->count(),
             'inbox_failing' => $inbox()->where('attempts', '>', 0)->count(),
             'inbox_unprocessed_over_1h' => $inbox()->where('received_at', '<', now()->subHour())->count(),
-            'auto_renewals_action_required' => AutoRenewal::where('status', 'action_required')->count(),
-            'auto_renewals_past_due' => AutoRenewal::where('status', 'past_due')->count(),
-            'auto_renewals_stuck' => AutoRenewal::live()->where('current_period_end', '<', now()->subDay())->count(),
-            'auto_renewal_alerts_24h' => AutoRenewalEvent::where('type', 'alert')->where('created_at', '>=', $since)->count(),
-            'auto_renewals_out_of_sync_24h' => AutoRenewalEvent::where('source', 'reconciler')->where('created_at', '>=', $since)->count(),
+            'renewals_waiting_for_customer' => PaymentAttempt::whereNotNull('trigger')->where('status', PaymentAttempt::COLLECTING)->where('outcome', 'requires_action')->count(),
+            'renewal_charges_unknown' => PaymentAttempt::whereNotNull('trigger')->where('status', PaymentAttempt::COLLECTING)->where('outcome', 'unknown')->count(),
+            'subscriptions_past_due' => Subscription::where('billing_status', 'past_due')->count(),
+            'subscriptions_suspended' => Subscription::where('billing_status', 'suspended')->count(),
+            'subscriptions_needing_attention' => Subscription::whereNotNull('needs_attention_at')->count(),
+            'billing_events_stuck' => BillingEvent::whereNull('dispatched_at')->where('occurred_at', '<', now()->subHour())->count(),
         ];
     }
 }

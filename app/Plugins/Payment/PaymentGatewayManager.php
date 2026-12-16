@@ -3,6 +3,7 @@
 namespace App\Plugins\Payment;
 
 use App\Plugins\Payment\Contracts\PaymentGateway;
+use App\Plugins\Payment\Contracts\RecurringPaymentGateway;
 use App\Plugins\Payment\Exceptions\PaymentException;
 
 /**
@@ -70,5 +71,23 @@ final class PaymentGatewayManager
     public function names(): array
     {
         return array_keys($this->factories);
+    }
+
+    /**
+     * Display names of the registered gateways that can charge a saved payment method.
+     *
+     * @return list<string>
+     */
+    public function recurring(): array
+    {
+        $names = [];
+        foreach (array_keys($this->factories) as $key) {
+            $gateway = $this->gateway($key);
+            if ($gateway instanceof RecurringPaymentGateway) {
+                $names[] = $gateway->name();
+            }
+        }
+
+        return $names;
     }
 }

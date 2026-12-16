@@ -36,7 +36,7 @@ class ReconcilePayments extends Command
 
                     continue;
                 }
-                $result = $payments->fetchPayment(ucfirst($attempt->gateway), $attempt->gateway_reference);
+                $result = $payments->fetchPayment(ucfirst($attempt->gateway), (string) $attempt->gateway_reference);
 
                 if ($result->paid && $this->alreadySettled($attempt, $result->reference)) {
                     $attempt->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $result->reference]);
@@ -44,7 +44,7 @@ class ReconcilePayments extends Command
                     $raw = $result->raw;
                     $processor->handle($attempt->gateway, new PaymentEvent(
                         PaymentEvent::SUCCEEDED,
-                        $attempt->gateway_reference,
+                        (string) $attempt->gateway_reference,
                         $result->reference,
                         (int) ($raw['amount_received'] ?? $raw['amount_paid'] ?? $raw['amount_total'] ?? $attempt->amount_minor),
                         strtoupper((string) ($raw['currency'] ?? $attempt->currency)),

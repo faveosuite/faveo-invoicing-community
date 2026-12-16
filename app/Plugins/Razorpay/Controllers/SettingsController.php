@@ -4,7 +4,6 @@ namespace App\Plugins\Razorpay\Controllers;
 
 use App\ApiKey;
 use App\Http\Controllers\Controller;
-use App\Jobs\CancelGatewaySubscriptionsJob;
 use App\Model\Common\StatusSetting;
 use App\Services\Payment\ProcessingFee;
 use Exception;
@@ -78,7 +77,7 @@ class SettingsController extends Controller
                 StatusSetting::where('id', 1)->update(['razorpay_auto_renewal' => $enabling ? 1 : 0]);
 
                 if (! $enabling) {
-                    dispatch(new CancelGatewaySubscriptionsJob('razorpay'));
+                    resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->disableGateway('razorpay'); // its customers go back to paying themselves
                 }
             }
 

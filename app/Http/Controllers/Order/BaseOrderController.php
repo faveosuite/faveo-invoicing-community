@@ -119,7 +119,7 @@ class BaseOrderController extends ExtendedOrderController
         } elseif (isset($meta['increase-decrease-days-dont-cloud'])) {
             $licenseExpiry = Subscription::where('order_id', $meta['increase-decrease-days-dont-cloud'])->value('ends_at');
         } else {
-            $isOneTime = $plan->periods()->where('name', 'One Time')->exists();
+            $isOneTime = $plan->isOneTime();
             // plans.days is a varchar column; some plans (per-issue support,
             // non-expiring add-ons) store it as '' rather than '0', which can't
             // weakly-coerce to int and crashed here (QA bug #42) — cast like
@@ -140,6 +140,7 @@ class BaseOrderController extends ExtendedOrderController
             'version' => $version,
             'product_id' => $product,
             'is_subscribed' => '0',
+            ...\App\Billing\Subscriptions\BillingPeriod::firstPeriodColumns($subscriptionEnd, $plan->intervalMonths()), // the billing engine renews it from here
         ]);
 
         // A product that issues no license (a service): its rights stay on the subscription.

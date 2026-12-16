@@ -47,7 +47,8 @@ describe('OrderShow.vue', () => {
         globalThis.mockHttp.onGet(/\/getOrderInvoices\/0/).reply(200, { data: [] })
         globalThis.mockHttp.onGet(/\/getOrderPayments\/0/).reply(200, { data: [] })
         globalThis.mockHttp.onPatch(/\/reissue-license/).reply(200, { data: { message: 'Reissued' } })
-        globalThis.mockHttp.onPost(/\/auto-renewal\/\d+\/disable/).reply(200, { data: { message: 'Disabled' } })
+        globalThis.mockHttp.onDelete(/\/client\/orders\/\d+\/auto-renew/).reply(200, { data: { message: 'Disabled' } })
+        globalThis.mockHttp.onPost(/\/order\/\d+\/dunning-exempt/).reply(200, { data: { message: 'Saved' } })
         globalThis.mockHttp.onPost(/\/switch-license-mode/).reply(200, { data: { message: 'Switched' } })
         globalThis.mockHttp.onPost(/\/update-license-details/).reply(200, { data: { message: 'Updated' } })
         wrapper = mount(OrderShow, {
@@ -146,12 +147,20 @@ describe('OrderShow.vue', () => {
         expect(errorHandler).toHaveBeenCalled()
     })
 
-    it('disableRenewal sends POST /auto-renewal/{orderId}/disable', async () => {
+    it('disableRenewal sends DELETE /client/orders/{orderId}/auto-renew', async () => {
         await flushPromises()
         await wrapper.vm.disableRenewal()
         await flushPromises()
-        expect(globalThis.mockHttp.history.post.some(r => /\/auto-renewal\/\d+\/disable/.test(r.url))).toBe(true)
+        expect(globalThis.mockHttp.history.delete.some(r => /\/client\/orders\/\d+\/auto-renew/.test(r.url))).toBe(true)
         expect(successHandler).toHaveBeenCalled()
+    })
+
+    it('exempt toggle posts to dunning-exempt', async () => {
+        await flushPromises()
+        await wrapper.vm.toggleExempt(true)
+        await flushPromises()
+        const req = globalThis.mockHttp.history.post.find(r => /\/order\/\d+\/dunning-exempt/.test(r.url))
+        expect(JSON.parse(req.data)).toEqual({ exempt: true })
     })
 
     it('asks before turning auto renewal off; cancelling sends nothing and resets the switch', async () => {
@@ -165,12 +174,12 @@ describe('OrderShow.vue', () => {
         wrapper.vm.cancelConfirm()
         expect(wrapper.vm.confirming).toBe(null)
         expect(wrapper.vm.switchKey).toBe(key + 1)
-        expect(globalThis.mockHttp.history.post.some(r => /auto-renewal/.test(r.url))).toBe(false)
+        expect(globalThis.mockHttp.history.delete.some(r => /auto-renew/.test(r.url))).toBe(false)
 
         wrapper.vm.askRenewalOff(false)
         await wrapper.vm.runConfirm()
         await flushPromises()
-        expect(globalThis.mockHttp.history.post.some(r => /\/auto-renewal\/\d+\/disable/.test(r.url))).toBe(true)
+        expect(globalThis.mockHttp.history.delete.some(r => /\/client\/orders\/\d+\/auto-renew/.test(r.url))).toBe(true)
     })
 
     it('asks before switching the license mode, with wording for each direction', async () => {
@@ -322,16 +331,16 @@ describe('OrderShow.vue', () => {
     it('an open invoice shows an Unpaid badge; the last problem shows only when there is one', async () => {
         await flushPromises()
         wrapper.vm.canRenew = true
-        wrapper.vm.autoRenewal = { state: 'past_due', state_label: 'Payment failed', status_reason: null }
+        wrapper.vm.autoRenewal = { status: 'active', collection: 'auto', open_invoice: null }
         wrapper.vm.billing = { unpaid: '₹50.00', unpaid_count: 1 }
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('message.order_unpaid_badge')
+        expect(wrapper.vm.autoRenewalFacts.some(f => f[2])).toBe(false)
 
-        expect(wrapper.vm.autoRenewalFacts.map(f => f[0])).not.toContain('message.auto_renewal_last_failure')
-        wrapper.vm.autoRenewal = { state: 'past_due', state_label: 'Payment failed', status_reason: 'Card declined' }
+        wrapper.vm.autoRenewal = { status: 'past_due', collection: 'auto', open_invoice: { total: '₹1,180.00', due_date: '2027-01-31', last_attempt: { outcome: 'declined' } } }
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.autoRenewalFacts.at(-1)).toEqual(['message.auto_renewal_last_failure', 'Card declined', true])
-        expect(wrapper.find('tr.table-danger').text()).toContain('Card declined')
+        expect(wrapper.vm.autoRenewalFacts.at(-1)).toEqual(['message.billing_open_invoice', 'declined', true])
+        expect(wrapper.find('tr.table-danger').exists()).toBe(true)
     })
 
     it('Delete is a header button that asks first', async () => {

@@ -8,7 +8,6 @@ use App\License\Models\Installation;
 use App\License\Models\License;
 use App\Model\Common\FaveoCloud;
 use App\Model\Order\Order;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
@@ -40,15 +39,15 @@ class TenantControllerTest extends DBTestCase
     {
         $sub = Subscription::factory()->create();
         Subscription::where('id', $sub->id)->update(['is_subscribed' => 1]);
-        // No gateway subscription id, so cancelling never calls a real gateway.
-        $row = AutoRenewal::create(['order_id' => $sub->order_id, 'user_id' => $sub->user_id, 'gateway' => 'stripe', 'status' => 'active']);
+        Subscription::where('id', $sub->id)->update(['collection' => 'auto', 'current_period_end' => now()->addMonth()->toDateString()]);
 
         new TenantController(new Client, new FaveoCloud)->statusChange($sub->order_id);
 
         $sub->refresh();
         $this->assertSame(1, (int) $sub->is_deleted);
         $this->assertSame(0, (int) $sub->is_subscribed);
-        $this->assertSame('cancelled', $row->fresh()->status?->value);
+        $this->assertSame('manual', $sub->collection);
+        $this->assertSame('cancelled', $sub->billing_status->value);
     }
 
     public function test_get_tenants_success(): void

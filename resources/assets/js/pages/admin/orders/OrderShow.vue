@@ -142,17 +142,22 @@
                                                 <th id="order-auto-renewal-label" class="text-nowrap">{{ __('message.auto_renewal') }}</th>
                                                 <td>
                                                     <span class="d-flex align-items-center justify-content-between gap-2">
-                                                        <span v-if="autoRenewal?.state_label" class="badge" :class="renewBadge">{{ autoRenewal.state_label }}</span>
+                                                        <span v-if="autoRenewal?.collection === 'auto'" class="badge" :class="renewBadge">{{ __('message.billing_status_' + autoRenewal.status) }}</span>
                                                         <span v-else class="text-muted">{{ __('message.order_manual_renewal') }}</span>
-                                                        <Switch :key="`renew-${switchKey}`" name="auto_renewal" labelledby="order-auto-renewal-label" :value="isSubscribed == 1"
-                                                                :disabled="isSubscribed != 1 || saving.renewal" :onChange="askRenewalOff" />
+                                                        <Switch :key="`renew-${switchKey}`" name="auto_renewal" labelledby="order-auto-renewal-label" :value="autoRenewal?.collection === 'auto'"
+                                                                :disabled="autoRenewal?.collection !== 'auto' || saving.renewal" :onChange="askRenewalOff" />
                                                     </span>
                                                 </td>
                                             </tr>
-                                            <template v-if="canRenew && autoRenewal?.state_label">
+                                            <template v-if="autoRenewal">
                                                 <tr v-for="[label, value, bad] in autoRenewalFacts" :key="label" :class="{ 'table-danger': bad }">
                                                     <th class="text-nowrap">{{ label }}</th>
                                                     <td class="text-break">{{ value || '—' }}</td>
+                                                </tr>
+                                                <tr>
+                                                    <th id="order-dunning-exempt-label" class="text-nowrap">{{ __('message.billing_dunning_exempt') }}</th>
+                                                    <td><Switch :key="`exempt-${switchKey}`" name="dunning_exempt" labelledby="order-dunning-exempt-label" :value="!!autoRenewal.dunning_exempt"
+                                                                :disabled="saving.renewal" :onChange="toggleExempt" /></td>
                                                 </tr>
                                             </template>
                                             <tr v-if="!term && !canRenew"><td colspan="2" class="text-muted">{{ __('message.order_no_renewal') }}</td></tr>
@@ -345,11 +350,11 @@
                                 <table class="table table-hover table-striped table-bordered align-middle mb-0">
                                     <thead><tr>
                                         <th>{{ __('message.date') }}</th><th>{{ __('message.event') }}</th><th>{{ __('message.amount') }}</th>
-                                        <th>{{ __('message.source') }}</th><th>{{ __('message.auto_renewal_reason') }}</th>
+                                        <th>{{ __('message.auto_renewal_reason') }}</th>
                                     </tr></thead>
                                     <tbody>
                                         <tr v-for="(e, i) in autoRenewalEvents" :key="i">
-                                            <td class="text-nowrap">{{ formatDateTime(e.date) }}</td><td>{{ e.event }}</td><td>{{ e.amount }}</td><td>{{ e.source }}</td><td>{{ e.reason }}</td>
+                                            <td class="text-nowrap">{{ formatDateTime(e.date) }}</td><td>{{ e.event }}</td><td>{{ e.amount }}</td><td>{{ e.reason }}</td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -582,7 +587,7 @@ const tabs = computed(() => [
     { key: 'invoices', label: __('message.invoices') },
     { key: 'payments', label: __('message.order_tab_payments') },
     { key: 'features', label: __('message.order_tab_features'), count: rights.entitlements.length + featureDates.value.length },
-    ...(autoRenewalEvents.value.length ? [{ key: 'renewals', label: __('message.auto_renewal_history'), count: autoRenewalEvents.value.length }] : []),
+    ...(autoRenewalEvents.value.length ? [{ key: 'renewals', label: __('message.billing_history'), count: autoRenewalEvents.value.length }] : []),
 ])
 
 // A service has no license, so no license pane.
@@ -616,19 +621,17 @@ const keyText = computed(() => keyHidden.value
     ? [...keyChunks.value.slice(0, -1).map(() => '••••'), keyChunks.value.at(-1)].join(' ')
     : keyChunks.value.join(' '))
 
-const renewBadge = computed(() => {
-    const state = autoRenewal.value?.state
-    if (state === 'active') return 'bg-success'
-    return ['setting_up', 'action_required', 'past_due'].includes(state) ? 'bg-warning text-dark' : 'bg-secondary'
-})
+const renewBadge = computed(() => ({ active: 'bg-success', past_due: 'bg-warning text-dark', suspended: 'bg-danger' })[autoRenewal.value?.status] ?? 'bg-secondary')
+// Raw backend values: dates as sent, amounts already formatted by the server.
 const autoRenewalFacts = computed(() => {
     const a = autoRenewal.value ?? {}
     return [
-        [__('message.auto_renewal_gateway'), a.gateway ? capitalize(a.gateway) : null],
-        [__('message.auto_renewal_next_charge'), a.next_charge_at ? formatDate(a.next_charge_at) : null],
-        [__('message.amount'), a.next_charge_amount],
-        [__('message.auto_renewal_method'), a.payment_method_label],
-        ...(a.status_reason ? [[__('message.auto_renewal_last_failure'), a.status_reason, true]] : []),
+        [__('message.status'), a.status ? __('message.billing_status_' + a.status) : null, ['past_due', 'suspended'].includes(a.status)],
+        [__('message.auto_renewal_next_charge'), a.next_charge ? `${formatDate(a.next_charge.date)} · ${a.next_charge.total}` : null],
+        [__('message.auto_renewal_method'), a.payment_method?.label],
+        ...(a.cancel_at ? [[__('message.billing_ends_on', { date: formatDate(a.cancel_at) }), '', true]] : []),
+        ...(a.open_invoice ? [[__('message.billing_open_invoice', { amount: a.open_invoice.total, date: formatDate(a.open_invoice.due_date) }), a.open_invoice.last_attempt?.outcome ?? '', true]] : []),
+        ...(a.needs_attention_at ? [[__('message.billing_event_billing_needs_attention'), formatDateTime(a.needs_attention_at), true]] : []),
     ]
 })
 
@@ -640,9 +643,6 @@ const installUsage = computed(() => (installLimit.value
     : __('message.order_install_used_no_limit', { used: installs.value.length })))
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-function capitalize(str) {
-    return str ? str.charAt(0).toUpperCase() + str.slice(1) : ''
-}
 
 // ── Actions ────────────────────────────────────────────────────────────────
 async function copyLicenseCode(e) {
@@ -755,8 +755,20 @@ async function reissueLicense() {
 async function disableRenewal() {
     saving.renewal = true
     try {
-        const res = await http.post(`/auto-renewal/${orderId}/disable`)
+        const res = await http.delete(`/client/orders/${orderId}/auto-renew`)
         successHandler(res, COMPONENT)
+        await reload()
+    } catch (e) {
+        errorHandler(e, COMPONENT, { setErrors })
+    } finally {
+        saving.renewal = false
+    }
+}
+
+async function toggleExempt(checked) {
+    saving.renewal = true
+    try {
+        successHandler(await http.post(`/order/${orderId}/dunning-exempt`, { exempt: !!checked }), COMPONENT)
         await reload()
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
@@ -869,8 +881,8 @@ async function reload() {
     licenseMissing.value = !!d.license_missing
     cloudDomain.value    = d.cloud_domain ?? null
     billing.value        = d.billing ?? { unpaid: null, unpaid_count: 0 }
-    autoRenewal.value    = d.auto_renewal ?? null
-    http.get(`/order/${orderId}/auto-renewal-events`).then(r => { autoRenewalEvents.value = r.data?.data ?? [] }).catch(() => {})
+    autoRenewal.value    = d.renewal ?? null
+    if (d.renewal) http.get(`/order/${orderId}/billing-events`).then(r => { autoRenewalEvents.value = r.data?.data ?? [] }).catch(() => {})
     installs.value       = d.installations ?? []
     await Promise.all([loadPluginLicenses(), loadRights()])
     if (tabs.value.some(t => t.key === 'installations')) {

@@ -13,7 +13,9 @@ use App\Model\Payment\TaxOption;
 use App\Model\Product\Product;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
+use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\Services\Payment\InvoicePaymentService;
+use App\Services\Payment\PaymentService;
 use App\Services\Payment\ProcessingFee;
 use App\Services\Payment\WebhookInbox;
 use Illuminate\Http\JsonResponse;
@@ -33,8 +35,7 @@ use Throwable;
  *  - stripeConfirm   : authoritatively confirm a completed Stripe session + fulfil.
  *  - razorpayOrder   : create a Razorpay Order for the invoice (Checkout config).
  *  - razorpayConfirm : authoritatively verify a completed Razorpay payment + fulfil.
- *  - stripeWebhook   : gateway webhook — handles all Stripe payment types.
- *  - razorpayWebhook : gateway webhook — handles all Razorpay payment types.
+ *  - webhook         : gateway webhook — one entry point for every gateway.
  */
 class PaymentController extends Controller
 {
@@ -297,34 +298,22 @@ class PaymentController extends Controller
     }
 
     /**
-     * Stripe webhook — entry point for all Stripe payment events.
-     * Handles purchases, renewals, agent alterations, upgrade/downgrades,
-     * open payments, and subscription auto-renewals.
+     * Gateway webhook — one entry point for every gateway and every event (purchases, renewals,
+     * open payments, refunds, saved-method updates). The gateway says which headers it signs with.
      */
-    public function stripeWebhook(Request $request): JsonResponse
+    public function webhook(Request $request, string $gateway): JsonResponse
     {
-        $processed = $this->webhooks->receive(
-            'Stripe',
-            $request->getContent(),
-            (string) $request->header('Stripe-Signature'),
-            null,
-        );
+        $manager = resolve(PaymentService::class)->manager();
+        abort_unless($manager->has($gateway), 404);
+        $driver = $manager->gateway($gateway);
+        abort_unless($driver instanceof GatewayDescriptor, 404);
+        $idHeader = $driver->webhookEventIdHeader();
 
-        return $processed
-            ? successResponse('Webhook processed')
-            : errorResponse('Invalid signature', 400);
-    }
-
-    /**
-     * Razorpay webhook — entry point for all Razorpay payment events.
-     */
-    public function razorpayWebhook(Request $request): JsonResponse
-    {
         $processed = $this->webhooks->receive(
-            'Razorpay',
+            $driver->name(),
             $request->getContent(),
-            (string) $request->header('X-Razorpay-Signature'),
-            $request->header('X-Razorpay-Event-Id'),
+            (string) $request->header($driver->webhookSignatureHeader()),
+            $idHeader !== null ? $request->header($idHeader) : null,
         );
 
         return $processed

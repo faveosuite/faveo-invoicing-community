@@ -19,7 +19,7 @@ use Tests\DBTestCase;
 
 class OrderPolicyTest extends DBTestCase
 {
-    use \Tests\Concerns\BuildsAutoRenewalOrders;
+    use \Tests\Concerns\BuildsBillingSubscriptions;
 
     use DatabaseTransactions;
 
@@ -140,7 +140,7 @@ class OrderPolicyTest extends DBTestCase
     public function test_downloads_continue_in_the_auto_renewal_grace(): void
     {
         $order = $this->order(['downloadable'], ['update_ends_at' => now()->subDay()]);
-        $this->autoRenewalRow($order, 'past_due', extra: ['current_period_end' => now()->subDay()]);
+        $order->subscription->update(['billing_status' => 'past_due', 'current_period_end' => now()->subDay()->toDateString()]);
 
         $this->assertTrue($this->policy->download($this->owner, $order->fresh())->allowed());
         $this->assertTrue($this->policy->downloadVersion($this->owner, $order->fresh(), now()->toDateTimeString())->allowed());
@@ -296,29 +296,27 @@ class OrderPolicyTest extends DBTestCase
         $this->assertTrue($this->policy->useLicenseFile($this->owner, $this->cloudOrder(order: ['license_mode' => 'File']))->denied());
     }
 
-    public function test_auto_renewal_can_only_be_turned_on_with_an_offered_gateway(): void
+    public function test_billing_is_managed_by_the_owner_or_an_admin_only(): void
     {
-        $this->offerAutoRenewal();
-        \App\Model\Common\StatusSetting::query()->update(['razorpay_auto_renewal' => 0]);
-        $this->owner->update(['country' => 'IN']);
-        $order = $this->renewableOrder(user: $this->owner);
+        $this->billingSetup();
+        $sub = $this->billingSubscription(user: $this->owner);
+        $order = $sub->order;
 
-        $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Stripe')->allowed());
-        $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Razorpay')->denied());
+        $this->assertTrue($this->policy->manageBilling($this->owner, $order)->allowed());
+        $this->assertSame(403, $this->policy->manageBilling($this->stranger(), $order)->status());
+        $this->assertTrue($this->policy->manageBilling(\App\User::factory()->create(['role' => 'admin']), $order)->allowed());
     }
 
-    public function test_a_setup_waiting_for_approval_can_be_finished_but_a_live_one_blocks_turning_on_again(): void
+    public function test_billing_is_refused_for_closed_orders_and_subscriptions_billing_does_not_renew(): void
     {
-        $this->offerAutoRenewal();
-        $this->owner->update(['country' => 'IN']);
-        $order = $this->renewableOrder(user: $this->owner);
+        $this->billingSetup();
+        $sub = $this->billingSubscription(user: $this->owner);
 
-        // "Finish turning on": the customer still has to approve (e.g. an Indian card's e-mandate)
-        $row = \App\Model\Payment\AutoRenewal::create(['order_id' => $order->id, 'user_id' => $this->owner->id, 'gateway' => 'stripe', 'status' => 'setting_up']);
-        $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Stripe')->allowed());
-        $this->assertTrue($this->policy->renew($this->owner, $order)->denied()); // renewing by hand still waits
+        $sub->update(['current_period_end' => null]);
+        $this->assertSame(422, $this->policy->manageBilling($this->owner, $sub->order)->status());
 
-        $row->update(['status' => 'active']);
-        $this->assertTrue($this->policy->enableAutoRenew($this->owner, $order, 'Stripe')->denied());
+        $sub->update(['current_period_end' => now()->addMonth()->toDateString()]);
+        $sub->order->update(['order_status' => 'Terminated']);
+        $this->assertSame(422, $this->policy->manageBilling($this->owner, $sub->order->fresh())->status());
     }
 }

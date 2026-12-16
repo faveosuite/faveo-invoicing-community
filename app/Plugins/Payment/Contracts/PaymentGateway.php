@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Plugins\Payment\Contracts;
 
+use App\Plugins\Payment\Dto\ChargeResult;
+use App\Plugins\Payment\Dto\LegacySubscriptionCharge;
+use App\Plugins\Payment\Dto\MethodEvent;
 use App\Plugins\Payment\Dto\PaymentEvent;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
-use App\Plugins\Payment\Dto\RenewalEvent;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Exceptions\SignatureVerificationException;
 
@@ -94,7 +96,7 @@ interface PaymentGateway
      * Normalize a verified webhook into payment and renewal events. Unknown events return [].
      *
      * @param  array<mixed>  $event
-     * @return list<PaymentEvent|RenewalEvent>
+     * @return list<PaymentEvent|LegacySubscriptionCharge|ChargeResult|MethodEvent>
      */
     public function parseWebhook(array $event): array;
 

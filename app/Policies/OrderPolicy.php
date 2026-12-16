@@ -2,16 +2,13 @@
 
 namespace App\Policies;
 
-use App\Enums\AutoRenewalStatus;
 use App\Enums\OrderAbility;
 use App\Model\Common\Setting;
 use App\Model\Order\Order;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
 use Illuminate\Auth\Access\Response;
 
@@ -26,6 +23,22 @@ class OrderPolicy
     /** Refusal code on adminRenew: the order is renewable, just not right now — show the reason. */
     public const RENEW_BLOCKED = 'renew_blocked';
 
+    /**
+     * Billing actions on an order's subscription (auto-renew, cancel/undo, renew now, billing view):
+     * the order's customer (or an admin), on a live order whose subscription the billing engine runs.
+     */
+    public function manageBilling(User $user, Order $order): Response
+    {
+        if ($user->role !== 'admin' && (int) $order->client !== (int) $user->id) {
+            return Response::denyWithStatus(403, __('message.unauthorized_action'));
+        }
+        if ($order->order_status === 'Terminated' || Subscription::where('order_id', $order->id)->value('current_period_end') === null) {
+            return Response::denyWithStatus(422, __('message.billing_not_renewable'));
+        }
+
+        return Response::allow();
+    }
+
     public function renew(User $user, Order $order): Response
     {
         $subscription = $order->subscription;
@@ -35,7 +48,6 @@ class OrderPolicy
             $this->isTerminated($order) => Response::deny(__('message.plan_change_order_terminated')),
             ! $subscription instanceof Subscription || ! $subscription->canRenew() => Response::deny(__('message.no_permission_for_action')),
             (bool) $subscription->is_deleted => Response::deny(__('message.cloud_instance_deleted_no_renew')),
-            AutoRenewal::liveV2For($order->id) => Response::deny(AutoRenewal::LIVE_V2_MESSAGE),
             default => Response::allow(),
         };
     }
@@ -60,29 +72,6 @@ class OrderPolicy
         $reason = $order->renewBlockedReason();
 
         return $reason === null ? Response::allow() : Response::deny($reason, self::RENEW_BLOCKED);
-    }
-
-    /**
-     * Turn on auto-renewal: the renew rule, with a gateway this customer is actually offered. A setup still
-     * waiting for the customer's approval ("Finish turning on") is let through: only a live one blocks it.
-     */
-    public function enableAutoRenew(User $user, Order $order, string $gateway): Response
-    {
-        $renew = $this->renew($user, $order);
-        $waitingForApproval = $renew->message() === AutoRenewal::LIVE_V2_MESSAGE
-            && AutoRenewal::where('order_id', $order->id)->where('status', AutoRenewalStatus::SettingUp->value)->exists()
-            && ! AutoRenewal::where('order_id', $order->id)->live()->exists();
-        if ($renew->denied() && ! $waitingForApproval) {
-            return $renew;
-        }
-
-        if (! in_array($gateway, AutoRenewalManager::gatewaysFor((string) $user->country), true)) {
-            return Response::deny(__('message.no_permission_for_action'));
-        }
-
-        $eligibility = resolve(AutoRenewalManager::class)->eligibility($order, $gateway);
-
-        return $eligibility->allowed ? Response::allow() : Response::denyWithStatus(422, (string) $eligibility->reason);
     }
 
     /** Downloads for the order as a whole; which releases fall inside them is {@see downloadVersion}. */

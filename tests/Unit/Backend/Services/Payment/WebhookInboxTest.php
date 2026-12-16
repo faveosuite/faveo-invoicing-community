@@ -7,8 +7,6 @@ namespace Tests\Unit\Backend\Services\Payment;
 use App\Jobs\ProcessGatewayEvent;
 use App\Model\Payment\GatewayEvent;
 use App\Plugins\Payment\Dto\PaymentEvent;
-use App\Plugins\Payment\Dto\RenewalEvent;
-use App\Services\Payment\AutoRenewal\RenewalProcessor;
 use App\Services\Payment\PaymentProcessor;
 use App\Services\Payment\PaymentService;
 use App\Services\Payment\WebhookInbox;
@@ -23,13 +21,13 @@ class WebhookInboxTest extends TestCase
     use DatabaseTransactions;
 
     /** $parse stands in for the gateway's webhook parser: make it throw to simulate a failing event. */
-    private function inbox(bool $signatureValid = true, ?callable $parse = null, array $paymentEvents = [], ?PaymentProcessor $processor = null, ?RenewalProcessor $renewals = null): WebhookInbox
+    private function inbox(bool $signatureValid = true, ?callable $parse = null, array $paymentEvents = [], ?PaymentProcessor $processor = null): WebhookInbox
     {
-        $payments = Mockery::mock(PaymentService::class);
+        $payments = Mockery::mock(PaymentService::class)->makePartial(); // real webhookEventId()
         $payments->shouldReceive('verifyWebhook')->andReturn($signatureValid);
         $payments->shouldReceive('parseWebhook')->andReturnUsing(fn () => $parse !== null ? ($parse() ?? []) : $paymentEvents);
 
-        return new WebhookInbox($payments, $processor ?? Mockery::mock(PaymentProcessor::class), $renewals ?? Mockery::mock(RenewalProcessor::class));
+        return new WebhookInbox($payments, $processor ?? Mockery::mock(PaymentProcessor::class));
     }
 
     public function test_payment_events_go_to_the_processor(): void
@@ -44,46 +42,37 @@ class WebhookInboxTest extends TestCase
         $this->assertNotNull($event->fresh()->processed_at);
     }
 
-    private function renewalEvent(): GatewayEvent
+    public function test_billing_charge_results_go_to_the_outcome_applier_by_attempt_key(): void
     {
-        return GatewayEvent::create(['gateway' => 'stripe', 'event_id' => 'evt_'.uniqid(), 'payload' => ['type' => 'invoice.paid'], 'received_at' => now()]);
+        $event = GatewayEvent::create(['gateway' => 'razorpay', 'event_id' => 'evt_'.uniqid(), 'payload' => ['event' => 'payment.captured'], 'received_at' => now()]);
+        $result = new \App\Plugins\Payment\Dto\ChargeResult(\App\Plugins\Payment\Dto\ChargeOutcome::Succeeded, 'order_1', raw: ['attempt_key' => 'key-1']);
+        $applier = Mockery::mock(\App\Billing\Payments\OutcomeApplier::class);
+        $applier->shouldReceive('applyByKey')->once()->with('key-1', $result);
+        $this->app->instance(\App\Billing\Payments\OutcomeApplier::class, $applier);
+
+        $this->inbox(paymentEvents: [$result])->process($event);
     }
 
-    private function knownSubscription(string $id): void
+    public function test_invalidated_method_events_go_to_the_payment_methods(): void
     {
-        \App\Model\Payment\AutoRenewal::create(['order_id' => 1, 'user_id' => \App\User::factory()->create()->id, 'gateway' => 'stripe',
-            'status' => 'active', 'gateway_subscription_id' => $id]);
+        $event = GatewayEvent::create(['gateway' => 'razorpay', 'event_id' => 'evt_'.uniqid(), 'payload' => ['event' => 'token.cancelled'], 'received_at' => now()]);
+        $methods = Mockery::mock(\App\Billing\Payments\PaymentMethodService::class);
+        $methods->shouldReceive('invalidate')->once()->with('razorpay', 'token_1', 'token.cancelled');
+        $this->app->instance(\App\Billing\Payments\PaymentMethodService::class, $methods);
+
+        $this->inbox(paymentEvents: [new \App\Plugins\Payment\Dto\MethodEvent('invalidated', 'token_1', 'token.cancelled')])->process($event);
     }
 
-    public function test_renewal_events_go_to_the_renewal_processor(): void
+    public function test_charges_from_old_gateway_subscriptions_go_to_the_legacy_recorder(): void
     {
-        $event = $this->renewalEvent();
-        $this->knownSubscription('sub_1');
-        $renewals = Mockery::mock(RenewalProcessor::class);
-        $renewals->shouldReceive('apply')->once()->andReturn('applied');
+        $event = GatewayEvent::create(['gateway' => 'razorpay', 'event_id' => 'evt_'.uniqid(), 'payload' => ['event' => 'subscription.charged'], 'received_at' => now()]);
+        $charge = new \App\Plugins\Payment\Dto\LegacySubscriptionCharge('sub_R1', 'pay_1', 100, 'INR');
+        $recorder = Mockery::mock(\App\Billing\Migration\LegacyChargeRecorder::class);
+        $recorder->shouldReceive('record')->once()->with('razorpay', $charge)->andReturn(true);
+        $this->app->instance(\App\Billing\Migration\LegacyChargeRecorder::class, $recorder);
 
-        $this->inbox(paymentEvents: [new RenewalEvent(RenewalEvent::ACTIVATED, 'sub_1')], renewals: $renewals)->process($event);
+        $this->inbox(paymentEvents: [$charge])->process($event);
 
-        $this->assertNotNull($event->fresh()->processed_at);
-    }
-
-    public function test_event_for_a_subscription_not_saved_yet_is_retried_once(): void
-    {
-        // The webhook can arrive before createSubscription's caller saves the subscription id.
-        $event = $this->renewalEvent();
-        $renewals = Mockery::mock(RenewalProcessor::class);
-        $renewals->shouldReceive('apply')->once()->andReturn('applied');
-        $inbox = $this->inbox(paymentEvents: [new RenewalEvent(RenewalEvent::ACTIVATED, 'sub_late')], renewals: $renewals);
-
-        try {
-            $inbox->process($event);
-            $this->fail('Expected a retry');
-        } catch (RuntimeException) {
-        }
-        $this->assertSame([1, null], [$event->fresh()->attempts, $event->fresh()->processed_at]);
-
-        $this->knownSubscription('sub_late');
-        $inbox->process($event->fresh());
         $this->assertNotNull($event->fresh()->processed_at);
     }
 

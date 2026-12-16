@@ -237,6 +237,36 @@ class CartServiceTest extends DBTestCase
         $this->assertSame(['Stripe'], $result);
     }
 
+    public function test_auto_renewal_gateways_only_where_the_gateway_can_renew_in_that_currency(): void
+    {
+        Setting::where('id', 1)->update(['autorenewal_status' => 1]);
+        StatusSetting::where('id', 1)->update(['stripe_auto_renewal' => 0, 'razorpay_auto_renewal' => 1]);
+        $razorpay = [['name' => 'Razorpay', 'processing_fee' => null]];
+
+        $this->assertSame(['Razorpay'], $this->getPrivateMethod($this->service, 'autoRenewalGateways', [$razorpay, 100.0, 'INR']));
+        $this->assertSame([], $this->getPrivateMethod($this->service, 'autoRenewalGateways', [$razorpay, 100.0, 'USD'])); // Razorpay mandates are rupees only
+    }
+
+    public function test_only_products_with_a_renewal_period_renew_and_say_when(): void
+    {
+        $product = \App\Model\Product\Product::create(['name' => 'Renewing '.uniqid()]);
+        $yearly = \App\Model\Payment\Plan::create(['name' => 'Yearly '.uniqid(), 'product' => $product->id, 'days' => 365]);
+        $lifetime = \App\Model\Payment\Plan::create(['name' => 'Lifetime '.uniqid(), 'product' => $product->id, 'days' => 0]);
+        $cart = Cart::create(['user_id' => $this->user->id, 'currency' => 'INR']);
+        $item = fn (int $plan) => $cart->items()->create(['product_id' => $product->id, 'plan_id' => $plan, 'quantity' => 1, 'billing_cycle' => 'x']);
+
+        $perpetual = \App\Model\Payment\Plan::create(['name' => 'Perpetual '.uniqid(), 'product' => $product->id, 'days' => 365]);
+        $perpetual->periods()->attach(\App\Model\Payment\Period::create(['name' => 'Lifetime '.uniqid(), 'days' => 365, 'kind' => \App\Model\Payment\Period::ONE_TIME])->id);
+
+        $item($lifetime->id);
+        $item($perpetual->id); // one-time: its 365 days are only the updates window
+        $this->assertSame([], $this->getPrivateMethod($this->service, 'renewingItems', [$cart->fresh()]));
+
+        $item($yearly->id);
+        $this->assertSame([['product' => $product->name, 'date' => now()->addDays(365)->toDateString()]],
+            $this->getPrivateMethod($this->service, 'renewingItems', [$cart->fresh()]));
+    }
+
     public function test_auto_renewal_gateways_empty_when_cart_is_free(): void
     {
         Setting::where('id', 1)->update(['autorenewal_status' => 1]);

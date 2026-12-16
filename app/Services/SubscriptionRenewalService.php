@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Billing\Subscriptions\PeriodAdvancer;
 use App\License\Models\License;
 use App\License\Services\LicenseService;
 use App\Model\Order\Order;
@@ -78,6 +79,8 @@ class SubscriptionRenewalService
         // because a changed agent count rewrites the license code the date sync above looks up.
         if ($days > 0) {
             resolve(EntitlementSalesService::class)->applyPendingReductions((int) $sub->order_id);
+            // Renewed outside the billing engine: its period follows, so the engine never bills this period again.
+            resolve(PeriodAdvancer::class)->followManualRenewal($sub);
         }
     }
 

@@ -179,12 +179,10 @@ const todayLine = computed(() => {
   return p.renew ? `${today} ${__('message.store_renews_at', { amount: `${props.currencySymbol}${p.renew}` })}` : today
 })
 
-// The cart's billing-cycle value for a plan's term
+// The cart's billing-cycle value for a plan's term, from what the plan is (not its name)
 function resolveCycle(p) {
-  const term = (p?.term ?? '').toLowerCase()
-  if (term.includes('year')) return 'yearly'
-  if (term.includes('month')) return 'monthly'
-  return 'onetime'
+  if (!p || p.one_time || !p.interval_months) return 'onetime'
+  return p.interval_months >= 12 ? 'yearly' : 'monthly'
 }
 
 function closeDomainModal() {
