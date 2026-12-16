@@ -67,10 +67,10 @@
                              v-model="form.city" :error="errors.city" :required="true"
                              @update:modelValue="setFieldError('city', undefined)" />
                 <dynamic-select name="country" :label="__('message.country')" panel="client" :required="true"
-                                :apiEndpoint="`${baseUrl}/dependency/countries`" data_key="countries"
+                                :apiEndpoint="`${baseUrl}/dependency/countries`" dataKey="countries"
                                 :value="selectedCountryObj" :onChange="onCountryChange" />
                 <dynamic-select name="state" :label="__('message.state')" panel="client" :required="true"
-                                :apiEndpoint="selectedCountryObj ? `${baseUrl}/dependency/states` : null" data_key="states"
+                                :apiEndpoint="selectedCountryObj ? `${baseUrl}/dependency/states` : null" dataKey="states"
                                 :apiParameters="selectedCountryObj ? { country: selectedCountryObj.code } : {}"
                                 :value="selectedStateObj" :onChange="onStateChange"
                                 :disabled="!selectedCountryObj" />
