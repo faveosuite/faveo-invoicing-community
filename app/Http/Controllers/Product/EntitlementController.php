@@ -10,6 +10,7 @@ use App\License\Models\License;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Entitlement;
+use App\Model\Product\EntitlementCategory;
 use App\Model\Product\Grant;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
@@ -57,24 +58,100 @@ class EntitlementController extends Controller
         ];
 
         if (! $request->has('limit')) {
-            return successResponse('', ['entitlements' => Entitlement::orderBy('sort')->orderBy('id')->get()->map($row)]);
+            return successResponse('', ['entitlements' => Entitlement::query()->inCategoryOrder()->get()->map($row)]);
         }
 
         $search = trim((string) $request->input('search-query', ''));
         $sortField = $request->input('sort-field');
+        $direction = $request->input('sort-order') === 'asc' ? 'asc' : 'desc';
+        $category = trim((string) $request->input('category', ''));
+        $type = (string) $request->input('type', '');
         $page = Entitlement::query()
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('label', 'like', likePattern($search))
                 ->orWhere('code', 'like', likePattern($search))
                 ->orWhere('category', 'like', likePattern($search))))
-            ->when(in_array($sortField, ['label', 'category', 'type'], true),
-                fn ($q) => $q->orderBy($sortField, $request->input('sort-order') === 'asc' ? 'asc' : 'desc'),
-                fn ($q) => $q->orderBy('sort'))
-            ->orderBy('id')
+            // One category, or "none" for the features without one
+            ->when($category !== '', fn ($q) => $category === 'none' ? $q->whereNull('category') : $q->where('category', $category))
+            ->when(in_array($type, Entitlement::TYPES, true), fn ($q) => $q->where('type', $type))
+            ->when(in_array($sortField, ['label', 'type'], true),
+                fn ($q) => $q->orderBy($sortField, $direction)->orderBy('id'),
+                fn ($q) => $q->inCategoryOrder($sortField === 'category' ? $direction : 'asc'))
             ->paginate(min(100, max(1, (int) $request->input('limit', 10))));
         $page->getCollection()->transform($row);
 
         return successResponse('', $page);
+    }
+
+    /** The categories in their order, each with how many features use it. */
+    public function categories(string $message = ''): JsonResponse
+    {
+        $counts = Entitlement::whereNotNull('category')->groupBy('category')->selectRaw('category, count(*) as n')->pluck('n', 'category')
+            ->mapWithKeys(fn ($n, $name): array => [mb_strtolower((string) $name) => (int) $n]);
+
+        return successResponse($message, ['categories' => EntitlementCategory::orderBy('sort')->orderBy('id')->get()
+            ->map(fn (EntitlementCategory $c): array => ['id' => $c->id, 'name' => $c->name, 'features' => $counts[mb_strtolower($c->name)] ?? 0])]);
+    }
+
+    /** Adds a category at the end of the list. */
+    public function storeCategory(Request $request): JsonResponse
+    {
+        EntitlementCategory::create(['name' => $this->categoryName($request), 'sort' => (int) EntitlementCategory::max('sort') + 1]);
+
+        return $this->categories(__('message.entitlement_category_saved'));
+    }
+
+    /** Renames a category; its features move to the new name. */
+    public function updateCategory(Request $request, int $categoryId): JsonResponse
+    {
+        $category = EntitlementCategory::findOrFail($categoryId);
+        $name = $this->categoryName($request, $category->id);
+
+        DB::transaction(function () use ($category, $name): void {
+            Entitlement::where('category', $category->name)->update(['category' => $name]);
+            $category->update(['name' => $name]);
+        });
+
+        return $this->categories(__('message.entitlement_category_saved'));
+    }
+
+    /** Deletes a category; its features keep no category. */
+    public function destroyCategory(int $categoryId): JsonResponse
+    {
+        $category = EntitlementCategory::findOrFail($categoryId);
+
+        DB::transaction(function () use ($category): void {
+            Entitlement::where('category', $category->name)->update(['category' => null]);
+            $category->delete();
+        });
+
+        return $this->categories(__('message.deleted-successfully'));
+    }
+
+    /** Puts the categories in the order sent; features are grouped in this order. */
+    public function orderCategories(Request $request): JsonResponse
+    {
+        $ids = $request->validate(['ids' => ['required', 'array'], 'ids.*' => ['integer', 'distinct']])['ids'];
+
+        DB::transaction(function () use ($ids): void {
+            foreach (array_values($ids) as $i => $id) {
+                EntitlementCategory::whereKey($id)->update(['sort' => $i + 1]);
+            }
+        });
+
+        return $this->categories();
+    }
+
+    /** A category name, trimmed, not used by another category in any case. */
+    private function categoryName(Request $request, ?int $except = null): string
+    {
+        $name = trim((string) $request->validate(['name' => ['required', 'string', 'max:50']])['name']);
+        $taken = EntitlementCategory::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->when($except, fn ($q) => $q->whereKeyNot($except))->exists();
+        if ($name === '' || $taken) {
+            throw ValidationException::withMessages(['name' => $name === '' ? __('message.entitlement_category_required') : __('message.entitlement_category_duplicate', ['name' => $name])]);
+        }
+
+        return $name;
     }
 
     /** Adds one feature. */
@@ -124,7 +201,7 @@ class EntitlementController extends Controller
 
         $items = Entitlement::with(['prices' => fn ($q) => $q->where('plan_id', $plan->id)])
             ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $included->keys()))
-            ->orderBy('sort')->orderBy('id')->get()
+            ->inCategoryOrder()->get()
             ->map(function (Entitlement $item) use ($included): array {
                 $mode = match (true) {
                     $included->has($item->id) => 'included',
@@ -195,7 +272,7 @@ class EntitlementController extends Controller
         [$owner, $subscription] = $this->orderOwner($orderId);
 
         $items = array_map(fn (array $row): array => [
-            ...$row['item']->only(['id', 'code', 'category', 'label', 'type', 'options']),
+            ...$row['item']->only(['id', 'code', 'category', 'label', 'type', 'options', 'is_active']),
             'plan_value' => $row['plan'],
             'in_plan' => $row['in_plan'],
             'extra' => $row['extra'],
@@ -224,6 +301,8 @@ class EntitlementController extends Controller
             'entitlements' => $items,
             'available' => $available,
             'dates' => $dates,
+            // The admin's category order, so the order page groups features as the Features page does
+            'categories' => EntitlementCategory::orderBy('sort')->orderBy('id')->pluck('name'),
             'has_license' => $owner instanceof License,
         ]);
     }

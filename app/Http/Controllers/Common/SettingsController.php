@@ -263,6 +263,7 @@ class SettingsController extends BaseSettingsController
             $setting->fill($request->only(['timezone_id', 'date_format', 'time_format', 'default_currency']))->save();
 
             Cache::forget('system_datetime_format');
+            Cache::forget('system_date_format');
             Cache::forget('system_timezone');
 
             return successResponse($this->langStr('message.updated-successfully'));

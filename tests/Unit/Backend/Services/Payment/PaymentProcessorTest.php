@@ -143,6 +143,16 @@ class PaymentProcessorTest extends DBTestCase
         Queue::assertPushed(SendEmail::class, fn (SendEmail $job): bool => (fn () => $this->to)->call($job) === $invoice->user->email);
     }
 
+    public function test_refund_without_metadata_finds_the_invoice_from_the_original_payment(): void
+    {
+        $invoice = $this->invoice();
+        $this->makeAttempt($invoice, 'stripe', 'pi_nm');
+
+        $this->processor->handle('stripe', $this->event('refunded', 'pi_nm', [], 'pi_nm', 10000, refundId: 're_nm'), 'webhook');
+
+        Queue::assertPushed(SendEmail::class, fn (SendEmail $job): bool => (fn () => $this->to)->call($job) === $invoice->user->email);
+    }
+
     public function test_partial_refund_keeps_the_attempt_status(): void
     {
         $invoice = $this->invoice();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Controller;
 use App\Model\Order\Order;
+use App\Model\Payment\AutoRenewal;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use DB;
@@ -43,6 +44,7 @@ class OrderSearchController extends Controller
         $this->filterInstallation($query, $request->act_ins);
         $this->filterRenewal($query, $request->renewal);
         $this->filterVersion($query, $request->version);
+        $this->filterAutoRenewal($query, $request->input('auto_renewal'), $request->input('auto_renewal_gateway'));
         if ($request->filled('client')) {
             $query->where('client', $request->client);
         }
@@ -56,6 +58,25 @@ class OrderSearchController extends Controller
         }
 
         return $query;
+    }
+
+    /**
+     * By the order's auto-renewal: its state (on, waiting for approval, needs a payment approved, payment
+     * failed) or off (nothing set up or waiting), and by the gateway of the one set up or waiting.
+     *
+     * @param  Builder<Order>  $query
+     */
+    private function filterAutoRenewal(Builder $query, mixed $state, mixed $gateway): void
+    {
+        $current = ['active', 'setting_up', 'action_required', 'past_due'];
+        if ($state === 'off') {
+            $query->whereNotIn('id', AutoRenewal::whereIn('status', $current)->select('order_id'));
+        } elseif (in_array($state, $current, true)) {
+            $query->whereIn('id', AutoRenewal::where('status', $state)->select('order_id'));
+        }
+        if (in_array($gateway, ['stripe', 'razorpay'], true)) {
+            $query->whereIn('id', AutoRenewal::whereIn('status', $current)->where('gateway', $gateway)->select('order_id'));
+        }
     }
 
     /**

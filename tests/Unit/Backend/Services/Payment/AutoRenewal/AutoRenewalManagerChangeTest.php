@@ -196,6 +196,21 @@ class AutoRenewalManagerChangeTest extends DBTestCase
         $this->assertSame([], $this->stripe->callsTo('createSubscription'));
     }
 
+    public function test_plan_change_replacement_refused_by_gateway_stops_the_retired_orders_billing(): void
+    {
+        $old = $this->renewableOrder();
+        $row = $this->liveRow($old, extra: ['gateway_subscription_id' => null, 'gateway_payment_method_id' => 'pm_old']);
+        $new = $this->renewableOrder(user: $this->owner($old), expiry: now()->addYear());
+        $this->stripe->failNext = new \App\Plugins\Payment\Exceptions\PaymentException('card declined');
+
+        $this->manager()->replaceForPlanChange($old, $new);
+
+        $this->assertNull(AutoRenewal::liveFor($new->id));
+        $this->assertSame([AutoRenewalStatus::Cancelled, 'replaced'], [$row->fresh()->status, $row->fresh()->cancel_reason]);
+        $this->notifier->shouldHaveReceived('notStarted')->once();
+        $this->notifier->shouldHaveReceived('admin')->once();
+    }
+
     public function test_abandoned_plan_change_replacement_closes_the_terminated_orders_row(): void
     {
         $this->razorpay();

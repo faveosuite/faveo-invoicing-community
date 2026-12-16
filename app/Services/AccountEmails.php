@@ -15,7 +15,7 @@ final class AccountEmails
     /** After a user row is saved: tell them when their password, email or two-step verification changed. */
     public static function changed(User $user): void
     {
-        $date = now()->format('M d, Y H:i T');
+        $date = getTimeInLoggedInUserTimeZone(now()->toDateTimeString(), systemDateTimeFormat().' T');
 
         if ($user->wasChanged('password') && $user->getOriginal('password')) {
             Notifier::send('password_changed', $user, ['date' => $date]);

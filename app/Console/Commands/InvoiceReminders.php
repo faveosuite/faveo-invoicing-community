@@ -30,7 +30,7 @@ class InvoiceReminders extends Command
                         Notifier::send('invoice_overdue', $invoice->user, [
                             'number' => $invoice->number,
                             'total' => currencyFormat($outstanding, (string) $invoice->currency),
-                            'date' => Date::parse($invoice->date)->format('M d, Y'),
+                            'date' => getDateHtml($invoice->date),
                             'invoiceurl' => url('my-invoice/'.$invoice->id),
                         ]);
                     }

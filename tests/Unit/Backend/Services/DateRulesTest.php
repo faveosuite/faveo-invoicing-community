@@ -42,6 +42,15 @@ class DateRulesTest extends TestCase
         $this->assertSame('2027-01-19 10:00:00', DateRules::ends(['ends' => 'subscription'], 'renewal', '2026-12-19', '2027-01-19 10:00:00'));
     }
 
+    public function test_a_one_time_plan_renewal_extends_a_custom_length(): void
+    {
+        $rule = ['ends' => 'custom', 'every' => 365, 'unit' => 'day'];
+
+        $this->assertSame('2028-01-01', DateRules::ends($rule, 'renewal', '2027-01-01', null, renewalExtends: true));
+        $this->assertSame('2027-11-19', DateRules::ends($rule, 'renewal', '2025-01-01', null, renewalExtends: true), 'lapsed: from today');
+        $this->assertSame('2026-11-19', DateRules::ends($rule, 'renewal', '2026-11-19', null), 'a recurring plan keeps it');
+    }
+
     public function test_options_are_validated(): void
     {
         $this->assertSame('{"ends":"custom","every":90,"unit":"day"}', DateRules::normalize(['ends' => 'custom', 'every' => '90', 'unit' => 'day', 'x' => 1]));

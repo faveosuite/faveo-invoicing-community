@@ -45,13 +45,13 @@ class AutoRenewalManager
     ) {
     }
 
-    /** The date auto-renewal charges at. */
+    /** The date auto-renewal charges at: the subscription end; a plan without one renews its updates or support. */
     public static function expiry(?Subscription $sub): ?CarbonImmutable
     {
         if (! $sub instanceof Subscription) {
             return null;
         }
-        $date = $sub->update_ends_at ?? $sub->ends_at ?? $sub->support_ends_at;
+        $date = $sub->ends_at ?? $sub->update_ends_at ?? $sub->support_ends_at;
 
         return $date ? CarbonImmutable::parse($date) : null;
     }
@@ -435,7 +435,18 @@ class AutoRenewalManager
             }
         } catch (Throwable $e) {
             Log::error('Auto-renewal plan-change replacement failed', ['old' => $old->id, 'new' => $new->id, 'error' => $e->getMessage()]);
-            $this->notifier->admin($oldRow, 'Auto-renewal not moved to the new plan', "Order {$new->number}: {$e->getMessage()}. The old auto-renewal is still on.");
+            // No replacement was made: the old order is retired, so its schedule must stop charging.
+            $replaced = AutoRenewal::where('replaces_id', $oldRow->id)->exists();
+            if (! $replaced) {
+                try {
+                    $this->cancel($oldRow, 'replaced', notify: false);
+                    $this->notifier->notStarted($new, 'Auto-renewal could not be moved to your new plan. Turn it on again from the order page.');
+                } catch (Throwable $cancelError) {
+                    Log::error('Auto-renewal cancel after failed replacement failed', ['old' => $old->id, 'error' => $cancelError->getMessage()]);
+                }
+            }
+            $this->notifier->admin($oldRow, 'Auto-renewal not moved to the new plan', "Order {$new->number}: {$e->getMessage()}. "
+                .($replaced ? 'The old auto-renewal is still on until the new one is approved.' : 'The old auto-renewal was turned off; the customer can turn it on for the new order.'));
         }
     }
 

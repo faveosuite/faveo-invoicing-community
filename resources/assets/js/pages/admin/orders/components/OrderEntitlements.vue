@@ -1,61 +1,71 @@
 <template>
     <div>
-        <!-- Toolbar, laid out like DataTable's: give a feature at the start, search at the end -->
-        <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
-            <div v-if="available.length" class="col-12 col-md-5 px-0">
-                <DynamicSelect :key="pickerKey" name="give" :value="null" :elements="availableOptions"
-                               :label="__('message.entitlement_give')" :onChange="(o) => give(o?.id)" />
-            </div>
-            <!-- Same search box as every DataTable (same wrapper, so it stays the same width) -->
-            <div class="d-flex align-items-center gap-2 ms-auto">
-                <input v-model="searchInput" type="text" class="form-control globe-search" name="feature_search" @keyup.enter="search = searchInput"
-                       :placeholder="__('message.search_placeholder')" :aria-label="__('message.entitlement_search')"
-                       autocomplete="off" spellcheck="false" />
-            </div>
+        <!-- Search at the start, "Give a feature" at the end -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <!-- The same search box as every table -->
+            <input v-model="search" type="search" class="form-control globe-search" name="feature_search"
+                   :placeholder="__('message.entitlement_search')" :aria-label="__('message.entitlement_search')"
+                   autocomplete="off" spellcheck="false" />
+            <action-button v-if="available.length" action="add" :label="__('message.entitlement_give')" @click="startGive" />
         </div>
 
-        <!-- Narrow by category -->
-        <div v-if="categories.length > 1" class="d-flex flex-wrap gap-2 mb-3" role="group" :aria-label="__('message.entitlement_category')">
-            <action-button v-for="c in ['', ...categories]" :key="c" variant="light" class="btn-xs" :class="{ active: category === c }"
-                           :label="c || __('message.entitlement_all')" :aria-pressed="category === c" @click="category = c" />
+        <!-- Grouped as on the plan's pricing page: usage limits, then each category in the admin's order, dates last -->
+        <div v-if="groups.length" class="table-responsive">
+            <table class="table table-bordered table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>{{ __('message.pricing_feature') }}</th>
+                        <th>{{ __('message.entitlement_final') }}</th>
+                        <th>{{ __('message.entitlement_from') }}</th>
+                        <th class="text-nowrap" style="width: 1%">{{ __('message.action') }}</th>
+                    </tr>
+                </thead>
+                <tbody v-for="g in groups" :key="g.name">
+                    <tr class="table-light"><th colspan="4" scope="colgroup" class="text-uppercase small text-muted">{{ g.name }}</th></tr>
+                    <tr v-for="row in g.rows" :key="row.isDate ? `date-${row.code}` : row.id">
+                        <td>
+                            <span class="fw-bold" :title="row.code">{{ row.label }}</span>
+                            <span v-if="row.is_active === false" class="badge text-bg-secondary ms-1">{{ __('message.entitlement_archived') }}</span>
+                        </td>
+                        <!-- A date: when the right ends -->
+                        <td v-if="row.isDate">
+                            {{ row.ends_at ? formatDate(row.ends_at) : __('message.order_date_never') }}
+                            <span v-if="row.hint" class="badge ms-1" :class="{ good: 'bg-success', warn: 'bg-warning text-dark', bad: 'bg-danger' }[row.tone]">{{ row.hint }}</span>
+                        </td>
+                        <td v-else :class="{ 'text-muted': row.value === false }">{{ show(row, row.value) }}</td>
+                        <td>
+                            <span v-if="row.isDate" class="badge text-bg-light border">{{ __('message.entitlement_source_plan') }}</span>
+                            <span v-for="part in (row.isDate ? [] : sources(row))" :key="part.text" class="badge me-1" :class="part.class">{{ part.text }}</span>
+                        </td>
+                        <td class="text-nowrap">
+                            <action-button v-if="row.isDate" action="edit" :label="`${__('message.order_change_date')}: ${row.label}`" v-tooltip="__('message.order_change_date')"
+                                           @click="emit('edit-date', dates.find(d => d.code === row.code))" />
+                            <template v-else>
+                                <action-button action="edit" :label="`${__('message.edit')} ${row.label}`" v-tooltip="__('message.edit')" @click="openEditor(row)" />
+                                <action-button v-if="row.overridden" variant="light" class="table_btn" icon="fas fa-rotate-left" :iconOnly="true"
+                                               :label="`${__('message.entitlement_reset')} ${row.label}`" v-tooltip="__('message.entitlement_reset')" @click="resetting = row" />
+                            </template>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
-
-        <v-client-table ref="tableRef" :data="tableData" :columns="COLUMNS" :options="tableOptions">
-            <template #label="{ row }"><span :title="row.code">{{ row.label }}</span></template>
-            <template #category="{ row }">{{ row.isDate ? DATES : categoryOf(row) }}</template>
-            <!-- Dates the plan gives (updates, support, …): when each right ends -->
-            <template #final="{ row }">
-                <template v-if="row.isDate">
-                    {{ row.ends_at ? formatDate(row.ends_at) : __('message.order_date_never') }}
-                    <span v-if="row.hint" class="badge ms-1" :class="{ good: 'bg-success', warn: 'bg-warning text-dark', bad: 'bg-danger' }[row.tone]">{{ row.hint }}</span>
-                </template>
-                <span v-else :class="{ 'text-muted': row.value === false }">{{ show(row, row.value) }}</span>
-            </template>
-            <template #from="{ row }">
-                <span v-if="row.isDate" class="text-muted">—</span>
-                <span v-for="part in (row.isDate ? [] : sources(row))" :key="part.text" class="badge me-1" :class="part.class">{{ part.text }}</span>
-            </template>
-            <!-- Cells get a copy of the row, so actions look the real one up by id/code -->
-            <template #action="{ row }">
-                <div class="text-nowrap">
-                    <action-button v-if="row.isDate" action="edit" :label="`${__('message.order_change_date')}: ${row.label}`" v-tooltip="__('message.order_change_date')"
-                                   @click="emit('edit-date', dates.find(d => d.code === row.code))" />
-                    <template v-else>
-                        <action-button action="edit" :label="`${__('message.edit')} ${row.label}`" v-tooltip="__('message.edit')" @click="openEditor(itemOf(row))" />
-                        <action-button v-if="row.overridden" variant="light" class="table_btn ms-1" icon="fas fa-rotate-left" :iconOnly="true"
-                                       :label="`${__('message.entitlement_reset')} ${row.label}`" v-tooltip="__('message.entitlement_reset')" @click="resetting = itemOf(row)" />
-                    </template>
-                </div>
-            </template>
-        </v-client-table>
+        <p v-else class="text-muted text-center py-3 mb-0">
+            {{ items.length || dates.length ? __('message.entitlement_no_match') : __('message.entitlement_none_for_order') }}
+        </p>
 
         <!-- Override editor (also for "Give a feature") -->
         <AppModal :showModal="!!editing" :onClose="closeEditor" classname="modal-md">
-            <template #title><h4>{{ editing?.label }}</h4></template>
+            <template #title><h4>{{ editing?.giving ? __('message.entitlement_give') : editing?.label }}</h4></template>
             <template #alert><AppAlert :componentName="EDITOR" /></template>
             <template #fields>
                 <template v-if="editing">
-                    <p class="text-muted">{{ __('message.entitlement_plan_value_is', { value: showPlan(editing) }) }}</p>
+                    <!-- Giving: which feature first -->
+                    <DynamicSelect v-if="editing.giving" name="give" :label="__('message.pricing_feature')" :required="true"
+                                   :elements="availableOptions" :value="availableOptions.find(o => o.id === String(editing.id)) ?? null"
+                                   :onChange="o => give(o?.id)" />
+                    <p v-if="editing.id != null" class="text-muted">{{ __('message.entitlement_plan_value_is', { value: showPlan(editing) }) }}</p>
+                    <template v-if="editing.id != null">
                     <DynamicSelect v-if="editing.type === 'boolean' || editing.type === 'select'" name="value"
                                    :label="__('message.entitlement_override')" :required="true" :elements="choices(editing)"
                                    :value="choices(editing).find(o => o.id === editing.value) ?? null" :clearable="false"
@@ -72,10 +82,11 @@
                     <DatePicker name="until" :label="__('message.entitlement_until')" :value="editing.until"
                                 :disabledDate="d => d < today" :onChange="set" />
                     <small class="text-muted">{{ __('message.entitlement_until_help') }}</small>
+                    </template>
                 </template>
             </template>
             <template #controls>
-                <action-button action="save" :loading="saving" @click="save" />
+                <action-button action="save" :loading="saving" :disabled="editing?.id == null" @click="save" />
             </template>
         </AppModal>
 
@@ -96,7 +107,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -116,6 +127,8 @@ const props = defineProps({
     available: { type: Array, default: () => [] },
     // End dates other than the license's own, with the page's hint/tone ({ code, label, ends_at, hint, tone })
     dates:     { type: Array, default: () => [] },
+    // Category names in the admin's order (Features page)
+    categories: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['changed', 'edit-date'])
 const { formatDate } = useDateTime()
@@ -126,12 +139,8 @@ const EDITOR    = 'order-entitlement-editor'
 
 const today     = new Date(new Date().setHours(0, 0, 0, 0))
 const saving    = ref(false)
-const search    = ref('')
-const searchInput = ref('') // applied on Enter, like DataTable
 const editing   = ref(null)
 const resetting = ref(null)
-const pickerKey = ref(0)
-const tableRef  = ref(null)
 
 // A number with no value is unlimited.
 function show(item, value) {
@@ -149,7 +158,7 @@ function sources(row) {
     const parts = []
     if (row.overridden) {
         parts.push({
-            text: row.until ? __('message.entitlement_source_override_until', { date: row.until }) : __('message.entitlement_source_override'),
+            text: row.until ? __('message.entitlement_source_override_until', { date: formatDate(row.until) }) : __('message.entitlement_source_override'),
             class: 'text-bg-warning',
         })
     }
@@ -168,48 +177,25 @@ function choices(item) {
         : (item.options ?? []).map(o => ({ id: o, name: o }))
 }
 
-// One table: the dates first, then the features in their own order. The search matches name or code.
-const category   = ref('') // '' = all
-const DATES      = __('message.order_dates')
-const categoryOf = row => row.category || __('message.order_features')
-const categories = computed(() => [...new Set([...(props.dates.length ? [DATES] : []), ...props.items.map(categoryOf)])])
-
+// Groups, as on the plan's pricing page: usage limits (numbers) first, then each category in the
+// admin's order, then the dates. The search matches name or code.
+const search  = ref('')
 const matches = row => {
     const q = search.value.trim().toLowerCase()
     return !q || row.label.toLowerCase().includes(q) || row.code.includes(q)
 }
-const dateRows  = computed(() => (!category.value || category.value === DATES ? props.dates.filter(matches) : []))
-const rows      = computed(() => props.items.filter(r => (!category.value || categoryOf(r) === category.value) && matches(r)))
-// Date rows have no id; v-client-table keys rows by id.
-const tableData = computed(() => [...dateRows.value.map(d => ({ ...d, id: `date-${d.code}`, isDate: true })), ...rows.value])
-const itemOf    = row => props.items.find(i => i.id === row.id)
-// A new search or category starts again at page 1.
-watch([search, category], () => tableRef.value?.setPage(1))
-
-const COLUMNS = ['label', 'category', 'final', 'from', 'action']
-const tableOptions = computed(() => ({
-    skin: 'table table-hover table-striped table-bordered align-middle',
-    headings: {
-        label:    __('message.entitlement_name'),
-        category: __('message.entitlement_category'),
-        final:    __('message.entitlement_final'),
-        from:     __('message.entitlement_from'),
-        action:   __('message.action'),
-    },
-    sortable:      [],
-    filterable:    false,
-    perPage:       10,
-    perPageValues: [],
-    resizableColumns: false,
-    texts: {
-        count: [
-            __('message.datatable_info').replace('_START_', '{from}').replace('_END_', '{to}').replace('_TOTAL_', '{count}'),
-            __('message.x_records', { count: '{count}' }),
-            __('message.one_record'),
-        ].join('|'),
-        noResults: props.items.length || props.dates.length ? __('message.entitlement_no_match') : __('message.entitlement_none_for_order'),
-    },
-}))
+const groups = computed(() => {
+    const byName = new Map()
+    const put = (name, row) => byName.set(name, [...(byName.get(name) ?? []), row])
+    const rank = name => { const i = props.categories.indexOf(name); return i < 0 ? props.categories.length : i }
+    const items = props.items.filter(matches)
+    items.filter(r => r.type === 'number').forEach(r => put(__('message.pricing_group_limits'), r))
+    items.filter(r => r.type !== 'number')
+        .sort((a, b) => rank(a.category) - rank(b.category))
+        .forEach(r => put(r.category || __('message.order_features'), r))
+    props.dates.filter(matches).forEach(d => put(__('message.pricing_group_dates'), { ...d, isDate: true }))
+    return [...byName].map(([name, rows]) => ({ name, rows }))
+})
 
 const availableOptions = computed(() => props.available.map(i => ({
     id: String(i.id),
@@ -223,13 +209,17 @@ function openEditor(row) {
     editing.value = { ...row, value: current === null ? '' : String(current), unlimited, until: row.until }
 }
 
-// "Give a feature": the same editor, starting switched on / empty.
+// "Give a feature": the same editor, with the feature to pick first; it starts switched on / empty.
+function startGive() {
+    setErrors({ value: undefined })
+    editing.value = { giving: true, id: null }
+}
+
 function give(id) {
     const item = props.available.find(i => String(i.id) === String(id))
-    pickerKey.value++ // reset the picker
-    if (!item) return
-    setErrors({ value: undefined })
-    editing.value = { ...item, plan_value: null, in_plan: false, value: item.type === 'boolean' ? '1' : '', unlimited: false, until: null }
+    editing.value = item
+        ? { ...item, giving: true, plan_value: null, in_plan: false, value: item.type === 'boolean' ? '1' : '', unlimited: false, until: null }
+        : { giving: true, id: null }
 }
 
 function closeEditor() {
@@ -267,5 +257,5 @@ async function save() {
     }
 }
 
-defineExpose({ searchInput, category, categories, rows, dateRows, tableData, availableOptions, give, editing, search, sources, save })
+defineExpose({ groups, availableOptions, startGive, give, editing, search, sources, save, openEditor, resetting })
 </script>

@@ -23,7 +23,7 @@
         <template v-else>
 
             <!-- Instance deleted (expiry cron, or by the client/admin): the order still reads
-                 "Executed", so say why Renew is gone and the helpdesk no longer loads. -->
+                 "Executed", so say why Renew is gone and the product no longer loads. -->
             <div v-if="order.is_cloud_deleted && order.status !== 'Terminated'" :class="[ui.notice, ui.tone.bad]">
                 <strong>{{ __('message.instance_deleted') }}</strong>
                 <p class="m-0 mt-1">{{ __('message.cloud_instance_deleted_no_renew') }}</p>
@@ -136,19 +136,35 @@
                                 </div>
                             </div>
 
-                            <!-- Offline activation: say what the file is for, then the button -->
+                            <!-- Offline license: activate on the server first, then the files can be downloaded -->
                             <div v-if="order.can_use_license_file" :class="ui.subBlock">
-                                <p class="m-0 mb-1 text-[13px] font-semibold text-ink-1">{{ __('message.order_license_file') }}</p>
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <span class="text-[13px] text-ink-3">{{ __('message.order_license_file_hint') }}</span>
-                                    <button type="button" class="client-btn-alt client-btn-sm" @click="handleDownloadClick">
-                                        <i class="fas fa-file-download" aria-hidden="true"></i>{{ __('message.download_license_file') }}
-                                    </button>
+                                <p class="m-0 mb-2 text-[13px] font-semibold text-ink-1">{{ __('message.order_license_file') }}</p>
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 flex flex-wrap items-center gap-2 text-[13px] text-ink-1">
+                                            <span :class="[ui.pill, isLicenseBound() ? PILL.good : PILL.warn]">{{ isLicenseBound() ? __('message.localized_activated') : __('message.localized_not_activated') }}</span>
+                                            <span v-if="isLicenseBound()" class="break-all" translate="no">{{ boundHost }}</span>
+                                        </p>
+                                        <p class="m-0 mt-1 text-[13px] text-ink-3">{{ isLicenseBound() ? __('message.localized_files_hint') : __('message.localized_activate_hint') }}</p>
+                                    </div>
+                                    <div class="flex flex-wrap gap-2">
+                                        <template v-if="isLicenseBound()">
+                                            <button type="button" class="client-btn-alt client-btn-sm" @click="openLicenseModal('activate')">
+                                                <i class="fas fa-server" aria-hidden="true"></i>{{ __('message.localized_change_server') }}
+                                            </button>
+                                            <button type="button" class="client-btn-alt client-btn-sm" @click="openLicenseModal('files')">
+                                                <i class="fas fa-file-download" aria-hidden="true"></i>{{ __('message.localized_download_files') }}
+                                            </button>
+                                        </template>
+                                        <button v-else type="button" class="client-btn client-btn-sm" @click="openLicenseModal('activate')">
+                                            <i class="fas fa-key" aria-hidden="true"></i>{{ __('message.localized_activate') }}
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </section>
 
-                        <!-- Cloud: their helpdesk address and plan -->
+                        <!-- Cloud: their instance address and plan -->
                         <div v-if="kind === 'cloud' && !order.is_cloud_deleted" class="grid gap-5 md:grid-cols-[7fr_5fr]">
                             <section class="client-panel-card" aria-labelledby="instance-title">
                                 <h2 id="instance-title" class="client-card-title"><i class="fas fa-cloud" aria-hidden="true"></i>{{ __('message.order_cloud_instance') }}</h2>
@@ -623,53 +639,56 @@
             </template>
         </modal>
 
-        <!-- ── Bind license (domain + machine ID) before first download ── -->
-        <modal v-if="showBindingModal" :showModal="showBindingModal" :onClose="closeBindingModal" :showCloseBtn="false">
+        <!-- ── Offline license: activate on the server (once), then download the files ── -->
+        <modal v-if="licenseModal" :showModal="true" :onClose="closeLicenseModal" :showCloseBtn="false">
             <template #title><h2 :class="ui.modalTitle">{{ __('message.localized_license') }}</h2></template>
             <template #fields>
-                <alert componentName="license-binding-modal" />
-                <p class="m-0 mb-3 text-[13px] text-ink-3">{{ __('message.activation_code_tooltip') }}</p>
-                <ClientField type="textarea" :rows="4" name="bindingActivationCode" required
-                             :label="__('message.activation_code')"
-                             v-model="bindingForm.activationCode"
-                             :placeholder="__('message.enter_activation_code')" autocomplete="off" :spellcheck="false" />
-            </template>
-            <template #controls>
-                <button type="button" class="client-btn-alt" @click="closeBindingModal">{{ __('message.cancel') }}</button>
-                <button type="button" class="client-btn" :disabled="bindingBusy" @click="submitBinding">
-                    <mat-icon v-if="bindingBusy" icon="fas fa-circle-notch fa-spin" />{{ __('message.save_and_download') }}
-                </button>
-            </template>
-        </modal>
-
-        <!-- ── Pick which license file to download (main product + entitled add-ons) ── -->
-        <modal v-if="showDownloadModal" :showModal="showDownloadModal" :onClose="closeDownloadModal" :showCloseBtn="false">
-            <template #title><h2 :class="ui.modalTitle">{{ __('message.localized_license') }}</h2></template>
-            <template #fields>
-                <div :class="ui.sectionLabel">{{ __('message.product') }}</div>
-                <ul :class="[ui.list, 'mb-4']">
-                    <li :class="ui.listRow">
-                        <span class="min-w-0 break-words">{{ order?.product_name || __('message.product') }}</span>
-                        <button type="button" class="table_btn" :aria-label="`${__('message.download')} – ${order?.product_name || __('message.product')}`" @click="selectDownload(null)">
-                            <i class="fas fa-download" aria-hidden="true"></i>
-                        </button>
-                    </li>
-                </ul>
-
-                <template v-if="pluginLicenses.length">
-                    <div :class="ui.sectionLabel">{{ __('message.addons') }}</div>
-                    <ul :class="ui.list">
-                        <li v-for="plugin in pluginLicenses" :key="plugin.id" :class="ui.listRow">
-                            <span class="min-w-0 break-words">{{ plugin.name }}</span>
-                            <button type="button" class="table_btn" :aria-label="`${__('message.download')} – ${plugin.name}`" @click="selectDownload(plugin.id)">
+                <template v-if="licenseModal === 'activate'">
+                    <alert componentName="license-binding-modal" />
+                    <p class="m-0 mb-3 text-[13px] text-ink-3">{{ __('message.localized_activate_hint') }}</p>
+                    <ClientField type="textarea" :rows="4" name="bindingActivationCode" required
+                                 :label="__('message.activation_code')"
+                                 v-model="bindingForm.activationCode"
+                                 :placeholder="__('message.enter_activation_code')" autocomplete="off" :spellcheck="false" />
+                </template>
+                <template v-else>
+                    <p class="m-0 mb-4 text-[13px] text-ink-3">
+                        <span class="mb-1 flex flex-wrap items-center gap-2 text-ink-1">
+                            <span :class="[ui.pill, PILL.good]">{{ __('message.localized_activated') }}</span>
+                            <span class="break-all" translate="no">{{ boundHost }}</span>
+                        </span>
+                        {{ __('message.localized_files_hint') }}
+                    </p>
+                    <div :class="ui.sectionLabel">{{ __('message.product') }}</div>
+                    <ul :class="[ui.list, 'mb-4']">
+                        <li :class="ui.listRow">
+                            <span class="min-w-0 break-words">{{ order?.product_name || __('message.product') }}</span>
+                            <button type="button" class="table_btn" :aria-label="`${__('message.download')} – ${order?.product_name || __('message.product')}`" @click="triggerDownload(null)">
                                 <i class="fas fa-download" aria-hidden="true"></i>
                             </button>
                         </li>
                     </ul>
+                    <template v-if="pluginLicenses.length">
+                        <div :class="ui.sectionLabel">{{ __('message.addons') }}</div>
+                        <ul :class="ui.list">
+                            <li v-for="plugin in pluginLicenses" :key="plugin.id" :class="ui.listRow">
+                                <span class="min-w-0 break-words">{{ plugin.name }}</span>
+                                <button type="button" class="table_btn" :aria-label="`${__('message.download')} – ${plugin.name}`" @click="triggerDownload(plugin.id)">
+                                    <i class="fas fa-download" aria-hidden="true"></i>
+                                </button>
+                            </li>
+                        </ul>
+                    </template>
                 </template>
             </template>
             <template #controls>
-                <button type="button" class="client-btn-alt" @click="closeDownloadModal">{{ __('message.close') }}</button>
+                <template v-if="licenseModal === 'activate'">
+                    <button type="button" class="client-btn-alt" @click="closeLicenseModal">{{ __('message.cancel') }}</button>
+                    <button type="button" class="client-btn" :disabled="bindingBusy" @click="submitBinding">
+                        <mat-icon :icon="bindingBusy ? 'fas fa-circle-notch fa-spin' : 'fas fa-key'" />{{ __('message.localized_activate') }}
+                    </button>
+                </template>
+                <button v-else type="button" class="client-btn-alt" @click="closeLicenseModal">{{ __('message.close') }}</button>
             </template>
         </modal>
 
@@ -1297,14 +1316,11 @@ async function removeInstall() {
     }
 }
 
-/* ── License binding (domain + machine ID) before first download ─── */
-const showBindingModal = ref(false)
-const bindingBusy      = ref(false)
-const bindingForm      = reactive({ activationCode: '' })
-const pluginLicenses   = ref([])
-// null = main product's license file; otherwise the plugin product_id whose
-// download triggered the binding modal, so it resumes the right one after.
-const pendingDownloadProductId = ref(null)
+/* ── Offline license: activate on the server (once), then download the files ── */
+const licenseModal   = ref(null) // 'activate' | 'files'
+const bindingBusy    = ref(false)
+const bindingForm    = reactive({ activationCode: '' })
+const pluginLicenses = ref([])
 
 // The activation code is "FLC1." + base64url(JSON {domain, machine_id, ...}); decoded only to
 // refresh the bound state locally — billing re-validates and decodes it itself.
@@ -1313,48 +1329,27 @@ function decodeActivationCode(code) {
 }
 
 function isLicenseBound() {
-    // Binding stores either a domain OR an IP (LicenseService::parseIpAndDomain
-    // puts an IP address in license_ip, not license_domain) — a domain-only
-    // check wrongly says "not bound" for anyone who bound with an IP.
+    // Binding stores either a domain OR an IP (an IP goes in license_ip, not license_domain).
     return !!((order.value?.license_domain || order.value?.license_ip) && order.value?.license_machine_id)
 }
+const boundHost = computed(() => order.value?.license_domain || order.value?.license_ip || '')
 
 function triggerDownload(productId = null) {
     const suffix = productId ? `&productId=${productId}` : ''
     window.location.href = `${baseUrl}/downloadLicenseFile?orderNo=${order.value.number}${suffix}`
 }
 
-function requestDownload(productId = null) {
-    if (isLicenseBound()) {
-        triggerDownload(productId)
-        return
-    }
-    pendingDownloadProductId.value = productId
+// The files can't be downloaded before activation, so that step comes first.
+function openLicenseModal(step) {
     bindingForm.activationCode = ''
     alertStore.unsetAlert()
-    showBindingModal.value = true
+    licenseModal.value = step === 'files' && isLicenseBound() ? 'files' : 'activate'
 }
 
-/* ── Pick which license file to download (main product + entitled add-ons) ── */
-const showDownloadModal = ref(false)
-
-function handleDownloadClick() {
-    showDownloadModal.value = true
-}
-
-function closeDownloadModal() {
-    showDownloadModal.value = false
-}
-
-function selectDownload(productId) {
-    // Only hide the picker if binding is about to be needed - otherwise its
-    // overlay would sit on top of the binding modal. It's restored in
-    // submitBinding() once binding's done. If already bound, leave it open
-    // so multiple items can be downloaded without reopening it each time.
-    if (!isLicenseBound()) {
-        showDownloadModal.value = false
-    }
-    requestDownload(productId)
+function closeLicenseModal() {
+    if (bindingBusy.value) return
+    licenseModal.value = null
+    alertStore.unsetAlert()
 }
 
 async function loadPluginLicenses() {
@@ -1367,11 +1362,6 @@ async function loadPluginLicenses() {
     }
 }
 
-function closeBindingModal() {
-    showBindingModal.value = false
-    alertStore.unsetAlert()
-}
-
 async function submitBinding() {
     if (bindingBusy.value) return
     if (!bindingForm.activationCode) return missing(__('message.activation_code_required'), 'license-binding-modal')
@@ -1381,13 +1371,12 @@ async function submitBinding() {
             orderNo: order.value.number,
             activation_code: bindingForm.activationCode.trim(),
         })
+        // The server keeps just the host of what was pasted ("https://desk.acme.com/sub" → desk.acme.com)
         const bound = decodeActivationCode(bindingForm.activationCode)
-        order.value.license_domain     = bound.domain
+        order.value.license_domain     = String(bound.domain ?? '').replace(/^[a-z]+:\/\//i, '').split(/[/:]/)[0]
         order.value.license_machine_id = bound.machine_id
-        closeBindingModal()
-        successHandler(res, 'client-page')
-        triggerDownload(pendingDownloadProductId.value)
-        showDownloadModal.value = true
+        successHandler(res, 'license-binding-modal')
+        licenseModal.value = 'files' // activated: now the list
     } catch (e) {
         errorHandler(e, 'license-binding-modal')
     } finally {

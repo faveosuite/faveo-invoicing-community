@@ -425,12 +425,13 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             // The plan must be one of this product's own — as development's
             // `$product->planRelation->find($planid)` enforced. Otherwise any product could be
             // bought on another product's (e.g. free) plan.
-            $planId = Plan::whereKey($data['plan_id'])->where('product', $data['product_id'])->value('id');
+            // Never the free trial: it starts through FreeTrialService, which records its one use.
+            $planId = Plan::whereKey($data['plan_id'])->where('product', $data['product_id'])->where('is_trial', false)->value('id');
             if (! $planId) {
                 abort(422, __('message.product_add_cart_no_plan'));
             }
         } else {
-            $planId = Plan::where('product', $data['product_id'])->where('status', 1)->value('id');
+            $planId = Plan::where('product', $data['product_id'])->where('status', 1)->where('is_trial', false)->value('id');
             if (! $planId) {
                 abort(422, __('message.cart_product_no_active_plan'));
             }

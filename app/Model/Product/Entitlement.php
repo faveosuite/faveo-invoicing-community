@@ -7,6 +7,7 @@ namespace App\Model\Product;
 use App\Model\Payment\Plan;
 use App\Services\DateRules;
 use App\Services\EntitlementService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -124,5 +125,28 @@ class Entitlement extends Model
             'is_active' => 'boolean',
             'sort' => 'integer',
         ];
+    }
+
+    /** Every category a feature is saved with is in the categories list, spelled as it is there. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::saving(function (self $item): void {
+            $name = trim((string) $item->category);
+            $item->category = $name === '' ? null : EntitlementCategory::named($name)->name;
+        });
+    }
+
+    /**
+     * Features in the admins' category order (features without one last), then their own order.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeInCategoryOrder(Builder $query, string $direction = 'asc'): void
+    {
+        $position = '(SELECT sort FROM entitlement_categories c WHERE c.name = entitlements.category)';
+        $query->orderByRaw("$position IS NULL")
+            ->orderByRaw("$position ".($direction === 'desc' ? 'desc' : 'asc'))
+            ->orderBy('entitlements.sort')->orderBy('entitlements.id');
     }
 }

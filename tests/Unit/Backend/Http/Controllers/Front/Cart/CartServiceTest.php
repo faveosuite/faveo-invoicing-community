@@ -201,6 +201,23 @@ class CartServiceTest extends DBTestCase
         $this->assertTrue(true);
     }
 
+    public function test_a_free_trial_plan_never_goes_in_the_cart(): void
+    {
+        $product = \App\Model\Product\Product::factory()->create();
+        $trial = \App\Model\Payment\Plan::factory()->create(['product' => $product->id, 'days' => 14, 'status' => 1, 'is_trial' => true]);
+        \App\Model\Payment\PlanPrice::create(['plan_id' => $trial->id, 'currency' => 'USD', 'add_price' => 0, 'renew_price' => 0]);
+        $resolve = new \ReflectionMethod(CartService::class, 'resolvePlanId');
+
+        foreach ([['plan_id' => $trial->id], []] as $chosen) {
+            try {
+                $resolve->invoke($this->service, $chosen + ['product_id' => $product->id], 'USD');
+                $this->fail('A trial plan was accepted');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(422, $e->getStatusCode());
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // autoRenewalGateways (private) — which active gateways can offer the
     // checkout auto-renew opt-in. Mirrors

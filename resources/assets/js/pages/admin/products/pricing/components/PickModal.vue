@@ -13,9 +13,12 @@
                 <p class="fw-bold mb-2">{{ listTitle }}</p>
             </template>
 
-            <input v-if="items.length > 6" v-model="search" type="search" class="form-control mb-3" name="pick_search" :placeholder="searchText"
-                   :aria-label="searchText" autocomplete="off" spellcheck="false">
-            <div class="overflow-auto" style="max-height: 45vh; overscroll-behavior: contain">
+            <div v-if="items.length > 6" class="input-group mb-3">
+                <span class="input-group-text bg-white"><i class="fas fa-search text-muted" aria-hidden="true"></i></span>
+                <input v-model="search" type="search" class="form-control" name="pick_search" :placeholder="searchText" :aria-label="searchText" autocomplete="off" spellcheck="false">
+            </div>
+            <!-- Keeps its height while searching, so the pop-up doesn't jump -->
+            <div class="overflow-auto" :style="{ [items.length > 6 ? 'height' : 'maxHeight']: '45vh', overscrollBehavior: 'contain' }">
                 <div v-for="group in groups" :key="group.name" class="mb-3">
                     <div class="d-flex justify-content-between align-items-center border-bottom pb-1 mb-2">
                         <span class="text-uppercase small fw-bold">{{ group.name }}</span>

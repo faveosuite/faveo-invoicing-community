@@ -51,7 +51,7 @@ class PaymentProcessor
                 $this->invoices->applyPayment($invoice, $this->name($gateway), $result, $source);
             }
         } elseif ($order) {
-            $this->openPayments->markPaid($order, $event->chargeId ?? $event->gatewayReference);
+            $this->openPayments->markPaid($order, $event->chargeId ?? $event->gatewayReference, $event->gatewayReference);
         }
     }
 
@@ -84,10 +84,15 @@ class PaymentProcessor
     private function refunded(string $gateway, PaymentEvent $event, ?Invoice $invoice): void
     {
         $attempt = $this->attempt($gateway, $event->gatewayReference);
+        $payment = $event->chargeId ? Payment::where('gateway_reference', $event->chargeId)->first() : null;
+        // A refund made at the gateway carries no metadata of its own: the paid invoice comes from the original payment.
+        $invoice ??= ($attempt?->payable_type === Invoice::class ? Invoice::find($attempt->payable_id) : null)
+            ?? $payment?->invoices()->first()
+            ?? ($payment?->invoice_id ? Invoice::find($payment->invoice_id) : null);
 
         try {
             PaymentRefund::create([
-                'payment_id' => $event->chargeId ? Payment::where('gateway_reference', $event->chargeId)->value('id') : null,
+                'payment_id' => $payment?->id,
                 'payment_attempt_id' => $attempt?->id,
                 'gateway' => $gateway,
                 'gateway_refund_id' => (string) $event->refundId,
@@ -113,7 +118,7 @@ class PaymentProcessor
                     __('message.invoice') => $invoice->number,
                     __('message.email_refund_amount') => $total,
                     __('message.email_reference') => $event->refundId,
-                    __('message.date') => now()->format('M d, Y'),
+                    __('message.date') => getDateHtml(now()),
                 ]),
                 'url' => url('my-invoice/'.$invoice->id),
             ]);

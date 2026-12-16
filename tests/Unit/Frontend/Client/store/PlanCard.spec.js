@@ -100,4 +100,9 @@ describe('PlanCard.vue', () => {
         expect(used.find('.store-card-trial').exists()).toBe(false)
         expect(used.text()).toContain('message.store_trial_used')
     })
+
+    it('has no order button when only a free trial is on sale', () => {
+        const w = card(null, { plans: [], fallback_plan_id: null, trial_days: 14, trial_used: false })
+        expect(w.findAll('article button').map(b => b.classes())).toEqual([expect.arrayContaining(['store-card-trial'])])
+    })
 })

@@ -124,7 +124,10 @@ class RenewalProcessor
         // Only a charge or the first activation moves the paid-up date; a failure carries the gateway's next period end.
         $movesPeriod = $event->type === RenewalEvent::RENEWED
             || ($event->type === RenewalEvent::ACTIVATED && $from === AutoRenewalStatus::SettingUp);
-        if ($movesPeriod && $event->periodEnd !== null) {
+        // A charge arriving late (an older period) records the payment but never moves the paid-up date back.
+        $stale = $event->type === RenewalEvent::RENEWED && $event->periodEnd !== null
+            && $row->current_period_end !== null && $event->periodEnd < $row->current_period_end->getTimestamp();
+        if ($movesPeriod && $event->periodEnd !== null && ! $stale) {
             $row->current_period_end = Date::createFromTimestamp($event->periodEnd);
         }
         if ($event->paymentMethodLabel !== null) {
@@ -164,7 +167,10 @@ class RenewalProcessor
         $this->payments->recordPayment($invoice, $gateway, $chargeKey);
 
         $sub = Subscription::where('order_id', $row->order_id)->first();
-        if ($sub instanceof Subscription && $event->periodEnd !== null) {
+        // A charge for an older period (arriving after a newer one) keeps the later paid-through dates.
+        $later = $sub instanceof Subscription && $sub->ends_at !== null && $event->periodEnd !== null
+            && Date::parse($sub->ends_at)->getTimestamp() > $event->periodEnd;
+        if ($sub instanceof Subscription && $event->periodEnd !== null && ! $later) {
             $this->dates->setPeriodEnd($sub, Date::createFromTimestamp($event->periodEnd), $licenseGrace ? StatusSetting::autoRenewalGraceDays() : null);
         }
 

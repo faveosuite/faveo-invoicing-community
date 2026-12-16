@@ -414,6 +414,11 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('product/{productId}/plugins', [ProductPluginController::class, 'index']);
         Route::post('product/{productId}/plugins', [ProductPluginController::class, 'sync']);
         Route::get('entitlements', [EntitlementController::class, 'index']);
+        Route::get('entitlement-categories', [EntitlementController::class, 'categories']);
+        Route::post('entitlement-categories', [EntitlementController::class, 'storeCategory']);
+        Route::put('entitlement-categories/order', [EntitlementController::class, 'orderCategories']);
+        Route::patch('entitlement-categories/{categoryId}', [EntitlementController::class, 'updateCategory'])->whereNumber('categoryId');
+        Route::delete('entitlement-categories/{categoryId}', [EntitlementController::class, 'destroyCategory'])->whereNumber('categoryId');
         Route::post('entitlements', [EntitlementController::class, 'store']);
         Route::patch('entitlements/{entitlementId}', [EntitlementController::class, 'update'])->whereNumber('entitlementId');
         Route::delete('entitlements/{entitlementId}', [EntitlementController::class, 'destroy'])->whereNumber('entitlementId');
@@ -454,7 +459,6 @@ Route::middleware('installAgora')->group(function (): void {
         Route::delete('orders', [OrderController::class, 'deleteBulkOrders']);
         Route::get('order/{id}', [OrderController::class, 'getOrder']);
         Route::get('order/{id}/auto-renewal-events', [AutoRenewalAdminController::class, 'events']);
-        Route::get('auto-renewals', [AutoRenewalAdminController::class, 'index']);
         Route::get('getOrderPayments/{orderId}', [OrderController::class, 'getPaymentByOrderId']);
         Route::get('getOrderInvoices/{orderId}', [OrderController::class, 'getOrderInvoices']);
         Route::get('get-installation-details/{orderId}', [OrderController::class, 'getInstallationDetails']);

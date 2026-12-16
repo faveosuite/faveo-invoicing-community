@@ -98,6 +98,13 @@ describe('phpToLuxon', () => {
 
 // ── utcToZone ─────────────────────────────────────────────────────────────────
 describe('utcToZone', () => {
+    it('keeps a plain date on its calendar day, even in a timezone behind UTC', () => {
+        expect(utcToZone('2027-01-11', 'America/New_York').toFormat('yyyy-MM-dd')).toBe('2027-01-11')
+        expect(formatWithPattern('2027-01-11', 'Pacific/Pago_Pago', 'dd/MM/yyyy')).toBe('11/01/2027')
+        expect(utcToZone('2027-01-11 03:00:00', 'America/New_York').toFormat('yyyy-MM-dd')).toBe('2027-01-10') // a moment still converts
+        expect(utcToZone('2027-13-45', 'UTC')).toBeNull()
+    })
+
     it('returns null for null input', () => {
         expect(utcToZone(null)).toBeNull()
     })

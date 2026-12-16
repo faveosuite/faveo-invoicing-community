@@ -44,7 +44,7 @@ class WidgetController extends Controller
                 'id' => $widget->id,
                 'name' => ucfirst((string) $widget->name),
                 'type' => $widget->type,
-                'created_at' => getDateHtml($widget->created_at),
+                'created_at' => $widget->created_at?->toISOString(), // the page formats it
                 'content' => $widget->content,
                 'action' => hyperLinkGenerator('widgets/show/'.$widget->id),
             ]);

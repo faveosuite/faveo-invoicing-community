@@ -75,10 +75,16 @@ class CloudEvents
         }
     }
 
-    /** @param  list<string>  $types */
+    /**
+     * An event not yet tried, which will carry the change when sent. One already tried may have
+     * reached the cloud (the answer timed out): its retry keeps its id, which the cloud can drop as
+     * a duplicate, so a later change gets an event, and an id, of its own.
+     *
+     * @param  list<string>  $types
+     */
     private function pending(array $types, int $licenseId): bool
     {
-        return CloudEvent::whereIn('type', $types)->whereNull('sent_at')->whereNull('failed_at')
+        return CloudEvent::whereIn('type', $types)->whereNull('sent_at')->whereNull('failed_at')->where('attempts', 0)
             ->where('payload->license_id', $licenseId)->exists();
     }
 

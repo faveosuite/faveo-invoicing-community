@@ -115,9 +115,9 @@ class OpenPaymentServiceTest extends TestCase
         $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
         $stale = OpenPaymentOrder::find($order->id); // a second caller that read the order before it was paid
 
-        $this->assertTrue($this->service->markPaid($order, 'pi_1'));
+        $this->assertTrue($this->service->markPaid($order, 'pi_1', 'pi_1'));
         $pushed = \Illuminate\Support\Facades\Queue::pushedJobs()[\App\Jobs\SendEmail::class] ?? [];
-        $this->assertFalse($this->service->markPaid($stale, 'pi_1'));
+        $this->assertFalse($this->service->markPaid($stale, 'pi_1', 'pi_1'));
 
         $this->assertCount(count($pushed), \Illuminate\Support\Facades\Queue::pushedJobs()[\App\Jobs\SendEmail::class] ?? []);
         $this->assertNotEmpty($pushed);
@@ -127,10 +127,12 @@ class OpenPaymentServiceTest extends TestCase
     {
         $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
         $attempt = \App\Model\Payment\PaymentAttempt::create(['payable_type' => OpenPaymentOrder::class, 'payable_id' => $order->id, 'gateway' => 'stripe', 'gateway_reference' => 'pi_op_'.uniqid(), 'amount_minor' => 5000, 'currency' => 'USD']);
+        $other = \App\Model\Payment\PaymentAttempt::create(['payable_type' => OpenPaymentOrder::class, 'payable_id' => $order->id, 'gateway' => 'stripe', 'gateway_reference' => 'pi_op_'.uniqid(), 'amount_minor' => 5000, 'currency' => 'USD']);
 
-        $this->service->markPaid($order, 'pi_charge');
+        $this->service->markPaid($order, 'pi_charge', $attempt->gateway_reference);
 
         $this->assertSame([\App\Model\Payment\PaymentAttempt::SUCCEEDED, 'pi_charge'], [$attempt->fresh()->status, $attempt->fresh()->gateway_charge_id]);
+        $this->assertSame([\App\Model\Payment\PaymentAttempt::STARTED, null], [$other->fresh()->status, $other->fresh()->gateway_charge_id], 'the other session is untouched');
     }
 
     public function test_start_calls_payments_service(): void

@@ -194,7 +194,7 @@ class BaseOrderController extends ExtendedOrderController
                 'product' => '<td>'.e((string) Product::whereKey($order->product)->value('name')).'</td>',
                 'order' => '<td><a href="'.e(url('my-order/'.$order->id)).'">'.e((string) $order->number).'</a></td>',
                 'license' => '<td>'.e((string) $order->serial_key).'</td>',
-                'end' => '<td>'.($end ? Date::parse($end)->format('M d, Y') : __('message.email_no_expiry')).'</td>',
+                'end' => '<td>'.($end ? getDateHtml($end) : __('message.email_no_expiry')).'</td>',
             ];
         });
         $orderDetails = $rows->map(fn (array $row): string => '<tr>'.$row['product'].$row['order'].'</tr>')->implode('');

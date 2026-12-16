@@ -3,89 +3,91 @@
         <AppAlert :componentName="COMPONENT" />
         <div v-if="loading" class="text-center py-5"><loader /></div>
 
+        <!-- One card around it all, as on Edit Product: title, tabs, the tab's own cards, Save -->
         <div v-else-if="p.product.value" class="card card-light">
-            <!-- The product, and what applies to all of it -->
-            <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <h4 class="card-title d-flex flex-wrap align-items-center gap-2">
-                    {{ p.product.value.name }}
-                    <span class="badge bg-body border text-secondary fw-normal tabular-nums py-1 px-2" style="font-size: .75rem">{{ __('message.pricing_licenses', { count: p.liveLicenses.value }) }}</span>
-                    <router-link :to="`/products/${p.product.value.id}/edit`" class="btn btn-link btn-sm text-decoration-none p-0 d-inline-flex align-items-center gap-1">
-                        <span>{{ __('message.edit_product') }}</span><i class="fas fa-arrow-up-right-from-square" style="font-size: .72rem" aria-hidden="true"></i>
-                    </router-link>
-                </h4>
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span v-if="!canApply" class="text-muted small">{{ applyBlocked }}</span>
+            <div class="card-header"><div class="pp-row pp-head">
+                <div>
+                    <h4 class="card-title float-none">{{ p.product.value.name }}</h4>
+                    <p>
+                        {{ __('message.pricing_licenses', { count: p.liveLicenses.value }) }} · {{ trialText }} ·
+                        <router-link :to="`/products/${p.product.value.id}/edit`" class="text-primary">{{ __('message.edit_product') }}</router-link>
+                    </p>
+                </div>
+                <div class="pp-row ms-auto">
                     <!-- Apply sends what is saved: unsaved edits first, and only with licenses to apply to -->
-                    <action-button variant="light" size="sm" class="border" icon="fas fa-sync-alt" :label="__('message.pricing_apply_short')" :disabled="!canApply"
+                    <action-button variant="light" class="border" icon="fas fa-sync-alt" :label="__('message.pricing_apply_short')" :disabled="!canApply"
                                    :title="canApply ? __('message.pricing_apply_help') : applyBlocked" @click="showApply = true" />
-                    <action-button v-if="mobile" variant="light" size="sm" class="border" icon="fas fa-eye" :label="__('message.pricing_preview_short')" @click="openSheet" />
-                    <action-button v-else-if="!showPreview" variant="light" size="sm" class="border" icon="fas fa-table-columns" :label="__('message.pricing_show_preview')" @click="showPreview = true" />
+                    <action-button variant="light" class="border" icon="fas fa-eye" :label="__('message.pricing_customer_preview')" @click="modal = { kind: 'preview' }" />
+                </div>
+            </div></div>
+
+            <div class="card-body px-0 pt-0 pb-0">
+                <ul class="nav nav-tabs px-3 pt-2 pp-tabs">
+                    <li v-for="t in TABS" :key="t.id" class="nav-item"><button type="button" class="nav-link" :class="{ active: t.id === tab }" :aria-current="t.id === tab ? 'page' : undefined" @click="tab = t.id">
+                        <i :class="t.icon" class="me-1" aria-hidden="true"></i>{{ t.label }}
+                        <span v-if="toFixIn(t.id)" class="pp-count" :class="{ bad: refused }" :title="__('message.pricing_blocking', { count: toFixIn(t.id) })">{{ toFixIn(t.id) }}</span>
+                    </button></li>
+                </ul>
+
+                <div class="p-3 pb-0">
+                    <PriceTab v-if="tab === 'prices'" :p="p" :all="allCurrencies" v-model:view="view" :tried="tried" @open="d => (modal = d)" />
+                    <FeatureTab v-else-if="tab === 'features'" :p="p" :tried="tried" @remove="removeFeature" />
+                    <AddonTab v-else-if="tab === 'addons'" :p="p" :all="allCurrencies" :tried="tried" @open="d => (modal = d)" />
+                    <TrialTab v-else :p="p" :tried="tried" @remove="removeFeature" @copy-trial="copyToTrial" />
                 </div>
             </div>
 
-            <div class="card-body px-2 px-sm-3">
-                <!-- What still needs doing, each a way straight to its box. Amber while editing; red once a save
-                     was refused (by the page or the server), with what the server said in the list too. -->
-                <div v-if="toFix.length" class="pp-warnbar alert border py-2 px-3 mb-3 small rounded-2" :class="refused ? 'alert-danger' : 'alert-warning'">
-                    <div class="fw-semibold mb-1" role="status">
-                        <i class="fas me-1" :class="refused ? 'fa-circle-exclamation' : 'fa-triangle-exclamation'" aria-hidden="true"></i>
-                        {{ refused ? __('message.pricing_save_refused') : __('message.pricing_to_fix_title', { count: toFix.length }) }}
-                    </div>
-                    <ul class="mb-0 ps-3">
-                        <li v-for="(w, i) in toFix.slice(0, shownWarnings)" :key="i">
-                            <button v-if="w.id" type="button" class="btn btn-link btn-sm p-0 text-start fw-semibold" :class="refused ? 'link-danger' : 'text-warning-emphasis'" @click="jump(w.id)">{{ w.text }}</button>
+            <!-- Always in reach: what's open, and Save -->
+            <div class="pp-savebar card-footer"><div class="pp-row">
+                <span aria-live="polite">
+                    <button v-if="toFix.length" type="button" class="btn btn-link btn-sm p-0" :class="refused ? 'text-danger' : 'pp-amber-text'" @click="modal = { kind: 'review' }">
+                        <i class="fas fa-exclamation-circle me-1" aria-hidden="true"></i>{{ __('message.pricing_blocking', { count: toFix.length }) }}
+                    </button>
+                    <small v-else-if="p.dirty.value">{{ __('message.pricing_unsaved') }}</small>
+                    <small v-else><i class="fas fa-check me-1" aria-hidden="true"></i>{{ __('message.pricing_all_saved') }}</small>
+                </span>
+                <div class="pp-row ms-auto">
+                    <button v-if="p.dirty.value" type="button" class="btn btn-link btn-sm text-secondary" @click="discard">{{ __('message.pricing_discard') }}</button>
+                    <action-button variant="light" class="border" icon="fas fa-list-ul" :label="__('message.pricing_review')" :disabled="!p.dirty.value && !toFix.length" @click="modal = { kind: 'review' }" />
+                    <action-button action="save" :loading="saving" :title="__('message.pricing_save_shortcut')" @click="save" />
+                </div>
+            </div></div>
+        </div>
+
+        <AppModal v-if="modal?.kind === 'preview'" :showModal="true" :onClose="closeModal" modalBodyClass="pp-modal-body">
+            <template #title><h4>{{ __('message.pricing_customer_preview') }}</h4></template>
+            <template #fields><PricingPreview :p="p" :all="allCurrencies" :currency="p.shown.value" @update:currency="c => (p.active.value = c)" /></template>
+        </AppModal>
+        <!-- What stops a save, each a way straight to its box; then what changed since the last one -->
+        <AppModal v-else-if="modal?.kind === 'review'" :showModal="true" :onClose="closeModal" modalBodyClass="pp-modal-body">
+            <template #title><h4>{{ __('message.pricing_review') }}</h4></template>
+            <template #fields>
+                <template v-if="toFix.length">
+                    <h3>{{ refused ? __('message.pricing_save_refused') : __('message.pricing_to_fix_title', { count: toFix.length }) }}</h3>
+                    <ul class="pp-fixes">
+                        <li v-for="(w, i) in toFix" :key="i">
+                            <button v-if="w.id" type="button" class="btn btn-link btn-sm p-0 text-start" @click="jump(w.id)">{{ w.text }}</button>
                             <span v-else>{{ w.text }}</span>
                         </li>
                     </ul>
-                    <button v-if="toFix.length > shownWarnings" type="button" class="btn btn-link btn-sm p-0 mt-1 fw-semibold" @click="showAll = !showAll">
-                        {{ showAll ? __('message.pricing_show_less') : __('message.pricing_more', { count: toFix.length - shownWarnings }) }}
-                    </button>
-                </div>
-
-                <div class="row g-3 align-items-start">
-                    <div :class="showPreview && !mobile ? 'col-12 col-lg-8' : 'col-12'">
-                        <PriceSection :p="p" :all="allCurrencies" :addableOptions="addableOptions" :tried="tried" :mobile="mobile"
-                                      @add-currency="addCurrency" @remove-currency="removeCurrency" @add-option="addOption" @remove-option="removeOption" @fill="fillFromBase" />
-                        <FeatureSection :p="p" :all="allCurrencies" :tried="tried" :mobile="mobile" @remove="removeFeature" @copy-trial="copyToTrial" />
-                        <DateSection :p="p" :tried="tried" :mobile="mobile" @remove="removeFeature" />
-                    </div>
-                    <!-- Beside the sections on wide screens; 70px clears the fixed admin top bar -->
-                    <div v-if="showPreview && !mobile" class="col-12 col-lg-4 position-sticky" style="top: 70px; z-index: 4">
-                        <PricingPreview :p="p" :all="allCurrencies" :currency="p.shown.value" collapsible @update:currency="c => (p.active.value = c)" @collapse="showPreview = false" />
-                    </div>
-                </div>
-            </div>
-
-            <!-- Save, as on the other pages; then what's still open -->
-            <div class="pp-savebar card-footer d-flex flex-wrap align-items-center gap-3">
-                <action-button action="save" :loading="saving" :title="__('message.pricing_save_shortcut')" @click="save" />
-                <action-button v-if="p.dirty.value" variant="secondary" icon="fas fa-rotate-left" :label="__('message.pricing_discard')" @click="discard" />
-                <span class="small" aria-live="polite">
-                    <template v-if="refused">
-                        <span class="badge text-bg-danger me-1">{{ __('message.pricing_blocking', { count: toFix.length }) }}</span>
-                        <button v-if="toFix[0].id" type="button" class="btn btn-link btn-sm p-0 text-danger fw-semibold" @click="jump(toFix[0].id)">{{ toFix[0].text }}</button>
-                        <span v-else class="text-danger fw-semibold">{{ toFix[0].text }}</span>
-                    </template>
-                    <span v-else-if="p.dirty.value" class="text-warning">{{ __('message.pricing_unsaved') }}</span>
-                </span>
-            </div>
-        </div>
-
-        <!-- Phones: the preview as a sheet from the bottom -->
-        <template v-if="sheet">
-            <!-- A dialog: focus moves in and stays in, Escape closes it, focus goes back to the Preview button -->
-            <div ref="sheetEl" class="offcanvas offcanvas-bottom show border-top rounded-top-3 shadow" tabindex="-1" style="height: 85vh; visibility: visible; z-index: 1085" role="dialog" aria-modal="true"
-                 :aria-label="__('message.pricing_store_preview')" @keydown="onSheetKey">
-                <div class="offcanvas-header bg-light border-bottom py-2 px-3">
-                    <h5 class="offcanvas-title fs-6 fw-semibold">{{ __('message.pricing_store_preview') }}</h5>
-                    <button ref="sheetClose" type="button" class="btn-close" :aria-label="__('message.close')" @click="closeSheet"></button>
-                </div>
-                <div class="offcanvas-body bg-body-tertiary p-3" style="overscroll-behavior: contain">
-                    <PricingPreview :p="p" :all="allCurrencies" :currency="p.shown.value" @update:currency="c => (p.active.value = c)" />
-                </div>
-            </div>
-            <div class="offcanvas-backdrop fade show" style="z-index: 1080" @click="closeSheet"></div>
-        </template>
+                </template>
+                <template v-if="p.changes.value.length">
+                    <h3>{{ __('message.pricing_changes', { count: p.changes.value.length }) }}</h3>
+                    <p>{{ __('message.pricing_changes_help') }}</p>
+                    <table class="pp-table pp-diff">
+                        <thead><tr><th scope="col">{{ __('message.pricing_setting') }}</th><th scope="col">{{ __('message.pricing_before') }}</th><th scope="col">{{ __('message.pricing_after') }}</th></tr></thead>
+                        <tbody><tr v-for="c in p.changes.value" :key="c.id"><td>{{ c.label }}</td><td>{{ c.before || '—' }}</td><td><b>{{ c.after || '—' }}</b></td></tr></tbody>
+                    </table>
+                </template>
+                <p v-else-if="!toFix.length">{{ __('message.pricing_no_changes') }}</p>
+            </template>
+            <template #controls>
+                <action-button v-if="p.dirty.value && !toFix.length" action="save" :loading="saving" @click="save" />
+            </template>
+        </AppModal>
+        <PriceModal v-else-if="modal" :key="`${modal.kind}-${modal.key ?? modal.cur ?? ''}`" :p="p" :all="allCurrencies" :addableOptions="addableOptions" :kind="modal.kind" :optionKey="modal.key" :cur="modal.cur" :tried="tried"
+                     @close="closeModal" @open="d => (modal = d)" @add-option="addOption" @remove-option="removeOption"
+                     @add-currency="addCurrency" @remove-currency="removeCurrency" @fill="fillFromBase" />
 
         <!-- What just happened, with Undo where it can be taken back -->
         <div class="position-fixed start-50 translate-middle-x" style="bottom: 74px; z-index: 1080" aria-live="polite">
@@ -122,16 +124,18 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import { isEmpty } from '../plans/planFeatures'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 import { usePricing } from './usePricing'
-import PriceSection from './components/PriceSection.vue'
-import FeatureSection from './components/FeatureSection.vue'
-import DateSection from './components/DateSection.vue'
+import PriceTab from './components/PriceTab.vue'
+import PriceModal from './components/PriceModal.vue'
+import FeatureTab from './components/FeatureTab.vue'
+import AddonTab from './components/AddonTab.vue'
+import TrialTab from './components/TrialTab.vue'
 import PricingPreview from './components/PricingPreview.vue'
 
 /** A product's pricing as one plan; the state and rules are in usePricing. */
@@ -144,14 +148,18 @@ const saving = ref(false)
 const showApply = ref(false)
 const allCurrencies = ref([]) // every enabled currency: { id, symbol, label }
 
-// Phones get cards instead of tables, and the preview as a sheet
-const media = globalThis.matchMedia?.('(max-width: 767.98px)')
-const mobile = ref(media?.matches ?? false)
-const onMedia = e => { mobile.value = e.matches }
-media?.addEventListener('change', onMedia)
-onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
-const showPreview = ref(true)
-const sheet = ref(false)
+const TABS = [
+    { id: 'prices', icon: 'fas fa-tag', label: __('message.pricing_tab_prices') },
+    { id: 'features', icon: 'fas fa-th-large', label: __('message.pricing_matrix_title') },
+    { id: 'addons', icon: 'fas fa-puzzle-piece', label: __('message.pricing_tab_addons') },
+    { id: 'trial', icon: 'fas fa-gift', label: __('message.pricing_free_trial') },
+]
+const tab = ref('prices')
+const view = ref('add_price') // the amounts the price table shows: add_price | offer_price | renew_price
+// The pop-up that's open: { kind: option | currency | options | currencies | preview | review, key?, cur? }
+const modal = ref(null)
+const closeModal = () => { modal.value = null }
+const trialText = computed(() => (p.trial.value?.status ? __('message.pricing_trial_col', { days: p.trial.value.days || '?' }) : __('message.pricing_trial_is_off')))
 
 // What can be added: each unused term. "14 days" is left out: it reads as the free trial.
 // By kind, each saying how it renews, for the picker
@@ -170,7 +178,6 @@ const tried = ref(false)
 // A confirmation in our own modal: { title, message, button, run }
 const ask = ref(null)
 
-
 // Everything to fix, live: nothing on sale, then each problem the page or the server found. All of it is
 // listed at once; only the red mark on a box left empty waits for a save, so a new option isn't marked red
 // before it's filled in.
@@ -180,41 +187,27 @@ const toFix = computed(() => [
 ])
 // A save was refused: by the page's own checks, or by the server
 const refused = computed(() => tried.value && toFix.value.length > 0)
-const showAll = ref(false)
-const shownWarnings = computed(() => (showAll.value ? Infinity : mobile.value ? 2 : 5))
+// All fixed: what's edited next isn't marked until another save is tried
+watch(() => toFix.value.length, n => { if (!n) tried.value = false })
 
-// Scrolls a box into view and puts the cursor in it; no smooth scroll for those who asked for less motion
+// Where a box is: its tab and, for a price, the view that shows it
+const PLACES = { price: ['prices', 'add_price'], offer: ['prices', 'offer_price'], renew: ['prices', 'renew_price'], addon: ['addons'], extra: ['addons'], amount: ['features'], every: ['features'], fixed: ['features'], trial: ['trial'] }
+const placeOf = id => PLACES[(id ?? '').split(/[-_]/)[0]] ?? ['prices']
+const toFixIn = tabId => toFix.value.filter(x => placeOf(x.id)[0] === tabId).length
+
+// Opens the tab a box is on, scrolls to it and puts the cursor in it; no smooth scroll for those who asked for less motion
 async function jump(id) {
+    const [toTab, toView] = placeOf(id)
+    tab.value = toTab
+    if (toView) view.value = toView
+    // A description is edited in its option's pop-up
+    modal.value = id.startsWith('note-') ? { kind: 'option', key: id.slice(5) } : null
     await nextTick()
     const el = document.getElementById(id)
     if (!el) return
     const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+    el.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'center' })
     el.focus?.({ preventScroll: true })
-}
-
-// The phone's preview sheet
-const sheetEl = ref(null)
-const sheetClose = ref(null)
-let sheetOpener = null
-function openSheet() {
-    sheetOpener = document.activeElement
-    sheet.value = true
-    nextTick(() => sheetClose.value?.focus())
-}
-function closeSheet() {
-    sheet.value = false
-    nextTick(() => sheetOpener?.focus?.())
-}
-// Escape closes; Tab stays inside the sheet
-function onSheetKey(e) {
-    if (e.key === 'Escape') return closeSheet()
-    if (e.key !== 'Tab') return
-    const items = [...(sheetEl.value?.querySelectorAll('button, [href], input, select, [tabindex]:not([tabindex="-1"])') ?? [])].filter(el => !el.disabled)
-    if (!items.length) return
-    const [first, last] = [items[0], items.at(-1)]
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
 }
 
 // A short note at the bottom; `undo` puts back what was just removed
@@ -251,6 +244,7 @@ function addCurrency(cur) {
 // Removing a currency drops its prices, so it asks when any were entered. The last one stays.
 function removeCurrency(cur) {
     if (p.currencies.value.length < 2) return
+    modal.value = null // the question opens on the page, not under this one
     const typed = p.terms.value.some(t => !isEmpty(t.prices[cur]?.add_price))
     if (!typed) return p.removeCurrency(cur)
     ask.value = {
@@ -261,6 +255,7 @@ function removeCurrency(cur) {
 
 // Empty prices of one currency from the main one, at the rate typed; prices stay whole numbers.
 function fillFromBase(to, rate) {
+    modal.value = null
     const from = p.currencies.value[0]
     const conv = v => (isEmpty(v) ? '' : String(Math.round(Number(v) * rate)))
     let count = 0
@@ -288,19 +283,16 @@ function copyToTrial(row) {
     say(__('message.pricing_trial_copied', { term: row.label }), () => p.listed.value.forEach(f => { if (was[f.id]) f.cells[key] = was[f.id] }))
 }
 
-// A removed feature or date, or an unused billing option, can be put back from the note
+// A removed feature or date can be put back from the note
 function removeFeature(f) {
     const was = { mode: f.mode, on: f.on }
     p.remove(f)
     say(__('message.pricing_removed', { feature: f.label }), () => Object.assign(f, was))
 }
-// A cycle orders use only goes off sale; an unused one is dropped with its prices.
+// A cycle orders use only goes off sale; an unused one is dropped with its prices. Discard brings either back.
 function removeOption(row) {
-    const term = row.term
-    const at = p.terms.value.indexOf(term)
+    modal.value = null
     p.setOption(row, false)
-    if (p.terms.value.includes(term)) say(__('message.pricing_taken_off', { term: row.label, count: term.live_licenses || 0 }))
-    else say(__('message.pricing_removed', { feature: row.label }), () => p.terms.value.splice(at, 0, term))
 }
 
 // Ctrl/Cmd + S saves, as in an editor.
@@ -334,18 +326,19 @@ onMounted(async () => {
 async function save() {
     tried.value = true
     if (p.problems.value.length) {
-        // Said where it is, before anything goes to the server
-        return jump(p.problems.value[0].id)
+        // Listed before anything goes to the server, each a way to its box
+        modal.value = { kind: 'review' }
+        return
     }
     saving.value = true
     try {
         successHandler(await p.save(), COMPONENT)
         tried.value = false
+        modal.value = null
     } catch (e) {
         // The server's field errors go on their boxes and in the list; anything else to the page's alert
         errorHandler(e, COMPONENT, { setErrors: map => p.setServerErrors(map) })
-        const first = p.serverErrors.value.find(x => x.id)
-        if (first) jump(first.id)
+        modal.value = p.serverErrors.value.length ? { kind: 'review' } : null
     } finally {
         saving.value = false
     }
@@ -355,24 +348,146 @@ defineExpose({ p, save })
 </script>
 
 <style>
-/* The few helpers Bootstrap and AdminLTE don't have. Not scoped: the sections draw cells with render functions. */
-.pp .tabular-nums { font-variant-numeric: tabular-nums; }
-.pp input[type="number"]::-webkit-inner-spin-button, .pp input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.pp input[type="number"] { -moz-appearance: textfield; }
-/* AdminLTE clears floats with an ::after, which breaks justify-content-between in flex headers */
-.pp .card-header.d-flex::after, .pp .card-footer.d-flex::after { content: none !important; display: none !important; }
-.pp .card-header .card-title { float: none; margin: 0; }
-/* The pricing tables read like the other lists (DataTable): 14px text, .75rem cells, centred rows.
-   Features and dates stack boxes in a cell, so those rows start at the top. */
-.pp .pp-dt { font-size: 14px; }
-.pp .pp-dt > :not(caption) > * > * { padding: .75rem; vertical-align: middle; }
-.pp .pp-dt.align-top > tbody > tr > td { vertical-align: top; }
-.pp .pp-dt th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Included / Add-on / —: the app's DynamicSelect, its box coloured by what's chosen */
-.pp .pp-mode .vs__dropdown-toggle { font-weight: 600; }
-.pp .pp-mode-included .vs__dropdown-toggle { background-color: var(--bs-success-bg-subtle); border-color: var(--bs-success-border-subtle); }
-.pp .pp-mode-included .vs__selected { color: var(--bs-success-text-emphasis); }
-.pp .pp-mode-optional .vs__dropdown-toggle { background-color: var(--bs-primary-bg-subtle); border-color: var(--bs-primary-border-subtle); }
-.pp .pp-mode-optional .vs__selected { color: var(--bs-primary-text-emphasis); }
-.pp .pp-mode-none .vs__selected { color: var(--bs-secondary-color); }
+/* The pricing page's own look, in the admin theme's colours. Everything is under .pp; not scoped, as the tabs,
+   pop-ups and the app's own fields inside them share it. */
+.pp { --pp-accent: #3c8dbc; --pp-accent-dark: #2a6a90; --pp-accent-soft: #eaf3f8; --pp-line: #dfe5eb; --pp-muted: #5b6b7c; --pp-head: #f7f9fb; --pp-amber: #8a5a00; font-size: 14px; }
+.pp h2 { font-size: 17px; font-weight: 600; margin: 0; }
+.pp h3 { font-size: 14px; font-weight: 600; color: var(--pp-muted); margin: 20px 0 8px; }
+.pp p, .pp small { color: var(--pp-muted); font-size: 13px; line-height: 1.5; }
+.pp p { margin: 4px 0 0; }
+.pp b { font-weight: 600; }
+.pp .btn-link { color: var(--pp-accent-dark); font-weight: 500; }
+.pp .pp-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pp .pp-amber-text { color: var(--pp-amber); }
+
+.pp .pp-segment button:focus-visible, .pp .pp-snippet:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: -2px; }
+
+.pp .pp-card { border: 1px solid var(--pp-line); border-radius: 6px; margin-bottom: 1rem !important; outline: 0; box-shadow: none; }
+.pp .pp-pad { padding: 16px 20px; }
+/* AdminLTE clears floats with an ::after, which takes a place in a flex header; the rows under some bring their own line */
+.pp .card-header.pp-row::after { content: none; }
+.pp .card-header:has(+ :is(.pp-inactive, .pp-empty)) { border-bottom: 0; }
+.pp .pp-toolbar { padding: 14px 20px 0; }
+.pp .pp-foot { padding: 0 20px 14px; color: var(--pp-muted); font-size: 13px; }
+.pp .pp-empty { padding: 36px 20px; text-align: center; border-top: 1px solid var(--pp-line); }
+.pp .pp-inactive { padding: 11px 20px; border-block: 1px solid var(--pp-line); margin-bottom: -1px; }
+.pp .pp-inactive + .pp-foot { padding-top: 13px; }
+
+.pp .pp-segment { display: inline-flex; }
+.pp .pp-segment button { padding: 6px 13px; margin-inline-start: -1px; border: 1px solid #cfd7df; background: #fff; font-size: 13px; font-weight: 500; }
+.pp .pp-segment button:first-child { margin: 0; border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.pp .pp-segment button:last-child { border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.pp .pp-segment .selected { position: relative; z-index: 1; background: var(--pp-accent-soft); border-color: var(--pp-accent); color: var(--pp-accent-dark); }
+
+.pp .pp-tag, .pp .pp-note, .pp .pp-count { display: inline-block; padding: 2px 8px; border-radius: 12px; background: #e1f6eb; color: #15744a; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pp .pp-tag.amber, .pp .pp-count { background: #fff2d8; color: var(--pp-amber); }
+.pp .pp-tag.gray { background: #edf0f3; color: #526479; }
+.pp .pp-note { border-radius: 4px; background: var(--pp-accent-soft); color: var(--pp-accent-dark); }
+.pp .pp-count { padding: 0 7px; margin-inline-start: 6px; }
+.pp .pp-segment .pp-count { background: #edf0f3; color: #526479; }
+.pp .pp-count.bad { background: #fbe3e1; color: #a1302a; }
+
+/* Tables: set in from the card with a line of their own, so their grey headings stay apart from the card's. A long or
+   wide one scrolls in its box, its headings and first column staying in view. */
+.pp .pp-scroll { container-type: inline-size; position: relative; overflow: auto; max-height: max(320px, calc(100vh - 290px)); margin: 16px 20px; border: 1px solid var(--pp-line); border-radius: 6px; }
+/* Fixed columns: they keep their width whatever is picked or typed in them. --cols: how many between the first and Actions;
+   --col: the least each needs, past which the table scrolls. */
+.pp .pp-table { --first: 180px; --act: 80px; --col: 266px; table-layout: fixed; width: 100%; min-width: calc(var(--first) + var(--act) + var(--cols, 0) * var(--col)); border-collapse: separate; border-spacing: 0; }
+.pp .pp-prices { --first: 200px; --act: 100px; --col: 150px; }
+.pp .pp-compact { --col: 194px; }
+.pp .pp-diff { min-width: 0; margin-top: 10px; }
+.pp .pp-diff th:first-child { width: 60%; }
+.pp .pp-table :is(th, td) { padding: 10px 12px; border-bottom: 1px solid var(--pp-line); background: #fff; vertical-align: middle; text-align: start; }
+@media (min-width: 768px) { .pp .pp-table tr > :not(:last-child) { border-inline-end: 1px solid var(--pp-line); } }
+.pp .pp-table tbody:last-child tr:last-child > * { border-bottom: 0; }
+.pp .pp-table thead th { position: sticky; top: 0; z-index: 2; border-bottom-color: #cfd8e0; background: #f1f4f7; color: #212529; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pp .pp-table thead .pp-note { background: #fff; }
+.pp .pp-table tr > :first-child { position: sticky; inset-inline-start: 0; z-index: 1; width: var(--first); overflow-wrap: break-word; }
+.pp .pp-table thead th:first-child { z-index: 3; }
+.pp .pp-table tbody tr:hover > td { background: #f8fbfd; }
+.pp .pp-table .pp-group th { padding-block: 14px 6px; color: var(--pp-accent-dark); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+/* Its name stays in view when the table scrolls sideways */
+.pp .pp-table .pp-group th { position: static; }
+.pp .pp-group span { position: sticky; inset-inline-start: 12px; }
+/* An add-on's name as it's written, and what its price is for */
+.pp .pp-table .pp-addon th { padding-block: 12px 8px; background: var(--pp-accent-soft); font-size: 14px; text-transform: none; letter-spacing: 0; white-space: normal; }
+.pp .pp-addon small { margin-inline-start: 10px; font-weight: 400; }
+.pp .pp-table .pp-act { width: var(--act); text-align: end; white-space: nowrap; }
+.pp .pp-prices th .pp-row { gap: 6px; max-width: 300px; }
+.pp .pp-table .pp-trial { background: #f4f9fc; }
+/* Many columns, or little room for them: the number above its select, so more of them fit */
+.pp .pp-compact :is(th, td) { padding-inline: 10px; }
+.pp .pp-compact .pp-cell { flex-wrap: wrap; width: 174px; }
+.pp .pp-compact :is(.pp-amount, .pp-select, .pp-ends, .pp-unit) { width: 174px; }
+@container (max-width: 980px) {
+    .pp .pp-table:not(.pp-prices) { --col: 198px; }
+    .pp .pp-cell { flex-wrap: wrap; width: 174px; }
+    .pp .pp-cell :is(.pp-amount, .pp-select, .pp-ends, .pp-unit) { width: 174px; }
+}
+.pp .pp-diff :is(th, td) { padding: 9px 8px; font-size: 13px; overflow-wrap: break-word; }
+.pp .pp-snippet { display: block; max-width: 100%; margin-top: 2px; padding: 0; overflow: hidden; border: 0; background: none; color: var(--pp-muted); font-size: 13px; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.pp .pp-snippet:hover { color: var(--pp-accent-dark); text-decoration: underline; }
+
+/* An amount: the currency, then the number. Yellow: edited since the last save. Red: to fix. */
+.pp .pp-money { display: flex; align-items: center; max-width: 300px; min-width: 0; padding-inline-start: 12px; border: 1px solid #cdcdcd; border-radius: 4px; background: #fff; color: var(--pp-muted); }
+.pp .pp-money input { width: 100%; min-width: 0; padding: 6px 12px; border: 0; outline: 0; background: transparent; color: #212529; font-weight: 500; text-align: end; font-variant-numeric: tabular-nums; }
+.pp .pp-money:focus-within { border-color: var(--pp-accent); box-shadow: 0 0 0 .2rem rgba(60, 141, 188, .25); }
+.pp .pp-changed, .pp .pp-cell.pp-changed-cell :is(.form-control, .vs__dropdown-toggle) { background-color: #fff7dc; }
+.pp .pp-bad { border-color: #d54343; background: #fff3f2; }
+.pp .pp-reason { display: block; margin-top: 3px; color: #a1302a; font-size: 12px; }
+.pp input[type="number"] { appearance: textfield; }
+.pp input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.pp .pp-cell { display: flex; align-items: flex-start; gap: 6px; }
+.pp .pp-cell.pp-date { flex-wrap: wrap; max-width: 235px; }
+.pp .pp-amount { width: 74px; flex: none; }
+.pp .pp-select { width: 162px; flex: none; }
+.pp .pp-ends { width: 235px; flex: none; }
+.pp .pp-unit { width: 105px; flex: none; }
+.pp .pp-trial .vs__dropdown-toggle { background-color: #fff; }
+.pp .pp-off .vs__selected { color: var(--pp-muted); }
+
+.pp .pp-savebar { position: sticky; bottom: 0; z-index: 5; border-top: 1px solid var(--pp-line); background: var(--pp-head); }
+
+.pp .pp-modal-body { max-height: 70vh; overflow: auto; }
+.pp .pp-modal-body > :is(h3, p):first-child { margin-top: 0; }
+.pp .pp-add { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
+.pp .pp-add > :first-child { flex: 1; min-width: 0; }
+.pp .pp-list { max-height: 45vh; overflow: auto; }
+.pp .pp-savebar .ms-auto { justify-content: flex-end; }
+.pp .pp-item { padding: 11px 0; border-top: 1px solid var(--pp-line); }
+.pp .pp-item small { display: block; }
+.pp .pp-opt { margin-top: 12px; flex-wrap: nowrap; }
+.pp .pp-opt > div { flex: 1; }
+.pp .pp-fixes { margin: 0; padding-inline-start: 18px; }
+.pp .pp-fixes li { margin-bottom: 6px; }
+
+@media (max-width: 767.98px) {
+    .pp .pp-pad, .pp .pp-foot, .pp .pp-inactive { padding-inline: 12px; }
+    .pp .pp-toolbar { padding: 12px 12px 0; }
+    .pp .pp-segment button { padding-inline: 9px; }
+    /* Each row a block: its name, then one line per column, named by data-label. Nothing scrolls sideways. */
+    .pp .pp-scroll { max-height: none; margin: 12px; }
+    .pp .pp-scroll :is(table, tbody) { display: block; min-width: 0; }
+    .pp .pp-scroll thead { display: none; }
+    .pp .pp-scroll tr { display: block; position: relative; padding: 10px 12px; border-bottom: 1px solid var(--pp-line); }
+    .pp .pp-scroll tbody:last-child tr:last-child { border-bottom: 0; }
+    .pp .pp-scroll tr > :is(th, td) { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: auto; min-width: 0; padding: 4px 0; border: 0; background: none; }
+    .pp .pp-scroll tbody tr:hover > td:not(.pp-trial) { background: none; }
+    .pp .pp-scroll tr > :first-child { position: static; display: block; width: auto; border: 0; padding-inline-end: 75px; padding-bottom: 6px; }
+    .pp .pp-scroll tr.pp-group { padding: 12px 12px 4px; background: var(--pp-head); }
+    .pp .pp-scroll tr.pp-group th { padding: 0 0 4px; }
+    .pp .pp-scroll tr.pp-addon { padding-block: 10px; background: var(--pp-accent-soft); }
+    .pp .pp-table .pp-addon th { padding: 0; background: none; }
+    .pp .pp-addon small { display: block; margin: 0; }
+    .pp .pp-scroll td[data-label]::before { content: attr(data-label); flex: none; color: var(--pp-muted); font-size: 13px; }
+    .pp .pp-scroll .pp-trial { margin-inline: -6px; padding-inline: 6px; border-radius: 4px; background: #f4f9fc; }
+    .pp .pp-scroll td.pp-act { position: absolute; top: 8px; inset-inline-end: 8px; justify-content: flex-end; padding: 0; }
+    .pp .pp-scroll td > div:not(.pp-cell) { width: 190px; }
+    .pp .pp-scroll .pp-cell { flex-wrap: wrap; justify-content: flex-end; width: 205px; }
+    .pp .pp-scroll .pp-cell :is(.pp-select, .pp-ends) { flex: 1 1 100px; width: auto; min-width: 0; }
+    .pp .pp-scroll .pp-cell .pp-ends { flex-basis: 100%; }
+    .pp .pp-scroll .pp-cell .pp-amount { width: 64px; }
+    .pp .pp-scroll .pp-cell .pp-unit { flex: 1; width: auto; }
+    .pp .pp-snippet { max-width: 100%; }
+}
 </style>

@@ -114,6 +114,20 @@ class RenewalProcessorTest extends DBTestCase
         $this->assertSame('2026-12-03', $row->fresh()->current_period_end->format('Y-m-d'));
     }
 
+    public function test_older_charge_arriving_late_keeps_the_later_paid_through_dates(): void
+    {
+        $row = $this->row();
+        $this->processor()->apply('stripe', $this->renewed(), 'webhook');
+
+        $older = new RenewalEvent(RenewalEvent::RENEWED, 'sub_1', 'in_0', 12154, 'USD', self::PERIOD_END - 365 * 86400);
+        $this->assertSame('applied', $this->processor()->apply('stripe', $older, 'webhook'));
+
+        $this->assertDatabaseHas('payments', ['gateway_reference' => 'in_0']);
+        $sub = Subscription::where('order_id', $this->order->id)->first();
+        $this->assertSame(['2027-12-03', '2027-12-03'], [Date::parse($sub->ends_at)->format('Y-m-d'), Date::parse($sub->update_ends_at)->format('Y-m-d')]);
+        $this->assertSame('2027-12-03', $row->fresh()->current_period_end->format('Y-m-d'));
+    }
+
     public function test_same_charge_twice_is_applied_once(): void
     {
         $this->row();

@@ -4,6 +4,7 @@ namespace App\Services\Payment;
 
 use App\ApiKey;
 use App\Http\Controllers\Front\PaymentController;
+use App\Model\Common\Setting;
 use App\Plugins\Payment;
 use App\Plugins\Payment\Contracts\CardPaymentGateway;
 use App\Plugins\Payment\Dto\PaymentRequest;
@@ -47,7 +48,7 @@ class PaymentService
             ->register('Razorpay', fn (): RazorpayGateway => new RazorpayGateway(
                 (string) ($keys->rzp_key ?? ''),
                 (string) ($keys->rzp_secret ?? ''),
-                'Faveo Helpdesk',
+                (string) (Setting::value('company') ?: 'Payment'), // the seller's name on the checkout
                 (string) ($keys->razorpay_webhook_secret ?? ''),
             ));
     }

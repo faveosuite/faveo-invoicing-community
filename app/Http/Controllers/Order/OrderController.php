@@ -286,7 +286,26 @@ class OrderController extends BaseOrderController
             'is_cloud' => in_array($order->getRawOriginal('product'), cloudPopupProducts()),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),
             'installations' => $installs,
+            'billing' => $this->billingSummary($order),
         ]);
+    }
+
+    /**
+     * What is still owed on the order's open invoices.
+     *
+     * @return array{unpaid: string|null, unpaid_count: int}
+     */
+    private function billingSummary(Order $order): array
+    {
+        $invoices = $order->invoices()->get(['invoices.id', 'invoices.grand_total', 'invoices.currency', 'invoices.status']);
+        // ponytail: one currency per order (the first invoice's); split by currency if orders ever mix them
+        $currency = (string) ($invoices->first()->currency ?? '');
+        $open = $invoices->filter(fn (Invoice $i): bool => in_array(strtolower((string) $i->status), ['pending', 'partially paid'], true) && $i->outstanding() > 0);
+
+        return [
+            'unpaid' => $open->isEmpty() ? null : currencyFormat($open->sum(fn (Invoice $i): float => $i->outstanding()), $currency),
+            'unpaid_count' => $open->count(),
+        ];
     }
 
     /**
@@ -421,7 +440,7 @@ class OrderController extends BaseOrderController
             $searchParams = $request->only([
                 'order_no', 'product_id', 'expiry', 'expiryTill', 'from', 'till',
                 'sub_from', 'sub_till', 'ins_not_ins', 'domain', 'p_un', 'act_ins',
-                'renewal', 'inact_ins', 'version',
+                'renewal', 'inact_ins', 'version', 'auto_renewal', 'auto_renewal_gateway',
             ]);
 
             /** @var User $authUser */

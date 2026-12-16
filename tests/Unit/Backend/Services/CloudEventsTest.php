@@ -146,6 +146,20 @@ class CloudEventsTest extends DBTestCase
         $this->assertSame(1, CloudEvent::where('type', CloudEvents::LICENSE_UPDATED)->whereNull('sent_at')->where('payload->license_id', $license->id)->count());
     }
 
+    public function test_a_change_after_a_failed_try_gets_its_own_event_id(): void
+    {
+        $license = $this->cloudLicense();
+        CloudEvent::query()->delete();
+        $tried = resolve(CloudEvents::class)->record(CloudEvents::LICENSE_UPDATED, 'acme.faveocloud.test', ['license_id' => $license->id]);
+        $this->assertFalse($this->events([new Response(504)])->send($tried)); // the cloud may have taken it
+
+        resolve(CloudEvents::class)->licenseChanged($license);
+
+        $ids = CloudEvent::where('type', CloudEvents::LICENSE_UPDATED)->whereNull('sent_at')->where('payload->license_id', $license->id)->pluck('id');
+        $this->assertCount(2, $ids);
+        $this->assertContains($tried->id, $ids);
+    }
+
     public function test_the_daily_reconcile_queues_every_active_cloud_license(): void
     {
         $active = $this->cloudLicense('one.faveocloud.test');

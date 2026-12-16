@@ -305,6 +305,23 @@ describe('OrderShow.vue', () => {
         expect(wrapper.text()).toContain('message.order_perpetual_no_renewal')
     })
 
+    it('an offline license asks to activate first; once activated it lists the files to download', async () => {
+        await new Promise(r => setTimeout(r, 0))
+        wrapper.vm.order.license_domain = null
+        wrapper.vm.order.license_machine_id = null
+        wrapper.vm.openLicenseModal('files')
+        expect(wrapper.vm.licenseModal).toBe('activate')
+
+        // FLC1. + base64url({ domain, machine_id })
+        const code = 'FLC1.' + btoa(JSON.stringify({ domain: 'https://desk.acme.test/sub/public', machine_id: 'm1' })).replace(/\+/g, '-').replace(/\//g, '_')
+        axiosMock.onPost('/license-binding').reply(200, { message: 'ok' })
+        wrapper.vm.bindingForm.activationCode = code
+        await wrapper.vm.submitBinding()
+        expect(wrapper.vm.licenseModal).toBe('files')
+        expect(wrapper.vm.boundHost).toBe('desk.acme.test')
+        expect(wrapper.vm.isLicenseBound()).toBe(true)
+    })
+
     it('showCloudTab is false when order.is_cloud is false', async () => {
         await flushPromises()
         expect(wrapper.vm.showCloudTab).toBe(false)
