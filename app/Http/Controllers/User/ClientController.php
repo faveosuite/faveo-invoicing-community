@@ -824,7 +824,8 @@ class ClientController extends AdvanceSearchController
 
         try {
             $user = User::find($id);
-            if (! $user) {
+            // a helpdesk token writes notes on clients only, never on a staff account (as its lookups never return one)
+            if (! $user || (HelpdeskScopes::tokenId($request) !== null && $user->role === 'admin')) {
                 return errorResponse(__('message.user_not_found'), 404);
             }
 

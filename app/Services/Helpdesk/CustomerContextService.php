@@ -9,11 +9,11 @@ use App\License\Models\InstallationLog;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
+use App\Model\Order\UserCreditBalance;
 use App\Model\Organization\Organization;
 use App\Model\Product\Subscription;
 use App\Services\Organization\OrganizationPresenter;
 use App\Services\Organization\OrganizationRollup;
-use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\UnappliedPaymentService;
 use App\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\Gate;
  */
 class CustomerContextService
 {
+    /** The amounts of the client summary, per currency. */
+    private const MONEY_KEYS = ['invoice_total', 'amount_paid', 'balance', 'credit_balance', 'unapplied_balance'];
+
     public function __construct(private readonly OrganizationRollup $rollup) {}
 
     /**
@@ -157,30 +160,56 @@ class CustomerContextService
     }
 
     /**
+     * The client's totals. Amounts in different currencies are never added up: when the invoices,
+     * credit and unapplied payments are all in one currency (or there are none) the totals are in
+     * it; otherwise the totals and `currency` are null and `currencies` has each currency's own, as
+     * the organisation roll-up.
+     *
      * @return array<string, mixed>
      */
     public function clientSummary(User $client): array
     {
         $id = $client->id;
-        // Summed across currencies to match the admin client summary; the organisation roll-up
-        // keeps the per-currency split.
-        $totals = InvoiceTotals::byCurrency([$id]);
-        $invoiceTotal = $totals->sum('invoice_total');
-        $paid = $totals->sum('amount_paid');
-        $balance = $totals->sum('balance');
+        $currencies = self::currencyTotals($id);
+        $several = count($currencies) > 1;
+        $totals = $several ? [] : ($currencies[0] ?? array_fill_keys(self::MONEY_KEYS, RecordPresenter::money(0)));
 
         return [
-            'currency' => getCurrencyForClient((string) $client->country),
-            'invoice_total' => RecordPresenter::money($invoiceTotal),
-            'amount_paid' => RecordPresenter::money($paid),
-            'balance' => RecordPresenter::money($balance),
-            'credit_balance' => RecordPresenter::money(app(CreditBalanceService::class)->balance($id)),
-            'unapplied_balance' => RecordPresenter::money(app(UnappliedPaymentService::class)->balance($id)),
+            'currency' => $several ? null : ($currencies[0]['currency'] ?? getCurrencyForClient((string) $client->country)),
+            'invoice_total' => $totals['invoice_total'] ?? null,
+            'amount_paid' => $totals['amount_paid'] ?? null,
+            'balance' => $totals['balance'] ?? null,
+            'credit_balance' => $totals['credit_balance'] ?? null,
+            'unapplied_balance' => $totals['unapplied_balance'] ?? null,
+            'currencies' => $currencies,
             'invoice_count' => Invoice::where('user_id', $id)->count(),
             'payment_count' => Payment::where('user_id', $id)->count(),
             'order_count' => Order::where('client', $id)->count(),
             'overdue_invoice_count' => Invoice::where('user_id', $id)->whereIn('status', ['pending', 'partially paid'])->count(),
         ];
+    }
+
+    /**
+     * Each currency the client has invoices, credit or unapplied payments in, with its own totals.
+     *
+     * @return list<array{currency: string, invoice_total: string, amount_paid: string, balance: string, credit_balance: string, unapplied_balance: string}>
+     */
+    private static function currencyTotals(int $userId): array
+    {
+        $invoices = InvoiceTotals::byCurrency([$userId]);
+        $credit = UserCreditBalance::where('user_id', $userId)->where('balance', '!=', 0)->pluck('balance', 'currency');
+        $unapplied = collect(app(UnappliedPaymentService::class)->balances($userId))->filter(fn (array $row): bool => abs((float) $row['balance']) >= 0.005)->pluck('balance', 'currency');
+        $codes = collect([...$invoices->keys()->all(), ...$credit->keys()->all(), ...$unapplied->keys()->all()])
+            ->map(fn ($code): string => (string) $code)->unique()->sort()->values();
+
+        return array_values(array_map(fn (string $code): array => [
+            'currency' => $code,
+            'invoice_total' => RecordPresenter::money($invoices[$code]['invoice_total'] ?? 0),
+            'amount_paid' => RecordPresenter::money($invoices[$code]['amount_paid'] ?? 0),
+            'balance' => RecordPresenter::money($invoices[$code]['balance'] ?? 0),
+            'credit_balance' => RecordPresenter::money($credit[$code] ?? 0),
+            'unapplied_balance' => RecordPresenter::money($unapplied[$code] ?? 0),
+        ], $codes->all()));
     }
 
     /**

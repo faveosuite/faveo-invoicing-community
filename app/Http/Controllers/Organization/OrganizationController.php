@@ -302,6 +302,8 @@ class OrganizationController extends Controller
             'external_url' => $ref->external_url,
             'linked_by' => $ref->linked_by,
             'organization_id' => $organization->id,
+            // false: the organisation already had this link (nothing was written, no webhook was sent)
+            'changed' => $ref->wasRecentlyCreated || $ref->wasChanged(),
         ], __('organizations.linked'));
     }
 

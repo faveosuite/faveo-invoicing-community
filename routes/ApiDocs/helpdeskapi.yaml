@@ -87,6 +87,9 @@ paths:
         Staff accounts are never returned. Licence codes are masked.
         An invoice with status `success` (paid) has `balance` 0 and counts as paid in full, also in
         `summary`; each invoice's balance is worked out on its own.
+        Amounts in different currencies are never added up: `summary.currencies[]` has each currency's
+        `invoice_total`, `amount_paid`, `balance`, `credit_balance` and `unapplied_balance`. When the client has
+        more than one currency, `summary.currency` and its amounts are null (read `currencies`).
         Scope `helpdesk.read`.
       parameters:
         - { in: query, name: email, schema: { type: string, format: email }, description: Exact, case-insensitive }
@@ -112,7 +115,8 @@ paths:
                   match: { by: email, value: jane.doe@example.com, ambiguous: false }
                   client: { id: 812, first_name: Jane, last_name: Doe, email: jane.doe@example.com, company: Acme Ltd, links: { admin_url: "https://billing.example.com/admin/users/812" } }
                   organizations: [{ id: 41, name: Acme Ltd, role: billing_contact, is_primary: true, external_refs: { faveo: "1207" } }]
-                  summary: { currency: USD, invoice_total: "4720.00", amount_paid: "3540.00", balance: "1180.00", overdue_invoice_count: 1 }
+                  summary: { currency: USD, invoice_total: "4720.00", amount_paid: "3540.00", balance: "1180.00", credit_balance: "0.00", unapplied_balance: "0.00", overdue_invoice_count: 1,
+                    currencies: [{ currency: USD, invoice_total: "4720.00", amount_paid: "3540.00", balance: "1180.00", credit_balance: "0.00", unapplied_balance: "0.00" }] }
                   orders: [{ id: 2201, number: "93744120", product: Helpdesk Enterprise, licence_code_masked: XXXX-XXXX-XXXX-0025, can_renew: true, can_reissue: true }]
                   invoices: [{ id: 5531, number: "INV-0331", date: "2026-12-01T00:00:00.000000Z", type: renew, status: pending, grand_total: "1180.00", paid: "0.00", balance: "1180.00", currency: USD, due_at: null, updated_at: "2026-12-01T00:00:00.000000Z", order_numbers: ["93744120"], links: { admin_url: "https://billing.example.com/admin/invoices/5531" } }]
                   payments: []
@@ -984,7 +988,7 @@ paths:
         no longer offers that organisation for that external record until the two are linked again. `faveo_helpdesk` and `faveo-helpdesk` are
         other spellings of `faveo` and are stored as `faveo`. Sending the link the organisation already has
         (same `external_id`, `external_url` and `meta`) changes nothing: no activity entry and no
-        `organization.updated` webhook. Scope `organizations.write`.
+        `organization.updated` webhook, and the answer says `changed: false`. Scope `organizations.write`.
       parameters:
         - $ref: "#/components/parameters/Id"
         - { in: path, name: system, required: true, schema: { type: string, example: faveo } }
@@ -1007,6 +1011,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelope"
+              example:
+                success: true
+                message: Linked
+                data: { system: faveo, external_id: "1207", external_url: "https://helpdesk.example.com/panel/organizations/1207", linked_by: "api:token:7", organization_id: 41, changed: true }
         "409":
           description: "`external_ref_taken`"
           content:
@@ -1239,7 +1247,8 @@ paths:
       summary: Add a note to a client (existing endpoint, optional source and reference)
       description: |
         With a helpdesk token, the agent named in `X-Faveo-Agent` is kept on the note (`meta.agent`) and in the
-        helpdesk activity log, and the note reads as written by them. Scope `helpdesk.notes`.
+        helpdesk activity log, and the note reads as written by them. A helpdesk token adds notes to clients only:
+        a staff account answers `404`, as an id nobody has. Scope `helpdesk.notes`.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
