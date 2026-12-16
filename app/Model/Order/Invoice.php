@@ -59,6 +59,11 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read Collection<int, Subscription> $subscriptions
  * @property-read int|null $subscriptions_count
  * @property-read string $type
+ * @property int|null $subscription_id
+ * @property string|null $billing_reason
+ * @property \Carbon\CarbonImmutable|null $period_start
+ * @property \Carbon\CarbonImmutable|null $period_end
+ * @property \Carbon\CarbonImmutable|null $due_date
  * @property-read User|null $user
  *
  * @method static \Database\Factories\Model\Order\InvoiceFactory factory($count = null, $state = [])
@@ -103,7 +108,7 @@ class Invoice extends BaseModel
         'user_id', 'number', 'date', 'coupon_code', 'discount', 'discount_mode',
         'grand_total', 'currency', 'status', 'description', 'is_renewed',
         'processing_fee', 'billing_pay', 'cloud_domain', 'credits',
-        'metadata',
+        'metadata', 'subscription_id', 'billing_reason', 'period_start', 'period_end', 'due_date',
     ];
 
     protected string $logName = 'invoice';
@@ -255,6 +260,20 @@ class Invoice extends BaseModel
      *
      * @param  Builder<static>  $query
      */
+    /**
+     * Leaves out invoices a billing charge may still be paying (pending, waiting for the customer, or unknown):
+     * they must not be voided, or money that later arrives has nothing to pay.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function scopeWithoutChargeInFlight(Builder $query): void
+    {
+        $query->whereNotExists(fn ($q) => $q->selectRaw('1')->from('payment_attempts')
+            ->whereColumn('payment_attempts.payable_id', 'invoices.id')->where('payment_attempts.payable_type', self::class)
+            ->whereNotNull('payment_attempts.trigger')->where('payment_attempts.status', 'collecting'));
+    }
+
+    /** @param  Builder<static>  $query */
     protected function scopeOrderByField(Builder $query, string $field, string $direction): void
     {
         $column = $field === 'grand_total'
@@ -325,6 +344,10 @@ class Invoice extends BaseModel
         return [
             'date' => 'datetime',
             'metadata' => 'array',
+            'period_start' => 'immutable_date',
+            'period_end' => 'immutable_date',
+            'due_date' => 'immutable_date',
+            'subscription_id' => 'integer',
         ];
     }
 

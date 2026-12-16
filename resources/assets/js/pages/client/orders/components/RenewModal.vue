@@ -44,7 +44,7 @@
                         </div>
                         <p class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.renew_taxes_note') }}</p>
                         <p v-if="lines.length > 1" class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.renew_change_addons') }}</p>
-                        <p v-if="renews" class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.co_renews_note') }}</p>
+                        <p v-if="renews" class="m-0 mt-2 text-[13px] text-ink-4">{{ __('message.co_auto_renew_off_any_time') }}</p>
                     </template>
                 </div>
             </template>

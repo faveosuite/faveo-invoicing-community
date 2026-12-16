@@ -18,7 +18,7 @@ enum OrderAbility: string
     case DeleteCloud = 'deleteCloud';
     case ManageCloud = 'manageCloud';
     case ChangeCloudPlan = 'changeCloudPlan';
-    case EnableAutoRenew = 'enableAutoRenew';
+    case ManageBilling = 'manageBilling';
     case Reissue = 'reissue';
     case UseLicenseFile = 'useLicenseFile';
 }

@@ -236,7 +236,7 @@ class RenewController extends BaseRenewController
             // cheap or free plan) would renew this license at that plan's price.
             /** @var User $authUser */
             $authUser = Auth::user();
-            $oneTime = (bool) $sub->plan?->periods()->where('name', 'One Time')->exists();
+            $oneTime = (bool) $sub->plan?->isOneTime();
             $plan = Plan::renewableFor((int) $order->product, $oneTime, getCurrencyForClient($authUser->country))->find($planId);
             if (! $plan instanceof Plan) {
                 return errorResponse(__('message.renew_plan_not_allowed'), 422);

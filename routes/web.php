@@ -28,7 +28,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FreeTrailController;
 use App\Http\Controllers\Front;
 use App\Http\Controllers\Front\AccountSetupController;
-use App\Http\Controllers\Front\AutoRenewalController;
+use App\Http\Controllers\Front\BillingSubscriptionController;
+use App\Http\Controllers\Front\PaymentMethodController;
 use App\Http\Controllers\Front\Cart\CartApiController;
 use App\Http\Controllers\Front\ClientController;
 use App\Http\Controllers\Front\NewsletterController;
@@ -47,8 +48,8 @@ use App\Http\Controllers\License\LocalizedLicenseController;
 use App\Http\Controllers\Notify\NotifyAlertController;
 use App\Http\Controllers\Notify\NotifyTemplateController;
 use App\Http\Controllers\Notify\NotifyTemplateSetController;
-use App\Http\Controllers\Order\AutoRenewalAdminController;
 use App\Http\Controllers\Order\BaseOrderController;
+use App\Http\Controllers\Order\BillingAdminController;
 use App\Http\Controllers\Order\ExtendedOrderController;
 use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\Order\OrderController;
@@ -182,8 +183,8 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('verify/stripe', [OpenPaymentController::class, 'verifyStripePayment'])
             ->name('open-payment.verify.stripe')
             ->middleware('throttle:20,1');
-        Route::post('webhook/stripe', [PaymentController::class, 'stripeWebhook'])->name('webhook.stripe');
-        Route::post('webhook/razorpay', [PaymentController::class, 'razorpayWebhook'])->name('webhook.razorpay');
+        // One webhook URL per gateway (pay/webhook/stripe, pay/webhook/razorpay, …), all handled the same way.
+        Route::post('webhook/{gateway}', [PaymentController::class, 'webhook'])->where('gateway', '[a-z0-9_-]+')->name('webhook');
     });
 
     // Cart: guests get a session cart, signed-in users a DB cart; coupon/checkout need login.
@@ -332,14 +333,18 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('get-renew-cost', [RenewController::class, 'getCost']);
         Route::post('client/renew/{id}', [RenewController::class, 'renewByClient']);
 
-        // Auto-renewal (client enables/disables; admins can disable too)
-        Route::prefix('auto-renewal/{order}')->group(function (): void {
-            Route::post('disable', [AutoRenewalController::class, 'disable']);
-            Route::post('enable', [AutoRenewalController::class, 'enable']);
-            Route::post('confirm', [AutoRenewalController::class, 'confirm']);
-            Route::post('payment-method', [AutoRenewalController::class, 'paymentMethod']);
-            Route::post('payment-method/confirm', [AutoRenewalController::class, 'paymentMethodConfirm']);
+        // Billing: saved payment methods and each order's renewal (auto-renew, cancel/undo, renew now)
+        Route::get('client/payment-methods', [PaymentMethodController::class, 'index']);
+        Route::post('client/payment-methods/setup', [PaymentMethodController::class, 'setup']);
+        Route::post('client/payment-methods/complete', [PaymentMethodController::class, 'complete']);
+        Route::post('client/payment-methods/{id}/default', [PaymentMethodController::class, 'makeDefault'])->whereNumber('id');
+        Route::delete('client/payment-methods/{id}', [PaymentMethodController::class, 'destroy'])->whereNumber('id');
+        Route::prefix('client/orders/{order}')->whereNumber('order')->group(function (): void {
+            Route::get('billing', [BillingSubscriptionController::class, 'show']);
+            Route::post('auto-renew', [BillingSubscriptionController::class, 'enableAuto']);
+            Route::delete('auto-renew', [BillingSubscriptionController::class, 'disableAuto']);
         });
+
 
         // Downloads and licence files
         Route::get('download/{order_id}/{version_id?}', [ProductController::class, 'userDownload']);
@@ -458,7 +463,8 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('orders', [OrderController::class, 'getOrders']);
         Route::delete('orders', [OrderController::class, 'deleteBulkOrders']);
         Route::get('order/{id}', [OrderController::class, 'getOrder']);
-        Route::get('order/{id}/auto-renewal-events', [AutoRenewalAdminController::class, 'events']);
+        Route::get('order/{id}/billing-events', [BillingAdminController::class, 'events'])->whereNumber('id');
+        Route::post('order/{id}/dunning-exempt', [BillingAdminController::class, 'dunningExempt'])->whereNumber('id');
         Route::get('getOrderPayments/{orderId}', [OrderController::class, 'getPaymentByOrderId']);
         Route::get('getOrderInvoices/{orderId}', [OrderController::class, 'getOrderInvoices']);
         Route::get('get-installation-details/{orderId}', [OrderController::class, 'getInstallationDetails']);
@@ -721,6 +727,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('my-order/{id}', $clientShell);
         Route::get('my-invoices', $clientShell);
         Route::get('my-invoice/{id}', $clientShell);
+        Route::get('payment-methods', $clientShell);
         Route::get('my-profile', $clientShell);
         Route::get('my-profile/change-password', $clientShell);
         Route::get('my-profile/2fa', $clientShell);

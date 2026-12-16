@@ -3,23 +3,28 @@
 namespace App\Plugins\Payment\Gateways;
 
 use App\Plugins\Payment\Contracts\CardPaymentGateway;
+use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\Plugins\Payment\Contracts\PaymentGateway;
-use App\Plugins\Payment\Contracts\SubscriptionGateway;
+use App\Plugins\Payment\Contracts\RecurringPaymentGateway;
+use App\Plugins\Payment\Dto\ChargeOutcome;
+use App\Plugins\Payment\Dto\ChargeRequest;
+use App\Plugins\Payment\Dto\ChargeResult;
 use App\Plugins\Payment\Dto\Customer;
+use App\Plugins\Payment\Dto\LegacySubscriptionCharge;
+use App\Plugins\Payment\Dto\MethodEvent;
 use App\Plugins\Payment\Dto\PaymentEvent;
-use App\Plugins\Payment\Dto\PaymentMethodInfo;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
-use App\Plugins\Payment\Dto\RenewalEvent;
-use App\Plugins\Payment\Dto\SubscriptionApproval;
-use App\Plugins\Payment\Dto\SubscriptionCapabilities;
-use App\Plugins\Payment\Dto\SubscriptionRequest;
-use App\Plugins\Payment\Dto\SubscriptionResult;
-use App\Plugins\Payment\Dto\SubscriptionSnapshot;
+use App\Plugins\Payment\Dto\RecurringCapabilities;
+use App\Plugins\Payment\Dto\SavedMethod;
+use App\Plugins\Payment\Dto\SetupOptions;
+use App\Plugins\Payment\Dto\SetupSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Support\Money;
+use Stripe\Exception\ApiConnectionException;
 use Stripe\Exception\ApiErrorException;
+use Stripe\Exception\CardException;
 use Stripe\StripeClient;
 use Stripe\Webhook;
 use Throwable;
@@ -44,7 +49,7 @@ use Throwable;
  *   $result  = $stripe->capturePayment(['session_id' => $session->id]);
  *   if ($result->paid) { ... }
  */
-final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway, SubscriptionGateway
+final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGateway, PaymentGateway, RecurringPaymentGateway
 {
     /** @var array<int, string> */
     private const array SUPPORTED = [
@@ -169,6 +174,9 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
                     'idempotency_key' => $this->idempotencyKey('cus', $request->reference, $customerParams),
                 ])->id;
                 $params['setup_future_usage'] = 'off_session';
+                // Indian cards need a bank mandate to be charged later: room for renewals up to 2× this payment when the app gives none.
+                $minor = Money::toMinor($request->amount, $request->currency);
+                $params += $this->mandateOptions($request->mandateMaxMinor ?? max(2 * $minor, strtoupper($request->currency) === 'INR' ? 1500000 : 0), 'pay'.$request->reference);
             }
 
             // India export regulations require the customer's name + address on
@@ -275,17 +283,35 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
 
     /**
      * @param  array<mixed>  $event
-     * @return list<PaymentEvent|RenewalEvent>
+     * @return list<PaymentEvent|LegacySubscriptionCharge|ChargeResult|MethodEvent>
      */
     public function parseWebhook(array $event): array
     {
         $type = (string) ($event['type'] ?? '');
-        if (str_starts_with($type, 'invoice.') || str_starts_with($type, 'customer.subscription.')) {
+        if (str_starts_with($type, 'invoice.')) {
             return $this->renewalEvents($type, (string) ($event['data']['object']['id'] ?? ''));
         }
 
         $o = $event['data']['object'] ?? [];
+        if ($type === 'mandate.updated') {
+            $kind = match ($o['status'] ?? null) {
+                'active' => MethodEvent::CONFIRMED,
+                'inactive' => MethodEvent::INVALIDATED,
+                default => null,
+            };
+            $pm = $o['payment_method'] ?? null;
+            $pm = is_array($pm) ? ($pm['id'] ?? null) : $pm;
+
+            return $kind === null || ! is_string($pm) ? [] : [new MethodEvent($kind, $pm, 'mandate_'.$o['status'])];
+        }
         $meta = (array) ($o['metadata'] ?? []);
+        // A charge billing started on a saved card: answered by our attempt key, not as a checkout payment.
+        if (isset($meta['attempt_key']) && str_starts_with($type, 'payment_intent.')) {
+            $result = $this->intentResult($o);
+
+            return [new ChargeResult($result->outcome, $result->gatewayRef, $result->declineCode, $result->hardDecline, amountMinor: $result->amountMinor,
+                currency: $result->currency, raw: ['attempt_key' => (string) $meta['attempt_key'], 'client_secret' => $o['client_secret'] ?? null])];
+        }
         $currency = strtoupper((string) ($o['currency'] ?? ''));
         $make = fn (string $type, string $ref, ?string $charge, int $amount, ?string $reason = null, ?string $refundId = null): PaymentEvent => new PaymentEvent($type, $ref, $charge, $amount, $currency, $meta, $reason, $refundId);
 
@@ -311,55 +337,21 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
     }
 
     /**
-     * Renewal facts from invoice and subscription webhooks. The object is always re-read by id, so the
-     * webhook endpoint's API version never matters.
+     * A renewal charged by a subscription from before the billing engine (re-read by id, so the
+     * webhook endpoint's API version never matters). Other subscription events are not ours to act on.
      *
-     * @return list<RenewalEvent>
+     * @return list<LegacySubscriptionCharge>
      */
     private function renewalEvents(string $type, string $id): array
     {
-        if ($id === '') {
+        if ($id === '' || ! in_array($type, ['invoice.paid', 'invoice.payment_succeeded'], true)) {
             return [];
         }
-
-        if (str_starts_with($type, 'customer.subscription.')) {
-            $snap = $this->fetchSubscription($id);
-            $eventType = match ($snap->status) {
-                'active' => RenewalEvent::ACTIVATED,
-                'past_due' => RenewalEvent::PAYMENT_FAILED,
-                'action_required' => RenewalEvent::ACTION_REQUIRED,
-                'cancelled' => RenewalEvent::CANCELLED,
-                default => null,
-            };
-
-            return $eventType === null ? [] : [new RenewalEvent($eventType, $snap->id, periodEnd: $snap->currentPeriodEnd,
-                actionUrl: $snap->actionUrl, paymentMethodLabel: $snap->paymentMethodLabel, occurredAt: time())];
-        }
-
-        $kind = match ($type) {
-            'invoice.paid', 'invoice.payment_succeeded' => RenewalEvent::RENEWED,
-            'invoice.payment_action_required' => RenewalEvent::ACTION_REQUIRED,
-            'invoice.payment_failed' => RenewalEvent::PAYMENT_FAILED,
-            default => null,
-        };
-        if ($kind === null) {
-            return [];
-        }
-
         $invoice = $this->fetchInvoice($id);
-        $subscriptionId = (string) ($invoice['parent']['subscription_details']['subscription'] ?? '');
-        if ($subscriptionId === '') {
-            return [];
-        }
+        $subscriptionId = (string) ($invoice['parent']['subscription_details']['subscription'] ?? $invoice['subscription'] ?? '');
+        $charge = $this->cycleCharge($invoice);
 
-        return match ($kind) {
-            RenewalEvent::RENEWED => ($charge = $this->cycleCharge($invoice)) === null ? [] : [new RenewalEvent(RenewalEvent::RENEWED, $subscriptionId,
-                $charge['id'], $charge['amount'], $charge['currency'], $charge['period_end'], occurredAt: time())],
-            RenewalEvent::ACTION_REQUIRED => [new RenewalEvent(RenewalEvent::ACTION_REQUIRED, $subscriptionId,
-                actionUrl: $invoice['hosted_invoice_url'] ?? null, occurredAt: time())],
-            default => [new RenewalEvent(RenewalEvent::PAYMENT_FAILED, $subscriptionId,
-                reason: 'Payment attempt '.(int) ($invoice['attempt_count'] ?? 1).' failed', occurredAt: time())],
-        };
+        return $subscriptionId === '' || $charge === null ? [] : [new LegacySubscriptionCharge($subscriptionId, $charge['id'], $charge['amount'], $charge['currency'])];
     }
 
     /**
@@ -429,93 +421,6 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
         return self::SUPPORTED;
     }
 
-    public function createSubscription(SubscriptionRequest $request): SubscriptionResult
-    {
-        return $this->createTrialSubscription($request);
-    }
-
-    /**
-     * The customer approves now and the first charge happens at firstChargeAt (the order's expiry),
-     * as the end of a free trial. Without a saved card Stripe returns a SetupIntent the customer confirms.
-     */
-    private function createTrialSubscription(SubscriptionRequest $request): SubscriptionResult
-    {
-        try {
-            $client = $this->client();
-            $rowKey = 'ar'.($request->metadata['auto_renewal_id'] ?? $request->priceKey);
-            [$customerId, $paymentMethod] = $this->subscriptionCustomer($request, $rowKey);
-            $priceId = $this->priceFor($request);
-
-            $params = [
-                'customer' => $customerId,
-                'items' => [['price' => $priceId]],
-                'trial_end' => $request->firstChargeAt,
-                'proration_behavior' => 'none',
-                'payment_behavior' => 'default_incomplete',
-                'payment_settings' => ['save_default_payment_method' => 'on_subscription']
-                    + ($this->dynamicPaymentMethods ? [] : ['payment_method_types' => ['card']]),
-                'metadata' => $this->stringMetadata($request->metadata),
-                'expand' => ['pending_setup_intent', 'default_payment_method'],
-            ];
-            if ($paymentMethod !== null) {
-                $params['default_payment_method'] = $paymentMethod;
-                $params['off_session'] = true;
-                // The card is already set up for later charges (the purchase saved it): default_incomplete would
-                // still open a SetupIntent the customer must confirm, leaving auto-renewal "setting up".
-                $params['payment_behavior'] = 'allow_incomplete';
-            }
-
-            // Keyed by the row and the params: a retry gets the same subscription back, never a second one.
-            $subscription = $client->subscriptions->create($params, ['idempotency_key' => $this->idempotencyKey('sub', $rowKey, $params)]); // @phpstan-ignore argument.type
-            $setup = $subscription->pending_setup_intent;
-            $approval = $setup instanceof \Stripe\SetupIntent && $setup->status !== 'succeeded'
-                ? new SubscriptionApproval('stripe_setup_intent', $setup->id, ['client_secret' => $setup->client_secret, 'publishable_key' => $this->publishableKey])
-                : null;
-
-            $method = $subscription->default_payment_method;
-
-            return new SubscriptionResult($this->name(), $subscription->id, (string) $subscription->status, $subscription->toArray(),
-                approval: $approval, currentPeriodEnd: $subscription->trial_end ?? $request->firstChargeAt,
-                customerReference: $customerId, priceReference: $priceId,
-                paymentMethodLabel: $method instanceof \Stripe\PaymentMethod ? $this->paymentMethodLabel($method->toArray()) : null);
-        } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
-        }
-    }
-
-    /**
-     * The Stripe customer to bill and the card already saved on it, if any: reuse the known customer,
-     * else the one a purchase saved the card on (pi_), else the card's own (pm_), else a new customer.
-     *
-     * @return array{string, ?string}
-     */
-    private function subscriptionCustomer(SubscriptionRequest $request, string $rowKey): array
-    {
-        $client = $this->client();
-        $ref = (string) $request->paymentMethodReference;
-
-        // The card is billed on the customer it was saved to: Stripe refuses it on any other. A returning
-        // customer's earlier Stripe customer (customerReference) is only the fallback for a card with none.
-        if (str_starts_with($ref, 'pi_')) {
-            $intent = $client->paymentIntents->retrieve($ref);
-            $customer = (is_string($intent->customer) ? $intent->customer : $intent->customer?->id) ?? $request->customerReference;
-            $method = is_string($intent->payment_method) ? $intent->payment_method : $intent->payment_method?->id;
-            if ($customer !== null) {
-                return [$customer, $method];
-            }
-        }
-
-        if (str_starts_with($ref, 'pm_')) {
-            $customer = $client->paymentMethods->retrieve($ref)->customer ?? $request->customerReference;
-
-            if ($customer !== null) {
-                return [is_string($customer) ? $customer : $customer->id, $ref];
-            }
-        }
-
-        return [$request->customerReference ?? $this->createCustomer($request->customer, $rowKey), null];
-    }
-
     /**
      * A replayed create (same idempotency key) returns the intent as it was when first made, not as it
      * is now: fetch it again then, so a cancelled one is seen as cancelled.
@@ -539,221 +444,313 @@ final readonly class StripeGateway implements CardPaymentGateway, PaymentGateway
         return $this->client()->customers->create($params, ['idempotency_key' => $this->idempotencyKey('cus', $rowKey, $params)])->id;
     }
 
-    /** One Stripe price per renewal price, found again by its lookup key. */
-    private function priceFor(SubscriptionRequest $request): string
+    /** Decline codes after which the same card will not work: stop retrying and ask for a new one. */
+    private const array HARD_DECLINES = ['expired_card', 'lost_card', 'stolen_card', 'fraudulent', 'pickup_card', 'restricted_card',
+        'revocation_of_authorization', 'invalid_account', 'incorrect_number'];
+
+    public function checkoutFlow(): string
     {
-        $client = $this->client();
-        $existing = $client->prices->all(['lookup_keys' => [(string) $request->priceKey], 'active' => true, 'limit' => 1])->data[0] ?? null;
-        if ($existing !== null) {
-            return $existing->id;
-        }
-
-        $months = $request->intervalMonths;
-        $product = $client->products->create(['name' => $request->planName]);
-
-        return $client->prices->create([
-            'unit_amount' => $request->amountMinor,
-            'currency' => strtolower($request->currency),
-            'recurring' => $months % 12 === 0 ? ['interval' => 'year', 'interval_count' => intdiv($months, 12)] : ['interval' => 'month', 'interval_count' => $months],
-            'product' => $product->id,
-            'lookup_key' => (string) $request->priceKey,
-        ])->id;
+        return 'card_element';
     }
 
-    public function capabilities(): SubscriptionCapabilities
+    public function webhookSignatureHeader(): string
     {
-        return new SubscriptionCapabilities([1, 3, 6, 12, 24, 36], 730, 60, true, false);
+        return 'Stripe-Signature';
     }
 
-    public function fetchSubscription(string $subscriptionId): SubscriptionSnapshot
+    public function webhookEventIdHeader(): ?string
+    {
+        return null;
+    }
+
+    public function webhookEventId(array $payload, ?string $headerValue): string
+    {
+        return (string) ($payload['id'] ?? '');
+    }
+
+    public function recurringCapabilities(): RecurringCapabilities
+    {
+        return new RecurringCapabilities(self::SUPPORTED, ['card'], false, 0, null, null, 3);
+    }
+
+    public function startMethodSetup(Customer $customer, ?string $customerRef, SetupOptions $options): SetupSession
     {
         try {
-            $client = $this->client();
-            $expand = ['expand' => ['latest_invoice', 'pending_setup_intent', 'default_payment_method']];
-            $sub = $client->subscriptions->retrieve($subscriptionId, $expand)->toArray();
-
-            // The customer approved the card but Stripe did not make it the subscription's default: do it now.
-            $setup = $sub['pending_setup_intent'] ?? null;
-            if (is_array($setup) && ($setup['status'] ?? '') === 'succeeded' && empty($sub['default_payment_method']) && is_string($setup['payment_method'] ?? null)) {
-                $sub = $client->subscriptions->update($subscriptionId, ['default_payment_method' => $setup['payment_method']] + $expand)->toArray();
+            $customerRef ??= $this->createCustomer($customer, 'pm'.md5((string) $customer->email));
+            $mandate = [];
+            if ($options->maxAmountMinor !== null) {
+                $mandate = $this->mandateOptions($options->maxAmountMinor, 'pm'.$customerRef);
+                $mandate['payment_method_options']['card']['mandate_options']['currency'] = strtolower($options->currency);
             }
-
-            $method = is_array($sub['default_payment_method'] ?? null) ? $sub['default_payment_method'] : null;
-            $invoice = is_array($sub['latest_invoice'] ?? null) ? $sub['latest_invoice'] : [];
-            $gatewayStatus = (string) ($sub['status'] ?? '');
-            // A card on the subscription whose setup (an Indian card's e-mandate) the customer hasn't finished:
-            // still setting up, or the first renewal charge would fail for want of that approval.
-            $setupOpen = is_array($sub['pending_setup_intent'] ?? null)
-                && ! in_array($sub['pending_setup_intent']['status'] ?? '', ['succeeded', 'canceled'], true);
-            $status = match (true) {
-                in_array($gatewayStatus, ['canceled', 'unpaid', 'incomplete_expired'], true) => 'cancelled',
-                $gatewayStatus === 'trialing' && $setupOpen => 'setting_up',
-                $gatewayStatus === 'past_due' => $this->invoiceNeedsCustomer($invoice) ? 'action_required' : 'past_due',
-                $gatewayStatus === 'active' => 'active',
-                $gatewayStatus === 'trialing' && ($method !== null || is_string($sub['default_payment_method'] ?? null)) => 'active',
-                default => 'setting_up',
-            };
-            $setup = $sub['pending_setup_intent'] ?? null;
-            $approval = $status === 'setting_up' && is_array($setup) && isset($setup['client_secret'])
-                ? new SubscriptionApproval('stripe_setup_intent', (string) $setup['id'], ['client_secret' => (string) $setup['client_secret'], 'publishable_key' => $this->publishableKey])
-                : null;
-            $charge = $invoice === [] ? null : $this->cycleCharge($invoice);
-            $periodEnd = $sub['items']['data'][0]['current_period_end'] ?? $sub['current_period_end'] ?? $sub['trial_end'] ?? null;
-
-            return new SubscriptionSnapshot(
-                id: (string) $sub['id'],
-                status: $status,
-                currentPeriodEnd: $periodEnd === null ? null : (int) $periodEnd,
-                paymentMethodLabel: $method === null ? null : $this->paymentMethodLabel($method),
-                actionUrl: $status === 'action_required' ? ($invoice['hosted_invoice_url'] ?? null) : null,
-                latestChargeId: $charge['id'] ?? null,
-                latestChargeAmountMinor: $charge['amount'] ?? null,
-                latestChargeCurrency: $charge['currency'] ?? null,
-                latestChargePeriodEnd: $charge['period_end'] ?? null,
-                paymentMethodId: $method['id'] ?? (is_string($sub['default_payment_method'] ?? null) ? $sub['default_payment_method'] : null),
-                customerReference: is_string($sub['customer'] ?? null) ? $sub['customer'] : ($sub['customer']['id'] ?? null),
-                approval: $approval,
-                raw: $sub,
-            );
-        } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
-        }
-    }
-
-    /**
-     * Whether an open invoice's payment is waiting on the customer (3-D Secure), not on a retry.
-     *
-     * @param  array<mixed>  $invoice
-     */
-    private function invoiceNeedsCustomer(array $invoice): bool
-    {
-        if (($invoice['status'] ?? '') !== 'open' || ! isset($invoice['id'])) {
-            return false;
-        }
-
-        $payments = $this->client()->invoicePayments->all(['invoice' => $invoice['id'], 'limit' => 1, 'expand' => ['data.payment.payment_intent']])->toArray();
-
-        return ($payments['data'][0]['payment']['payment_intent']['status'] ?? '') === 'requires_action';
-    }
-
-    /** @param array<mixed> $method */
-    private function paymentMethodLabel(array $method): string
-    {
-        $card = $method['card'] ?? null;
-
-        return is_array($card) && isset($card['brand'], $card['last4'])
-            ? ucfirst((string) $card['brand']).' •••• '.$card['last4']
-            : strtoupper((string) ($method['type'] ?? 'card'));
-    }
-
-    /**
-     * @param  array<string, scalar>  $metadata
-     */
-    public function startPaymentMethodChange(?string $customerReference, ?Customer $customer, array $metadata = []): SubscriptionApproval
-    {
-        try {
-            $customerReference ??= $this->createCustomer($customer, 'ar'.($metadata['auto_renewal_id'] ?? uniqid()));
             $setup = $this->client()->setupIntents->create([
-                'customer' => $customerReference,
+                'customer' => $customerRef,
                 'usage' => 'off_session',
                 ...($this->dynamicPaymentMethods ? ['automatic_payment_methods' => ['enabled' => true]] : ['payment_method_types' => ['card']]),
-                'metadata' => $this->stringMetadata($metadata),
+                ...$mandate,
+                'metadata' => $this->stringMetadata($options->metadata),
             ]);
 
-            return new SubscriptionApproval('stripe_setup_intent', $setup->id,
-                ['client_secret' => $setup->client_secret, 'publishable_key' => $this->publishableKey, 'customer_reference' => $customerReference]);
+            return new SetupSession($setup->id, ['client_secret' => $setup->client_secret, 'publishable_key' => $this->publishableKey, 'customer_ref' => $customerRef]);
         } catch (ApiErrorException $apiErrorException) {
             throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
-    /** The confirmed card becomes the subscription's; a renewal it failed to pay is retried with it now (spec 7.4). */
-    public function completePaymentMethodChange(string $setupReference, ?string $subscriptionId): PaymentMethodInfo
+    /** $reference: a SetupIntent (card saved on its own) or a PaymentIntent paid with "save for later" at checkout. */
+    public function completeMethodSetup(string $reference): SavedMethod
     {
         try {
-            $client = $this->client();
-            $setup = $client->setupIntents->retrieve($setupReference, ['expand' => ['payment_method']]);
-            $method = $setup->payment_method;
-            if ($setup->status !== 'succeeded' || ! $method instanceof \Stripe\PaymentMethod) {
-                throw new PaymentException('The card setup is not finished.');
-            }
-            $customer = is_string($setup->customer) ? $setup->customer : $setup->customer?->id;
+            $setup = str_starts_with($reference, 'pi_')
+                ? $this->client()->paymentIntents->retrieve($reference, ['expand' => ['payment_method', 'latest_charge']])
+                : $this->client()->setupIntents->retrieve($reference, ['expand' => ['payment_method']]);
+        } catch (ApiErrorException $apiErrorException) {
+            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+        }
+        $method = $setup->payment_method;
+        if ($setup->status !== 'succeeded' || ! $method instanceof \Stripe\PaymentMethod || $setup->customer === null) {
+            throw new PaymentException('The card was not saved for later payments.');
+        }
+        $card = $method->card;
+        $mandate = $this->mandateOf($setup);
+        // The maximum the customer agreed to is kept on the intent that set the mandate up, not on the mandate.
+        $details = $mandate !== null ? ($setup->payment_method_options->card->mandate_options ?? null) : null;
 
-            if ($subscriptionId !== null) {
-                $subscription = $client->subscriptions->update($subscriptionId, ['default_payment_method' => $method->id, 'expand' => ['latest_invoice']]);
-                $invoice = $subscription->latest_invoice;
-                if ($invoice instanceof \Stripe\Invoice && ($subscription->status === 'past_due' || $invoice->status === 'open')) {
-                    try {
-                        $client->invoices->pay($invoice->id, ['payment_method' => $method->id]);
-                    } catch (ApiErrorException) {
-                        // The card is saved either way; the gateway reports the outcome by webhook.
-                    }
-                }
-            }
+        return new SavedMethod(
+            customerRef: (string) (is_string($setup->customer) ? $setup->customer : $setup->customer->id),
+            methodRef: $method->id,
+            type: (string) $method->type,
+            brand: $card?->brand,
+            last4: $card?->last4,
+            expMonth: $card?->exp_month !== null ? (int) $card->exp_month : null,
+            expYear: $card?->exp_year !== null ? (int) $card->exp_year : null,
+            mandateRef: $mandate?->id,
+            mandateMaxMinor: isset($details->amount) ? (int) $details->amount : null,
+            mandateCurrency: isset($details->currency) ? strtoupper((string) $details->currency) : null,
+            mandateStatus: $mandate !== null ? ($mandate->status === 'inactive' ? 'revoked' : (string) $mandate->status) : null,
+            // An India-issued card is charged later only under its bank mandate (RBI e-mandate rules).
+            offSessionCapable: strtoupper((string) $card?->country) !== 'IN' || $mandate !== null,
+            fingerprint: $card !== null ? ($card->toArray()['fingerprint'] ?? null) : null,
+        );
+    }
 
-            return new PaymentMethodInfo($method->id, $this->paymentMethodLabel($method->toArray()), $customer);
+    /** The India e-mandate the bank registered while the card was saved, if any. */
+    private function mandateOf(\Stripe\SetupIntent|\Stripe\PaymentIntent $setup): ?\Stripe\Mandate
+    {
+        $charge = $setup instanceof \Stripe\PaymentIntent && isset($setup->latest_charge) ? $setup->latest_charge : null;
+        $id = $setup instanceof \Stripe\SetupIntent
+            ? ($setup->mandate ?? null)
+            : ($charge instanceof \Stripe\Charge ? ($charge->payment_method_details->card->mandate ?? null) : null);
+        $id = $id instanceof \Stripe\Mandate ? $id->id : $id;
+        if (! is_string($id) || $id === '') {
+            return null;
+        }
+        try {
+            return $this->client()->mandates->retrieve($id);
         } catch (ApiErrorException $apiErrorException) {
             throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
-    public function cancelSubscription(string $subscriptionId): SubscriptionResult
+    /**
+     * Asks the bank for an India e-mandate while the card is saved: any amount up to $maxMinor, whenever
+     * we charge. Stripe ignores it for cards that need no mandate. Deterministic per day, since it is
+     * part of params hashed into idempotency keys.
+     *
+     * No currency: a PaymentIntent's mandate takes the payment's (Stripe rejects the param there); a SetupIntent adds its own.
+     *
+     * @return array{payment_method_options: array{card: array{mandate_options: array{amount: int, amount_type: string, interval: string, reference: string, start_date: int, supported_types: array<string>}}}}
+     */
+    private function mandateOptions(int $maxMinor, string $reference): array
+    {
+        return ['payment_method_options' => ['card' => ['mandate_options' => [
+            'amount' => $maxMinor,
+            'amount_type' => 'maximum',
+            'interval' => 'sporadic',
+            'reference' => substr(md5($reference), 0, 20),
+            'start_date' => now()->startOfDay()->getTimestamp(),
+            'supported_types' => ['india'],
+        ]]]];
+    }
+
+    public function removeMethod(string $customerRef, string $methodRef): void
     {
         try {
-            $subscription = $this->client()->subscriptions->cancel($subscriptionId, []);
-
-            return new SubscriptionResult(
-                gateway: $this->name(),
-                id: $subscription->id,
-                status: (string) $subscription->status,
-                raw: $subscription->toArray(),
-            );
+            $this->client()->paymentMethods->detach($methodRef);
         } catch (ApiErrorException $apiErrorException) {
-            // Cancelling twice is not an error: gone, or already cancelled, is what was asked for.
-            if ($apiErrorException->getStripeCode() === 'resource_missing' || $this->isCancelled($subscriptionId)) {
-                return new SubscriptionResult($this->name(), $subscriptionId, 'canceled');
-            }
-
             throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
-    /** The next charge uses the new price; a trialing or past-due subscription is never cancelled for it. */
-    private function repriceV2(\Stripe\Subscription $current, SubscriptionRequest $request): SubscriptionResult
-    {
-        $item = $current->items->data[0] ?? null;
-        if ($item !== null && (int) $item->price->unit_amount === $request->amountMinor) {
-            return new SubscriptionResult($this->name(), $current->id, (string) $current->status, $current->toArray(), priceReference: (string) $item->price->id);
-        }
-        if (! in_array($current->status, ['trialing', 'active', 'past_due'], true) || $item === null) {
-            return new SubscriptionResult($this->name(), $current->id, (string) $current->status, $current->toArray());
-        }
-
-        $priceId = $this->priceFor($request);
-        $updated = $this->client()->subscriptions->update($current->id, ['items' => [['id' => $item->id, 'price' => $priceId]], 'proration_behavior' => 'none']);
-
-        return new SubscriptionResult($this->name(), $updated->id, (string) $updated->status, $updated->toArray(), priceReference: $priceId);
-    }
-
-    private function isCancelled(string $subscriptionId): bool
+    /**
+     * A subscription made before the billing engine, as plain facts for moving it over.
+     *
+     * @return array{status: string, customer: string|null, payment_method: string|null, period_end: int|null}
+     */
+    public function legacySubscription(string $id): array
     {
         try {
-            return $this->client()->subscriptions->retrieve($subscriptionId, [])->status === 'canceled';
+            $sub = $this->client()->subscriptions->retrieve($id);
+        } catch (ApiErrorException $apiErrorException) {
+            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+        }
+        $pm = $sub->default_payment_method;
+        $item = $sub->items->data[0] ?? null;
+        $end = $sub->current_period_end ?? ($item !== null ? $item->current_period_end : null); // moved onto items in newer API versions
+
+        return [
+            'status' => (string) $sub->status,
+            'customer' => is_string($sub->customer) ? $sub->customer : $sub->customer->id,
+            'payment_method' => is_string($pm) ? $pm : $pm?->id,
+            'period_end' => $end !== null ? (int) $end : null,
+        ];
+    }
+
+    /** A card already saved on a customer, as a SavedMethod. */
+    public function savedMethodFor(string $customerRef, string $methodRef): SavedMethod
+    {
+        try {
+            $method = $this->client()->paymentMethods->retrieve($methodRef);
+        } catch (ApiErrorException $apiErrorException) {
+            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+        }
+        $card = $method->card;
+
+        return new SavedMethod($customerRef, $method->id, (string) $method->type, $card?->brand, $card?->last4,
+            $card?->exp_month !== null ? (int) $card->exp_month : null, $card?->exp_year !== null ? (int) $card->exp_year : null,
+            offSessionCapable: strtoupper((string) $card?->country) !== 'IN', fingerprint: $card !== null ? ($card->toArray()['fingerprint'] ?? null) : null);
+    }
+
+    /** Cancels a pre-engine subscription and says whether it is now really ended. */
+    public function cancelLegacySubscription(string $id): bool
+    {
+        try {
+            $this->client()->subscriptions->cancel($id, []);
+        } catch (ApiErrorException $apiErrorException) {
+            if ($apiErrorException->getStripeCode() !== 'resource_missing') {
+                return false;
+            }
+
+            return true;
+        }
+        try {
+            return in_array((string) $this->client()->subscriptions->retrieve($id)->status, ['canceled', 'incomplete_expired'], true);
         } catch (ApiErrorException) {
             return false;
         }
     }
 
-    public function updateSubscriptionPrice(string $subscriptionId, SubscriptionRequest $request): SubscriptionResult
+    public function charge(ChargeRequest $request): ChargeResult
     {
         try {
-            $client = $this->client();
-            $current = $client->subscriptions->retrieve($subscriptionId, []);
+            $intent = $this->client()->paymentIntents->create([
+                'amount' => $request->amountMinor,
+                'currency' => strtolower($request->currency),
+                'customer' => $request->customerRef,
+                'payment_method' => $request->methodRef,
+                'off_session' => true,
+                'confirm' => true,
+                ...($request->mandateRef !== null ? ['mandate' => $request->mandateRef] : []),
+                'description' => $request->description,
+                'metadata' => $this->stringMetadata($request->metadata),
+            ], ['idempotency_key' => $request->idempotencyKey]);
 
-            return $this->repriceV2($current, $request);
-        } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            return $this->intentResult($intent->toArray());
+        } catch (CardException $e) {
+            $intent = $e->getJsonBody()['error']['payment_intent'] ?? [];
+            $code = (string) ($e->getDeclineCode() ?? $e->getStripeCode());
+            if ($e->getStripeCode() === 'authentication_required' || $code === 'authentication_required') {
+                return new ChargeResult(ChargeOutcome::RequiresAction, $intent['id'] ?? null, $code,
+                    reason: $e->getMessage(), raw: ['client_secret' => $intent['client_secret'] ?? null]);
+            }
+            $advice = (string) ($e->getJsonBody()['error']['advice_code'] ?? '');
+
+            return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, $code,
+                hardDecline: $advice === 'do_not_try_again' || in_array($code, self::HARD_DECLINES, true), reason: $e->getMessage());
+        } catch (\Stripe\Exception\RateLimitException|\Stripe\Exception\AuthenticationException|\Stripe\Exception\PermissionException $e) {
+            // Refused before anything was attempted: safe to try again later.
+            return new ChargeResult(ChargeOutcome::TechnicalError, null, (string) $e->getStripeCode(), reason: $e->getMessage());
+        } catch (\Stripe\Exception\InvalidRequestException $e) {
+            // Stripe rejected the request (a removed card, an unknown customer): no money moved and repeating it won't help.
+            $intent = $e->getJsonBody()['error']['payment_intent'] ?? [];
+
+            return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, (string) ($e->getStripeCode() ?? 'invalid_request'), hardDecline: true, reason: $e->getMessage());
+        } catch (ApiConnectionException $e) {
+            // Could not resolve or connect: the request never reached Stripe. Anything else (a timeout,
+            // a dropped connection) may have charged, so it is looked up rather than retried.
+            $neverSent = preg_match('/errno (6|7)\b/', $e->getMessage()) === 1;
+
+            return new ChargeResult($neverSent ? ChargeOutcome::TechnicalError : ChargeOutcome::Unknown, null, reason: $e->getMessage());
+        } catch (Throwable $e) {
+            return new ChargeResult(ChargeOutcome::Unknown, null, reason: $e->getMessage());
         }
+    }
+
+    public function fetchCharge(string $idempotencyKey, ?string $gatewayRef): ChargeResult
+    {
+        if ($gatewayRef === null) {
+            return $this->findCharge($idempotencyKey);
+        }
+        if (! str_starts_with($gatewayRef, 'pi_')) {
+            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef);
+        }
+        try {
+            return $this->intentResult($this->client()->paymentIntents->retrieve($gatewayRef)->toArray());
+        } catch (Throwable $e) {
+            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef, reason: $e->getMessage());
+        }
+    }
+
+    /**
+     * A charge whose answer was lost (a timeout), found by the attempt key in its metadata.
+     * Stripe Search is not offered to India businesses, so recent PaymentIntents are scanned.
+     * ponytail: last 3 days, up to 500 intents; a busier account would need a narrower filter (customer).
+     */
+    private function findCharge(string $attemptKey): ChargeResult
+    {
+        try {
+            $page = $this->client()->paymentIntents->all(['limit' => 100, 'created' => ['gte' => now()->subDays(3)->getTimestamp()]]);
+            $seen = 0;
+            foreach ($page->autoPagingIterator() as $intent) {
+                if (($intent->metadata['attempt_key'] ?? null) === $attemptKey) {
+                    return $this->intentResult($intent->toArray());
+                }
+                if (++$seen >= 500) {
+                    break;
+                }
+            }
+        } catch (Throwable $e) {
+            return new ChargeResult(ChargeOutcome::Unknown, null, reason: $e->getMessage());
+        }
+
+        return new ChargeResult(ChargeOutcome::Unknown, null);
+    }
+
+    /** @param array<string, mixed> $intent */
+    private function intentResult(array $intent): ChargeResult
+    {
+        $outcome = match ($intent['status'] ?? null) {
+            'succeeded' => ChargeOutcome::Succeeded,
+            'processing' => ChargeOutcome::Pending,
+            'requires_action', 'requires_confirmation' => ChargeOutcome::RequiresAction,
+            'requires_payment_method', 'canceled' => ChargeOutcome::Declined,
+            default => ChargeOutcome::Unknown,
+        };
+        $error = is_array($intent['last_payment_error'] ?? null) ? $intent['last_payment_error'] : [];
+        $code = isset($error['decline_code']) ? (string) $error['decline_code'] : (isset($error['code']) ? (string) $error['code'] : null);
+        // An off-session charge the bank wants the customer to authenticate is not a decline: the customer can still approve it.
+        if ($outcome === ChargeOutcome::Declined && ($code === 'authentication_required' || ($error['code'] ?? null) === 'authentication_required')) {
+            $outcome = ChargeOutcome::RequiresAction;
+        }
+
+        return new ChargeResult(
+            outcome: $outcome,
+            gatewayRef: isset($intent['id']) ? (string) $intent['id'] : null,
+            declineCode: $outcome === ChargeOutcome::Declined ? $code : null,
+            hardDecline: $outcome === ChargeOutcome::Declined && in_array($code, self::HARD_DECLINES, true),
+            amountMinor: isset($intent['amount']) ? (int) $intent['amount'] : null,
+            currency: isset($intent['currency']) ? strtoupper((string) $intent['currency']) : null,
+            raw: ['client_secret' => $intent['client_secret'] ?? null, 'status' => $intent['status'] ?? null],
+        );
     }
 
     /**

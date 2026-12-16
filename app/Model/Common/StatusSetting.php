@@ -170,13 +170,8 @@ class StatusSetting extends Model
             return false;
         }
 
-        $status = static::first(['stripe_auto_renewal', 'razorpay_auto_renewal']);
-
-        return match (strtolower($gateway)) {
-            'stripe' => (bool) $status?->stripe_auto_renewal,
-            'razorpay' => (bool) $status?->razorpay_auto_renewal,
-            default => false,
-        };
+        // Each gateway keeps its own switch in a "<gateway>_auto_renewal" column; a gateway without one is off.
+        return (bool) static::first()?->getAttribute(strtolower($gateway).'_auto_renewal');
     }
 
     /** Days a live auto-renewal keeps access after the period ends while the gateway retries. Never below 8. */

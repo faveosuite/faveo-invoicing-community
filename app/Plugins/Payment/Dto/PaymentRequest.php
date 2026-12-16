@@ -31,6 +31,8 @@ final readonly class PaymentRequest
         public ?string $returnUrl = null,
         public array $metadata = [],
         public bool $saveForFutureUse = false,
+        /** The renewal mandate's maximum (minor units) when the payment method is saved; the gateway picks one if null. */
+        public ?int $mandateMaxMinor = null,
     ) {
     }
 }

@@ -13,7 +13,6 @@ use App\License\Models\License;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
@@ -319,11 +318,8 @@ class OrderControllerTest extends DBTestCase
         License::create(['product_id' => $order->product, 'license_code' => $code, 'license_order_number' => $order->number]);
         Installation::create(['product_id' => $order->product, 'license_code' => $code, 'installation_domain' => 'gone.example.com']);
         InstallationLog::create(['license_code' => $code, 'installation_domain' => 'gone.example.com']);
-        AutoRenewal::create(['order_id' => $order->id, 'user_id' => $order->client, 'gateway' => 'stripe', 'status' => 'cancelled']);
 
         $this->deleteJson('/orders', ['order_ids' => [$order->id]])->assertOk();
-
-        $this->assertDatabaseMissing('auto_renewals', ['order_id' => $order->id]);
 
         $this->assertDatabaseMissing('licenses', ['license_code' => $code]);
         $this->assertDatabaseMissing('installations', ['license_code' => $code]);

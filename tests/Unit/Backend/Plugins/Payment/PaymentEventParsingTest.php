@@ -90,9 +90,8 @@ class PaymentEventParsingTest extends TestCase
 
     public function test_subscription_invoice_event_returns_empty_list(): void
     {
-        // Stripe subscription invoices become RenewalEvents: StripeRenewalParsingTest.
-        // Razorpay subscription charges become RenewalEvents: RazorpayRenewalParsingTest.
-        $this->assertContainsOnlyInstancesOf(\App\Plugins\Payment\Dto\RenewalEvent::class, (new RazorpayGateway('rzp_test', 'secret'))->parseWebhook($this->fixture('razorpay', 'subscription.charged')));
+        // A charge by a subscription from before the billing engine: recorded against its renewal, never as an order payment.
+        $this->assertContainsOnlyInstancesOf(\App\Plugins\Payment\Dto\LegacySubscriptionCharge::class, (new RazorpayGateway('rzp_test', 'secret'))->parseWebhook($this->fixture('razorpay', 'subscription.charged')));
     }
 
     public function test_unknown_event_returns_empty_list(): void

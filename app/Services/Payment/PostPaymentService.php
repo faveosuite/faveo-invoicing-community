@@ -2,6 +2,9 @@
 
 namespace App\Services\Payment;
 
+use App\Billing\Subscriptions\SubscriptionActions;
+use App\Model\Product\Subscription;
+use App\Billing\Subscriptions\PeriodAdvancer;
 use App\Events\OrderPlacedEvent;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Controllers\Order\RenewController;
@@ -14,11 +17,9 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Payment\Plan;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Traits\Payment\PostPaymentHandle;
 use App\Traits\TaxCalculation;
 use App\User;
@@ -137,6 +138,14 @@ class PostPaymentService
         // lose the money, so it goes to the customer's credit.
         if ($invoice->orders()->where('order_status', 'Terminated')->exists()) {
             resolve(EntitlementSalesService::class)->creditInstead($invoice, $invoice->metadata ?? [], 'message.renewal_order_terminated_credited');
+
+            return ['status' => 'success'];
+        }
+
+        // A billing engine renewal invoice (any way it was paid: card on file, pay link, credit): its period is the renewal.
+        $sub = $invoice->billing_reason === 'renewal' && $invoice->subscription_id !== null ? Subscription::find($invoice->subscription_id) : null;
+        if ($sub instanceof Subscription) {
+            resolve(PeriodAdvancer::class)->advance($sub, $invoice);
 
             return ['status' => 'success'];
         }
@@ -293,24 +302,28 @@ class PostPaymentService
         return $payment;
     }
 
-    /** After an upgrade/downgrade the new order gets a replacement auto-renewal (design 11.1). */
+    /**
+     * After an upgrade/downgrade the new order renews the way the old one did: a customer who was
+     * charged automatically stays so, with the same saved method. The old order stops billing.
+     */
     private function moveAutoRenewalToNewOrder(int $newActiveOrderId): void
     {
         $termOrderId = DB::table('terminated_order_upgrade')
             ->where('upgraded_order_id', $newActiveOrderId)->value('terminated_order_id');
-        $terminatedOrder = Order::find($termOrderId);
-        $newOrder = Order::find($newActiveOrderId);
-        if ($terminatedOrder instanceof Order && $newOrder instanceof Order && AutoRenewal::liveFor($terminatedOrder->id)) {
-            resolve(AutoRenewalManager::class)->replaceForPlanChange($terminatedOrder, $newOrder);
+        $old = Subscription::where('order_id', $termOrderId)->first();
+        $new = Subscription::where('order_id', $newActiveOrderId)->first();
+        if (! $old instanceof Subscription || ! $new instanceof Subscription) {
+            return;
         }
+        if ($old->collection === 'auto' && $old->payment_method_id !== null && $new->current_period_end !== null) {
+            $new->update(['collection' => 'auto', 'payment_method_id' => $old->payment_method_id]);
+        }
+        $order = Order::find($termOrderId);
+        $order instanceof Order && resolve(SubscriptionActions::class)->closeForOrder($order);
     }
 
-    /** An agent change moves the next charge: reprice the order's live auto-renewal now. */
+    /** The renewal price is worked out when each renewal is invoiced, so an agent change needs nothing here. */
     public function updateSubscriptionPriceIfNeeded(int $orderId): void
     {
-        $row = AutoRenewal::liveFor($orderId);
-        if ($row && $row->status?->isLive()) {
-            resolve(AutoRenewalManager::class)->reprice($row);
-        }
     }
 }

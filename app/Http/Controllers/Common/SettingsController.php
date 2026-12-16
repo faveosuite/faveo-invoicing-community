@@ -151,6 +151,7 @@ class SettingsController extends BaseSettingsController
                     'knowledge_base_url' => $set->knowledge_base_url,
                     'client_brand_color' => $set->client_brand_color,
                     'autorenewal_status' => (bool) $set->autorenewal_status,
+                    ...$this->billingSchedule(),
                     'logo' => $set->logo,
                     'admin_logo' => $set->admin_logo,
                     'fav_icon' => $set->fav_icon,
@@ -248,6 +249,11 @@ class SettingsController extends BaseSettingsController
             'time_format' => ['required', 'string', 'max:20'],
             'language' => ['required', 'string', 'max:20'],
             'default_currency' => ['required', 'string', Rule::exists('currencies', 'code')->where('status', 1)],
+            'billing_reminder_days' => ['nullable', 'integer', 'min:0', 'max:60'],
+            'billing_retry_days' => ['nullable', 'string', 'max:32', 'regex:/^\s*\d{1,2}(\s*,\s*\d{1,2})*\s*$/'],
+            'billing_max_attempts' => ['nullable', 'integer', 'min:1', 'max:8'],
+            'auto_renewal_grace_days' => ['nullable', 'integer', 'min:8', 'max:60'],
+            'billing_cancel_days' => ['nullable', 'integer', 'min:9', 'max:120'],
         ], [
             'timezone_id.required' => __('message.timezone_required'),
             'date_format.required' => __('message.date_format_required'),
@@ -261,6 +267,11 @@ class SettingsController extends BaseSettingsController
             $setting->autorenewal_status = (int) $request->boolean('autorenewal_status');
             $setting->default_symbol = Currency::where('code', $request->input('default_currency'))->value('symbol');
             $setting->fill($request->only(['timezone_id', 'date_format', 'time_format', 'default_currency']))->save();
+            $schedule = array_filter($request->only(['billing_reminder_days', 'billing_max_attempts', 'auto_renewal_grace_days', 'billing_cancel_days']), fn ($v): bool => $v !== null && $v !== '');
+            if ($request->filled('billing_retry_days')) {
+                $schedule['billing_retry_days'] = implode(',', array_map('intval', explode(',', (string) $request->input('billing_retry_days'))));
+            }
+            $schedule === [] || StatusSetting::query()->update($schedule);
 
             Cache::forget('system_datetime_format');
             Cache::forget('system_date_format');
@@ -1106,5 +1117,14 @@ class SettingsController extends BaseSettingsController
         $msg = Lang::get($key);
 
         return is_array($msg) ? '' : $msg;
+    }
+
+    /** @return array<string, int|string> the billing engine's schedule, for the system settings form */
+    private function billingSchedule(): array
+    {
+        $s = resolve(\App\Billing\Collections\BillingSettings::class);
+
+        return ['billing_reminder_days' => $s->reminderDays(), 'billing_retry_days' => implode(',', $s->retryDays()), 'billing_max_attempts' => $s->maxAttempts(),
+            'auto_renewal_grace_days' => $s->graceDays(), 'billing_cancel_days' => $s->cancelDays()];
     }
 }

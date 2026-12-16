@@ -141,8 +141,8 @@ class Plan extends BaseModel
             ->where('is_trial', false)
             ->when(
                 $oneTime,
-                fn ($q) => $q->whereHas('periods', fn ($p) => $p->where('name', 'One Time')),
-                fn ($q) => $q->whereDoesntHave('periods', fn ($p) => $p->where('name', 'One Time')),
+                fn ($q) => $q->whereHas('periods', fn ($p) => $p->where('kind', Period::ONE_TIME)),
+                fn ($q) => $q->whereDoesntHave('periods', fn ($p) => $p->where('kind', Period::ONE_TIME)),
             )
             ->whereHas('planPrice', fn ($q) => $q->where('currency', $currency)->where('renew_price', '!=', '0'))
             // A plan charging for every agent needs an agent price in the currency, or agents are free.
@@ -200,7 +200,7 @@ class Plan extends BaseModel
         $renew = $sales->planPrice($row, 'renewal');
         $offerPct = (int) round((float) ($row->offer_price ?? 0));
         // A plan with no period and no days (a service sold per issue) is a one-time buy too
-        $oneTime = $this->periodLabel() === 'One Time';
+        $oneTime = $this->isOneTime();
         $free = $price == 0;
         $months = intdiv((int) ($this->periods->first()->days ?? $this->days), 30);
         $money = fn (float $v): string => currencyFormat($v, $currency, includeSymbol: false);
@@ -223,6 +223,7 @@ class Plan extends BaseModel
             'per_month' => $perMonth = ! $oneTime && ! $free && $months > 1 ? $money($price / $months) : null,
             'original_per_month' => $perMonth !== null && $offerPct > 0 ? $money((float) $row->add_price / $months) : null,
             'one_time' => $oneTime,
+            'interval_months' => $this->intervalMonths(),
             'free' => $free,
             // The admin's note on this price ("Billed yearly"), shown under it on the store card
             'note' => $row->price_description ?: null,
@@ -235,6 +236,31 @@ class Plan extends BaseModel
      * with neither (a service sold per issue) it is a one-time buy.
      * Load `periods` first when listing many plans.
      */
+    /**
+     * Bought once (its days are only the updates window). Read from the period's kind, never its
+     * name; an old plan with no period is one-time when it has no days.
+     */
+    public function isOneTime(): bool
+    {
+        $period = $this->periods->first();
+
+        return $period instanceof Period ? $period->kind === Period::ONE_TIME : (int) $this->days <= 0;
+    }
+
+    /** How many months each renewal covers, or null when the plan does not renew. Old plans with no period follow their days. */
+    public function intervalMonths(): ?int
+    {
+        $period = $this->periods->first();
+
+        return $period instanceof Period ? $period->intervalMonths() : \App\Billing\Subscriptions\BillingPeriod::intervalMonths((int) $this->days);
+    }
+
+    /** Whether the plan is billed again every period. */
+    public function renews(): bool
+    {
+        return $this->intervalMonths() !== null;
+    }
+
     public function periodLabel(): string
     {
         return $this->periods->first()->name ?? formatDays((int) $this->days) ?? 'One Time';

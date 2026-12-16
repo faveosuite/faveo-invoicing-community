@@ -55,15 +55,20 @@ final class EmailCatalog
         'admin_payment_alert' => ['group' => 'payments', 'to' => 'admin', 'required' => false, 'subject' => '{{heading}}', 'placeholders' => ['heading', 'message']],
         'payments_health_summary' => ['group' => 'payments', 'to' => 'admin', 'required' => false, 'subject' => 'Daily payments review for {{app_name}}', 'placeholders' => ['summary']],
 
-        // Auto-renewal
-        'auto_subscription_going_to_end' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Upcoming automatic renewal for {{product}}', 'placeholders' => ['number', 'product', 'expiry', 'renewPrice', 'product_type', 'deletionDate', 'url', 'details']],
-        'auto_renewal_finish_setup' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Action required to turn on auto-renewal for {{product}}', 'placeholders' => ['number', 'product', 'total', 'method', 'date', 'deadline', 'details', 'url']],
-        'auto_renewal_on' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Auto-renewal is on for {{product}}', 'placeholders' => ['number', 'product', 'total', 'method', 'date', 'deadline', 'details', 'url']],
-        'auto_renewal_action_required' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Approval required for your {{product}} renewal', 'placeholders' => ['number', 'product', 'total', 'method', 'date', 'deadline', 'details', 'url', 'guidance']],
-        'auto_renewal_payment_failed' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} renewal payment could not be completed', 'placeholders' => ['number', 'product', 'total', 'method', 'date', 'deadline', 'details', 'url', 'reason']],
-        'auto_renewal_amount_changed' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your next {{product}} renewal amount has changed', 'placeholders' => ['number', 'product', 'total', 'method', 'date', 'deadline', 'details', 'url', 'old_total']],
-        'auto_renewal_amount_approve' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Approve the new renewal amount for {{product}}', 'placeholders' => ['number', 'product', 'total', 'method', 'date', 'deadline', 'details', 'url', 'old_total']],
-        'auto_renewal_cancelled' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Auto-renewal is off for {{product}}', 'placeholders' => ['number', 'product', 'total', 'method', 'date', 'deadline', 'details', 'url', 'reason']],
+        // Renewals (billing engine)
+        'renewal_upcoming' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} renews on {{date}}', 'placeholders' => ['number', 'product', 'date', 'total', 'method', 'note', 'details', 'url']],
+        'renewal_pay_manually' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Please pay your {{product}} renewal', 'placeholders' => ['number', 'product', 'total', 'reason', 'url']],
+        'renewal_payment_failed' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{product}} renewal payment could not be completed', 'placeholders' => ['number', 'product', 'total', 'reason', 'next_retry', 'details', 'url', 'update_url']],
+        'renewal_action_required' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Approve your {{product}} renewal payment', 'placeholders' => ['number', 'product', 'total', 'deadline', 'details', 'url']],
+        'payment_method_expiring' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{method}} expires before your next renewal', 'placeholders' => ['method', 'date', 'url']],
+        'payment_method_invalid' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{method}} can no longer be charged', 'placeholders' => ['method', 'reason', 'url']],
+        'subscription_past_due' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{product}} renewal is overdue', 'placeholders' => ['number', 'product', 'total', 'date', 'url']],
+        'subscription_suspended' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{product}} service is suspended', 'placeholders' => ['number', 'product', 'total', 'url']],
+        'subscription_cancel_scheduled' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} subscription will end on {{date}}', 'placeholders' => ['number', 'product', 'date', 'url']],
+        'subscription_cancel_undone' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} subscription will continue', 'placeholders' => ['number', 'product', 'date', 'url']],
+        'subscription_cancelled' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} subscription has ended', 'placeholders' => ['number', 'product', 'reason', 'url']],
+        'auto_renewal_on' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Auto-renewal is on for {{product}}', 'placeholders' => ['number', 'product', 'method', 'date', 'url']],
+        'auto_renewal_off' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Auto-renewal is off for {{product}}', 'placeholders' => ['number', 'product', 'reason', 'url']],
 
         // Cloud
         'cloud_created' => ['group' => 'cloud', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} workspace is ready', 'placeholders' => ['product', 'domain', 'url', 'details']],
@@ -98,6 +103,9 @@ final class EmailCatalog
     public const array RETIRED = [
         'payment_successfull', 'open_payment_failed', 'open_payment_admin_success',
         'open_payment_admin_failed', 'stripe_subscription_authentication', 'razorpay_autorenew_setup',
+        // Auto-renewal through gateway subscriptions, replaced by the billing engine's renewal emails.
+        'auto_subscription_going_to_end', 'auto_renewal_finish_setup', 'auto_renewal_action_required', 'auto_renewal_payment_failed',
+        'auto_renewal_amount_changed', 'auto_renewal_amount_approve', 'auto_renewal_cancelled',
     ];
 
     /** Emails that start switched off. */

@@ -7,13 +7,11 @@ use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\License\Models\LicenseCallback;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Policies\OrderPolicy;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Traits\SystemActivityLogsTrait;
 use App\User;
 use App\WhatsappIntegrationUser;
@@ -275,10 +273,6 @@ class Order extends BaseModel
             return (string) __('message.renew_blocked_instance_deleted');
         }
 
-        if (AutoRenewal::liveV2For($this->id)) {
-            return AutoRenewal::LIVE_V2_MESSAGE;
-        }
-
         $unpaid = $this->latestUnpaidInvoice();
 
         return $unpaid instanceof Invoice ? (string) __('message.renew_blocked_unpaid_invoice', ['number' => $unpaid->number]) : null;
@@ -519,16 +513,15 @@ class Order extends BaseModel
     #[Override]
     public function delete(): bool
     {
-        // Stop gateway auto-renewal first, or the client keeps being charged for a deleted order.
+        // Stop billing first (auto charges, open renewal invoice), or the client keeps being charged for a deleted order.
         try {
-            resolve(AutoRenewalManager::class)->disable($this, 'order_closed', notify: false); // whoever deletes it sends the email
+            resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->closeForOrder($this); // whoever deletes it sends the email
         } catch (\Throwable $throwable) {
             \Logger::exception($throwable);
         }
 
         $this->invoices()->detach();
         $this->subscription()->delete();
-        AutoRenewal::where('order_id', $this->id)->delete();
         WhatsappIntegrationUser::where('order_id', $this->id)->delete();
 
         // The license and everything tied to it go with the order, as the admin license delete does

@@ -4,7 +4,8 @@ import { isEmpty, canBeAddon } from '../plans/planFeatures'
 import { describeRule } from './dateRules'
 
 // A one-time option is paid once: it has no renewal
-export const isOnce = row => row.label === 'One Time'
+// What a term is comes from its period's kind (or the plan itself for an old term with no period), never its name
+export const isOnce = row => (row.kind ? row.kind === 'one_time' : !!row.term?.one_time)
 
 /**
  * A product's pricing as one plan: its billing options (plans rows) with prices per currency, the
@@ -54,6 +55,7 @@ export function usePricing(productId) {
         label:   period?.name ?? term.name,
         term,
         periodId: period?.id ?? null,
+        kind:    period?.kind ?? null,
         on:      !!term?.status,
         offText: term && !term.status && term.in_use ? __('message.pricing_off_in_use') : undefined,
     })))

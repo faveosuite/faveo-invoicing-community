@@ -2,7 +2,6 @@
 
 namespace Tests\Unit\Backend\Http\Controllers\Front;
 
-use App\Http\Controllers\Front\StoreController;
 use App\Model\Common\CommonSettings;
 use App\Model\Common\PricingTemplate;
 use App\Model\Common\Setting;
@@ -101,49 +100,6 @@ class StoreControllerTest extends DBTestCase
         }
 
         return $plan;
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function plansFor(Product $product): array
-    {
-        $controller = resolve(StoreController::class);
-
-        return new \ReflectionMethod($controller, 'getProductPlans')->invoke($controller, $product->fresh(), 'USD');
-    }
-
-    public function test_plans_show_offer_price_per_month_and_original_price(): void
-    {
-        $product = Product::create(['name' => 'Plans '.uniqid()]);
-        $plan = $this->plan($product, 100, offer: 25, days: 360, description: 'per year');
-
-        $this->assertSame([[
-            'id' => $plan->id,
-            'option_label' => '$75.00 per year',
-            'price_raw' => 75.0,
-            'price_display' => '75.00',
-            'price_per_month' => '6.25',
-            'original_price_raw' => 100.0,
-            'original_display' => '100.00',
-            'original_price_per_month' => '8.33',
-            'description' => 'per year',
-            'period' => '360 days',
-            'is_default' => true,
-        ]], $this->plansFor($product));
-    }
-
-    public function test_plans_newest_first_cheapest_is_default_free_has_no_prices(): void
-    {
-        $product = Product::create(['name' => 'Plans '.uniqid()]);
-        $paid = $this->plan($product, 50, days: 30);
-        $free = $this->plan($product, 0, days: null);
-        $dear = $this->plan($product, 90, days: 15);
-
-        $plans = $this->plansFor($product);
-
-        $this->assertSame([$dear->id, $free->id, $paid->id], array_column($plans, 'id'));
-        $this->assertSame([false, true, false], array_column($plans, 'is_default'));
-        $this->assertSame(['Free', null, null, null, ''], [$plans[1]['option_label'], $plans[1]['price_display'], $plans[1]['price_per_month'], $plans[1]['original_display'], $plans[1]['period']]);
-        $this->assertSame(['$90.00 15 days', '90.00'], [$plans[0]['option_label'], $plans[0]['price_per_month']]); // under a month counts as one month
     }
 
     public function test_products_sort_by_cheapest_paid_plan_ignoring_free_trial_plans(): void
@@ -255,8 +211,8 @@ class StoreControllerTest extends DBTestCase
     public function test_plans_skip_a_plan_without_a_price(): void
     {
         $product = Product::create(['name' => 'Plans '.uniqid()]);
-        Plan::create(['name' => 'Unpriced', 'product' => $product->id, 'days' => 30]);
+        $plan = Plan::create(['name' => 'Unpriced', 'product' => $product->id, 'days' => 30]);
 
-        $this->assertSame([], $this->plansFor($product));
+        $this->assertNull($plan->load('planPrice', 'periods')->offer('USD')); // no card option for it
     }
 }

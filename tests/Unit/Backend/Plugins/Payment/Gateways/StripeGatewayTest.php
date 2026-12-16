@@ -119,6 +119,19 @@ class StripeGatewayTest extends TestCase
         $this->assertSame('off_session', $sent['setup_future_usage']); // card still saved for auto-renewal
     }
 
+    public function test_card_saved_at_checkout_asks_for_an_india_mandate_of_twice_the_payment(): void
+    {
+        $stripe = $this->fakeStripe();
+        ApiRequestor::setHttpClient($stripe);
+
+        $this->gateway()->createCardPayment($this->cardRequest('1 Main St'));
+
+        $mandate = $stripe->intents[0]['payment_method_options']['card']['mandate_options'];
+        $this->assertSame([2 * 4699900, 'maximum', 'sporadic', ['india']],
+            [(int) $mandate['amount'], $mandate['amount_type'], $mandate['interval'], $mandate['supported_types']]);
+        $this->assertArrayNotHasKey('currency', $mandate); // a PaymentIntent's mandate takes the payment's currency; Stripe rejects the param
+    }
+
     public function test_without_dynamic_payment_methods_only_cards_are_offered(): void
     {
         $stripe = $this->fakeStripe();

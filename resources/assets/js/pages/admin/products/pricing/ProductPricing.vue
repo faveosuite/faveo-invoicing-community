@@ -130,7 +130,7 @@ import { isEmpty } from '../plans/planFeatures'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
-import { usePricing } from './usePricing'
+import { usePricing, isOnce } from './usePricing'
 import PriceTab from './components/PriceTab.vue'
 import PriceModal from './components/PriceModal.vue'
 import FeatureTab from './components/FeatureTab.vue'
@@ -163,8 +163,8 @@ const trialText = computed(() => (p.trial.value?.status ? __('message.pricing_tr
 
 // What can be added: each unused term. "14 days" is left out: it reads as the free trial.
 // By kind, each saying how it renews, for the picker
-const kindOf = r => (r.label === 'One Time' ? 'once' : Number(r.period?.days) >= 365 ? 'years' : 'months')
-const addableOptions = computed(() => p.optionRows.value.filter(r => !r.term && r.label !== '14 days').map(r => ({
+const kindOf = r => (isOnce(r) ? 'once' : Number(r.period?.days) >= 365 ? 'years' : 'months')
+const addableOptions = computed(() => p.optionRows.value.filter(r => !r.term && r.kind !== 'trial').map(r => ({
     id: r.key, name: r.label, group: __(`message.pricing_group_${kindOf(r)}`),
     meta: kindOf(r) === 'once' ? __('message.pricing_meta_once') : __('message.pricing_meta_renews', { term: r.label.toLowerCase() }),
 })))

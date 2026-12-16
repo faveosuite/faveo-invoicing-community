@@ -66,6 +66,7 @@ class InvoicePaymentServiceTest extends DBTestCase
         parent::setUp();
 
         $this->payments = Mockery::mock(PaymentService::class);
+        $this->payments->shouldReceive('checkoutFlow')->andReturnUsing(fn (string $g): string => strtolower($g) === 'stripe' ? 'card_element' : 'hosted_checkout');
         $this->postPayment = Mockery::mock(PostPaymentService::class);
         $this->service = new InvoicePaymentService(
             $this->payments,
@@ -519,16 +520,18 @@ class InvoicePaymentServiceTest extends DBTestCase
             $orderIds[] = $order->id;
         }
 
-        $manager = Mockery::mock(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class);
+        $method = new \App\Billing\Payments\PaymentMethod(['user_id' => $invoice->user_id, 'gateway' => 'stripe']);
+        $methods = Mockery::mock(\App\Billing\Payments\PaymentMethodService::class);
+        $methods->shouldReceive('complete')->once()->withArgs(fn ($user, $gateway, $reference): bool => $gateway === 'Stripe' && $reference === 'pi_test_123')->andReturn($method);
+        $this->app->instance(\App\Billing\Payments\PaymentMethodService::class, $methods);
+        $actions = Mockery::mock(\App\Billing\Subscriptions\SubscriptionActions::class);
         $activatedOrderIds = [];
-        $manager->shouldReceive('optIn')
-            ->times(2)
-            ->withArgs(function ($order, $user, $gateway, $reference) use (&$activatedOrderIds): bool {
-                $activatedOrderIds[] = $order->id;
+        $actions->shouldReceive('enableAuto')->times(2)->withArgs(function ($sub, $m) use (&$activatedOrderIds, $method): bool {
+            $activatedOrderIds[] = $sub->order_id;
 
-                return $gateway === 'stripe' && $reference === 'pi_test_123';
-            });
-        $this->app->instance(\App\Services\Payment\AutoRenewal\AutoRenewalManager::class, $manager);
+            return $m === $method;
+        });
+        $this->app->instance(\App\Billing\Subscriptions\SubscriptionActions::class, $actions);
 
         $service = new InvoicePaymentService($this->payments, $this->postPayment);
 
@@ -538,6 +541,23 @@ class InvoicePaymentServiceTest extends DBTestCase
         sort($orderIds);
         sort($activatedOrderIds);
         $this->assertSame($orderIds, $activatedOrderIds);
+    }
+
+    public function test_mandate_covers_the_largest_renewing_product_not_the_whole_purchase(): void
+    {
+        $invoice = Invoice::factory()->create(['grand_total' => 26000.0, 'currency' => 'INR', 'metadata' => ['auto_renew_opt_in' => true]]);
+        $product = Product::first() ?? Product::create(['name' => 'PPSvc '.uniqid()]);
+        $yearly = Plan::create(['name' => 'Yearly '.uniqid(), 'product' => $product->id, 'days' => 365]);
+        $perpetual = Plan::create(['name' => 'Perpetual '.uniqid(), 'product' => $product->id, 'days' => 365]);
+        $perpetual->periods()->attach(\App\Model\Payment\Period::create(['name' => 'Lifetime '.uniqid(), 'days' => 365, 'kind' => \App\Model\Payment\Period::ONE_TIME])->id);
+        foreach ([[$yearly, 10000], [$perpetual, 16000]] as [$plan, $subtotal]) {
+            $invoice->invoiceItem()->create(['product_name' => 'X', 'regular_price' => $subtotal, 'quantity' => 1, 'subtotal' => $subtotal, 'plan_id' => $plan->id,
+                'tax_name' => '', 'tax_percentage' => '', 'domain' => '']);
+        }
+
+        $request = $this->getPrivateMethod($this->service, 'invoiceRequest', [$invoice->fresh(), 'Razorpay']);
+
+        $this->assertSame(2000000, $request->mandateMaxMinor); // ₹10,000 renews: × 2 = ₹20,000 (the ₹16,000 perpetual line never renews)
     }
 
     public function test_start_delegates_to_start_for_non_stripe(): void

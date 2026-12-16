@@ -4,6 +4,9 @@ namespace App\Console;
 
 use App\BillingLog\Console\Commands\DeleteLogs;
 use App\Console\Commands\AutorenewalExpirymail;
+use App\Console\Commands\BillingDispatchEvents;
+use App\Console\Commands\BillingReconcile;
+use App\Console\Commands\BillingRun;
 use App\Console\Commands\CleanupActivityLogs;
 use App\Console\Commands\CleanupMsg91Reports;
 use App\Console\Commands\DropTables;
@@ -18,7 +21,6 @@ use App\Console\Commands\InvoiceReminders;
 use App\Console\Commands\moveImages;
 use App\Console\Commands\PaymentsHealthSummary;
 use App\Console\Commands\PostExpiryCron;
-use App\Console\Commands\ReconcileAutoRenewals;
 use App\Console\Commands\ReconcilePayments;
 use App\Console\Commands\ReoonLogsDeletion;
 use App\Console\Commands\ReplayGatewayEvents;
@@ -40,7 +42,9 @@ class Kernel extends ConsoleKernel
         Inspire::class,
         ReplayGatewayEvents::class,
         ReconcilePayments::class,
-        ReconcileAutoRenewals::class,
+        BillingDispatchEvents::class,
+        BillingReconcile::class,
+        BillingRun::class,
         PaymentsHealthSummary::class,
         InvoiceReminders::class,
         Install::class,
@@ -68,7 +72,11 @@ class Kernel extends ConsoleKernel
         // Overlapping runs created two Stripe subscriptions for one renewal.
         $schedule->command('payments:reconcile')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
         $schedule->command('payments:health')->dailyAt('06:00')->onOneServer();
-        $schedule->command('auto-renewals:reconcile')->hourly()->withoutOverlapping()->onOneServer();
+        // Billing outbox: deliver recorded events (emails, license sync, alerts) each minute.
+        $schedule->command('billing:dispatch-events')->everyMinute()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('billing:reconcile')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+        // Hourly so a gateway's lead time (Razorpay debits after a 36 h notice) is never missed by a day; repeats do nothing new.
+        $schedule->command('billing:run')->hourly()->withoutOverlapping(55)->onOneServer();
         $schedule->command('payments:replay --failed')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer();
         $schedule->command('app:failed-message-delivery')->hourly();
         $schedule->command('seo:generate-files')->hourly();

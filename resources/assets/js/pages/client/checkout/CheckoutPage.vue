@@ -81,15 +81,19 @@
             </fieldset>
 
             <div class="mt-4"><alert componentName="payment" /></div>
+            <!-- What renews and when, before paying -->
+            <div v-if="renews" data-renews-note class="mt-3 flex items-start gap-2.5 rounded-lg border border-solid border-rule-soft bg-white px-3.5 py-3 text-[13px] text-ink-2">
+              <mat-icon icon="fas fa-info-circle" class="mt-0.5 shrink-0 text-ink-3" />
+              <div>
+                <p v-for="r in cartStore.autoRenew" :key="r.product + r.date" class="m-0">{{ __('message.co_auto_renews_on', { product: r.product, date: formatDate(r.date) }) }}</p>
+                <p class="m-0 mt-1 text-ink-3">{{ __('message.co_auto_renew_off_any_time') }}</p>
+              </div>
+            </div>
             <button type="button" data-pay class="client-btn mt-3 !h-12 w-full !text-[16px]"
                     :disabled="!canProceed" :aria-describedby="needsGatewayChoice ? 'proceed-hint' : undefined" @click="proceed">
               <mat-icon :icon="placing || busy ? 'fas fa-circle-notch fa-spin' : 'fas fa-lock'" />{{ payLabel }}
             </button>
-            <p v-if="renews" data-renews-note :class="[note, 'mt-2']">{{ __('message.co_renews_note') }}</p>
             <p v-if="needsGatewayChoice" id="proceed-hint" :class="[note, 'mt-2']">{{ __('message.co_choose_payment_hint') }}</p>
-            <p :class="[note, 'mt-3']">
-              <mat-icon icon="fas fa-shield-alt" class="me-1" />{{ isStripe(selectedGateway) ? __('message.co_card_note') : __('message.co_secure_payments') }}
-            </p>
           </section>
         </div>
 
@@ -185,6 +189,7 @@ import http, { parseErrorMessage } from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { useInvoicePayment } from '@/core/composables/useInvoicePayment'
+import { useDateTime } from '@/core/composables/useDateTime'
 import ClientField from '@/themes/client/components/form/ClientField.vue'
 import ClientCheckbox from '@/themes/client/components/form/ClientCheckbox.vue'
 import BackLink from '../cart/components/BackLink.vue'
@@ -321,6 +326,7 @@ const note = 'm-0 text-center text-xs text-ink-3'
 
 // Each method's name and one line under it.
 const isStripe = name => (name ?? '').toLowerCase() === 'stripe'
+const { formatDate } = useDateTime()
 const GATEWAYS = {
   stripe: { title: 'message.co_card', note: 'message.co_gateway_stripe' },
   razorpay: { title: 'message.co_razorpay', note: 'message.co_gateway_razorpay' },
@@ -359,7 +365,7 @@ watch(selectedGateway, () => { if (showCardForm.value) closeCardForm() })
 // Re-run whenever the invoice id changes — from the cart into its new invoice, from one invoice
 // straight to another, or from an invoice back to plain cart checkout.
 // A new cart order renews automatically when its payment method can (cancel any time from the order)
-const renews = computed(() => mode.value === 'cart' && cartStore.autoRenewGateways.includes(selectedGateway.value))
+const renews = computed(() => mode.value === 'cart' && cartStore.autoRenew.length > 0 && cartStore.autoRenewGateways.includes(selectedGateway.value))
 
 const ownPath = route.path
 watch(invoiceId, async (id) => {

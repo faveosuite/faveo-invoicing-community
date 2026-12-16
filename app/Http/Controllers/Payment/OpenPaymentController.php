@@ -303,7 +303,7 @@ class OpenPaymentController extends Controller
     public function getConfig(): JsonResponse
     {
         $gatewayNames = Plugin::where('status', 1)
-            ->whereIn('name', ['Stripe', 'Razorpay'])
+            ->whereIn('name', array_map(fn (string $n): string => resolve(PaymentService::class)->manager()->gateway($n)->name(), resolve(PaymentService::class)->manager()->names()))
             ->pluck('name');
 
         $gateways = $gatewayNames->map(function ($name): array {

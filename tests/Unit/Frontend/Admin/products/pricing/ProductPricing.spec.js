@@ -13,7 +13,7 @@ import Switch from '@/components/Reusable/FormField/Switch.vue'
 const pricing = {
     product: { id: 5, name: 'Desk', group_id: null },
     currencies: ['USD'],
-    periods: [{ id: 10, name: '1 Month', days: 30 }],
+    periods: [{ id: 10, name: '1 Month', days: 30, kind: 'recurring' }],
     terms: [{ id: 31, name: '1 Month', period_id: 10, days: 30, is_trial: false, status: true, in_use: true, live_licenses: 0, price_description: '',
               prices: { USD: { add_price: '10', renew_price: '10', offer_price: null } }, dates: [] }],
     features: [{ id: 3, code: 'sla', label: 'SLA', type: 'boolean', mode: 'included', value: '1', is_active: true, sellable: true, prices: [[]] }],
@@ -39,7 +39,7 @@ describe('ProductPricing', () => {
     const full = () => ({
         ...pricing,
         currencies: ['USD', 'EUR'],
-        periods: [{ id: 15, name: '14 days', days: 14 }, { id: 10, name: '1 Month', days: 30 }, { id: 1, name: '1 Year', days: 366 }, { id: 14, name: 'One Time', days: 365 }],
+        periods: [{ id: 15, name: '14 days', days: 14, kind: 'trial' }, { id: 10, name: '1 Month', days: 30, kind: 'recurring' }, { id: 1, name: '1 Year', days: 366, kind: 'recurring' }, { id: 14, name: 'One Time', days: 365, kind: 'one_time' }],
         terms: [
             { ...pricing.terms[0], in_use: false, live_licenses: 4, prices: { USD: { add_price: '10', renew_price: '10', offer_price: null }, EUR: { add_price: '9', renew_price: '9', offer_price: null } } },
             { id: 32, name: 'One Time', period_id: 14, days: 365, is_trial: false, status: true, in_use: true, live_licenses: 2, price_description: '',
@@ -125,6 +125,14 @@ describe('ProductPricing', () => {
         expect(w.find('.pp-inactive').text()).toContain('1 Month')
         await button(w, 'message.pricing_restore').trigger('click')
         expect(w.vm.p.terms.value[0].status).toBe(true)
+    })
+
+    it('a renamed one-time period is still one-time: no renewal price asked', async () => {
+        const data = full()
+        data.periods = data.periods.map(x => (x.kind === 'one_time' ? { ...x, name: 'Lifetime' } : x))
+        const w = await page(data)
+        await view(w, 2)
+        expect(w.text()).toContain('message.pricing_no_renew')
     })
 
     it('one time never renews, "14 days" is not offered, and a removed option comes back with Discard', async () => {

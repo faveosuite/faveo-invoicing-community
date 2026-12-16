@@ -4,7 +4,6 @@ namespace App\Plugins\Stripe\Controllers;
 
 use App\ApiKey;
 use App\Http\Controllers\Controller;
-use App\Jobs\CancelGatewaySubscriptionsJob;
 use App\Model\Common\StatusSetting;
 use App\Services\Payment\ProcessingFee;
 use App\Traits\Payment\PostPaymentHandle;
@@ -89,7 +88,7 @@ class SettingsController extends Controller
                 StatusSetting::where('id', 1)->update(['stripe_auto_renewal' => $enabling ? 1 : 0]);
 
                 if (! $enabling) {
-                    dispatch(new CancelGatewaySubscriptionsJob('stripe'));
+                    resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->disableGateway('stripe'); // its customers go back to paying themselves
                 }
             }
 

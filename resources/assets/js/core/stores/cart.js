@@ -27,6 +27,8 @@ export const useCartStore = defineStore('cart', {
         grandTotal: (state) => state.cart?.grand_total ?? 0,
         availableCredit: (state) => state.cart?.available_credit ?? 0,
         autoRenewGateways: (state) => state.cart?.auto_renew_gateways ?? [],
+        /** The cart's products that renew, each with the day it renews. */
+        autoRenew: (state) => state.cart?.auto_renew ?? [],
         billing: (state) => state.cart?.billing ?? null,
     },
     actions: {

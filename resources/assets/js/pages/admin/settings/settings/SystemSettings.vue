@@ -86,6 +86,14 @@
                             <Switch name="autorenewal_status" :value="form.autorenewal_status" :onChange="(val) => form.autorenewal_status = val" />
                         </div>
                     </div>
+                    <h5 class="mt-2 mb-3">{{ __('message.billing_settings') }}</h5>
+                    <div class="row">
+                        <div v-for="f in BILLING_FIELDS" :key="f.name" class="col-md-4 mb-3">
+                            <label :for="`billing-${f.name}`" class="form-label fw-bold">{{ __('message.' + f.label) }}</label>
+                            <input :id="`billing-${f.name}`" v-model="form[f.name]" :type="f.type" class="form-control" :class="{ 'is-invalid': errors[f.name] }" :min="f.min">
+                            <div v-if="errors[f.name]" class="invalid-feedback">{{ errors[f.name] }}</div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="card-footer">
@@ -105,6 +113,15 @@ import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import Switch from '@/components/Reusable/FormField/Switch.vue'
+
+// The billing engine's schedule: reminder, card retries, suspend and end for non-payment.
+const BILLING_FIELDS = [
+    { name: 'billing_reminder_days',  label: 'billing_reminder_days', type: 'number', min: 0 },
+    { name: 'billing_retry_days',     label: 'billing_retry_days',    type: 'text' },
+    { name: 'billing_max_attempts',   label: 'billing_max_attempts',  type: 'number', min: 1 },
+    { name: 'auto_renewal_grace_days', label: 'billing_grace_days',   type: 'number', min: 8 },
+    { name: 'billing_cancel_days',    label: 'billing_cancel_days',   type: 'number', min: 9 },
+]
 
 const COMPONENT = 'system-settings'
 
@@ -126,6 +143,7 @@ const form = reactive({
     language:     null,
     default_currency: null,
     autorenewal_status: false,
+    billing_reminder_days: '', billing_retry_days: '', billing_max_attempts: '', auto_renewal_grace_days: '', billing_cancel_days: '',
 })
 
 const datePreview = computed(() => {
@@ -162,6 +180,7 @@ onMounted(async () => {
         form.language    = languageOptions.value.find(l => l.id === s.language)      ?? null
         form.default_currency = currencyOptions.value.find(c => c.id === s.default_currency) ?? null
         form.autorenewal_status = !!s.autorenewal_status
+        BILLING_FIELDS.forEach(f => { form[f.name] = s[f.name] ?? '' })
     } catch (e) {
         errorHandler(e, COMPONENT)
     } finally {
@@ -193,6 +212,7 @@ async function save() {
         fd.append('language',     form.language?.id    ?? '')
         fd.append('default_currency', form.default_currency?.id ?? '')
         fd.append('autorenewal_status', form.autorenewal_status ? 1 : 0)
+        BILLING_FIELDS.forEach(f => fd.append(f.name, form[f.name] ?? ''))
         fd.append('_method', 'PATCH')
 
         const res = await http.post(`/settings/datetime-data`, fd, {

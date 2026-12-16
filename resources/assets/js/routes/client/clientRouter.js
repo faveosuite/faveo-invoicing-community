@@ -46,6 +46,7 @@ const routes = [
     { path: '/my-orders',    meta: { title: 'My Orders', ownTitle: true },       component: () => import('@/pages/client/orders/OrderIndex.vue') },
     { path: '/my-order/:id', meta: { title: 'Order Details',   ownTitle: true, sidebar: false, back: { to: '/my-orders', titleKey: 'message.my_orders' } }, component: () => import('@/pages/client/orders/OrderShow.vue') },
     { path: '/my-invoices',  meta: { title: 'My Invoices', ownTitle: true },     component: () => import('@/pages/client/invoices/InvoiceIndex.vue') },
+    { path: '/payment-methods', meta: { title: 'Payment methods', titleKey: 'message.billing_payment_methods', ownTitle: true }, component: () => import('@/pages/client/billing/PaymentMethods.vue') },
     { path: '/my-invoice/:id', meta: { title: 'Invoice Details', ownTitle: true, sidebar: false, back: { to: '/my-invoices', titleKey: 'message.my_invoices' } }, component: () => import('@/pages/client/invoices/InvoiceShow.vue') },
     // Account settings: one full-width page, a tab per section (reached from the navbar profile menu)
     { path: '/my-profile', meta: { ownTitle: true, sidebar: false }, component: () => import('@/pages/client/profile/ProfileShell.vue'), children: [

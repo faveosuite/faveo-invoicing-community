@@ -215,56 +215,74 @@ HTML,
 <p>Start with payments needing review and auto-renewals waiting for action.</p>
 HTML,
 
-    // Auto-renewal
-    'auto_subscription_going_to_end' => $customer(<<<HTML
-<p class="lead">Your <strong>{{product}}</strong> subscription will renew automatically. No action is needed. Here’s what to expect:</p>
+    // Renewals (billing engine)
+    'renewal_upcoming' => $customer(<<<HTML
+<p class="lead">Your <strong>{{product}}</strong> subscription (order {{number}}) renews on <strong>{{date}}</strong> for <strong>{{total}}</strong>.</p>
 {{details}}
-<p>To change your payment method or turn off auto-renewal, visit your order before the renewal date.</p>
+<p>{{note}}</p>
+<p>To change your payment method, turn auto-renewal on or off, or cancel, visit your order before the renewal date.</p>
 {$button('Manage renewal')}
 HTML),
-    'auto_renewal_finish_setup' => $customer(<<<HTML
-<p class="lead">You’re one step away. Approve your payment method to turn on auto-renewal for <strong>{{product}}</strong>.</p>
+    'renewal_pay_manually' => $customer(<<<HTML
+<p class="lead">We couldn’t take the <strong>{{total}}</strong> renewal for <strong>{{product}}</strong> (order {{number}}) automatically.</p>
+<p>{{reason}}</p>
+{$button('Pay now')}
+HTML),
+    'renewal_payment_failed' => $customer(<<<HTML
+<p class="lead">We couldn’t charge <strong>{{total}}</strong> for the renewal of <strong>{{product}}</strong> (order {{number}}).</p>
 {{details}}
-{$button('Complete setup')}
-<p>If the link has expired, you can start again from your order.</p>
+<p>{{next_retry}}</p>
+{$button('Pay now')}
+<p>Card expired or changed? <a href="{{update_url}}">Update your payment method</a> and we’ll try again right away.</p>
+HTML),
+    'renewal_action_required' => $customer(<<<HTML
+<p class="lead">Your bank needs you to approve the <strong>{{total}}</strong> renewal payment for <strong>{{product}}</strong> (order {{number}}).</p>
+{{details}}
+{$button('Approve payment')}
+<p>Please approve it by <strong>{{deadline}}</strong> to keep your service running.</p>
+HTML),
+    'payment_method_expiring' => $customer(<<<HTML
+<p class="lead">Your <strong>{{method}}</strong> stops working on <strong>{{date}}</strong>, before your next renewal.</p>
+<p>Add a new card or mandate now so your renewal goes through without interruption.</p>
+{$button('Update payment method')}
+HTML),
+    'payment_method_invalid' => $customer(<<<HTML
+<p class="lead">We can no longer charge your <strong>{{method}}</strong> ({{reason}}).</p>
+<p>Renewals that used it will need a new payment method. Add one now to keep auto-renewal working.</p>
+{$button('Add payment method')}
+HTML),
+    'subscription_past_due' => $customer(<<<HTML
+<p class="lead">The <strong>{{total}}</strong> renewal for <strong>{{product}}</strong> (order {{number}}) is overdue.</p>
+<p>Your service continues for now. Please pay before <strong>{{date}}</strong> to avoid a suspension.</p>
+{$button('Pay now')}
+HTML),
+    'subscription_suspended' => $customer(<<<HTML
+<p class="lead">Your <strong>{{product}}</strong> service (order {{number}}) is suspended because the <strong>{{total}}</strong> renewal is unpaid.</p>
+<p>Pay now and it is restored straight away.</p>
+{$button('Pay now')}
+HTML),
+    'subscription_cancel_scheduled' => $customer(<<<HTML
+<p class="lead">Your <strong>{{product}}</strong> subscription (order {{number}}) will end on <strong>{{date}}</strong>. It won’t be renewed or charged again.</p>
+<p>Changed your mind? You can keep it from your order any time before that date.</p>
+{$button('Keep my subscription')}
+HTML),
+    'subscription_cancel_undone' => $customer(<<<HTML
+<p class="lead">Your <strong>{{product}}</strong> subscription (order {{number}}) will continue and renew as usual after <strong>{{date}}</strong>.</p>
+{$button('View my order')}
+HTML),
+    'subscription_cancelled' => $customer(<<<HTML
+<p class="lead">Your <strong>{{product}}</strong> subscription (order {{number}}) has ended. {{reason}}</p>
+<p>You can renew it from your order whenever you need it again.</p>
+{$button('View my order')}
 HTML),
     'auto_renewal_on' => $customer(<<<HTML
-<p class="lead">Auto-renewal is now on for <strong>{{product}}</strong> (order {{number}}). We’ll renew it automatically, so there’s no interruption.</p>
-{{details}}
+<p class="lead">Auto-renewal is now on for <strong>{{product}}</strong> (order {{number}}). We’ll charge your <strong>{{method}}</strong> when it renews on <strong>{{date}}</strong>.</p>
 <p>You can change the payment method or turn off auto-renewal from your order at any time.</p>
 {$button('Manage auto-renewal')}
 HTML),
-    'auto_renewal_action_required' => $customer(<<<HTML
-<p class="lead">Your bank needs you to approve the renewal payment for <strong>{{product}}</strong> (order {{number}}).</p>
-{{details}}
-<p>{{guidance}}</p>
-{$button('Approve payment')}
-<p>Please approve it by <strong>{{deadline}}</strong> to keep your subscription active.</p>
-HTML),
-    'auto_renewal_payment_failed' => $customer(<<<HTML
-<p class="lead">We couldn’t charge your payment method for the renewal of <strong>{{product}}</strong> (order {{number}}).</p>
-<table class="details">
-<tr><th scope="row">Reason</th><td>{{reason}}</td></tr>
-<tr><th scope="row">Renew by</th><td>{{deadline}}</td></tr>
-</table>
-<p>Please update your payment method or renew manually before {{deadline}} to avoid interruption.</p>
-{$button('Update payment method')}
-HTML),
-    'auto_renewal_amount_changed' => $customer(<<<HTML
-<p class="lead">Your next renewal for <strong>{{product}}</strong> will be <strong>{{total}}</strong> (previously <strong>{{old_total}}</strong>) to reflect your current plan and add-ons.</p>
-{{details}}
-<p>No action is needed. To make changes, visit your order before the renewal date.</p>
-{$button('View my order')}
-HTML),
-    'auto_renewal_amount_approve' => $customer(<<<HTML
-<p class="lead">Your next renewal for <strong>{{product}}</strong> is now <strong>{{total}}</strong> (previously <strong>{{old_total}}</strong>). Your bank needs your approval for the new amount.</p>
-{{details}}
-{$button('Approve new amount')}
-<p>If you don’t approve it before the renewal date, auto-renewal may not complete.</p>
-HTML),
-    'auto_renewal_cancelled' => $customer(<<<HTML
+    'auto_renewal_off' => $customer(<<<HTML
 <p class="lead">Auto-renewal is now off for <strong>{{product}}</strong> (order {{number}}). {{reason}}</p>
-<p>Your current coverage stays active until its end date. You can renew manually or turn auto-renewal back on from your order.</p>
+<p>Your current coverage stays active until its end date. You can pay the renewal yourself or turn auto-renewal back on from your order.</p>
 {$button('View my order')}
 HTML),
 

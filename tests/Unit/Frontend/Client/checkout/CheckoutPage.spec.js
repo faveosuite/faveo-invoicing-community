@@ -252,11 +252,16 @@ describe('CheckoutPage.vue — proceed()', () => {
     })
 
     it('turns renewal on, with no question, when the payment method can renew', async () => {
-        wrapper = createWrapper({ ...cartStateWithItems, cart: { ...cartStateWithItems.cart, auto_renew_gateways: ['stripe'] } })
+        wrapper = createWrapper({ ...cartStateWithItems, cart: { ...cartStateWithItems.cart, auto_renew_gateways: ['stripe'],
+            auto_renew: [{ product: 'Helpdesk SME', date: '2027-12-18' }] } })
         axiosMock.onPost('/my-cart/place-order').reply(200, { data: { invoice_id: 99 } })
         wrapper.vm.selectedGateway = 'stripe'
         await wrapper.vm.$nextTick()
-        expect(wrapper.text()).toContain('message.co_renews_note')
+        const box = wrapper.find('[data-renews-note]')
+        expect(box.text()).toContain('message.co_auto_renews_on')
+        expect(box.text()).toContain('message.co_auto_renew_off_any_time')
+        expect(wrapper.text()).not.toContain('message.co_renews_note')
+        expect(wrapper.text()).not.toContain('message.co_card_note')
 
         await wrapper.vm.proceed()
         await flushPromises()
@@ -269,7 +274,7 @@ describe('CheckoutPage.vue — proceed()', () => {
         await wrapper.vm.proceed()
         await flushPromises()
         expect(JSON.parse(axiosMock.history.post[0].data).auto_renew_opt_in).toBe(false)
-        expect(wrapper.text()).not.toContain('message.co_renews_note')
+        expect(wrapper.find('[data-renews-note]').exists()).toBe(false)
     })
 
     it('proceed resets placing to false on API error', async () => {

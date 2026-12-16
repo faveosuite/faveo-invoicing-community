@@ -81,7 +81,7 @@
                         <dd class="m-0 text-sm text-ink-1">{{ order.current_plan || '—' }}</dd>
                     </div>
                     <div>
-                        <dt :class="ui.label">{{ order.is_subscribed && order.license_ends_at ? __('message.order_renews') : __('message.order_ends') }}</dt>
+                        <dt :class="ui.label">{{ order.renewal?.collection === 'auto' && !order.renewal?.cancel_at && order.license_ends_at ? __('message.order_renews') : __('message.order_ends') }}</dt>
                         <dd class="m-0 text-sm"><EndDate :date="order.license_ends_at" /></dd>
                     </div>
                     <div>
@@ -235,37 +235,9 @@
                                     </div>
                                 </dl>
 
-                                <!-- Auto-renewal: the switch only moves once enabling/disabling succeeds -->
-                                <div v-if="showAutoRenewTab" :class="ui.subBlock">
-                                    <div class="mb-1 flex items-center justify-between gap-3">
-                                        <label class="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink-1" for="auto-renew-switch">
-                                            {{ __('message.auto_renewal') }}
-                                            <span :class="[ui.pill, AR_CHIP[ar?.state] ?? PILL.muted]">{{ ar?.state_label ?? __('message.inactive') }}</span>
-                                        </label>
-                                        <!-- A switch: the checkbox is the control, the track is drawn from its state -->
-                                        <span class="relative inline-flex shrink-0">
-                                            <input id="auto-renew-switch" type="checkbox" role="switch" class="peer absolute inset-0 m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
-                                                   :checked="order.is_subscribed" :disabled="renewalBusy" @click.prevent="onAutoRenewToggleClick">
-                                            <span class="pointer-events-none h-5 w-9 rounded-full bg-rule transition-colors peer-checked:bg-portal-header peer-focus-visible:ring-2 peer-focus-visible:ring-portal-header/40 peer-disabled:opacity-50"></span>
-                                            <span class="pointer-events-none absolute start-0.5 top-0.5 size-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4 rtl:peer-checked:-translate-x-4"></span>
-                                        </span>
-                                    </div>
-                                    <template v-if="ar?.state_label && ar.state !== 'cancelled'">
-                                        <p v-if="ar.next_charge_at" class="m-0 text-[13px] text-ink-3">
-                                            {{ ar.payment_method_label
-                                                ? __('message.auto_renewal_next_charge_line', { amount: ar.next_charge_amount ?? '', date: formatDate(ar.next_charge_at), method: ar.payment_method_label })
-                                                : __('message.auto_renewal_next_charge_short', { amount: ar.next_charge_amount ?? '', date: formatDate(ar.next_charge_at) }) }}
-                                        </p>
-                                        <p v-if="ar.status_reason" class="m-0 text-[13px] text-state-bad-ink">{{ ar.status_reason }}</p>
-                                        <div class="mt-2 flex flex-wrap gap-2">
-                                            <a v-if="ar.action_url" :href="ar.action_url" target="_blank" rel="noopener" class="client-btn client-btn-sm no-underline">{{ __('message.auto_renewal_approve_payment') }}</a>
-                                            <button v-if="ar.state === 'setting_up'" type="button" class="client-btn client-btn-sm" :disabled="renewalBusy" @click="startV2('enable', { gateway: ar.gateway })">{{ __('message.auto_renewal_finish') }}</button>
-                                            <button v-if="ar.can_change_payment_method" type="button" class="client-btn-alt client-btn-sm" :disabled="renewalBusy" @click="openChangeMethod">{{ __('message.auto_renewal_change_method') }}</button>
-                                        </div>
-                                    </template>
-                                    <p v-else class="m-0 text-[13px] text-ink-3">{{ __('message.auto_renewal_description') }}</p>
-                                </div>
-                                <p v-if="!order.can_renew && !order.is_subscribed" class="m-0 mt-3 rounded-md bg-page px-3 py-2 text-[13px] text-ink-3">{{ renewUnavailable }}</p>
+                                <!-- How this order renews (billing): auto from a saved method or paid by the customer, cancel/undo, renew now -->
+                                <RenewalCard v-if="order.renewal" :orderId="orderId" v-model:renewal="order.renewal" />
+                                <p v-if="!order.can_renew && order.renewal?.collection !== 'auto'" class="m-0 mt-3 rounded-md bg-page px-3 py-2 text-[13px] text-ink-3">{{ renewUnavailable }}</p>
                             </section>
 
                             <!-- Licensed kinds: the plan's limits, each with a way to get more -->
@@ -532,75 +504,6 @@
                 </template>
             </modal>
 
-        <!-- ── Enable Auto Renewal: gateway selection modal ──── -->
-        <modal v-if="showRenewalModal" :showModal="showRenewalModal" :onClose="closeRenewalModal" :showCloseBtn="false">
-            <template #title><h2 :class="ui.modalTitle">{{ __('message.auto_renewal') }}</h2></template>
-            <template #fields>
-                <alert componentName="auto-renew-modal" />
-                <dynamic-select name="gateway" panel="client" :required="true" :clearable="false"
-                                :label="__('message.select_payment')"
-                                :elements="gatewayOptions"
-                                :value="gatewayOptions.find(g => g.id === selectedGateway) ?? null"
-                                :onChange="(v) => selectedGateway = v?.id ?? ''" />
-                <button v-if="offerRenewWithOptIn" type="button" class="client-btn-alt client-btn-sm mt-3"
-                        @click="closeRenewalModal(); renewWithOptIn = true; showRenewModal = true">
-                    {{ __('message.auto_renewal_renew_and_turn_on') }}
-                </button>
-            </template>
-            <template #controls>
-                <button type="button" class="client-btn-alt" @click="closeRenewalModal">{{ __('message.cancel') }}</button>
-                <button type="button" class="client-btn" :disabled="renewalBusy"
-                        @click="renewalModalMode === 'change' && selectedGateway ? startV2('payment-method', { gateway: selectedGateway }) : enableAutoRenewal()">
-                    <mat-icon :icon="renewalBusy ? 'fas fa-circle-notch fa-spin' : 'fas fa-toggle-on'" />{{ renewalModalMode === 'change' ? __('message.auto_renewal_continue') : __('message.enable') }}
-                </button>
-            </template>
-        </modal>
-
-        <!-- ── Stripe card modal for renewal ──────────────────── -->
-        <modal :showModal="showStripeRenewalModal" :onClose="closeStripeRenewalModal" :showCloseBtn="false" :showControls="false" classname="modal-md">
-            <template #title>
-                <div class="flex w-full items-center justify-between gap-3">
-                    <h2 :class="ui.modalTitle">{{ __('message.enter_card_details') }}</h2>
-                    <div class="flex gap-1">
-                        <img :src="`${baseUrl}/images/logo/cards/visa.svg`" width="30" alt="Visa" height="20">
-                        <img :src="`${baseUrl}/images/logo/cards/mastercard.svg`" width="30" alt="Mastercard" height="20">
-                        <img :src="`${baseUrl}/images/logo/cards/amex.svg`" width="30" alt="American Express" height="20">
-                    </div>
-                </div>
-            </template>
-            <template #fields>
-                <div class="pb-2">
-                    <alert componentName="stripe-renewal-modal" />
-
-                    <div class="mb-4">
-                        <label for="renewal-card-number" class="client-auth-label" @click="renewalCard.focus('number')">{{ __('message.card_number') }}</label>
-                        <div id="renewal-card-number" :class="[ui.cardInput, renewalCardErrors.number ? 'field-danger' : 'border-[#d1d5dc]']"></div>
-                        <span v-if="renewalCardErrors.number" :class="ui.error">{{ renewalCardErrors.number }}</span>
-                    </div>
-
-                    <div class="mb-4 grid grid-cols-2 gap-3">
-                        <div>
-                            <label for="renewal-card-expiry" class="client-auth-label" @click="renewalCard.focus('expiry')">{{ __('message.expiry_date') }}</label>
-                            <div id="renewal-card-expiry" :class="[ui.cardInput, renewalCardErrors.expiry ? 'field-danger' : 'border-[#d1d5dc]']"></div>
-                            <span v-if="renewalCardErrors.expiry" :class="ui.error">{{ renewalCardErrors.expiry }}</span>
-                        </div>
-                        <div>
-                            <label for="renewal-card-cvc" class="client-auth-label" @click="renewalCard.focus('cvc')">{{ __('message.cvc') }}</label>
-                            <div id="renewal-card-cvc" :class="[ui.cardInput, renewalCardErrors.cvc ? 'field-danger' : 'border-[#d1d5dc]']"></div>
-                            <span v-if="renewalCardErrors.cvc" :class="ui.error">{{ renewalCardErrors.cvc }}</span>
-                        </div>
-                    </div>
-
-                    <p class="m-0 mb-3 text-[13px] text-ink-3">{{ __('message.auto_renewal_card_saved_note') }}</p>
-
-                    <button type="button" class="client-auth-btn" :disabled="stripeRenewalBusy" @click="payRenewalStripe">
-                        <i v-if="stripeRenewalBusy" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
-                        {{ stripeRenewalBusy ? __('message.please_wait') : __('message.auto_renewal_save_card') }}
-                    </button>
-                </div>
-            </template>
-        </modal>
-
         <!-- ── Reissue License confirmation ───────────────────────── -->
         <modal v-if="showReissueModal" :showModal="showReissueModal" :onClose="() => showReissueModal = false" :showCloseBtn="false">
             <template #title><h2 :class="ui.modalTitle">{{ __('message.are_you_sure') }}</h2></template>
@@ -623,18 +526,6 @@
                 <button type="button" class="client-btn-alt" @click="removingInstall = null">{{ __('message.cancel') }}</button>
                 <button type="button" class="client-btn" :disabled="removeBusy" @click="removeInstall">
                     <mat-icon v-if="removeBusy" icon="fas fa-circle-notch fa-spin" />{{ __('message.order_install_remove') }}
-                </button>
-            </template>
-        </modal>
-
-        <!-- ── Disable Auto-Renewal confirmation ─────────────────── -->
-        <modal v-if="showDisableRenewalModal" :showModal="showDisableRenewalModal" :onClose="closeDisableRenewalModal" :showCloseBtn="false">
-            <template #title><h2 :class="ui.modalTitle">{{ __('message.disable_auto_renewal') }}</h2></template>
-            <template #fields><p class="m-0 text-sm text-ink-2">{{ __('message.disable_auto_renewal_confirm') }}</p></template>
-            <template #controls>
-                <button type="button" class="client-btn-alt" @click="closeDisableRenewalModal">{{ __('message.cancel') }}</button>
-                <button type="button" class="client-btn border-state-bad bg-state-bad" :disabled="renewalBusy" @click="confirmDisableRenewal">
-                    <mat-icon :icon="renewalBusy ? 'fas fa-circle-notch fa-spin' : 'fas fa-toggle-off'" />{{ __('message.disable') }}
                 </button>
             </template>
         </modal>
@@ -709,10 +600,10 @@ import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { errorHandler, successHandler } from '@/helpers/responseHandler.js'
 import { useAlertStore } from '@/core/stores/alert'
-import { useLoaderStore } from '@/core/stores/loader'
 import ClientField from '@/themes/client/components/form/ClientField.vue'
 import { makeRequestAdapter, paginatedResponse } from '@/helpers/tableUtils'
 import RenewModal from './components/RenewModal.vue'
+import RenewalCard from './components/RenewalCard.vue'
 import WhatsappPanel from './components/WhatsappPanel.vue'
 import ExtrasPanel from './components/ExtrasPanel.vue'
 import BuyExtraModal from './components/BuyExtraModal.vue'
@@ -726,7 +617,6 @@ import EndDate from './components/EndDate.vue'
 import { useDownload } from '@/core/composables/useDownload'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
-import { useStripeCard, loadScript } from '@/core/composables/useStripeCard'
 
 const { formatDate } = useDateTime()
 const baseUrl = useBaseUrl()
@@ -1048,193 +938,10 @@ const domainBusy = ref(false)
 const planBusy   = ref(false)
 
 const alertStore = useAlertStore()
-const loaderStore = useLoaderStore()
 
 const showCloudTab      = computed(() => !!order.value?.can_manage_cloud)
-// While v2 auto-renewal is live the order can't be renewed by hand, but the tab must stay to manage it.
-const showAutoRenewTab  = computed(() => !!order.value?.autorenewal_enabled && (!!order.value?.can_renew || !!order.value?.auto_renewal?.state_label))
-
-/* ── Auto Renewal ─────────────────────────────────────────── */
-const showRenewalModal = ref(false)
-const renewalBusy      = ref(false)
-const selectedGateway  = ref('')
-
-// The click is prevented so the native checkbox never flips on its own —
-// enabling needs a gateway pick + the gateway's approval, disabling needs
-// confirmation, so the switch only visually moves once order.is_subscribed
-// itself changes (on modal success), not just because it was clicked.
-function onAutoRenewToggleClick() {
-    if (order.value?.is_subscribed) {
-        showDisableRenewalModal.value = true
-    } else {
-        renewalModalMode.value = 'enable'
-        showRenewalModal.value = true
-    }
-}
-
-/* ── Auto renewal: one approval, made when it is turned on ─ */
-const ar                  = computed(() => order.value?.auto_renewal ?? null)
-const AR_CHIP             = { active: PILL.good, setting_up: 'bg-portal-tint text-portal-header', action_required: PILL.bad, past_due: PILL.bad }
-const renewalModalMode    = ref('enable')   // 'enable' | 'change'
-const offerRenewWithOptIn = ref(false)
-const renewWithOptIn      = ref(false)
-let v2Action              = null            // 'enable' | 'payment-method' while an approval is open
-
-function openChangeMethod() {
-    renewalModalMode.value = 'change'
-    selectedGateway.value  = ar.value?.gateway ?? ''
-    showRenewalModal.value = true
-}
-
-function applySummary(summary) {
-    if (!summary) return
-    order.value.auto_renewal  = summary
-    order.value.is_subscribed = !['cancelled', 'inactive'].includes(summary.state)
-}
-
-async function startV2(action, body) {
-    renewalBusy.value = true
-    try {
-        const { data } = await http.post(`/auto-renewal/${orderId.value}/${action}`, body)
-        applySummary(data.data?.auto_renewal)
-        closeRenewalModal()
-        const approval = data.data?.approval
-        v2Action = action
-        if (!approval) return
-        if (approval.type === 'stripe_setup_intent') {
-            await openSetupStripeModal(approval.client_config)
-        } else if (approval.type === 'razorpay_subscription') {
-            await openRenewalRazorpayPopup({ ...approval.client_config, subscription_id: approval.reference })
-        } else if (approval.url) {
-            globalThis.location.href = approval.url
-        }
-    } catch (e) {
-        offerRenewWithOptIn.value = e?.response?.status === 422 && action === 'enable'
-        alertStore.setAlert({ message: e?.response?.data?.message ?? __('message.something_went_wrong'), type: 'danger', component_name: 'auto-renew-modal' })
-        showRenewalModal.value = true
-    } finally {
-        renewalBusy.value = false
-    }
-}
-
-async function finalizeV2(body) {
-    loaderStore.startLoader('renewal-verify')
-    try {
-        const url = v2Action === 'payment-method' ? 'payment-method/confirm' : 'confirm'
-        const res = await http.post(`/auto-renewal/${orderId.value}/${url}`, body)
-        applySummary(res.data?.data?.auto_renewal)
-        closeStripeRenewalModal()
-        alertStore.setAlert({ message: __(v2Action === 'payment-method' ? 'message.auto_renewal_method_changed' : 'message.auto_renewal_turned_on'), type: 'success', component_name: 'client-page' })
-    } catch (e) {
-        closeStripeRenewalModal()
-        errorHandler(e, 'client-page')
-    } finally {
-        v2Action = null
-        stripeRenewalBusy.value = false
-        loaderStore.stopLoader('renewal-verify')
-    }
-}
-
-async function openSetupStripeModal(config) {
-    renewalClientSecret = config.client_secret
-    await renewalCard.load(config.publishable_key)
-    alertStore.unsetAlert()
-    showStripeRenewalModal.value = true
-
-    await new Promise(r => setTimeout(r, 100))
-    renewalCard.mount('renewal-card')
-}
-
-const gatewayOptions = computed(() => {
-    const active = (order.value?.available_gateways ?? []).map(g => g.toLowerCase())
-    const all = [
-        { id: 'stripe',   name: __('message.stripe') },
-        { id: 'razorpay', name: __('message.razorpay') },
-    ]
-    return active.length ? all.filter(g => active.includes(g.id)) : all
-})
-
-// Stripe card renewal state
-const showStripeRenewalModal = ref(false)
-const stripeRenewalBusy      = ref(false)
-const renewalCard            = useStripeCard()
-const renewalCardErrors      = renewalCard.errors
-
-function closeRenewalModal() {
-    alertStore.unsetAlert()
-    showRenewalModal.value    = false
-    selectedGateway.value     = ''
-    offerRenewWithOptIn.value = false
-}
-
-function closeStripeRenewalModal() {
-    alertStore.unsetAlert()
-    showStripeRenewalModal.value = false
-    stripeRenewalBusy.value = false
-}
-
-const showDisableRenewalModal = ref(false)
-
-function closeDisableRenewalModal() {
-    showDisableRenewalModal.value = false
-}
-
-async function confirmDisableRenewal() {
-    renewalBusy.value = true
-    closeDisableRenewalModal()
-    try {
-        const res = await http.post(`/auto-renewal/${orderId.value}/disable`)
-        order.value.is_subscribed = false
-        order.value.auto_renewal  = { ...ar.value, state: 'cancelled', state_label: null, can_change_payment_method: false }
-        successHandler(res, 'client-page')
-    } catch (e) {
-        errorHandler(e, 'client-page')
-    } finally {
-        renewalBusy.value = false
-    }
-}
-
-function enableAutoRenewal() {
-    if (!selectedGateway.value) return missing(__('message.choose_gateway_first'), 'auto-renew-modal')
-    return startV2('enable', { gateway: selectedGateway.value })
-}
-
-async function openRenewalRazorpayPopup(config) {
-    await loadScript('https://checkout.razorpay.com/v1/checkout.js')
-    // Opens against the already-created subscription: the customer authorizes the mandate here.
-    const options = { ...config }
-    options.handler = (response) => finalizeV2({
-        razorpay_subscription_id: response.razorpay_subscription_id,
-        razorpay_payment_id:      response.razorpay_payment_id,
-        razorpay_signature:       response.razorpay_signature,
-    })
-    options.modal = { ondismiss: () => { renewalBusy.value = false } }
-    new globalThis.Razorpay(options).open()
-}
-
-let renewalClientSecret = null
-
-// Save the card on the subscription's SetupIntent (one 3DS prompt at most), no charge now.
-async function payRenewalStripe() {
-    if (renewalCard.validate()) return
-
-    stripeRenewalBusy.value = true
-    alertStore.unsetAlert()
-    try {
-        const { setupIntent, error } = await renewalCard.confirmSetup(renewalClientSecret, {
-            name: order.value?.client_name ?? undefined, email: order.value?.client_email ?? undefined,
-        })
-        const done = setupIntent?.status === 'succeeded' || error?.setup_intent?.status === 'succeeded'
-        if (done) return finalizeV2({ setup_intent: setupIntent?.id ?? error.setup_intent.id })
-        closeStripeRenewalModal()
-        alertStore.setAlert({ message: error?.message ?? __('message.err_msg'), type: 'danger', component_name: 'client-page' })
-    } catch (e) {
-        closeStripeRenewalModal()
-        errorHandler(e, 'client-page')
-    } finally {
-        stripeRenewalBusy.value = false
-    }
-}
+// "Renew and turn on auto-renewal": the renew modal asks the checkout to keep the card for later.
+const renewWithOptIn = ref(false)
 
 const { downloadFile } = useDownload('client-page')
 // Same row actions as the invoice list

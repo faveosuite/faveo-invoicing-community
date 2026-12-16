@@ -2,6 +2,10 @@
 
 namespace App\Services\Payment;
 
+use Illuminate\Support\Facades\Log;
+use App\Model\Product\Subscription;
+use App\Billing\Subscriptions\SubscriptionActions;
+use App\Billing\Payments\PaymentMethodService;
 use App\Http\Controllers\Common\SettingsController;
 use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\User\AdvanceSearchController;
@@ -15,7 +19,6 @@ use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Support\Money;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\Traits\Payment\PostPaymentHandle;
 use App\User;
 use Exception;
@@ -182,6 +185,11 @@ class InvoicePaymentService
      */
     public function start(Invoice $invoice, string $gateway, bool $useCredit = false): PaymentSession
     {
+        // A charge on the customer's saved method may still take this money: paying again now would charge twice.
+        if (PaymentAttempt::where('payable_type', Invoice::class)->where('payable_id', $invoice->id)->whereNotNull('trigger')
+            ->where('status', PaymentAttempt::COLLECTING)->get()->contains(fn (PaymentAttempt $a): bool => $a->blocksNewCharge())) {
+            throw new Exception(__('message.billing_charge_in_progress'));
+        }
         $this->ensureCouponNotUsedUp($invoice);
 
         $creditApplied = $useCredit ? $this->creditApplied($invoice) : 0;
@@ -191,18 +199,19 @@ class InvoicePaymentService
         // one (two Razorpay orders for one invoice can both be paid). Stripe gets this from its
         // idempotency key.
         $amountMinor = Money::toMinor($request->amount, $request->currency);
-        $open = strtolower($gateway) === 'stripe' ? null : PaymentAttempt::where('payable_type', Invoice::class)
+        $cardElement = $this->payments->checkoutFlow($gateway) === 'card_element';
+        $open = $cardElement ? null : PaymentAttempt::where('payable_type', Invoice::class)
             ->where('payable_id', $invoice->id)->where('gateway', strtolower($gateway))->where('status', PaymentAttempt::STARTED)
             ->where('amount_minor', $amountMinor)->where('currency', $request->currency)->where('credit_applied', $creditApplied)
             ->latest('id')->first();
-        $resumed = $open ? $this->payments->resumePayment($gateway, $open->gateway_reference, $request) : null;
+        $resumed = $open ? $this->payments->resumePayment($gateway, (string) $open->gateway_reference, $request) : null;
         if ($resumed) {
             return $resumed;
         }
 
         // Stripe uses a PaymentIntent so the SPA can collect card details in its
         // own UI; Razorpay opens its Checkout via the standard createPayment.
-        $session = strtolower($gateway) === 'stripe'
+        $session = $cardElement
             ? $this->payments->startCardPayment($gateway, $request)
             : $this->payments->start($gateway, $request);
 
@@ -355,9 +364,8 @@ class InvoicePaymentService
      * Turn a checkout-time auto-renewal opt-in into an active one, using the
      * card just saved on this purchase's PaymentIntent (setup_future_usage was
      * requested in {@see invoiceRequest} when the invoice carries the flag).
-     * Razorpay can't save a card from a one-time payment the way Stripe can —
-     * its side of this is handled separately, right after order fulfilment
-     * (see {@see PostPaymentService::handlePurchase}).
+     * Razorpay: the purchase order was created as a mandate registration
+     * (card or UPI), so the payment carries the token renewals charge.
      *
      * Never lets a failure here fail the purchase itself — auto-renewal is a
      * bonus, not a requirement of a successful purchase.
@@ -388,8 +396,21 @@ class InvoicePaymentService
         if (! $user instanceof User) {
             return;
         }
+        // The card paid with was saved for later (setup_future_usage): keep it, and renew these orders with it.
+        try {
+            $method = resolve(PaymentMethodService::class)->complete($user, $gateway, (string) $result->reference, fromOwnCheckout: true);
+        } catch (Throwable $e) {
+            Log::info('Auto-renewal opt-in: payment method not saved', ['invoice' => $invoice->id, 'gateway' => $gateway, 'error' => $e->getMessage()]);
+
+            return;
+        }
         foreach ($invoice->orders()->whereHas('subscription')->get() as $order) {
-            resolve(AutoRenewalManager::class)->optIn($order, $user, strtolower($gateway), $result->reference);
+            $sub = Subscription::where('order_id', $order->id)->first();
+            try {
+                $sub instanceof Subscription && resolve(SubscriptionActions::class)->enableAuto($sub, $method);
+            } catch (Throwable $e) {
+                Log::info('Auto-renewal opt-in refused', ['order' => $order->id, 'error' => $e->getMessage()]);
+            }
         }
     }
 
@@ -442,14 +463,40 @@ class InvoicePaymentService
                 'user_id' => (int) $invoice->user_id,
                 'credit_applied' => $creditApplied,
             ],
-            saveForFutureUse: (bool) ($invoice->metadata['auto_renew_opt_in'] ?? false),
+            saveForFutureUse: ($mandateMax = $this->mandateMax($invoice)) !== null,
+            mandateMaxMinor: $mandateMax,
         );
+    }
+
+    /**
+     * For an auto-renewal purchase, the renewal mandate's maximum: from the largest product on the
+     * invoice that renews (with its share of tax), as each renews and is charged on its own. Null
+     * when auto-renewal was not chosen or nothing on the invoice renews (nothing to save then).
+     */
+    private function mandateMax(Invoice $invoice): ?int
+    {
+        if (! ($invoice->metadata['auto_renew_opt_in'] ?? false)) {
+            return null;
+        }
+        $items = $invoice->invoiceItem()->get();
+        $plans = \App\Model\Payment\Plan::with('periods')->whereIn('id', $items->pluck('plan_id')->filter())->get()->keyBy('id');
+        $largest = (float) $items->filter(fn ($item): bool => $plans->get((int) $item->plan_id)?->renews() === true)->max('subtotal');
+        if ($largest <= 0) {
+            return null;
+        }
+        $net = (float) $items->sum('subtotal');
+        $withTax = $net > 0 ? $largest * (float) $invoice->grand_total / $net : $largest;
+
+        return \App\Billing\Payments\PaymentMethodService::mandateMaxFor(Money::toMinor($withTax, (string) $invoice->currency), (string) $invoice->currency);
     }
 
     /** Amount actually payable now: outstanding balance (less any previewed credit) plus the gateway's processing fee. */
     private function amountDue(Invoice $invoice, string $gateway, float $creditApplied = 0): float
     {
-        return ProcessingFee::addTo(max(0, $this->outstanding($invoice) - $creditApplied), $gateway);
+        $base = max(0, $this->outstanding($invoice) - $creditApplied);
+
+        // A renewal invoice issued for automatic collection already includes its gateway fee.
+        return filled($invoice->processing_fee) && $invoice->billing_reason === 'renewal' ? $base : ProcessingFee::addTo($base, $gateway);
     }
 
     /**

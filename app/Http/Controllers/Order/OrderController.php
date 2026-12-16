@@ -22,7 +22,6 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Policies\OrderPolicy;
 use App\Services\OrderEmails;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
 use Auth;
 use Exception;
@@ -281,7 +280,9 @@ class OrderController extends BaseOrderController
             'license_missing' => $kind !== 'service' && ! License::where('license_order_number', $order->number)->exists(),
             'cloud_domain' => $kind === 'cloud' ? $order->installedDomains()->first() : null,
             'is_subscribed' => $order->subscription?->is_subscribed,
-            'auto_renewal' => app(AutoRenewalManager::class)->summary($order),
+            'renewal' => ($sub = \App\Model\Product\Subscription::where('order_id', $order->id)->first())?->current_period_end !== null
+                ? resolve(\App\Http\Controllers\Front\BillingSubscriptionController::class)->summary($sub) + ['dunning_exempt' => (bool) $sub->dunning_exempt, 'needs_attention_at' => $sub->needs_attention_at?->toDateTimeString()]
+                : null,
             ...$this->renewFlags($order),
             'is_cloud' => in_array($order->getRawOriginal('product'), cloudPopupProducts()),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),

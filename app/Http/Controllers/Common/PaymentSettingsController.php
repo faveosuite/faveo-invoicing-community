@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Common;
 
+use App\Services\Payment\PaymentService;
+use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\ApiKey;
 use App\Http\Controllers\Controller;
 use App\Model\Plugin;
@@ -108,11 +110,13 @@ class PaymentSettingsController extends Controller
 
             // Without its webhook secret a gateway's webhooks are rejected, so failed-payment
             // alerts and the backup payment confirmation never arrive. null = no webhooks used.
-            $secretColumns = ['stripe' => 'stripe_webhook_secret', 'razorpay' => 'razorpay_webhook_secret'];
-            $keys = ApiKey::first(array_values($secretColumns));
+            // A webhook-signing gateway keeps its secret in api_keys."<gateway>_webhook_secret".
+            $keys = ApiKey::first();
+            $manager = resolve(PaymentService::class)->manager();
             foreach ($configs as &$config) {
-                $column = $secretColumns[strtolower((string) $config['name'])] ?? null;
-                $config['webhook_configured'] = $column === null ? null : filled($keys?->{$column});
+                $name = (string) $config['name'];
+                $signs = $manager->has($name) && $manager->gateway($name) instanceof GatewayDescriptor;
+                $config['webhook_configured'] = $signs ? filled($keys?->getAttribute(strtolower($name).'_webhook_secret')) : null;
             }
 
             unset($config);

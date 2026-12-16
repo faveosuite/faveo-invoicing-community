@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Controller;
 use App\Model\Order\Order;
-use App\Model\Payment\AutoRenewal;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use DB;
@@ -61,21 +60,24 @@ class OrderSearchController extends Controller
     }
 
     /**
-     * By the order's auto-renewal: its state (on, waiting for approval, needs a payment approved, payment
-     * failed) or off (nothing set up or waiting), and by the gateway of the one set up or waiting.
+     * By how the order's renewal is collected ("on" = charged to a saved method, "off" = paid by the
+     * customer) or by its billing status (past_due, suspended, cancelled, expired), and by the gateway
+     * of the saved method it is charged to.
      *
      * @param  Builder<Order>  $query
      */
     private function filterAutoRenewal(Builder $query, mixed $state, mixed $gateway): void
     {
-        $current = ['active', 'setting_up', 'action_required', 'past_due'];
-        if ($state === 'off') {
-            $query->whereNotIn('id', AutoRenewal::whereIn('status', $current)->select('order_id'));
-        } elseif (in_array($state, $current, true)) {
-            $query->whereIn('id', AutoRenewal::where('status', $state)->select('order_id'));
-        }
-        if (in_array($gateway, ['stripe', 'razorpay'], true)) {
-            $query->whereIn('id', AutoRenewal::whereIn('status', $current)->where('gateway', $gateway)->select('order_id'));
+        $subs = fn () => Subscription::query()->select('order_id');
+        match (true) {
+            $state === 'on' => $query->whereIn('id', $subs()->where('collection', 'auto')),
+            $state === 'off' => $query->whereIn('id', $subs()->where('collection', '!=', 'auto')),
+            in_array($state, ['active', 'past_due', 'suspended', 'cancelled', 'expired'], true) => $query->whereIn('id', $subs()->where('billing_status', $state)),
+            default => null,
+        };
+        if (is_string($gateway) && $gateway !== '' && resolve(\App\Services\Payment\PaymentService::class)->manager()->has($gateway)) {
+            $query->whereIn('id', $subs()->where('collection', 'auto')
+                ->whereIn('payment_method_id', \App\Billing\Payments\PaymentMethod::where('gateway', strtolower($gateway))->select('id')));
         }
     }
 

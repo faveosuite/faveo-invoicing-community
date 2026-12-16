@@ -21,7 +21,6 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
-use App\Services\Payment\AutoRenewal\AutoRenewalManager;
 use App\User;
 use App\WhatsappIntegration;
 use Auth;
@@ -36,7 +35,6 @@ use Logger;
 
 class ClientController extends BaseClientController
 {
-    private const ONE_TIME = 'One Time';
 
     /**
      * @var User
@@ -392,15 +390,14 @@ class ClientController extends BaseClientController
             // Instance deleted from the order list — the order stays, its cloud settings don't apply.
             'is_cloud_deleted' => (bool) $order->subscription?->is_deleted,
             'is_subscribed' => (bool) $order->subscription?->is_subscribed,
-            'auto_renewal' => resolve(AutoRenewalManager::class)->summary($order),
+            'renewal' => $this->renewalSummary($order),
             'can_renew' => Gate::allows(OrderAbility::Renew, $order),
             'can_deploy' => Gate::allows(OrderAbility::Deploy, $order),
             'can_manage_cloud' => Gate::allows(OrderAbility::ManageCloud, $order),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),
             'can_download' => Gate::allows(OrderAbility::Download, $order),
             'can_use_license_file' => Gate::allows(OrderAbility::UseLicenseFile, $order),
-            'available_gateways' => AutoRenewalManager::gatewaysFor((string) $user->country),
-            'autorenewal_enabled' => AutoRenewalManager::gatewaysFor((string) $user->country) !== [],
+            'autorenewal_enabled' => $this->autoRenewalOffered($user),
             'whatsapp_enabled' => (bool) $order->productRelation?->whatsapp_integration,
             'whatsapp_signup_enabled' => (bool) StatusSetting::value('whatsapp_status'),
             'whatsapp_app_id' => WhatsappIntegration::first()?->app_id,
@@ -631,7 +628,7 @@ class ClientController extends BaseClientController
             // A recurring order can't renew onto a one-time (lifetime) plan; a one-time
             // order still needs its own plan here to renew updates/support.
             $order = Order::where('client', $user->id)->find($request->integer('order'));
-            $isOneTime = (bool) $order?->subscription?->plan?->periods()->where('name', self::ONE_TIME)->exists();
+            $isOneTime = (bool) $order?->subscription?->plan?->isOneTime();
 
             $plans = Plan::renewableFor($productid, $isOneTime, $currency)
                 ->with([
@@ -1121,5 +1118,33 @@ class ClientController extends BaseClientController
             ])->values()->all(),
             'renewals_due' => $dueSoon->take(5)->map(fn (Order $o): array => [...$orderRow($o), 'product_id' => $o->productRelation?->id, 'agents' => $o->serial_key ? (int) substr((string) $o->serial_key, -4) : null, 'can_renew' => Gate::allows(OrderAbility::Renew, $o)])->values()->all(),
         ]);
+    }
+
+    /** The billing engine's view of the order (status, next charge, method, actions), or null when it does not renew. */
+    /** @return array<string, mixed>|null */
+    private function renewalSummary(Order $order): ?array
+    {
+        $sub = \App\Model\Product\Subscription::where('order_id', $order->id)->first();
+
+        return $sub?->current_period_end !== null ? resolve(BillingSubscriptionController::class)->summary($sub) : null;
+    }
+
+    /** Whether this customer can save a payment method for automatic renewal (a gateway for their currency has it switched on). */
+    private function autoRenewalOffered(User $user): bool
+    {
+        if (! (bool) \App\Model\Common\Setting::find(1)?->autorenewal_status) {
+            return false;
+        }
+        $currency = strtoupper(getCurrencyForClient((string) $user->country));
+        $manager = resolve(\App\Services\Payment\PaymentService::class)->manager();
+        foreach ($manager->recurring() as $name) {
+            $driver = $manager->gateway($name);
+            if (StatusSetting::autoRenewalEnabledFor($name) && $driver instanceof \App\Plugins\Payment\Contracts\RecurringPaymentGateway
+                && in_array($currency, $driver->recurringCapabilities()->currencies, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

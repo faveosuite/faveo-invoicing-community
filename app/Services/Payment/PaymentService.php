@@ -10,6 +10,7 @@ use App\Plugins\Payment\Contracts\CardPaymentGateway;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
+use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Exceptions\SignatureVerificationException;
 use App\Plugins\Payment\Gateways\RazorpayGateway;
@@ -109,9 +110,29 @@ class PaymentService
         return $this->manager()->gateway($gateway)->verifyWebhook($rawPayload, $signature);
     }
 
+    /** 'card_element' (card fields in our page) or 'hosted_checkout' (the gateway's own popup). */
+    public function checkoutFlow(string $gateway): string
+    {
+        $driver = $this->manager()->gateway($gateway);
+
+        return $driver instanceof GatewayDescriptor ? $driver->checkoutFlow() : 'hosted_checkout';
+    }
+
+    /**
+     * The gateway's id for a webhook event ('' when it gives none).
+     *
+     * @param  array<mixed>  $payload
+     */
+    public function webhookEventId(string $gateway, array $payload, ?string $headerValue): string
+    {
+        $driver = $this->manager()->gateway($gateway);
+
+        return $driver instanceof GatewayDescriptor ? $driver->webhookEventId($payload, $headerValue) : (string) $headerValue;
+    }
+
     /**
      * @param  array<mixed>  $event
-     * @return list<\App\Plugins\Payment\Dto\PaymentEvent|\App\Plugins\Payment\Dto\RenewalEvent>
+     * @return list<\App\Plugins\Payment\Dto\PaymentEvent|\App\Plugins\Payment\Dto\LegacySubscriptionCharge|\App\Plugins\Payment\Dto\ChargeResult|\App\Plugins\Payment\Dto\MethodEvent>
      */
     public function parseWebhook(string $gateway, array $event): array
     {
@@ -124,19 +145,6 @@ class PaymentService
         $driver = $this->manager()->gateway($gateway);
 
         return method_exists($driver, 'resumePayment') ? $driver->resumePayment($reference, $request) : null;
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function fetchStripeInvoice(string $invoiceId): array
-    {
-        $stripe = $this->manager()->gateway('Stripe');
-        if (! $stripe instanceof StripeGateway) {
-            throw new PaymentException('Stripe gateway is not available.');
-        }
-
-        return $stripe->fetchInvoice($invoiceId);
     }
 
     public function fetchPayment(string $gateway, string $reference): PaymentResult

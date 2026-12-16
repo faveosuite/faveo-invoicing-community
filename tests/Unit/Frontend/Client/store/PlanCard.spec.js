@@ -7,8 +7,8 @@ import PlanCard from '@/pages/client/store/components/PlanCard.vue'
 // The theme's select is a global; a stub with the props the card passes
 const DynamicSelect = { name: 'dynamic-select', props: ['elements', 'value', 'onChange'], template: '<div />' } // the cloud modal's data-center select
 
-const month = { id: 1, term: '1 Month', price: '10.00', original: null, offer_pct: 0, renew: '10.00', per_month: null, original_per_month: null, one_time: false, free: false }
-const year  = { id: 2, term: '1 Year', price: '96.00', original: '120.00', offer_pct: 20, renew: '110.00', per_month: '8.00', original_per_month: '10.00', one_time: false, free: false }
+const month = { id: 1, term: '1 Month', price: '10.00', original: null, offer_pct: 0, renew: '10.00', per_month: null, original_per_month: null, one_time: false, free: false, interval_months: 1 }
+const year  = { id: 2, term: '1 Year', price: '96.00', original: '120.00', offer_pct: 20, renew: '110.00', per_month: '8.00', original_per_month: '10.00', one_time: false, free: false, interval_months: 12 }
 const product = (over = {}) => ({ id: 9, name: 'Pro', short_description: '', description: '', highlighted: false, is_cloud: false,
     plans: [month, year], fallback_plan_id: 1, button: { type: 'order', label: 'Order Now', product_id: 9 }, ...over })
 const card = (term, over) => mount(PlanCard, { props: { product: product(over), term, currencySymbol: '$' }, global: { plugins: [createTestingPinia()], stubs: { modal: true, 'mat-icon': true, CloudDomainField: true, 'dynamic-select': DynamicSelect } } })
@@ -20,6 +20,12 @@ describe('PlanCard.vue', () => {
         expect(w.find('.store-card-was').text()).toBe('$10.00')
         expect(w.find('.store-card-tag-offer').exists()).toBe(true)
         expect(w.find('.store-card-today').text()).toBe('message.store_pay_today message.store_renews_at')
+    })
+
+    it('the cart billing cycle comes from what the plan is, not its name', () => {
+        const cycle = card('1 Year').vm.$.setupState.resolveCycle
+        expect([cycle({ term: 'Jahr', interval_months: 12 }), cycle({ term: '1 Month', interval_months: 1 }), cycle({ term: 'Lifetime', one_time: true })])
+            .toEqual(['yearly', 'monthly', 'onetime'])
     })
 
     it('shows the admin\'s note under a paid price, and none without one', () => {

@@ -172,7 +172,7 @@ class EntitlementService
         $rules = $this->dateRules($planId);
         // A One Time plan has no next term: renewing it is buying more updates and support.
         $extends = $event === 'renewal' && $rules !== []
-            && Plan::whereKey($planId)->whereHas('periods', fn ($q) => $q->where('name', 'One Time'))->exists();
+            && Plan::whereKey($planId)->whereHas('periods', fn ($q) => $q->where('kind', \App\Model\Payment\Period::ONE_TIME))->exists();
         foreach ($rules as $code => $rule) {
             $ends[$code] = DateRules::ends($rule, $event, $current[$code] ?? null, $subscriptionEnd, $extends);
         }
