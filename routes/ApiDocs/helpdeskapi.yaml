@@ -806,6 +806,8 @@ paths:
         e-mails and name (suggestions only). Each result has `status` `matched`, `ambiguous` or `none`.
         An organisation unlinked from the item's `external_id` is never offered for it again, and one linked
         to another external record of the system is only `ambiguous` (a candidate), never `matched`.
+        A `none` result has `unlinked: true` when an organisation was unlinked from that `external_id` (the link
+        was removed, rather than never found).
         Scope `organizations.read` or `helpdesk.read`.
       requestBody:
         required: true

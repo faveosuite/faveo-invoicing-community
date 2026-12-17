@@ -100,7 +100,8 @@ class OrganizationMatcher
             }
         }
 
-        return $result + ['status' => 'none', 'organization' => null, 'matched_by' => null, 'confidence' => null, 'candidates' => []];
+        // "unlinked": nothing matches because someone removed this record's link, so the helpdesk can say so instead of "none found".
+        return $result + ['status' => 'none', 'organization' => null, 'matched_by' => null, 'confidence' => null, 'candidates' => [], 'unlinked' => $dismissed !== []];
     }
 
     /**
