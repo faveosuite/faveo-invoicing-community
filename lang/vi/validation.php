@@ -673,7 +673,8 @@ return [
             'regex' => 'Chỉ cho phép chữ cái, số và dấu gạch nối.',
         ],
         'plan' => [
-            'required_if' => 'Trường đăng ký là bắt buộc.',
+            'required' => 'Chọn một gói.',
+            'exists' => 'Gói này không có sẵn cho sản phẩm đã chọn.',
         ],
         'price' => [
             'required' => 'Trường giá là bắt buộc.',

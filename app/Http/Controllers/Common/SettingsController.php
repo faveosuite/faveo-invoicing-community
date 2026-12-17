@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Common;
 use App\ApiKey;
 use App\CloudPopUp;
 use App\EmailValidationResults;
-use App\Facades\Attach;
 use App\Http\Controllers\BillingInstaller\InstallerController;
 use App\Model\CloudDataCenters;
 use App\Model\Common\CommonSettings;
@@ -194,42 +193,15 @@ class SettingsController extends BaseSettingsController
             'address' => ['required'],
             'state' => ['required'],
             'country' => ['required'],
-            'logo' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'], // NOSONAR - Laravel validation rule, repeated by design
-            'admin-logo' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'],
-            'fav-icon' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'],
-            'client_brand_color' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
         try {
             $setting = $settings->find(1) ?: $settings->create(['company' => '']);
-            $input = $request->only([
-                'company', 'company_email', 'title', 'favicon_title', 'favicon_title_client',
-                'website', 'phone', 'phone_code', 'phone_country_iso', 'address', 'city',
-                'state', 'country', 'zip', 'cin_no', 'gstin', 'knowledge_base_url', 'client_brand_color',
-            ]);
-
-            if ($request->boolean('defaultclientlogo')) {
-                $setting->logo = null;
-            } elseif ($request->hasFile('logo')) {
-                $path = Attach::put('images', $request->file('logo'), null, true);
-                $setting->logo = basename((string) $path);
-            }
-
-            if ($request->boolean('defaultlogo')) {
-                $setting->admin_logo = null;
-            } elseif ($request->hasFile('admin-logo')) {
-                $path = Attach::put('admin/images', $request->file('admin-logo'), null, true);
-                $setting->admin_logo = basename((string) $path);
-            }
-
-            if ($request->boolean('defaulticon')) {
-                $setting->fav_icon = null;
-            } elseif ($request->hasFile('fav-icon')) {
-                $path = Attach::put('common/images', $request->file('fav-icon'), null, true);
-                $setting->fav_icon = basename((string) $path);
-            }
-
-            $setting->fill($input)->save();
+            // Company details only: the application title, brand colour and logos are saved in Portal branding
+            $setting->fill($request->only([
+                'company', 'company_email', 'website', 'phone', 'phone_code', 'phone_country_iso',
+                'address', 'city', 'state', 'country', 'zip', 'cin_no', 'gstin', 'knowledge_base_url',
+            ]))->save();
 
             return successResponse($this->langStr('message.updated-successfully'));
         } catch (Exception $exception) {
@@ -406,7 +378,8 @@ class SettingsController extends BaseSettingsController
     public function getCronSettingsData(): JsonResponse
     {
         try {
-            $tasks = Condition::orderBy('id')->get()->mapWithKeys(fn (Condition $task): array => [
+            // Billing tasks are set in Billing -> Renewals & reminders.
+            $tasks = Condition::whereNotIn('job', Condition::BILLING_JOBS)->orderBy('id')->get()->mapWithKeys(fn (Condition $task): array => [
                 $task->job => ['active' => $task->active, 'days' => $task->days] + $task->frequency(),
             ]);
 
@@ -429,7 +402,8 @@ class SettingsController extends BaseSettingsController
     public function updateCronSettingsData(Request $request): JsonResponse
     {
         try {
-            foreach ((array) $request->input('tasks', []) as $job => $task) {
+            // Billing tasks are set in Billing -> Renewals & reminders.
+            foreach (array_diff_key((array) $request->input('tasks', []), array_flip(Condition::BILLING_JOBS)) as $job => $task) {
                 Condition::where('job', $job)->update([
                     'active' => (bool) ($task['active'] ?? false),
                     'value' => (string) ($task['value'] ?? 'daily'),
@@ -444,20 +418,12 @@ class SettingsController extends BaseSettingsController
         }
     }
 
-    /**
-     * Saves each task's days: a list for reminders ([30, 15, 7]), one number for cleanups
-     * (0 = delete all), empty for none.
-     */
+    /** Saves the clean-up tasks' days; billing tasks are set in Billing -> Renewals & reminders. */
     public function updateCronDaysData(Request $request): JsonResponse
     {
         try {
-            foreach ((array) $request->input('days', []) as $job => $days) {
-                $value = match (true) {
-                    is_array($days) => array_values(array_map(intval(...), $days)),
-                    is_numeric($days) => (int) $days,
-                    default => null,
-                };
-                Condition::where('job', $job)->update(['days' => $value === null ? null : json_encode($value)]);
+            foreach (array_diff_key((array) $request->input('days', []), array_flip(Condition::BILLING_JOBS)) as $job => $days) {
+                Condition::saveDays((string) $job, $days);
             }
 
             return successResponse($this->langStr('message.updated-successfully'));

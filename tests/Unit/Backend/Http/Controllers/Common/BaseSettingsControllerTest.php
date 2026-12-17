@@ -21,6 +21,11 @@ class BaseSettingsControllerTest extends DBTestCase
         $this->withoutMiddleware();
     }
 
+    public function test_get_cron_settings_leaves_billing_tasks_out(): void
+    {
+        $this->assertArrayNotHasKey('expiryMail', $this->getJson('settings/cron-data')->json('data.tasks')); // set in Renewals & reminders
+    }
+
     public function test_get_cron_settings_check_api_structure(): void
     {
         $response = $this->getJson('settings/cron-data');
@@ -30,7 +35,7 @@ class BaseSettingsControllerTest extends DBTestCase
                 'data' => [
                     'cron_path',
                     'exec_enabled',
-                    'tasks' => ['expiryMail' => ['active', 'condition', 'at', 'days']],
+                    'tasks' => ['deleteLogs' => ['active', 'condition', 'at', 'days']],
                 ],
             ]);
     }
@@ -38,9 +43,9 @@ class BaseSettingsControllerTest extends DBTestCase
     public function test_post_scheduler_saves_each_tasks_switch_and_frequency(): void
     {
         $payload = ['tasks' => [
-            'expiryMail' => ['active' => true, 'value' => 'dailyAt,12:00'],
+            'systemLogs' => ['active' => true, 'value' => 'dailyAt,12:00'],
             'deleteLogs' => ['active' => true, 'value' => 'daily'],
-            'invoice' => ['active' => false, 'value' => 'monthly'],
+            'msg91Reports' => ['active' => false, 'value' => 'monthly'],
             'reoon' => ['active' => true, 'value' => 'everyMinute'],
         ]];
 
@@ -61,10 +66,11 @@ class BaseSettingsControllerTest extends DBTestCase
         $this->assertSame('expiry:notification', Condition::where('job', 'expiryMail')->value('command'));
     }
 
-    public function test_save_cron_days_stores_lists_numbers_and_empty(): void
+    public function test_save_cron_days_stores_numbers_and_empty_and_leaves_billing_days_to_their_page(): void
     {
+        $before = Condition::dayList('postExpirymail');
         $payload = ['days' => [
-            'postExpirymail' => [30, 15, 7, 1],
+            'postExpirymail' => [2], // a billing reminder: set in Billing -> Renewals & reminders
             'deleteLogs' => 180,
             'msg91Reports' => 0,
             'reoon' => '',
@@ -74,7 +80,7 @@ class BaseSettingsControllerTest extends DBTestCase
 
         $response->assertStatus(200)
             ->assertJsonFragment(['message' => __('message.updated-successfully')]);
-        $this->assertSame([30, 15, 7, 1], Condition::dayList('postExpirymail'));
+        $this->assertSame($before, Condition::dayList('postExpirymail'));
         $this->assertSame(180, Condition::dayCount('deleteLogs'));
         $this->assertSame(0, Condition::dayCount('msg91Reports'));
         $this->assertNull(Condition::dayCount('reoon'));

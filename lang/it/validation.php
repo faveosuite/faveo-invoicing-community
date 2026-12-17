@@ -673,7 +673,8 @@ return [
             'regex' => 'Sono ammessi solo lettere, numeri e trattini.',
         ],
         'plan' => [
-            'required_if' => 'Il campo abbonamento è obbligatorio.',
+            'required' => 'Scegli un piano.',
+            'exists' => 'Questo piano non è disponibile per il prodotto selezionato.',
         ],
         'price' => [
             'required' => 'Il campo prezzo è obbligatorio.',

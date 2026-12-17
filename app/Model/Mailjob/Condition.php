@@ -33,6 +33,24 @@ class Condition extends Model
 
     protected $fillable = ['job', 'value', 'command', 'active', 'is_background', 'days'];
 
+    /**
+     * The tasks customers feel (reminders, what happens after an order ends). They always run daily (they
+     * look for what falls on one exact day); their on/off and days are set in Billing -> Renewals & reminders.
+     * The Cron page shows only the clean-ups.
+     */
+    public const array BILLING_JOBS = ['expiryMail', 'postExpirymail', 'invoiceReminder', 'cloud', 'invoice'];
+
+    /** Saves a task's days: a list for reminders ([30, 15, 7]), one number for clean-ups (0 = delete all), empty for none. */
+    public static function saveDays(string $job, mixed $days): void
+    {
+        $value = match (true) {
+            is_array($days) => array_values(array_map(intval(...), $days)),
+            is_numeric($days) => (int) $days,
+            default => null,
+        };
+        static::where('job', $job)->update(['days' => $value === null ? null : json_encode($value)]);
+    }
+
     public static function isActive(string $job): bool
     {
         return (bool) static::where('job', $job)->value('active');

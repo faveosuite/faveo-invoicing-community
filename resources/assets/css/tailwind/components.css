@@ -1258,11 +1258,11 @@ input.hide-number-spinner[type="number"]::-webkit-outer-spin-button,
    the required marker in the Figma's #ff1f1f. */
 .client-auth-label {
   display: block;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
   font-size: 13px;
   line-height: 20px;
-  font-weight: 500;
-  color: var(--color-gray-600);
+  font-weight: 600;
+  color: var(--color-ink-1);
 }
 
 .client-auth-label .req { color: #ff1f1f; }

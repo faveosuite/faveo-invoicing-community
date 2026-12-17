@@ -5,12 +5,13 @@
             <div class="col-lg-6">
                 <div class="card card-light">
                     <div class="card-header">
-                        <h4 class="card-title">{{ __('message.email_layout') }}</h4>
+                        <h4 class="card-title d-flex align-items-center gap-2">{{ __('message.email_layout') }}
+                            <Tooltip :message="__('message.email_layout_intro')" size="small" />
+                        </h4>
                     </div>
                     <div class="card-body">
                         <div v-if="loading" class="row justify-content-center py-3" role="status" aria-live="polite"><loader /></div>
                         <template v-else>
-                            <p class="text-muted">{{ __('message.email_layout_intro') }}</p>
 
                             <DynamicSelect name="email_style" :label="__('message.email_style')" :elements="styleOptions"
                                            :value="styleOptions.find(o => o.id === form.email_style)" :onChange="onStyleChange"
@@ -74,6 +75,7 @@ import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { validateForm } from '@/helpers/formUtils.js'
+import Tooltip from '@/components/Reusable/Tooltip.vue'
 import { emailLayoutSchema } from '@/validations/admin/emailValidations'
 
 const COMPONENT = 'email-layout'

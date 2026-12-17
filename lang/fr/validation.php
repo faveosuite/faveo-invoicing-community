@@ -673,7 +673,8 @@ return [
             'regex' => 'Seuls les lettres, chiffres et traits d\'union sont autorisés.',
         ],
         'plan' => [
-            'required_if' => 'Le champ abonnement est requis.',
+            'required' => 'Choisissez une offre.',
+            'exists' => 'Cette offre n\'est pas disponible pour le produit sélectionné.',
         ],
         'price' => [
             'required' => 'Le champ prix est requis.',

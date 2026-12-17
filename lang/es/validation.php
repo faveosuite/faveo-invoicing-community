@@ -673,7 +673,8 @@ return [
             'regex' => 'Sólo se permiten letras, números y guiones.',
         ],
         'plan' => [
-            'required_if' => 'El campo de suscripción es obligatorio.',
+            'required' => 'Elige un plan.',
+            'exists' => 'Este plan no está disponible para el producto seleccionado.',
         ],
         'price' => [
             'required' => 'El campo de precio es obligatorio.',

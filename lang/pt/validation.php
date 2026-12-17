@@ -673,7 +673,8 @@ return [
             'regex' => 'Somente letras, números e hifens são permitidos.',
         ],
         'plan' => [
-            'required_if' => 'O campo plano é obrigatório.',
+            'required' => 'Escolha um plano.',
+            'exists' => 'Este plano não está disponível para o produto selecionado.',
         ],
         'price' => [
             'required' => 'O campo preço é obrigatório.',

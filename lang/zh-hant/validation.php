@@ -673,7 +673,8 @@ return [
             'regex' => '只能使用字母、數字和連字號。',
         ],
         'plan' => [
-            'required_if' => '訂閱欄位必須填寫。',
+            'required' => '請選擇方案。',
+            'exists' => '此方案不適用於所選產品。',
         ],
         'price' => [
             'required' => '必須填寫價格欄位。',

@@ -59,15 +59,17 @@
                             />
                         </div>
 
-                        <!-- Plan (shows when product selected) -->
+                        <!-- Plan (shows when product selected): required, the order's license comes from it -->
                         <div v-if="form.product" class="col-md-4">
                             <DynamicSelect
                                 name="plan"
                                 :label="__('message.plan')"
+                                :required="true"
                                 :apiEndpoint="`${baseUrl}/dependency/product-plans?product_id=${productId}`"
                                 dataKey="plans"
                                 :value="form.plan"
                                 :onChange="onPlanChange"
+                                :error="errors.plan"
                             />
                         </div>
 
@@ -308,8 +310,7 @@ async function submit() {
         user:         extractId(form.user),
         date:         form.date,
         product:      productId.value,
-        plan:         planId || null,
-        subscription: planId ? 'true' : 'false',
+        plan:         planId,
         price:        form.price,
         code:         form.code,
         domain:       dynamic.required_domain  ? form.domain       : null,

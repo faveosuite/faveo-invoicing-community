@@ -138,11 +138,19 @@ class KernelTest extends DBTestCase
     // scheduleConfigurableTasks — active `conditions` rows (requires config db_install = 1)
     // -------------------------------------------------------------------------
 
-    public function test_active_task_is_scheduled_at_its_frequency(): void
+    public function test_active_clean_up_is_scheduled_at_its_frequency(): void
     {
-        $events = $this->configurableEvents(['expiryMail' => ['active' => true, 'value' => 'dailyAt,08:30']]);
+        $events = $this->configurableEvents(['deleteLogs' => ['active' => true, 'value' => 'dailyAt,08:30']]);
 
-        $this->assertSame(['expiry:notification' => '30 8 * * *'], $events);
+        $this->assertSame(['activity-logs:cleanup' => '30 8 * * *'], $events);
+    }
+
+    public function test_billing_tasks_always_run_daily_whatever_is_stored(): void
+    {
+        // They look for what ends on one exact day: a less frequent run would skip customers.
+        $events = $this->configurableEvents(['expiryMail' => ['active' => true, 'value' => 'monthly']]);
+
+        $this->assertSame(['expiry:notification' => '0 0 * * *'], $events);
     }
 
     public function test_inactive_tasks_are_not_scheduled(): void
@@ -150,13 +158,13 @@ class KernelTest extends DBTestCase
         $this->assertSame([], $this->configurableEvents([]));
     }
 
-    public function test_cloud_task_schedules_the_cleanup_job_at_its_frequency(): void
+    public function test_cloud_task_schedules_the_cleanup_job_daily(): void
     {
         $events = $this->scheduleWith(['cloud' => ['active' => true, 'value' => 'hourly']])->events();
 
         $this->assertCount(1, $events);
         $this->assertSame(DeleteExpiredCloudInstances::class, $events[0]->description);
-        $this->assertSame('0 * * * *', $events[0]->expression);
+        $this->assertSame('0 0 * * *', $events[0]->expression);
     }
 
     public function test_cloud_task_is_not_scheduled_when_switched_off(): void
@@ -168,7 +176,7 @@ class KernelTest extends DBTestCase
 
     public function test_background_task_runs_in_background(): void
     {
-        $schedule = $this->scheduleWith(['invoice' => ['active' => true, 'value' => 'monthly', 'is_background' => true]]);
+        $schedule = $this->scheduleWith(['deleteLogs' => ['active' => true, 'value' => 'monthly', 'is_background' => true]]);
 
         $this->assertTrue($schedule->events()[0]->runInBackground);
     }

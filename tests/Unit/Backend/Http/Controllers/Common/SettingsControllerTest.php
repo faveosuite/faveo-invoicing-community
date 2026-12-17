@@ -499,12 +499,15 @@ class SettingsControllerTest extends DBTestCase
     {
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
+        $before = \App\Model\Mailjob\Condition::where('job', 'expiryMail')->value('value');
         $response = $this->patchJson('/settings/cron-data', [
-            'tasks' => ['expiryMail' => ['active' => true, 'value' => 'daily']],
+            'tasks' => ['deleteLogs' => ['active' => true, 'value' => 'weekly'],
+                'expiryMail' => ['active' => true, 'value' => 'yearly']], // billing: set in Renewals & reminders, ignored here
         ]);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
-        $this->assertDatabaseHas('conditions', ['job' => 'expiryMail', 'active' => true]);
+        $this->assertDatabaseHas('conditions', ['job' => 'deleteLogs', 'active' => true, 'value' => 'weekly']);
+        $this->assertSame($before, \App\Model\Mailjob\Condition::where('job', 'expiryMail')->value('value'));
     }
 
     public function test_update_cron_days_persists_to_database(): void
@@ -512,12 +515,12 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
         $response = $this->patchJson('/settings/cron-days', [
-            'days' => ['expiryMail' => [7, 14], 'invoice' => 30],
+            'days' => ['deleteLogs' => 30, 'licenseVersionsCleanup' => 15], // clean-ups: billing days are saved on Renewals & reminders
         ]);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
-        $this->assertSame(30, Condition::dayCount('invoice'));
-        $this->assertSame([7, 14], Condition::dayList('expiryMail'));
+        $this->assertSame(30, Condition::dayCount('deleteLogs'));
+        $this->assertSame(15, Condition::dayCount('licenseVersionsCleanup'));
     }
 
     public function test_update_pipedrive_settings_with_invalid_token(): void
@@ -677,23 +680,6 @@ class SettingsControllerTest extends DBTestCase
         $this->assertDatabaseHas('settings', ['company' => 'Test Company Ltd']);
     }
 
-    public function test_update_system_settings_saves_client_brand_color_and_rejects_bad_hex(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $base = [
-            'company' => 'Test Company Ltd', 'company_email' => 'admin@testcompany.com',
-            'website' => 'https://www.testcompany.com', 'phone' => '+1234567890',
-            'address' => '123 Test Street', 'state' => 'TN', 'country' => 'US',
-        ];
-
-        $this->patchJson('/settings/system-data', $base + ['client_brand_color' => '#123abc'])->assertStatus(200);
-        $this->assertDatabaseHas('settings', ['id' => 1, 'client_brand_color' => '#123abc']);
-
-        $this->patchJson('/settings/system-data', $base + ['client_brand_color' => 'red;}body{'])
-            ->assertStatus(412)->assertJsonValidationErrors(['client_brand_color'], 'message');
-    }
-
     public function test_update_datetime_settings_with_valid_timezone(): void
     {
         $this->getLoggedInUser('admin');
@@ -763,8 +749,8 @@ class SettingsControllerTest extends DBTestCase
         $this->assertArrayHasKey('tasks', $data);
         $this->assertArrayHasKey('cron_path', $data);
         $this->assertArrayHasKey('exec_enabled', $data);
-        $this->assertArrayHasKey('expiryMail', $data['tasks']);
-        $this->assertArrayHasKey('days', $data['tasks']['expiryMail']);
+        $this->assertArrayHasKey('deleteLogs', $data['tasks']);
+        $this->assertArrayHasKey('days', $data['tasks']['deleteLogs']);
     }
 
     public function test_get_system_settings_returns_full_structure(): void

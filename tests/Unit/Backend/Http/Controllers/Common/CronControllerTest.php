@@ -9,6 +9,7 @@ use Tests\DBTestCase;
 
 class CronControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\BuildsBillingSubscriptions;
     use DatabaseTransactions;
 
     private CronController $cron;
@@ -138,6 +139,24 @@ class CronControllerTest extends DBTestCase
         $this->cron->invoicesDeletion();
 
         $this->assertTrue(true);
+    }
+
+    public function test_invoices_deletion_leaves_billing_renewal_invoices_to_billing(): void
+    {
+        $this->billingSetup();
+        $this->switchTask('invoice', on: true);
+        $this->setTaskDays('invoice', 7);
+        // Billing's own: dunning still works on it (overdue, suspended, ended) and voids it itself.
+        $billing = $this->renewalInvoice($this->billingSubscription('2027-01-30'));
+        // An old-style renewal invoice (no billing period) is still cleaned up as before.
+        $old = $this->renewalInvoice($this->billingSubscription('2027-01-30'));
+        \App\Model\Order\Invoice::whereKey([$billing->id, $old->id])->update(['date' => now()->subDays(30)]);
+        \App\Model\Order\Invoice::whereKey($old->id)->update(['billing_reason' => null, 'subscription_id' => null]);
+
+        $this->cron->invoicesDeletion();
+
+        $this->assertTrue(\App\Model\Order\Invoice::whereKey($billing->id)->exists());
+        $this->assertFalse(\App\Model\Order\Invoice::whereKey($old->id)->exists());
     }
 
     // -------------------------------------------------------------------------

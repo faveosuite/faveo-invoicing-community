@@ -673,7 +673,8 @@ return [
             'regex' => 'Yalnızca harflere, sayılara ve kısa çizgilere izin verilir.',
         ],
         'plan' => [
-            'required_if' => 'Abonelik alanı zorunludur.',
+            'required' => 'Bir plan seçin.',
+            'exists' => 'Bu plan seçilen ürün için kullanılamaz.',
         ],
         'price' => [
             'required' => 'Fiyat alanı zorunludur.',

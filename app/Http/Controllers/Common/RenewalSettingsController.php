@@ -8,11 +8,12 @@ use App\Billing\Collections\BillingSettings;
 use App\Http\Controllers\Controller;
 use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
+use App\Model\Mailjob\Condition;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Settings → Billing → Renewals: the auto-renewal master switch and the renewal schedule. */
+/** Settings → Billing → Renewals & reminders: the auto-renewal master switch, the renewal schedule, and the customer reminder and deletion tasks (on/off and days; they run daily). */
 class RenewalSettingsController extends Controller
 {
     public function show(BillingSettings $settings): JsonResponse
@@ -24,6 +25,9 @@ class RenewalSettingsController extends Controller
             'billing_max_attempts' => $settings->maxAttempts(),
             'auto_renewal_grace_days' => $settings->graceDays(),
             'billing_cancel_days' => $settings->cancelDays(),
+            // Reminders and what happens after an order ends: on/off and days set here; they run daily (Kernel).
+            'tasks' => Condition::whereIn('job', Condition::BILLING_JOBS)->get()
+                ->mapWithKeys(fn (Condition $task): array => [$task->job => ['active' => (bool) $task->active, 'days' => $task->days]]),
         ]);
     }
 
@@ -36,6 +40,10 @@ class RenewalSettingsController extends Controller
             'billing_max_attempts' => ['nullable', 'integer', 'min:1', 'max:8'],
             'auto_renewal_grace_days' => ['nullable', 'integer', 'min:8', 'max:60'],
             'billing_cancel_days' => ['nullable', 'integer', 'min:9', 'max:120', 'gt:auto_renewal_grace_days'],
+            'tasks' => ['sometimes', 'array'],
+            'tasks.*.active' => ['sometimes', 'boolean'],
+            'tasks.*.days' => ['nullable'],
+            'tasks.*.days.*' => ['integer', 'min:0', 'max:3650'],
         ]);
 
         try {
@@ -48,6 +56,10 @@ class RenewalSettingsController extends Controller
                 $schedule['billing_retry_days'] = implode(',', array_map('intval', explode(',', (string) $request->input('billing_retry_days'))));
             }
             $schedule === [] || StatusSetting::query()->update($schedule);
+            foreach (array_intersect_key((array) $request->input('tasks', []), array_flip(Condition::BILLING_JOBS)) as $job => $task) {
+                Condition::where('job', $job)->update(['active' => (bool) ($task['active'] ?? false)]);
+                Condition::saveDays((string) $job, $task['days'] ?? null);
+            }
 
             return successResponse(__('message.updated-successfully'));
         } catch (Exception $exception) {

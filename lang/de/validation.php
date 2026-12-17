@@ -673,7 +673,8 @@ return [
             'regex' => 'Es sind nur Buchstaben, Zahlen und Bindestriche erlaubt.',
         ],
         'plan' => [
-            'required_if' => 'Das Abonnementfeld ist erforderlich.',
+            'required' => 'Wählen Sie einen Plan.',
+            'exists' => 'Dieser Plan ist für das gewählte Produkt nicht verfügbar.',
         ],
         'price' => [
             'required' => 'Das Preisfeld ist erforderlich.',

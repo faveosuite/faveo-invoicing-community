@@ -1,8 +1,10 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
+const mockRoute = { params: {}, query: {} }
+const mockReplace = jest.fn()
 jest.mock('vue-router', () => ({
-    useRouter: () => ({ push: jest.fn() }),
-    useRoute: () => ({ params: {}, query: {} }),
+    useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
+    useRoute: () => mockRoute,
     RouterLink: { template: '<a><slot /></a>' },
 }))
 
@@ -14,7 +16,7 @@ import Templates from '@/pages/admin/settings/email/Templates.vue'
 const mountPage = () => mount(Templates, {
     global: {
         plugins: [createTestingPinia()],
-        stubs: ['AppAlert', 'DataTable', 'AppModal', 'TextField', 'DynamicSelect', 'DeleteModal', 'action-button'],
+        stubs: ['EmailLayout', 'AppAlert', 'DataTable', 'AppModal', 'TextField', 'DynamicSelect', 'DeleteModal', 'action-button'],
     },
 })
 
@@ -28,6 +30,23 @@ describe('Templates.vue (template sets)', () => {
         })
         globalThis.mockHttp.onPost('/notify/template-sets').reply(200, { message: 'ok', data: { id: 3 } })
         globalThis.mockHttp.onPatch('/notify/template-sets/2/change-status').reply(200, { message: 'ok' })
+    })
+
+    it('shows template sets first; the layout loads only when its tab is opened', async () => {
+        const wrapper = mountPage()
+        expect(wrapper.findAll('.nav-link')).toHaveLength(2)
+        expect(wrapper.find('email-layout-stub').exists()).toBe(false)
+        await wrapper.findAll('.nav-link')[1].trigger('click')
+        expect(mockReplace).toHaveBeenCalledWith({ query: { tab: 'layout' } })
+        expect(wrapper.find('email-layout-stub').exists()).toBe(true)
+    })
+
+    it('opens straight on the layout from ?tab=layout (old layout links)', () => {
+        mockRoute.query = { tab: 'layout' }
+        const wrapper = mountPage()
+        mockRoute.query = {}
+        expect(wrapper.find('.nav-link.active').text()).toContain('message.email_layout')
+        expect(wrapper.find('email-layout-stub').exists()).toBe(true)
     })
 
     it('points the table at the template sets endpoint', () => {

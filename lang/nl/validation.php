@@ -673,7 +673,8 @@ return [
             'regex' => 'Alleen letters, cijfers en koppeltekens zijn toegestaan.',
         ],
         'plan' => [
-            'required_if' => 'Het abonnementsveld is verplicht.',
+            'required' => 'Kies een abonnement.',
+            'exists' => 'Dit abonnement is niet beschikbaar voor het gekozen product.',
         ],
         'price' => [
             'required' => 'Het prijsveld is verplicht.',

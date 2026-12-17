@@ -39,4 +39,27 @@ class RenewalSettingsControllerTest extends DBTestCase
         $this->patchJson('/settings/renewals-data', ['billing_retry_days' => 'soon'])->assertStatus(412);
         $this->patchJson('/settings/renewals-data', ['auto_renewal_grace_days' => 10, 'billing_cancel_days' => 9])->assertStatus(412); // ends before it is suspended
     }
+
+    public function test_shows_and_saves_the_billing_tasks_on_off_and_days(): void
+    {
+        $this->getLoggedInUser('admin');
+        $this->withoutMiddleware();
+        \App\Model\Mailjob\Condition::where('job', 'cloud')->update(['active' => false]);
+
+        $tasks = $this->getJson('/settings/renewals-data')->assertOk()->json('data.tasks');
+        $this->assertEqualsCanonicalizing(['expiryMail', 'postExpirymail', 'invoiceReminder', 'cloud', 'invoice'], array_keys($tasks));
+        $this->assertFalse($tasks['cloud']['active']);
+        $this->assertArrayNotHasKey('condition', $tasks['cloud']); // always daily: nothing to choose
+
+        $this->patchJson('/settings/renewals-data', ['tasks' => [
+            'expiryMail' => ['active' => true, 'days' => [30, 7]],
+            'cloud' => ['active' => true, 'days' => 10],
+            'deleteLogs' => ['active' => false, 'days' => 1], // not a billing task: ignored here
+        ]])->assertOk();
+
+        $this->assertSame([30, 7], \App\Model\Mailjob\Condition::dayList('expiryMail'));
+        $this->assertSame(10, \App\Model\Mailjob\Condition::dayCount('cloud'));
+        $this->assertDatabaseHas('conditions', ['job' => 'cloud', 'active' => true]);
+        $this->assertNotSame(1, \App\Model\Mailjob\Condition::dayCount('deleteLogs'));
+    }
 }

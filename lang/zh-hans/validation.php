@@ -673,7 +673,8 @@ return [
             'regex' => '只能使用字母、数字和连字符。',
         ],
         'plan' => [
-            'required_if' => '订阅字段是必填项。',
+            'required' => '请选择套餐。',
+            'exists' => '此套餐不适用于所选产品。',
         ],
         'price' => [
             'required' => '价格字段是必填项。',
