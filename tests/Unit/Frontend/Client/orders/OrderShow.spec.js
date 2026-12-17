@@ -23,7 +23,6 @@ const orderFixture = {
     number: 'ORD-001',
     order_date: '2025-01-01',
     status: 'Active',
-    update_ends_at: '2026-01-01',
     license_ends_at: '2026-01-01',
     serial_key: 'ABC-DEF-GHI',
     is_cloud: false,

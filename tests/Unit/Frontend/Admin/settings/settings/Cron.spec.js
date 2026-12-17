@@ -52,6 +52,14 @@ describe('Cron.vue', () => {
         expect(wrapper.find('.card-header').exists()).toBe(true)
     })
 
+    it('lists the always-on billing tasks and links to the renewal schedule, with no old auto-renewal reminder', async () => {
+        await flushPromises()
+        const block = wrapper.find('[data-billing-tasks]')
+        expect(block.findAll('li')).toHaveLength(5)
+        expect(block.find('a').attributes('to')).toBe('/settings/renewals')
+        expect(wrapper.text()).not.toContain('message.subscription_renewal_reminder_autopayment')
+    })
+
     it('calls patch cron-data endpoint on save scheduler', async () => {
         await flushPromises()
         const saveBtns = wrapper.findAll('[action="save"]')

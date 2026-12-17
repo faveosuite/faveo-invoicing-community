@@ -36,10 +36,6 @@ class LicenseRequest extends FormRequest
             'license_date' => ['date'],
             'license_cancel_date' => ['date'],
             'license_expire_email_date' => ['date'],
-            'license_updates_date' => ['date'],
-            'license_updates_email_date' => ['date'],
-            'license_support_email_date' => ['date'],
-            'license_support_date' => ['date'],
             'license_status' => ['integer', 'in:0,1,2'],
         ];
     }

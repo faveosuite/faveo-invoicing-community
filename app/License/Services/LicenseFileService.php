@@ -120,8 +120,6 @@ class LicenseFileService
             'product_id' => $productId,
             'license_status' => $license->license_status,
             'license_expire_date' => $license->license_expire_date,
-            'license_updates_date' => $license->license_updates_date,
-            'license_support_date' => $license->license_support_date,
             'license_domain' => $license->license_domain,
             'license_ip' => $license->license_ip,
             'license_machine_id' => $license->license_machine_id,

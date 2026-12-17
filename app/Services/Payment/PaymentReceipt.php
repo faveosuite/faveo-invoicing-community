@@ -37,9 +37,9 @@ final class PaymentReceipt
             $rows[__('message.invoice').' '.$invoice->number] = currencyFormat($invoice->pivot?->amount, $currency);
             foreach ($invoice->orders as $order) {
                 /** @var Order $order */
-                $end = $order->subscription?->update_ends_at;
+                $end = $order->subscription?->termEndsAt();
                 if ($end) {
-                    $rows[__('message.email_order_updates_until', ['number' => $order->number])] = getDateHtml($end);
+                    $rows[__('message.email_order_covered_until', ['number' => $order->number])] = getDateHtml($end->toDateTimeString());
                 }
             }
             if ($invoice->outstanding() > 0) {

@@ -2,6 +2,8 @@
 
 namespace App\Model\Product;
 
+use App\Model\Common\Setting;
+use App\Model\Common\StatusSetting;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Traits\SystemActivityLogsTrait;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Override;
 use Spatie\Activitylog\Models\Activity;
@@ -21,14 +24,12 @@ use Spatie\Activitylog\Models\Activity;
  * @property int $plan_id
  * @property int $order_id
  * @property int $quantity
- * @property string|null $update_ends_at
  * @property Carbon|null $ends_at
  * @property int $deny_after_subscription
  * @property string $version
  * @property int $product_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property string|null $support_ends_at
  * @property string|null $version_updated_at
  * @property int|null $is_subscribed
  * @property int $is_deleted
@@ -88,8 +89,8 @@ class Subscription extends Model
 
     protected $table = 'subscriptions';
 
-    protected $fillable = ['name', 'description', 'days', 'ends_at', 'update_ends_at',
-        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'support_ends_at', 'version_updated_at', 'is_subscribed', 'is_deleted',
+    protected $fillable = ['name', 'description', 'days', 'ends_at',
+        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'version_updated_at', 'is_subscribed', 'is_deleted',
         'billing_status', 'collection', 'payment_method_id', 'current_period_start', 'current_period_end', 'billing_anchor_day',
         'cancel_at', 'cancel_requested_at', 'cancel_reason', 'dunning_exempt', 'needs_attention_at', 'legacy_gateway_subscription_id'];
 
@@ -101,8 +102,8 @@ class Subscription extends Model
      * @var array<mixed>
      */
     protected array $logAttributes = [
-        'name', 'description', 'days', 'ends_at', 'update_ends_at',
-        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'support_ends_at', 'version_updated_at', 'is_subscribed', 'is_deleted',
+        'name', 'description', 'days', 'ends_at',
+        'user_id', 'plan_id', 'order_id', 'deny_after_subscription', 'version', 'product_id', 'version_updated_at', 'is_subscribed', 'is_deleted',
     ];
 
     /**
@@ -115,14 +116,12 @@ class Subscription extends Model
             'description' => ['Description', fn ($value) => $value],
             'days' => ['Subscription Days', fn ($value) => $value],
             'ends_at' => ['Subscription End Date', fn ($value) => $value],
-            'update_ends_at' => ['Update End Date', fn ($value) => $value],
             'user_id' => ['User', fn ($value) => User::find($value)?->name], // @phpstan-ignore property.notFound
             'plan_id' => ['Plan', fn ($value) => Plan::find($value)?->name], // @phpstan-ignore property.notFound
             'order_id' => ['Order', fn ($value) => $value ? Order::find($value)?->number : 'No Order'], // @phpstan-ignore property.notFound
             'deny_after_subscription' => ['Deny After Subscription', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'version' => ['Version', fn ($value) => $value],
             'product_id' => ['Product', fn ($value) => Product::find($value)?->name], // @phpstan-ignore property.notFound
-            'support_ends_at' => ['Support End Date', fn ($value) => $value],
             'version_updated_at' => ['Version Updated At', fn ($value) => $value],
             'is_subscribed' => ['Is Subscribed', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'is_deleted' => ['Is Deleted', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
@@ -166,14 +165,6 @@ class Subscription extends Model
         return url('admin/orders/'.$this->order_id);
     }
 
-    /** The date this subscription runs out: updates, else license, else support. */
-    public function expiry(): ?Carbon
-    {
-        $date = $this->update_ends_at ?? $this->ends_at ?? $this->support_ends_at;
-
-        return $date ? Carbon::parse($date) : null;
-    }
-
     /**
      * Leaves out subscriptions whose renewal is past due: billing is still collecting from a paying
      * customer (reminders, retries), so they are not expired yet.
@@ -191,22 +182,58 @@ class Subscription extends Model
         return $this->billing_status === \App\Billing\Subscriptions\BillingStatus::PastDue;
     }
 
+    /** @return HasMany<Grant, $this> the order's date features (updates, support, or any the admin defined) */
+    public function dateGrants(): HasMany
+    {
+        return $this->hasMany(Grant::class)->where('source', Grant::DATE);
+    }
+
     /**
-     * Nothing to renew when license, updates and support never expire —
-     * e.g. a one-time (lifetime) plan whose product has no expiring permissions.
+     * When each date feature ends, by code (null = never). A licensed order's grants sit on its license
+     * too; that copy wins over an older one kept on the subscription alone.
+     *
+     * @return array<string, Carbon|null>
      */
+    public function featureEnds(): array
+    {
+        $ends = [];
+        foreach ($this->dateGrants->sortBy(fn (Grant $g): int => $g->license_id === null ? 1 : 0) as $grant) {
+            if (! array_key_exists($grant->code, $ends)) {
+                $ends[$grant->code] = $grant->ends_at;
+            }
+        }
+
+        return $ends;
+    }
+
+    public function featureEnd(string $code): ?Carbon
+    {
+        return $this->featureEnds()[$code] ?? null;
+    }
+
     /**
-     * When the current paid term ends: the license expiry, or — on a one-time (lifetime) plan,
-     * whose license never expires — the updates expiry, which is what a renewal extends there.
+     * When the current paid term ends: the subscription end, or, on a one-time (lifetime) plan whose
+     * subscription never ends, the last date feature to end (updates, support…), which a renewal extends.
      */
     public function termEndsAt(): ?Carbon
     {
-        return $this->ends_at ?? (filled($this->update_ends_at) ? Carbon::parse($this->update_ends_at) : null);
+        return $this->ends_at ?? collect($this->featureEnds())->filter()->max()?->copy()->endOfDay(); // a feature runs through its last day
     }
 
+    /**
+     * Same as termEndsAt(), as SQL over `subscriptions`, for lists and filters ('date' = Grant::DATE).
+     *
+     * @return literal-string
+     */
+    public static function termEndSql(): string
+    {
+        return "COALESCE(subscriptions.ends_at, (SELECT TIMESTAMP(MAX(g.ends_at), '23:59:59') FROM grants g WHERE g.subscription_id = subscriptions.id AND g.source = 'date'))";
+    }
+
+    /** Nothing to renew when the subscription and every date feature never end, e.g. a lifetime plan with lifetime updates. */
     public function canRenew(): bool
     {
-        return filled($this->ends_at) || filled($this->update_ends_at) || filled($this->support_ends_at);
+        return filled($this->ends_at) || collect($this->featureEnds())->filter()->isNotEmpty();
     }
 
     // public function getEndsAtAttribute($value)
@@ -219,6 +246,27 @@ class Subscription extends Model
     public function paymentMethod(): ?\App\Billing\Payments\PaymentMethod
     {
         return $this->payment_method_id !== null ? \App\Billing\Payments\PaymentMethod::find($this->payment_method_id) : null;
+    }
+
+    /** Renewals are charged automatically right now: the customer turned it on and no admin switch has paused it. */
+    public function chargesAutomatically(): bool
+    {
+        return $this->collection === 'auto' && ! $this->autoCollectionPaused();
+    }
+
+    /**
+     * The customer chose auto-renewal, but the admin has it off (everywhere, or for the gateway of the saved
+     * method). Renewals go out as pay links meanwhile; the customer's choice stays and charging resumes when
+     * the switch is back on.
+     */
+    public function autoCollectionPaused(): bool
+    {
+        if ($this->collection !== 'auto') {
+            return false;
+        }
+        $gateway = $this->paymentMethod()?->gateway;
+
+        return $gateway !== null ? ! StatusSetting::autoRenewalEnabledFor($gateway) : ! (bool) Setting::find(1)?->autorenewal_status;
     }
 
     #[Override]

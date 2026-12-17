@@ -357,10 +357,8 @@ class ClientController extends BaseClientController
             'status' => $order->order_status,
             'state' => $order->state(),
             'order_date' => $order->created_at,
-            'update_ends_at' => $order->subscription?->update_ends_at,
             // When the subscription ends (null = never), with the same fallback renewals use.
             'license_ends_at' => $order->subscription?->termEndsAt(),
-            'support_ends_at' => $order->subscription?->support_ends_at,
             'kind' => $kind = $order->kind(),
             // A service order still carries a random serial_key; it is no license, so don't show it.
             'serial_key' => $kind === 'service' ? null : $order->serial_key,
@@ -469,8 +467,8 @@ class ClientController extends BaseClientController
         };
 
         // The filter panel
-        // The term end the list shows: ends_at, else update_ends_at (Subscription::termEndsAt)
-        $termEnd = 'coalesce(ends_at, update_ends_at)';
+        // The term end the list shows (Subscription::termEndsAt)
+        $termEnd = Subscription::termEndSql();
         $query->when($request->input('product'), fn (Builder $q, array $ids) => $q->whereIn('product', $ids))
             ->when($request->integer('ends_within'), fn (Builder $q, int $days) => $q->whereHas('subscription', fn (Builder $s) => $s->whereRaw("$termEnd between ? and ?", [now(), now()->addDays($days)])))
             ->when($request->input('ends_within') === 'never', fn (Builder $q) => $q->whereDoesntHave('subscription', fn (Builder $s) => $s->whereRaw("$termEnd is not null")))
@@ -700,7 +698,7 @@ class ClientController extends BaseClientController
         try {
             $order = Order::with([
                 'productRelation:id,github_owner,github_repository,product_type,downloadable,keep_old_downloads',
-                'subscription:id,order_id,product_id,update_ends_at,is_deleted',
+                'subscription:id,order_id,product_id,is_deleted',
             ])->where('id', $orderid)->where('client', Auth::id())->first();
 
             if (! $order) {
@@ -908,8 +906,9 @@ class ClientController extends BaseClientController
     {
         return Order::with([
             'productRelation:id,name,image,issues_license,github_owner,github_repository,product_type,whatsapp_integration,downloadable,keep_old_downloads', // OrderPolicy reads these per row
-            'subscription:id,order_id,plan_id,version,update_ends_at,ends_at,support_ends_at,is_subscribed,is_deleted',
+            'subscription:id,order_id,plan_id,version,ends_at,is_subscribed,is_deleted',
             'subscription.plan:id,name',
+            'subscription.dateGrants', // the term end of one-time orders
             'invoiceItem:id,agents',
             'planInvoices' => fn ($q) => $q->select('invoices.id', 'invoices.number')->latest('invoices.id'),
         ])
@@ -1133,19 +1132,6 @@ class ClientController extends BaseClientController
     /** Whether this customer can save a payment method for automatic renewal (a gateway for their currency has it switched on). */
     private function autoRenewalOffered(User $user): bool
     {
-        if (! (bool) \App\Model\Common\Setting::find(1)?->autorenewal_status) {
-            return false;
-        }
-        $currency = strtoupper(getCurrencyForClient((string) $user->country));
-        $manager = resolve(\App\Services\Payment\PaymentService::class)->manager();
-        foreach ($manager->recurring() as $name) {
-            $driver = $manager->gateway($name);
-            if (StatusSetting::autoRenewalEnabledFor($name) && $driver instanceof \App\Plugins\Payment\Contracts\RecurringPaymentGateway
-                && in_array($currency, $driver->recurringCapabilities()->currencies, true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return StatusSetting::autoRenewalGateways(getCurrencyForClient((string) $user->country)) !== [];
     }
 }

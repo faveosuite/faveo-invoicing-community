@@ -134,13 +134,14 @@ class DashboardController extends Controller
             ->join('orders', 'subscriptions.order_id', '=', 'orders.id')
             ->join('products', 'products.id', '=', 'orders.product')
             ->select('subscriptions.id', 'products.id as product_id', 'orders.number as order_number', 'orders.id as order_id',
-                'products.name as product_name', 'subscriptions.update_ends_at as subscription_ends_at', 'user_id')
+                'products.name as product_name', DB::raw(Subscription::termEndSql().' as subscription_ends_at'), 'user_id')
             ->where('price_override', '>', 0);
 
         if ($past30Days) {
-            $baseQuery->whereBetween('update_ends_at', [now()->subMonth()->toDateTimeString(), $today]);
+            // Feature ends are whole days: a window counts its first and last day in full.
+            $baseQuery->whereRaw(Subscription::termEndSql().' between ? and ?', [now()->subMonth()->startOfDay()->toDateTimeString(), $today]);
         } else {
-            $baseQuery->whereBetween('update_ends_at', [$today, now()->addMonth()->toDateTimeString()]);
+            $baseQuery->whereRaw(Subscription::termEndSql().' between ? and ?', [$today, now()->addMonth()->endOfDay()->toDateTimeString()]);
         }
 
         $baseQuery->latest('subscription_ends_at')
@@ -150,7 +151,7 @@ class DashboardController extends Controller
             $element->client_name = $element->user ? $element->user->first_name.' '.$element->user->last_name : User::onlyTrashed()->find($element->user_id)?->first_name.' '.User::onlyTrashed()->find($element->user_id)?->last_name; // @phpstan-ignore property.notFound
             $element->client_profile_link = url('admin/users/'.$element->user_id); // @phpstan-ignore property.notFound
             $element->order_link = config('app.url').'/orders/'.$element->order_id; // @phpstan-ignore property.notFound
-            $element->days_difference = date_diff(now(), new DateTime($element->subscription_ends_at))->format('%a days'); // @phpstan-ignore property.notFound, property.notFound
+            $element->days_difference = date_diff(now()->startOfDay(), (new DateTime($element->subscription_ends_at))->setTime(0, 0))->format('%a days'); // calendar days // @phpstan-ignore property.notFound, property.notFound
             $element->subscription_ends_at = getDateHtml($element->subscription_ends_at); // @phpstan-ignore property.notFound, property.notFound
             unset($element->user);
 
@@ -221,17 +222,17 @@ class DashboardController extends Controller
         return Subscription::select(
             'id',
             'order_id',
-            'update_ends_at',
+            DB::raw(Subscription::termEndSql().' as term_ends_at'),
             'user_id',
             'product_id',
-            DB::raw('DATEDIFF(NOW(), update_ends_at) as days_expired')
+            DB::raw('DATEDIFF(NOW(), '.Subscription::termEndSql().') as days_expired')
         )
             ->with([
                 'user:id,first_name,last_name', // NOSONAR - Laravel column/cast list, repeated by design
                 'order:id,number',
                 'product:id,name', // NOSONAR - Laravel column/cast list, repeated by design
             ])
-            ->whereBetween('update_ends_at', [
+            ->whereRaw(Subscription::termEndSql().' between ? and ?', [
                 Date::now()->subDays($days)->startOfDay(),
                 Date::now()->subDay()->endOfDay(),
             ])
@@ -244,17 +245,17 @@ class DashboardController extends Controller
         return Subscription::select(
             'id',
             'order_id',
-            'update_ends_at',
+            DB::raw(Subscription::termEndSql().' as term_ends_at'),
             'user_id',
             'product_id',
-            DB::raw('DATEDIFF(update_ends_at, NOW()) as days_to_expire')
+            DB::raw('DATEDIFF('.Subscription::termEndSql().', NOW()) as days_to_expire')
         )
             ->with([
                 'user:id,first_name,last_name',
                 'order:id,number',
                 'product:id,name',
             ])
-            ->whereBetween('update_ends_at', [
+            ->whereRaw(Subscription::termEndSql().' between ? and ?', [
                 Date::now()->startOfDay(),
                 Date::now()->addDays($days)->endOfDay(),
             ])
@@ -268,7 +269,7 @@ class DashboardController extends Controller
         return Subscription::select(
             'id',
             'order_id',
-            'update_ends_at',
+            DB::raw(Subscription::termEndSql().' as term_ends_at'),
             'user_id',
             'product_id',
             'version'

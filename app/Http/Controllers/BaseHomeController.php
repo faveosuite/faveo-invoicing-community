@@ -146,7 +146,7 @@ class BaseHomeController extends Controller
             $orderId = $this->orderIdForUpdateCheck($request);
             if ($orderId) {
                 /** @var Subscription $subscription */
-                $subscription = Subscription::where('order_id', $orderId)->select('id', 'order_id', 'support_ends_at', 'version', 'update_ends_at', 'product_id', 'plan_id', 'ends_at')->first();
+                $subscription = Subscription::where('order_id', $orderId)->select('id', 'order_id', 'version', 'product_id', 'plan_id', 'ends_at', 'billing_status')->first();
                 $data = $this->getData($subscription);
                 if ($data !== null) {
                     return ['status' => 'success', 'message' => 'New version available', 'data' => $data];
@@ -208,9 +208,10 @@ class BaseHomeController extends Controller
             return [
                 'product' => $productName,
                 'plan' => $plan,
-                'update_ends' => $subscription->update_ends_at,
+                // Field names installed products read; the dates are the order's Updates and Support features.
+                'update_ends' => $subscription->featureEnd('updates')?->toDateTimeString(),
                 'version' => $subscription->version,
-                'support_end' => $subscription->support_ends_at,
+                'support_end' => $subscription->featureEnd('support')?->toDateTimeString(),
                 'license_end' => $subscription->ends_at,
             ];
         }
@@ -307,16 +308,12 @@ class BaseHomeController extends Controller
                 $license = $licenseService->findByCode((string) $licCode);
                 $ipAndDomain = LicenseService::parseIpAndDomain($existingLicense->domain ?? '');
                 $licExpiry = $this->getLicenseExpiryDate($existingLicense);
-                $updExpiry = $this->getUpdatesExpiryDate($existingLicense);
-                $supExpiry = $this->getSupportExpiryDate($existingLicense);
                 $licenseService->update((int) $license?->id, [
                     'license_code' => $serial_key,
                     'license_domain' => $ipAndDomain['domain'],
                     'license_ip' => $ipAndDomain['ip'],
                     'license_require_domain' => $ipAndDomain['requireDomain'],
                     'license_expire_date' => ($licExpiry != '') ? Date::parse($licExpiry)->toDateString() : null,
-                    'license_updates_date' => ($updExpiry != '') ? Date::parse($updExpiry)->toDateString() : null,
-                    'license_support_date' => ($supExpiry != '') ? Date::parse($supExpiry)->toDateString() : null,
                 ]);
                 // Update the old license code with new one in billing.
                 $existingLicense->serial_key = Crypt::encrypt(substr((string) $licCode, 0, 12).$lastFour);
@@ -347,16 +344,6 @@ class BaseHomeController extends Controller
         };
     }
 
-    public function getUpdatesExpiryDate(Order $existingLicense): Carbon|string
-    {
-        $updatesDate = Date::parse(Subscription::where('order_id', $existingLicense->id)->value('update_ends_at'));
-        if (strtotime($updatesDate) < 0) {
-            return '';
-        }
-
-        return $updatesDate;
-    }
-
     public function getLicenseExpiryDate(Order $existingLicense): Carbon|string
     {
         $licenseDate = Date::parse(Subscription::where('order_id', $existingLicense->id)->value('ends_at'));
@@ -365,15 +352,5 @@ class BaseHomeController extends Controller
         }
 
         return $licenseDate;
-    }
-
-    public function getSupportExpiryDate(Order $existingLicense): Carbon|string
-    {
-        $supportDate = Date::parse(Subscription::where('order_id', $existingLicense->id)->value('support_ends_at'));
-        if (strtotime($supportDate) < 0) {
-            return '';
-        }
-
-        return $supportDate;
     }
 }

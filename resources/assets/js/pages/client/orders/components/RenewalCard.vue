@@ -13,7 +13,8 @@
         </div>
 
         <!-- One sentence: what happens at the end of the paid period -->
-        <p v-if="renewal.collection === 'auto' && renewal.payment_method && renewal.next_charge" class="m-0 text-[13px] text-ink-3">
+        <p v-if="renewal.auto_paused" data-auto-paused class="m-0 text-[13px] text-ink-3">{{ __('message.billing_auto_paused_note') }}</p>
+        <p v-else-if="renewal.collection === 'auto' && renewal.payment_method && renewal.next_charge" class="m-0 text-[13px] text-ink-3">
             {{ __('message.billing_next_charge_auto', { amount: renewal.next_charge.total, date: formatDate(renewal.next_charge.date), method: renewal.payment_method.label }) }}
         </p>
         <p v-else-if="endsOn" class="m-0 text-[13px] text-ink-3">{{ __('message.billing_off_note', { date: formatDate(endsOn) }) }}</p>

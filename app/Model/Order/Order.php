@@ -190,7 +190,7 @@ class Order extends BaseModel
     protected function scopeExpired(Builder $query): void
     {
         $query->where('order_status', '!=', 'Terminated')
-            ->whereHas('subscription', fn (\Illuminate\Contracts\Database\Query\Builder $q) => $q->whereRaw('COALESCE(ends_at, update_ends_at) < ?', [now()]))
+            ->whereHas('subscription', fn (\Illuminate\Contracts\Database\Query\Builder $q) => $q->whereRaw(Subscription::termEndSql().' < ?', [now()]))
             ->whereIn('id', Subscription::query()->outsideAutoRenewalGrace()->select('order_id'));
     }
 

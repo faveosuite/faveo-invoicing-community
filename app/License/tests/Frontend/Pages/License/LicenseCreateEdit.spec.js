@@ -82,7 +82,7 @@ describe('LicenseCreateEdit.vue', () => {
                     id: 5, license_code: 'LIC-001', license_status: 1, license_require_domain: true, // the model's boolean cast
                     license_ip: '1.2.3.4', license_domain: 'example.com', license_limit: 10, // NOSONAR
                     license_order_number: 100, license_comments: 'test', api_key_secret: null,
-                    license_expire_date: null, license_updates_date: null, license_support_date: null,
+                    license_expire_date: null,
                 },
                 product_name: [{ product_id: 1, product_title: 'Product A' }],
                 client_name: [{ client_id: 2, full_name: 'Jane Doe' }]
@@ -196,7 +196,7 @@ describe('LicenseCreateEdit.vue', () => {
 
     it('onSubmit calls getInitialValues on successful update (with license_id)', async () => {
         axiosMock.onPost(/\/api\/admin\/license/).reply(200, { data: {}, message: 'Updated' })
-        axiosMock.onGet(/\/api\/admin\/license\//).reply(200, { data: { license: { id: 5, license_code: 'LIC-001', api_key_secret: null, license_expire_date: null, license_updates_date: null, license_support_date: null }, product_name: [{ product_id: 1, product_title: 'PA' }] } })
+        axiosMock.onGet(/\/api\/admin\/license\//).reply(200, { data: { license: { id: 5, license_code: 'LIC-001', api_key_secret: null, license_expire_date: null }, product_name: [{ product_id: 1, product_title: 'PA' }] } })
         wrapper.vm.license_id = 5
         wrapper.vm.onSubmit()
         await flushPromises()

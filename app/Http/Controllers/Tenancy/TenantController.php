@@ -571,15 +571,9 @@ class TenantController extends Controller
         $licenseCode = $order->serial_key;
         $order->save();
         $licenseExpiry = $order->subscription ? $order->subscription->ends_at : null;
-        $updatesExpiry = $order->subscription ? $order->subscription->update_ends_at : null;
-        $supportExpiry = $order->subscription ? $order->subscription->support_ends_at : null;
         $ipAndDomain = LicenseService::parseIpAndDomain($order->domain);
         $l_expiry_time = strtotime((string) $licenseExpiry);
-        $u_expiry_time = strtotime((string) $updatesExpiry);
-        $s_expiry_time = strtotime((string) $supportExpiry);
         $l_expiry = ($l_expiry_time !== false && $l_expiry_time > 1) ? date('Y-m-d', $l_expiry_time) : '';
-        $u_expiry = ($u_expiry_time !== false && $u_expiry_time > 1) ? date('Y-m-d', $u_expiry_time) : '';
-        $s_expiry = ($s_expiry_time !== false && $s_expiry_time > 1) ? date('Y-m-d', $s_expiry_time) : '';
         $licenseService = resolve(LicenseService::class);
         $existingLicense = $licenseService->findByCode($licenseCode);
         if ($existingLicense) {
@@ -587,8 +581,6 @@ class TenantController extends Controller
                 'license_order_number' => $order->number,
                 'license_require_domain' => $ipAndDomain['requireDomain'],
                 'license_expire_date' => $l_expiry ?: $existingLicense->license_expire_date,
-                'license_updates_date' => $u_expiry ?: $existingLicense->license_updates_date,
-                'license_support_date' => $s_expiry ?: $existingLicense->license_support_date,
                 'license_domain' => $ipAndDomain['domain'],
                 'license_ip' => $ipAndDomain['ip'],
             ]);

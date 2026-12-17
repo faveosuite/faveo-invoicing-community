@@ -114,16 +114,10 @@ class PaymentMethodController extends Controller
     private function setupGateways(string $currency): array
     {
         $manager = $this->payments->manager();
-        $out = [];
-        foreach ($manager->recurring() as $name) {
-            $driver = $manager->gateway($name);
-            if (StatusSetting::autoRenewalEnabledFor($name) && $driver instanceof \App\Plugins\Payment\Contracts\RecurringPaymentGateway
-                && in_array(strtoupper($currency), $driver->recurringCapabilities()->currencies, true)) {
-                $out[] = ['name' => $name, 'flow' => $driver instanceof GatewayDescriptor ? $driver->checkoutFlow() : 'hosted_checkout'];
-            }
-        }
 
-        return $out;
+        return array_map(fn (string $name): array => ['name' => $name,
+            'flow' => ($driver = $manager->gateway($name)) instanceof GatewayDescriptor ? $driver->checkoutFlow() : 'hosted_checkout'],
+            StatusSetting::autoRenewalGateways($currency));
     }
 
     private function mandateMax(User $user): int

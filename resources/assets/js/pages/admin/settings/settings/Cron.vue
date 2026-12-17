@@ -56,6 +56,17 @@
                         </small>
                     </div>
 
+                    <!-- Billing tasks: always on, no switch here -->
+                    <div class="border rounded p-3 mb-4" data-billing-tasks>
+                        <span class="fw-bold d-block mb-1">{{ __('message.cron_billing_tasks') }}</span>
+                        <p class="text-muted small mb-2">{{ __('message.cron_billing_tasks_hint') }}
+                            <RouterLink to="/settings/renewals">{{ __('message.renewal_settings') }}</RouterLink>
+                        </p>
+                        <ul class="mb-0 small">
+                            <li v-for="key in BILLING_TASKS" :key="key">{{ __('message.' + key) }}</li>
+                        </ul>
+                    </div>
+
                     <!-- Job List -->
                     <div class="row">
                         <div v-for="job in jobs" :key="job.key" class="col-md-6">
@@ -135,20 +146,6 @@
                     </div>
                     <div class="col-md-4">
                         <DynamicSelect
-                            name="subsExpirymail"
-                            :label="__('message.auto_renewal_days')"
-                            :tooltip="__('message.auto_renewal_days_tooltip')"
-                            :elements="expiryElements.filter(o => !days.subsExpirymail.includes(o.id))"
-                            :value="expiryElements.filter(o => days.subsExpirymail.includes(o.id))"
-                            :onChange="(val) => days.subsExpirymail = (val || []).map(o => o.id)"
-                            :multiple="true"
-                            :closeOnSelect="false"
-                            :clearable="false"
-                            :disabled="!statuses.subsExpirymail"
-                        />
-                    </div>
-                    <div class="col-md-4">
-                        <DynamicSelect
                             name="postExpirymail"
                             :label="__('message.post_expiry_days')"
                             :tooltip="__('message.post_expiry_days_tooltip')"
@@ -198,6 +195,7 @@
 
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue'
+import { RouterLink } from 'vue-router'
 import Tooltip from '@/components/Reusable/Tooltip.vue'
 import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
@@ -242,10 +240,12 @@ const commandOptions = [
     { id: 'yearly',             name: __('message.yearly') },
 ]
 
+// Scheduled in code (Kernel), not switchable: shown so admins know renewals need the cron too.
+const BILLING_TASKS = ['cron_task_billing_run', 'cron_task_billing_reconcile', 'cron_task_billing_events', 'cron_task_payments_reconcile', 'cron_task_payments_health']
+
 const jobs = [
     { key: 'expiryMail',                  label: __('message.expiry_mail'),                              icon: 'fas fa-envelope',      info: __('message.expiry_mail_tooltip') },
     { key: 'deleteLogs',                  label: __('message.delete_activity'),                          icon: 'fas fa-trash-alt',     info: __('message.cron_trigger_deletion_activity_logs') },
-    { key: 'subsExpirymail',              label: __('message.subscription_renewal_reminder_autopayment'), icon: 'fas fa-bell',          info: __('message.auto_renewal_reminder_tooltip') },
     { key: 'postExpirymail',              label: __('message.subscription_expired'),                     icon: 'fas fa-paper-plane',   info: __('message.post_expiry_notification_tooltip') },
     { key: 'invoiceReminder',             label: __('message.invoice_reminder'),                         icon: 'fas fa-file-invoice-dollar', info: __('message.invoice_reminder_tooltip') },
     { key: 'cloud',                       label: __('message.cloud_subscription_deletion'),              icon: 'fas fa-cloud',         info: __('message.cron_trigger_cloud_new') },
@@ -265,7 +265,7 @@ const statuses       = reactive({})
 const conditionForms = reactive({})
 // Each task's days, keyed by job: a list for reminders, one number for cleanups (0 = delete all).
 const days = reactive({
-    expiryMail: [], subsExpirymail: [], postExpirymail: [], invoiceReminder: [],
+    expiryMail: [], postExpirymail: [], invoiceReminder: [],
     cloud: 30, invoice: 7, msg91Reports: 30, reoon: 30,
     systemLogs: 30, installationLogs: 30, licenseReportsCleanup: 30,
     licenseCallbacksCleanup: 30, licenseCrackReportsCleanup: 30, licenseSystemReportsCleanup: 30,

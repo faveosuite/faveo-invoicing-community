@@ -55,9 +55,7 @@ class LicenseController extends Controller
             $request->input('license_ip'),
             $request->input('license_domain'),
             $request->input('license_limit'),
-            $request->input('license_expire_date'),
-            $request->input('license_updates_date'),
-            $request->input('license_support_date')
+            $request->input('license_expire_date')
         );
 
         if ($checks instanceof JsonResponse) {
@@ -84,10 +82,6 @@ class LicenseController extends Controller
             'license_cancel_date' => $request->input('license_status') == 1 ? null : now(),
             'license_expire_date' => $request->input('license_expire_date'),
             'license_expire_email_date' => $request->input('license_expire_date'),
-            'license_updates_date' => $request->input('license_updates_date'),
-            'license_updates_email_date' => $request->input('license_updates_date'),
-            'license_support_date' => $request->input('license_support_date'),
-            'license_support_email_date' => $request->input('license_support_date'),
             'license_comments' => $request->input('license_comments'),
             'license_status' => $request->input('license_status'),
         ]);
@@ -114,8 +108,6 @@ class LicenseController extends Controller
             $request->input('license_domain'),
             $request->input('license_limit'),
             $request->input('license_expire_date'),
-            $request->input('license_updates_date'),
-            $request->input('license_support_date'),
             isUpdate: true
         );
 
@@ -140,10 +132,6 @@ class LicenseController extends Controller
             'license_cancel_date' => $cancelDate,
             'license_expire_date' => $request->input('license_expire_date'),
             'license_expire_email_date' => $request->input('license_expire_date') !== $license->license_expire_date ? null : $license->license_expire_email_date,
-            'license_updates_date' => $request->input('license_updates_date'),
-            'license_updates_email_date' => $request->input('license_updates_date') !== $license->license_updates_date ? null : $license->license_updates_email_date,
-            'license_support_date' => $request->input('license_support_date'),
-            'license_support_email_date' => $request->input('license_support_date') !== $license->license_support_date ? null : $license->license_support_email_date,
             'license_comments' => $request->input('license_comments'),
             'license_status' => $request->input('license_status'),
         ]);
@@ -162,9 +150,8 @@ class LicenseController extends Controller
     }
 
     /**
-     * Renewals and order-page edits copy the subscription's dates onto the license, so a date
-     * changed only here would be overwritten by the next one. Keep the order's subscription in step.
-     * Only fields whose day actually changed are written, so an unchanged date keeps its time.
+     * Renewals and order-page edits copy the subscription end onto the license, so an end changed only
+     * here would be overwritten by the next one. Keep the order's subscription in step; an unchanged day keeps its time.
      */
     private function syncSubscriptionDates(License $license): void
     {
@@ -179,11 +166,10 @@ class LicenseController extends Controller
 
         $toDay = fn (mixed $date): ?string => $date && ! str_starts_with((string) $date, '0000') ? Date::parse($date)->toDateString() : null;
 
-        foreach (['license_expire_date' => 'ends_at', 'license_updates_date' => 'update_ends_at', 'license_support_date' => 'support_ends_at'] as $licenseField => $subscriptionField) {
-            $day = $toDay($license->$licenseField);
-            if ($day !== $toDay($subscription->$subscriptionField)) {
-                $subscription->$subscriptionField = $day ? Date::parse($day) : null;
-            }
+        // Updates, support and other date features follow as grants (License::saved); the subscription end is kept here.
+        $day = $toDay($license->license_expire_date);
+        if ($day !== $toDay($subscription->ends_at)) {
+            $subscription->ends_at = $day ? Date::parse($day) : null;
         }
 
         $subscription->save();
@@ -215,7 +201,7 @@ class LicenseController extends Controller
         $searchQuery = $request->input('search-query', $request->input('search_query', ''));
         $sortOrder = strtolower((string) $request->input('sort-order', $request->input('sort_order', 'desc'))) === 'asc' ? 'asc' : 'desc';
         $sortField = $request->input('sort-field', $request->input('sort_field', 'id'));
-        $allowedSortFields = ['id', 'product_id', 'user_id', 'license_code', 'license_ip', 'license_machine_id', 'license_limit', 'license_expire_date', 'license_support_date', 'license_order_number', 'license_domain', 'license_date', 'license_updates_date', 'license_status'];
+        $allowedSortFields = ['id', 'product_id', 'user_id', 'license_code', 'license_ip', 'license_machine_id', 'license_limit', 'license_expire_date', 'license_order_number', 'license_domain', 'license_date', 'license_status'];
         $sortByProduct = $sortField === 'product_title';
         $sortByClient = $sortField === 'client_email';
         $sortField = $sortByProduct || $sortByClient || in_array($sortField, $allowedSortFields, strict: true) ? $sortField : 'id';
@@ -231,12 +217,10 @@ class LicenseController extends Controller
                         ->orWhere('license_ip', 'like', '%'.$searchQuery.'%')
                         ->orWhere('license_limit', 'like', '%'.$searchQuery.'%')
                         ->orWhere('license_expire_date', 'like', '%'.$searchQuery.'%')
-                        ->orWhere('license_support_date', 'like', '%'.$searchQuery.'%')
                         ->orWhere('license_order_number', 'like', '%'.$searchQuery.'%')
                         ->orWhere('license_domain', 'like', '%'.$searchQuery.'%')
                         ->orWhere('license_machine_id', 'like', '%'.$searchQuery.'%')
                         ->orWhere('license_date', 'like', '%'.$searchQuery.'%')
-                        ->orWhere('license_updates_date', 'like', '%'.$searchQuery.'%')
                         ->orWhere('license_status', 'like', '%'.LicenseHelper::statusFormatter($searchQuery).'%');
                 });
             })
@@ -258,12 +242,10 @@ class LicenseController extends Controller
             'license_ip' => $license->license_ip,
             'license_limit' => $license->license_limit,
             'license_expire_date' => $license->license_expire_date,
-            'license_support_date' => $license->license_support_date,
             'license_order_number' => $license->license_order_number,
             'license_domain' => $license->license_domain,
             'license_machine_id' => $license->license_machine_id,
             'license_date' => $license->license_date,
-            'license_updates_date' => $license->license_updates_date,
             'license_status' => $license->license_status,
             'product_title' => $license->product->name,
             'client_email' => $license->user?->email,
@@ -294,7 +276,7 @@ class LicenseController extends Controller
         return filter_var($client_email, FILTER_VALIDATE_EMAIL) ? (string) $client_email : 'Unknown Client';
     }
 
-    protected function licenseChecks(mixed $client_id, ?string $license_code, ?string $license_ip, ?string $license_domain, mixed $license_limit, ?string $license_expire_date, ?string $license_updates_date, ?string $license_support_date, bool $isUpdate = false): ?JsonResponse // NOSONAR - license checks, kept as is for now
+    protected function licenseChecks(mixed $client_id, ?string $license_code, ?string $license_ip, ?string $license_domain, mixed $license_limit, ?string $license_expire_date, bool $isUpdate = false): ?JsonResponse // NOSONAR - license checks, kept as is for now
     {
         if (! LicenseHelper::validateIntegerValue($client_id) && in_array($license_code, [null, '', '0'], strict: true)) {
             return errorResponse(__('license::lang.error_client_or_license_code'), 400);
@@ -329,14 +311,6 @@ class LicenseController extends Controller
 
         if (! in_array($license_expire_date, [null, '', '0'], strict: true) && ! LicenseHelper::verifyDateTime($license_expire_date, 'Y-m-d')) {
             return errorResponse(__('license::lang.invalid_license_expiry'), 400);
-        }
-
-        if (! in_array($license_updates_date, [null, '', '0'], strict: true) && ! LicenseHelper::verifyDateTime($license_updates_date, 'Y-m-d')) {
-            return errorResponse(__('license::lang.invalid_license_update_date'), 400);
-        }
-
-        if (! in_array($license_support_date, [null, '', '0'], strict: true) && ! LicenseHelper::verifyDateTime($license_support_date, 'Y-m-d')) {
-            return errorResponse(__('license::lang.invalid_license_support_date'), 400);
         }
 
         return null;

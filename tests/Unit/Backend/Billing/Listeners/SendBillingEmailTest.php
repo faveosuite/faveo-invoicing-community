@@ -123,6 +123,34 @@ class SendBillingEmailTest extends DBTestCase
         $this->assertSame(e(__('message.billing_reason_above_mandate_max')), $this->sent[0][2]['reason']);
     }
 
+    public function test_auto_renewal_off_says_until_when_coverage_lasts(): void
+    {
+        $sub = $this->billingSubscription('2027-01-30');
+
+        resolve(SendBillingEmail::class)->handle($this->record(BillingEventType::AutoCollectDisabled, $sub, ['reason' => 'customer']));
+
+        $this->assertSame(getDateHtml('2027-01-30 00:00:00'), $this->sent[0][2]['date']);
+    }
+
+    public function test_suspended_email_says_what_stops_for_self_hosted(): void
+    {
+        $sub = $this->billingSubscription('2027-01-30');
+
+        resolve(SendBillingEmail::class)->handle($this->record(BillingEventType::SubscriptionSuspended, $sub));
+
+        $this->assertSame(e(__('message.billing_suspended_self_hosted')), $this->sent[0][2]['note']);
+    }
+
+    public function test_paused_auto_renewal_sends_pay_manually_with_reason(): void
+    {
+        $invoice = $this->renewalInvoice($this->billingSubscription('2027-01-30'));
+
+        resolve(SendBillingEmail::class)->handle($this->record(BillingEventType::PaymentActionRequired, $invoice, ['reason' => 'auto_paused']));
+
+        $this->assertSame('renewal_pay_manually', $this->sent[0][0]);
+        $this->assertSame(e(__('message.billing_reason_auto_paused')), $this->sent[0][2]['reason']);
+    }
+
     public function test_reminder_warns_when_the_renewal_will_need_the_customer(): void
     {
         $sub = $this->billingSubscription('2027-01-30');

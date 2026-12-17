@@ -72,18 +72,6 @@
                     </div>
 
                     <div class="row">
-                        <text-field :label="lang('notification_updates_expired')" :value="notification_updates_expired"
-                            type="textarea" name="notification_updates_expired" :onChange="onChange" classname="col-sm-6"
-                            :required="true" :error="errors.notification_updates_expired">
-                        </text-field>
-
-                        <text-field :label="lang('notification_support_expired')" :value="notification_support_expired"
-                            type="textarea" name="notification_support_expired" :onChange="onChange" classname="col-sm-6"
-                            :required="true" :error="errors.notification_support_expired">
-                        </text-field>
-                    </div>
-
-                    <div class="row">
                         <text-field :label="lang('notification_license_cancelled')" :value="notification_license_cancelled"
                             type="textarea" name="notification_license_cancelled" :onChange="onChange" classname="col-sm-6"
                             :required="true" :error="errors.notification_license_cancelled">
@@ -172,8 +160,6 @@ const notification_domain_required = ref('')
 const notification_domain_in_use = ref('')
 const notification_license_suspended = ref('')
 const notification_license_expired = ref('')
-const notification_updates_expired = ref('')
-const notification_support_expired = ref('')
 const notification_license_cancelled = ref('')
 const notification_license_limit = ref('')
 const notification_installation_not_found = ref('')
@@ -188,7 +174,7 @@ const fieldRefs = {
     notification_product_not_found, notification_product_inactive, notification_license_ok,
     notification_license_not_found, notification_invalid_ip, notification_invalid_domain,
     notification_domain_required, notification_domain_in_use, notification_license_suspended,
-    notification_license_expired, notification_updates_expired, notification_support_expired,
+    notification_license_expired,
     notification_license_cancelled, notification_license_limit, notification_installation_not_found,
     notification_invalid_signature, notification_host_banned, notification_unknown_error,
     notification_plugin_code, notification_plugin_not_included, notification_plugin_other_account,

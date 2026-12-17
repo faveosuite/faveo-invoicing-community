@@ -178,7 +178,7 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan);
         $this->agentPriced($plan2, 2);
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         $this->agentsExtra($order, 4);
 
         $response = $this->postJson('/upgradeDowngradeCloud', ['id' => $plan2->id, 'orderId' => $order->id]);
@@ -276,7 +276,7 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan, 5);
         $this->agentPriced($plan2, 2);
         $subscription = Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         resolve(EntitlementService::class)->setOverride($subscription, EntitlementService::agents(), null, null);
 
         $response = $this->postJson('/upgradeDowngradeCloud', ['id' => $plan2->id, 'orderId' => $order->id]);
@@ -312,7 +312,7 @@ class CloudActivitiesTest extends DBTestCase
     //        $plan = Plan::create(['id' => 'mt_rand(1,99)', 'name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 65]);
     //        $planPrice=PlanPrice::factory()->create(['plan_id'=>$plan->id,'currency'=>'INR','add_price'=>5000]);
     //        $subscription = Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-    //            'version' => 'v6.0.0', 'update_ends_at' => '','ends_at'=>Carbon::now()->addDays(80)]);
+    //            'version' => 'v6.0.0','ends_at'=>Carbon::now()->addDays(80)]);
     //        $cloud=FaveoCloud::create(['cloud_central_domain'=>'https://santhanu.com','cloud_cname'=>'santhanu.com']);
     //        $request=new Request(['newAgents'=>5,'product_id'=>$product->id,'subId'=>$subscription->id,'orderId'=>$order->id]);
     //        $client=new Client();
@@ -341,9 +341,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(130)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(130)]);
         $this->agentsExtra($order, 2); // 3 agents: 1 included + 2
         // Agents are priced from the order's Agents extra, never from the request.
         $response = $this->call('POST', 'get-cloud-upgrade-cost', ['plan' => $plan2->id, 'orderId' => $order->id]);
@@ -378,9 +378,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(130)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(130)]);
         $response = $this->call('POST', 'get-cloud-upgrade-cost', ['plan' => $plan2->id, 'orderId' => $order->id]);
         $content = $response->json();
         $this->assertEquals('0.00', $content['price_to_be_paid']);
@@ -408,9 +408,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(130)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(130)]);
         $this->agentsExtra($order, 4); // 5 agents: 1 included + 4
         $response = $this->call('POST', 'get-cloud-upgrade-cost', ['agents' => 5, 'plan' => $plan2->id, 'orderId' => $order->id]);
         $content = $response->json();
@@ -436,9 +436,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2, 5);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
 
         $response = $this->call('POST', 'upgradeDowngradeCloud', ['id' => $plan2->id, 'orderId' => $order->id, 'agents' => 5]);
         $response->assertStatus(200);
@@ -470,9 +470,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
 
         $response = $this->postJson('/upgradeDowngradeCloud', ['id' => $plan2->id, 'orderId' => $order->id]);
         $response->assertStatus(200);
@@ -521,9 +521,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $oldOrder->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $oldOrder->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
 
         $response = $this->postJson('/upgradeDowngradeCloud', ['id' => $plan2->id, 'orderId' => $oldOrder->id]);
         $response->assertStatus(200);
@@ -579,7 +579,7 @@ class CloudActivitiesTest extends DBTestCase
             $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
                 'product' => $product->id, 'number' => mt_rand(100000, 999999), 'invoice_id' => $invoice->id, 'serial_key' => 'eyJpdiI6IkpI0005']);
             Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-                'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+                'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
 
             return $order;
         };
@@ -644,9 +644,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2, 5);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
 
         $response = $this->getPrivateMethod($this->cloudactivities, 'calculatePlanChange', [$order, $plan2->id]);
         // Response now: ['price', 'discount', 'product', 'currency', 'priceoldplan', 'pricenewplan']
@@ -673,9 +673,9 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($plan2, 5);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
         Subscription::create(['plan_id' => $plan2->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(65)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(65)]);
 
         // Old plan's remaining value (25,000) covers the new plan's prorated
         // cost (15,000) — nothing should be due. Regression case for the bug
@@ -704,9 +704,9 @@ class CloudActivitiesTest extends DBTestCase
         CloudProducts::create(['id' => 1, 'cloud_product' => $product->id, 'cloud_product_key' => 'HelpDesk']);
 
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->subDays(8)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->subDays(8)]);
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays(1)]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays(1)]);
         $day = (int) Condition::dayCount('cloud');
         $today = Date::today();
         $sub = Subscription::whereNotNull('ends_at')
@@ -1206,7 +1206,6 @@ class CloudActivitiesTest extends DBTestCase
             'order_id' => $order->id,
             'product_id' => $product->id,
             'version' => 'v1.0',
-            'update_ends_at' => '',
             'ends_at' => '',
         ]);
 
@@ -1307,7 +1306,7 @@ class CloudActivitiesTest extends DBTestCase
         $this->agentPriced($newPlan);
 
         Subscription::create(['plan_id' => $oldPlan->id, 'order_id' => $oldOrder->id, 'product_id' => $product->id, 'user_id' => $user->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '', 'ends_at' => Date::now()->addDays($daysLeft)->addHour()]);
+            'version' => 'v6.0.0', 'ends_at' => Date::now()->addDays($daysLeft)->addHour()]);
 
         return [$oldOrder, $newPlan];
     }

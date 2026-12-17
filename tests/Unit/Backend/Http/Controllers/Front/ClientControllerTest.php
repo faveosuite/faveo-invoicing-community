@@ -22,6 +22,7 @@ use Tests\DBTestCase;
 
 class ClientControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     use DatabaseTransactions;
 
     protected function setUp(): void
@@ -317,7 +318,7 @@ class ClientControllerTest extends DBTestCase
             $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
                 'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
             Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id,
-                'ends_at' => $endsAt, 'update_ends_at' => null, 'is_subscribed' => $autoRenew]);
+                'ends_at' => $endsAt, 'is_subscribed' => $autoRenew]);
 
             return $order;
         };
@@ -494,7 +495,8 @@ class ClientControllerTest extends DBTestCase
         $code = 'training_'.uniqid();
         \App\Model\Product\Entitlement::create(['code' => $code, 'label' => 'Training', 'type' => 'date', 'category' => 'Dates']);
         Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id,
-            'ends_at' => null, 'update_ends_at' => '2027-11-20 00:00:00']); // no end date: the updates date is the term's end
+            'ends_at' => null]); // no end date: its features' last end is the term's end
+        resolve(\App\Services\EntitlementService::class)->setDate($license, 'updates', '2027-11-20');
         resolve(\App\Services\EntitlementService::class)->setDate($license, $code, null); // never ends
         $sameDay = 'support_'.uniqid();
         \App\Model\Product\Entitlement::create(['code' => $sameDay, 'label' => 'Support', 'type' => 'date', 'category' => 'Dates']);
@@ -640,7 +642,7 @@ class ClientControllerTest extends DBTestCase
         $product = Product::create(['name' => 'Test Product '.uniqid(), 'downloadable' => true]);
         $order = Order::create(['client' => $this->user->id, 'order_status' => 'executed', 'product' => $product->id, 'number' => random_int(100000000, 999999999)]);
         Subscription::factory()->create([
-            'order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $this->user->id, 'update_ends_at' => null, 'is_deleted' => 0,
+            'order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $this->user->id, 'is_deleted' => 0,
         ]);
 
         return [$product, $order];
@@ -880,9 +882,9 @@ class ClientControllerTest extends DBTestCase
             $order = Order::factory()->withRelations()->create(['client' => $this->user->id, 'order_status' => $status]);
             Subscription::where('order_id', $order->id)->update([
                 'ends_at' => $licenseExpires ? now()->subDay() : null,
-                'update_ends_at' => now()->subDay(),
                 'is_deleted' => $deleted,
             ]);
+            $this->featureDates(Subscription::where('order_id', $order->id)->value('id'), ['updates' => now()->subDay()]);
 
             return $order;
         };

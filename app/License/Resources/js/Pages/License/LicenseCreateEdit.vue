@@ -73,21 +73,6 @@
                             </date-picker>
                         </div>
                         <div class="col-sm-6">
-                            <date-picker :label="lang('license_updates_date')" :value="license_updates_date" type="date"
-                                         name="license_updates_date" :onChange="onChange" format="DD-MM-YYYY"
-                                         :clearable="true" :disabled="false" :confirm="false" :error="errors.license_updates_date">
-                            </date-picker>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-sm-6">
-                            <date-picker :label="lang('license_support_date')" :value="license_support_date" type="date"
-                                         name="license_support_date" :onChange="onChange" format="DD-MM-YYYY"
-                                         :clearable="true" :disabled="false" :confirm="false" :error="errors.license_support_date">
-                            </date-picker>
-                        </div>
-                        <div class="col-sm-6">
                             <number-field :label="lang('installations_limit')" :value="license_limit" name="license_limit"
                                           :onChange="onChange" :placeholder="lang('enter_license_limit')">
                             </number-field>
@@ -167,8 +152,6 @@ const license_domain = ref('')
 const license_machine_id = ref('')
 const license_limit = ref('')
 const license_expire_date = ref('')
-const license_updates_date = ref('')
-const license_support_date = ref('')
 const license_comments = ref('')
 
 function onChange(value, name) {
@@ -184,7 +167,7 @@ function onChange(value, name) {
     } else {
         const map = {
             license_code, license_order_number, license_ip, license_domain, license_machine_id, license_limit,
-            license_expire_date, license_updates_date, license_support_date, license_comments,
+            license_expire_date, license_comments,
             license_status, license_require_domain
         }
         if (map[name] !== undefined) {
@@ -213,8 +196,6 @@ function getInitialValues(id) {
         let licenseData = res.data.data.license
         licenseData['api_key_secret'] = licenseData.api_key_secret ? licenseData.api_key_secret.split(',') : ''
         licenseData['license_expire_date'] = licenseData.license_expire_date ? DateTime.fromSQL(licenseData.license_expire_date).toFormat('dd-MM-yyyy') : ''
-        licenseData['license_updates_date'] = licenseData.license_updates_date ? DateTime.fromSQL(licenseData.license_updates_date).toFormat('dd-MM-yyyy') : ''
-        licenseData['license_support_date'] = licenseData.license_support_date ? DateTime.fromSQL(licenseData.license_support_date).toFormat('dd-MM-yyyy') : ''
 
         product_id.value = resData.product_name[0].product_id
         product_obj.value = { id: resData.product_name[0].product_id, name: resData.product_name[0].product_title }
@@ -234,8 +215,6 @@ function getInitialValues(id) {
         license_domain.value = licenseData.license_domain
         license_machine_id.value = licenseData.license_machine_id
         license_expire_date.value = licenseData.license_expire_date
-        license_updates_date.value = licenseData.license_updates_date
-        license_support_date.value = licenseData.license_support_date
     }).catch(() => {}).finally(() => {
         loading.value = false
     })
@@ -258,8 +237,6 @@ async function onSubmit() {
     if (license_limit.value) data['license_limit'] = license_limit.value
     data['license_comments'] = license_comments.value
     if (license_expire_date.value) data['license_expire_date'] = DateTime.fromFormat(String(license_expire_date.value), 'dd-MM-yyyy').toFormat('yyyy-MM-dd')
-    if (license_updates_date.value) data['license_updates_date'] = DateTime.fromFormat(String(license_updates_date.value), 'dd-MM-yyyy').toFormat('yyyy-MM-dd')
-    if (license_support_date.value) data['license_support_date'] = DateTime.fromFormat(String(license_support_date.value), 'dd-MM-yyyy').toFormat('yyyy-MM-dd')
     data['license_code'] = license_code.value
 
     axios.post(apiEndpoint.value, data).then(res => {

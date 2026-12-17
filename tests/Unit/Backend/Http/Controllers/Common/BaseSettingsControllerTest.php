@@ -64,7 +64,7 @@ class BaseSettingsControllerTest extends DBTestCase
     public function test_save_cron_days_stores_lists_numbers_and_empty(): void
     {
         $payload = ['days' => [
-            'subsExpirymail' => [30, 15, 7, 1],
+            'postExpirymail' => [30, 15, 7, 1],
             'deleteLogs' => 180,
             'msg91Reports' => 0,
             'reoon' => '',
@@ -74,7 +74,7 @@ class BaseSettingsControllerTest extends DBTestCase
 
         $response->assertStatus(200)
             ->assertJsonFragment(['message' => __('message.updated-successfully')]);
-        $this->assertSame([30, 15, 7, 1], Condition::dayList('subsExpirymail'));
+        $this->assertSame([30, 15, 7, 1], Condition::dayList('postExpirymail'));
         $this->assertSame(180, Condition::dayCount('deleteLogs'));
         $this->assertSame(0, Condition::dayCount('msg91Reports'));
         $this->assertNull(Condition::dayCount('reoon'));

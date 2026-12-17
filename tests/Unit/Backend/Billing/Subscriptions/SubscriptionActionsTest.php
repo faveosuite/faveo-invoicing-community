@@ -81,6 +81,17 @@ class SubscriptionActionsTest extends DBTestCase
         $this->actions()->enableAuto($sub->fresh(), $method);
     }
 
+    public function test_enable_refuses_while_the_admin_has_auto_renewal_off_for_that_gateway(): void
+    {
+        $sub = $this->billingSubscription('2027-01-30');
+        $method = $this->autoCollect($sub);
+        $sub->update(['collection' => 'manual']);
+        \App\Model\Common\StatusSetting::query()->update(['stripe_auto_renewal' => 0]);
+
+        $this->expectException(NotEligible::class);
+        $this->actions()->enableAuto($sub->fresh(), $method);
+    }
+
     public function test_enable_refuses_unusable_method(): void
     {
         $sub = $this->billingSubscription('2027-01-30', price: 1000);
@@ -201,19 +212,5 @@ class SubscriptionActionsTest extends DBTestCase
         $this->assertSame(BillingStatus::Cancelled, $sub->billing_status);
         $this->assertSame('void', $invoice->fresh()->getRawOriginal('status'));
         $this->assertSame(0, BillingEvent::where('subject_id', $sub->id)->whereIn('type', [BillingEventType::AutoCollectDisabled, BillingEventType::SubscriptionCancelled])->count());
-    }
-
-    public function test_disable_gateway_turns_its_auto_renewals_off(): void
-    {
-        $stripeSub = $this->billingSubscription('2027-01-30');
-        $this->autoCollect($stripeSub, 'stripe');
-        $razorpaySub = $this->billingSubscription('2027-01-30');
-        $this->autoCollect($razorpaySub, 'razorpay');
-
-        $this->assertSame(1, $this->actions()->disableGateway('Stripe'));
-
-        $this->assertSame('manual', $stripeSub->fresh()->collection);
-        $this->assertSame('auto', $razorpaySub->fresh()->collection);
-        $this->assertSame(1, $this->events($stripeSub->id, BillingEventType::AutoCollectDisabled));
     }
 }

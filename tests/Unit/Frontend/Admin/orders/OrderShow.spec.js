@@ -29,11 +29,6 @@ const orderFixture = {
     license_details: {
         licence_code: 'LIC-ABC123',
         installation_limit: 5,
-        expiry_dates: {
-            update_end:       { date: '2027-01-01', status: null },
-            subscription_end: { date: '2028-01-01', status: null },
-            support_end:      { date: '2027-06-01', status: null },
-        },
     },
     is_subscribed: 0,
 }
@@ -341,6 +336,16 @@ describe('OrderShow.vue', () => {
         await wrapper.vm.$nextTick()
         expect(wrapper.vm.autoRenewalFacts.at(-1)).toEqual(['message.billing_open_invoice', 'declined', true])
         expect(wrapper.find('tr.table-danger').exists()).toBe(true)
+    })
+
+    it('auto-renewal paused by a settings switch shows Paused instead of the status', async () => {
+        await flushPromises()
+        wrapper.vm.canRenew = true
+        wrapper.vm.autoRenewal = { status: 'active', collection: 'auto', auto_paused: true, open_invoice: null }
+        await wrapper.vm.$nextTick()
+        const row = wrapper.find('#order-auto-renewal-label').element.closest('tr')
+        expect(row.textContent).toContain('message.billing_auto_paused')
+        expect(row.textContent).not.toContain('message.billing_status_active')
     })
 
     it('Delete is a header button that asks first', async () => {

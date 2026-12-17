@@ -28,6 +28,7 @@ use Tests\DBTestCase;
 
 class EntitlementSalesServiceTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     private EntitlementSalesService $sales;
 
     private Product $product;
@@ -83,7 +84,8 @@ class EntitlementSalesServiceTest extends DBTestCase
     public function test_a_lifetime_licence_sells_extras_for_its_updates_term(): void
     {
         // One-time plan: the licence never expires (no ends_at); its term is the updates expiry.
-        Subscription::where('order_id', $this->order->id)->update(['ends_at' => null, 'update_ends_at' => now()->addDays(15)->addHour()]);
+        Subscription::where('order_id', $this->order->id)->update(['ends_at' => null]);
+        $this->featureDates(Subscription::where('order_id', $this->order->id)->value('id'), ['updates' => now()->addDays(15)]); // runs through that day
 
         $quote = $this->sales->quote($this->order->fresh(), $this->item('storage', 'number'), 10);
 

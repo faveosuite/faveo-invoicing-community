@@ -29,7 +29,7 @@ class OrderSearchController extends Controller
             'productRelation.groupRelation',
             'installationLogs',
             'subscription' => function ($q): void {
-                $q->with('plan');
+                $q->with(['plan', 'dateGrants']); // dateGrants: the term end of one-time orders
             },
         ]);
 
@@ -279,7 +279,7 @@ class OrderSearchController extends Controller
                     ->orWhereHas('subscription', function (\Illuminate\Contracts\Database\Query\Builder $sq) use ($search): void {
                         $sq->where('version', 'like', likePattern($search))
                             ->orWhere('updated_at', 'like', likePattern($search))
-                            ->orWhere('update_ends_at', 'like', likePattern($search))
+                            ->orWhereRaw(Subscription::termEndSql().' like ?', [likePattern($search)])
                             ->orWhereHas('plan', function (\Illuminate\Contracts\Database\Query\Builder $pq) use ($search): void {
                                 $pq->where('name', 'like', likePattern($search));
                             });

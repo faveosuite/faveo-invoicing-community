@@ -15,14 +15,15 @@ use Tests\DBTestCase;
 /** Existing subscriptions get the billing engine's period columns from their current dates. */
 class V4028Rc1BillingBackfillSeederTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     private function subscription(int $planDays, ?string $endsAt, ?string $updateEndsAt = null, string $status = 'executed'): Subscription
     {
         $product = Product::factory()->create();
         $plan = Plan::factory()->create(['product' => $product->id, 'days' => $planDays]);
         $order = Order::factory()->create(['product' => $product->id, 'order_status' => $status, 'number' => random_int(10000000, 99999999)]);
         $sub = Subscription::factory()->create(['order_id' => $order->id, 'plan_id' => $plan->id, 'product_id' => $product->id]);
-        DB::table('subscriptions')->where('id', $sub->id)->update(['ends_at' => $endsAt, 'update_ends_at' => $updateEndsAt,
-            'current_period_end' => null, 'billing_anchor_day' => null]);
+        DB::table('subscriptions')->where('id', $sub->id)->update(['ends_at' => $endsAt, 'current_period_end' => null, 'billing_anchor_day' => null]);
+        $updateEndsAt !== null && $this->featureDates($sub, ['updates' => $updateEndsAt]); // the earlier seeder steps made it a grant
 
         return $sub;
     }
@@ -97,5 +98,15 @@ class V4028Rc1BillingBackfillSeederTest extends DBTestCase
         (new DatabaseSeeder)->backfillBillingColumns();
 
         $this->assertSame('expired', DB::table('subscriptions')->where('id', $sub->id)->value('billing_status'));
+    }
+
+    public function test_the_retired_auto_renewal_reminder_task_is_removed(): void
+    {
+        \App\Model\Mailjob\Condition::firstOrCreate(['job' => 'subsExpirymail'], ['command' => 'renewal:notification', 'value' => 'daily', 'active' => true, 'days' => [7]]);
+
+        (new DatabaseSeeder)->removeOldAutoRenewalReminderTask();
+
+        $this->assertFalse(\App\Model\Mailjob\Condition::where('job', 'subsExpirymail')->exists());
+        $this->assertTrue(\App\Model\Mailjob\Condition::where('job', 'expiryMail')->exists()); // the other reminders stay
     }
 }

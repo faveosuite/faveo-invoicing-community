@@ -92,9 +92,12 @@ class ExtendedOrderControllerTest extends DBTestCase
 
     public function test_reissue_license_returns_200_for_own_order(): void
     {
-        // Must have serial_key for reissueLicense to call LicenseService::findByCode(string)
+        // Must have serial_key for reissueLicense to call LicenseService::findByCode(string),
+        // and a product that issues licenses: only self-hosted orders can be reissued.
+        $product = \App\Model\Product\Product::factory()->create(['issues_license' => true]);
         $order = Order::create([
             'client' => $this->user->id,
+            'product' => $product->id,
             'order_status' => 'executed',
             'number' => mt_rand(10000000, 99999999),
             'serial_key' => 'REISSUE'.mt_rand(100000, 999999),

@@ -198,6 +198,7 @@ const sections = computed(() => [
         title: __('message.billing'),
         items: [
             { to: '/settings/payment-gateway',   icon: 'fas fa-credit-card',          label: __('message.payment_gateways') },
+            { to: '/settings/renewals',          icon: 'fas fa-rotate',               label: __('message.renewal_settings') },
             { to: '/settings/common/currency',   icon: 'fas fa-money-bill-transfer',  label: __('message.currency') },
             { to: '/settings/common/countries',  icon: 'fas fa-globe',                label: __('message.countries') },
             { to: '/settings/common/tax',        icon: 'fas fa-calculator',           label: __('message.tax') },

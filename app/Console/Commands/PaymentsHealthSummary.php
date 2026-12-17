@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Model\Product\Subscription;
 use App\Billing\Events\BillingEvent;
+use App\Billing\Events\BillingEventType;
 use App\Model\Payment\GatewayEvent;
 use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\PaymentRefund;
@@ -30,11 +31,13 @@ class PaymentsHealthSummary extends Command
         'failed_24h' => 'Payments declined (last 24 hours)',
         'inbox_failing' => 'Gateway webhooks failing to process',
         'inbox_unprocessed_over_1h' => 'Gateway webhooks waiting over 1 hour',
-        'auto_renewals_action_required' => 'Auto-renewals waiting for the customer to approve a payment',
-        'auto_renewals_past_due' => 'Auto-renewals with a failed payment',
-        'auto_renewals_stuck' => 'Auto-renewals past their charge date with no news',
-        'auto_renewal_alerts_24h' => 'Auto-renewal problems (last 24 hours)',
-        'auto_renewals_out_of_sync_24h' => 'Auto-renewal changes the reconciler had to catch up on (last 24 hours)',
+        'renewals_waiting_for_customer' => 'Renewals waiting for the customer to approve a payment',
+        'renewal_charges_unknown' => 'Renewal charges not yet confirmed',
+        'subscriptions_past_due' => 'Subscriptions with a failed renewal payment',
+        'subscriptions_suspended' => 'Subscriptions suspended for non-payment',
+        'subscriptions_ended_unpaid_24h' => 'Subscriptions ended for non-payment (last 24 hours)',
+        'subscriptions_needing_attention' => 'Subscriptions that need attention',
+        'billing_events_stuck' => 'Billing notifications stuck over 1 hour',
     ];
 
     public function handle(): int
@@ -71,6 +74,7 @@ class PaymentsHealthSummary extends Command
             'renewal_charges_unknown' => PaymentAttempt::whereNotNull('trigger')->where('status', PaymentAttempt::COLLECTING)->where('outcome', 'unknown')->count(),
             'subscriptions_past_due' => Subscription::where('billing_status', 'past_due')->count(),
             'subscriptions_suspended' => Subscription::where('billing_status', 'suspended')->count(),
+            'subscriptions_ended_unpaid_24h' => BillingEvent::where('type', BillingEventType::SubscriptionCancelled)->where('payload->reason', 'non_payment')->where('occurred_at', '>=', $since)->count(),
             'subscriptions_needing_attention' => Subscription::whereNotNull('needs_attention_at')->count(),
             'billing_events_stuck' => BillingEvent::whereNull('dispatched_at')->where('occurred_at', '<', now()->subHour())->count(),
         ];

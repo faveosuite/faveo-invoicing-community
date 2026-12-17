@@ -27,6 +27,7 @@ use Tests\DBTestCase;
  */
 class HomeControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     use DatabaseTransactions;
 
     protected function setUp(): void
@@ -545,13 +546,12 @@ class HomeControllerTest extends DBTestCase
         ]);
 
         // subscription with future expiry
-        Subscription::create([
+        $this->featureDates(Subscription::create([
             'order_id' => $order->id,
             'product_id' => $product->id,
             'plan_id' => $plan->id,
-            'update_ends_at' => now()->addYear()->toDateTimeString(),
             'version' => '1.0.0',
-        ]);
+        ]), ['updates' => now()->addYear()]);
 
         $response = $this->postJson('/v1/checkUpdatesExpiry', [
             'order_number' => $order->number,
@@ -577,13 +577,12 @@ class HomeControllerTest extends DBTestCase
             'number' => 'LC-'.uniqid(),
             'serial_key' => $licenseCode,
         ]);
-        Subscription::create([
+        $this->featureDates(Subscription::create([
             'order_id' => $order->id,
             'product_id' => $product->id,
             'plan_id' => $plan->id,
-            'update_ends_at' => now()->addYear()->toDateTimeString(),
             'version' => '1.0.0',
-        ]);
+        ]), ['updates' => now()->addYear()]);
 
         $response = $this->postJson('/v1/checkUpdatesExpiry', [
             'license_code' => $licenseCode,
@@ -621,19 +620,18 @@ class HomeControllerTest extends DBTestCase
             'number' => (string) random_int(10000000, 99999999),
             'serial_key' => $serialKey,
         ]);
-        if ($serialKey) {
-            License::create(['product_id' => $product->id, 'license_code' => $serialKey, 'license_order_number' => $order->number, 'license_updates_date' => $updateEnds]);
-        }
 
-        Subscription::create([
+        $this->featureDates(Subscription::create([
             'order_id' => $order->id,
             'product_id' => $product->id,
             'plan_id' => $plan->id,
-            'update_ends_at' => $updateEnds,
-            'support_ends_at' => '2031-01-01 00:00:00',
             'ends_at' => '2032-01-01 00:00:00',
             'version' => 'v1.2.3',
-        ]);
+        ]), ['updates' => $updateEnds, 'support' => '2031-01-01']);
+        if ($serialKey) { // after the subscription: the license's grants belong to its order
+            $license = License::create(['product_id' => $product->id, 'license_code' => $serialKey, 'license_order_number' => $order->number]);
+            resolve(\App\Services\EntitlementService::class)->writeDates($license, ['updates' => $updateEnds, 'support' => '2031-01-01']);
+        }
 
         return $order;
     }
@@ -726,13 +724,8 @@ class HomeControllerTest extends DBTestCase
         $product = Product::create(['name' => 'Test Product '.uniqid(), 'downloads_limited_by' => 'updates']);
         $plan = Plan::where('product', $product->id)->first() ?? Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
 
-        $subscription = new Subscription;
-        $subscription->product_id = $product->id;
-        $subscription->plan_id = $plan->id;
-        $subscription->update_ends_at = now()->addYear()->toDateTimeString();
-        $subscription->version = '5.0.0';
-        $subscription->support_ends_at = null;
-        $subscription->ends_at = null;
+        $subscription = Subscription::create(['product_id' => $product->id, 'plan_id' => $plan->id, 'version' => '5.0.0', 'ends_at' => null]);
+        $this->featureDates($subscription, ['updates' => now()->addYear(), 'support' => null]);
 
         $controller = new BaseHomeController;
         $result = $controller->getData($subscription);
@@ -749,11 +742,8 @@ class HomeControllerTest extends DBTestCase
         $product = Product::create(['name' => 'Test Product '.uniqid(), 'downloads_limited_by' => 'updates']);
         $plan = Plan::where('product', $product->id)->first() ?? Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
 
-        $subscription = new Subscription;
-        $subscription->product_id = $product->id;
-        $subscription->plan_id = $plan->id;
-        $subscription->update_ends_at = now()->subYear()->toDateTimeString();
-        $subscription->version = '4.0.0';
+        $subscription = Subscription::create(['product_id' => $product->id, 'plan_id' => $plan->id, 'version' => '4.0.0']);
+        $this->featureDates($subscription, ['updates' => now()->subYear()]);
 
         $controller = new BaseHomeController;
         $result = $controller->getData($subscription);
@@ -952,10 +942,10 @@ class HomeControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // BaseHomeController::getUpdatesExpiryDate / getLicenseExpiryDate / getSupportExpiryDate
+    // BaseHomeController::getLicenseExpiryDate
     // =========================================================================
 
-    public function test_get_expiry_dates_return_values_for_order_without_subscription(): void
+    public function test_get_license_expiry_date_for_order_without_subscription(): void
     {
         $user = User::factory()->create();
         $order = Order::create([
@@ -964,15 +954,9 @@ class HomeControllerTest extends DBTestCase
             'number' => 'EXP-'.uniqid(),
         ]);
 
-        $controller = new BaseHomeController;
-        $upd = $controller->getUpdatesExpiryDate($order);
-        $lic = $controller->getLicenseExpiryDate($order);
-        $sup = $controller->getSupportExpiryDate($order);
+        $lic = (new BaseHomeController)->getLicenseExpiryDate($order);
 
-        // All return either empty string or a Carbon instance
-        $this->assertTrue($upd === '' || $upd instanceof Carbon);
-        $this->assertTrue($lic === '' || $lic instanceof Carbon);
-        $this->assertTrue($sup === '' || $sup instanceof Carbon);
+        $this->assertTrue($lic === '' || $lic instanceof Carbon); // empty string or a Carbon instance
     }
 
     // =========================================================================

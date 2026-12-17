@@ -32,8 +32,6 @@ class SubscriptionFactory extends Factory
             'order_id' => Order::factory(),
             'product_id' => Product::factory(),
             'ends_at' => $ends,
-            'update_ends_at' => $ends->copy()->addDays(5),
-            'support_ends_at' => $ends->copy()->addDays(5),
             'version' => fake()->numerify('v#.##'),
             'version_updated_at' => now()->subDays(fake()->numberBetween(1, 60)),
         ];

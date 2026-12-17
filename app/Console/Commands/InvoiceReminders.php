@@ -23,6 +23,8 @@ class InvoiceReminders extends Command
             Invoice::with('user')
                 ->whereIn('status', ['pending', 'partially paid'])
                 ->where('grand_total', '>', 0)
+                // Renewal invoices get the billing engine's own emails (failed, overdue, suspended).
+                ->where(fn ($q) => $q->whereNull('billing_reason')->orWhere('billing_reason', '!=', 'renewal'))
                 ->whereDate('date', Date::today()->subDays($days))
                 ->each(function (Invoice $invoice): void {
                     $outstanding = $invoice->outstanding();

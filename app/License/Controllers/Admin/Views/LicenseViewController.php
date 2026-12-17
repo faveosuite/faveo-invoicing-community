@@ -8,6 +8,8 @@ use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\License\Models\LicenseCallback;
+use App\Model\Product\Entitlement;
+use App\Services\EntitlementService;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,12 +35,10 @@ class LicenseViewController extends Controller
             'license_code' => $license->license_code,
             'license_limit' => $license->license_limit,
             'license_expire_date' => $license->license_expire_date,
-            'license_support_date' => $license->license_support_date,
             'license_order_number' => $license->license_order_number,
             'license_domain' => $license->license_domain,
             'license_machine_id' => $license->license_machine_id,
             'license_date' => $license->license_date,
-            'license_updates_date' => $license->license_updates_date,
             'license_status' => $license->license_status,
             'product_title' => $license->product->name,
             'client_email' => $license->user?->email,
@@ -46,9 +46,25 @@ class LicenseViewController extends Controller
             'installation_counts' => $license->installation_counts, // @phpstan-ignore property.notFound
             'latest_call_backs' => $license->latest_call_backs, // @phpstan-ignore property.notFound
             'call_backs_count' => $license->call_backs_count,
+            // Its date features (updates, support, or any the admin defined) and when each ends (null = never).
+            'dates' => $this->dateFeatures($license),
         ];
 
         return successResponse(__('license::lang.license_details'), (array) $formatted);
+    }
+
+    /** @return list<array{label: string, ends_at: string|null}> */
+    private function dateFeatures(License $license): array
+    {
+        $ends = resolve(EntitlementService::class)->currentDates($license);
+        $dates = [];
+        foreach (Entitlement::where('type', 'date')->orderBy('sort')->orderBy('id')->get(['code', 'label']) as $feature) {
+            if (array_key_exists($feature->code, $ends)) {
+                $dates[] = ['label' => $feature->label, 'ends_at' => $ends[$feature->code]];
+            }
+        }
+
+        return $dates;
     }
 
     public function getLicenseInstallations(Request $request, mixed $license_id): JsonResponse

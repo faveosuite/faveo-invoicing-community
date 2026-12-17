@@ -39,8 +39,6 @@ class LicenseControllerTest extends LicenseTestCase
             'license_require_domain' => 0,
             'license_limit' => 3,
             'license_expire_date' => '2027-04-21',
-            'license_updates_date' => '2027-05-21',
-            'license_support_date' => '2027-06-21',
             'license_comments' => 'Created from test',
             'license_status' => 1,
         ]);
@@ -118,14 +116,12 @@ class LicenseControllerTest extends LicenseTestCase
 
     #[Test]
     #[Group('license-admin')]
-    public function license_update_copies_changed_dates_to_the_order_subscription(): void
+    public function license_update_keeps_the_order_subscription_end_in_step(): void
     {
         $order = Order::factory()->create();
         $subscription = Subscription::factory()->create([
             'order_id' => $order->id,
             'ends_at' => '2027-01-01 10:30:00',
-            'update_ends_at' => '2027-01-02 10:30:00',
-            'support_ends_at' => '2027-01-03 10:30:00',
         ]);
         $license = $this->createLicense(['license_order_number' => $order->number]);
 
@@ -138,29 +134,21 @@ class LicenseControllerTest extends LicenseTestCase
             'license_require_domain' => 0,
             'license_limit' => 2,
             'license_expire_date' => '2027-01-01', // same day — time must be kept
-            'license_updates_date' => '2028-05-05',
-            'license_support_date' => '',
             'license_status' => 1,
         ], 'POST'));
 
         $this->assertSuccessfulJson($response);
         $subscription->refresh();
         $this->assertSame('2027-01-01 10:30:00', (string) $subscription->ends_at);
-        $this->assertSame('2028-05-05', substr((string) $subscription->update_ends_at, 0, 10));
-        $this->assertNull($subscription->support_ends_at);
     }
 
     #[Test]
     #[Group('license-admin')]
-    public function license_update_changes_mutable_fields_and_resets_email_dates(): void
+    public function license_update_changes_mutable_fields_and_resets_the_expiry_email_date(): void
     {
         $license = $this->createLicense([
             'license_expire_date' => '2027-01-01',
             'license_expire_email_date' => '2027-01-01',
-            'license_updates_date' => '2027-01-02',
-            'license_updates_email_date' => '2027-01-02',
-            'license_support_date' => '2027-01-03',
-            'license_support_email_date' => '2027-01-03',
         ]);
 
         $request = $this->moduleRequest([
@@ -172,8 +160,6 @@ class LicenseControllerTest extends LicenseTestCase
             'license_require_domain' => 1,
             'license_limit' => 5,
             'license_expire_date' => '2027-02-01',
-            'license_updates_date' => '2027-02-02',
-            'license_support_date' => '2027-02-03',
             'license_comments' => 'Updated from test',
             'license_status' => 0,
         ], 'POST');
@@ -189,8 +175,6 @@ class LicenseControllerTest extends LicenseTestCase
         $this->assertSame(0, $license->license_status);
         $this->assertNotNull($license->license_cancel_date);
         $this->assertNull($license->license_expire_email_date);
-        $this->assertNull($license->license_updates_email_date);
-        $this->assertNull($license->license_support_email_date);
     }
 
     #[Test]

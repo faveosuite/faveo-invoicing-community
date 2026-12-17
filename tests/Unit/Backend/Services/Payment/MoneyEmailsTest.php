@@ -76,6 +76,7 @@ class MoneyEmailsTest extends DBTestCase
         $due = $this->invoice(['date' => now()->subDays(3)->toDateString()]);
         $this->invoice(['date' => now()->subDays(2)->toDateString()]);
         $this->invoice(['date' => now()->subDays(3)->toDateString(), 'status' => 'success']);
+        $this->invoice(['date' => now()->subDays(3)->toDateString(), 'billing_reason' => 'renewal']); // the billing engine sends its own overdue emails
 
         Artisan::call('invoice:reminders');
 

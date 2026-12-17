@@ -15,6 +15,7 @@ use App\Billing\Payments\NothingToCollect;
 use App\Billing\Payments\PaymentMethod;
 use App\Billing\Subscriptions\BillingStatus;
 use App\Billing\Subscriptions\SubscriptionActions;
+use App\Model\Common\StatusSetting;
 use App\Model\Order\Invoice;
 use App\Model\Payment\PaymentAttempt;
 use App\Model\Product\Subscription;
@@ -75,9 +76,10 @@ class BillingRunner
                     return;
                 }
                 $preview = $this->invoices->preview($sub);
-                $method = $sub->collection === 'auto' ? $this->chargeableMethod($sub) : null;
+                $auto = $sub->chargesAutomatically();
+                $method = $auto ? $this->chargeableMethod($sub) : null;
                 $this->events->record(BillingEventType::RenewalUpcoming, $sub, ['period_end' => $periodEnd, 'due_date' => $preview->dueDate->toDateString(),
-                    'total_minor' => $preview->price->totalMinor, 'currency' => $preview->price->currency, 'auto' => $sub->collection === 'auto',
+                    'total_minor' => $preview->price->totalMinor, 'currency' => $preview->price->currency, 'auto' => $auto,
                     'payment_method' => $method?->label(),
                     'needs_customer' => $method !== null ? $this->needsCustomer($method, $preview->price->totalMinor, $preview->price->currency) : null]);
                 $this->report->add('reminders');
@@ -92,7 +94,7 @@ class BillingRunner
                 $method = $sub->paymentMethod();
                 $due = $sub->current_period_end?->addDay();
                 $periodEnd = (string) $sub->current_period_end?->toDateString();
-                if ($method === null || $due === null || ($until = $method->usableUntil()) === null || ! $until->lt($due)
+                if ($method === null || ! $sub->chargesAutomatically() || $due === null || ($until = $method->usableUntil()) === null || ! $until->lt($due)
                     || $this->recorded(BillingEventType::PaymentMethodExpiring, $method, 'period_end', $periodEnd)) {
                     return;
                 }
@@ -131,6 +133,11 @@ class BillingRunner
             }
             $this->safely($sub, function () use ($sub, $invoice): void {
                 $method = $this->chargeableMethod($sub);
+                if ($sub->autoCollectionPaused() || ($method !== null && ! StatusSetting::autoRenewalEnabledFor($method->gateway))) {
+                    $this->payLinkWhilePaused($sub, $invoice);
+
+                    return;
+                }
                 $leadHours = $method !== null ? $this->leadHours($method->gateway) : 0;
                 if ($invoice->due_date->subHours($leadHours)->isFuture()) {
                     return;
@@ -168,12 +175,12 @@ class BillingRunner
             $invoice = Invoice::find($attempt->payable_id);
             $sub = $invoice?->subscription_id !== null ? Subscription::find($invoice->subscription_id) : null;
             $attempt->update(['next_retry_at' => null]); // this retry is being used now (or no longer possible)
-            if (! $invoice instanceof Invoice || ! $sub instanceof Subscription || $sub->collection !== 'auto') {
+            if (! $invoice instanceof Invoice || ! $sub instanceof Subscription || ! $sub->chargesAutomatically()) {
                 continue;
             }
             $this->safely($sub, function () use ($sub, $invoice): void {
                 $method = $this->chargeableMethod($sub);
-                if ($method instanceof PaymentMethod && $this->needsCustomer($method, Money::toMinor($invoice->outstanding(), (string) $invoice->currency), (string) $invoice->currency) === null
+                if ($method instanceof PaymentMethod && StatusSetting::autoRenewalEnabledFor($method->gateway) && $this->needsCustomer($method, Money::toMinor($invoice->outstanding(), (string) $invoice->currency), (string) $invoice->currency) === null
                     && $method->isUsableFor((string) $invoice->currency, Money::toMinor($invoice->outstanding(), (string) $invoice->currency))) {
                     try {
                         $this->collector->collect($invoice, $method, 'retry');
@@ -251,6 +258,20 @@ class BillingRunner
             && $amountMinor > $caps->approvalLimitMinor ? 'approval_limit' : null;
     }
 
+    /**
+     * Auto-renewal is paused by an admin switch: the customer pays this one by link. Told once, and only when the
+     * invoice went out as an automatic one (one issued while paused already carried the pay link).
+     */
+    private function payLinkWhilePaused(Subscription $sub, Invoice $invoice): void
+    {
+        $issuedAsAuto = BillingEvent::where('type', BillingEventType::InvoiceIssued)->where('subject_type', $invoice->getMorphClass())
+            ->where('subject_id', $invoice->id)->where('payload->auto', true)->exists();
+        if ($issuedAsAuto && ! $this->recorded(BillingEventType::PaymentActionRequired, $invoice, 'reason', 'auto_paused')) {
+            $this->events->record(BillingEventType::PaymentActionRequired, $invoice, ['reason' => 'auto_paused', 'subscription_id' => $sub->id,
+                'action_url' => url('my-invoice/'.$invoice->id)]);
+        }
+    }
+
     private function safely(Subscription $sub, Closure $work): void
     {
         try {
@@ -275,7 +296,7 @@ class BillingRunner
 
     private function leadDays(Subscription $sub): int
     {
-        $method = $sub->collection === 'auto' ? $sub->paymentMethod() : null;
+        $method = $sub->chargesAutomatically() ? $sub->paymentMethod() : null;
 
         return $method !== null ? (int) ceil($this->leadHours($method->gateway) / 24) : 0;
     }

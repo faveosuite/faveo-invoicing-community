@@ -84,12 +84,8 @@ class SettingsController extends Controller
             ProcessingFee::store('stripe', (float) $request->input('processing_fee', 0));
 
             if ($request->has('auto_renewal')) {
-                $enabling = $request->boolean('auto_renewal');
-                StatusSetting::where('id', 1)->update(['stripe_auto_renewal' => $enabling ? 1 : 0]);
-
-                if (! $enabling) {
-                    resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->disableGateway('stripe'); // its customers go back to paying themselves
-                }
+                // Off pauses charging (renewals go out as pay links); customers' own choices stay and resume when it is back on.
+                StatusSetting::where('id', 1)->update(['stripe_auto_renewal' => $request->boolean('auto_renewal') ? 1 : 0]);
             }
 
             return successResponse(__('message.stripe_settings_updated_successfully'));

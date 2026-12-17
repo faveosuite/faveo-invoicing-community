@@ -24,7 +24,6 @@ use App\Model\Product\Subscription;
 use App\Services\AgentCountService;
 use App\Services\EmailCatalog;
 use App\Services\EntitlementService;
-use App\Services\LegacyDates;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -64,9 +63,12 @@ class DatabaseSeeder extends Seeder
         $this->moveTemplatesToNotify(); // before the catalog: it brings over admins' reply-to addresses
         $this->seedEmailCatalog();
         $this->seedInvoiceReminderTask();
+        $this->removeOldAutoRenewalReminderTask();
         $this->backfillBillingColumns(); // before moving auto-renewals: they need each subscription's period
         $this->moveLegacyAutoRenewals(); // after the templates: it sends auto-renewal emails
         $this->quantityOnlyForServices();
+        $this->dropSubscriptionDateColumns(); // last: earlier steps read them
+        $this->dropLicenseDateColumns();
     }
 
     /**
@@ -563,19 +565,19 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * Orders without a license keep their update/support dates as grants of the subscription
-     * (no license to deliver to). Safe to run again.
+     * Every order keeps its update/support dates as grants before the old subscription columns go:
+     * those without a grant yet (no license, or a license that had none) get one on the subscription.
+     * Safe to run again.
      */
     public function seedSubscriptionDateGrants(): void
     {
-        foreach (LegacyDates::COLUMNS as $code => [, $column]) {
+        foreach (['updates' => 'update_ends_at', 'support' => 'support_ends_at'] as $code => $column) { // the old subscription columns, dropped at the end of run()
             DB::statement("
                 INSERT INTO grants (subscription_id, license_id, code, value, source, ends_at, created_at, updated_at)
                 SELECT s.id, NULL, ?, NULL, ?, CASE WHEN s.{$column} IS NULL OR CAST(s.{$column} AS CHAR) LIKE '0000%' THEN NULL ELSE DATE(s.{$column}) END, NOW(), NOW()
                 FROM subscriptions s
                 JOIN orders o ON o.id = s.order_id
-                WHERE NOT EXISTS (SELECT 1 FROM licenses l WHERE l.license_order_number = o.number)
-                  AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.subscription_id = s.id AND g.license_id IS NULL AND g.code = ? AND g.source = ?)", [$code, Grant::DATE, $code, Grant::DATE]);
+                WHERE NOT EXISTS (SELECT 1 FROM grants g WHERE g.subscription_id = s.id AND g.code = ? AND g.source = ?)", [$code, Grant::DATE, $code, Grant::DATE]);
         }
     }
 
@@ -677,11 +679,14 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Each license's update and support dates become date grants (ends_at = the date, null =
-     * never). Afterwards the License model keeps them in step with the old columns. Safe to run again.
+     * never), before dropLicenseDateColumns() removes the columns. Safe to run again.
      */
     public function seedLicenseDateGrants(): void
     {
-        foreach (LegacyDates::COLUMNS as $code => [$column]) {
+        if (! Schema::hasColumn('licenses', 'license_updates_date')) {
+            return; // already moved
+        }
+        foreach (['updates' => 'license_updates_date', 'support' => 'license_support_date'] as $code => $column) {
             // The unique key includes subscription_id, which seedGrantOwners fills in later: once it
             // has, INSERT IGNORE alone no longer sees the old row, so a re-run checks explicitly.
             DB::statement("
@@ -747,8 +752,9 @@ class DatabaseSeeder extends Seeder
             ->join('plans', 'plans.id', '=', 'subscriptions.plan_id')
             ->whereNull('subscriptions.current_period_end')
             ->where('orders.order_status', '!=', 'Terminated')
-            ->where(fn ($q) => $q->whereNotNull('subscriptions.ends_at')->orWhereNotNull('subscriptions.update_ends_at'))
-            ->select('subscriptions.id', 'subscriptions.ends_at', 'subscriptions.update_ends_at', 'subscriptions.plan_id')
+            // The term end: ends_at, else its last date feature (seeded as grants by the steps before this one)
+            ->whereRaw(Subscription::termEndSql().' is not null')
+            ->select('subscriptions.id', 'subscriptions.plan_id', DB::raw(Subscription::termEndSql().' as term_end'))
             ->orderBy('subscriptions.id')
             ->chunk(500, function ($rows) use ($grace, $today, &$plans): void {
                 foreach ($rows as $row) {
@@ -757,7 +763,7 @@ class DatabaseSeeder extends Seeder
                     if ($plans[$row->plan_id]?->renews() !== true) {
                         continue;
                     }
-                    $end = \Carbon\CarbonImmutable::parse((string) ($row->ends_at ?? $row->update_ends_at))->startOfDay();
+                    $end = \Carbon\CarbonImmutable::parse((string) $row->term_end)->startOfDay();
                     DB::table('subscriptions')->where('id', $row->id)->update([
                         'current_period_end' => $end->toDateString(),
                         'billing_anchor_day' => $end->addDay()->day,
@@ -863,6 +869,41 @@ class DatabaseSeeder extends Seeder
         Condition::firstOrCreate(['job' => 'invoiceReminder'], [
             'command' => 'invoice:reminders', 'value' => 'daily', 'active' => true, 'days' => [3, 7],
         ]);
+    }
+
+    /** Updates and support live in grants (date features); the subscription's copies go. */
+    public function dropSubscriptionDateColumns(): void
+    {
+        $columns = array_values(array_filter(['update_ends_at', 'support_ends_at'], fn (string $c): bool => Schema::hasColumn('subscriptions', $c)));
+        if ($columns !== []) {
+            Schema::table('subscriptions', fn ($table) => $table->dropColumn($columns));
+        }
+    }
+
+    /**
+     * Updates and support live in grants on the license too: its date and "expiry email sent" columns
+     * go, with the two notification texts nothing sent, and the license list's columns for them.
+     */
+    public function dropLicenseDateColumns(): void
+    {
+        $columns = array_values(array_filter(['license_updates_date', 'license_updates_email_date', 'license_support_date', 'license_support_email_date'],
+            fn (string $c): bool => Schema::hasColumn('licenses', $c)));
+        if ($columns !== []) {
+            Schema::table('licenses', fn ($table) => $table->dropColumn($columns));
+        }
+        $texts = array_values(array_filter(['notification_updates_expired', 'notification_support_expired'], fn (string $c): bool => Schema::hasColumn('license_notifications', $c)));
+        if ($texts !== []) {
+            Schema::table('license_notifications', fn ($table) => $table->dropColumn($texts));
+        }
+        $columnIds = DB::table('report_columns')->where('type', 'licenses')->whereIn('key', ['license_updates_date', 'license_support_date'])->pluck('id');
+        DB::table('users_link_reports')->whereIn('column_id', $columnIds)->delete(); // admins' saved column choices
+        DB::table('report_columns')->whereIn('id', $columnIds)->delete();
+    }
+
+    /** The gateway-subscription reminder task: its email is retired; the billing engine sends renewal reminders itself. */
+    public function removeOldAutoRenewalReminderTask(): void
+    {
+        Condition::where('job', 'subsExpirymail')->delete();
     }
 
     private function seedCatalogEmail(string $key): void

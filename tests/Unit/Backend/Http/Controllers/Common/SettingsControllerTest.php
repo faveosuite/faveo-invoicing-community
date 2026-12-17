@@ -704,26 +704,11 @@ class SettingsControllerTest extends DBTestCase
             'time_format' => 'H:i',
             'language' => 'en',
             'default_currency' => 'USD',
-            'autorenewal_status' => 1,
         ]);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
         // Verify DB update
-        $this->assertDatabaseHas('settings', ['timezone_id' => 1, 'date_format' => 'd-m-Y', 'default_currency' => 'USD', 'autorenewal_status' => 1]);
-    }
-
-    public function test_update_datetime_settings_saves_the_billing_schedule(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $base = ['timezone_id' => 1, 'date_format' => 'd-m-Y', 'time_format' => 'H:i', 'language' => 'en', 'default_currency' => 'USD'];
-
-        $this->patchJson('/settings/datetime-data', $base + ['billing_reminder_days' => 10, 'billing_retry_days' => '2, 4', 'billing_max_attempts' => 5,
-            'auto_renewal_grace_days' => 9, 'billing_cancel_days' => 20])->assertOk();
-
-        $this->assertDatabaseHas('status_settings', ['billing_reminder_days' => 10, 'billing_retry_days' => '2,4', 'billing_max_attempts' => 5,
-            'auto_renewal_grace_days' => 9, 'billing_cancel_days' => 20]);
-        $this->patchJson('/settings/datetime-data', $base + ['billing_retry_days' => 'soon'])->assertStatus(412);
+        $this->assertDatabaseHas('settings', ['timezone_id' => 1, 'date_format' => 'd-m-Y', 'default_currency' => 'USD']);
     }
 
     public function test_update_datetime_settings_rejects_disabled_default_currency(): void

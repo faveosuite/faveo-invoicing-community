@@ -41,7 +41,7 @@ trait BuildsBillingSubscriptions
         $order = Order::create(['client' => $user->id, 'product' => $product->id, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
         $end = CarbonImmutable::parse($periodEnd)->startOfDay();
         $sub = Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'plan_id' => $plan->id, 'user_id' => $user->id,
-            'ends_at' => $end->endOfDay(), 'update_ends_at' => $end->endOfDay(), 'support_ends_at' => $end->endOfDay(),
+            'ends_at' => $end->endOfDay(),
             'billing_status' => 'active', 'collection' => $collection, 'current_period_start' => $end->subDays($days - 1)->toDateString(),
             'current_period_end' => $end->toDateString(), 'billing_anchor_day' => $end->addDay()->day]);
         $invoice = Invoice::factory()->create(['user_id' => $user->id, 'status' => 'success', 'currency' => 'INR']);

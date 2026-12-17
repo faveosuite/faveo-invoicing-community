@@ -18,7 +18,6 @@ use App\Services\AgentCountService;
 use App\Services\DateRules;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
-use App\Services\LegacyDates;
 use App\Services\SubscriptionRenewalService;
 use Closure;
 use Exception;
@@ -291,9 +290,8 @@ class EntitlementController extends Controller
         $licenseEnd = $subscription !== null ? $subscription->ends_at : ($owner instanceof License ? $owner->license_expire_date : null);
         $dates = [['code' => 'license', 'label' => __('message.order_subscription'), 'ends_at' => EntitlementService::day($licenseEnd)]];
         foreach (Entitlement::where('type', 'date')->where('is_active', true)->orderBy('sort')->orderBy('id')->get(['code', 'label']) as $item) {
-            $column = LegacyDates::COLUMNS[$item->code][1] ?? null;
-            if (array_key_exists($item->code, $current) || $column !== null) {
-                $dates[] = ['code' => $item->code, 'label' => $item->label, 'ends_at' => array_key_exists($item->code, $current) ? $current[$item->code] : EntitlementService::day($subscription?->{$column})];
+            if (array_key_exists($item->code, $current)) {
+                $dates[] = ['code' => $item->code, 'label' => $item->label, 'ends_at' => $current[$item->code]];
             }
         }
 
@@ -317,16 +315,13 @@ class EntitlementController extends Controller
             throw ValidationException::withMessages(['date' => __('message.entitlement_invalid_value', ['key' => $code])]);
         }
 
-        // The license end and the old update/support dates live in columns too (old products,
-        // reports): set through the renewal service, which copies them to the license's grants.
-        $column = $code === 'license' ? 'ends_at' : (LegacyDates::COLUMNS[$code][1] ?? null);
-        if ($column !== null && $subscription !== null) {
-            resolve(SubscriptionRenewalService::class)->setDate($subscription, $column, $date);
+        // Through the renewal service when the order has a subscription: it keeps the license (and the
+        // columns old products read) in step. An old license without one is set directly.
+        if ($subscription !== null) {
+            resolve(SubscriptionRenewalService::class)->setDate($subscription, $code, $date);
         } elseif ($code === 'license' && $owner instanceof License) {
-            $owner->update(['license_expire_date' => $date]); // an old license without a subscription
-        }
-        // The grant itself (unchanged when the license already copied it from its column).
-        if ($code !== 'license') {
+            $owner->update(['license_expire_date' => $date]);
+        } else {
             $this->service->setDate($owner, $code, $date);
         }
 

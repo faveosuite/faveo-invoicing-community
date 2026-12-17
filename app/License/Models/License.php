@@ -7,7 +7,6 @@ use App\Model\Product\Grant;
 use App\Model\Product\Product;
 use App\Services\Cloud\CloudEvents;
 use App\Services\EntitlementService;
-use App\Services\LegacyDates;
 use App\User;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,10 +32,6 @@ use Override;
  * @property string|null $license_cancel_date
  * @property string|null $license_expire_date
  * @property string|null $license_expire_email_date
- * @property string|null $license_updates_date
- * @property string|null $license_updates_email_date
- * @property string|null $license_support_date
- * @property string|null $license_support_email_date
  * @property string|null $license_comments
  * @property int $license_status
  * @property int $version
@@ -102,10 +97,6 @@ class License extends Model
         'license_cancel_date',
         'license_expire_date',
         'license_expire_email_date',
-        'license_updates_date',
-        'license_updates_email_date',
-        'license_support_date',
-        'license_support_email_date',
         'license_comments',
         'license_status',
     ];
@@ -113,12 +104,7 @@ class License extends Model
     #[Override]
     protected static function booted(): void
     {
-        // The old update/support columns are still written in many places; their grants follow here.
         static::saved(function (License $license): void {
-            $columns = array_column(LegacyDates::COLUMNS, 0);
-            if ($license->wasRecentlyCreated || $license->wasChanged($columns)) {
-                resolve(EntitlementService::class)->syncLegacyDates($license);
-            }
             if ($license->wasChanged('license_status')) { // an update, never the first save
                 resolve(CloudEvents::class)->statusChanged($license);
             }
