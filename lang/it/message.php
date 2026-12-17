@@ -275,7 +275,6 @@ return [
     'details' => 'Dettagli',
     'shoping-cart-link' => 'Link al carrello',
     'category' => 'Categorie',
-    'parent' => 'Genitore',
     'tax_compound' => 'Tassa Composta',
     'tick-to-apply-compund-taxing' => 'Spuntare per applicare la tassazione composta',
     'deny_after_subscription' => 'Nega dopo l\'abbonamento',

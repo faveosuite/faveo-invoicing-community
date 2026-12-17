@@ -56,7 +56,7 @@
                                                 </div>
                                             </div>
                                             <div class="row">
-                                                <div class="col-md-6">
+                                                <div class="col-md-12">
                                                     <DynamicSelect
                                                         name="group"
                                                         :label="__('message.group')"
@@ -66,16 +66,6 @@
                                                         :value="form.groupObj"
                                                         :onChange="onChange"
                                                         :error="errors.group"
-                                                    />
-                                                </div>
-                                                <div class="col-md-6">
-                                                    <DynamicSelect
-                                                        name="parent"
-                                                        :label="__('message.parent')"
-                                                        :apiEndpoint="`${baseUrl}/dependency/all-products`"
-                                                        dataKey="products"
-                                                        :value="form.parentObj"
-                                                        :onChange="onChange"
                                                     />
                                                 </div>
                                             </div>
@@ -340,8 +330,6 @@ const form = reactive({
     product_path: '',
     group: null,
     groupObj: null,
-    parent: null,
-    parentObj: null,
     description: '',
     short_description: '',
     product_description: '',
@@ -370,9 +358,6 @@ function onChange(val, name) {
     if (name === 'group') {
         form.groupObj = val
         form.group = val?.id ?? null
-    } else if (name === 'parent') {
-        form.parentObj = val
-        form.parent = val?.id ?? null
     } else {
         form[name] = val
     }
@@ -425,7 +410,6 @@ onMounted(async () => {
         // dropdown fails validation instead of silently resubmitting a dead id.
         form.product_type         = p.product_type ?? 'independent'
         form.group                = (p.group_relation ?? p.groupRelation) ? p.group : null
-        form.parent               = p.parent || null // 0 = no parent
         // Tax status is driven by whether the product has a tax class assigned.
         const assigned = (p.taxes ?? [])
         form.tax_status   = assigned.length ? 1 : 0
@@ -439,8 +423,6 @@ onMounted(async () => {
         const gr = p.group_relation ?? p.groupRelation
         if (gr) form.groupObj = { id: p.group, name: gr.name }
 
-        const pr = p.parent_relation ?? p.parentRelation
-        if (pr) form.parentObj = { id: p.parent, name: pr.name }
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
     } finally {
@@ -468,7 +450,6 @@ async function submit() {
         fd.append('license_file_path', form.license_file_path ?? '')
         fd.append('product_path', form.product_type === 'addon' ? (form.product_path ?? '') : '')
         fd.append('group', form.group ?? '')
-        fd.append('parent', form.parent ?? '')
         fd.append('description', form.description)
         fd.append('short_description', form.short_description)
         fd.append('product_description', form.product_description)

@@ -12,6 +12,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('payment_id')->nullable()->index();
             $table->unsignedBigInteger('payment_attempt_id')->nullable()->index();
+            $table->unsignedBigInteger('invoice_id')->nullable()->index(); // the paid invoice this refund gives money back on
             $table->string('gateway', 32);
             $table->string('gateway_refund_id', 191);
             $table->unsignedBigInteger('amount_minor');

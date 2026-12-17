@@ -141,12 +141,6 @@ describe('ProductEdit.vue', () => {
         expect(wrapper.vm.form.group).toBe(5)
     })
 
-    it('onChange sets form.parent for parent field', async () => {
-        await flushPromises()
-        wrapper.vm.onChange({ id: 3 }, 'parent')
-        expect(wrapper.vm.form.parent).toBe(3)
-    })
-
     it('onChange sets arbitrary form field', async () => {
         await flushPromises()
         wrapper.vm.onChange('test-sku', 'product_sku')
@@ -195,7 +189,7 @@ describe('ProductEdit.vue', () => {
 
     const FIELDS = {
         name: 'P', product_type: 'product', config_file_path: null, license_file_path: 'l', product_path: 'pp',
-        group: null, parent: 4, description: 'd', short_description: 's', product_description: 'pd', product_sku: 'SKU',
+        group: null, description: 'd', short_description: 's', product_description: 'pd', product_sku: 'SKU',
         highlight: true, add_to_contact: false, can_modify_quantity: null,
         require_domain: true, hidden: 0, invoice_hidden: 1, whatsapp_integration: false, tax_status: 0, tax_class_id: 7,
     }
@@ -210,7 +204,7 @@ describe('ProductEdit.vue', () => {
 
     const COMMON = [
         ['name', 'P'], ['product_type', 'product'], ['downloads_limited_by', ''], ['config_file_path', ''], ['license_file_path', 'l'],
-        ['product_path', ''], ['group', ''], ['parent', '4'], ['description', 'd'], ['short_description', 's'],
+        ['product_path', ''], ['group', ''], ['description', 'd'], ['short_description', 's'],
         ['product_description', 'pd'], ['product_sku', 'SKU'],
         ['highlight', '1'], ['add_to_contact', '0'],
         ['can_modify_quantity', '0'], ['require_domain', '1'], ['hidden', '0'], ['invoice_hidden', '1'],

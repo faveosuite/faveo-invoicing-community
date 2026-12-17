@@ -275,7 +275,6 @@ return [
     'details' => '详情',
     'shoping-cart-link' => '购物车链接',
     'category' => '类别',
-    'parent' => '父级',
     'tax_compound' => '复合税',
     'tick-to-apply-compund-taxing' => '勾选应用复合征税',
     'deny_after_subscription' => '订阅后禁止',

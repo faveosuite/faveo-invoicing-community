@@ -275,7 +275,6 @@ return [
     'details' => 'விவரங்கள்',
     'shoping-cart-link' => 'வாடகை வண்டி இணைப்பு',
     'category' => 'பிரிவுகள்',
-    'parent' => 'முதன்மை',
     'tax_compound' => 'சிக்கலான வரி',
     'tick-to-apply-compund-taxing' => 'சிக்கலான வரியைப் பயன்படுத்த இந்த பெட்டியை தேர்வுசெய்க',
     'deny_after_subscription' => 'சந்தாவுக்குப் பிறகு மறுக்கவும்',

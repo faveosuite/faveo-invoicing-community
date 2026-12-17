@@ -164,6 +164,24 @@ class PaymentProcessorTest extends DBTestCase
         $this->assertSame(PaymentAttempt::SUCCEEDED, $attempt->fresh()->status);
     }
 
+    public function test_refunds_mark_the_paid_invoice_partly_then_fully_refunded_but_keep_it_paid(): void
+    {
+        $invoice = $this->invoice();
+        $invoice->update(['status' => 'success']);
+        $payment = \App\Model\Order\Payment::create(['user_id' => $invoice->user_id, 'amount' => 100, 'payment_status' => 'success', 'payment_method' => 'Stripe', 'currency' => 'USD']);
+        \App\Model\Order\PaymentInvoice::create(['payment_id' => $payment->id, 'invoice_id' => $invoice->id, 'amount' => 100]);
+        $this->makeAttempt($invoice, 'stripe', 'pi_rs');
+        $this->assertNull($invoice->refundStatus());
+
+        $this->processor->handle('stripe', $this->event('refunded', 'pi_rs', [], 'pi_rs', 4000, refundId: 're_rs1'), 'webhook');
+        $this->assertSame($invoice->id, \App\Model\Payment\PaymentRefund::where('gateway_refund_id', 're_rs1')->value('invoice_id'));
+        $this->assertSame([40.0, 'partially refunded'], [$invoice->refundedTotal(), $invoice->refundStatus()]);
+
+        $this->processor->handle('stripe', $this->event('refunded', 'pi_rs', [], 'pi_rs', 6000, refundId: 're_rs2'), 'webhook');
+        $this->assertSame('refunded', $invoice->refundStatus());
+        $this->assertSame('success', strtolower((string) $invoice->fresh()->status)); // still paid: not offered for payment again
+    }
+
     public function test_dispute_alerts_admin_without_state_change(): void
     {
         $invoice = $this->invoice();

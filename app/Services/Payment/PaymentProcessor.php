@@ -94,6 +94,7 @@ class PaymentProcessor
             PaymentRefund::create([
                 'payment_id' => $payment?->id,
                 'payment_attempt_id' => $attempt?->id,
+                'invoice_id' => $invoice?->id,
                 'gateway' => $gateway,
                 'gateway_refund_id' => (string) $event->refundId,
                 'amount_minor' => $event->amountMinor,

@@ -275,7 +275,6 @@ return [
     'details' => 'Chi tiết',
     'shoping-cart-link' => 'Liên kết giỏ hàng',
     'category' => 'Danh mục',
-    'parent' => 'Cha mẹ',
     'tax_compound' => 'Thuế kết hợp',
     'tick-to-apply-compund-taxing' => 'Tích chọn áp dụng thuế bù',
     'deny_after_subscription' => 'Từ chối sau khi đăng ký',

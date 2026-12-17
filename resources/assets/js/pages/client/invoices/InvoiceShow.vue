@@ -42,7 +42,10 @@
                         <p class="m-0 mt-1 font-medium text-ink-1" translate="no">#{{ invoice.number }}</p>
                         <p class="m-0 mt-2 flex flex-col items-end gap-1 text-[12px] sm:flex-row sm:items-center sm:gap-3">
                             <span class="text-ink-3">{{ __('message.invoice_issued_on', { date: formatDate(invoice.date) }) }}</span>
-                            <span v-if="!invoice.has_balance" class="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 font-semibold text-green-700">
+                            <span v-if="invoice.refund_status" class="inline-flex items-center gap-1 rounded-full bg-page px-2 py-0.5 font-semibold text-ink-2">
+                                <mat-icon icon="fa-solid fa-rotate-left" class="text-[10px]" />{{ refundLabel }}
+                            </span>
+                            <span v-else-if="!invoice.has_balance" class="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 font-semibold text-green-700">
                                 <mat-icon icon="fa-solid fa-check" class="text-[10px]" />{{ __('message.invoice_paid_in_full') }}
                             </span>
                             <span v-else class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold" :class="status.badge">
@@ -118,6 +121,9 @@
                         </div>
                         <div v-if="payments?.length" class="flex justify-between gap-4 px-3.5">
                             <dt>{{ __('message.invoice_payment_received') }}</dt><dd class="m-0">− {{ invoice.paid_formatted }}</dd>
+                        </div>
+                        <div v-if="invoice.refund_status" class="flex justify-between gap-4 px-3.5">
+                            <dt>{{ __('message.invoice_refunded_amount') }}</dt><dd class="m-0">{{ invoice.refunded_formatted }}</dd>
                         </div>
                         <div class="flex justify-between gap-4 rounded-lg bg-page px-3.5 py-3 text-[15px] font-bold text-ink-1">
                             <dt>{{ __('message.account_amount_due') }}</dt><dd class="m-0">{{ invoice.balance_formatted }}</dd>
@@ -201,6 +207,7 @@ const STATUS = {
     cancelled: { badge: 'bg-red-50 text-red-700', icon: 'fa-solid fa-xmark' },
     other:     { badge: 'bg-page text-ink-3', icon: 'fa-solid fa-circle-info' },
 }
+const refundLabel = computed(() => __(invoice.value?.refund_status === 'refunded' ? 'message.invoice_refunded' : 'message.invoice_partly_refunded'))
 const status = computed(() => {
     const s = invoice.value?.status?.toLowerCase()
     if (s === 'success' || s === 'paid') return STATUS.paid

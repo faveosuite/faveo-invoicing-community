@@ -275,7 +275,6 @@ return [
     'details' => 'विवरण',
     'shoping-cart-link' => 'शॉपिंग कार्ट लिंक',
     'category' => 'श्रेणियाँ',
-    'parent' => 'मूल',
     'tax_compound' => 'संयुक्त कर',
     'tick-to-apply-compund-taxing' => 'संयुक्त कर लागू करने के लिए टिक करें',
     'deny_after_subscription' => 'सब्सक्रिप्शन के बाद अस्वीकार करें',

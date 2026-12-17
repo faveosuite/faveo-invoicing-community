@@ -275,7 +275,6 @@ return [
     'details' => '詳細',
     'shoping-cart-link' => 'ショッピングカートリンク',
     'category' => 'カテゴリ',
-    'parent' => '親',
     'tax_compound' => '複合税',
     'tick-to-apply-compund-taxing' => '複合税を適用するにはチェックを入れてください',
     'deny_after_subscription' => 'サブスクリプション後にアクセス拒否',

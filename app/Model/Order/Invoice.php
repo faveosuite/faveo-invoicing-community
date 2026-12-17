@@ -3,7 +3,9 @@
 namespace App\Model\Order;
 
 use App\BaseModel;
+use App\Model\Payment\PaymentRefund;
 use App\Model\Product\Subscription;
+use App\Plugins\Payment\Support\Money;
 use App\Services\EntitlementSalesService;
 use App\Traits\SystemActivityLogsTrait;
 use App\User;
@@ -253,6 +255,24 @@ class Invoice extends BaseModel
     public function outstanding(): float
     {
         return max(0, round((float) $this->grand_total - $this->paidTotal(), 2));
+    }
+
+    /** Money the gateway gave back on this invoice. `status` stays paid: everything that reads it means "still owes?". */
+    public function refundedTotal(): float
+    {
+        return Money::fromMinor((int) PaymentRefund::where('invoice_id', $this->id)->sum('amount_minor'), (string) $this->currency);
+    }
+
+    /** 'refunded', 'partially refunded', or null when nothing was given back. */
+    public function refundStatus(): ?string
+    {
+        $refunded = $this->refundedTotal();
+
+        return match (true) {
+            $refunded <= 0 => null,
+            $refunded >= $this->paidTotal() => 'refunded',
+            default => 'partially refunded',
+        };
     }
 
     /**

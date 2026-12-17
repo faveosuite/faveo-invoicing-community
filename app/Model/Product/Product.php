@@ -35,7 +35,6 @@ use Spatie\Activitylog\Models\Activity;
  * @property string $description
  * @property string $short_description
  * @property string $category
- * @property int $parent
  * @property int|null $group
  * @property string $welcome_email
  * @property int $require_domain
@@ -103,7 +102,6 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read int|null $licenses_count
  * @property-read Collection<int, Order> $order
  * @property-read int|null $order_count
- * @property-read Product|null $parentRelation
  * @property-read Collection<int, Plan> $planRelation
  * @property-read int|null $plan_relation_count
  * @property-read Collection<int, PluginCompatibleWithProducts> $pluginCompWith
@@ -208,7 +206,7 @@ class Product extends BaseModel
         'setup_order_placed', 'setup_first_payment', 'setup_accept_manually',
         'no_auto_setup', 'shoping_cart_link', 'process_url', 'github_owner',
         'github_repository',
-        'deny_after_subscription', 'version', 'parent', 'subscription', 'product_sku', 'perpetual_license', 'product_description', 'invoice_hidden',
+        'deny_after_subscription', 'version', 'subscription', 'product_sku', 'perpetual_license', 'product_description', 'invoice_hidden',
         'status', 'whatsapp_integration', 'apl_salt', 'product_key', 'product_type', 'config_file_path', 'license_file_path', 'product_path',
         'highlight', 'add_to_contact', 'downloads_limited_by', 'downloadable', 'keep_old_downloads', 'issues_license',
     ];
@@ -380,15 +378,6 @@ class Product extends BaseModel
         return $url !== '' ? $url : null;
     }
 
-    /**
-     * The product this one sits under (0 = none).
-     *
-     * @return BelongsTo<Product, $this>
-     */
-    public function parentRelation(): BelongsTo
-    {
-        return $this->belongsTo(Product::class, 'parent');
-    }
 
     /**
      * @return HasMany<Plan, $this>

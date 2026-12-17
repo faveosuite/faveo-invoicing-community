@@ -275,7 +275,6 @@ return [
     'details' => 'Détails',
     'shoping-cart-link' => 'Lien du panier',
     'category' => 'Catégories',
-    'parent' => 'Parent',
     'tax_compound' => 'Taxe composée',
     'tick-to-apply-compund-taxing' => 'Cochez pour appliquer la taxation composée',
     'deny_after_subscription' => 'Interdire après l\'abonnement',

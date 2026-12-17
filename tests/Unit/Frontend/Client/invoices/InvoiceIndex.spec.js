@@ -48,6 +48,14 @@ describe('InvoiceIndex.vue', () => {
         expect(url).toContain('product[]=3')
     })
 
+    it('shows a refund pill instead of Paid on a refunded invoice', () => {
+        const opts = mountPage().find('.data-table').element.__vueParentComponent.props.option
+        const pill = row => opts.templates.status(null, row).children
+        expect(pill({ status: 'Paid', refund_status: 'refunded' })).toBe('message.invoice_refunded')
+        expect(pill({ status: 'Paid', refund_status: 'partially refunded' })).toBe('message.invoice_partly_refunded')
+        expect(pill({ status: 'Paid', refund_status: null })).toBe('message.account_filter_paid')
+    })
+
     it('links Pay now to /checkout?invoice=:id', () => {
         expect(mountPage().vm.payLink(7)).toEqual({ path: '/checkout', query: { invoice: 7 } })
     })

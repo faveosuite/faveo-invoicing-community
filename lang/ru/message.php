@@ -275,7 +275,6 @@ return [
     'details' => 'Детали',
     'shoping-cart-link' => 'Ссылка на корзину',
     'category' => 'Категории',
-    'parent' => 'Родитель',
     'tax_compound' => 'Налоги с учетом сложных расчетов',
     'tick-to-apply-compund-taxing' => 'Установите флажок, чтобы применить сложное налогообложение.',
     'deny_after_subscription' => 'Запрещено после подписки',

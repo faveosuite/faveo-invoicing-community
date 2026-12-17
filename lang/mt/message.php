@@ -275,7 +275,6 @@ return [
     'details' => 'Details',
     'shoping-cart-link' => 'Winkelwagenlink',
     'category' => 'Kategoriji',
-    'parent' => 'Ouder',
     'tax_compound' => 'Gecombineerde Belasting',
     'tick-to-apply-compund-taxing' => 'Vink aan om gecombineerde belasting toe te passen',
     'deny_after_subscription' => 'Weigeren na abonnement',

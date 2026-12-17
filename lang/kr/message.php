@@ -275,7 +275,6 @@ return [
     'details' => '세부 사항',
     'shoping-cart-link' => '쇼핑 카트 링크',
     'category' => '카테고리',
-    'parent' => '부모',
     'tax_compound' => '복합 세금',
     'tick-to-apply-compund-taxing' => '복합과세 적용을 선택하세요.',
     'deny_after_subscription' => '구독 후 거부',

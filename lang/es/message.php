@@ -275,7 +275,6 @@ return [
     'details' => 'Detalles',
     'shoping-cart-link' => 'Enlace al carrito de compras',
     'category' => 'Categorías',
-    'parent' => 'Padre',
     'tax_compound' => 'Impuesto Compuesto',
     'tick-to-apply-compund-taxing' => 'Marque para aplicar impuestos compuestos',
     'deny_after_subscription' => 'Denegar después de la suscripción',

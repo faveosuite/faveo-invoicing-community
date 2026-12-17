@@ -275,7 +275,6 @@ return [
     'details' => 'التفاصيل',
     'shoping-cart-link' => 'رابط سلة التسوق',
     'category' => 'الفئات',
-    'parent' => 'الأب',
     'tax_compound' => 'الضريبة المركبة',
     'tick-to-apply-compund-taxing' => 'ضع علامة على تطبيق الضريبة المركبة',
     'deny_after_subscription' => 'رفض بعد الاشتراك',
