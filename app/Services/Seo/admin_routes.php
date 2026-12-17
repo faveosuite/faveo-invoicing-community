@@ -92,9 +92,9 @@ return [
     'settings/logs/msg91' => ['title' => 'message.msg_reports', 'description' => 'View MSG91 SMS reports.'],
 
     'settings/email/settings' => ['title' => 'message.email_settings', 'description' => 'Configure email settings.'],
-    'settings/email/layout' => ['title' => 'message.email_layout', 'description' => 'The colour and layout every email is sent in.'],
     'settings/email/alerts' => ['title' => 'message.notification_alerts', 'description' => 'Choose which emails are sent.'],
-    'settings/email/templates' => ['title' => 'message.template_sets', 'description' => 'Manage email template sets.'],
+    'settings/portal-branding' => ['title' => 'message.portal_branding', 'description' => 'The login page banner and home page guests see.'],
+    'settings/email/templates' => ['title' => 'message.email_templates', 'description' => 'Email template sets and the layout every email is sent in.'],
     'settings/email/template-sets/*/templates' => ['title' => 'message.email_templates', 'description' => 'Email templates of a template set.'],
     'settings/email/template-sets/*/templates/*/edit' => ['title' => 'message.edit_template', 'description' => 'Edit an email template.'],
 

@@ -673,7 +673,8 @@ return [
             'regex' => 'Ittri, numri u singijiet biss huma permessi.',
         ],
         'plan' => [
-            'required_if' => 'Il-qasam tas-sottoskrizzjoni huwa meħtieġ.',
+            'required' => 'Agħżel pjan.',
+            'exists' => 'Dan il-pjan mhux disponibbli għall-prodott magħżul.',
         ],
         'price' => [
             'required' => 'Il-qasam tal-prezz huwa meħtieġ.',

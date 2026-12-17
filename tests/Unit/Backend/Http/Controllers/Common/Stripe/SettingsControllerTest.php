@@ -3,7 +3,6 @@
 namespace Tests\Unit\Backend\Http\Controllers\Common\Stripe;
 
 use App\ApiKey;
-use App\Facades\Attach;
 use App\FileSystemSettings;
 use App\Model\Common\CommonSettings;
 use App\Model\Common\Setting;
@@ -15,7 +14,6 @@ use DB;
 use Exception;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Mockery;
 use Stripe\StripeClient;
 use Tests\DBTestCase;
@@ -134,17 +132,9 @@ class SettingsControllerTest extends DBTestCase
     // Testcases for updating system settings
     public function test_it_updates_settings_with_new_payload_data(): void
     {
-        $logo = UploadedFile::fake()->image('brand-logo.png');
-        $adminLogo = UploadedFile::fake()->image('panel-logo.png');
-        $favIcon = UploadedFile::fake()->image('favicon.png');
-
-        Attach::shouldReceive('put')
-            ->andReturnUsing(fn ($path, $file): string => $path.'/'.$file->hashName());
-
         $payload = [
             'company' => 'ABC Solutions',
             'company_email' => 'support@abc.io',
-            'title' => 'ABC Billing',
             'website' => 'https://abc.io/',
             'phone' => '7911123456',
             'phone_code' => '44',
@@ -158,13 +148,7 @@ class SettingsControllerTest extends DBTestCase
             'gstin' => 'GST556677',
             'state' => 'UK-LND',
             'default_currency' => 'EUR',
-            'favicon_title' => 'abc Billing',
-            'favicon_title_client' => 'abc Client Portal',
-
-            // New file inputs
-            'logo' => $logo,
-            'admin-logo' => $adminLogo,
-            'fav-icon' => $favIcon,
+            'title' => 'Ignored here: saved in Portal branding',
         ];
 
         $response = $this->patchJson('/settings/system-data', $payload);
@@ -178,7 +162,6 @@ class SettingsControllerTest extends DBTestCase
             'id' => 1,
             'company' => 'ABC Solutions',
             'company_email' => 'support@abc.io',
-            'title' => 'ABC Billing',
             'website' => 'https://abc.io/',
             'phone' => '7911123456',
             'phone_code' => '44',
@@ -188,6 +171,7 @@ class SettingsControllerTest extends DBTestCase
             'country' => 'UK',
             'state' => 'UK-LND',
         ]);
+        $this->assertDatabaseMissing('settings', ['id' => 1, 'title' => 'Ignored here: saved in Portal branding']);
     }
 
     public function test_it_returns_error_when_settings_row_missing(): void

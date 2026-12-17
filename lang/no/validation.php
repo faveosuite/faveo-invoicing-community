@@ -673,7 +673,8 @@ return [
             'regex' => 'Bare bokstaver, tall og bindestreker er tillatt.',
         ],
         'plan' => [
-            'required_if' => 'Abonnementsfeltet er påkrevd.',
+            'required' => 'Velg en plan.',
+            'exists' => 'Denne planen er ikke tilgjengelig for det valgte produktet.',
         ],
         'price' => [
             'required' => 'Pris-feltet er påkrevd.',

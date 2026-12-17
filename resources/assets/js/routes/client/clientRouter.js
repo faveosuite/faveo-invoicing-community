@@ -23,13 +23,15 @@ const AUTH = { requiresAuth: false, layout: 'auth' }
 
 const routes = [
     // Guests land on the home page; guestOnly sends signed-in users to their dashboard.
-    { path: '/', meta: { title: 'Home', titleKey: 'message.home', requiresAuth: false, guestOnly: true, bare: true }, component: () => import('@/pages/client/home/HomePage.vue') },
+    { path: '/', meta: { title: 'Home', titleKey: 'message.home', requiresAuth: false, guestOnly: true, bare: true }, component: () => import('@/pages/client/home/HomePage.vue'),
+      // Home page switched off in Portal branding: go to the store (a full page load is redirected by the server)
+      beforeEnter: () => (homePageShown() ? true : '/store') },
 
     // ── Guest auth pages (served at app root: /login, /verify, …) ────────────
     // These load on hard navigation from the client.blade shell; the server
     // guard bounces already-authenticated users to their panel.
-    { path: '/login',                 meta: { ...AUTH, guestOnly: true, title: 'Login', titleKey: 'message.welcome_back', subtitleKey: 'message.login_subtitle' }, component: () => import('@/pages/client/auth/Login.vue') },
-    { path: '/register',              meta: { ...AUTH, guestOnly: true, title: 'Register', titleKey: 'message.create_account_title', subtitleKey: 'message.register_subtitle' }, component: () => import('@/pages/client/auth/Register.vue') },
+    { path: '/login',                 meta: { ...AUTH, guestOnly: true, title: 'Login', titleKey: 'message.welcome_back', subtitleKey: 'message.login_heading' }, component: () => import('@/pages/client/auth/Login.vue') },
+    { path: '/register',              meta: { ...AUTH, guestOnly: true, title: 'Register', titleKey: 'message.register_heading' }, component: () => import('@/pages/client/auth/Register.vue') },
     { path: '/password/reset',        meta: { ...AUTH, guestOnly: true, title: 'Forgot Password' }, component: () => import('@/pages/client/auth/ForgotPassword.vue') },
     { path: '/password/reset/:token', meta: { ...AUTH, guestOnly: true, title: 'Reset Password', titleKey: 'message.reset_password', subtitleKey: 'message.reset_password_subtitle' }, component: () => import('@/pages/client/auth/ResetPassword.vue') },
     // Verify and 2FA render their own heading (it changes per step / mode), so no titleKey.
@@ -112,3 +114,11 @@ router.afterEach((to) => {
 })
 
 export default router
+
+function homePageShown() {
+    try {
+        return JSON.parse(document.getElementById('app-client')?.dataset?.homePage || '{}').show !== false
+    } catch {
+        return true
+    }
+}

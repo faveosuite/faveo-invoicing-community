@@ -8,7 +8,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\Auth\SocialAuthController;
-use App\Http\Controllers\Common\AuthBrandController;
+use App\Http\Controllers\Common\PortalBrandingController;
 use App\Http\Controllers\Common\BaseSettingsController;
 use App\Http\Controllers\Common\CacheSettingsController;
 use App\Http\Controllers\Common\ChatScriptController;
@@ -556,8 +556,10 @@ Route::middleware('installAgora')->group(function (): void {
             Route::get('settings', [SeoSettingsController::class, 'show']);
             Route::post('settings', [SeoSettingsController::class, 'update']);
         });
-        Route::get('auth-brand', [AuthBrandController::class, 'show']);
-        Route::post('auth-brand', [AuthBrandController::class, 'update']);
+        Route::get('portal-branding/brand', [PortalBrandingController::class, 'brand']);
+        Route::post('portal-branding/brand', [PortalBrandingController::class, 'updateBrand']);
+        Route::get('portal-branding/{section}', [PortalBrandingController::class, 'show'])->whereIn('section', ['login', 'home']);
+        Route::post('portal-branding/{section}', [PortalBrandingController::class, 'update'])->whereIn('section', ['login', 'home']);
 
         // Email templates: sets per language (Faveo Notify structure)
         Route::prefix('notify')->group(function (): void {
@@ -722,7 +724,8 @@ Route::middleware('installAgora')->group(function (): void {
     $clientShell = fn (): Factory|\Illuminate\Contracts\View\View => view('client');
     // Root: signed-in clients land on their dashboard; guests get the SPA's home page
     // (plans / free trial / log in).
-    Route::get('/', fn () => auth()->check() ? redirect('client-dashboard') : view('client'));
+    // Home page switched off in Portal branding: visitors go straight to the store
+    Route::get('/', fn () => auth()->check() ? redirect('client-dashboard') : (PortalBrandingController::settings('home')['show'] ? view('client') : redirect('store')));
     Route::middleware('auth')->group(function () use ($clientShell): void {
         Route::get('client-dashboard', $clientShell);
         Route::get('my-orders', $clientShell);

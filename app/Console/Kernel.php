@@ -103,7 +103,8 @@ class Kernel extends ConsoleKernel
                 continue;
             }
 
-            $this->getCondition($event, $task->frequency());
+            // Billing tasks (reminders, deleting what ended) look for what falls on one exact day: always daily.
+            $this->getCondition($event, in_array($task->job, Condition::BILLING_JOBS, true) ? ['condition' => 'daily', 'at' => ''] : $task->frequency());
 
             if ($task->is_background) {
                 $event->runInBackground();

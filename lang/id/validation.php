@@ -673,7 +673,8 @@ return [
             'regex' => 'Hanya huruf, angka, dan tanda hubung yang diperbolehkan.',
         ],
         'plan' => [
-            'required_if' => 'Kolom langganan wajib diisi.',
+            'required' => 'Pilih paket.',
+            'exists' => 'Paket ini tidak tersedia untuk produk yang dipilih.',
         ],
         'price' => [
             'required' => 'Kolom harga wajib diisi.',

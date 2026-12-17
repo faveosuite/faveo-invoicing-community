@@ -1,5 +1,21 @@
 <template>
     <div>
+        <!-- One card: template sets and the one email layout every template is sent in -->
+        <div class="card card-light">
+            <div class="card-header"><h4 class="card-title">{{ __('message.email_templates') }}</h4></div>
+            <div class="card-body">
+        <ul class="nav nav-tabs mb-4">
+            <li v-for="t in TABS" :key="t.key" class="nav-item">
+                <a class="nav-link" :class="{ active: tab === t.key }" href="#" @click.prevent="openTab(t.key)">
+                    <i :class="t.icon + ' me-1'"></i>{{ t.label }}
+                </a>
+            </li>
+        </ul>
+
+        <!-- The layout stays mounted once opened, so unsaved changes survive switching tabs -->
+        <EmailLayout v-if="layoutOpened" v-show="tab === 'layout'" />
+
+        <div v-show="tab === 'sets'">
         <AppAlert :componentName="COMPONENT" />
         <div class="card card-light">
             <div class="card-header">
@@ -13,6 +29,10 @@
 
             <div class="card-body">
                 <DataTable ref="dtRef" url="/notify/template-sets" :dataColumns="columns" :option="tableOptions" />
+            </div>
+        </div>
+
+        </div>
             </div>
         </div>
 
@@ -48,13 +68,28 @@
 </template>
 
 <script setup>
-import { h, ref, reactive } from 'vue'
-import { RouterLink } from 'vue-router'
+import { h, ref, reactive, computed } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import EmailLayout from './EmailLayout.vue'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
+
+// Tabs: ?tab=layout opens the layout (old /settings/email/layout links land there too)
+const TABS = [
+    { key: 'sets',   icon: 'fas fa-file-lines', label: __('message.template_sets') },
+    { key: 'layout', icon: 'fas fa-palette',    label: __('message.email_layout') },
+]
+const route = useRoute()
+const router = useRouter()
+const tab = computed(() => (route.query.tab === 'layout' ? 'layout' : 'sets'))
+const layoutOpened = ref(tab.value === 'layout')
+function openTab(key) {
+    if (key === 'layout') layoutOpened.value = true
+    router.replace({ query: { ...route.query, tab: key === 'sets' ? undefined : key } })
+}
 
 const COMPONENT = 'email-template-sets'
 const MODAL = 'email-template-set-create'

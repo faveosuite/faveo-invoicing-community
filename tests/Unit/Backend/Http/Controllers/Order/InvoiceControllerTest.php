@@ -170,6 +170,20 @@ class InvoiceControllerTest extends DBTestCase
         $this->assertArrayHasKey('date', $response->json('message'));
     }
 
+    public function test_generate_invoice_requires_a_plan_of_the_chosen_product(): void
+    {
+        // Without a plan the order has nothing to build its license from, so it is refused.
+        $this->getLoggedInUser('admin');
+        $product = Product::factory()->create();
+        $otherPlan = Plan::factory()->create(['product' => Product::factory()->create()->id]);
+        $base = ['user' => 1, 'date' => '2025-01-15', 'price' => 99.99, 'product' => $product->id];
+
+        $this->postJson('/generate/invoice', $base)
+            ->assertStatus(412)->assertJsonPath('message.plan', 'Choose a plan.');
+        $this->postJson('/generate/invoice', $base + ['plan' => $otherPlan->id])
+            ->assertStatus(412)->assertJsonPath('message.plan', "This plan isn't available for the selected product.");
+    }
+
     // =========================================================================
     // DELETE /invoices — shape
     // =========================================================================

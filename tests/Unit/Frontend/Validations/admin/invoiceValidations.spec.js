@@ -6,6 +6,7 @@ describe('buildInvoiceCreateSchema - base (no dynamic fields)', () => {
         user:    '1',
         date:    '2024-01-15',
         product: '2',
+        plan: '13',
         price:   '99.00',
     }
 
@@ -32,6 +33,8 @@ describe('buildInvoiceCreateSchema - base (no dynamic fields)', () => {
 
     it('fails when product is null', async () => {
         await expect(schema.validate({ ...valid, product: null })).rejects.toThrow()
+        // no plan: the order would have no license, so it is refused
+        await expect(schema.validate({ ...valid, plan: null })).rejects.toThrow('validation.invoice.plan.required')
     })
 
     it('fails when price is empty', async () => {
@@ -45,6 +48,7 @@ describe('buildInvoiceCreateSchema - with required_domain', () => {
         user:    '1',
         date:    '2024-01-15',
         product: '2',
+        plan: '13',
         price:   '99.00',
         domain:  'example.com',
     }
@@ -69,6 +73,7 @@ describe('buildInvoiceCreateSchema - with is_cloud_product', () => {
         user:         '1',
         date:         '2024-01-15',
         product:      '2',
+        plan:      '13',
         price:        '99.00',
         // Just the subdomain label the customer picks — the backend appends
         // ".<cloudSubDomain()>" itself, same as the client panel's own

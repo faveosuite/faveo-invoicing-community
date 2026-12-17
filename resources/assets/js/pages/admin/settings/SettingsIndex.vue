@@ -173,6 +173,7 @@ const sections = computed(() => [
         items: [
             { to: '/settings/company',   icon: 'fas fa-building',     label: __('message.company-settings') },
             { to: '/settings/system',    icon: 'fas fa-display',      label: __('message.system-settings') },
+            { to: '/settings/portal-branding', icon: 'fas fa-palette',  label: __('message.portal_branding') },
             { to: '/settings/cron',      icon: 'fas fa-gauge',         label: __('message.cron-setting') },
             { to: '/settings/language',  icon: 'fas fa-language',      label: __('message.language') },
             { to: '/settings/file-storage', icon: 'fas fa-hard-drive', label: __('message.file_system') },
@@ -223,7 +224,6 @@ const sections = computed(() => [
         items: [
             { to: '/settings/email/settings',          icon: 'fas fa-envelope',   label: __('message.email_settings') },
             { to: '/settings/email/templates',         icon: 'fas fa-file-lines', label: __('message.email_templates') },
-            { to: '/settings/email/layout',            icon: 'fas fa-palette',    label: __('message.email_layout') },
             { to: '/settings/email/alerts',            icon: 'fas fa-bell',       label: __('message.notification_alerts') },
             ...(flags.value.is_mail_sending_enabled ? [{ to: '/settings/contact-options', icon: 'fas fa-phone', label: __('message.contact_options') }] : []),
         ],
@@ -247,7 +247,6 @@ const sections = computed(() => [
             { to: '/settings/widgets/footer',       icon: 'fas fa-list-ul',     label: __('message.footer_widget') },
             { to: '/settings/widgets/social-media', icon: 'fas fa-share-nodes', label: __('message.social_media') },
             { to: '/settings/widgets/analytics',    icon: 'fas fa-chart-bar',   label: __('message.analytics') },
-            { to: '/settings/widgets/login-page',   icon: 'fas fa-right-to-bracket', label: __('message.login_page') },
         ],
     },
 ])

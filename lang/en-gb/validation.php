@@ -676,7 +676,8 @@ return [
             'regex' => 'Only letters, numbers, and hyphens are allowed.',
         ],
         'plan' => [
-            'required_if' => 'The subscription field is required.',
+            'required' => 'Choose a plan.',
+            'exists' => 'This plan isn\'t available for the selected product.',
         ],
         'price' => [
             'required' => 'The price field is required.',

@@ -17,7 +17,7 @@ describe('Cron.vue', () => {
                 php_paths: ['/usr/bin/php'],
                 exec_enabled: true,
                 tasks: {
-                    expiryMail: { active: true, condition: 'dailyAt', at: '08:30', days: [30, 7] },
+                    systemLogs: { active: true, condition: 'dailyAt', at: '08:30', days: 15 },
                     deleteLogs: { active: false, condition: 'daily', at: '', days: 0 },
                 },
             },
@@ -52,87 +52,37 @@ describe('Cron.vue', () => {
         expect(wrapper.find('.card-header').exists()).toBe(true)
     })
 
-    it('lists the always-on billing tasks and links to the renewal schedule, with no old auto-renewal reminder', async () => {
+    it('loads each clean-up by job key, with its days', async () => {
         await flushPromises()
-        const block = wrapper.find('[data-billing-tasks]')
-        expect(block.findAll('li')).toHaveLength(5)
-        expect(block.find('a').attributes('to')).toBe('/settings/renewals')
-        expect(wrapper.text()).not.toContain('message.subscription_renewal_reminder_autopayment')
-    })
-
-    it('calls patch cron-data endpoint on save scheduler', async () => {
-        await flushPromises()
-        const saveBtns = wrapper.findAll('[action="save"]')
-        if (saveBtns.length > 0) {
-            await saveBtns[0].trigger('click')
-            await flushPromises()
-            const patchUrls = globalThis.mockHttp.history.patch.map(r => r.url)
-            expect(patchUrls.some(u => u.includes('cron-data'))).toBe(true)
-        }
-    })
-
-    it('calls patch cron-days endpoint on save days', async () => {
-        await flushPromises()
-        const saveBtns = wrapper.findAll('[action="save"]')
-        if (saveBtns.length > 1) {
-            await saveBtns[1].trigger('click')
-            await flushPromises()
-            const patchUrls = globalThis.mockHttp.history.patch.map(r => r.url)
-            expect(patchUrls.some(u => u.includes('cron-days'))).toBe(true)
-        }
-    })
-
-    it('saveScheduler calls PATCH /settings/cron-data', async () => {
-        globalThis.mockHttp.onPatch(/\/settings\/cron-data/).reply(200, { message: 'ok' })
-        await flushPromises()
-        await wrapper.vm.saveScheduler()
-        await flushPromises()
-        expect(globalThis.mockHttp.history.patch.some(r => r.url.includes('cron-data'))).toBe(true)
-    })
-
-    it('loads each task by job key', async () => {
-        await flushPromises()
-        expect(wrapper.vm.statuses.expiryMail).toBe(true)
+        expect(wrapper.vm.statuses.systemLogs).toBe(true)
         expect(wrapper.vm.statuses.deleteLogs).toBe(false)
-        expect(wrapper.vm.conditionForms.expiryMail).toEqual({ condition: 'dailyAt', at: '08:30' })
-        expect(wrapper.vm.days.expiryMail).toEqual([30, 7])
-        expect(wrapper.vm.days.deleteLogs).toBe(0)
+        expect(wrapper.vm.conditionForms.systemLogs).toEqual({ condition: 'dailyAt', at: '08:30' })
+        expect(wrapper.vm.days.systemLogs).toBe(15)
     })
 
-    it('saves switches and frequencies keyed by job', async () => {
+    it('lists only clean-ups: the billing tasks run daily and are set in Renewals & reminders', async () => {
         await flushPromises()
-        await wrapper.vm.saveScheduler()
-        const body = JSON.parse(globalThis.mockHttp.history.patch.find(r => r.url.includes('cron-data')).data)
-        expect(body.tasks.expiryMail).toEqual({ active: true, value: 'dailyAt,08:30' })
-        expect(body.tasks.deleteLogs).toEqual({ active: false, value: 'daily' })
+        expect(wrapper.find('[data-job="expiryMail"]').exists()).toBe(false)
+        expect(wrapper.find('[data-job="deleteLogs"] [data-task-days]').exists()).toBe(true)
+        expect(wrapper.text()).not.toMatch(/message\.cron_days(?!\w)/) // no separate days card
     })
 
-    it('saves days keyed by job', async () => {
+    it('one Save sends the schedule and then the days', async () => {
         await flushPromises()
-        await wrapper.vm.saveDays()
-        const body = JSON.parse(globalThis.mockHttp.history.patch.find(r => r.url.includes('cron-days')).data)
-        expect(body.days.expiryMail).toEqual([30, 7])
-        expect(body.days.deleteLogs).toBe(0)
+        await wrapper.vm.save()
+        const patch = globalThis.mockHttp.history.patch
+        const tasks = JSON.parse(patch.find(r => r.url.includes('cron-data')).data).tasks
+        const days = JSON.parse(patch.find(r => r.url.includes('cron-days')).data).days
+        expect(tasks.systemLogs).toEqual({ active: true, value: 'dailyAt,08:30' })
+        expect(tasks.deleteLogs).toEqual({ active: false, value: 'daily' })
+        expect(tasks.expiryMail).toBeUndefined()
+        expect(days.systemLogs).toBe(15)
     })
 
-    it('saveScheduler handles error gracefully', async () => {
+    it('save handles an error gracefully', async () => {
         globalThis.mockHttp.onPatch(/\/settings\/cron-data/).reply(500)
         await flushPromises()
-        await expect(wrapper.vm.saveScheduler()).resolves.not.toThrow()
-    })
-
-    it('saveDays calls PATCH /settings/cron-days', async () => {
-        globalThis.mockHttp.onPatch(/\/settings\/cron-days/).reply(200, { message: 'ok' })
-        await flushPromises()
-        await wrapper.vm.saveDays()
-        await flushPromises()
-        expect(globalThis.mockHttp.history.patch.some(r => r.url.includes('cron-days'))).toBe(true)
-    })
-
-    it('saveDays handles error gracefully', async () => {
-        globalThis.mockHttp.onPatch(/\/settings\/cron-days/).reply(500)
-        await flushPromises()
-        await expect(wrapper.vm.saveDays()).resolves.not.toThrow()
+        await expect(wrapper.vm.save()).resolves.not.toThrow()
     })
 
     it('clearPhpPath resets phpPath', async () => {

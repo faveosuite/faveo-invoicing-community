@@ -673,7 +673,8 @@ return [
             'regex' => 'Dozvoljena su samo slova, brojevi i crtice.',
         ],
         'plan' => [
-            'required_if' => 'Polje za pretplatu je obavezno.',
+            'required' => 'Odaberite plan.',
+            'exists' => 'Ovaj plan nije dostupan za odabrani proizvod.',
         ],
         'price' => [
             'required' => 'Polje za cijenu je obavezno.',
