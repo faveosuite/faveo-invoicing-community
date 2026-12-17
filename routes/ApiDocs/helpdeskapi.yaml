@@ -181,7 +181,7 @@ paths:
                 data:
                   results:
                     - { type: order, id: 2201, label: "#93744120 · Helpdesk Enterprise", client_id: 812, client_email: jane.doe@example.com }
-                    - { type: organization, id: 41, label: "Acme Ltd (example.com)" }
+                    - { type: organization, id: 41, label: "Acme Ltd (example.com)", external_refs: [{ system: faveo, external_id: "1207" }] }
 
   /helpdesk/invoices/{id}/pdf-link:
     get:
@@ -986,7 +986,8 @@ paths:
       description: |
         One organisation per (system, external_id); otherwise `409 external_ref_taken` with the other organisation's id,
         unless `replace` is true: then the link moves here from the other organisation. An organisation has one link
-        per system: linking again moves it. A link removed (or moved away) is remembered, and `/organizations/match`
+        per system: linking again moves it, unless `keep_existing` is true: then a link to another external record is
+        kept and the answer is `409 organization_linked` with that record's id (`data.external_id`). A link removed (or moved away) is remembered, and `/organizations/match`
         no longer offers that organisation for that external record until the two are linked again. `faveo_helpdesk` and `faveo-helpdesk` are
         other spellings of `faveo` and are stored as `faveo`. Sending the link the organisation already has
         (same `external_id`, `external_url` and `meta`) changes nothing: no activity entry and no
@@ -1006,6 +1007,7 @@ paths:
                 external_url: { type: string, format: uri }
                 meta: { type: object }
                 replace: { type: boolean, default: false, description: Move the external record here when another organisation has it }
+                keep_existing: { type: boolean, default: false, description: "Refuse (409 organization_linked) instead of replacing this organisation's link to another external record" }
       responses:
         "200":
           description: Linked
@@ -1018,7 +1020,7 @@ paths:
                 message: Linked
                 data: { system: faveo, external_id: "1207", external_url: "https://helpdesk.example.com/panel/organizations/1207", linked_by: "api:token:7", organization_id: 41, changed: true }
         "409":
-          description: "`external_ref_taken`"
+          description: "`external_ref_taken`, or `organization_linked` (with `keep_existing`)"
           content:
             application/json:
               schema:

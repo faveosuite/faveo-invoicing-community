@@ -88,6 +88,7 @@ return [
     'domain_free_mail' => ':domain is a free-mail domain and cannot identify an organisation.',
     'domain_taken' => ':domain already belongs to :name.',
     'external_ref_taken' => 'This external record is already linked to another organisation.',
+    'organization_linked' => 'This organisation is already linked to another record (:id). Unlink it first, or choose to move the link.',
     'lookup_needs_input' => 'Give an e-mail, domain, external id or name.',
     'no_members' => 'No members yet.',
     'no_organizations' => 'No organisations yet.',

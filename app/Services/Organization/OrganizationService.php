@@ -234,9 +234,11 @@ class OrganizationService
      * The id is stored without surrounding whitespace (OrganizationExternalRef::normalizeId), so a
      * padded copy of an id that is already linked is refused like the id itself.
      *
-     * @param  array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null, replace?: bool|null}  $data  replace: move the external record here when another organisation has it
+     * @param  array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null, replace?: bool|null, keep_existing?: bool|null}  $data  replace: move the external record here when another organisation has it;
+     *                                                                                                                                                    keep_existing: refuse instead of replacing this organisation's link to another record of the system
      *
      * @throws ExternalRefTakenException
+     * @throws OrganizationLinkedException the organisation is linked to another record and keep_existing was asked
      * @throws ValidationException the id is blank
      */
     public function setExternalRef(Organization $organization, string $system, array $data, string $linkedBy, bool $announce = true): OrganizationExternalRef
@@ -245,6 +247,11 @@ class OrganizationService
         $externalId = OrganizationExternalRef::normalizeId($data['external_id']);
         if ($externalId === '') {
             throw ValidationException::withMessages(['external_id' => __('validation.required', ['attribute' => 'external id'])]);
+        }
+        $current = OrganizationExternalRef::where(['organization_id' => $organization->id, 'system' => $system])->value('external_id');
+        if (! empty($data['keep_existing']) && $current !== null && (string) $current !== $externalId) {
+            // e.g. a helpdesk linking another of its organisations here: it asks before taking the link away
+            throw new OrganizationLinkedException((string) $current);
         }
         $others = OrganizationExternalRef::where('system', $system)
             ->where('external_id', $externalId)

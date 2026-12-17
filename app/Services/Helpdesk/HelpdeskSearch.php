@@ -200,6 +200,9 @@ class HelpdeskSearch
             'type' => 'organization',
             'id' => $org->id,
             'label' => $org->name.($domains !== [] ? ' ('.implode(', ', $domains).')' : ''),
+            // what it is already linked to, so the helpdesk can say so before an agent links it again
+            'external_refs' => $org->externalRefs()->get(['system', 'external_id'])
+                ->map(fn ($ref) => ['system' => $ref->system, 'external_id' => (string) $ref->external_id])->values()->all(),
             'links' => ['admin_url' => RecordPresenter::adminUrl('organizations/'.$org->id)],
         ];
     }

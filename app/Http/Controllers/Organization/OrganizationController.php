@@ -10,6 +10,7 @@ use App\Model\Organization\Organization;
 use App\Model\Organization\OrganizationExternalRef;
 use App\Services\Organization\DomainNormalizer;
 use App\Services\Organization\ExternalRefTakenException;
+use App\Services\Organization\OrganizationLinkedException;
 use App\Services\Organization\OrganizationMatcher;
 use App\Services\Organization\OrganizationPresenter;
 use App\Services\Organization\OrganizationRollup;
@@ -288,12 +289,16 @@ class OrganizationController extends Controller
             'meta' => ['nullable', 'array'],
             // true: an external record linked to another organisation moves here instead of a 409
             'replace' => ['nullable', 'boolean'],
+            // true: a 409 instead of replacing the record this organisation is already linked to
+            'keep_existing' => ['nullable', 'boolean'],
         ]);
 
         try {
             $ref = $this->service->setExternalRef($organization, $system, $data, $this->linkedBy($request));
         } catch (ExternalRefTakenException $e) {
             return $this->fail(__('organizations.external_ref_taken'), 'external_ref_taken', 409, ['organization_id' => $e->organizationId]);
+        } catch (OrganizationLinkedException $e) {
+            return $this->fail(__('organizations.organization_linked', ['id' => $e->externalId]), 'organization_linked', 409, ['external_id' => $e->externalId]);
         }
 
         return $this->ok([
