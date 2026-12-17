@@ -174,6 +174,21 @@ class StatusSetting extends Model
         return (bool) static::first()?->getAttribute(strtolower($gateway).'_auto_renewal');
     }
 
+    /**
+     * The gateways that can renew automatically in this currency right now: switched on (globally and for the
+     * gateway), able to keep a card or mandate, and supporting the currency.
+     *
+     * @return list<string>
+     */
+    public static function autoRenewalGateways(string $currency): array
+    {
+        $manager = resolve(\App\Services\Payment\PaymentService::class)->manager();
+
+        return array_values(array_filter($manager->recurring(), fn (string $name): bool => static::autoRenewalEnabledFor($name)
+            && ($driver = $manager->gateway($name)) instanceof \App\Plugins\Payment\Contracts\RecurringPaymentGateway
+            && in_array(strtoupper($currency), $driver->recurringCapabilities()->currencies, true)));
+    }
+
     /** Days a live auto-renewal keeps access after the period ends while the gateway retries. Never below 8. */
     public static function autoRenewalGraceDays(): int
     {

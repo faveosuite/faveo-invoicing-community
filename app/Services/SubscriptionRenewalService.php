@@ -56,19 +56,12 @@ class SubscriptionRenewalService
         if ($days > 0) {
             $entitlements = resolve(EntitlementService::class);
             $license = $this->licenseService->findByCode((string) $sub->order?->serial_key);
-            $current = [];
-            foreach (LegacyDates::COLUMNS as $code => [, $column]) {
-                $current[$code] = EntitlementService::day($sub->{$column});
-            }
-            $current = [...$current, ...$entitlements->currentDates($license instanceof License ? $license : $sub)];
+            $current = $entitlements->currentDates($license instanceof License ? $license : $sub);
             $dates = $entitlements->dateEnds((int) $sub->plan_id, 'renewal', $licenseExpiry ? Date::parse($licenseExpiry)->toDateTimeString() : null, $current);
-            foreach (LegacyDates::forSubscription($dates) as $column => $end) {
-                $sub->{$column} = $end !== null ? Date::parse($end) : null;
-            }
         }
         $sub->save();
 
-        $this->syncLicenseServer($sub, $licenseExpiry, $sub->update_ends_at, $sub->support_ends_at, $dates);
+        $this->syncLicenseServer($sub, $licenseExpiry, $dates);
 
         // No license to deliver to (a service): the subscription keeps its dates itself.
         if ($dates !== [] && ! $license instanceof License) {
@@ -100,13 +93,21 @@ class SubscriptionRenewalService
         return $date->addDays($days)->toDateTimeString();
     }
 
-    /** Sets one date (ends_at, update_ends_at or support_ends_at; null = never) from the admin panel and syncs the license. */
-    public function setDate(Subscription $sub, string $field, ?string $date): void
+    /**
+     * Sets one date from the admin panel (null = never): 'license' is the subscription end, anything else a
+     * date feature's code (updates, support, …). The license follows.
+     */
+    public function setDate(Subscription $sub, string $code, ?string $date): void
     {
-        $sub->$field = $date;
-        $sub->save();
+        if ($code === 'license') {
+            $sub->ends_at = $date !== null ? Date::parse($date) : null;
+            $sub->save();
+            $this->syncLicense($sub);
 
-        $this->syncLicense($sub);
+            return;
+        }
+        $license = License::where('license_order_number', Order::whereKey($sub->order_id)->value('number'))->first();
+        resolve(EntitlementService::class)->setDate($license ?? $sub, $code, $date); // just this one: the others stay
     }
 
     /**
@@ -119,50 +120,32 @@ class SubscriptionRenewalService
      */
     public function setPeriodEnd(Subscription $sub, CarbonInterface $periodEnd, ?int $licenseGraceDays): array
     {
-        $at = fn (string $field): ?string => $sub->{$field} ? Date::parse($sub->{$field})->toDateTimeString() : null;
-        $fields = ['ends_at', 'update_ends_at', 'support_ends_at'];
-        $before = array_combine($fields, array_map($at, $fields));
+        $oldEnd = $sub->ends_at ? Date::parse($sub->ends_at)->toDateString() : null;
         $new = $periodEnd->toDateTimeString();
-        $newPeriod = $before['ends_at'] === null || $new > $before['ends_at'];
+        $newPeriod = $oldEnd === null || $periodEnd->toDateString() > $oldEnd;
 
-        $sub->ends_at = Date::parse($new);
-        $dates = [];
         $license = $this->licenseService->findByCode((string) $sub->order?->serial_key);
-        if ($newPeriod) {
-            $entitlements = resolve(EntitlementService::class);
-            $current = [];
-            foreach (LegacyDates::COLUMNS as $code => [, $column]) {
-                $current[$code] = EntitlementService::day($sub->{$column});
-            }
-            $current = [...$current, ...$entitlements->currentDates($license instanceof License ? $license : $sub)];
-            $dates = $entitlements->dateEnds((int) $sub->plan_id, 'renewal', $new, $current);
-            foreach (LegacyDates::forSubscription($dates) as $column => $end) {
-                $sub->{$column} = $end !== null ? Date::parse($end) : null;
-            }
-        } else {
-            foreach (['update_ends_at', 'support_ends_at'] as $field) {
-                if ($before[$field] !== null && $before[$field] === $before['ends_at']) {
-                    $sub->{$field} = Date::parse($new);
-                }
-            }
-        }
+        $entitlements = resolve(EntitlementService::class);
+        $current = $entitlements->currentDates($license instanceof License ? $license : $sub);
+        $dates = $newPeriod
+            ? $entitlements->dateEnds((int) $sub->plan_id, 'renewal', $new, $current)
+            // A resync to the same or an earlier end: only the dates that ended with the subscription follow it.
+            : array_map(fn (): string => $new, array_filter($current, fn (?string $end): bool => $end !== null && $end === $oldEnd));
+        $sub->ends_at = Date::parse($new);
         $sub->save();
 
-        $moved = [];
-        foreach ($fields as $field) {
-            if ($at($field) !== $before[$field]) {
-                $moved[$field] = [$before[$field], $at($field)];
+        $moved = $oldEnd !== $periodEnd->toDateString() ? ['ends_at' => [$oldEnd, $periodEnd->toDateString()]] : [];
+        foreach ($dates as $code => $end) {
+            if (EntitlementService::day($end) !== ($current[$code] ?? null)) {
+                $moved[$code] = [$current[$code] ?? null, EntitlementService::day($end)];
             }
         }
 
         // Dates that end with the subscription get the same grace on the license server.
-        $licenseDate = fn (?string $date): ?string => $date !== null && $date === $new && $licenseGraceDays !== null
-            ? $periodEnd->copy()->addDays($licenseGraceDays)->toDateTimeString()
-            : $date;
-        $licenseDates = [$licenseDate($new), $licenseDate($at('update_ends_at')), $licenseDate($at('support_ends_at'))];
+        $graced = $licenseGraceDays !== null ? $periodEnd->copy()->addDays($licenseGraceDays)->toDateTimeString() : $new;
         $orderId = (int) $sub->order_id;
-        DB::afterCommit(function () use ($sub, $licenseDates, $dates, $license, $newPeriod, $orderId): void {
-            $this->syncLicenseServer($sub, ...$licenseDates, dates: $dates);
+        DB::afterCommit(function () use ($sub, $graced, $dates, $license, $newPeriod, $orderId): void {
+            $this->syncLicenseServer($sub, $graced, $dates);
             // No license to deliver to (a service): the subscription keeps its dates itself.
             if ($dates !== [] && ! $license instanceof License) {
                 resolve(EntitlementService::class)->writeDates($sub, $dates);
@@ -197,20 +180,13 @@ class SubscriptionRenewalService
             'license_ip' => $ipAndDomain['ip'],
             'license_require_domain' => $ipAndDomain['requireDomain'],
             'license_expire_date' => $sub->ends_at ? Date::parse($sub->ends_at)->format('Y-m-d') : $existingLicense->license_expire_date,
-            'license_updates_date' => $sub->update_ends_at ? Date::parse($sub->update_ends_at)->format('Y-m-d') : $existingLicense->license_updates_date,
-            'license_support_date' => $sub->support_ends_at ? Date::parse($sub->support_ends_at)->format('Y-m-d') : $existingLicense->license_support_date,
             'license_limit' => $limit,
         ]);
     }
 
     public function syncLicense(Subscription $sub): void
     {
-        $this->syncLicenseServer(
-            $sub,
-            $sub->ends_at,
-            $sub->update_ends_at,
-            $sub->support_ends_at
-        );
+        $this->syncLicenseServer($sub, $sub->ends_at);
     }
 
     /**
@@ -221,7 +197,7 @@ class SubscriptionRenewalService
     /**
      * @param  array<string, string|null>  $dates  new date feature ends to save as grants
      */
-    private function syncLicenseServer(Subscription $sub, mixed $licenseExpiry, mixed $updatesExpiry, mixed $supportExpiry, array $dates = []): void
+    private function syncLicenseServer(Subscription $sub, mixed $licenseExpiry, array $dates = []): void
     {
         try {
             /** @var Order $subOrder */
@@ -242,8 +218,6 @@ class SubscriptionRenewalService
                 'license_ip' => $ipAndDomain['ip'],
                 'license_require_domain' => $ipAndDomain['requireDomain'],
                 'license_expire_date' => $licenseExpiry ? Date::parse($licenseExpiry)->format('Y-m-d') : null,
-                'license_updates_date' => $updatesExpiry ? Date::parse($updatesExpiry)->format('Y-m-d') : null,
-                'license_support_date' => $supportExpiry ? Date::parse($supportExpiry)->format('Y-m-d') : null,
             ]);
             if ($dates !== []) {
                 resolve(EntitlementService::class)->writeDates($existingLicense, $dates);

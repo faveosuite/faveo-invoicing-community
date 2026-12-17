@@ -33,19 +33,18 @@ final class EmailCatalog
         'account_manager_email' => ['group' => 'account', 'to' => 'customer', 'required' => false, 'subject' => 'Meet your {{app_name}} account manager', 'placeholders' => ['manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype']],
         'new_signup' => ['group' => 'account', 'to' => 'admin', 'required' => false, 'subject' => 'New registration for {{app_name}}', 'placeholders' => ['email', 'details', 'url']],
 
-        // Orders and subscriptions
+        // Orders and licenses
         'order_confirmed' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{app_name}} order is confirmed', 'placeholders' => ['orders', 'url', 'invoiceurl', 'number', 'knowledge_base', 'order_details']],
-        'invoice_created' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'Invoice {{number}} is ready', 'placeholders' => ['number', 'total', 'content', 'invoiceurl']],
-        'invoice_overdue' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'Invoice reminder for {{number}}', 'placeholders' => ['number', 'total', 'date', 'invoiceurl']],
         'subscription_expiring' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => '{{product}} coverage ends on {{expiry}}', 'placeholders' => ['number', 'product', 'expiry', 'url', 'product_type', 'deletionDate', 'details']],
         'subscription_expired' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => '{{product}} coverage ended on {{expiry}}', 'placeholders' => ['number', 'product', 'expiry', 'url', 'product_type', 'deletionDate', 'details']],
-        'subscription_extended' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} coverage was extended', 'placeholders' => ['number', 'product', 'expiry', 'url']],
         'order_cancelled' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'Your order {{number}} was cancelled', 'placeholders' => ['number', 'product']],
         'license_reissued' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'The activations for your {{product}} license were reset', 'placeholders' => ['number', 'product', 'url']],
         'license_suspended' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} license was suspended', 'placeholders' => ['number', 'product']],
         'extras_changed' => ['group' => 'orders', 'to' => 'customer', 'required' => false, 'subject' => 'An add-on change is scheduled for order {{number}}', 'placeholders' => ['number', 'product', 'details', 'date', 'url']],
 
-        // Payments
+        // Invoices and payments
+        'invoice_created' => ['group' => 'payments', 'to' => 'customer', 'required' => false, 'subject' => 'Invoice {{number}} is ready', 'placeholders' => ['number', 'total', 'content', 'invoiceurl']],
+        'invoice_overdue' => ['group' => 'payments', 'to' => 'customer', 'required' => false, 'subject' => 'Invoice reminder for {{number}}', 'placeholders' => ['number', 'total', 'date', 'invoiceurl']],
         'payment_receipt' => ['group' => 'payments', 'to' => 'customer', 'required' => true, 'subject' => 'Payment receipt for {{total}}', 'placeholders' => ['total', 'details', 'url']],
         'open_payment_success' => ['group' => 'payments', 'to' => 'customer', 'required' => true, 'subject' => 'Payment receipt for {{amount}}', 'placeholders' => ['amount', 'gateway', 'transaction_id', 'date', 'details']],
         'payment_failed' => ['group' => 'payments', 'to' => 'customer', 'required' => false, 'subject' => 'Payment for invoice {{number}} could not be completed', 'placeholders' => ['number', 'total', 'exception', 'url']],
@@ -57,18 +56,19 @@ final class EmailCatalog
 
         // Renewals (billing engine)
         'renewal_upcoming' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} renews on {{date}}', 'placeholders' => ['number', 'product', 'date', 'total', 'method', 'note', 'details', 'url']],
+        'subscription_extended' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} coverage was extended', 'placeholders' => ['number', 'product', 'expiry', 'url']],
         'renewal_pay_manually' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Please pay your {{product}} renewal', 'placeholders' => ['number', 'product', 'total', 'reason', 'url']],
         'renewal_payment_failed' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{product}} renewal payment could not be completed', 'placeholders' => ['number', 'product', 'total', 'reason', 'next_retry', 'details', 'url', 'update_url']],
         'renewal_action_required' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Approve your {{product}} renewal payment', 'placeholders' => ['number', 'product', 'total', 'deadline', 'details', 'url']],
         'payment_method_expiring' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{method}} expires before your next renewal', 'placeholders' => ['method', 'date', 'url']],
         'payment_method_invalid' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{method}} can no longer be charged', 'placeholders' => ['method', 'reason', 'url']],
         'subscription_past_due' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{product}} renewal is overdue', 'placeholders' => ['number', 'product', 'total', 'date', 'url']],
-        'subscription_suspended' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{product}} service is suspended', 'placeholders' => ['number', 'product', 'total', 'url']],
+        'subscription_suspended' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => true, 'subject' => 'Your {{product}} service is suspended', 'placeholders' => ['number', 'product', 'total', 'url', 'note']],
         'subscription_cancel_scheduled' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} subscription will end on {{date}}', 'placeholders' => ['number', 'product', 'date', 'url']],
         'subscription_cancel_undone' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} subscription will continue', 'placeholders' => ['number', 'product', 'date', 'url']],
         'subscription_cancelled' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} subscription has ended', 'placeholders' => ['number', 'product', 'reason', 'url']],
         'auto_renewal_on' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Auto-renewal is on for {{product}}', 'placeholders' => ['number', 'product', 'method', 'date', 'url']],
-        'auto_renewal_off' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Auto-renewal is off for {{product}}', 'placeholders' => ['number', 'product', 'reason', 'url']],
+        'auto_renewal_off' => ['group' => 'auto_renewal', 'to' => 'customer', 'required' => false, 'subject' => 'Auto-renewal is off for {{product}}', 'placeholders' => ['number', 'product', 'reason', 'url', 'date']],
 
         // Cloud
         'cloud_created' => ['group' => 'cloud', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{product}} workspace is ready', 'placeholders' => ['product', 'domain', 'url', 'details']],

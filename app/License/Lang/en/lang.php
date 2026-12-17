@@ -277,6 +277,7 @@ return [
     'update' => 'Update',
     'update_callbacks' => 'Update Callbacks',
     'updates' => 'Updates',
+    'never' => 'Never',
     'updates_expiry' => 'Updates Expiration',
     'upgrades_count' => 'Upgrades Count',
     'user' => 'User',

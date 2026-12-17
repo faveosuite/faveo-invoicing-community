@@ -50,19 +50,21 @@ class SendBillingEmail
                     'next_retry' => isset($p['next_retry_at']) ? e(__('message.billing_next_retry', ['date' => $this->date((string) $p['next_retry_at'])])) : '',
                     'update_url' => url('payment-methods')]],
             },
-            BillingEventType::PaymentActionRequired => in_array($p['reason'] ?? null, ['above_mandate_max', 'approval_limit'], true)
+            BillingEventType::PaymentActionRequired => in_array($p['reason'] ?? null, ['above_mandate_max', 'approval_limit', 'auto_paused'], true)
                 ? ['renewal_pay_manually', ['reason' => e(__('message.billing_reason_'.$p['reason']))]]
                 : ['renewal_action_required', ['deadline' => $this->date($p['expires_at'] ?? null)]],
             BillingEventType::PaymentMethodExpiring => ['payment_method_expiring', ['date' => $this->date($p['expires'] ?? null), 'url' => url('payment-methods')]],
             BillingEventType::PaymentMethodInvalid => ['payment_method_invalid', ['reason' => e((string) ($p['reason'] ?? '')), 'url' => url('payment-methods')]],
             BillingEventType::SubscriptionPastDue => ['subscription_past_due', ['date' => $this->date($p['suspend_on'] ?? null)]],
-            BillingEventType::SubscriptionSuspended => ['subscription_suspended', []],
+            BillingEventType::SubscriptionSuspended => ['subscription_suspended', ['note' => e(__(Order::find($sub?->order_id)?->kind() === 'cloud'
+                ? 'message.billing_suspended_cloud' : 'message.billing_suspended_self_hosted'))]],
             BillingEventType::CancelScheduled => ['subscription_cancel_scheduled', ['date' => $this->date($p['cancel_at'] ?? null)]],
             BillingEventType::CancelUndone => ['subscription_cancel_undone', ['date' => $this->date($sub?->current_period_end?->toDateString())]],
             BillingEventType::SubscriptionCancelled => ['subscription_cancelled', ['reason' => e(($p['reason'] ?? null) === 'non_payment' ? __('message.billing_ended_unpaid') : '')]],
             BillingEventType::AutoCollectEnabled => ['auto_renewal_on', ['method' => e((string) ($p['payment_method'] ?? '')),
                 'date' => $this->date($sub?->current_period_end?->addDay()->toDateString())]],
-            BillingEventType::AutoCollectDisabled => ['auto_renewal_off', ['reason' => e(__('message.billing_auto_off_'.($p['reason'] ?? 'customer')))]],
+            BillingEventType::AutoCollectDisabled => ['auto_renewal_off', ['reason' => e(__('message.billing_auto_off_'.($p['reason'] ?? 'customer'))),
+                'date' => $this->date($sub?->current_period_end?->toDateString())]],
             default => [null, []],
         };
 

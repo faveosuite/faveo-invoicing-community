@@ -191,14 +191,14 @@ class EntitlementService
     }
 
     /**
-     * Saves new end dates as the license's date grants. Old update/support dates not on the
-     * plan stay as their columns say.
+     * Saves new end dates as date grants. Dates the plan doesn't set (not on it, or given by hand)
+     * stay as they are.
      *
      * @param  array<string, string|null>  $ends  code => end (null = never)
      */
     public function writeDates(License|Subscription $owner, array $ends): void
     {
-        $rows = array_intersect_key($this->current($owner, Grant::DATE), LegacyDates::COLUMNS);
+        $rows = $this->current($owner, Grant::DATE);
         foreach ($ends as $code => $end) {
             $rows[$code] = ['value' => null, 'ends_at' => self::day($end)];
         }
@@ -213,31 +213,15 @@ class EntitlementService
         $this->bumpIf($owner, $this->replace($owner, Grant::DATE, $rows));
     }
 
-    /** The old update/support columns were written directly: their grants follow. */
-    public function syncLegacyDates(License $license): void
-    {
-        $rows = $this->current($license, Grant::DATE);
-        foreach (LegacyDates::COLUMNS as $code => [$column]) {
-            $rows[$code] = ['value' => null, 'ends_at' => self::day($license->{$column})];
-        }
-        $this->bumpIf($license, $this->replace($license, Grant::DATE, $rows));
-    }
-
     /**
      * When things end (Y-m-d, null = never): license = the subscription end (kept on the
-     * license), then every date grant by its code. Old update/support dates without a grant yet
-     * come from their columns.
+     * license), then every date grant by its code.
      *
      * @return array<string, string|null>
      */
     public function dates(License $license): array
     {
-        $dates = ['license' => self::day($license->license_expire_date)];
-        foreach (LegacyDates::COLUMNS as $code => [$column]) {
-            $dates[$code] = self::day($license->{$column});
-        }
-
-        return [...$dates, ...$this->currentDates($license)];
+        return ['license' => self::day($license->license_expire_date), ...$this->currentDates($license)];
     }
 
     /**
@@ -266,9 +250,7 @@ class EntitlementService
         $license = $orderNumber !== null ? License::where('license_order_number', $orderNumber)->first() : null;
         $owner = $license ?? $subscription;
         $grant = $owner !== null ? $this->scope($owner)->where('source', Grant::DATE)->where('code', $code)->first() : null;
-        $end = $grant !== null
-            ? $grant->ends_at?->toDateString()
-            : self::day($subscription?->{LegacyDates::COLUMNS[$code][1] ?? 'ends_at'});
+        $end = $grant !== null ? $grant->ends_at?->toDateString() : self::day($subscription?->ends_at); // no grant: the subscription term
 
         return $end !== null ? Carbon::parse($end)->endOfDay() : null;
     }

@@ -50,17 +50,11 @@ class LicenseServiceTest extends LicenseTestCase
         $license = $this->createLicense([
             'license_expire_date' => '2027-01-01',
             'license_expire_email_date' => '2027-01-01',
-            'license_updates_date' => '2027-01-02',
-            'license_updates_email_date' => '2027-01-02',
-            'license_support_date' => '2027-01-03',
-            'license_support_email_date' => '2027-01-03',
             'license_status' => 1,
         ]);
 
         $updated = $this->service->update($license->id, [
             'license_expire_date' => '2027-02-01',
-            'license_updates_date' => '2027-02-02',
-            'license_support_date' => '2027-02-03',
             'license_status' => 0,
             'license_comments' => 'Updated by service',
         ]);
@@ -72,8 +66,6 @@ class LicenseServiceTest extends LicenseTestCase
         $this->assertSame(0, $license->license_status);
         $this->assertNotNull($license->license_cancel_date);
         $this->assertNull($license->license_expire_email_date);
-        $this->assertNull($license->license_updates_email_date);
-        $this->assertNull($license->license_support_email_date);
     }
 
     #[Test]

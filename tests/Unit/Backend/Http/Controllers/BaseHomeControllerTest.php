@@ -168,30 +168,14 @@ class BaseHomeControllerTest extends TestCase
     }
 
     // =========================================================================
-    // getUpdatesExpiryDate / getLicenseExpiryDate / getSupportExpiryDate
+    // getLicenseExpiryDate
     // =========================================================================
-
-    public function test_get_updates_expiry_date_returns_empty_when_no_subscription(): void
-    {
-        $order = Order::first() ?? Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
-
-        $result = $this->controller->getUpdatesExpiryDate($order);
-        $this->assertTrue($result === '' || $result instanceof Carbon);
-    }
 
     public function test_get_license_expiry_date_returns_empty_when_no_subscription(): void
     {
         $order = Order::first() ?? Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
 
         $result = $this->controller->getLicenseExpiryDate($order);
-        $this->assertTrue($result === '' || $result instanceof Carbon);
-    }
-
-    public function test_get_support_expiry_date_returns_empty_when_no_subscription(): void
-    {
-        $order = Order::first() ?? Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
-
-        $result = $this->controller->getSupportExpiryDate($order);
         $this->assertTrue($result === '' || $result instanceof Carbon);
     }
 

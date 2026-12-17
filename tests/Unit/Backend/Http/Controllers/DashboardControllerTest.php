@@ -16,6 +16,7 @@ use Tests\DBTestCase;
 
 class DashboardControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     use DatabaseTransactions;
 
     private DashboardController $classObject;
@@ -156,20 +157,21 @@ class DashboardControllerTest extends DBTestCase
         $product = Product::create(['name' => 'one']);
         $orderOne = $product->order()->create(['client' => $this->user->id, 'number' => 1, 'price_override' => 10]);
         $orderTwo = $product->order()->create(['client' => $this->user->id, 'number' => 2, 'price_override' => 10]);
-        Subscription::create(['update_ends_at' => Date::now()->addDays(2), 'order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->addDays(3), 'order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->addDays(4), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->addDays(5), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->subDays(5), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->addMonth(), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        $mouthDiff = ((int) Date::now()->addMonth()->diffInDays(Date::now(), absolute: true)).' days';
+        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(2)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(3)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(4)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(5)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(5)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addMonth()]);
+        $mouthDiff = ((int) Date::today()->addMonth()->diffInDays(Date::today(), absolute: true)).' days'; // calendar days
         $response = $this->classObject->getExpiringSubscriptions(past30Days: false);
         $this->assertCount(5, $response);
         $this->assertEquals($mouthDiff, $response[0]->days_difference);
-        $this->assertEquals('4 days', $response[1]->days_difference);
-        $this->assertEquals('3 days', $response[2]->days_difference);
-        $this->assertEquals('2 days', $response[3]->days_difference);
-        $this->assertEquals('1 days', $response[4]->days_difference);
+        // Calendar days to the end date (ends in 5 days = "5 days")
+        $this->assertEquals('5 days', $response[1]->days_difference);
+        $this->assertEquals('4 days', $response[2]->days_difference);
+        $this->assertEquals('3 days', $response[3]->days_difference);
+        $this->assertEquals('2 days', $response[4]->days_difference);
 
         $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[0]->client_name);
         $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[1]->client_name);
@@ -186,13 +188,13 @@ class DashboardControllerTest extends DBTestCase
         $product = Product::create(['name' => 'one']);
         $orderOne = $product->order()->create(['client' => $this->user->id, 'number' => 1, 'price_override' => 10]);
         $orderTwo = $product->order()->create(['client' => $this->user->id, 'number' => 2, 'price_override' => 10]);
-        Subscription::create(['update_ends_at' => Date::now()->subDays(2), 'order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->subDays(3), 'order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->subDays(4), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->subDays(5), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->addDays(5), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        Subscription::create(['update_ends_at' => Date::now()->subMonth(), 'order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]);
-        $mouthDiff = ((int) Date::now()->subMonth()->diffInDays(Date::now(), absolute: true)).' days';
+        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(2)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(3)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(4)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(5)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(5)]);
+        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subMonth()]);
+        $mouthDiff = ((int) Date::today()->subMonth()->diffInDays(Date::today(), absolute: true)).' days'; // calendar days
         $response = $this->classObject->getExpiringSubscriptions(past30Days: true);
 
         $this->assertCount(5, $response);

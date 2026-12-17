@@ -568,16 +568,14 @@ class LicenseDataMigration extends Command // NOSONAR - large existing class, ke
                     'license_cancel_date' => $this->cleanDate($lic->license_cancel_date),
                     'license_expire_date' => $this->cleanDate($lic->license_expire_date),
                     'license_expire_email_date' => $this->cleanDate($lic->license_expire_email_date ?? null),
-                    'license_updates_date' => $this->cleanDate($lic->license_updates_date),
-                    'license_updates_email_date' => $this->cleanDate($lic->license_updates_email_date ?? null),
-                    'license_support_date' => $this->cleanDate($lic->license_support_date),
-                    'license_support_email_date' => $this->cleanDate($lic->license_support_email_date ?? null),
                     'license_comments' => $lic->license_comments,
                     'license_status' => $lic->license_status ?? 1,
                     ...$this->timestamps($lic),
                 ]);
 
                 $this->licenseMap[$lic->license_id] = $newId;
+                // The old updates / support dates become the license's Updates and Support features.
+                $this->dateGrants((int) $newId, ['updates' => $lic->license_updates_date ?? null, 'support' => $lic->license_support_date ?? null]);
                 $count++;
             });
 
@@ -656,8 +654,6 @@ class LicenseDataMigration extends Command // NOSONAR - large existing class, ke
             'notification_domain_in_use' => $n->notification_domain_in_use ?? '',
             'notification_license_suspended' => $n->notification_license_suspended ?? '',
             'notification_license_expired' => $n->notification_license_expired ?? '',
-            'notification_updates_expired' => $n->notification_updates_expired ?? '',
-            'notification_support_expired' => $n->notification_support_expired ?? '',
             'notification_license_cancelled' => $n->notification_license_cancelled ?? '',
             'notification_license_limit' => $n->notification_license_limit ?? '',
             'notification_installation_not_found' => $n->notification_installation_not_found ?? '',
@@ -913,6 +909,21 @@ class LicenseDataMigration extends Command // NOSONAR - large existing class, ke
         }
 
         return $this->licenseCodeUserMap[$licenseCode] ?? null;
+    }
+
+    /**
+     * Date grants on a license, owned by its order's subscription when this app has that order.
+     *
+     * @param  array<string, string|null>  $ends  code => old date (empty or 0000-… = never)
+     */
+    private function dateGrants(int $licenseId, array $ends): void
+    {
+        $license = \App\License\Models\License::find($licenseId);
+        $subscriptionId = $license !== null ? resolve(\App\Services\EntitlementService::class)->subscriptionIdOf($license) : null;
+        foreach ($ends as $code => $end) {
+            DB::table('grants')->insertOrIgnore(['license_id' => $licenseId, 'subscription_id' => $subscriptionId, 'code' => $code, 'value' => null,
+                'source' => \App\Model\Product\Grant::DATE, 'ends_at' => \App\Services\EntitlementService::day($this->cleanDate($end)), 'created_at' => now(), 'updated_at' => now()]);
+        }
     }
 
     private function cleanDate(?string $date): ?string

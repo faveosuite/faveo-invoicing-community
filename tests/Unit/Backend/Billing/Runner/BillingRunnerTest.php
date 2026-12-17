@@ -97,6 +97,52 @@ class BillingRunnerTest extends DBTestCase
         $this->assertSame('2027-02-27', $sub->fresh()->current_period_end->toDateString());
     }
 
+    public function test_an_admin_switch_off_pauses_charging_and_sends_a_pay_link_without_touching_the_customers_choice(): void
+    {
+        $sub = $this->billingSubscription('2027-01-30');
+        $this->autoCollect($sub);
+        \App\Model\Common\StatusSetting::query()->update(['stripe_auto_renewal' => 0]);
+
+        $this->run_('2027-01-31 03:00:00');
+
+        $this->assertCount(0, $this->stripe->charges());
+        $invoice = Invoice::where('subscription_id', $sub->id)->firstOrFail();
+        $this->assertFalse(BillingEvent::where('type', BillingEventType::InvoiceIssued)->where('subject_id', $invoice->id)->value('payload')['auto']);
+        $this->assertSame('auto', $sub->fresh()->collection);
+
+        \App\Model\Common\StatusSetting::query()->update(['stripe_auto_renewal' => 1]); // switched back on: charging resumes by itself
+        $this->run_('2027-01-31 04:00:00');
+        $this->assertCount(1, $this->stripe->charges());
+    }
+
+    public function test_switched_off_after_an_automatic_invoice_went_out_the_customer_is_told_to_pay_once(): void
+    {
+        $sub = $this->billingSubscription('2027-01-30');
+        $this->autoCollect($sub);
+        $this->run_('2027-01-30 03:00:00'); // issued as automatic, charged tomorrow
+        $invoice = Invoice::where('subscription_id', $sub->id)->firstOrFail();
+        \App\Model\Common\StatusSetting::query()->update(['stripe_auto_renewal' => 0]);
+
+        $this->run_('2027-01-31 03:00:00');
+        $this->run_('2027-01-31 04:00:00');
+
+        $this->assertCount(0, $this->stripe->charges());
+        $this->assertSame(1, BillingEvent::where('type', BillingEventType::PaymentActionRequired)->where('subject_id', $invoice->id)
+            ->where('payload->reason', 'auto_paused')->count());
+    }
+
+    public function test_the_global_switch_off_also_pauses_charging(): void
+    {
+        $sub = $this->billingSubscription('2027-01-30');
+        $this->autoCollect($sub);
+        \App\Model\Common\Setting::where('id', 1)->update(['autorenewal_status' => 0]);
+
+        $this->run_('2027-01-31 03:00:00');
+
+        $this->assertCount(0, $this->stripe->charges());
+        $this->assertTrue($sub->fresh()->autoCollectionPaused());
+    }
+
     public function test_missed_days_catch_up(): void
     {
         $sub = $this->billingSubscription('2027-01-30');

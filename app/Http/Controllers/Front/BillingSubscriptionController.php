@@ -13,6 +13,7 @@ use App\Billing\Subscriptions\NotEligible;
 use App\Billing\Subscriptions\SubscriptionActions;
 use App\Enums\OrderAbility;
 use App\Http\Controllers\Controller;
+use App\Model\Common\StatusSetting;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Payment\PaymentAttempt;
@@ -86,6 +87,7 @@ class BillingSubscriptionController extends Controller
         return [
             'status' => $sub->billing_status->value,
             'collection' => $sub->collection,
+            'auto_paused' => $sub->autoCollectionPaused(), // the customer's choice is on, but an admin switch is off: pay links meanwhile
             'current_period_end' => $sub->current_period_end?->toDateString(),
             'next_charge' => $live && $sub->cancel_at === null ? $this->nextCharge($sub, $open) : null,
             'payment_method' => $method !== null ? ['id' => $method->id, 'label' => $method->label(), 'brand' => $method->brand, 'last4' => $method->last4,
@@ -104,7 +106,7 @@ class BillingSubscriptionController extends Controller
             ] : null,
             'can' => [
                 // One switch: off = we stop charging and it expires unless paid; on again = renews (and undoes an earlier cancel).
-                'enable_auto' => $live && $sub->collection !== 'auto',
+                'enable_auto' => $live && $sub->collection !== 'auto' && StatusSetting::autoRenewalGateways(getCurrencyForClient((string) $sub->user?->country)) !== [],
                 'disable_auto' => $sub->collection === 'auto',
             ],
         ];

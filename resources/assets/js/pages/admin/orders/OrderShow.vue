@@ -142,7 +142,8 @@
                                                 <th id="order-auto-renewal-label" class="text-nowrap">{{ __('message.auto_renewal') }}</th>
                                                 <td>
                                                     <span class="d-flex align-items-center justify-content-between gap-2">
-                                                        <span v-if="autoRenewal?.collection === 'auto'" class="badge" :class="renewBadge">{{ __('message.billing_status_' + autoRenewal.status) }}</span>
+                                                        <span v-if="autoRenewal?.auto_paused" class="badge bg-secondary" tabindex="0" v-tooltip="__('message.billing_auto_paused_admin')">{{ __('message.billing_auto_paused') }}</span>
+                                                        <span v-else-if="autoRenewal?.collection === 'auto'" class="badge" :class="renewBadge">{{ __('message.billing_status_' + autoRenewal.status) }}</span>
                                                         <span v-else class="text-muted">{{ __('message.order_manual_renewal') }}</span>
                                                         <Switch :key="`renew-${switchKey}`" name="auto_renewal" labelledby="order-auto-renewal-label" :value="autoRenewal?.collection === 'auto'"
                                                                 :disabled="autoRenewal?.collection !== 'auto' || saving.renewal" :onChange="askRenewalOff" />

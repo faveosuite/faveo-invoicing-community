@@ -3,7 +3,6 @@
 namespace App\Console;
 
 use App\BillingLog\Console\Commands\DeleteLogs;
-use App\Console\Commands\AutorenewalExpirymail;
 use App\Console\Commands\BillingDispatchEvents;
 use App\Console\Commands\BillingReconcile;
 use App\Console\Commands\BillingRun;
@@ -53,7 +52,6 @@ class Kernel extends ConsoleKernel
         ExpiryCron::class,
         SetupTestEnv::class,
         SyncDatabaseToLatestVersion::class,
-        AutorenewalExpirymail::class,
         PostExpiryCron::class,
         moveImages::class,
         invoiceDeletion::class,
@@ -69,7 +67,7 @@ class Kernel extends ConsoleKernel
     #[Override]
     protected function schedule(Schedule $schedule): void
     {
-        // Overlapping runs created two Stripe subscriptions for one renewal.
+        // Checkout payments left unfinished (closed tab, missed webhook) are re-checked with the gateway.
         $schedule->command('payments:reconcile')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
         $schedule->command('payments:health')->dailyAt('06:00')->onOneServer();
         // Billing outbox: deliver recorded events (emails, license sync, alerts) each minute.

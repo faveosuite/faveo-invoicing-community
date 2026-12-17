@@ -402,9 +402,8 @@ class ConcreteExportHandleController extends ExportHandleController
                                 : null;
                             break;
                         case 'update_ends_at':
-                            $orderData['update_ends_at'] = $order->subscription
-                                ? userDate($order->subscription->ends_at)
-                                : null;
+                            $end = $order->subscription?->termEndsAt(); // the "Expiry" column: when the term ends
+                            $orderData['update_ends_at'] = $end ? userDate($end) : null;
                             break;
                         default:
                             $orderData[$column] = $order->$column;

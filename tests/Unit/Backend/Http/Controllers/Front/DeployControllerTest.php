@@ -18,6 +18,7 @@ use Tests\DBTestCase;
 
 class DeployControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     protected function setUp(): void
     {
         parent::setUp();
@@ -42,12 +43,14 @@ class DeployControllerTest extends DBTestCase
     {
         $order = Order::factory()->create(['product' => $product->id, 'client' => $owner->id, 'order_status' => 'executed']);
 
-        Subscription::factory()->create(array_merge([
+        $updates = $subscriptionOverrides['update_ends_at'] ?? null; // the Updates date feature (null = never ends)
+        unset($subscriptionOverrides['update_ends_at']);
+        $sub = Subscription::factory()->create(array_merge([
             'order_id' => $order->id,
             'product_id' => $product->id,
             'user_id' => $owner->id,
-            'update_ends_at' => null,
         ], $subscriptionOverrides));
+        $this->featureDates($sub, ['updates' => $updates]);
 
         return $order->fresh();
     }

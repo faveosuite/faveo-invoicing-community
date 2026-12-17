@@ -466,13 +466,12 @@ class EntitlementControllerTest extends DBTestCase
         // Give a feature and move a date: both stay on the subscription.
         $this->putJson("/order/{$order->id}/entitlements/{$chat->id}", ['value' => '1'])->assertOk();
         $this->putJson("/order/{$order->id}/dates/support", ['date' => '2027-01-31'])->assertOk();
-        $this->assertSame('2027-01-31', $subscription->fresh()->support_ends_at ? substr((string) $subscription->fresh()->support_ends_at, 0, 10) : null);
         $this->assertSame('2027-01-31', Grant::where('subscription_id', $subscription->id)->where('code', 'support')->first()?->ends_at?->toDateString());
         $this->getJson("/order/{$order->id}/entitlements")->assertJsonPath('data.entitlements.0.code', 'chat')->assertJsonPath('data.entitlements.0.value', true);
         \Illuminate\Support\Carbon::setTestNow();
     }
 
-    public function test_order_dates_edit_the_license_grant_and_the_old_columns(): void
+    public function test_order_dates_edit_the_license_grant(): void
     {
         $order = Order::factory()->create(['product' => $this->product->id, 'number' => random_int(10000000, 99999999)]);
         $subscription = Subscription::factory()->create(['order_id' => $order->id, 'product_id' => $this->product->id, 'ends_at' => '2027-05-01 00:00:00']);
@@ -483,7 +482,6 @@ class EntitlementControllerTest extends DBTestCase
         Entitlement::create([...$this->row(['code' => 'support', 'type' => 'date', 'default_value' => null])]);
 
         $this->putJson("/order/{$order->id}/dates/support", ['date' => '2027-08-15'])->assertOk();
-        $this->assertSame('2027-08-15', substr((string) $subscription->fresh()->support_ends_at, 0, 10));
         $this->assertSame('2027-08-15', resolve(EntitlementService::class)->currentDates($license->fresh())['support']);
 
         $this->putJson("/order/{$order->id}/dates/license", ['date' => null])->assertOk(); // never

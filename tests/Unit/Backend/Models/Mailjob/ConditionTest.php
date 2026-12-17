@@ -46,10 +46,10 @@ class ConditionTest extends DBTestCase
     public function test_day_list_returns_integers_or_empty(): void
     {
         Condition::where('job', 'expiryMail')->update(['days' => json_encode(['30', '15', 7])]);
-        Condition::where('job', 'subsExpirymail')->update(['days' => null]);
+        Condition::where('job', 'postExpirymail')->update(['days' => null]);
 
         $this->assertSame([30, 15, 7], Condition::dayList('expiryMail'));
-        $this->assertSame([], Condition::dayList('subsExpirymail'));
+        $this->assertSame([], Condition::dayList('postExpirymail'));
     }
 
     // -------------------------------------------------------------------------

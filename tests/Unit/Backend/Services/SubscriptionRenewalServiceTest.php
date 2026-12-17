@@ -31,8 +31,6 @@ class SubscriptionRenewalServiceTest extends DBTestCase
     {
         return Subscription::factory()->create(array_merge([
             'ends_at' => now()->addDays(30),
-            'update_ends_at' => now()->addDays(30),
-            'support_ends_at' => now()->addDays(30),
         ], $attrs));
     }
 
@@ -42,7 +40,7 @@ class SubscriptionRenewalServiceTest extends DBTestCase
     {
         $sub = Subscription::factory()->create(['order_id' => 999999, 'ends_at' => now()->addDays(30)]);
 
-        $this->service->setDate($sub, 'ends_at', now()->addDays(60)->toDateTimeString());
+        $this->service->setDate($sub, 'license', now()->addDays(60)->toDateTimeString());
 
         $this->assertTrue(true); // no exception
     }
@@ -66,7 +64,7 @@ class SubscriptionRenewalServiceTest extends DBTestCase
 
         $sub = Subscription::where('order_id', $order->id)->firstOrFail();
 
-        $this->service->setDate($sub, 'ends_at', '2028-01-01');
+        $this->service->setDate($sub, 'license', '2028-01-01');
 
         $this->assertDatabaseHas('licenses', [
             'id' => $license->id,
@@ -80,19 +78,20 @@ class SubscriptionRenewalServiceTest extends DBTestCase
         $license = License::create(['product_id' => $order->product, 'user_id' => $order->client, 'license_code' => 'LIC-PERIOD-END',
             'license_order_number' => $order->number, 'license_status' => 1]);
         $sub = Subscription::where('order_id', $order->id)->firstOrFail();
-        $sub->update(['ends_at' => '2026-12-03 00:00:00', 'update_ends_at' => '2026-12-03 00:00:00', 'support_ends_at' => '2026-12-03 00:00:00']);
+        $sub->update(['ends_at' => '2026-12-03 00:00:00']);
+        resolve(\App\Services\EntitlementService::class)->writeDates($license, ['updates' => '2026-12-03', 'support' => '2026-12-03']);
         $updates = \App\Model\Product\Entitlement::firstOrCreate(['code' => 'updates'], ['label' => 'Updates', 'type' => 'date', 'category' => 'Dates', 'is_active' => true]);
         \DB::table('plan_entitlements')->insertOrIgnore(['plan_id' => (int) $sub->plan_id, 'entitlement_id' => $updates->id, 'value' => json_encode(['ends' => 'subscription'])]); // updates follow the subscription end
 
         $moved = $this->service->setPeriodEnd($sub->fresh(), \Illuminate\Support\Facades\Date::parse('2027-12-03 00:00:00'), 8);
 
-        $this->assertSame(['ends_at', 'update_ends_at'], array_keys($moved));
-        $this->assertSame('2027-12-03 00:00:00', $moved['update_ends_at'][1]);
+        $this->assertSame(['ends_at', 'updates'], array_keys($moved));
+        $this->assertSame('2027-12-03', $moved['updates'][1]);
         $fresh = $sub->fresh();
-        $this->assertSame('2027-12-03', \Illuminate\Support\Facades\Date::parse($fresh->update_ends_at)->format('Y-m-d'));
-        $this->assertSame('2026-12-03', \Illuminate\Support\Facades\Date::parse($fresh->support_ends_at)->format('Y-m-d'));
+        $this->assertSame('2027-12-03', $fresh->featureEnd('updates')?->toDateString()); // followed the subscription
+        $this->assertSame('2026-12-03', $fresh->featureEnd('support')?->toDateString()); // its own rule: unchanged
         // The license server keeps working through the grace period while the gateway retries.
-        $this->assertDatabaseHas('licenses', ['id' => $license->id, 'license_expire_date' => '2027-12-11', 'license_updates_date' => '2027-12-11']);
+        $this->assertDatabaseHas('licenses', ['id' => $license->id, 'license_expire_date' => '2027-12-11']);
     }
 
     // --- syncLicense ---

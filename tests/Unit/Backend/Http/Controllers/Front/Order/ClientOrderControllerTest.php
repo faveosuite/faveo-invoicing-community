@@ -25,6 +25,7 @@ use Tests\DBTestCase;
 
 class ClientOrderControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     protected function setUp(): void
     {
         parent::setUp();
@@ -50,7 +51,7 @@ class ClientOrderControllerTest extends DBTestCase
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
         PlanPrice::factory()->create(['plan_id' => $plan->id]);
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '']);
+            'version' => 'v6.0.0']);
         $response = $this->call('get', 'get-my-orders', ['updated_ends_at' => '']);
         $response->assertStatus(200);
         $response->assertJsonStructure([
@@ -136,8 +137,8 @@ class ClientOrderControllerTest extends DBTestCase
         OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
         PlanPrice::factory()->create(['plan_id' => $plan->id]);
-        Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => $date]);
+        $this->featureDates(Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
+            'version' => 'v6.0.0']), ['updates' => $date]);
         ProductUpload::create(['product_id' => $product->id, 'version' => 'v6.0.0', 'title' => $product->name,
             'description' => $product->description, 'release_type' => 'official', 'is_private' => 0]);
         $response = $this->call('get', 'get-versions/'.$order->id);
@@ -172,7 +173,7 @@ class ClientOrderControllerTest extends DBTestCase
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD']);
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '']);
+            'version' => 'v6.0.0']);
         $response = $this->call('get', 'get-my-orders', ['updated_ends_at' => '']);
         $content = $response->json()['data'];
 
@@ -306,9 +307,12 @@ class ClientOrderControllerTest extends DBTestCase
             'keep_old_downloads' => in_array('keep_old_downloads', $switches, true),
         ] + $productAttributes);
         $order = Order::factory()->create(['client' => $user->id, 'product' => $product->id, 'order_status' => 'executed']);
-        Subscription::factory()->create($subscription + [
+        $updates = $subscription['update_ends_at'] ?? null; // the Updates date feature
+        unset($subscription['update_ends_at']);
+        $sub = Subscription::factory()->create($subscription + [
             'order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $user->id, 'is_deleted' => 0,
         ]);
+        $updates !== null && $this->featureDates($sub, ['updates' => $updates]);
 
         return $order;
     }

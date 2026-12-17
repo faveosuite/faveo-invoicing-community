@@ -58,9 +58,4 @@ class SubscriptionGraceTest extends DBTestCase
         $this->assertSame([true, true], $this->treatedAsExpired($sub));
     }
 
-    public function test_expiry_is_updates_then_license_then_support(): void
-    {
-        $sub = new Subscription(['ends_at' => '2027-01-02 00:00:00', 'support_ends_at' => '2027-01-03 00:00:00']);
-        $this->assertSame('2027-01-02', $sub->expiry()?->format('Y-m-d'));
-    }
 }

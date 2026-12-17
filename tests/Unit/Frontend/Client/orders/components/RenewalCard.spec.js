@@ -41,6 +41,12 @@ describe('RenewalCard.vue', () => {
         expect(wrapper.vm.$.setupState.endsOn).toBe('2027-01-31') // same day the page shows, not the last paid day
     })
 
+    it('paused by an admin switch: says a pay link comes instead of the charge line', () => {
+        const wrapper = mountCard({ auto_paused: true })
+        expect(wrapper.find('[data-auto-paused]').text()).toBe('message.billing_auto_paused_note')
+        expect(wrapper.text()).not.toContain('message.billing_next_charge_auto')
+    })
+
     it('approve button opens the invoice pay page', () => {
         const wrapper = mountCard({ open_invoice: { id: 5, total: '₹1,180.00', due_date: '2027-01-31', pay_url: 'http://x/my-invoice/5', can_pay: true,
             last_attempt: { outcome: 'requires_action', needs_approval: true, next_retry_at: null } } })

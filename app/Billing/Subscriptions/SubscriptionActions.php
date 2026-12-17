@@ -8,6 +8,7 @@ use App\Billing\Events\BillingEventType;
 use App\Billing\Events\Recorder;
 use App\Billing\Invoicing\RenewalPricer;
 use App\Billing\Payments\PaymentMethod;
+use App\Model\Common\StatusSetting;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Payment\PaymentAttempt;
@@ -32,6 +33,9 @@ class SubscriptionActions
         }
         if (Order::whereKey($sub->order_id)->value('order_status') === 'Terminated' || $sub->plan?->renews() !== true) {
             throw new NotEligible(__('message.billing_not_renewable'));
+        }
+        if (! StatusSetting::autoRenewalEnabledFor($method->gateway)) {
+            throw new NotEligible(__('message.billing_auto_renewal_unavailable'));
         }
         $price = $this->pricer->price($sub, $method->gateway);
         // A mandate the bank has not confirmed yet counts: it is charged only once confirmed (the runner checks again).
@@ -118,17 +122,6 @@ class SubscriptionActions
     }
 
     /** An admin switched auto-renewal off for a gateway: its customers go to manual payment (and are told). Returns how many. */
-    public function disableGateway(string $gateway): int
-    {
-        $methodIds = PaymentMethod::where('gateway', strtolower($gateway))->pluck('id');
-        $subs = Subscription::where('collection', 'auto')->whereIn('payment_method_id', $methodIds)->get();
-        foreach ($subs as $sub) {
-            $this->disableAuto($sub, 'gateway_off');
-        }
-
-        return $subs->count();
-    }
-
     /** The scheduled cancel date has passed: the subscription ends (license and cloud follow the event). */
     public function finaliseCancel(Subscription $sub): void
     {

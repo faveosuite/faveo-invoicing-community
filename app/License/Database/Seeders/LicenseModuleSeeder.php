@@ -34,8 +34,6 @@ class LicenseModuleSeeder extends Seeder
             'notification_domain_in_use' => 'Domain %ROOT_URL% is already in use by another client',
             'notification_license_suspended' => '%PRODUCT_TITLE% license suspended',
             'notification_license_expired' => '%PRODUCT_TITLE% license expired on %LICENSE_EXPIRE_DATE%, please renew it',
-            'notification_updates_expired' => '%PRODUCT_TITLE% updates expired on %LICENSE_UPDATES_DATE%',
-            'notification_support_expired' => '%PRODUCT_TITLE% support expired on %LICENSE_SUPPORT_DATE%',
             'notification_license_cancelled' => '%PRODUCT_TITLE% license cancelled on %LICENSE_CANCEL_DATE%',
             'notification_license_limit' => 'The maximum number of allowed %PRODUCT_TITLE% installations (%LICENSE_LIMIT% installation(s) total) reached',
             'notification_installation_not_found' => '%PRODUCT_TITLE% installation on domain %ROOT_URL% and/or IP address %IP_ADDRESS% not found',

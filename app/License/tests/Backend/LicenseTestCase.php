@@ -107,10 +107,6 @@ abstract class LicenseTestCase extends DBTestCase
             'license_date' => now(),
             'license_expire_date' => now()->addMonth()->format('Y-m-d'),
             'license_expire_email_date' => now()->addMonth()->format('Y-m-d'),
-            'license_updates_date' => now()->addMonth()->format('Y-m-d'),
-            'license_updates_email_date' => now()->addMonth()->format('Y-m-d'),
-            'license_support_date' => now()->addMonth()->format('Y-m-d'),
-            'license_support_email_date' => now()->addMonth()->format('Y-m-d'),
             'license_comments' => 'Test license',
             'license_status' => 1,
         ], $attributes));

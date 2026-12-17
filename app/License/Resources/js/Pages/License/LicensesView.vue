@@ -96,16 +96,11 @@
                                 <span>{{ formatDate(license_expire_date) }}</span>
                             </div>
                         </div>
-                        <div class="col-sm-6 mb-3">
+                        <!-- The license's date features (updates, support, or any the admin defined) -->
+                        <div v-for="d in dates" :key="d.label" class="col-sm-6 mb-3" data-date-feature>
                             <div class="d-flex">
-                                <span class="fw-bold me-2">{{ lang('updates_expiry') }}:</span>
-                                <span>{{ formatDate(license_updates_date) }}</span>
-                            </div>
-                        </div>
-                        <div class="col-sm-6 mb-3">
-                            <div class="d-flex">
-                                <span class="fw-bold me-2">{{ lang('support_expiry') }}:</span>
-                                <span>{{ formatDate(license_support_date) }}</span>
+                                <span class="fw-bold me-2">{{ d.label }}:</span>
+                                <span>{{ d.ends_at ? formatDate(d.ends_at) : lang('never') }}</span>
                             </div>
                         </div>
                         <div class="col-sm-6 mb-3">
@@ -199,7 +194,7 @@ const latest_call_backs = ref('')
 const license_ip = ref('')
 const installation_limit = ref(null)
 const license_expire_date = ref('')
-const license_support_date = ref('')
+const dates = ref([])
 const license_code = ref('')
 const product_title = ref('')
 const call_backs_count = ref(null)
@@ -208,7 +203,6 @@ const license_order_id = ref(null)
 const license_domain = ref('')
 const license_machine_id = ref('')
 const license_date = ref('')
-const license_updates_date = ref('')
 const license_status = ref(null)
 const product_id = ref('')
 const endPoint = ref('')
@@ -245,8 +239,7 @@ function updateStatesWithData(data) {
     // Copied only when the response has a value; otherwise the current one stays.
     const keepUnlessEmpty = [
         ['latest_call_backs', latest_call_backs], ['license_date', license_date],
-        ['license_expire_date', license_expire_date], ['license_updates_date', license_updates_date],
-        ['license_support_date', license_support_date], ['license_ip', license_ip],
+        ['license_expire_date', license_expire_date], ['license_ip', license_ip],
         ['license_domain', license_domain], ['license_machine_id', license_machine_id],
         ['license_code', license_code], ['installation_counts', installation_counts],
         ['call_backs_count', call_backs_count], ['license_order_number', license_order_number],
@@ -255,6 +248,7 @@ function updateStatesWithData(data) {
     for (const [key, target] of keepUnlessEmpty) {
         if (data[key]) target.value = data[key]
     }
+    if (data.dates) dates.value = data.dates
 }
 
 function getInitialValues(licId) {

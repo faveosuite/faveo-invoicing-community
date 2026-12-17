@@ -201,7 +201,7 @@
                       {{ sub.order.number }}
                     </router-link>
                   </td>
-                  <td class="text-danger">{{ formatDate(sub.update_ends_at) }}</td>
+                  <td class="text-danger">{{ formatDate(sub.term_ends_at) }}</td>
                   <td>{{ sub.days_expired }} {{ __('message.days') }}</td>
                   <td>
                     <router-link v-if="sub.product" :to="`/products/${sub.product.id}/edit`" class="text-decoration-none">{{ sub.product.name }}</router-link>
@@ -252,7 +252,7 @@
                       {{ sub.order.number }}
                     </router-link>
                   </td>
-                  <td>{{ formatDate(sub.update_ends_at) }}</td>
+                  <td>{{ formatDate(sub.term_ends_at) }}</td>
                   <td>{{ sub.days_to_expire }} {{ __('message.days') }}</td>
                   <td>
                     <router-link v-if="sub.product" :to="`/products/${sub.product.id}/edit`" class="text-decoration-none">{{ sub.product.name }}</router-link>
@@ -304,7 +304,7 @@
                     <router-link v-if="sub.product" :to="`/products/${sub.product.id}/edit`" class="text-decoration-none">{{ sub.product.name }}</router-link>
                   </td>
                   <td>
-                    <span :class="{ 'text-danger': isExpired(sub.update_ends_at) }">{{ formatDate(sub.update_ends_at) }}</span>
+                    <span :class="{ 'text-danger': isExpired(sub.term_ends_at) }">{{ formatDate(sub.term_ends_at) }}</span>
                   </td>
                 </tr>
                 </tbody>

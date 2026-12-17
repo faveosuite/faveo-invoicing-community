@@ -41,10 +41,6 @@ class LicenseService
             'license_require_domain' => $data['license_require_domain'] ?? 0,
             'license_expire_date' => $data['license_expire_date'] ?? null,
             'license_expire_email_date' => null,
-            'license_updates_date' => $data['license_updates_date'] ?? null,
-            'license_updates_email_date' => null,
-            'license_support_date' => $data['license_support_date'] ?? null,
-            'license_support_email_date' => null,
             'license_limit' => $data['license_limit'] ?? 1,
             'license_status' => $data['license_status'] ?? 1,
             'license_date' => $data['license_date'] ?? now(),
@@ -66,14 +62,6 @@ class LicenseService
         // Reset email notification dates when expiry dates change
         if (isset($data['license_expire_date']) && $data['license_expire_date'] != $license->license_expire_date) {
             $data['license_expire_email_date'] = null;
-        }
-
-        if (isset($data['license_updates_date']) && $data['license_updates_date'] != $license->license_updates_date) {
-            $data['license_updates_email_date'] = null;
-        }
-
-        if (isset($data['license_support_date']) && $data['license_support_date'] != $license->license_support_date) {
-            $data['license_support_email_date'] = null;
         }
 
         // Set cancel date when status changes to inactive

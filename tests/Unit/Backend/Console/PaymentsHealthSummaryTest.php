@@ -70,6 +70,7 @@ class PaymentsHealthSummaryTest extends DBTestCase
             'renewal_charges_unknown' => 0,
             'subscriptions_past_due' => 0,
             'subscriptions_suspended' => 0,
+            'subscriptions_ended_unpaid_24h' => 0,
             'subscriptions_needing_attention' => 0,
             'billing_events_stuck' => 0,
         ], app(PaymentsHealthSummary::class)->collect());
@@ -109,5 +110,28 @@ class PaymentsHealthSummaryTest extends DBTestCase
         foreach (['renewals_waiting_for_customer', 'renewal_charges_unknown', 'subscriptions_past_due', 'subscriptions_suspended', 'subscriptions_needing_attention'] as $key) {
             $this->assertSame(($before[$key] ?? 0) + 1, $after[$key], $key);
         }
+    }
+
+    public function test_billing_signals_have_labels_and_send_the_email(): void
+    {
+        \App\Model\Product\Subscription::factory()->create()->update(['billing_status' => 'suspended']);
+
+        $this->artisan('payments:health')->assertExitCode(0);
+
+        Queue::assertPushed(SendEmail::class, 1);
+    }
+
+    public function test_counts_orders_ended_for_non_payment_in_the_last_day(): void
+    {
+        $sub = \App\Model\Product\Subscription::factory()->create();
+        $event = fn (string $reason, $when) => \App\Billing\Events\BillingEvent::create(['type' => \App\Billing\Events\BillingEventType::SubscriptionCancelled,
+            'subject_type' => $sub->getMorphClass(), 'subject_id' => $sub->id, 'payload' => ['reason' => $reason], 'occurred_at' => $when, 'dispatched_at' => $when]);
+        $before = (new \App\Console\Commands\PaymentsHealthSummary)->collect()['subscriptions_ended_unpaid_24h'] ?? 0;
+
+        $event('non_payment', now()->subHours(2));
+        $event('customer', now()->subHours(2));     // turned off by the customer: not a problem
+        $event('non_payment', now()->subDays(2));   // older than a day
+
+        $this->assertSame($before + 1, (new \App\Console\Commands\PaymentsHealthSummary)->collect()['subscriptions_ended_unpaid_24h']);
     }
 }

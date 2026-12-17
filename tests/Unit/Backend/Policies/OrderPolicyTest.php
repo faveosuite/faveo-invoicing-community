@@ -22,6 +22,7 @@ class OrderPolicyTest extends DBTestCase
     use \Tests\Concerns\BuildsBillingSubscriptions;
 
     use DatabaseTransactions;
+    use \Tests\Concerns\GrantsFeatureDates;
 
     private OrderPolicy $policy;
 
@@ -45,7 +46,10 @@ class OrderPolicyTest extends DBTestCase
 
         $model = Order::factory()->create($order + ['product' => $product->id, 'client' => $this->owner->id, 'order_status' => 'executed']);
         if ($subscription !== []) {
-            Subscription::factory()->create($subscription + ['order_id' => $model->id, 'product_id' => $product->id, 'user_id' => $this->owner->id, 'is_deleted' => 0]);
+            // update_ends_at / support_ends_at here are the Updates and Support date features
+            $features = array_filter(['updates' => 'update_ends_at', 'support' => 'support_ends_at'], fn (string $key): bool => array_key_exists($key, $subscription));
+            $sub = Subscription::factory()->create(array_diff_key($subscription, array_flip($features)) + ['order_id' => $model->id, 'product_id' => $product->id, 'user_id' => $this->owner->id, 'is_deleted' => 0]);
+            $this->featureDates($sub, array_map(fn (string $key) => $subscription[$key], $features));
         }
 
         return $model->fresh();

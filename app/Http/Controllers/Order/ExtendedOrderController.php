@@ -93,8 +93,6 @@ class ExtendedOrderController extends Controller
                         'license_domain' => '',
                         'license_ip' => '',
                         'license_expire_date' => $this->toLicenseDate($subscription?->ends_at) ?: $existingLicense->license_expire_date,
-                        'license_updates_date' => $this->toLicenseDate($subscription?->update_ends_at) ?: $existingLicense->license_updates_date,
-                        'license_support_date' => $this->toLicenseDate($subscription?->support_ends_at) ?: $existingLicense->license_support_date,
                     ]);
                 }
 

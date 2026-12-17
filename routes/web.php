@@ -579,6 +579,8 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('settings/index-data', [SettingsController::class, 'getSettingsIndexData']);
         Route::patch('settings/system-data', [SettingsController::class, 'updateSystemSettingsData']);
         Route::patch('settings/datetime-data', [SettingsController::class, 'updateDateTimeSettingsData']);
+        Route::get('settings/renewals-data', [\App\Http\Controllers\Common\RenewalSettingsController::class, 'show']);
+        Route::patch('settings/renewals-data', [\App\Http\Controllers\Common\RenewalSettingsController::class, 'update']);
         Route::get('settings/error', [SettingsController::class, 'getErrorSettings']);
         Route::patch('settings/error', [SettingsController::class, 'postSettingsError']);
         Route::get('settings/email', [EmailSettingsController::class, 'settingsEmail']);

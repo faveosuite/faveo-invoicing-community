@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Console;
 
-use App\Console\Commands\AutorenewalExpirymail;
 use App\Console\Commands\CleanupActivityLogs;
 use App\Console\Commands\CleanupMsg91Reports;
 use App\Console\Commands\ExpiryCron;
@@ -68,20 +67,6 @@ class ConsoleCommandsTest extends DBTestCase
         });
 
         $this->artisan('inspire')->assertExitCode(0);
-    }
-
-    // ─────────────────── AutorenewalExpirymail ───────────────────
-
-    public function test_autorenewal_expiry_mail_command_has_correct_signature(): void
-    {
-        $this->assertSame('renewal:notification', new AutorenewalExpirymail()->getName());
-    }
-
-    public function test_autorenewal_expiry_mail_command_runs(): void
-    {
-        // StatusSetting.subs_expirymail = 0 in test DB → method exits early
-        $this->artisan('renewal:notification');
-        $this->assertTrue(true);
     }
 
     // ─────────────────── CleanupMsg91Reports ───────────────────
@@ -268,9 +253,8 @@ class ConsoleCommandsTest extends DBTestCase
 
     public function test_loggable_command_cron_completed_called_when_log_is_set(): void
     {
-        // autorenewal runs with real Logger (non-null log) so cronCompleted IS called
-        // This covers lines 47-48 in LoggableCommand.php
-        $this->artisan('renewal:notification');
+        // runs with real Logger (non-null log) so cronCompleted IS called
+        $this->artisan('expiry:notification');
         $this->assertTrue(true);
     }
 

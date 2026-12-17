@@ -8,6 +8,7 @@
 
 $customer = fn (string $body): string => '<p class="email-greeting">{{greeting}}</p>'."\n".$body;
 $support = '<a href="{{contact_url}}">contact our support team</a>';
+$alreadyPaid = '<p>Already paid? Thank you, you can ignore this email. Some bank and UPI payments take up to a day to show.</p>';
 $button = fn (string $text, string $url = '{{url}}'): string => '<p><a class="button" href="'.$url.'">'.$text.'</a></p>';
 $otp = fn (string $intro, string $unexpected): string => $customer(<<<HTML
 <p class="lead">{$intro}</p>
@@ -142,7 +143,7 @@ HTML),
 <p>Need a different plan or have a question? Please {$support}.</p>
 HTML),
     'subscription_extended' => $customer(<<<HTML
-<p class="lead">Order <strong>{{number}}</strong> is now covered until <strong>{{expiry}}</strong>.</p>
+<p class="lead">Your <strong>{{product}}</strong> (order {{number}}) is renewed and covered until <strong>{{expiry}}</strong>.</p>
 {$button('View my order')}
 HTML),
     'order_cancelled' => $customer(<<<HTML
@@ -220,20 +221,23 @@ HTML,
 <p class="lead">Your <strong>{{product}}</strong> subscription (order {{number}}) renews on <strong>{{date}}</strong> for <strong>{{total}}</strong>.</p>
 {{details}}
 <p>{{note}}</p>
-<p>To change your payment method, turn auto-renewal on or off, or cancel, visit your order before the renewal date.</p>
+<p>To change your payment method or turn off auto-renewal, visit your order before {{date}}.</p>
 {$button('Manage renewal')}
 HTML),
     'renewal_pay_manually' => $customer(<<<HTML
 <p class="lead">We couldn’t take the <strong>{{total}}</strong> renewal for <strong>{{product}}</strong> (order {{number}}) automatically.</p>
 <p>{{reason}}</p>
 {$button('Pay now')}
+{$alreadyPaid}
 HTML),
     'renewal_payment_failed' => $customer(<<<HTML
 <p class="lead">We couldn’t charge <strong>{{total}}</strong> for the renewal of <strong>{{product}}</strong> (order {{number}}).</p>
+<p><strong>Reason:</strong> {{reason}}</p>
 {{details}}
 <p>{{next_retry}}</p>
 {$button('Pay now')}
 <p>Card expired or changed? <a href="{{update_url}}">Update your payment method</a> and we’ll try again right away.</p>
+{$alreadyPaid}
 HTML),
     'renewal_action_required' => $customer(<<<HTML
 <p class="lead">Your bank needs you to approve the <strong>{{total}}</strong> renewal payment for <strong>{{product}}</strong> (order {{number}}).</p>
@@ -255,11 +259,13 @@ HTML),
 <p class="lead">The <strong>{{total}}</strong> renewal for <strong>{{product}}</strong> (order {{number}}) is overdue.</p>
 <p>Your service continues for now. Please pay before <strong>{{date}}</strong> to avoid a suspension.</p>
 {$button('Pay now')}
+{$alreadyPaid}
 HTML),
     'subscription_suspended' => $customer(<<<HTML
 <p class="lead">Your <strong>{{product}}</strong> service (order {{number}}) is suspended because the <strong>{{total}}</strong> renewal is unpaid.</p>
-<p>Pay now and it is restored straight away.</p>
+<p>{{note}} Pay now and it is restored straight away.</p>
 {$button('Pay now')}
+{$alreadyPaid}
 HTML),
     'subscription_cancel_scheduled' => $customer(<<<HTML
 <p class="lead">Your <strong>{{product}}</strong> subscription (order {{number}}) will end on <strong>{{date}}</strong>. It won’t be renewed or charged again.</p>
@@ -282,7 +288,7 @@ HTML),
 HTML),
     'auto_renewal_off' => $customer(<<<HTML
 <p class="lead">Auto-renewal is now off for <strong>{{product}}</strong> (order {{number}}). {{reason}}</p>
-<p>Your current coverage stays active until its end date. You can pay the renewal yourself or turn auto-renewal back on from your order.</p>
+<p>Your current coverage stays active until <strong>{{date}}</strong>. You can pay the renewal yourself or turn auto-renewal back on from your order.</p>
 {$button('View my order')}
 HTML),
 

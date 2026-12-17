@@ -83,8 +83,7 @@ trait AflCallbackHelpers
             '%ROOT_URL%', '%IP_ADDRESS%', '%CLIENT_EMAIL%', '%CLIENT_FNAME%', '%CLIENT_LNAME%',
             '%LICENSE_CODE%', '%PRODUCT_ID%', '%PRODUCT_TITLE%', '%PRODUCT_DESCRIPTION%',
             '%PRODUCT_URL_HOMEPAGE%', '%PRODUCT_URL_DOWNLOAD%', '%PRODUCT_VERSION%',
-            '%LICENSE_EXPIRE_DATE%', '%LICENSE_CANCEL_DATE%', '%LICENSE_UPDATES_DATE%',
-            '%LICENSE_SUPPORT_DATE%', '%LICENSE_LIMIT%',
+            '%LICENSE_EXPIRE_DATE%', '%LICENSE_CANCEL_DATE%', '%LICENSE_LIMIT%',
         ];
         $replacements = [
             (string) $request->input('root_url', ''),
@@ -101,8 +100,6 @@ trait AflCallbackHelpers
             (string) ($product->version ?? ''),
             (string) ($license->license_expire_date ?? ''),
             (string) ($license->license_cancel_date ?? ''),
-            (string) ($license->license_updates_date ?? ''),
-            (string) ($license->license_support_date ?? ''),
             (string) ($license->license_limit ?? ''),
         ];
 

@@ -49,6 +49,7 @@ class LicenseFileServiceTest extends LicenseTestCase
             'license_domain' => 'client.example.test',
             'license_machine_id' => 'MACHINE-1',
         ]);
+        resolve(\App\Services\EntitlementService::class)->writeDates($license, ['updates' => '2027-05-01', 'support' => null]);
 
         $file = $this->service->buildForOrder($order, $product);
 
@@ -60,6 +61,10 @@ class LicenseFileServiceTest extends LicenseTestCase
         $this->assertSame($product->id, $payload['product_id']);
         $this->assertSame('client.example.test', $payload['license_domain']);
         $this->assertSame('MACHINE-1', $payload['license_machine_id']);
+        // Updates and support travel only as signed entitlement dates, like every other date feature
+        $this->assertArrayNotHasKey('license_updates_date', $payload);
+        $this->assertSame('2027-05-01', $payload['entitlements']['expires']['updates']);
+        $this->assertNull($payload['entitlements']['expires']['support']);
         $this->assertArrayHasKey('product_schema', $payload['scheme_query']);
         $this->assertArrayNotHasKey('plugin_create_schema', $payload['scheme_query']);
         $entitlements = json_decode($decoded['license'], associative: true)['entitlements'];

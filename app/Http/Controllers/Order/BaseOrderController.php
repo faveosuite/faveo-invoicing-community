@@ -15,7 +15,6 @@ use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
-use App\Services\LegacyDates;
 use App\Services\Notifier;
 use App\Traits\Order\UpdateDates;
 use App\User;
@@ -136,7 +135,6 @@ class BaseOrderController extends ExtendedOrderController
             'plan_id' => $plan->id,
             'order_id' => $orderid,
             'ends_at' => $subscriptionEnd,
-            ...LegacyDates::forSubscription($dates),
             'version' => $version,
             'product_id' => $product,
             'is_subscribed' => '0',
@@ -162,7 +160,6 @@ class BaseOrderController extends ExtendedOrderController
             'license_require_domain' => $ipAndDomain['requireDomain'],
             'license_limit' => 1,
             'license_expire_date' => EntitlementService::day($subscriptionEnd),
-            ...array_map(EntitlementService::day(...), LegacyDates::forLicense($dates)),
             'license_status' => 1,
         ]);
 

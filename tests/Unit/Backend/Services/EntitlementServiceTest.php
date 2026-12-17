@@ -226,10 +226,8 @@ class EntitlementServiceTest extends DBTestCase
 
         $license = $this->license(999003, 'ABCDEFGHIJKL0025');
         $this->planGrants($license, ['sla' => '1', 'reports' => '0', 'storage' => null, 'region' => 'eu']);
-        $license->update([
-            'license_expire_date' => '2027-01-31 00:00:00',
-            'license_updates_date' => '0000-00-00 00:00:00',
-        ]);
+        $license->update(['license_expire_date' => '2027-01-31 00:00:00']);
+        $this->service->writeDates($license, ['updates' => null, 'support' => null]); // never end
         $until = now()->addDays(30)->toDateString();
         $this->service->setOverride($license, $chat, '1', $until); // a 30-day trial
 
@@ -240,7 +238,7 @@ class EntitlementServiceTest extends DBTestCase
         $this->assertSame(['storage' => null, 'agents' => 25], $payload['limits']); // empty number = unlimited
         $this->assertSame(['region' => 'eu'], $payload['values']);
         $this->assertSame(['chat' => $until], $payload['ends']); // sla comes from the plan: no end
-        $this->assertSame(['license' => '2027-01-31', 'updates' => null, 'support' => null], $payload['expires']);
+        $this->assertSame(['license' => '2027-01-31', 'support' => null, 'updates' => null], $this->sorted($payload['expires']));
         $this->assertNotEmpty($payload['issued_at']);
 
         // The record: renew in a day, keep working 30 days without billing, newest version, signing key.
@@ -256,13 +254,13 @@ class EntitlementServiceTest extends DBTestCase
         $this->assertStringStartsWith('2027-01-31T23:59:59', (string) $offline['valid_until']);
     }
 
-    public function test_old_date_columns_feed_date_grants_and_each_change_counts_the_version_up(): void
+    public function test_each_date_change_counts_the_version_up(): void
     {
         $chat = $this->item('chat', 'boolean', '0');
         $license = $this->license(999004);
-        $license->update(['license_updates_date' => '2027-05-01 00:00:00', 'license_support_date' => '0000-00-00 00:00:00']);
+        $this->service->writeDates($license, ['updates' => '2027-05-01', 'support' => null]);
 
-        $this->assertSame(['support' => null, 'updates' => '2027-05-01'], $this->sorted($this->service->currentDates($license))); // 0000-00-00 = never
+        $this->assertSame(['support' => null, 'updates' => '2027-05-01'], $this->sorted($this->service->currentDates($license))); // null = never
         $version = (int) $license->fresh()->version;
 
         $license->update(['license_comments' => 'no date change']);
@@ -270,7 +268,7 @@ class EntitlementServiceTest extends DBTestCase
         $this->service->setOverride($license, $chat, '1', null); // same again: nothing changed
         $this->assertSame($version + 1, (int) $license->fresh()->version);
 
-        $license->update(['license_updates_date' => '2028-05-01 00:00:00']);
+        $this->service->setDate($license, 'updates', '2028-05-01');
         $this->assertSame($version + 2, (int) $license->fresh()->version);
         $this->assertSame('2028-05-01', $this->service->payload($license->fresh())['expires']['updates']);
     }

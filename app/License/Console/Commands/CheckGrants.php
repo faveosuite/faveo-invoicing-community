@@ -7,7 +7,6 @@ namespace App\License\Console\Commands;
 use App\License\Models\License;
 use App\Model\Product\Grant;
 use App\Services\EntitlementService;
-use App\Services\LegacyDates;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -16,8 +15,6 @@ use Illuminate\Support\Facades\DB;
  *
  *  - lost:   linked to a plugin (license_plugins) but its feature isn't granted — the customer
  *            would lose the plugin. Must be 0.
- *  - dates:  the updates / support grants differ from the license's old date columns (or are
- *            missing). Must be 0.
  *  - gained: a plugin feature is granted with no link (e.g. a plan that bundles it) — shown for review.
  *
  * Usage: php artisan license:check-grants [--show=20]
@@ -26,7 +23,7 @@ class CheckGrants extends Command
 {
     protected $signature = 'license:check-grants {--show=20 : How many examples of each difference to print}';
 
-    protected $description = 'Compare grants with plugin links and license dates for every license (must report 0 lost and 0 dates)';
+    protected $description = 'Compare grants with plugin links for every license (must report 0 lost)';
 
     public function handle(EntitlementService $service): int
     {
@@ -36,24 +33,14 @@ class CheckGrants extends Command
         $checked = 0;
         $lost = [];
         $gained = [];
-        $dates = [];
 
-        License::chunkById(500, function ($licenses) use ($service, $features, $pluginOf, &$checked, &$lost, &$gained, &$dates): void {
+        License::chunkById(500, function ($licenses) use ($service, $features, $pluginOf, &$checked, &$lost, &$gained): void {
             $ids = $licenses->modelKeys();
             $links = DB::table('license_plugins')->whereIn('license_id', $ids)->get(['license_id', 'product_id'])->groupBy('license_id');
-            $dateGrants = Grant::whereIn('license_id', $ids)->where('source', Grant::DATE)->get()->groupBy('license_id');
             $withGrants = Grant::whereIn('license_id', $ids)->where('source', '!=', Grant::DATE)->distinct()->pluck('license_id')->flip();
 
             foreach ($licenses as $license) {
                 $checked++;
-                $have = collect($dateGrants[$license->id] ?? [])->mapWithKeys(fn (Grant $g): array => [$g->code => $g->ends_at?->toDateString()]);
-                foreach (LegacyDates::COLUMNS as $code => [$column]) {
-                    $expected = EntitlementService::day($license->{$column});
-                    if (! $have->has($code) || $have[$code] !== $expected) {
-                        $dates[] = "license {$license->id} ({$license->license_code}): {$code} ".($have->has($code) ? "grant {$have[$code]}" : 'grant missing').", column {$expected}";
-                    }
-                }
-
                 $linked = collect($links[$license->id] ?? [])->pluck('product_id')->all();
                 if ($linked === [] && ! isset($withGrants[$license->id])) {
                     continue;
@@ -75,10 +62,9 @@ class CheckGrants extends Command
 
         $this->info("Licenses checked: {$checked}");
         $this->report('Lost (must be 0)', $lost, $show, 'error');
-        $this->report('Dates (must be 0)', $dates, $show, 'error');
         $this->report('Gained (review)', $gained, $show, 'warn');
 
-        return $lost === [] && $dates === [] ? self::SUCCESS : self::FAILURE;
+        return $lost === [] ? self::SUCCESS : self::FAILURE;
     }
 
     /** @param list<string> $lines */

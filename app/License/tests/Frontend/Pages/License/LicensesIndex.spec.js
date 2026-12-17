@@ -62,7 +62,7 @@ describe('LicensesIndex.vue', () => {
             'license_code', 'client_email', 'product_title', 'license_order_number',
             'license_domain', 'license_ip', 'license_date', 'installation_counts',
             'call_backs_count', 'latest_call_backs', 'license_limit', 'license_expire_date',
-            'license_updates_date', 'license_support_date', 'license_status', 'actions'
+            'license_status', 'actions'
         ]
         expected.forEach(col => {
             expect(wrapper.vm.dataColumns).toContain(col)

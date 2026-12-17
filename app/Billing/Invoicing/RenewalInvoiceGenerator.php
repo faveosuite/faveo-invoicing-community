@@ -100,7 +100,7 @@ class RenewalInvoiceGenerator
 
         $this->events->record(BillingEventType::InvoiceIssued, $invoice, [
             // A subscription still renewed by its old gateway subscription gets no "pay this invoice" email.
-            'subscription_id' => $sub->id, 'auto' => $sub->collection === 'auto' || $sub->legacy_gateway_subscription_id !== null, 'total_minor' => $price->totalMinor, 'currency' => $price->currency,
+            'subscription_id' => $sub->id, 'auto' => $sub->chargesAutomatically() || $sub->legacy_gateway_subscription_id !== null, 'total_minor' => $price->totalMinor, 'currency' => $price->currency,
             'due_date' => $period['start']->toDateString(), 'period_start' => $period['start']->toDateString(), 'period_end' => $period['end']->toDateString(),
         ]);
 
@@ -130,6 +130,6 @@ class RenewalInvoiceGenerator
 
     private function gatewayOf(Subscription $sub): ?string
     {
-        return $sub->collection === 'auto' ? $sub->paymentMethod()?->gateway : null;
+        return $sub->chargesAutomatically() ? $sub->paymentMethod()?->gateway : null;
     }
 }

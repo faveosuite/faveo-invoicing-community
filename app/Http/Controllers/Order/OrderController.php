@@ -138,8 +138,8 @@ class OrderController extends BaseOrderController
             // These columns aren't on `orders` itself — the list is eager-loaded (`with`),
             // not joined, so sort each via a correlated subquery instead.
             $relatedSort = match ($sortField) {
-                // Displayed expiry is subscription->ends_at (see the transform below) — must sort the same column.
-                'update_ends_at' => Subscription::select('ends_at')->whereColumn('subscriptions.order_id', 'orders.id')->limit(1),
+                // The "Expiry" column: when the term ends (see the transform below), sorted the same way.
+                'update_ends_at' => Subscription::selectRaw(Subscription::termEndSql())->whereColumn('subscriptions.order_id', 'orders.id')->limit(1),
                 // withTrashed: the list shows soft-deleted customers too, so they must sort by their
                 // name, not as blanks. TRIM: many names have stray spaces the list trims on display.
                 'client' => User::withTrashed()->selectRaw("TRIM(CONCAT(TRIM(first_name), ' ', TRIM(last_name)))")->whereColumn('users.id', 'orders.client')->limit(1),
@@ -202,7 +202,7 @@ class OrderController extends BaseOrderController
                     'agents' => $licenseAgents,
                     'installed' => $order->installationLogs->isNotEmpty(),
                     'order_date' => $order->created_at,
-                    'update_ends_at' => strtotime((string) $order->subscription?->ends_at) > 1 ? $order->subscription?->ends_at : null,
+                    'update_ends_at' => $order->subscription?->termEndsAt(), // the "Expiry" column (key kept: saved column choices use it)
                     'subscription_updated_at' => $order->subscription?->updated_at,
                     'subscription_id' => $order->subscription?->id,
                     // ponytail: one invoice query per row — fine at page sizes; batch it if lists grow.
@@ -253,12 +253,6 @@ class OrderController extends BaseOrderController
 
         $subscription = $order->subscription;
 
-        $expiryDates = [
-            'subscription_end' => $subscription && strtotime((string) $subscription->ends_at) > 1 ? getExpiryLabel((string) $subscription->ends_at) : null,
-            'update_end' => $subscription && strtotime((string) $subscription->update_ends_at) > 1 ? getExpiryLabel((string) $subscription->update_ends_at) : null,
-            'support_end' => $subscription && strtotime((string) $subscription->support_ends_at) > 1 ? getExpiryLabel((string) $subscription->support_ends_at) : null,
-        ];
-
         $license = $licenseService->findByCode($order->serial_key);
 
         $installs = $order->currentInstalls();
@@ -267,7 +261,6 @@ class OrderController extends BaseOrderController
             'order' => $order,
             'license_details' => [
                 'licence_code' => $order->serial_key,
-                'expiry_dates' => $expiryDates,
                 'installation_limit' => $license?->license_limit,
                 'license_domain' => $license?->license_domain,
                 'license_ip' => $license?->license_ip,
@@ -418,12 +411,7 @@ class OrderController extends BaseOrderController
 
     public function expiry(int $orderid): ?string
     {
-        $sub = $this->subscription($orderid);
-        if ($sub instanceof Subscription) {
-            return $sub->update_ends_at;
-        }
-
-        return '';
+        return $this->subscription($orderid)?->termEndsAt()?->toDateTimeString() ?? '';
     }
 
     public function renew(int $orderid): UrlGenerator|string

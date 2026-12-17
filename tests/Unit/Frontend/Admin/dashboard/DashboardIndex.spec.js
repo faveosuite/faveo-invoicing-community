@@ -195,13 +195,13 @@ describe('DashboardIndex.vue', () => {
                 { id: 1, first_name: 'John', last_name: 'Doe', profile_pic: '', created_at: new Date().toISOString() },
             ],
             expiredOrders: [
-                { id: 1, user: { id: 1, first_name: 'A', last_name: 'B' }, order: { id: 1, number: 'ORD-001' }, update_ends_at: '2020-01-01', days_expired: 100, product: { name: 'P1' } },
+                { id: 1, user: { id: 1, first_name: 'A', last_name: 'B' }, order: { id: 1, number: 'ORD-001' }, term_ends_at: '2020-01-01', days_expired: 100, product: { name: 'P1' } },
             ],
             expiringOrders: [
-                { id: 2, user: { id: 2, first_name: 'C', last_name: 'D' }, order: { id: 2, number: 'ORD-002' }, update_ends_at: '2026-12-31', days_to_expire: 10, product: { name: 'P2' } },
+                { id: 2, user: { id: 2, first_name: 'C', last_name: 'D' }, order: { id: 2, number: 'ORD-002' }, term_ends_at: '2026-12-31', days_to_expire: 10, product: { name: 'P2' } },
             ],
             clientWithOutdatedProducts: [
-                { id: 3, user: { first_name: 'E', last_name: 'F' }, version: '2.9', product: { name: 'P3' }, update_ends_at: '2020-01-01' },
+                { id: 3, user: { first_name: 'E', last_name: 'F' }, version: '2.9', product: { name: 'P3' }, term_ends_at: '2020-01-01' },
             ],
             recentPaidOrders: [
                 { id: 1, number: 'ORD-001', product_relation: { name: 'P1' }, created_at: '2024-01-01', user: { id: 1, first_name: 'A', last_name: 'B' } },

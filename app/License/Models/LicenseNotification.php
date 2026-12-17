@@ -19,8 +19,6 @@ use Illuminate\Support\Carbon;
  * @property string|null $notification_domain_in_use
  * @property string|null $notification_license_suspended
  * @property string|null $notification_license_expired
- * @property string|null $notification_updates_expired
- * @property string|null $notification_support_expired
  * @property string|null $notification_license_cancelled
  * @property string|null $notification_license_limit
  * @property string|null $notification_installation_not_found
@@ -72,8 +70,6 @@ class LicenseNotification extends Model
         'notification_domain_in_use',
         'notification_license_suspended',
         'notification_license_expired',
-        'notification_updates_expired',
-        'notification_support_expired',
         'notification_license_cancelled',
         'notification_license_limit',
         'notification_installation_not_found',

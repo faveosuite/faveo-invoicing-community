@@ -49,7 +49,7 @@ const endPoint = '/api/admin/viewLicenses'
 const DEFAULT_COLUMNS = [
     'license_code', 'client_email', 'product_title', 'license_order_number', 'license_domain', 'license_ip',
     'license_date', 'installation_counts', 'call_backs_count', 'latest_call_backs',
-    'license_limit', 'license_expire_date', 'license_updates_date', 'license_support_date', 'license_status', 'actions'
+    'license_limit', 'license_expire_date', 'license_status', 'actions'
 ]
 const dataColumns = ref([...DEFAULT_COLUMNS])
 
@@ -67,8 +67,6 @@ const columnLabels = {
     latest_call_backs:    lang('latest_callbacks'),
     license_limit:        lang('license_limit'),
     license_expire_date:  lang('license_expiry'),
-    license_updates_date: lang('updates_expiry'),
-    license_support_date: lang('support_expiry'),
     license_status:       lang('status'),
 }
 
@@ -77,7 +75,7 @@ function onColumnsChange(reportKeys) {
 }
 
 const options = reactive({
-    sortable: ['product_title', 'client_email', 'license_code', 'license_limit', 'license_order_number', 'license_expire_date', 'license_support_date', 'license_updates_date', 'license_status'],
+    sortable: ['product_title', 'client_email', 'license_code', 'license_limit', 'license_order_number', 'license_expire_date', 'license_status'],
     filterable: ['product_title'],
     requestAdapter: makeRequestAdapter('id'),
     responseAdapter({ data }) {
@@ -105,17 +103,13 @@ const options = reactive({
         latest_call_backs: 'dt-date',
         license_limit: 'dt-number',
         license_expire_date: 'dt-date',
-        license_updates_date: 'dt-date',
-        license_support_date: 'dt-date',
         license_date: 'dt-date',
         license_status: 'dt-status',
         actions: 'dt-action',
     },
     templates: {
         license_ip: (f, row) => row.license_ip || '—',
-        license_updates_date: (f, row) => formatDate(row.license_updates_date),
         latest_call_backs: (f, row) => row.latest_call_backs ? formatDateTime(row.latest_call_backs) : '—',
-        license_support_date: (f, row) => formatDate(row.license_support_date),
         license_date: (f, row) => formatDate(row.license_date),
         license_expire_date: (f, row) => row.license_expire_date ? formatDate(row.license_expire_date) : '—',
         license_code: (f, row) => {
@@ -165,8 +159,6 @@ const options = reactive({
         latest_call_backs: lang('latest_callbacks'),
         license_limit: lang('license_limit'),
         license_expire_date: lang('license_expiry'),
-        license_updates_date: lang('updates_expiry'),
-        license_support_date: lang('support_expiry'),
         license_status: lang('status'),
         actions: lang('actions')
     },

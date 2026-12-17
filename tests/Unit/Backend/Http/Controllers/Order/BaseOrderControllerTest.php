@@ -7,7 +7,6 @@ use App\Model\Common\StatusSetting;
 use App\Model\Order\Order;
 use App\Model\Product\Subscription;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Date;
 use Mockery\MockInterface;
 use Tests\DBTestCase;
 
@@ -27,12 +26,6 @@ class BaseOrderControllerTest extends DBTestCase
         ]);
     }
 
-    /** Returns date in m/d/Y format that parseDate() expects. */
-    private function date(): string
-    {
-        return Date::now()->addDays(30)->format('m/d/Y');
-    }
-
     private function mockLicenseController(): void
     {
         $this->mock(LicenseController::class, function (MockInterface $mock): void {
@@ -43,100 +36,12 @@ class BaseOrderControllerTest extends DBTestCase
         });
     }
 
-    private function assertExpiryUpdated(string $field, $orderId, string $dateInMDY): void
-    {
-        $expectedDate = Date::createFromFormat('m/d/Y', $dateInMDY)?->format('Y-m-d');
-        $subscription = Subscription::where('order_id', $orderId)->first();
-        $this->assertNotNull($subscription, "Subscription not found for order $orderId");
-        $actualDate = $subscription->$field ? Date::parse($subscription->$field)->format('Y-m-d') : null;
-        $this->assertEquals($expectedDate, $actualDate, "Expected $field to be $expectedDate");
-    }
-
-    // ========================================================= UPDATE EXPIRY
-
-    public function test_edit_update_expiry_success(): void
-    {
-        $order = Order::factory()->withRelations()->create();
-        $this->mockLicenseController();
-
-        $date = $this->date();
-
-        $response = $this->postJson('/update-license-details', [
-            'orderid' => $order->id,
-            'update_end' => $date,
-        ]);
-
-        $response->assertStatus(200);
-        $this->assertExpiryUpdated('update_ends_at', $order->id, $date);
-    }
+    // ========================================================= VALIDATION
 
     public function test_edit_update_expiry_validation_error(): void
     {
         $response = $this->postJson('/update-license-details', []);
         $response->assertStatus(412);
-    }
-
-    // ========================================================= LICENSE EXPIRY
-
-    public function test_edit_license_expiry_success(): void
-    {
-        $order = Order::factory()->withRelations()->create();
-        $this->mockLicenseController();
-
-        $date = $this->date();
-
-        $response = $this->postJson('/update-license-details', [
-            'orderid' => $order->id,
-            'subscription_end' => $date,
-        ]);
-
-        $response->assertStatus(200);
-        $this->assertExpiryUpdated('ends_at', $order->id, $date);
-    }
-
-    public function test_edit_license_expiry_validation_error(): void
-    {
-        $response = $this->postJson('/update-license-details', []);
-        $response->assertStatus(412);
-    }
-
-    // ========================================================= SUPPORT EXPIRY
-
-    public function test_edit_support_expiry_success(): void
-    {
-        $order = Order::factory()->withRelations()->create();
-        $this->mockLicenseController();
-
-        $date = $this->date();
-
-        $response = $this->postJson('/update-license-details', [
-            'orderid' => $order->id,
-            'support_end' => $date,
-        ]);
-
-        $response->assertStatus(200);
-        $this->assertExpiryUpdated('support_ends_at', $order->id, $date);
-    }
-
-    public function test_edit_support_expiry_validation_error(): void
-    {
-        $response = $this->postJson('/update-license-details', []);
-        $response->assertStatus(412);
-    }
-
-    public function test_all_three_dates_can_be_set_together(): void
-    {
-        $order = Order::factory()->withRelations()->create();
-        $this->mockLicenseController();
-        [$update, $license, $support] = [$this->date(), $this->date(), $this->date()];
-
-        $this->postJson('/update-license-details', [
-            'orderid' => $order->id, 'update_end' => $update, 'subscription_end' => $license, 'support_end' => $support,
-        ])->assertOk()->assertJson(['success' => true]);
-
-        $this->assertExpiryUpdated('update_ends_at', $order->id, $update);
-        $this->assertExpiryUpdated('ends_at', $order->id, $license);
-        $this->assertExpiryUpdated('support_ends_at', $order->id, $support);
     }
 
     // ========================================================= INSTALLATION LIMIT
