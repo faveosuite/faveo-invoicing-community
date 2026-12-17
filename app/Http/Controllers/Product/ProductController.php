@@ -236,7 +236,6 @@ class ProductController extends BaseProductController
         try {
             $product = Product::with([
                 'groupRelation:id,name',
-                'parentRelation:id,name',
                 'taxes',
                 'planRelation',
             ])->findOrFail($productId);
@@ -491,7 +490,6 @@ class ProductController extends BaseProductController
             'product_sku' => ['required', 'unique:products,product_sku'],
             'group' => ['required', 'exists:product_groups,id'],
             // Saved only if listed here (validated-only save), so every editable column must be.
-            'parent' => ['nullable', 'integer'],
             'github_owner' => ['nullable', 'string', 'max:225'],
             // The date feature whose end stops new downloads; empty = no limit.
             'downloads_limited_by' => ['sometimes', 'nullable', 'string', Rule::exists('entitlements', 'code')->where('type', 'date')],
@@ -511,10 +509,7 @@ class ProductController extends BaseProductController
         $validated['config_file_path'] = empty($validated['config_file_path']) ? null : $validated['config_file_path'];
         $validated['license_file_path'] = empty($validated['license_file_path']) ? null : $validated['license_file_path'];
         $validated['product_path'] = empty($validated['product_path']) ? null : $validated['product_path'];
-        // These columns are NOT NULL: no parent is 0, a blank text field is ''.
-        if (array_key_exists('parent', $validated)) {
-            $validated['parent'] = (int) $validated['parent'];
-        }
+        // These columns are NOT NULL: a blank text field is ''.
 
         foreach (['github_owner', 'github_repository', 'version'] as $field) {
             if (array_key_exists($field, $validated)) {
@@ -591,7 +586,6 @@ class ProductController extends BaseProductController
             'product_sku' => ['required', Rule::unique('products', 'product_sku')->ignore($productId)],
             'group' => ['required', 'exists:product_groups,id'],
             // Saved only if listed here (validated-only save), so every editable column must be.
-            'parent' => ['nullable', 'integer'],
             'github_owner' => ['nullable', 'string', 'max:225'],
             // The date feature whose end stops new downloads; empty = no limit.
             'downloads_limited_by' => ['sometimes', 'nullable', 'string', Rule::exists('entitlements', 'code')->where('type', 'date')],
@@ -617,10 +611,7 @@ class ProductController extends BaseProductController
         $validated['config_file_path'] = empty($validated['config_file_path']) ? null : $validated['config_file_path'];
         $validated['license_file_path'] = empty($validated['license_file_path']) ? null : $validated['license_file_path'];
         $validated['product_path'] = empty($validated['product_path']) ? null : $validated['product_path'];
-        // These columns are NOT NULL: no parent is 0, a blank text field is ''.
-        if (array_key_exists('parent', $validated)) {
-            $validated['parent'] = (int) $validated['parent'];
-        }
+        // These columns are NOT NULL: a blank text field is ''.
 
         foreach (['github_owner', 'github_repository', 'version'] as $field) {
             if (array_key_exists($field, $validated)) {

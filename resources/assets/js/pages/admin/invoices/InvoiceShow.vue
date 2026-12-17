@@ -30,6 +30,7 @@
                         <div class="col-sm-6 text-end">
                             <p class="mb-1 text-muted">{{ __('message.date') }}: <strong class="text-dark">{{ formatDate(invoice?.date) }}</strong></p>
                             <span class="badge" :class="statusBadgeClass">{{ capitalize(invoice?.status) }}</span>
+                            <span v-if="invoice?.refund_status" class="badge bg-secondary ms-1">{{ __(invoice.refund_status === 'refunded' ? 'message.invoice_refunded' : 'message.invoice_partly_refunded') }}: {{ invoice.refunded_formatted }}</span>
                         </div>
                     </div>
 

@@ -110,7 +110,7 @@ describe('ProductCreate.vue', () => {
         await flushPromises()
         Object.assign(wrapper.vm.form, {
             name: 'P', product_type: 'addon', config_file_path: 'c', license_file_path: null, product_path: 'pp',
-            group: 3, parent: null, description: 'd', short_description: 's', product_description: 'pd', product_sku: 'SKU',
+            group: 3, description: 'd', short_description: 's', product_description: 'pd', product_sku: 'SKU',
             highlight: 0, add_to_contact: 1, can_modify_quantity: true,
             require_domain: null, hidden: 1, invoice_hidden: 0, whatsapp_integration: true, tax_status: 1, tax_class_id: 7,
         })
@@ -121,7 +121,7 @@ describe('ProductCreate.vue', () => {
         const fd = globalThis.mockHttp.history.post.find(r => /\/product$/.test(r.url)).data
         expect([...fd.entries()]).toEqual([
             ['name', 'P'], ['product_type', 'addon'], ['downloads_limited_by', ''], ['config_file_path', 'c'], ['license_file_path', ''],
-            ['product_path', 'pp'], ['group', '3'], ['parent', ''], ['description', 'd'], ['short_description', 's'],
+            ['product_path', 'pp'], ['group', '3'], ['description', 'd'], ['short_description', 's'],
             ['product_description', 'pd'], ['product_sku', 'SKU'],
             ['highlight', '0'], ['add_to_contact', '1'],
             ['can_modify_quantity', '1'], ['require_domain', '0'], ['hidden', '1'], ['invoice_hidden', '0'],

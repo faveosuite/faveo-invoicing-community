@@ -675,6 +675,8 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                     'paid_formatted' => currencyFormat($query->paidTotal(), $query->currency),
                     'balance_formatted' => currencyFormat($query->outstanding(), $query->currency),
                     'has_balance' => $query->outstanding() > 0,
+                    'refund_status' => $query->refundStatus(),
+                    'refunded_formatted' => currencyFormat($query->refundedTotal(), $query->currency),
                 ],
                 'from' => $setting,
                 'to' => $query->user,

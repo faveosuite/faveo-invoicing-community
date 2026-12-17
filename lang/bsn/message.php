@@ -275,7 +275,6 @@ return [
     'details' => 'Detalji',
     'shoping-cart-link' => 'Link za šoping korpu',
     'category' => 'Kategorije',
-    'parent' => 'Roditelj',
     'tax_compound' => 'Kompozitni porez',
     'tick-to-apply-compund-taxing' => 'Označite da biste primijenili složeno oporezivanje',
     'deny_after_subscription' => 'Odbijanje nakon pretplate',

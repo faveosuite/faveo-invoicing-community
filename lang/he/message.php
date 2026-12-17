@@ -275,7 +275,6 @@ return [
     'details' => 'פרטים',
     'shoping-cart-link' => 'קישור לעגלת הקניות',
     'category' => 'קטגוריות',
-    'parent' => 'אב',
     'tax_compound' => 'מס מצטבר',
     'tick-to-apply-compund-taxing' => 'סמן כדי להחיל מס מצטבר',
     'deny_after_subscription' => 'חסום לאחר סיום מנוי',

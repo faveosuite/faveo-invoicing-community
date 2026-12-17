@@ -28,7 +28,7 @@
                                         </div>
                                     </div>
                                     <div class="row">
-                                        <div class="col-md-6">
+                                        <div class="col-md-12">
                                             <DynamicSelect
                                                 name="group"
                                                 :label="__('message.group')"
@@ -38,16 +38,6 @@
                                                 :value="form.groupObj"
                                                 :onChange="onChange"
                                                 :error="errors.group"
-                                            />
-                                        </div>
-                                        <div class="col-md-6">
-                                            <DynamicSelect
-                                                name="parent"
-                                                :label="__('message.parent')"
-                                                :apiEndpoint="`${baseUrl}/dependency/all-products`"
-                                                dataKey="products"
-                                                :value="form.parentObj"
-                                                :onChange="onChange"
                                             />
                                         </div>
                                     </div>
@@ -169,8 +159,6 @@ const form = reactive({
     product_path: '',
     group: null,
     groupObj: null,
-    parent: null,
-    parentObj: null,
     description: '',
     short_description: '',
     product_description: '',
@@ -204,9 +192,6 @@ function onChange(val, name) {
     if (name === 'group') {
         form.groupObj = val
         form.group = val?.id ?? null
-    } else if (name === 'parent') {
-        form.parentObj = val
-        form.parent = val?.id ?? null
     } else {
         form[name] = val
     }
@@ -256,7 +241,6 @@ async function submit() {
         fd.append('license_file_path', form.license_file_path ?? '')
         fd.append('product_path', form.product_type === 'addon' ? (form.product_path ?? '') : '')
         fd.append('group', form.group ?? '')
-        fd.append('parent', form.parent ?? '')
         fd.append('description', form.description)
         fd.append('short_description', form.short_description)
         fd.append('product_description', form.product_description)

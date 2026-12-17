@@ -275,7 +275,6 @@ return [
     'details' => 'Rincian',
     'shoping-cart-link' => 'Tautan Keranjang Belanja',
     'category' => 'Kategori',
-    'parent' => 'Induk',
     'tax_compound' => 'Pajak Kompon',
     'tick-to-apply-compund-taxing' => 'Centang untuk menerapkan pajak gabungan',
     'deny_after_subscription' => 'Tolak setelah langganan',

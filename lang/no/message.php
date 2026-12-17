@@ -275,7 +275,6 @@ return [
     'details' => 'Detaljer',
     'shoping-cart-link' => 'Handlekurv lenke',
     'category' => 'Kategorier',
-    'parent' => 'Hovedkategori',
     'tax_compound' => 'Skatt sammensatt',
     'tick-to-apply-compund-taxing' => 'Kryss av for å bruke sammensatt skatt',
     'deny_after_subscription' => 'Nei etter abonnement',

@@ -162,6 +162,16 @@ describe('InvoiceShow.vue', () => {
         expect(wrapper.vm.status.badge).toContain('bg-green-700')
     })
 
+    it('shows the refund badge and refunded amount for a refunded invoice', async () => {
+        const refunded = { data: { ...invoiceShowResponse.data, invoice: { ...invoiceShowResponse.data.invoice, refund_status: 'partially refunded', refunded_formatted: '$40.00' } } }
+        axiosMock.onGet('/invoice/42').reply(200, refunded)
+        wrapper = mount(InvoiceShow, { global: { plugins: [createTestingPinia()], stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'] } })
+        await flushPromises()
+        expect(wrapper.vm.refundLabel).toBe('message.invoice_partly_refunded')
+        expect(wrapper.text()).toContain('$40.00')
+        expect(wrapper.text()).not.toContain('message.invoice_paid_in_full')
+    })
+
     it('calls errorHandler when API returns 500', async () => {
         axiosMock.onGet('/invoice/42').reply(500, { message: 'Server error' })
 

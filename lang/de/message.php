@@ -275,7 +275,6 @@ return [
     'details' => 'Details',
     'shoping-cart-link' => 'Warenkorb-Link',
     'category' => 'Kategorien',
-    'parent' => 'Elternteil',
     'tax_compound' => 'Steuerzusatz',
     'tick-to-apply-compund-taxing' => 'Aktivieren Sie dieses Kontrollkästchen, um die Gesamtbesteuerung anzuwenden',
     'deny_after_subscription' => 'Nach Abonnement verweigern',

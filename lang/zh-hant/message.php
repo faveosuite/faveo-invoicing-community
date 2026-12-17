@@ -275,7 +275,6 @@ return [
     'details' => '詳情',
     'shoping-cart-link' => '購物車連結',
     'category' => '分類',
-    'parent' => '父級',
     'tax_compound' => '稅複合',
     'tick-to-apply-compund-taxing' => '勾選應用複合課稅',
     'deny_after_subscription' => '訂閱後拒絕',

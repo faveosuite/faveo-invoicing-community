@@ -218,6 +218,7 @@ class ClientController extends BaseClientController
                 'balance' => currencyFormat($balance, $invoice->currency),
                 'is_partly_paid' => ! $isPaid && $paid > 0 && $balance > 0, // the "Partly paid" pill
                 'status' => $isPaid ? 'Paid' : 'Unpaid',
+                'refund_status' => $isPaid ? $invoice->refundStatus() : null, // pill replaces "Paid"
                 'show_pay' => ! $isPaid && floatval($invoice->grand_total) > 0,
                 'show_delete' => ! $isPaid && ($invoice->orders->isEmpty() || $invoice->isExtrasPurchase()),
             ];

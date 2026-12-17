@@ -275,7 +275,6 @@ return [
     'details' => 'Detaylar',
     'shoping-cart-link' => 'Alışveriş Sepeti Bağlantısı',
     'category' => 'Kategoriler',
-    'parent' => 'Üst',
     'tax_compound' => 'Bileşik Vergi',
     'tick-to-apply-compund-taxing' => 'Bileşik vergilendirme uygulamak için işaretleyin',
     'deny_after_subscription' => 'Abonelikten Sonra Engelle',

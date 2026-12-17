@@ -181,6 +181,8 @@ const STATUS = {
   paid:   ['bg-green-700 text-white', 'account_filter_paid'],
   partly: ['bg-amber-50 text-amber-700', 'invoice_partly_paid'],
   unpaid: ['bg-red-50 text-red-700', 'account_filter_unpaid'],
+  refunded: ['bg-page text-ink-2', 'invoice_refunded'],
+  'partially refunded': ['bg-page text-ink-2', 'invoice_partly_refunded'],
 }
 
 // The order page for a product on the hover card (matched by order number)
@@ -250,7 +252,7 @@ const tableOptions = {
       : '—',
     date: (_, row) => formatDate(row.date),
     status: (_, row) => {
-      const [cls, key] = STATUS[row.status === 'Paid' ? 'paid' : (row.is_partly_paid ? 'partly' : 'unpaid')]
+      const [cls, key] = STATUS[row.refund_status ?? (row.status === 'Paid' ? 'paid' : (row.is_partly_paid ? 'partly' : 'unpaid'))]
       return h('span', { class: 'inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-semibold ' + cls }, __('message.' + key))
     },
     action: (_, row) => actions(row),
