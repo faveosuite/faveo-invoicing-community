@@ -1,0 +1,1488 @@
+openapi: 3.0.3
+info:
+  title: Faveo Invoicing Helpdesk API
+  version: "2026-12"
+  description: |
+    API used by Faveo Helpdesk (and other helpdesks) to show billing context next to tickets, act on
+    invoices and subscriptions, match organisations and receive event webhooks.
+
+    **Authentication.** Create a connection under *Settings › Helpdesk connections* and send its token as
+    `Authorization: Bearer <token>` to `https://<your-billing-domain>/v3/...`. A connection token belongs
+    to the admin who issued it, needs no password or 2FA change, and can only reach the endpoints its
+    scopes allow (any other endpoint answers `403 token_scope_insufficient`). Tokens without scopes
+    (issued before connections existed, or by `POST /api/login`) keep working unchanged. Only staff
+    (admin) accounts can use this API: a client account's token, scoped or not, gets `403 not_staff`
+    from every staff endpoint, including the existing ones listed under Lookups (JSON, never a
+    redirect).
+
+    **Page sizes.** Every `limit` has a documented range; a value outside it is a 412 naming
+    `limit`, never silently capped.
+
+    **Scopes.** `helpdesk.read`, `helpdesk.notes`, `helpdesk.invoices`, `helpdesk.subscriptions`,
+    `helpdesk.payments`, `organizations.read`, `organizations.write`, `webhooks.manage`.
+
+    **Envelope.** Success: `{"success": true, "message"?: "...", "data": {...}}` (`data` is always present on
+    `helpdesk/*`; it is an object, or an array for list endpoints such as `GET /users/{id}/organizations`,
+    where an empty list is `[]`; a response with nothing to return sends `{}`). Errors: `{"success": false, "message": "...", "code": "snake_case_code"}`. Validation errors
+    are HTTP 412 with `message` = `{field: first error}`. On `helpdesk/*`, `organizations/*` and
+    `organization-suggestions/*` an empty string counts as `null`: `"role": ""` when adding members
+    means no role was sent, and `"events": ""` or `"active": ""` on a webhook is refused. On every
+    endpoint a missing, invalid, expired or revoked token is HTTP 401 with code `unauthenticated`.
+
+    **Idempotency.** Every `POST` under `helpdesk/*` needs an `Idempotency-Key` header (a UUID per user
+    action). A retry with the same key and body gets the stored response again with
+    `Idempotent-Replayed: true`; the same key with another body is `409 idempotency_key_reused`; a retry
+    while the first request runs is `409 request_in_progress`. Keys are kept for 24 hours per token.
+
+    **Agent.** Optionally send `X-Faveo-Agent: {"id": 12, "name": "Agent Name", "email": "agent@example.com"}`
+    (JSON, at most 512 bytes). It is recorded in the activity log and client notes and is never used for
+    authorisation.
+
+    **Rate limit.** 300 requests per minute per connection token (`429` with `Retry-After`).
+
+    **Dates and money.** ISO-8601 UTC timestamps; money as decimal strings with an ISO 4217 `currency`.
+
+    **Feature detection.** `GET /helpdesk/ping` lists the features this release supports.
+  license:
+    name: OSL-3.0
+    url: https://opensource.org/licenses/OSL-3.0
+servers:
+  - url: /v3
+    description: Bearer-token prefix on your Faveo Invoicing domain
+security:
+  - bearerToken: []
+tags:
+  - name: Connection
+  - name: Context
+  - name: Lookups
+    description: Existing admin endpoints with optional filters for exact lookups.
+  - name: Actions
+  - name: Payment links
+  - name: Organisations
+  - name: Webhooks
+
+paths:
+  /helpdesk/ping:
+    get:
+      tags: [Connection]
+      summary: Test the connection
+      description: Who the token belongs to, its scopes and the features of this release. Any scope works.
+      responses:
+        "200":
+          description: Connected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingResponse"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+
+  /helpdesk/customer-context:
+    get:
+      tags: [Context]
+      summary: Everything a ticket sidebar needs about one client
+      description: |
+        Exactly one of `email`, `mobile` or `client_id`. Not found is `200` with `client: null`. A phone
+        number shared by several clients answers `match.ambiguous: true` with up to 5 `candidates`.
+        Staff accounts are never returned. Licence codes are masked.
+        An invoice with status `success` (paid) has `balance` 0 and counts as paid in full, also in
+        `summary`; each invoice's balance is worked out on its own.
+        Amounts in different currencies are never added up: `summary.currencies[]` has each currency's
+        `invoice_total`, `amount_paid`, `balance`, `credit_balance` and `unapplied_balance`. When the client has
+        more than one currency, `summary.currency` and its amounts are null (read `currencies`).
+        Scope `helpdesk.read`.
+      parameters:
+        - { in: query, name: email, schema: { type: string, format: email }, description: Exact, case-insensitive }
+        - { in: query, name: mobile, schema: { type: string }, description: Digits are compared with mobile and country code + mobile }
+        - { in: query, name: client_id, schema: { type: integer } }
+        - { in: query, name: orders_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
+        - { in: query, name: invoices_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
+        - { in: query, name: payments_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
+        - { in: query, name: include_inactive_orders, schema: { type: boolean, default: false } }
+        - { in: query, name: orders_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }, description: "Which page of orders; `next_page.orders` names the next one (null on the last)" }
+        - { in: query, name: invoices_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: payments_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+      responses:
+        "200":
+          description: "Context (or `client: null`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example:
+                success: true
+                data:
+                  match: { by: email, value: jane.doe@example.com, ambiguous: false }
+                  client: { id: 812, first_name: Jane, last_name: Doe, email: jane.doe@example.com, company: Acme Ltd, links: { admin_url: "https://billing.example.com/admin/users/812" } }
+                  organizations: [{ id: 41, name: Acme Ltd, role: billing_contact, is_primary: true, external_refs: { faveo: "1207" } }]
+                  summary: { currency: USD, invoice_total: "4720.00", amount_paid: "3540.00", balance: "1180.00", credit_balance: "0.00", unapplied_balance: "0.00", overdue_invoice_count: 1,
+                    currencies: [{ currency: USD, invoice_total: "4720.00", amount_paid: "3540.00", balance: "1180.00", credit_balance: "0.00", unapplied_balance: "0.00" }] }
+                  orders: [{ id: 2201, number: "93744120", product: Helpdesk Enterprise, licence_code_masked: XXXX-XXXX-XXXX-0025, can_renew: true, can_reissue: true }]
+                  invoices: [{ id: 5531, number: "INV-0331", date: "2026-12-01T00:00:00.000000Z", type: renew, status: pending, grand_total: "1180.00", paid: "0.00", balance: "1180.00", currency: USD, due_at: null, updated_at: "2026-12-01T00:00:00.000000Z", order_numbers: ["93744120"], links: { admin_url: "https://billing.example.com/admin/invoices/5531" } }]
+                  payments: []
+                  has_more: { orders: false, invoices: true, payments: false }
+                  next_page: { orders: null, invoices: 2, payments: null }
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /helpdesk/organization-context:
+    get:
+      tags: [Context]
+      summary: Roll-up of one organisation
+      description: |
+        `organization_id`, or `external_system` (default `faveo`) + `external_id`. Not found is `200` with
+        `organization: null`. Each `summary.currencies[]` row has `invoice_total`, `amount_paid`
+        (settled: an invoice marked paid counts in full even without a recorded payment),
+        `payments_received` (successful payments allocated to the invoices only) and `balance`.
+        Scope `helpdesk.read` or `organizations.read`.
+      parameters:
+        - { in: query, name: organization_id, schema: { type: integer } }
+        - { in: query, name: external_system, schema: { type: string, default: faveo } }
+        - { in: query, name: external_id, schema: { type: string } }
+        - { in: query, name: orders_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
+        - { in: query, name: invoices_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
+        - { in: query, name: payments_limit, schema: { type: integer, minimum: 1, maximum: 25, default: 5 } }
+        - { in: query, name: orders_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }, description: "Which page of orders; `next_page.orders` names the next one (null on the last)" }
+        - { in: query, name: invoices_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+        - { in: query, name: payments_page, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+      responses:
+        "200":
+          description: Organisation, summary, up to 20 members, orders, invoices and payments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /helpdesk/search:
+    get:
+      tags: [Context]
+      summary: Unified search
+      description: |
+        Recognises an exact order number or invoice number (with or without the leading `#` the app shows), full licence code (answered masked), e-mail,
+        domain, then the start of any word in a client's name, company or e-mail, or an organisation's
+        name or domain ("smith" finds Jane Smith). An exact e-mail also finds a suspended client (`suspended: true`);
+        their `links.admin_url` opens the suspended clients list filtered to that address, since a
+        suspended client has no profile page. Scope `helpdesk.read`.
+      parameters:
+        - { in: query, name: q, required: true, schema: { type: string, minLength: 2, maxLength: 255 } }
+        - { in: query, name: types, schema: { type: string, example: "order,invoice,client,licence,organization" } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        "200":
+          description: Results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example:
+                success: true
+                data:
+                  results:
+                    - { type: order, id: 2201, label: "#93744120 · Helpdesk Enterprise", client_id: 812, client_email: jane.doe@example.com }
+                    - { type: organization, id: 41, label: "Acme Ltd (example.com)", external_refs: [{ system: faveo, external_id: "1207" }] }
+
+  /helpdesk/invoices/{id}/pdf-link:
+    get:
+      tags: [Context]
+      summary: Five-minute signed link to the invoice PDF
+      description: The agent's browser opens the returned URL without the bearer token. Scope `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example: { success: true, data: { url: "https://billing.example.com/helpdesk/invoice-pdf/5531?by=3&expires=1765274700&signature=...", expires_at: "2026-12-09T10:05:00.000000Z" } }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /helpdesk/invoices/{id}/send:
+    post:
+      tags: [Actions]
+      summary: Resend the invoice e-mail
+      description: |
+        Queues the invoice e-mail to the client, or to `to` when that address belongs to the client or to a
+        member of one of the client's organisations. At most 3 sends per invoice per hour.
+        Scope `helpdesk.invoices`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/FaveoAgent"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to: { type: string, format: email }
+                note: { type: string, maxLength: 1000, description: Kept in the activity log }
+      responses:
+        "200":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example: { success: true, message: Invoice e-mail queued., data: { invoice_id: 5531, sent_to: jane.doe@example.com, sent_at: "2026-12-09T10:00:00.000000Z" } }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          description: "`mail_not_configured` or `recipient_not_allowed`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "`too_many_sends` (see `Retry-After`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /helpdesk/invoices/{id}/payment-link:
+    post:
+      tags: [Payment links]
+      summary: Create a signed guest payment link
+      description: |
+        The client opens the link and pays the invoice without logging in (credit balance is not applied).
+        The link expires after `expires_in_hours` and can be revoked. With `send_email` the invoice e-mail
+        is sent with the link. Scope `helpdesk.invoices`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/FaveoAgent"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expires_in_hours: { type: integer, minimum: 1, maximum: 720, default: 72 }
+                send_email: { type: boolean, default: false }
+                to: { type: string, format: email, description: Client or organisation member }
+      responses:
+        "200":
+          description: Link created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example: { success: true, data: { id: 9, url: "https://billing.example.com/pay/invoice/5531?expires=1765533600&link=...&signature=...", expires_at: "2026-12-12T10:00:00.000000Z", amount_due: "1180.00", currency: USD, sent_to: null } }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          description: "`invoice_already_paid`, `payment_links_disabled`, `mail_not_configured`, `recipient_not_allowed`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /helpdesk/invoices/{id}/payment-links:
+    get:
+      tags: [Payment links]
+      summary: Payment links of an invoice
+      description: Latest 50, with status `active`, `used`, `expired` or `revoked`. Scope `helpdesk.invoices`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /helpdesk/payment-links/{id}:
+    delete:
+      tags: [Payment links]
+      summary: Revoke a payment link
+      description: Scope `helpdesk.invoices`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /helpdesk/orders/{id}/renewal-invoice:
+    post:
+      tags: [Actions]
+      summary: Raise a renewal invoice for the client to pay
+      description: |
+        Same rules and price as the client's own Renew button. An open renewal on the same plan is handed
+        back (`existing: true`) instead of a duplicate. Dates are extended only when the invoice is paid.
+        Scope `helpdesk.invoices`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/FaveoAgent"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_id: { type: integer, description: Defaults to the subscription's plan }
+                send_email: { type: boolean, default: false }
+                payment_link: { type: boolean, default: false }
+                expires_in_hours: { type: integer, minimum: 1, maximum: 720, default: 72 }
+                reference: { type: string, maxLength: 255, description: "Shown on the client note, e.g. \"Ticket #123\"" }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
+      responses:
+        "200":
+          description: Invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example: { success: true, data: { invoice: { id: 5532, number: "48211937", grand_total: "1180.00", currency: USD, status: pending }, existing: false, payment_link: { id: 10, url: "https://billing.example.com/pay/invoice/5532?...", expires_at: "2026-12-12T10:00:00.000000Z" }, sent_to: null } }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "412":
+          $ref: "#/components/responses/Validation"
+        "422":
+          description: "`renewal_blocked` (terminated order, nothing to renew, deleted instance, another unpaid invoice), `renewal_failed`, `mail_not_configured`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /helpdesk/orders/{id}/cancel-subscription:
+    post:
+      tags: [Actions]
+      summary: Cancel renewal of a subscription
+      description: |
+        `end_of_term` turns auto-renewal off and cancels the gateway subscription; access continues until the
+        current end date. `now` also ends the licence today and is allowed only when the
+        `HELPDESK_ALLOW_IMMEDIATE_CANCEL` setting is on. Adds a client note and sends `subscription.cancelled`.
+        Scope `helpdesk.subscriptions`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/FaveoAgent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [when]
+              properties:
+                when: { type: string, enum: [end_of_term, now] }
+                reason: { type: string, maxLength: 64, default: customer_request }
+                note: { type: string, maxLength: 1000 }
+                reference: { type: string, maxLength: 255 }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
+      responses:
+        "200":
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example: { success: true, data: { order_id: 2201, when: end_of_term, auto_renew_state: inactive, access_until: "2027-01-04T00:00:00.000000Z" } }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "412":
+          $ref: "#/components/responses/Validation"
+        "422":
+          description: "`already_cancelled`, `immediate_cancel_disabled`, `no_subscription`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /helpdesk/orders/{id}/extend:
+    post:
+      tags: [Actions]
+      summary: Extend subscription dates
+      description: |
+        Pushes the chosen dates out by `days` (1 to `HELPDESK_MAX_EXTEND_DAYS`, default 90), only for dates the
+        product's licence type allows staff to set (each order's `subscription.extendable` lists them). The answer's
+        `dates` has the new value of each date that moved. Scope `helpdesk.subscriptions`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/FaveoAgent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties:
+                days: { type: integer, minimum: 1, maximum: 90 }
+                fields:
+                  type: array
+                  items: { type: string, enum: [ends_at, update_ends_at, support_ends_at] }
+                  description: Defaults to all three
+                reason: { type: string, maxLength: 255 }
+                reference: { type: string, maxLength: 255 }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
+      responses:
+        "200":
+          description: Extended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "412":
+          $ref: "#/components/responses/Validation"
+        "422":
+          description: "`field_not_permitted` (with `data.fields`), `no_subscription`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /helpdesk/orders/{id}/reissue-licence:
+    post:
+      tags: [Actions]
+      summary: Reissue the licence
+      description: Frees the licence for a new domain or server (never for cloud orders). Scope `helpdesk.subscriptions`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/FaveoAgent"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 255 }
+                reference: { type: string, maxLength: 255 }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
+      responses:
+        "200":
+          description: Reissued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "422":
+          description: "`reissue_not_allowed`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /helpdesk/webhooks:
+    get:
+      tags: [Webhooks]
+      summary: List webhook endpoints
+      description: Secrets are never listed. Scope `webhooks.manage`.
+      responses:
+        "200":
+          description: Endpoints
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    post:
+      tags: [Webhooks]
+      summary: Register a webhook endpoint
+      description: |
+        The URL must be https and resolve to public addresses only. The signing `secret` is returned once.
+        A connection token may own one endpoint (`409 endpoint_exists` with `data.id`). Each URL may be
+        registered once (`409 url_exists` with `data.id` of the endpoint that has it). Scope `webhooks.manage`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, events]
+              properties:
+                url: { type: string, format: uri, maxLength: 2048 }
+                events:
+                  type: array
+                  items: { $ref: "#/components/schemas/WebhookEventName" }
+                description: { type: string, maxLength: 191 }
+            example: { url: "https://helpdesk.example.com/webhooks/faveo-invoicing/abc123", events: [invoice.paid, payment.failed, subscription.expiring], description: Faveo Helpdesk }
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example: { success: true, data: { id: 5, url: "https://helpdesk.example.com/webhooks/faveo-invoicing/abc123", events: [invoice.paid], active: true, failure_count: 0, secret: whsec_... } }
+        "409":
+          description: "`endpoint_exists`, `url_exists`, or an idempotency conflict"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "412":
+          $ref: "#/components/responses/Validation"
+        "422":
+          description: "`url_not_allowed` with `data.reason`: `invalid_url`, `https_required`, `unresolvable_host`, `private_address`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /helpdesk/webhooks/events:
+    get:
+      tags: [Webhooks]
+      summary: Event catalogue and signature scheme
+      description: Scope `webhooks.manage`.
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /helpdesk/webhooks/{id}:
+    patch:
+      tags: [Webhooks]
+      summary: Change an endpoint
+      description: |
+        An endpoint is switched off after 50 failed attempts in a row once it has also been failing for
+        24 hours (a short outage never disables it); while a receiver is down each delivery run tries it
+        once and keeps its other deliveries for the next run. When an endpoint is switched off (by
+        this rule or with `active: false`) its pending deliveries are closed as `failed` (`error`
+        `endpoint_disabled` when they were never tried); redeliver them once it is back on. Turning
+        an endpoint back on clears its failure count. Scope `webhooks.manage`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url: { type: string, format: uri }
+                events:
+                  type: array
+                  items: { $ref: "#/components/schemas/WebhookEventName" }
+                description: { type: string, nullable: true }
+                active: { type: boolean }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`url_exists`: another endpoint already has this URL (`data.id`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "`url_not_allowed`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [Webhooks]
+      summary: Delete an endpoint and its delivery log
+      description: Scope `webhooks.manage`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /helpdesk/webhooks/{id}/test:
+    post:
+      tags: [Webhooks]
+      summary: Send a test ping now
+      description: |
+        Reports the receiver's status code. A failed test is still a 200: `data.delivered` is false,
+        `data.error` is a short code and `message` / `data.error_message` give the reason in plain words.
+        A delivered test counts as a successful delivery for the endpoint's health: its failure count
+        and `failing_since` are cleared and `last_success_at` is set (`data.endpoint`). A failed test
+        leaves the health unchanged. Scope `webhooks.manage`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Result (`data.delivered`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /helpdesk/webhooks/{id}/rotate-secret:
+    post:
+      tags: [Webhooks]
+      summary: Replace the signing secret
+      description: The new secret is returned once; the old one stops working. Scope `webhooks.manage`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: New secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /helpdesk/webhooks/{id}/deliveries:
+    get:
+      tags: [Webhooks]
+      summary: Delivery log
+      description: |
+        Paginated, newest first. Deliveries are kept 30 days. A failed attempt's `error` is a short
+        code: `http_<status>`, `timeout`, `unresolvable_host`, `connection_refused`, `tls_error`,
+        `empty_reply`, `connection_failed`, `endpoint_disabled` or `blocked: <reason>`;
+        `error_message` says the same in plain words. Scope `webhooks.manage`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: query, name: status, schema: { type: string, enum: [pending, success, failed] } }
+        - { in: query, name: event, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Deliveries (`data.data[]`, `data.total`, ...)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /helpdesk/webhooks/deliveries/{id}/redeliver:
+    post:
+      tags: [Webhooks]
+      summary: Send a delivery again
+      description: Queues the same event (same `id` in the body) as a new delivery with a new `X-Faveo-Delivery`. Only a delivered (`success`) or `failed` event can be sent again; while a delivery of the same event is still `pending` the call returns 409 `delivery_pending`. Scope `webhooks.manage`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`delivery_pending`: the event is still waiting to be delivered (`data.delivery_id`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "`endpoint_disabled`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /organizations:
+    get:
+      tags: [Organisations]
+      summary: List organisations
+      description: Scope `organizations.read` or `helpdesk.read`.
+      parameters:
+        - { in: query, name: search-query, schema: { type: string }, description: Name or domain contains }
+        - { in: query, name: domain, schema: { type: string } }
+        - { in: query, name: external_system, schema: { type: string, default: faveo } }
+        - { in: query, name: external_id, schema: { type: string } }
+        - { in: query, name: has_external, schema: { type: boolean } }
+        - { in: query, name: account_manager_id, schema: { type: integer } }
+        - { in: query, name: sort-field, schema: { type: string, enum: [name, created_at, members_count, updated_at] } }
+        - { in: query, name: sort-order, schema: { type: string, enum: [asc, desc] } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+        - { in: query, name: page, schema: { type: integer } }
+      responses:
+        "200":
+          description: Paginated organisations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+    post:
+      tags: [Organisations]
+      summary: Create an organisation
+      description: Free-mail domains are refused; a domain belongs to one organisation. Scope `organizations.write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "409":
+          description: "`external_ref_taken`: one of `external_refs` is already linked to another organisation (`data.organization_id`). Nothing is created."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /organizations/lookup:
+    get:
+      tags: [Organisations]
+      summary: Find organisations by e-mail, domain, external reference or name
+      description: "Returns `{matches: [{organization, matched_by, confidence}]}`. Scope `organizations.read` or `helpdesk.read`."
+      parameters:
+        - { in: query, name: email, schema: { type: string } }
+        - { in: query, name: domain, schema: { type: string } }
+        - { in: query, name: external_system, schema: { type: string, default: faveo } }
+        - { in: query, name: external_id, schema: { type: string } }
+        - { in: query, name: name, schema: { type: string } }
+      responses:
+        "200":
+          description: Matches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /organizations/match:
+    post:
+      tags: [Organisations]
+      summary: Batch-match helpdesk organisations
+      description: |
+        Up to 100 items. Rules in order: external reference, single domain (both decisive), then member
+        e-mails and name (suggestions only). Each result has `status` `matched`, `ambiguous` or `none`.
+        An organisation unlinked from the item's `external_id` is never offered for it again, and one linked
+        to another external record of the system is only `ambiguous` (a candidate), never `matched`.
+        A `none` result has `unlinked: true` when an organisation was unlinked from that `external_id` (the link
+        was removed, rather than never found).
+        Scope `organizations.read` or `helpdesk.read`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                external_system: { type: string, default: faveo }
+                items:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    properties:
+                      key: { type: string }
+                      external_id: { type: string }
+                      name: { type: string }
+                      domains: { type: array, items: { type: string } }
+                      member_emails: { type: array, maxItems: 50, items: { type: string } }
+      responses:
+        "200":
+          description: Per-item results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /organizations/{id}:
+    get:
+      tags: [Organisations]
+      summary: Organisation detail
+      description: "`data` is an Organization: its `external_refs` is a list of link records (`[]` when the organisation is not linked), unlike the `{system: id}` map that create requests and the short form inside other payloads use. Scope `organizations.read` or `helpdesk.read`."
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Organisation
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Organization" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Organisations]
+      summary: Update an organisation
+      description: Send only the fields to change. External references are not changed here (sending `external_refs` is a 412); use PUT or DELETE `/organizations/{id}/external-refs/{system}`. Scope `organizations.write`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/Validation"
+    delete:
+      tags: [Organisations]
+      summary: Delete an organisation
+      description: Its external links are released, so those records can be linked to another organisation; the `organization.deleted` webhook still lists them in `external_refs`. Scope `organizations.write`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /organizations/{id}/members:
+    get:
+      tags: [Organisations]
+      summary: Members
+      description: Scope `organizations.read` or `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: page, schema: { type: integer } }
+      responses:
+        "200":
+          description: Members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+    post:
+      tags: [Organisations]
+      summary: Add members
+      description: "Clients only (staff accounts are refused). New members join with `role` (default `member`). Clients who are already members are left as they are, whatever `role` is sent, and are listed in `data.already_members` (the message says so); `data.added` lists only the new members. To change a member's role use `PATCH /organizations/{id}/members/{userId}`. A client's first organisation becomes their primary one. Scope `organizations.write`."
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user_ids: { type: array, items: { type: integer } }
+                emails: { type: array, items: { type: string, format: email } }
+                role: { $ref: "#/components/schemas/MemberRole" }
+      responses:
+        "200":
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /organizations/{id}/members/{userId}:
+    patch:
+      tags: [Organisations]
+      summary: Change a member's role or primary flag
+      description: Scope `organizations.write`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: path, name: userId, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { $ref: "#/components/schemas/MemberRole" }
+                is_primary: { type: boolean }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    delete:
+      tags: [Organisations]
+      summary: Remove a member
+      description: Scope `organizations.write`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: path, name: userId, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /organizations/{id}/external-refs/{system}:
+    put:
+      tags: [Organisations]
+      summary: Link the organisation to a helpdesk organisation
+      description: |
+        One organisation per (system, external_id); otherwise `409 external_ref_taken` with the other organisation's id,
+        unless `replace` is true: then the link moves here from the other organisation. An organisation has one link
+        per system: linking again moves it, unless `keep_existing` is true: then a link to another external record is
+        kept and the answer is `409 organization_linked` with that record's id (`data.external_id`). A link removed (or moved away) is remembered, and `/organizations/match`
+        no longer offers that organisation for that external record until the two are linked again. `faveo_helpdesk` and `faveo-helpdesk` are
+        other spellings of `faveo` and are stored as `faveo`. Sending the link the organisation already has
+        (same `external_id`, `external_url` and `meta`) changes nothing: no activity entry and no
+        `organization.updated` webhook, and the answer says `changed: false`. Scope `organizations.write`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: path, name: system, required: true, schema: { type: string, example: faveo } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_id]
+              properties:
+                external_id: { type: string, maxLength: 191 }
+                external_url: { type: string, format: uri }
+                meta: { type: object }
+                replace: { type: boolean, default: false, description: Move the external record here when another organisation has it }
+                keep_existing: { type: boolean, default: false, description: "Refuse (409 organization_linked) instead of replacing this organisation's link to another external record" }
+      responses:
+        "200":
+          description: Linked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+              example:
+                success: true
+                message: Linked
+                data: { system: faveo, external_id: "1207", external_url: "https://helpdesk.example.com/panel/organizations/1207", linked_by: "api:token:7", organization_id: 41, changed: true }
+        "409":
+          description: "`external_ref_taken`, or `organization_linked` (with `keep_existing`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [Organisations]
+      summary: Unlink
+      description: Scope `organizations.write`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: path, name: system, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Unlinked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /organizations/{id}/summary:
+    get:
+      tags: [Organisations]
+      summary: Roll-up across members (per currency)
+      description: Scope `organizations.read` or `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /organizations/{id}/orders:
+    get:
+      tags: [Organisations]
+      summary: Members' orders
+      description: Scope `organizations.read` or `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+        - { in: query, name: page, schema: { type: integer } }
+      responses:
+        "200":
+          description: Paginated orders with `client` per row
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /organizations/{id}/invoices:
+    get:
+      tags: [Organisations]
+      summary: Members' invoices
+      description: Scope `organizations.read` or `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+        - { in: query, name: page, schema: { type: integer } }
+      responses:
+        "200":
+          description: Paginated invoices with `client` per row
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /organizations/{id}/payments:
+    get:
+      tags: [Organisations]
+      summary: Members' payments
+      description: Scope `organizations.read` or `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+        - { in: query, name: page, schema: { type: integer } }
+      responses:
+        "200":
+          description: Paginated payments with `client` per row
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /users/{id}/organizations:
+    get:
+      tags: [Organisations]
+      summary: Organisations of a client
+      description: Scope `organizations.read` or `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Organisations with role and primary flag
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /users:
+    get:
+      tags: [Lookups]
+      summary: Clients (existing endpoint, new exact filters)
+      description: All existing parameters keep working. Scope `helpdesk.read`.
+      parameters:
+        - { in: query, name: email, schema: { type: string }, description: Exact, case-insensitive }
+        - { in: query, name: email_domain, schema: { type: string } }
+        - { in: query, name: mobile, schema: { type: string }, description: Digits compared with mobile and country code + mobile }
+        - { in: query, name: organization_id, schema: { type: integer } }
+        - { in: query, name: with_trashed, schema: { type: boolean }, description: Include deleted clients (adds deleted_at) }
+        - { in: query, name: with_organizations, schema: { type: boolean }, description: "Adds organizations: [{id, name, is_primary}] to each row, primary first ([] when none)" }
+        - { in: query, name: clients_only, schema: { type: boolean }, description: Leave out admin (staff) accounts }
+        - { in: query, name: search-query, schema: { type: string }, description: Existing substring search }
+      responses:
+        "200":
+          description: Paginated clients
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    post:
+      tags: [Lookups]
+      summary: Create a client (existing endpoint)
+      description: |
+        Creates the account and, when e-mail sending is on, mails the client a welcome message with a
+        generated password. Scope `helpdesk.notes`. A connection (scoped) token creates clients only:
+        `role` must be `user` (`admin` is a 412 and nothing is created), and `email_verified` /
+        `mobile_verified` are ignored, so the client verifies their address and number as any new
+        client does. A token without scopes keeps the full admin form.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [first_name, last_name, email, company, address, mobile, country, timezone_id, role]
+              properties:
+                first_name: { type: string }
+                last_name: { type: string }
+                email: { type: string, format: email }
+                user_name: { type: string }
+                company: { type: string }
+                address: { type: string }
+                mobile: { type: string }
+                mobile_country_iso: { type: string, example: IN }
+                mobile_code: { type: string, example: "91" }
+                country: { type: string, description: ISO 3166-1 alpha-2, example: IN }
+                timezone_id: { type: integer }
+                role: { type: string, enum: [user, admin], description: Connection tokens may only send `user` }
+                email_verified: { type: boolean, description: Ignored for connection tokens }
+                mobile_verified: { type: boolean, description: Ignored for connection tokens }
+      responses:
+        "200":
+          description: Created client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /orders:
+    get:
+      tags: [Lookups]
+      summary: Orders (existing endpoint, new filters)
+      description: Every row carries `licence_code_masked`. Scope `helpdesk.read`.
+      parameters:
+        - { in: query, name: order_no_exact, schema: { type: string } }
+        - { in: query, name: organization_id, schema: { type: integer } }
+        - { in: query, name: include, schema: { type: string, enum: [subscription] }, description: Adds dates, days_left, auto_renew_state, expiring }
+        - { in: query, name: client, schema: { type: integer } }
+        - { in: query, name: renewal, schema: { type: string, enum: [active_subscription, expiring_subscription, expired_subscription] } }
+      responses:
+        "200":
+          description: Paginated orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /order/{id}:
+    get:
+      tags: [Lookups]
+      summary: Order detail
+      description: For tokens without `helpdesk.subscriptions` (and with `mask_licence=1`) the licence code is null and only `licence_code_masked` is returned. Scope `helpdesk.read`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { in: query, name: mask_licence, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /invoices:
+    get:
+      tags: [Lookups]
+      summary: Invoices (existing endpoint, new filters)
+      description: Rows also carry `currency` and `updated_at`. Scope `helpdesk.read`.
+      parameters:
+        - { in: query, name: invoice_no_exact, schema: { type: string } }
+        - { in: query, name: client, schema: { type: integer } }
+        - { in: query, name: organization_id, schema: { type: integer } }
+        - { in: query, name: updated_since, schema: { type: string, format: date-time } }
+        - { in: query, name: status, schema: { type: string } }
+      responses:
+        "200":
+          description: Paginated invoices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+  /user/{id}/comments:
+    post:
+      tags: [Lookups]
+      summary: Add a note to a client (existing endpoint, optional source and reference)
+      description: |
+        With a helpdesk token, the agent named in `X-Faveo-Agent` is kept on the note (`meta.agent`) and in the
+        helpdesk activity log, and the note reads as written by them. A helpdesk token adds notes to clients only:
+        a staff account answers `404`, as an id nobody has. Scope `helpdesk.notes`.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: { type: string, minLength: 1, maxLength: 2000 }
+                source: { type: string, maxLength: 64, example: faveo_helpdesk }
+                reference: { type: string, maxLength: 255, example: "Ticket #123" }
+                reference_url: { type: string, format: uri, maxLength: 512, description: "An http(s) link to the helpdesk record; any other value is a 412" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "412":
+          $ref: "#/components/responses/Validation"
+
+components:
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: Helpdesk connection token from Settings › Helpdesk connections.
+
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: integer }
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, maxLength: 191 }
+      description: Unique per user action (a UUID). Retries reuse it.
+    FaveoAgent:
+      in: header
+      name: X-Faveo-Agent
+      required: false
+      schema: { type: string, maxLength: 512 }
+      description: 'JSON such as {"id":12,"name":"Agent Name","email":"agent@example.com"}; informational only.'
+
+  responses:
+    Unauthenticated:
+      description: "`unauthenticated`: the token is missing, invalid, expired or revoked. Issue a new one under Settings > Helpdesk connections."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            success: false
+            message: Unauthenticated.
+            code: unauthenticated
+    NotFound:
+      description: "`not_found`"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Validation:
+      description: "Validation failed (`message` is `{field: error}`)"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, example: false }
+              message: { type: object, additionalProperties: { type: string } }
+    IdempotencyConflict:
+      description: "`idempotency_key_reused` or `request_in_progress`"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Envelope:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          description: An object, or an array for list endpoints (an empty list is `[]`, never `{}`).
+    Error:
+      type: object
+      required: [success, message]
+      properties:
+        success: { type: boolean, example: false }
+        message: { type: string }
+        code: { type: string, example: renewal_blocked }
+        data: { type: object }
+    PingResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            scopes: { type: array, items: { type: string } }
+            user:
+              type: object
+              properties:
+                id: { type: integer }
+                name: { type: string }
+                email: { type: string }
+            invoicing_version: { type: string }
+            api_version: { type: string, example: "2026-12" }
+            features:
+              type: object
+              additionalProperties: { type: boolean }
+              example: { scoped_tokens: true, licence_masking: true, exact_filters: true, organizations: true, customer_context: true, search: true, actions: true, idempotency: true, payment_links: true, immediate_cancel: false, webhooks: true }
+    MemberRole:
+      type: string
+      enum: [member, owner, billing_contact, technical_contact]
+    Organization:
+      type: object
+      description: An organisation as `GET /organizations` and `GET /organizations/{id}` return it.
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        slug: { type: string }
+        domains: { type: array, items: { type: string } }
+        account_manager:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            email: { type: string }
+        notes: { type: string, nullable: true }
+        source: { type: string, nullable: true }
+        external_refs:
+          type: array
+          description: Links to records in other systems; `[]` when there are none.
+          items:
+            type: object
+            properties:
+              system: { type: string, example: faveo }
+              system_label: { type: string, example: Faveo Helpdesk }
+              external_id: { type: string, example: "1207" }
+              external_url: { type: string, nullable: true }
+              linked_at: { type: string, format: date-time }
+              linked_by: { type: string, nullable: true, example: "api:token:3" }
+        members_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    OrganizationInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 2, maxLength: 191 }
+        domains: { type: array, maxItems: 50, items: { type: string } }
+        account_manager_id: { type: integer, nullable: true }
+        notes: { type: string, nullable: true }
+        external_refs:
+          type: object
+          description: "{system: external_id} in requests (the detail response lists link records instead, see Organization)"
+          additionalProperties: { type: string }
+          example: { faveo: "1207" }
+    OrganizationUpdate:
+      type: object
+      description: Any of the fields; `external_refs` is not accepted here.
+      properties:
+        name: { type: string, minLength: 2, maxLength: 191 }
+        domains: { type: array, maxItems: 50, items: { type: string } }
+        account_manager_id: { type: integer, nullable: true }
+        notes: { type: string, nullable: true }
+    WebhookEventName:
+      type: string
+      enum:
+        - "*"
+        - invoice.created
+        - invoice.paid
+        - invoice.partially_paid
+        - payment.failed
+        - subscription.expiring
+        - subscription.renewed
+        - subscription.expired
+        - subscription.cancelled
+        - order.created
+        - client.created
+        - client.updated
+        - organization.created
+        - organization.updated
+        - organization.deleted
+        - organization.member_added
+        - organization.member_removed
+    WebhookEvent:
+      description: |
+        Body of every webhook request. Headers: `X-Faveo-Event`, `X-Faveo-Delivery` (UUID, stable across
+        retries of one delivery; dedupe on it), `X-Faveo-Timestamp` (Unix seconds) and
+        `X-Faveo-Signature: v1=hex(hmac_sha256(secret, timestamp + "." + raw_body))`. Reject timestamps more
+        than 300 seconds away and compare signatures in constant time. Answer 2xx within 10 seconds; anything
+        else is retried after 1m, 5m, 30m, 2h, 6h and 12h. Payloads never carry licence codes, card data,
+        addresses or secrets.
+      type: object
+      required: [id, type, created_at, api_version, data]
+      properties:
+        id: { type: string, example: evt_01jf6d8c3m2x4k9q7w5e1r0t2y }
+        type: { $ref: "#/components/schemas/WebhookEventName" }
+        created_at: { type: string, format: date-time }
+        api_version: { type: string, example: "2026-12" }
+        data:
+          type: object
+          description: |
+            - `invoice.created`, `invoice.partially_paid`: `invoice`, `client`, `organizations`
+            - `invoice.paid`: `invoice`, `payment`, `client`, `organizations`
+            - `payment.failed`: `invoice`?, `order`?, `gateway`, `reason`, `client`, `organizations`
+            - `subscription.expiring`: `order`, `subscription`, `threshold` (30, 7 or 1), `client`, `organizations`
+            - `subscription.renewed`, `subscription.expired`: `order`, `subscription`, `client`, `organizations`
+            - `subscription.cancelled`: the same plus `cancelled_by` (helpdesk, client, admin, gateway) and `reason`
+            - `order.created`: `order`, `subscription`, `invoice`, `client`, `organizations`
+            - `client.created`, `client.updated`: `client`, `organizations`, `changed[]`
+            - `organization.*`: `organization` (id, name, domains, external_refs, deleted), `member`?, `changed[]`
+            - `ping`: `webhook_id`, `message`
+      example:
+        id: evt_01jf6d8c3m2x4k9q7w5e1r0t2y
+        type: invoice.paid
+        created_at: "2026-12-09T10:00:00Z"
+        api_version: "2026-12"
+        data:
+          invoice: { id: 5531, number: "INV-0331", status: success, type: renew, grand_total: "1180.00", paid: "1180.00", balance: "0.00", currency: USD, order_numbers: ["93744120"], admin_url: "https://billing.example.com/admin/invoices/5531" }
+          payment: { id: 3044, amount: "1180.00", currency: USD, method: stripe, status: success, date: "2026-12-09T09:59:58.000000Z" }
+          client: { id: 812, email: jane.doe@example.com, name: Jane Doe, company: Acme Ltd }
+          organizations: [{ id: 41, name: Acme Ltd, external_refs: { faveo: "1207" } }]

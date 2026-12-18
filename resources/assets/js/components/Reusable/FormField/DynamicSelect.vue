@@ -1,6 +1,6 @@
 <template>
     <div class="mb-3">
-        <label v-if="label" class="form-label fw-bold" :for="name">
+        <label v-if="label" :id="labelId" class="form-label fw-bold" :for="name">
             {{ label }}<span v-if="required" class="text-danger ms-1">*</span>
             <ToolTip v-if="tooltip" :message="tooltip" size="small" />
         </label>
@@ -30,6 +30,7 @@
             @search:blur="clearSearchQuery"
             @open="onOpen"
             @close="onClose"
+            @option:selected="onOptionSelected"
         >
             <template #option="option">
                 <slot name="option" v-bind="option">
@@ -123,8 +124,22 @@ let   page          = 1
 let   initialLoaded = false
 
 const hasNextPage = computed(() => Boolean(nextPageUrl.value && props.apiEndpoint))
+const labelId     = computed(() => `${props.name}-label`)
+
+// vue-select names its combobox "Search for option" and points the search box's aria-labelledby
+// at it, which hides the visible label from screen readers. Name both by the label instead.
+function nameControlsByLabel() {
+    const root = vsRef.value?.$el
+    if (!props.label || !root?.querySelectorAll) return
+    root.querySelectorAll('.vs__dropdown-toggle, .vs__search').forEach(el => el.setAttribute('aria-labelledby', labelId.value))
+}
+
+watch(() => props.label, () => nextTick(nameControlsByLabel))
 
 onMounted(() => {
+    nameControlsByLabel()
+    vsRef.value?.$el?.addEventListener?.('keydown', reopenOnKey, true)
+    vsRef.value?.$el?.addEventListener?.('click', keepFocusAfterClear, true)
     observer = new IntersectionObserver(([{ isIntersecting, target }]) => {
         if (!isIntersecting || isLoading.value || !hasNextPage.value) return
 
@@ -139,12 +154,44 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+    vsRef.value?.$el?.removeEventListener?.('keydown', reopenOnKey, true)
+    vsRef.value?.$el?.removeEventListener?.('click', keepFocusAfterClear, true)
     disconnectObserver()
     onSearch.cancel()
 })
 
 function dropdownShouldOpen({ noDrop, open }) {
     return !noDrop && open
+}
+
+// vue-select blurs its search box after a choice, which drops focus to the page (a keyboard user
+// pressing Enter loses their place). Focus goes back to the box with the list closed, as a
+// combobox should behave; typing or an arrow key opens the list again.
+function focus() {
+    const vs = vsRef.value
+    const search = vs?.searchEl
+    if (!search || props.disabled) return
+    search.focus() // vue-select opens the list on focus...
+    vs.open = false // ...so close it again before it renders.
+}
+
+function onOptionSelected() {
+    const search = vsRef.value?.searchEl
+    if (props.closeOnSelect && search && document.activeElement === search) nextTick(focus)
+}
+
+// "Clear Selected" (and a chip's "Deselect") disappears once pressed, which would drop focus to the
+// page: focus goes back to the search box, after vue-select has redrawn without the button.
+function keepFocusAfterClear(event) {
+    if (!event.target?.closest?.('.vs__clear, .vs__deselect')) return
+    Promise.resolve().then(() => nextTick(focus))
+}
+
+const PASSIVE_KEYS = ['Tab', 'Escape', 'Enter', 'Shift', 'Control', 'Alt', 'Meta']
+
+function reopenOnKey(event) {
+    const vs = vsRef.value
+    if (vs && !vs.open && event.target === vs.searchEl && !PASSIVE_KEYS.includes(event.key)) vs.open = true
 }
 
 async function onOpen() {
@@ -171,8 +218,14 @@ function disconnectObserver() {
     if (observer) observer.disconnect()
 }
 
+// Each request gets a number; only the latest one may update the list. A refresh (new search
+// or first open) never waits for a request in flight: otherwise a search typed while the first
+// page was loading was dropped, and the unfiltered first page then replaced what was typed.
+let requestSeq = 0
+
 function loadPage(isRefresh = false) {
-    if (!props.apiEndpoint || isLoading.value) return Promise.resolve(false)
+    if (!props.apiEndpoint || (isLoading.value && !isRefresh)) return Promise.resolve(false)
+    const seq = ++requestSeq
     isLoading.value = true
 
     return http.get(props.apiEndpoint, {
@@ -184,6 +237,7 @@ function loadPage(isRefresh = false) {
         },
     })
     .then(res => {
+        if (seq !== requestSeq) return false
         const resData     = res.data?.data ?? {}
         const key         = props.dataKey ?? 'data'
         const items       = resData[key] ?? resData.data ?? []
@@ -193,10 +247,10 @@ function loadPage(isRefresh = false) {
         return true
     })
     .catch(() => {
-        nextPageUrl.value = null
+        if (seq === requestSeq) nextPageUrl.value = null
         return false
     })
-    .finally(() => { isLoading.value = false })
+    .finally(() => { if (seq === requestSeq) isLoading.value = false })
 }
 
 function onValueChange(val) {
@@ -224,7 +278,10 @@ function reset() {
     searchQuery.value  = ''
     isLoading.value    = false
     initialLoaded      = false
+    requestSeq++ // drop answers to requests made before the reset
 }
+
+defineExpose({ focus })
 
 watch(() => props.value,    (val) => { selectedValue.value = val })
 watch(() => props.elements, (val) => { if (!props.apiEndpoint) listElements.value = [...val] })

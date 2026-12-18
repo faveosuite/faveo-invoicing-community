@@ -20,7 +20,26 @@ class LanguageController extends Controller
         $this->middleware(['auth', 'admin'], ['except' => ['getLanguageFile']]);
     }
 
+    /**
+     * Translation groups only staff ever see (organisations, Helpdesk integration). They are left out
+     * of the translator served to clients and guests, so the client panel never carries them.
+     */
+    public const ADMIN_ONLY_GROUPS = ['organizations', 'helpdesk', 'webhooks'];
+
     public function getLanguageFile(): void
+    {
+        $languageArray = $this->translatorArray(auth()->user()?->role === 'admin');
+
+        header('Content-Type: text/javascript');
+        header('Cache-Control: no-store');
+        echo 'translator = '.json_encode($languageArray).';';
+        exit;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function translatorArray(bool $isAdmin): array
     {
         $languages = array_unique([Lang::getFallback(), App::getLocale()]);
 
@@ -33,10 +52,7 @@ class LanguageController extends Controller
             $this->appendLicenseLanguage($lang, $languageArray);
         }
 
-        header('Content-Type: text/javascript');
-        header('Cache-Control: no-store');
-        echo 'translator = '.json_encode($languageArray).';';
-        exit;
+        return $isAdmin ? $languageArray : array_diff_key($languageArray, array_flip(self::ADMIN_ONLY_GROUPS));
     }
 
     /**

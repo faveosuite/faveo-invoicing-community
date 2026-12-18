@@ -66,6 +66,38 @@
                         </ul>
                     </li>
 
+                    <!-- ── Organisations (staff only) ─────────────────────── -->
+                    <li class="nav-item" :class="{ 'menu-open': isOpen('organizations') }">
+                        <a class="nav-link" :class="{ active: isGroupActive('/organizations') }"
+                           @click.prevent="toggleSection('organizations')">
+                            <i class="nav-icon fas fa-building"></i>
+                            <p>{{ __('organizations.organizations') }} <i class="nav-arrow fas fa-chevron-right"></i></p>
+                        </a>
+                        <ul class="nav nav-treeview">
+                            <li class="nav-item">
+                                <RouterLink to="/organizations" class="nav-link"
+                                            :class="{ active: isExact('/organizations') }"
+                                            active-class="" exact-active-class="">
+                                    <i class="nav-icon far fa-circle"></i><p>{{ __('organizations.all_organizations') }}</p>
+                                </RouterLink>
+                            </li>
+                            <li class="nav-item">
+                                <RouterLink to="/organizations/create" class="nav-link"
+                                            :class="{ active: isExact('/organizations/create') }"
+                                            active-class="" exact-active-class="">
+                                    <i class="nav-icon far fa-circle"></i><p>{{ __('organizations.add_new') }}</p>
+                                </RouterLink>
+                            </li>
+                            <li class="nav-item">
+                                <RouterLink to="/organizations/suggestions" class="nav-link"
+                                            :class="{ active: isExact('/organizations/suggestions') }"
+                                            active-class="" exact-active-class="">
+                                    <i class="nav-icon far fa-circle"></i><p>{{ __('organizations.suggestions') }}</p>
+                                </RouterLink>
+                            </li>
+                        </ul>
+                    </li>
+
                     <!-- ── Orders ──────────────────────────────────────────── -->
                     <li class="nav-item" :class="{ 'menu-open': isOpen('orders') }">
                         <a class="nav-link" :class="{ active: isGroupActive('/orders') }"
@@ -423,6 +455,7 @@ const openItems = ref(new Set())
 
 const routeGroupMap = {
     '/users':    'users',
+    '/organizations': 'organizations',
     '/orders':   'orders',
     '/invoices': 'invoices',
     '/pages':    'pages',

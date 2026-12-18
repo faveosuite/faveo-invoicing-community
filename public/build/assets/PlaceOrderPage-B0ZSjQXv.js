@@ -1,0 +1,1 @@
+export{t as default}from"./PlaceOrderPage-CrVFewP3.js";

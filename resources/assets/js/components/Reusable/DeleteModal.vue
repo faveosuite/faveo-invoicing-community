@@ -6,13 +6,23 @@
              itself - see ProductEdit.vue's versions-tab delete modal. -->
         <template v-if="showModal">
             <div class="modal-backdrop fade show"></div>
-            <div class="modal d-block" tabindex="-1" @mousedown.self="onClose">
+            <div
+                ref="dialogEl"
+                class="modal d-block"
+                tabindex="-1"
+                role="dialog"
+                aria-modal="true"
+                :aria-labelledby="titleId"
+                @mousedown.self="onClose"
+                @keydown.esc.stop.prevent="close"
+                @keydown.tab="trapFocus"
+            >
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
 
                         <div class="modal-header">
-                            <h5 class="modal-title">{{ title }}</h5>
-                            <button type="button" class="btn-close" @click="onClose" />
+                            <h5 :id="titleId" class="modal-title">{{ title }}</h5>
+                            <button type="button" class="btn-close" :aria-label="__('message.close')" @click="onClose" />
                         </div>
 
                         <div class="modal-body">
@@ -21,7 +31,7 @@
                         </div>
 
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" :disabled="loading" @click="onClose">
+                            <button ref="cancelEl" type="button" class="btn btn-secondary" :disabled="loading" @click="onClose">
                                 {{ __('message.cancel') }}
                             </button>
                             <ActionButton
@@ -42,7 +52,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import ActionButton from './ActionButton.vue'
@@ -64,6 +74,51 @@ const props = defineProps({
 const emit = defineEmits(['deleted'])
 
 const loading = ref(false)
+const dialogEl = ref(null)
+const cancelEl = ref(null)
+const titleId = `delete-modal-title-${Math.random().toString(36).slice(2, 10)}`
+
+// Keyboard users: focus moves into the dialog when it opens (Cancel, the safe choice), Tab stays
+// inside it, Escape closes it, and focus goes back to the button that opened it.
+let opener = null
+
+function close() {
+    if (!loading.value) props.onClose()
+}
+
+function focusables() {
+    return Array.from(dialogEl.value?.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])
+}
+
+function trapFocus(event) {
+    const items = focusables()
+    if (!items.length) return
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+    }
+}
+
+watch(() => props.showModal, async (open) => {
+    if (open) {
+        opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        await nextTick()
+        ;(cancelEl.value ?? dialogEl.value)?.focus()
+    } else if (opener) {
+        if (opener.isConnected) opener.focus()
+        opener = null
+    }
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+    if (opener?.isConnected) opener.focus()
+    opener = null
+})
 
 // Callers pass their own page's AppAlert name as componentName, expecting
 // the *success* message to surface there once the modal closes. Showing

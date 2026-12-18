@@ -21,6 +21,8 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Payment_log;
 use App\Policies\OrderPolicy;
+use App\Services\Helpdesk\LicenceMask;
+use App\Services\Helpdesk\RecordPresenter;
 use App\User;
 use Auth;
 use Exception;
@@ -164,7 +166,9 @@ class OrderController extends BaseOrderController
 
             $paginated = $query->paginate($limit);
 
-            $paginated->getCollection()->transform(function (Order $order): array {
+            $includeSubscription = in_array('subscription', explode(',', (string) $request->input('include', '')), true);
+
+            $paginated->getCollection()->transform(function (Order $order) use ($includeSubscription): array {
                 $user = $order->user;
                 if ($user && $user->country) {
                     $name = getCountryByCode($user->country) ?? $user->country;
@@ -208,6 +212,9 @@ class OrderController extends BaseOrderController
                     // ponytail: one invoice query per row — fine at page sizes; batch it if lists grow.
                     ...$this->renewFlags($order),
                     'user' => $user,
+                    // Recognisable but unusable: the full code is only on order/{id} for licence-rights callers.
+                    'licence_code_masked' => LicenceMask::mask($order->serial_key),
+                    ...($includeSubscription ? ['subscription' => $order->subscription ? RecordPresenter::subscription($order->subscription) : null] : []),
                 ];
             });
 
@@ -236,7 +243,7 @@ class OrderController extends BaseOrderController
         ];
     }
 
-    public function getOrder(int $id, LicenseService $licenseService): JsonResponse
+    public function getOrder(Request $request, int $id, LicenseService $licenseService): JsonResponse
     {
         $order = $this->order
             ->with([
@@ -266,10 +273,18 @@ class OrderController extends BaseOrderController
 
         $license = $licenseService->findByCode($order->serial_key);
 
+        // Integrations without licence rights (and ?mask_licence=1) get only the masked code.
+        $maskLicence = LicenceMask::shouldMask($request);
+        $licenceCode = $order->serial_key;
+        if ($maskLicence) {
+            $order->makeHidden('serial_key');
+        }
+
         return successResponse('', [
             'order' => $order,
             'license_details' => [
-                'licence_code' => $order->serial_key,
+                'licence_code' => $maskLicence ? null : $licenceCode,
+                'licence_code_masked' => LicenceMask::mask($licenceCode),
                 'expiry_dates' => $expiryDates,
                 // Last four digits of the license, 0 meaning unlimited — same
                 // derivation the orders list column uses.
@@ -298,9 +313,15 @@ class OrderController extends BaseOrderController
         try {
             $logs = Order::find($orderId)->installationLogs ?? collect();
 
-            $installationDetails = $logs->map(function ($log): array {
+            // Same rule as the orders list (Version column, Active / Inactive installation
+            // filters): checked in within the last ACTIVE_INSTALL_DAYS days. now()->diffInDays()
+            // is signed since Carbon 3, so a past date gave a negative number and every
+            // installation, however old, showed as Active.
+            $threshold = now()->subDays(OrderSearchController::ACTIVE_INSTALL_DAYS);
+
+            $installationDetails = $logs->map(function ($log) use ($threshold): array {
                 $lastActive = $log->installation_last_active_date;
-                $isActive = $lastActive && now()->diffInDays($lastActive) <= 7;
+                $isActive = $lastActive && $lastActive->greaterThanOrEqualTo($threshold);
 
                 return [
                     'path' => $log->installation_domain,
@@ -311,7 +332,9 @@ class OrderController extends BaseOrderController
                 ];
             })->values()->all();
 
-            return successResponse('', $installationDetails);
+            // Always a list: successResponse() drops an empty "data", and API callers (the
+            // Faveo Helpdesk app reads $.data) then got null instead of "no installations".
+            return response()->json(['success' => true, 'data' => $installationDetails]);
         } catch (Exception $exception) {
             \Logger::exception($exception);
 
