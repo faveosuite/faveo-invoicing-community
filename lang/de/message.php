@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Downloads abgebrochen',
     'download_tray_hint' => 'Große Dateien können eine Minute zur Vorbereitung brauchen',
     'download_meta_preparing' => 'Ihre Datei wird vorbereitet… :time',
-    'download_meta_progress' => ':percent% · :loaded von :total',
-    'download_meta_downloading_unknown' => 'Wird heruntergeladen…',
     'download_meta_ready' => 'Bereit – sehen Sie in den Browser-Downloads nach',
     'download_meta_failed' => 'Die Datei konnte nicht heruntergeladen werden. Bitte versuchen Sie es erneut.',
     'download_default_name' => 'Ihre Datei',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Backend\Http\Controllers\Github;
 
 use App\Http\Controllers\Github\GithubApiController;
+use App\License\Services\ProductBundleStampingService;
 use App\Model\Common\StatusSetting;
 use App\Model\Github\Github;
 use Illuminate\Http\Client\RequestException;
@@ -70,7 +71,7 @@ class GithubControllerTest extends DBTestCase
     {
         Github::firstOrCreate(['id' => 1], ['username' => 'test', 'password' => 'test']);
         Http::fake(['api.github.com/repos/owner/app/zipball/nope' => Http::response(['message' => 'Not Found'], 404)]);
-        $before = glob(sys_get_temp_dir().'/github_zipball_*');
+        $before = glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/github_zipball_*');
 
         try {
             resolve(GithubApiController::class)->downloadZipball('owner', 'app', 'nope');
@@ -79,7 +80,7 @@ class GithubControllerTest extends DBTestCase
             $this->assertSame(trans('message.file_not_exist'), $exception->getMessage());
         }
 
-        $this->assertSame($before, glob(sys_get_temp_dir().'/github_zipball_*'));
+        $this->assertSame($before, glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/github_zipball_*'));
     }
 
     public function test_post_settings_returns_error_when_credentials_invalid(): void

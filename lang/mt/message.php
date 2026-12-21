@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'It-tniżżil ġie kkanċellat',
     'download_tray_hint' => 'Fajls kbar jistgħu jieħdu minuta biex jiġu ppreparati',
     'download_meta_preparing' => 'Qed nippreparaw il-fajl tiegħek… :time',
-    'download_meta_progress' => ':percent% · :loaded minn :total',
-    'download_meta_downloading_unknown' => 'Qed jitniżżel…',
     'download_meta_ready' => 'Lest — iċċekkja t-tniżżil fil-browser',
     'download_meta_failed' => 'Ma setax jitniżżel dan il-fajl. Jekk jogħġbok erġa\' pprova.',
     'download_default_name' => 'Il-fajl tiegħek',

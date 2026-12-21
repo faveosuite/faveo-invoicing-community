@@ -45,12 +45,3 @@ export const findObjectByKey = (array, key, value) => {
 	return null
 }
 
-// Visitor's country for the phone field's default flag: the same lookup billing's phone field uses.
-export const getCountry = () =>
-	fetch('https://ipapi.co/json')
-		.then(r => r.json())
-		.then(d => {
-			const code = d?.country_code
-			if (!code || !/^[A-Za-z]{2}$/.test(code)) throw new Error('unable to fetch the country')
-			return code.toUpperCase()
-		})

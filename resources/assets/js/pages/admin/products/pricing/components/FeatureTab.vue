@@ -4,7 +4,7 @@
     <section class="card card-light pp-card">
         <div class="card-header pp-pad pp-row">
             <div>
-                <h2>{{ __(trialOnly ? 'message.pricing_trial_features' : 'message.pricing_matrix_title') }}</h2>
+                <h2 class="pp-row" :id="trialOnly ? 'trial-features-heading' : 'features-heading'"><i class="fas fa-th-large text-primary" aria-hidden="true"></i>{{ __(trialOnly ? 'message.pricing_trial_features' : 'message.pricing_matrix_title') }}<span class="pp-note">{{ features.length }}</span></h2>
                 <p>{{ __('message.pricing_features_help') }}</p>
             </div>
             <div class="pp-row ms-auto">
@@ -22,8 +22,8 @@
                    :choices="HOW" :choiceTitle="__('message.pricing_how_title')" :listTitle="__('message.pricing_pick_features')" :note="sellNote"
                    :addLabel="n => __('message.pricing_add_features_count', { count: n })" @pick="(ids, how) => add(ids, how === 'addon')" @close="picking = null" />
 
-        <div v-if="!groups.length" class="pp-empty"><b>{{ __('message.plan_features_none_yet') }}</b></div>
-        <div v-else class="pp-scroll">
+        <div v-if="!groups.length" class="pp-empty"><i class="fas fa-th-large" aria-hidden="true"></i><b>{{ __('message.plan_features_none_yet') }}</b></div>
+        <div v-else class="pp-scroll" tabindex="0" role="region" :aria-labelledby="trialOnly ? 'trial-features-heading' : 'features-heading'">
             <table class="pp-table" :style="{ '--cols': columns.length }" :class="{ 'pp-compact': columns.length > 3 }">
                 <thead>
                     <tr>
@@ -33,9 +33,9 @@
                     </tr>
                 </thead>
                 <tbody v-for="g in groups" :key="g.name">
-                    <tr class="pp-group"><th :colspan="columns.length + 2" scope="colgroup"><span>{{ g.name }}</span></th></tr>
+                    <tr class="pp-group"><th :colspan="columns.length + 2" scope="colgroup"><span><i class="fas fa-layer-group me-1" aria-hidden="true"></i>{{ g.name }}</span></th></tr>
                     <tr v-for="f in g.items" :key="f.id">
-                        <td><b>{{ f.label }}</b> <span v-if="!f.is_active" class="pp-tag gray">{{ __('message.entitlement_archived') }}</span></td>
+                        <th scope="row"><b>{{ f.label }}</b> <span v-if="!f.is_active" class="pp-tag gray">{{ __('message.entitlement_archived') }}</span></th>
                         <td v-for="c in columns" :key="c.key" :data-label="c.label" :class="{ 'pp-trial': c.key === 'trial' }">
                             <small v-if="f.type === 'date' && c.key === 'trial'">{{ __('message.pricing_ends_with_trial') }}</small>
                             <DateCell v-else-if="f.type === 'date'" :p="p" :d="f" :r="c" :tried="tried" />

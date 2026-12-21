@@ -237,7 +237,7 @@ class SocialAuthController extends BaseAuthController
     private function createUser(Request $request, array $signup): User
     {
         $location = getLocation();
-        $state = getStateByCode((string) ($location['iso_code'] ?? ''), (string) ($location['state'] ?? ''));
+        $state = getStateByCode($location['iso_code'], $location['state']);
         $managerSettings = ManagerSetting::whereIn('manager_role', ['account', 'sales'])->pluck('auto_assign', 'manager_role');
 
         $user = new User;
@@ -248,14 +248,14 @@ class SocialAuthController extends BaseAuthController
             'user_name' => strip_tags((string) $request->input('email')),
             'company' => strip_tags((string) $request->input('company')),
             'address' => strip_tags((string) $request->input('address')),
-            'country' => $request->input('country') ?: ($location['iso_code'] ?? null),
+            'country' => $request->input('country') ?: $location['iso_code'],
             'mobile' => ltrim((string) $request->input('mobile'), '0'),
             'mobile_code' => $request->input('mobile_code'),
             'mobile_country_iso' => $request->input('mobile_country_iso'),
             'state' => $state['id'],
-            'town' => $location['city'] ?? null,
-            'ip' => $location['ip'] ?? $request->ip(),
-            'timezone_id' => (int) getTimezoneByName($location['timezone'] ?? ''),
+            'town' => $location['city'],
+            'ip' => $location['ip'],
+            'timezone_id' => (int) getTimezoneByName($location['timezone']),
             'referrer' => Referer::get(),
             'profile_pic' => '',
             // No password: the user signs in through the provider, or uses "forgot password" to set one.

@@ -25,10 +25,8 @@
                     <div class="min-w-0 grow">
                         <div class="truncate text-sm font-medium text-ink-1">{{ item.name }}</div>
                         <div v-if="isActiveDownload(item)" class="my-1 h-2 overflow-hidden rounded-full bg-rule-soft" role="progressbar"
-                             :aria-label="item.name" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent(item) ?? undefined">
-                            <div class="h-full rounded-full bg-portal-header transition-[width]"
-                                 :class="{ 'w-full animate-pulse': percent(item) === null }"
-                                 :style="percent(item) === null ? undefined : { width: percent(item) + '%' }"></div>
+                             :aria-label="item.name">
+                            <div class="h-full w-full animate-pulse rounded-full bg-portal-header"></div>
                         </div>
                         <div class="truncate text-xs" :class="item.status === 'failed' ? 'text-state-bad-ink' : 'text-ink-3'">{{ meta(item) }}</div>
                     </div>
@@ -52,7 +50,7 @@ import {
 } from '@/core/composables/useDownload'
 import { useDownloadTray } from '@/core/composables/useDownloadTray'
 
-const { active, headerTitle, percent, meta } = useDownloadTray()
+const { active, headerTitle, meta } = useDownloadTray()
 
 function iconFor(name) {
     const ext = (name ?? '').split('.').pop().toLowerCase()

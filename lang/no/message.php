@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Nedlastinger avbrutt',
     'download_tray_hint' => 'Store filer kan bruke et minutt på å bli klare',
     'download_meta_preparing' => 'Forbereder filen din… :time',
-    'download_meta_progress' => ':percent% · :loaded av :total',
-    'download_meta_downloading_unknown' => 'Laster ned…',
     'download_meta_ready' => 'Klar — sjekk nedlastingene i nettleseren',
     'download_meta_failed' => 'Kunne ikke laste ned filen. Prøv igjen.',
     'download_default_name' => 'Filen din',

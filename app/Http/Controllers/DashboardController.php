@@ -7,175 +7,41 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Payment\Currency;
 use App\Model\Product\Product;
+use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\User;
-use Carbon\Carbon;
-use DateTime;
 use DB;
-use Exception;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 
 class DashboardController extends Controller
 {
-    /**
-     * Calculates total sales.
-     *
-     * @param  $allowedCurrencies  The currency in which total needs to be calculated
-     */
-    public function getTotalSales(mixed $allowedCurrencies): float|int
-    {
-        $total = Invoice::leftJoin('payment_invoice', 'invoices.id', '=', 'payment_invoice.invoice_id')
-            ->where('invoices.currency', $allowedCurrencies)
-            ->where('invoices.status', '!=', 'pending')
-            ->pluck('payment_invoice.amount')->all();
+    /** Dashboard cards show the top rows only; each card's "View all" opens the full list. */
+    private const LIST_LIMIT = 10;
 
-        return array_sum($total);
+    /**
+     * The currencies the sales boxes show: the default one, then the dashboard one if it differs.
+     *
+     * @return list<string>
+     */
+    private function dashboardCurrencies(): array
+    {
+        $default = Setting::where('id', 1)->value('default_currency');
+        $dashboard = Currency::where('dashboard_currency', 1)->value('code');
+
+        return array_values(array_unique(array_filter([$default, $dashboard])));
     }
 
     /**
-     * Calculates yearly sales.
-     *
-     * @param  $allowedCurrencies  The currency in which yearly sales needs to be calculated
-     */
-    public function getYearlySales(mixed $allowedCurrencies): float|int
-    {
-        $currentYear = date('Y');
-        $yearlytotal = Invoice::leftJoin('payment_invoice', 'invoices.id', '=', 'payment_invoice.invoice_id')
-            ->whereYear('invoices.date', '=', $currentYear)
-            ->where('invoices.currency', $allowedCurrencies)
-            ->where('invoices.status', '!=', 'pending')
-            ->pluck('payment_invoice.amount')->all();
-
-        return array_sum($yearlytotal);
-    }
-
-    /**
-     * Calculates monthly sales.
-     *
-     * @param  $allowedCurrencies  Currency in which monthly sales needs to be calculated
-     */
-    public function getMonthlySales(mixed $allowedCurrencies): float|int
-    {
-        $currentMonth = date('m');
-        $currentYear = date('Y');
-        $total = Invoice::leftJoin('payment_invoice', 'invoices.id', '=', 'payment_invoice.invoice_id')
-            ->whereYear('invoices.date', '=', $currentYear)->whereMonth('invoices.date', '=', $currentMonth)
-            ->where('invoices.currency', $allowedCurrencies)
-            ->where('invoices.status', '!=', 'pending')
-            ->pluck('payment_invoice.amount')->all();
-
-        return array_sum($total);
-    }
-
-    /**
-     * List of products sold in past $noOfDays days. If no parameter is passed, it will give all products.
-     *
-     *
-     * @throws Exception
-     */
-    public function getSoldProducts(?int $noOfDays = null): mixed
-    {
-        // ASSUMING THIS CODE WON"T STAY ALIVE TILL year 3000
-        $dateBefore = $noOfDays ? new Carbon(sprintf('-%s days', $noOfDays))->toDateTimeString() : Date::now()->startOfMillennium()->toDateTimeString();
-
-        return Order::join('products', 'products.id', '=', 'orders.product')
-            ->select(DB::raw('COUNT(*) as order_count'), 'products.id as product_id', // NOSONAR - Laravel column/cast list, repeated by design
-                'orders.created_at as order_created_at', 'products.image as product_image', 'products.name as product_name')
-            ->where('order_status', 'executed')
-            ->where('orders.created_at', '>', $dateBefore)
-            ->orderBy('order_count', 'desc')
-            ->orderBy('orders.created_at', 'desc')
-            ->groupBy('products.id')
-            ->get()->map(function ($element) {
-                // product_image already set on element
-                $element->order_created_at = getTimeInLoggedInUserTimeZone($element->order_created_at); // @phpstan-ignore property.notFound, property.notFound
-
-                return $element;
-            });
-    }
-
-    /**
-     * List of orders of past 30 days.
-     */
-    public function getRecentOrders(): mixed
-    {
-        $dateBefore = new Carbon('-30 days')->toDateTimeString();
-
-        return Order::with('user:id,first_name,last_name,email,user_name')
-            ->join('products', 'products.id', '=', 'orders.product')
-            ->select('products.id as product_id', 'orders.created_at as order_created_at', 'number as order_number', 'client', 'orders.id as order_id', 'products.name as product_name')
-            ->where('orders.created_at', '>', $dateBefore)
-            ->where('price_override', '>', 0)
-            ->orderBy('orders.id', 'desc')
-            ->get()->map(function ($element) {
-                $element->order_created_at = getDateHtml($element->order_created_at); // @phpstan-ignore property.notFound, property.notFound
-
-                $element->client_name = $element->user ? $element->user->first_name.' '.$element->user->last_name : User::onlyTrashed()->find($element->client)?->first_name.' '.User::onlyTrashed()->find($element->client)?->last_name; // @phpstan-ignore property.notFound
-
-                $element->client_profile_link = url('admin/users/'.$element->client); // @phpstan-ignore property.notFound
-                unset($element->user);
-
-                return $element;
-            });
-    }
-
-    /**
-     * List of orders expiring in next 30 days.
-     *
-     * @param  bool  $past30Days
-     *
-     * @throws Exception
-     */
-    public function getExpiringSubscriptions($past30Days = false): mixed
-    {
-        $today = Date::now()->endOfDay();
-
-        $baseQuery = Subscription::with('user:id,first_name,last_name,email,user_name')
-            ->join('orders', 'subscriptions.order_id', '=', 'orders.id')
-            ->join('products', 'products.id', '=', 'orders.product')
-            ->select('subscriptions.id', 'products.id as product_id', 'orders.number as order_number', 'orders.id as order_id',
-                'products.name as product_name', DB::raw(Subscription::termEndSql().' as subscription_ends_at'), 'user_id')
-            ->where('price_override', '>', 0);
-
-        if ($past30Days) {
-            // Feature ends are whole days: a window counts its first and last day in full.
-            $baseQuery->whereRaw(Subscription::termEndSql().' between ? and ?', [now()->subMonth()->startOfDay()->toDateTimeString(), $today]);
-        } else {
-            $baseQuery->whereRaw(Subscription::termEndSql().' between ? and ?', [$today, now()->addMonth()->endOfDay()->toDateTimeString()]);
-        }
-
-        $baseQuery->latest('subscription_ends_at')
-            ->groupBy('subscriptions.id');
-
-        return $baseQuery->get()->map(function ($element) {
-            $element->client_name = $element->user ? $element->user->first_name.' '.$element->user->last_name : User::onlyTrashed()->find($element->user_id)?->first_name.' '.User::onlyTrashed()->find($element->user_id)?->last_name; // @phpstan-ignore property.notFound
-            $element->client_profile_link = url('admin/users/'.$element->user_id); // @phpstan-ignore property.notFound
-            $element->order_link = config('app.url').'/orders/'.$element->order_id; // @phpstan-ignore property.notFound
-            $element->days_difference = date_diff(now()->startOfDay(), (new DateTime($element->subscription_ends_at))->setTime(0, 0))->format('%a days'); // calendar days // @phpstan-ignore property.notFound, property.notFound
-            $element->subscription_ends_at = getDateHtml($element->subscription_ends_at); // @phpstan-ignore property.notFound, property.notFound
-            unset($element->user);
-
-            return $element;
-        });
-    }
-
-    /**
+     * @param  list<string>  $currencies
      * @param  array<mixed>  $totals
      * @return array<mixed>
      */
-    private function formatCurrencyTotals(array $totals): array
+    private function formatCurrencyTotals(array $currencies, array $totals): array
     {
-        $defaultCurrency = Setting::where('id', 1)->value('default_currency');
-        $dashboardCurrency = Currency::where('dashboard_currency', 1)->value('code');
-
         $result = [];
-
-        if ($defaultCurrency) {
-            $result[$defaultCurrency] = $totals[$defaultCurrency] ?? 0;
-        }
-
-        if ($dashboardCurrency && $dashboardCurrency !== $defaultCurrency) {
-            $result[$dashboardCurrency] = $totals[$dashboardCurrency] ?? 0;
+        foreach ($currencies as $currency) {
+            $result[$currency] = $totals[$currency] ?? 0;
         }
 
         return $result;
@@ -186,11 +52,13 @@ class DashboardController extends Controller
      */
     public function dashboard(): array
     {
+        $currencies = $this->dashboardCurrencies();
+
         return [
-            'totalSales' => $this->formatCurrencyTotals($this->getTotalSalesByCurrency()->toArray()),
-            'yearlySales' => $this->formatCurrencyTotals($this->getYearlySalesByCurrency()->toArray()),
-            'monthlySales' => $this->formatCurrencyTotals($this->getMonthlySalesByCurrency()->toArray()),
-            'pendingPayments' => $this->formatCurrencyTotals($this->getAllPendingPayments()->toArray()),
+            'totalSales' => $this->formatCurrencyTotals($currencies, $this->getTotalSalesByCurrency()->toArray()),
+            'yearlySales' => $this->formatCurrencyTotals($currencies, $this->getYearlySalesByCurrency()->toArray()),
+            'monthlySales' => $this->formatCurrencyTotals($currencies, $this->getMonthlySalesByCurrency()->toArray()),
+            'pendingPayments' => $this->formatCurrencyTotals($currencies, $this->getAllPendingPayments()->toArray()),
             'productInstalledRate' => $this->getLastNoOfDaysInstallation(30),
             'paidOrderRate' => $this->getConversionRateByDays(30),
 
@@ -207,13 +75,16 @@ class DashboardController extends Controller
 
     private function getUsersWithMobileAndEmailActivation(int $days): mixed
     {
-        return User::where('mobile_verified', 1)
+        // Only what the card shows; email feeds the avatar fallback in User::profilePic()
+        return User::select('id', 'first_name', 'last_name', 'email', 'profile_pic', 'created_at')
+            ->where('mobile_verified', 1)
             ->where('email_verified', 1)
             ->whereBetween('created_at', [
                 Date::now()->subDays($days)->startOfDay(),
                 Date::now()->endOfDay(),
             ])
             ->orderByDesc('created_at')
+            ->limit(self::LIST_LIMIT)
             ->get();
     }
 
@@ -237,6 +108,8 @@ class DashboardController extends Controller
                 Date::now()->subDay()->endOfDay(),
             ])
             ->orderBy('days_expired')
+            ->orderBy('id')
+            ->limit(self::LIST_LIMIT)
             ->get();
     }
 
@@ -260,11 +133,16 @@ class DashboardController extends Controller
                 Date::now()->addDays($days)->endOfDay(),
             ])
             ->orderBy('days_to_expire')
+            ->orderBy('id')
+            ->limit(self::LIST_LIMIT)
             ->get();
     }
 
     public function getClientsUsingOldVersion(): mixed
     {
+        // The newest upload of each product, looked up once rather than once per subscription
+        $latestUploads = ProductUpload::groupBy('product_id')->selectRaw('MAX(id) as id')->pluck('id');
+
         // Fetch subscriptions whose product/version exists in outdated uploads
         return Subscription::select(
             'id',
@@ -274,12 +152,12 @@ class DashboardController extends Controller
             'product_id',
             'version'
         )
-            ->whereExists(function ($query): void {
+            ->whereExists(function ($query) use ($latestUploads): void {
                 $query->selectRaw('1')
                     ->from('product_uploads as pu')
                     ->whereColumn('pu.product_id', 'subscriptions.product_id')
                     ->whereColumn('pu.version', 'subscriptions.version')
-                    ->whereRaw('pu.id NOT IN (SELECT MAX(id) FROM product_uploads GROUP BY product_id)');
+                    ->whereNotIn('pu.id', $latestUploads);
             })
             ->with([
                 'user:id,first_name,last_name',
@@ -289,6 +167,7 @@ class DashboardController extends Controller
                 $query->where('price_override', '>', 0);
             })
             ->orderBy('id', 'desc')
+            ->limit(self::LIST_LIMIT)
             ->get();
     }
 
@@ -312,6 +191,7 @@ class DashboardController extends Controller
                 Date::now()->subDay()->endOfDay(),
             ])
             ->orderBy('id', 'desc')
+            ->limit(self::LIST_LIMIT)
             ->get();
     }
 
@@ -364,6 +244,15 @@ class DashboardController extends Controller
      */
     public function getLastNoOfDaysInstallation(int $days): array
     {
+        // Slow (it walks every installation) and changes slowly: cache it briefly.
+        return Cache::remember("dashboard.installed_rate.$days", now()->addMinutes(10), fn (): array => $this->installedRate($days));
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function installedRate(int $days): array
+    {
         $startDate = Date::now()->subDays($days)->startOfDay();
         $endDate = Date::now()->subDay()->endOfDay();
 
@@ -393,13 +282,13 @@ class DashboardController extends Controller
         $startDate = Date::now()->subDays($days)->startOfDay();
         $endDate = Date::now()->subDay()->endOfDay();
 
-        // Total orders in the period
-        $allOrders = Order::whereBetween('created_at', [$startDate, $endDate])->count();
-
-        // Paid orders in the same period
-        $paidOrders = Order::whereBetween('created_at', [$startDate, $endDate])
-            ->where('price_override', '>', 0)
-            ->count();
+        // All orders in the period, and the paid ones among them, in one pass
+        $counts = Order::whereBetween('created_at', [$startDate, $endDate])
+            ->selectRaw('COUNT(*) as all_orders, COALESCE(SUM(price_override > 0), 0) as paid_orders')
+            ->toBase()
+            ->first();
+        $allOrders = (int) $counts?->all_orders;
+        $paidOrders = (int) $counts?->paid_orders;
 
         $rate = $allOrders ? ($paidOrders / $allOrders * 100) : 0;
 
@@ -424,6 +313,7 @@ class DashboardController extends Controller
             ->withSum('allocations', 'amount')
             ->whereBetween('date', [$fromDate, $toDate])
             ->orderByDesc('date')
+            ->limit(self::LIST_LIMIT)
             ->get([
                 'id',
                 'number',
@@ -476,6 +366,7 @@ class DashboardController extends Controller
             ->having('order_count', '>', 0)
             ->orderByDesc('order_count')
             ->orderByDesc('latest_order_created_at')
+            ->limit(self::LIST_LIMIT)
             ->get();
     }
 }

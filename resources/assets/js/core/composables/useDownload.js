@@ -3,97 +3,103 @@ import { __ } from '@/plugins/i18n'
 
 // Shared state for the download tray (DownloadTray.vue), Google-Drive style. Module-level so a
 // download started on any page shows in the one tray. Each item moves through:
-//   preparing   – waiting for the server, which builds/stamps the file (time unknown)
-//   downloading – bytes arriving (real % when the server sends Content-Length)
-//   started     – handed to the browser, which saves it ("see your browser downloads")
-//   failed      – server refused or the request broke; message shown, can retry
-//   cancelled   – the customer cancelled it
+//   preparing – waiting for the server to start sending the file
+//   started   – the browser is downloading it ("see your browser downloads")
+//   failed    – server refused or the request broke; message shown, can retry
+//   cancelled – the customer cancelled it
 export const downloadTray = reactive({
     items:     [],
     open:      false,
     collapsed: false,
 })
 
-const ACTIVE = ['preparing', 'downloading']
-export const isActiveDownload = (item) => ACTIVE.includes(item.status)
+export const isActiveDownload = (item) => item.status === 'preparing'
+
+// Longest the tray waits for a file to start arriving before calling it failed.
+const START_TIMEOUT = 5 * 60 * 1000
+const POLL = 300
 
 let nextId = 0
 
-function filenameFrom(response) {
-    const disposition = response.headers.get('content-disposition') ?? ''
-    const match       = disposition.match(/filename="([^"]+)"|filename=([^;]+)/i)
-
-    return (match?.[1] ?? match?.[2])?.trim() ?? null
+// download_<id> is set by the file's response (DownloadStartedCookie): the file has started
+// arriving. Its value is the file's name. Read once, then removed; null until it is set.
+function startedCookie(id) {
+    const prefix = `download_${id}=`
+    const cookie = document.cookie.split('; ').find(c => c.startsWith(prefix))
+    if (cookie === undefined) return null
+    document.cookie = `download_${id}=; Max-Age=0; path=/`
+    try { return decodeURIComponent(cookie.slice(prefix.length)) } catch { return '' }
 }
 
-async function readWithProgress(response, item) {
-    item.status = 'downloading'
-    item.total  = Number(response.headers.get('content-length')) || 0
+// The file is downloaded by the browser itself (its own download bar, straight to disk): the
+// link opens in a hidden frame. A file never loads a page in that frame, so a page loading
+// there is an answer instead of the file: the server's JSON error, or the login page.
+function run(item) {
+    item.frame?.remove()
+    clearInterval(item.timer)
+    Object.assign(item, { status: 'preparing', startedAt: Date.now(), error: '' })
 
-    if (!response.body?.getReader) return response.blob()
+    const id  = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+    const url = new URL(item.url, window.location.href)
+    url.searchParams.set('dl', id)
 
-    const reader = response.body.getReader()
-    const chunks = []
-    for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        chunks.push(value)
-        item.loaded += value.length
-    }
+    const frame = document.createElement('iframe')
+    frame.hidden = true
+    item.frame = frame
 
-    return new Blob(chunks, { type: response.headers.get('content-type') ?? '' })
-}
-
-// No progress for these: the browser's own download bar shows it.
-function handToBrowser(item) {
-    const a = document.createElement('a')
-    a.href  = item.url
-    a.click()
-    item.status = 'started'
-}
-
-async function run(item) {
-    Object.assign(item, { status: 'preparing', startedAt: Date.now(), loaded: 0, total: 0, error: '' })
-    item.controller = new AbortController()
-
-    try {
-        // Don't follow redirects: an expired session redirects to the login page, whose HTML
-        // would otherwise be saved as the "downloaded" file.
-        const response = await fetch(item.url, { signal: item.controller.signal, redirect: 'manual' })
-
-        if (response.type === 'opaqueredirect') {
-            handToBrowser(item) // the browser follows it (e.g. to login) itself
-            return
+    return new Promise((resolve) => {
+        const settle = (patch) => {
+            clearInterval(item.timer)
+            Object.assign(item, patch)
+            resolve()
         }
 
-        if (! response.ok) {
-            const json = await response.json().catch(() => ({}))
-            Object.assign(item, { status: 'failed', error: json.message ?? __('message.download_meta_failed') })
-            return
-        }
+        let name = null
+        item.timer = setInterval(() => {
+            if (item.status !== 'preparing') {
+                settle({}) // cancelled
+            } else if ((name = startedCookie(id)) !== null) {
+                settle(name ? { status: 'started', name } : { status: 'started' })
+                setTimeout(() => frame.remove(), 60000) // the browser owns the download by now
+            } else if (Date.now() - item.startedAt > START_TIMEOUT) {
+                frame.remove()
+                settle({ status: 'failed', error: __('message.download_meta_failed') })
+            }
+        }, POLL)
 
-        const filename = filenameFrom(response)
-        if (filename) item.name = filename
-        const blob = await readWithProgress(response, item)
+        frame.addEventListener('load', () => {
+            if (item.frame !== frame || item.status === 'cancelled') return
 
-        const a    = document.createElement('a')
-        a.href     = URL.createObjectURL(blob)
-        a.download = filename ?? 'download.zip'
-        a.click()
-        URL.revokeObjectURL(a.href)
+            let text = null
+            let path = null
+            try {
+                text = frame.contentDocument?.body?.textContent ?? null
+                path = frame.contentWindow?.location?.pathname ?? null
+            } catch { /* another site's page */ }
 
-        item.status = 'started'
-    } catch {
-        // An abort lands here too — keep the "cancelled" the cancel action already set.
-        if (item.status !== 'cancelled') {
-            Object.assign(item, { status: 'failed', error: __('message.download_meta_failed') })
-        }
-    }
+            let json = null
+            try { json = JSON.parse(text ?? '') } catch { /* not JSON */ }
+            frame.remove()
+
+            if (typeof json?.message === 'string' && json.message !== '') {
+                settle({ status: 'failed', error: json.message })
+            } else if (json === null && path !== null && path !== url.pathname) {
+                // Sent to another page of this app, e.g. login after the session expired: open it.
+                window.location.assign(item.url)
+                settle({ status: 'started' })
+            } else {
+                settle({ status: 'failed', error: __('message.download_meta_failed') })
+            }
+        })
+
+        frame.src = url.href
+        document.body.appendChild(frame)
+    })
 }
 
 export function cancelDownload(item) {
     item.status = 'cancelled'
-    item.controller?.abort()
+    item.frame?.remove()
 }
 
 export function retryDownload(item) {

@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Загрузки отменены',
     'download_tray_hint' => 'Подготовка больших файлов может занять минуту',
     'download_meta_preparing' => 'Подготовка файла… :time',
-    'download_meta_progress' => ':percent% · :loaded из :total',
-    'download_meta_downloading_unknown' => 'Загрузка…',
     'download_meta_ready' => 'Готово — проверьте загрузки браузера',
     'download_meta_failed' => 'Не удалось загрузить файл. Повторите попытку.',
     'download_default_name' => 'Ваш файл',

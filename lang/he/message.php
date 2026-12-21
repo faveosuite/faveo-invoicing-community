@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'ההורדות בוטלו',
     'download_tray_hint' => 'הכנת קבצים גדולים עשויה להימשך דקה',
     'download_meta_preparing' => 'מכין את הקובץ שלך… :time',
-    'download_meta_progress' => ':percent% · :loaded מתוך :total',
-    'download_meta_downloading_unknown' => 'מוריד…',
     'download_meta_ready' => 'מוכן — בדוק את ההורדות בדפדפן',
     'download_meta_failed' => 'לא ניתן להוריד את הקובץ. נסה שוב.',
     'download_default_name' => 'הקובץ שלך',

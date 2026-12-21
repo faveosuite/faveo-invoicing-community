@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Downloads geannuleerd',
     'download_tray_hint' => 'Grote bestanden kunnen een minuut nodig hebben om voor te bereiden',
     'download_meta_preparing' => 'Je bestand wordt voorbereid… :time',
-    'download_meta_progress' => ':percent% · :loaded van :total',
-    'download_meta_downloading_unknown' => 'Downloaden…',
     'download_meta_ready' => 'Klaar — bekijk de downloads van je browser',
     'download_meta_failed' => 'Dit bestand kon niet worden gedownload. Probeer het opnieuw.',
     'download_default_name' => 'Je bestand',

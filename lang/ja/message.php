@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'ダウンロードはキャンセルされました',
     'download_tray_hint' => '大きなファイルは準備に1分ほどかかることがあります',
     'download_meta_preparing' => 'ファイルを準備しています… :time',
-    'download_meta_progress' => ':percent% · :total 中 :loaded',
-    'download_meta_downloading_unknown' => 'ダウンロード中…',
     'download_meta_ready' => '準備完了 — ブラウザのダウンロードを確認してください',
     'download_meta_failed' => 'このファイルをダウンロードできませんでした。もう一度お試しください。',
     'download_default_name' => 'ファイル',

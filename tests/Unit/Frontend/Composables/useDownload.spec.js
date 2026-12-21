@@ -6,149 +6,158 @@ import {
     useDownload, downloadTray, cancelDownload, retryDownload, cancelAllDownloads, closeDownloadTray,
 } from '@/core/composables/useDownload.js'
 
-const ok = (headers = {}, extra = {}) => ({
-    ok: true,
-    blob: () => Promise.resolve(new Blob(['file content'])),
-    headers: { get: (h) => headers[h] ?? null },
-    ...extra,
-})
+// The hidden frame the download opens in (not attached for real, so jsdom loads nothing).
+let frames
+const frame = () => frames[frames.length - 1]
+const dlId = () => new URL(frame().src).searchParams.get('dl')
+
+// What the server does when the file starts arriving (DownloadStartedCookie).
+const fileStarts = (name = 'helpdesk-v1.zip') => {
+    document.cookie = `download_${dlId()}=${encodeURIComponent(name)}; path=/`
+    jest.advanceTimersByTime(300)
+}
+
+// A page loading in the frame instead of the file: the server's JSON error, or another page.
+const pageLoads = ({ text = '', path = new URL(frame().src).pathname, crossOrigin = false } = {}) => {
+    const f = frame()
+    Object.defineProperty(f, 'contentDocument', {
+        get: () => { if (crossOrigin) throw new Error('blocked'); return { body: { textContent: text } } },
+    })
+    Object.defineProperty(f, 'contentWindow', { get: () => (crossOrigin ? null : { location: { pathname: path } }) })
+    f.dispatchEvent(new Event('load'))
+}
 
 describe('useDownload', () => {
-    let anchor
-
     beforeEach(() => {
+        jest.useFakeTimers()
         Object.assign(downloadTray, { items: [], open: false, collapsed: false })
-        globalThis.fetch = jest.fn()
-        globalThis.URL.createObjectURL = jest.fn(() => 'blob:url')
-        globalThis.URL.revokeObjectURL = jest.fn()
-        anchor = { href: '', download: '', click: jest.fn() }
-        jest.spyOn(document, 'createElement').mockImplementation(() => anchor)
+        frames = []
+        jest.spyOn(document.body, 'appendChild').mockImplementation(el => { frames.push(el); return el })
+        delete window.location
+        window.location = { href: 'http://localhost/orders', assign: jest.fn() }
     })
 
-    afterEach(() => jest.restoreAllMocks())
+    afterEach(() => {
+        jest.useRealTimers()
+        jest.restoreAllMocks()
+    })
 
-    it('saves the file under the server filename and marks it started', async () => {
-        globalThis.fetch.mockResolvedValue(ok({ 'content-disposition': 'attachment; filename="report.zip"' }))
+    it('opens the link in a hidden frame and marks it started when the file arrives', async () => {
+        const done = useDownload().downloadFile('/pdf?invoiceid=7', 'Invoice #7')
 
-        await useDownload().downloadFile('/api/download/file', 'Helpdesk v1')
-
-        expect(fetch).toHaveBeenCalledWith('/api/download/file', expect.objectContaining({ signal: expect.anything() }))
-        expect(anchor.download).toBe('report.zip')
-        expect(anchor.click).toHaveBeenCalled()
+        const asked = new URL(frame().src)
+        expect(frame().tagName).toBe('IFRAME')
+        expect(frame().hidden).toBe(true)
+        expect(asked.pathname).toBe('/pdf')
+        expect(asked.searchParams.get('invoiceid')).toBe('7') // existing query kept
+        expect(asked.searchParams.get('dl')).toMatch(/^[A-Za-z0-9]{8,40}$/)
         expect(downloadTray.open).toBe(true)
-        expect(downloadTray.items[0]).toMatchObject({ name: 'report.zip', status: 'started' })
-    })
+        expect(downloadTray.items[0]).toMatchObject({ name: 'Invoice #7', status: 'preparing' })
 
-    it('hands a redirected download (expired session → login) to the browser instead of saving it', async () => {
-        globalThis.fetch.mockResolvedValue({ type: 'opaqueredirect', ok: false, status: 0 })
-
-        await useDownload().downloadFile('/download/1/v1.0.0', 'Helpdesk v1.0.0')
-
-        expect(fetch).toHaveBeenCalledWith('/download/1/v1.0.0', expect.objectContaining({ redirect: 'manual' }))
-        expect(anchor.href).toBe('/download/1/v1.0.0')
-        expect(anchor.download).toBeFalsy() // nothing saved as a file
-        expect(anchor.click).toHaveBeenCalled()
-        expect(downloadTray.items[0].status).toBe('started')
-    })
-
-    it('keeps the caller name in the tray but saves as download.zip when the server sends no filename', async () => {
-        globalThis.fetch.mockResolvedValue(ok())
-
-        await useDownload().downloadFile('/api/download/file', 'Helpdesk v1')
-
-        expect(anchor.download).toBe('download.zip')
-        expect(downloadTray.items[0].name).toBe('Helpdesk v1')
-    })
-
-    it('goes preparing → downloading with real byte progress → started', async () => {
-        const chunks = [new Uint8Array(50), new Uint8Array(50)]
-        const seen = []
-        const reader = {
-            read: jest.fn(() => {
-                const item = downloadTray.items[0]
-                seen.push({ status: item.status, loaded: item.loaded })
-                const value = chunks.shift()
-                return Promise.resolve(value ? { done: false, value } : { done: true })
-            }),
-        }
-        let resolveFetch
-        globalThis.fetch.mockReturnValue(new Promise(r => { resolveFetch = r }))
-
-        const done = useDownload().downloadFile('/api/download/file')
-        expect(downloadTray.items[0].status).toBe('preparing') // server still building the file
-
-        resolveFetch(ok({ 'content-length': '100' }, { body: { getReader: () => reader } }))
+        fileStarts('invoice-7.pdf')
         await done
 
-        expect(seen).toEqual([
-            { status: 'downloading', loaded: 0 },
-            { status: 'downloading', loaded: 50 },
-            { status: 'downloading', loaded: 100 },
-        ])
-        expect(downloadTray.items[0]).toMatchObject({ total: 100, status: 'started' })
+        expect(downloadTray.items[0]).toMatchObject({ name: 'invoice-7.pdf', status: 'started' })
+        expect(document.cookie).not.toContain(`download_${dlId()}`) // read once, then removed
     })
 
-    it('shows the server message on a failed row (stays on the same page)', async () => {
-        globalThis.fetch.mockResolvedValue({ ok: false, json: () => Promise.resolve({ message: 'Renew to download' }) })
+    it('stays preparing until the file starts arriving', () => {
+        useDownload().downloadFile('/download/1/v1.0.0', 'Helpdesk v1.0.0')
 
-        await useDownload().downloadFile('/api/download/file')
+        jest.advanceTimersByTime(60000)
+
+        expect(downloadTray.items[0].status).toBe('preparing')
+    })
+
+    it('keeps the caller name when the server sends none', async () => {
+        const done = useDownload().downloadFile('/download/1', 'Helpdesk v1')
+        fileStarts('')
+        await done
+
+        expect(downloadTray.items[0]).toMatchObject({ name: 'Helpdesk v1', status: 'started' })
+    })
+
+    it('shows the server message on a failed row', async () => {
+        const done = useDownload().downloadFile('/download/1')
+        pageLoads({ text: JSON.stringify({ success: false, message: 'Renew to download' }) })
+        await done
 
         expect(downloadTray.items[0]).toMatchObject({ status: 'failed', error: 'Renew to download' })
-        expect(anchor.click).not.toHaveBeenCalled()
+        expect(window.location.assign).not.toHaveBeenCalled()
     })
 
-    it('falls back to the generic message on a network error', async () => {
-        globalThis.fetch.mockRejectedValue(new Error('Network error'))
+    it('opens the page itself when sent elsewhere, e.g. login after the session expired', async () => {
+        const done = useDownload().downloadFile('/download/1/v1.0.0')
+        pageLoads({ text: '<html>Sign in</html>', path: '/login' })
+        await done
 
-        await useDownload().downloadFile('/api/download/file')
+        expect(window.location.assign).toHaveBeenCalledWith('/download/1/v1.0.0')
+    })
+
+    it('fails with the generic message on a page it cannot read', async () => {
+        const done = useDownload().downloadFile('/download/1')
+        pageLoads({ crossOrigin: true })
+        await done
 
         expect(downloadTray.items[0]).toMatchObject({ status: 'failed', error: 'message.download_meta_failed' })
     })
 
-    it('cancel aborts the request and the row stays cancelled', async () => {
-        globalThis.fetch.mockImplementation((url, { signal }) => new Promise((resolve, reject) => {
-            signal.addEventListener('abort', () => reject(new Error('aborted')))
-        }))
-
-        const done = useDownload().downloadFile('/api/download/file')
-        cancelDownload(downloadTray.items[0])
+    it('gives up after five minutes with no file', async () => {
+        const done = useDownload().downloadFile('/download/1')
+        jest.advanceTimersByTime(5 * 60 * 1000 + 300)
         await done
 
+        expect(downloadTray.items[0]).toMatchObject({ status: 'failed', error: 'message.download_meta_failed' })
+    })
+
+    it('cancel removes the frame and the row stays cancelled', async () => {
+        const done = useDownload().downloadFile('/download/1')
+        const opened = frame()
+        const remove = jest.spyOn(opened, 'remove')
+
+        cancelDownload(downloadTray.items[0])
+        jest.advanceTimersByTime(300)
+        await done
+        pageLoads({ text: '{"message":"late"}' }) // anything after cancel is ignored
+
+        expect(remove).toHaveBeenCalled()
         expect(downloadTray.items[0].status).toBe('cancelled')
     })
 
-    it('retry runs a failed row again', async () => {
-        globalThis.fetch.mockResolvedValueOnce({ ok: false, json: () => Promise.resolve({}) })
-        await useDownload().downloadFile('/api/download/file')
+    it('retry runs a failed row again in a new frame', async () => {
+        const done = useDownload().downloadFile('/download/1')
+        pageLoads({ text: '{"message":"Try later"}' })
+        await done
 
-        globalThis.fetch.mockResolvedValueOnce(ok({ 'content-disposition': 'attachment; filename="a.zip"' }))
-        await retryDownload(downloadTray.items[0])
+        const again = retryDownload(downloadTray.items[0])
+        expect(frames).toHaveLength(2)
+        expect(downloadTray.items[0]).toMatchObject({ status: 'preparing', error: '' })
+        fileStarts()
+        await again
 
         expect(downloadTray.items[0].status).toBe('started')
     })
 
-    it('cancel all stops only running rows; close drops finished rows', async () => {
+    it('cancel all stops only running rows; close drops finished rows', () => {
         downloadTray.items = [
-            { id: 1, status: 'preparing', controller: { abort: jest.fn() } },
+            { id: 1, status: 'preparing' },
             { id: 2, status: 'started' },
         ]
         cancelAllDownloads()
         expect(downloadTray.items.map(i => i.status)).toEqual(['cancelled', 'started'])
 
-        downloadTray.items.push({ id: 3, status: 'downloading' })
+        downloadTray.items.push({ id: 3, status: 'preparing' })
         closeDownloadTray()
         expect(downloadTray.open).toBe(false)
         expect(downloadTray.items.map(i => i.id)).toEqual([3])
     })
 
     it('tracks which URL is downloading for the button spinner', async () => {
-        let resolveFetch
-        globalThis.fetch.mockReturnValue(new Promise(r => { resolveFetch = r }))
         const { downloadFile, downloadingUrl } = useDownload()
 
-        const done = downloadFile('/api/download/file')
-        expect(downloadingUrl.value).toBe('/api/download/file')
-        resolveFetch(ok())
+        const done = downloadFile('/download/1')
+        expect(downloadingUrl.value).toBe('/download/1')
+        fileStarts()
         await done
 
         expect(downloadingUrl.value).toBeNull()

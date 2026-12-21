@@ -8,6 +8,7 @@ use App\Http\Middleware\AddJsonAcceptHeader;
 use App\Http\Middleware\Admin;
 use App\Http\Middleware\BlockFailedVerifications;
 use App\Http\Middleware\CheckPulseEnabled;
+use App\Http\Middleware\DownloadStartedCookie;
 use App\Http\Middleware\Install;
 use App\Http\Middleware\IsInstalled;
 use App\Http\Middleware\LanguageMiddleware;
@@ -15,6 +16,7 @@ use App\Http\Middleware\MarkAppResponse;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Http\Middleware\SecurityEnforcer;
 use App\Http\Middleware\SessionTimeout;
+use App\Http\Middleware\TrustProxies;
 use App\Http\Middleware\VerifyCsrfToken;
 use App\Http\Middleware\VerifyThirdPartyApps;
 use Illuminate\Auth\Middleware\Authenticate;
@@ -42,6 +44,7 @@ class Kernel extends HttpKernel
      * These middleware are run during every request to your application.
      */
     protected $middleware = [
+        TrustProxies::class,
         PreventRequestsDuringMaintenance::class,
         ValidatePostSize::class,
         // \App\Http\Middleware\TrimStrings::class,
@@ -97,6 +100,7 @@ class Kernel extends HttpKernel
      */
     protected $middlewareAliases = [
         'auth' => Authenticate::class,
+        'downloadStarted' => DownloadStartedCookie::class,
         'auth.basic' => AuthenticateWithBasicAuth::class,
         'can' => Authorize::class,
         'guest' => RedirectIfAuthenticated::class,

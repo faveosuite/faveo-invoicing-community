@@ -369,7 +369,7 @@ class ClientController extends AdvanceSearchController
                 'mobile_verified' => $request->boolean('mobile_verified'),
                 'country' => strtoupper((string) $request->input('country')),
                 'mobile_code' => $mobile_code,
-                'ip' => $location['ip'] ?? null,
+                'ip' => $location['ip'],
             ]);
 
             // role, position, manager, account_manager and active aren't $fillable, so

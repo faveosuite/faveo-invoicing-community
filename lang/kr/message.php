@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => '다운로드가 취소되었습니다',
     'download_tray_hint' => '큰 파일은 준비하는 데 1분 정도 걸릴 수 있습니다',
     'download_meta_preparing' => '파일을 준비하는 중… :time',
-    'download_meta_progress' => ':percent% · :total 중 :loaded',
-    'download_meta_downloading_unknown' => '다운로드 중…',
     'download_meta_ready' => '준비 완료 — 브라우저 다운로드를 확인하세요',
     'download_meta_failed' => '이 파일을 다운로드할 수 없습니다. 다시 시도해 주세요.',
     'download_default_name' => '내 파일',

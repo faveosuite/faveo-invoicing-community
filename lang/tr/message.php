@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'İndirmeler iptal edildi',
     'download_tray_hint' => 'Büyük dosyaların hazırlanması bir dakika sürebilir',
     'download_meta_preparing' => 'Dosyanız hazırlanıyor… :time',
-    'download_meta_progress' => '%:percent · :total içinden :loaded',
-    'download_meta_downloading_unknown' => 'İndiriliyor…',
     'download_meta_ready' => 'Hazır — tarayıcınızın indirilenlerine bakın',
     'download_meta_failed' => 'Bu dosya indirilemedi. Lütfen tekrar deneyin.',
     'download_default_name' => 'Dosyanız',

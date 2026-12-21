@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'डाउनलोड रद्द किए गए',
     'download_tray_hint' => 'बड़ी फ़ाइलें तैयार होने में एक मिनट लग सकता है',
     'download_meta_preparing' => 'आपकी फ़ाइल तैयार की जा रही है… :time',
-    'download_meta_progress' => ':percent% · :total में से :loaded',
-    'download_meta_downloading_unknown' => 'डाउनलोड हो रहा है…',
     'download_meta_ready' => 'तैयार — अपने ब्राउज़र के डाउनलोड देखें',
     'download_meta_failed' => 'यह फ़ाइल डाउनलोड नहीं हो सकी। कृपया फिर से प्रयास करें।',
     'download_default_name' => 'आपकी फ़ाइल',

@@ -46,6 +46,7 @@ async function toggle(row, newVal) {
 }
 
 const tableOptions = reactive({
+    perPage: 25, // every integration on one page: there are more than 10
     headings: {
         name:        __('message.plugin'),
         description: __('message.description'),

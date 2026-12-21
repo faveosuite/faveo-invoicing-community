@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => '下载已取消',
     'download_tray_hint' => '大文件可能需要一分钟准备',
     'download_meta_preparing' => '正在准备您的文件… :time',
-    'download_meta_progress' => ':percent% · :loaded / :total',
-    'download_meta_downloading_unknown' => '正在下载…',
     'download_meta_ready' => '已就绪 — 请查看浏览器下载',
     'download_meta_failed' => '无法下载此文件，请重试。',
     'download_default_name' => '您的文件',

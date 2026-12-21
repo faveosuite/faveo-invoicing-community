@@ -22,6 +22,7 @@ GET|HEAD contact-us-info
 GET|HEAD current-language
 GET|HEAD db-setup
 GET|HEAD dependency/{type}
+GET|HEAD detect-country
 GET|HEAD download/faveo
 GET|HEAD final
 GET|HEAD get-start/{timezone?}
@@ -40,7 +41,6 @@ GET|HEAD pages/{slug}
 GET|HEAD password/reset/{token}
 GET|HEAD pay/calculate
 GET|HEAD pay/config
-GET|HEAD pay/detect-country
 GET|HEAD pay/order/{id}
 GET|HEAD post-check
 GET|HEAD preinstall/check

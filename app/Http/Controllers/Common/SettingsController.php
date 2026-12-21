@@ -260,6 +260,7 @@ class SettingsController extends BaseSettingsController
                 ['key' => 'mobile_validation_status', 'slug' => 'mobile-validation', 'name' => $this->langStr('message.mobile_provider'),                 'description' => $this->langStr('message.mobile_validation_description'),   'enabled' => (bool) $status?->mobile_validation_status, 'route' => '/settings/api/mobile-validation'],
                 ['key' => 'whatsapp_status',        'slug' => 'whatsapp',          'name' => $this->langStr('message.whatsapp_config'),                  'description' => $this->langStr('message.whatsapp_thirdParty_explanation'), 'enabled' => (bool) $status?->whatsapp_status,         'route' => '/settings/whatsapp-integration'],
                 ['key' => 'zoho',                   'slug' => 'zoho',              'name' => $this->langStr('message.zoho_integration'),                'description' => $this->langStr('message.zoho_description'),                'enabled' => true,                                              'route' => '/settings/api/zoho', 'settings_only' => true],
+                ['key' => 'geolocation',            'slug' => 'geolocation',       'name' => $this->langStr('message.geolocation'),                     'description' => $this->langStr('message.geolocation_description'),         'enabled' => true,                                              'route' => '/settings/api/geolocation', 'settings_only' => true],
             ];
 
             foreach ($all as $index => &$item) {

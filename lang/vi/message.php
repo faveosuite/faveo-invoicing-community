@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Đã hủy tải xuống',
     'download_tray_hint' => 'Tệp lớn có thể mất một phút để chuẩn bị',
     'download_meta_preparing' => 'Đang chuẩn bị tệp của bạn… :time',
-    'download_meta_progress' => ':percent% · :loaded / :total',
-    'download_meta_downloading_unknown' => 'Đang tải xuống…',
     'download_meta_ready' => 'Sẵn sàng — hãy kiểm tra mục tải xuống của trình duyệt',
     'download_meta_failed' => 'Không thể tải tệp này. Vui lòng thử lại.',
     'download_default_name' => 'Tệp của bạn',

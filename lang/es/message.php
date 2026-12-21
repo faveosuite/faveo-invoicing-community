@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Descargas canceladas',
     'download_tray_hint' => 'Los archivos grandes pueden tardar un minuto en prepararse',
     'download_meta_preparing' => 'Preparando su archivo… :time',
-    'download_meta_progress' => ':percent% · :loaded de :total',
-    'download_meta_downloading_unknown' => 'Descargando…',
     'download_meta_ready' => 'Listo: revise las descargas de su navegador',
     'download_meta_failed' => 'No se pudo descargar este archivo. Inténtelo de nuevo.',
     'download_default_name' => 'Su archivo',

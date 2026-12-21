@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Github;
 
+use App\License\Services\ProductBundleStampingService;
 use App\Model\Github\Github;
 use Exception;
 use Illuminate\Http\Client\PendingRequest;
@@ -98,11 +99,7 @@ class GithubApiController
      */
     public function downloadZipball(string $owner, string $repo, string $ref): string
     {
-        $tempPath = tempnam(sys_get_temp_dir(), 'github_zipball_');
-
-        if ($tempPath === false) {
-            throw new Exception(trans('message.file_not_exist'));
-        }
+        $tempPath = ProductBundleStampingService::tempFile('github_zipball_');
 
         try {
             $response = (clone $this->http)->timeout(600)->sink($tempPath)->get($this->zipballUrl($owner, $repo, $ref));

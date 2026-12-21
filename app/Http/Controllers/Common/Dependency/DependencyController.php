@@ -38,6 +38,22 @@ class DependencyController extends NonPublicDependencies
         }
     }
 
+    /**
+     * The visitor's country from their IP (App\Services\GeoLocation), for a form's default country:
+     * phone fields' flag, /pay's country. null when it can't be told (a private IP, nothing answered).
+     */
+    public function detectCountry(): JsonResponse
+    {
+        $code = getLocation()['iso_code'];
+        $row = $code !== '' ? Country::where('country_code_char2', $code)->first(['country_id', 'country_name', 'country_code_char2']) : null;
+
+        return successResponse('', ['country' => $row ? [
+            'id' => $row->country_id,
+            'name' => $row->country_name,
+            'code' => $row->country_code_char2,
+        ] : null]);
+    }
+
     public function handleDependencies(mixed $type): mixed
     {
         $this->dependencyKey = $type;

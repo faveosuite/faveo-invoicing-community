@@ -7,6 +7,7 @@ use App\Model\Order\Order;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,6 +30,12 @@ use ZipArchive;
  */
 class ProductBundleStampingService
 {
+    /** Where builds wait while they're stamped and sent (under storage/). */
+    public const TEMP_DIR = 'app/build-downloads';
+
+    /** Tries in a row without getting a byte before a fetch from storage gives up. */
+    private const FETCH_RETRIES = 5;
+
     public function __construct(
         protected Ed25519SigningService $signingService,
         protected LicenseFileService $licenseFileService,
@@ -127,11 +134,37 @@ class ProductBundleStampingService
     }
 
     /**
+     * A new, empty temp file for a build on its way to a customer. Kept under storage/ (the
+     * system temp dir can be RAM), and every caller deletes its file once done. A file left
+     * behind by a crash is swept up the next time one is made, after an hour.
+     */
+    public static function tempFile(string $prefix): string
+    {
+        $directory = storage_path(self::TEMP_DIR);
+        File::ensureDirectoryExists($directory);
+
+        foreach (File::files($directory) as $file) {
+            if ($file->getMTime() < time() - 3600) {
+                File::delete($file->getPathname());
+            }
+        }
+
+        $path = tempnam($directory, $prefix);
+        if ($path === false) {
+            throw new RuntimeException('Unable to allocate a local temp file for stamping.');
+        }
+
+        return $path;
+    }
+
+    /**
      * Copies an Attach-stored file (local disk or remote/S3) to a local
      * temp path so ZipArchive has a real filesystem path to work with.
+     * A read that stalls or drops is picked up again at the byte it
+     * stopped on, so a slow S3 doesn't fail the download.
      *
-     * @throws RuntimeException if the source file doesn't exist or the
-     *                          temp file can't be allocated/opened.
+     * @throws RuntimeException if the source file doesn't exist, the temp
+     *                          file can't be written, or the source keeps failing.
      */
     private function copyToLocalTemp(string $canonicalFilePath): string
     {
@@ -139,26 +172,90 @@ class ProductBundleStampingService
             throw new RuntimeException("Canonical build not found: {$canonicalFilePath}");
         }
 
-        $tempPath = tempnam(sys_get_temp_dir(), 'product_bundle_');
+        $tempPath = self::tempFile('product_bundle_');
 
-        if ($tempPath === false) {
-            throw new RuntimeException('Unable to allocate a local temp file for stamping.');
+        try {
+            $this->copyResuming($canonicalFilePath, $tempPath);
+        } catch (Throwable $throwable) {
+            File::delete($tempPath);
+
+            throw $throwable;
         }
+
+        return $tempPath;
+    }
+
+    /**
+     * Copies from byte $from of the stored file until it ends or the connection fails, and
+     * returns the bytes copied. Only reading is forgiven (the caller retries); a write that
+     * fails, such as a full disk, stops the copy.
+     *
+     * @param  resource  $destination
+     */
+    private function copyFrom(string $canonicalFilePath, int $from, $destination, string $tempPath): int
+    {
+        try {
+            $source = Attach::openStream($canonicalFilePath, $from);
+        } catch (Throwable) {
+            return 0;
+        }
+
+        $copied = 0;
+        try {
+            while (true) {
+                try {
+                    $chunk = fread($source, 1048576);
+                } catch (Throwable) {
+                    break;
+                }
+
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+
+                if (fwrite($destination, $chunk) !== strlen($chunk)) {
+                    throw new RuntimeException("Unable to write temp file: {$tempPath}");
+                }
+
+                $copied += strlen($chunk);
+            }
+        } finally {
+            fclose($source);
+        }
+
+        return $copied;
+    }
+
+    private function copyResuming(string $canonicalFilePath, string $tempPath): void
+    {
+        $size = Attach::size($canonicalFilePath);
 
         // Open the destination before the (potentially remote/S3) source
         // stream, so a local fopen failure never leaves a source stream open.
         $destination = fopen($tempPath, 'wb');
-
         if ($destination === false) {
             throw new RuntimeException("Unable to open temp file for writing: {$tempPath}");
         }
 
-        $source = Attach::readStream($canonicalFilePath);
-        stream_copy_to_stream($source, $destination);
-        fclose($source);
-        fclose($destination);
+        try {
+            $written = 0;
+            $failures = 0;
+            while ($written < $size) {
+                $before = $written;
+                $written += $this->copyFrom($canonicalFilePath, $written, $destination, $tempPath);
 
-        return $tempPath;
+                $failures = $written > $before ? 0 : $failures + 1;
+                if ($written < $size && $failures > self::FETCH_RETRIES) {
+                    throw new RuntimeException("Fetching {$canonicalFilePath} kept failing at byte {$written} of {$size}.");
+                }
+
+                if ($written < $size && $failures > 0) {
+                    Sleep::for(min(2 ** ($failures - 1), 8))->seconds();
+                }
+            }
+        } finally {
+            fclose($destination);
+        }
     }
 
     /**

@@ -6,7 +6,6 @@ import {
     boolean,
     getSubStringValue,
     generateRandomString,
-    getCountry,
 } from '@/helpers/extraLogics.js'
 
 // formatDateTime depends on useDateTime composable (Pinia + store) — tested
@@ -281,38 +280,5 @@ describe('generateRandomString', () => {
 describe('formatDateTime', () => {
     it('is exported as a function', () => {
         expect(typeof extraLogics.formatDateTime).toBe('function')
-    })
-})
-
-// ── getCountry ────────────────────────────────────────────────────────────────
-describe('getCountry', () => {
-    beforeEach(() => {
-        globalThis.fetch = jest.fn()
-    })
-
-    afterEach(() => {
-        delete globalThis.fetch
-    })
-
-    it('returns a 2-letter country code on success', async () => {
-        globalThis.fetch.mockResolvedValue({
-            text: () => Promise.resolve('1;US;USA'),
-        })
-        const result = await getCountry()
-        expect(result).toBe('US')
-    })
-
-    it('throws when the API returns a non-1 prefix', async () => {
-        globalThis.fetch.mockResolvedValue({
-            text: () => Promise.resolve('0;'),
-        })
-        await expect(getCountry()).rejects.toThrow('unable to fetch the country')
-    })
-
-    it('throws when the API returns an empty string', async () => {
-        globalThis.fetch.mockResolvedValue({
-            text: () => Promise.resolve(''),
-        })
-        await expect(getCountry()).rejects.toThrow('unable to fetch the country')
     })
 })

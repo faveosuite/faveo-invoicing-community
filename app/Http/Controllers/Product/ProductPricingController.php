@@ -173,6 +173,8 @@ class ProductPricingController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'group_id' => $product->group,
+                'group' => $product->groupRelation?->name,
+                'hidden' => (bool) $product->hidden,
                 'is_cloud' => in_array($product->id, cloudPopupProducts()),
             ],
             'currencies' => $plans->flatMap(fn (Plan $p) => $p->planPrice->pluck('currency'))->unique()->values(),

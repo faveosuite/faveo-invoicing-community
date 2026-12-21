@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Preuzimanja otkazana',
     'download_tray_hint' => 'Pripremanje velikih datoteka može potrajati minutu',
     'download_meta_preparing' => 'Pripremamo vašu datoteku… :time',
-    'download_meta_progress' => ':percent% · :loaded od :total',
-    'download_meta_downloading_unknown' => 'Preuzimanje…',
     'download_meta_ready' => 'Spremno – provjerite preuzimanja u pregledniku',
     'download_meta_failed' => 'Datoteku nije moguće preuzeti. Pokušajte ponovo.',
     'download_default_name' => 'Vaša datoteka',

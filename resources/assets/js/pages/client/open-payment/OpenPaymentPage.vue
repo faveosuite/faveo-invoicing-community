@@ -559,19 +559,10 @@ const verifyStripe = async (paymentIntentId) => {
 
 const autoDetectCountry = async () => {
   try {
-    // Primary: backend detects from request IP (avoids CORS/rate-limit)
-    const { data } = await http.get(`${API}/detect-country`)
+    // Billing finds it from the request IP; unknown (e.g. a private IP) leaves the field for the visitor
+    const { data } = await http.get('/detect-country')
     const country = data?.data?.country
-    if (country) { onCountryChange(country); return }
-
-    // Fallback: browser-side lookup for localhost/private IP environments
-    const geo  = await fetch('https://ipapi.co/json').then(r => r.json())
-    const code = geo?.country_code
-    if (!code) return
-
-    const res   = await http.get(`/dependency/countries`)
-    const match = (res.data?.data?.countries ?? []).find(c => c.code === code)
-    if (match) onCountryChange(match)
+    if (country) onCountryChange(country)
   } catch { /* best-effort */ }
 }
 

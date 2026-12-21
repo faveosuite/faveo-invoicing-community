@@ -63,7 +63,6 @@
         "symfony/mime": "^v7.4.15",
         "symfony/polyfill-iconv": "^v1.33.0",
         "symfony/twig-bundle": "^v8.1.2",
-        "torann/geoip": "^3.0.9",
         "twig/cssinliner-extra": "^v3.23.0",
         "twig/extra-bundle": "^v3.23.0",
         "twig/twig": "^v3.28.0",

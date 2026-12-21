@@ -32,16 +32,6 @@ describe('DownloadTray', () => {
         expect(wrapper.find('.fa-circle-check').exists()).toBe(true)        // the started row
     })
 
-    it('shows the real percentage while bytes arrive', async () => {
-        downloadTray.items = [{ id: 1, name: 'a.zip', status: 'downloading', loaded: 126 * 1048576, total: 300 * 1048576 }]
-        downloadTray.open = true
-        const wrapper = mountTray()
-        await nextTick()
-
-        expect(wrapper.text()).toContain('message.download_meta_progress percent=42 loaded=126 MB total=300 MB')
-        expect(wrapper.find('.progress-bar').attributes('style')).toContain('width: 42%')
-    })
-
     it('shows the error and a retry button on a failed row', async () => {
         downloadTray.items = [{ id: 1, name: 'a.zip', status: 'failed', error: 'Renew to download' }]
         downloadTray.open = true
@@ -53,9 +43,9 @@ describe('DownloadTray', () => {
         expect(wrapper.text()).toContain('message.retry')
     })
 
-    it('uses the plural header, KB for small files, and says when everything was cancelled', async () => {
+    it('uses the plural header and says when everything was cancelled', async () => {
         downloadTray.items = [
-            { id: 1, name: 'a.pdf', status: 'downloading', loaded: 240 * 1024, total: 512 * 1024 },
+            { id: 1, name: 'a.pdf', status: 'preparing', startedAt: Date.now() },
             { id: 2, name: 'b.pdf', status: 'preparing', startedAt: Date.now() },
         ]
         downloadTray.open = true
@@ -63,7 +53,6 @@ describe('DownloadTray', () => {
         await nextTick()
 
         expect(wrapper.text()).toContain('message.download_tray_preparing_other count=2')
-        expect(wrapper.text()).toContain('loaded=240 KB total=512 KB') // not "0 of 0 MB"
 
         downloadTray.items = [{ id: 3, name: 'c.zip', status: 'cancelled' }]
         await nextTick()

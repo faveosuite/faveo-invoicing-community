@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'أُلغيت التنزيلات',
     'download_tray_hint' => 'قد يستغرق تجهيز الملفات الكبيرة دقيقة',
     'download_meta_preparing' => 'جارٍ تجهيز ملفك… :time',
-    'download_meta_progress' => ':percent% · :loaded من :total',
-    'download_meta_downloading_unknown' => 'جارٍ التنزيل…',
     'download_meta_ready' => 'جاهز — تحقق من تنزيلات المتصفح',
     'download_meta_failed' => 'تعذّر تنزيل هذا الملف. يرجى المحاولة مرة أخرى.',
     'download_default_name' => 'ملفك',
