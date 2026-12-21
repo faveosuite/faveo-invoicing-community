@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'Unduhan dibatalkan',
     'download_tray_hint' => 'File besar bisa memerlukan satu menit untuk disiapkan',
     'download_meta_preparing' => 'Menyiapkan file Anda… :time',
-    'download_meta_progress' => ':percent% · :loaded dari :total',
-    'download_meta_downloading_unknown' => 'Mengunduh…',
     'download_meta_ready' => 'Siap — periksa unduhan browser Anda',
     'download_meta_failed' => 'Tidak dapat mengunduh file ini. Silakan coba lagi.',
     'download_default_name' => 'File Anda',

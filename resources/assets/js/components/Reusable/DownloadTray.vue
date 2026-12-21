@@ -31,13 +31,10 @@
                     <div class="flex-grow-1 text-truncate">
                         <div class="fw-medium text-truncate">{{ item.name }}</div>
                         <div v-if="isActiveDownload(item)" class="progress my-1" role="progressbar"
-                             :aria-label="item.name" aria-valuemin="0" aria-valuemax="100"
-                             :aria-valuenow="percent(item) ?? undefined" style="height: 8px">
-                            <!-- bg-primary: Porto paints every .progress-bar grey unless given a colour.
-                                 8px so the moving stripes are visible. Width is the live %. -->
-                            <div class="progress-bar bg-primary"
-                                 :class="{ 'progress-bar-striped progress-bar-animated w-100': percent(item) === null }"
-                                 :style="percent(item) === null ? undefined : { width: percent(item) + '%' }"></div>
+                             :aria-label="item.name" style="height: 8px">
+                            <!-- bg-primary: a .progress-bar is grey unless given a colour.
+                                 8px so the moving stripes are visible. -->
+                            <div class="progress-bar bg-primary progress-bar-striped progress-bar-animated w-100"></div>
                         </div>
                         <div class="small text-truncate" :class="metaClass(item)">{{ meta(item) }}</div>
                     </div>
@@ -62,7 +59,7 @@ import {
 } from '@/core/composables/useDownload'
 import { useDownloadTray } from '@/core/composables/useDownloadTray'
 
-const { active, headerTitle, percent, meta } = useDownloadTray()
+const { active, headerTitle, meta } = useDownloadTray()
 
 function metaClass(item) {
     return item.status === 'failed' ? 'text-danger' : 'text-body-secondary'

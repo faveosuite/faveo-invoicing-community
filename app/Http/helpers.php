@@ -28,15 +28,20 @@ use Spatie\Activitylog\Support\ActivityLogger;
 use Spatie\Activitylog\Support\ActivityLogStatus;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-function getLocation(?string $ip = null): mixed
+/**
+ * Where the visitor (or $ip) is: two-letter country, state code, city and timezone, each '' when unknown.
+ *
+ * @return array{ip: string, iso_code: string, state: string, city: string, timezone: string}
+ */
+function getLocation(?string $ip = null): array
 {
-    try {
-        return GeoIP::getLocation($ip);
-    } catch (Exception $exception) {
-        Logger::exception($exception);
+    return resolve(App\Services\GeoLocation::class)->locate($ip);
+}
 
-        return Config::get('geoip.default_location');
-    }
+/** A signed-out visitor's currency: their country's, else the default. */
+function guestCurrency(): string
+{
+    return (string) getCurrencyForClient(getLocation()['iso_code']);
 }
 
 /**
@@ -424,9 +429,9 @@ function getCountry(mixed $userid): mixed
         return User::where('id', $userid)->value('country');
     }
 
-    $location = cache()->remember('user_location', 60, fn (): mixed => getLocation());
+    $iso = getLocation()['iso_code'];
 
-    return $location['iso_code'] ? findCountryByGeoip($location['iso_code']) : null;
+    return $iso !== '' ? findCountryByGeoip($iso) : null;
 }
 
 /**
@@ -539,27 +544,6 @@ function rounding(mixed $price, ?string $currency = null): float
     }
 
     return round((float) $price, 2);
-}
-
-function userCountryId(): mixed
-{
-    if (Auth::check()) {
-        $user = Auth::user();
-        if ($user) {
-            $country = Country::where('country_code_char2', $user->country)->first();
-
-            return $country ? $country->country_id : null;
-        }
-    }
-
-    $location = getLocation();
-    if (! empty($location['iso_code'])) {
-        $country = Country::where('country_code_char2', $location['iso_code'])->first();
-
-        return $country ? $country->country_id : null;
-    }
-
-    return null;
 }
 
 /**

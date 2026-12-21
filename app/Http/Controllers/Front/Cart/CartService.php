@@ -64,18 +64,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             return;
         }
 
-        $currency = $this->resolveGuestCurrency($request);
+        $currency = guestCurrency();
         $data['plan_id'] = $this->resolvePlanId($data, $currency);
 
         $this->guest->add($data, $currency, quantityLocked: ! $this->canModifyQuantity((int) $data['product_id']));
-    }
-
-    private function resolveGuestCurrency(Request $request): string
-    {
-        $ip = $request->ip();
-        $iso = cache()->remember('user_location_'.$ip, 60, fn (): mixed => getLocation($ip)['iso_code'] ?? null);
-
-        return getCurrencyForClient($iso ? findCountryByGeoip($iso) : '');
     }
 
     /**
@@ -118,7 +110,7 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
     private function changePlan(Request $request, int|string $itemId, int $planId): bool
     {
         $productId = $this->itemProductId($request, $itemId);
-        $currency = $request->user() ? ($this->dbCart($request->user())->currency ?? 'USD') : $this->guest->currency($this->resolveGuestCurrency($request));
+        $currency = $request->user() ? ($this->dbCart($request->user())->currency ?? 'USD') : $this->guest->currency(guestCurrency());
         if (! Plan::whereKey($planId)->where('status', 1)->exists()) {
             abort(422, __('message.product_add_cart_no_plan'));
         }

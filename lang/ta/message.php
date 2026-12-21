@@ -1341,8 +1341,6 @@ return [
     'download_tray_cancelled' => 'பதிவிறக்கங்கள் ரத்து செய்யப்பட்டன',
     'download_tray_hint' => 'பெரிய கோப்புகள் தயாராக ஒரு நிமிடம் ஆகலாம்',
     'download_meta_preparing' => 'உங்கள் கோப்பு தயாராகிறது… :time',
-    'download_meta_progress' => ':percent% · :total இல் :loaded',
-    'download_meta_downloading_unknown' => 'பதிவிறக்கப்படுகிறது…',
     'download_meta_ready' => 'தயார் — உலாவியின் பதிவிறக்கங்களைப் பார்க்கவும்',
     'download_meta_failed' => 'இந்தக் கோப்பைப் பதிவிறக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
     'download_default_name' => 'உங்கள் கோப்பு',

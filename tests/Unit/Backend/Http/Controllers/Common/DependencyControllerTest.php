@@ -8,6 +8,7 @@ use App\Model\Order\Invoice;
 use App\Model\Payment\Period;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
+use App\Services\GeoLocation;
 use Tests\DBTestCase;
 
 class DependencyControllerTest extends DBTestCase
@@ -189,5 +190,15 @@ class DependencyControllerTest extends DBTestCase
     {
         $response = $this->getJson('/dependency/users');
         $this->assertContains($response->getStatusCode(), [200, 400]);
+    }
+
+    public function test_detect_country_returns_the_visitors_country_or_null(): void
+    {
+        $geo = $this->mock(GeoLocation::class);
+        $geo->shouldReceive('locate')->andReturn(['ip' => '8.8.8.8', 'iso_code' => 'IN', 'state' => '', 'city' => '', 'timezone' => ''])->once();
+        $this->getJson('/detect-country')->assertOk()->assertJsonPath('data.country.code', 'IN');
+
+        $geo->shouldReceive('locate')->andReturn(['ip' => '10.0.0.1', 'iso_code' => '', 'state' => '', 'city' => '', 'timezone' => '']);
+        $this->getJson('/detect-country')->assertOk()->assertJsonPath('data.country', null);
     }
 }

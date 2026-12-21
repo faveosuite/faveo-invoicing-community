@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\Auth\SocialAuthController;
+use App\Http\Controllers\Common\GeoLocationSettingsController;
 use App\Http\Controllers\Common\PortalBrandingController;
 use App\Http\Controllers\Common\BaseSettingsController;
 use App\Http\Controllers\Common\CacheSettingsController;
@@ -117,7 +118,7 @@ Route::middleware('installAgora')->group(function (): void {
     Route::post('renewurl', [HomeController::class, 'renewurl']);
 
     Route::get('verify/third-party-token', [TenantController::class, 'verifyThirdPartyToken']);
-    Route::get('pricing/data', [HomeController::class, 'getPricingData']);
+    Route::get('pricing/data', [HomeController::class, 'getPricingData'])->middleware('throttle:60,1');
     // Unsigned calls from older helpdesks: limited so they can't be used to walk through customers.
     Route::middleware('throttle:30,1')->group(function (): void {
         Route::get('api/billingInfo', [HomeController::class, 'getDetailedBillingInfo']);
@@ -147,6 +148,8 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('dependency/{type}', [DependencyController::class, 'handle']);
     Route::get('get-state/{state}', [TaxController::class, 'getState']);
     Route::get('preview-file', [FileManagerController::class, 'previewFile']);
+    // The visitor's country from their IP (App\Services\GeoLocation): phone fields' default flag, /pay's country
+    Route::get('detect-country', [DependencyController::class, 'detectCountry'])->middleware('throttle:60,1')->name('detect-country');
 
     // Store and site pages
     Route::get('store/groups', [StoreController::class, 'getGroups'])->name('store.groups');
@@ -166,7 +169,6 @@ Route::middleware('installAgora')->group(function (): void {
     // Open payment page (/pay). Runs without the web group (no session/CSRF).
     Route::prefix('pay')->withoutMiddleware(['auth', 'web'])->group(function (): void {
         Route::get('config', [OpenPaymentController::class, 'getConfig'])->name('open-payment.config');
-        Route::get('detect-country', [OpenPaymentController::class, 'detectCountry'])->name('open-payment.detect-country');
         Route::get('calculate', [OpenPaymentController::class, 'calculate'])->name('open-payment.calculate');
         Route::post('create', [OpenPaymentController::class, 'createOrder'])
             ->name('open-payment.create')
@@ -304,7 +306,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::delete('my-invoice/{id}', [ClientController::class, 'deleteInvoice'])->name('my-invoice.delete');
         Route::get('get-credit-balance', [ClientController::class, 'getCreditBalance'])->name('get-credit-balance');
         Route::get('invoice/{id}', [InvoiceController::class, 'getInvoice']);
-        Route::get('pdf', [InvoiceController::class, 'pdf']);
+        Route::get('pdf', [InvoiceController::class, 'pdf'])->middleware('downloadStarted');
 
         // Paying an invoice
         Route::get('invoice/{invoice}/pay-init', [PaymentController::class, 'payInit'])->name('invoice.pay.init');
@@ -347,7 +349,7 @@ Route::middleware('installAgora')->group(function (): void {
 
 
         // Downloads and licence files
-        Route::get('download/{order_id}/{version_id?}', [ProductController::class, 'userDownload']);
+        Route::get('download/{order_id}/{version_id?}', [ProductController::class, 'userDownload'])->middleware('downloadStarted');
         Route::get('downloadLicenseFile', [LocalizedLicenseController::class, 'downloadFile']);
         Route::get('LocalizedLicense/{orderNo}/plugins', [LocalizedLicenseController::class, 'pluginsForOrder']);
         Route::post('license-binding', [LocalizedLicenseController::class, 'submitLicenseBinding']);
@@ -440,7 +442,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('product/upload/{productId}/', [ProductController::class, 'productUploadCreate']);
         Route::post('product/upload-build/apply', [ProductController::class, 'applyBuildToProducts']);
         Route::delete('product/upload', [ProductController::class, 'deleteBulkProductUploads']);
-        Route::get('product/download/{id}/{release?}', [ProductController::class, 'adminDownload']);
+        Route::get('product/download/{id}/{release?}', [ProductController::class, 'adminDownload'])->middleware('downloadStarted');
         Route::post('get-price', [ProductController::class, 'getPrice']);
         Route::post('chunkupload', [ProductController::class, 'uploadFile']);
         Route::patch('upload/{id}', [ProductController::class, 'uploadUpdate']);
@@ -615,6 +617,10 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('settings/mobile-validation', [SettingsController::class, 'getMobileValidationSettings']);
         Route::post('updatemobileDetails', [BaseSettingsController::class, 'updateMobileDetails'])->name('updatemobileDetails');
         Route::get('settings/github', [SettingsController::class, 'getGithubSettings']);
+        Route::get('settings/geolocation', [GeoLocationSettingsController::class, 'show']);
+        Route::post('settings/geolocation', [GeoLocationSettingsController::class, 'save']);
+        Route::delete('settings/geolocation', [GeoLocationSettingsController::class, 'destroy']);
+        Route::post('settings/geolocation/update', [GeoLocationSettingsController::class, 'update']);
         Route::post('github-setting', [GithubController::class, 'postSettings']);
 
         // Settings: other

@@ -55,8 +55,6 @@ use Spatie\Activitylog\Facades\Activity;
 use Spatie\Html\Facades\Html;
 use Spatie\Html\HtmlServiceProvider;
 use Spatie\Referer\RefererServiceProvider;
-use Torann\GeoIP\Facades\GeoIP;
-use Torann\GeoIP\GeoIPServiceProvider;
 
 return [
 
@@ -238,7 +236,6 @@ return [
         TranslationServiceProvider::class,
         ValidationServiceProvider::class,
         ViewServiceProvider::class,
-        GeoIPServiceProvider::class,
         /*
          * Package Service Providers...
          */
@@ -291,7 +288,6 @@ return [
 
         'Activity' => Activity::class,
 
-        'GeoIP' => GeoIP::class,
         'Google2FA' => PragmaRX\Google2FALaravel\Facade::class,
         'Html' => Html::class,
         'Redis' => Redis::class,

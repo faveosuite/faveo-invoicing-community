@@ -67,19 +67,20 @@ class StoreController extends Controller
                     'id' => $dc->id,
                     'name' => implode(', ', array_filter([$dc->cloud_city, $dc->cloud_state, $dc->cloud_countries])),
                 ])->values(),
-            'products' => $this->storeProducts($groupId, $currency),
+            ...$this->storeCatalog($groupId, $currency),
         ]);
     }
 
     /**
-     * A group's product cards in one currency, exactly as the store shows them. The marketing (WordPress) site's
-     * pricing feed (HomeController::getPricingData) is built from this too, so both always list the same thing.
+     * A group's product cards and term selector in one currency, exactly as the store shows them. The
+     * marketing (WordPress) site's pricing feed (HomeController::getPricingData) is built from this too,
+     * so both always list the same thing.
      *
-     * @return Collection<int, array<mixed>>
+     * @return array{products: Collection<int, array<mixed>>, terms: list<string>, default_term: string|null, term_savings: array<string, array{pct: int, up_to: bool}>}
      */
-    public function storeProducts(int $groupId, string $currency): Collection
+    public function storeCatalog(int $groupId, string $currency): array
     {
-        return Product::with([
+        $products = Product::with([
             'planRelation' => fn ($q) => $q
                 ->where('status', 1)
                 ->with([
@@ -105,30 +106,10 @@ class StoreController extends Controller
             ])
             ->values();
 
-        return successResponse('', [
-            'group' => array_merge(
-                $group->only(['id', 'name', 'headline', 'tagline']),
-                [
-                    // The page's <h1>. headline is the customer-facing title
-                    // ("Helpdesk Pricing"); name is the internal one the Store
-                    // dropdown links by ("Helpdesk Perpetual").
-                    'heading' => $group->headline ?: $group->name,
-                    'status' => (bool) $group->status,
-                    'meta_title' => $groupMetaTitle,
-                    'meta_description' => $groupMetaDescription,
-                ]
-            ),
-            'currency' => $currency,
-            'currency_symbol' => $symbol,
-            'cloud_subdomain' => cloudSubDomain() ?? '',
-            'data_centers' => CloudDataCenters::select('id', 'cloud_countries', 'cloud_state', 'cloud_city')->get()
-                ->map(fn ($dc): array => [
-                    'id' => $dc->id,
-                    'name' => implode(', ', array_filter([$dc->cloud_city, $dc->cloud_state, $dc->cloud_countries])),
-                ])->values(),
+        return [
             'products' => $products->map(fn (Product $p): array => $this->transformProduct($p, $currency))->values(),
             ...$this->terms($products, $currency),
-        ]);
+        ];
     }
 
     /**
@@ -153,10 +134,7 @@ class StoreController extends Controller
             return getCurrencyForClient($authUser->country);
         }
 
-        $ip = request()->ip();
-        $iso = cache()->remember('user_location_'.$ip, 60, fn (): mixed => getLocation($ip)['iso_code'] ?? null);
-
-        return getCurrencyForClient($iso ? findCountryByGeoip($iso) : '');
+        return guestCurrency();
     }
 
     public function getCurrencySymbol(string $currency): string

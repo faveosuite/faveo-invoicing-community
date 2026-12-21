@@ -27,10 +27,10 @@ use App\Services\EntitlementService;
 use App\User;
 use DB;
 use Exception;
-use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Logger;
 use Symfony\Component\HttpFoundation\Response;
@@ -510,9 +510,11 @@ class HomeController extends BaseHomeController
 
     /**
      * Public pricing feed for the marketing (WordPress) site, which fetches it about once an hour and then shows
-     * each visitor the store's pricing in their currency. Built from the store itself (StoreController::storeProducts),
-     * so the site lists the same products, order, plans and labels as /store/{group}; it adds the country → currency
-     * map (the rule getCurrencyForClient() applies) so the site can pick the currency without calling back.
+     * each visitor the store's pricing in their currency. It used to take the visitor's IP, but the site calls from
+     * its own server, so every visitor got the same currency. Now it is built from the store itself
+     * (StoreController::storeCatalog) for every currency, so the site lists the same products, order, plans and
+     * terms as /store/{group}, plus the country → currency map (the rule getCurrencyForClient() applies) so the
+     * site picks the visitor's currency without calling back.
      * The response shape is consumed as-is by that site, so it is deliberately not wrapped in successResponse().
      */
     public function getPricingData(StoreController $store): JsonResponse
@@ -523,60 +525,50 @@ class HomeController extends BaseHomeController
                 throw new Exception('Pricing feed: no default currency is set.');
             }
 
-            $products = Product::query()
-                ->join('plans', 'products.id', '=', 'plans.product')
-                ->join('plan_prices', 'plans.id', '=', 'plan_prices.plan_id')
-                ->where('products.group', $request->query('group'))
-                ->where('products.hidden', '!=', 1)
-                ->where('plans.status', 1)
-                ->where('plan_prices.currency', $currency)
-                // A cloud (status 1) product is listed only when it has both a monthly and a yearly price in this currency.
-                ->where(function (Builder $query) use ($currency): void {
-                    $query->where('products.status', '!=', 1)
-                        ->orWhere(function (Builder $active) use ($currency): void {
-                            $active->where('products.status', 1)
-                                ->whereExists(fn ($m) => $m->select(DB::raw(1))
-                                    ->from('plans as p1')
-                                    ->join('plan_prices as pp1', 'pp1.plan_id', '=', 'p1.id')
-                                    ->whereColumn('p1.product', 'products.id')
-                                    ->where('p1.status', 1)
-                                    ->whereIn('p1.days', [30, 31])
-                                    ->where('pp1.currency', $currency))
-                                ->whereExists(fn ($y) => $y->select(DB::raw(1))
-                                    ->from('plans as p2')
-                                    ->join('plan_prices as pp2', 'pp2.plan_id', '=', 'p2.id')
-                                    ->whereColumn('p2.product', 'products.id')
-                                    ->where('p2.status', 1)
-                                    ->whereIn('p2.days', [365, 366])
-                                    ->where('pp2.currency', $currency));
-                        });
-                })
-                ->orderByRaw('CAST(plan_prices.add_price AS DECIMAL(10,2)) ASC')
-                ->oldest('products.created_at')
-                // Public, unauthenticated feed: list only what a pricing card shows. Never `products.*`,
-                // which would leak product_key, apl_salt, file and server paths.
-                ->select(
-                    'products.id', 'products.name', 'products.description', 'products.short_description', 'products.product_description',
-                    'products.category', 'products.image', 'products.highlight', 'products.status',
-                    'products.can_modify_quantity', 'products.show_product_quantity',
-                    'plan_prices.add_price', 'plans.days', 'plan_prices.offer_price', 'plan_prices.price_description')
-                ->get();
+            // Same rule as getCurrencyForClient(): the country's own currency when it is active, else the default.
+            $countryCurrency = Country::whereHas('currency', fn ($query) => $query->where('status', 1))->with('currency')->get()
+                ->mapWithKeys(fn (Country $country): array => [$country->country_code_char2 => $country->currency->code])
+                ->filter();
+            $currencies = collect([$default])->merge($countryCurrency->values())->unique()->values();
 
-            $page = resolve(PageController::class);
+            $priced = collect([$default]);
+            $groups = [];
+            foreach (ProductGroup::where('hidden', '0')->orderBy('id')->get(['id', 'name', 'headline', 'tagline', 'status']) as $group) {
+                $products = [];
+                $prices = [];
+                $terms = [];
+                foreach ($currencies as $currency) {
+                    $catalog = $store->storeCatalog($group->id, $currency);
+                    if ($catalog['products']->isEmpty()) {
+                        continue;
+                    }
+                    $priced->push($currency);
+                    foreach ($catalog['products'] as $card) {
+                        // A product's text is the same in every currency, so it is sent once.
+                        $products[$card['id']] ??= Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']);
+                    }
+                    $prices[$currency] = $catalog['products']->map(fn (array $card): array => Arr::only($card, ['id', 'plans', 'fallback_plan_id', 'trial_days']))->all();
+                    $terms[$currency] = Arr::only($catalog, ['terms', 'default_term', 'term_savings']);
+                }
 
-            // `days` and `price_description` come from the joined plan tables, not from products.
-            $products->transform(function (Product $product) use ($page): Product {
-                $days = (int) $product->getAttribute('days');
-
-                if ((int) $product->status === 1 && in_array($days, [30, 31, 365, 366], strict: true)) {
-                    $product->setAttribute('price_description', $page->getPriceDescription($product->id, in_array($days, [30, 31], strict: true) ? [30, 31] : [365, 366]));
+                if ($prices !== []) {
+                    $groups[] = [
+                        'id' => $group->id,
+                        'name' => $group->name,
+                        'heading' => $group->headline ?: $group->name,
+                        'tagline' => $group->tagline,
+                        'switcher' => (bool) $group->status,
+                        'products' => array_values($products),
+                        'prices' => $prices,
+                        'terms' => $terms,
+                    ];
                 }
             }
             $priced = $priced->unique()->values();
 
             return response()->json([
                 'generated_at' => now()->toIso8601String(),
-                // Order links go here: {store_url}/pricing?id=… adds to the cart, {store_url}/store/{group} is the store.
+                // Order links go here: {store_url}/pricing?id=…&plan=… adds to the cart, {store_url}/store/{group} is the store.
                 'store_url' => url('/'),
                 // The store card's wording, in billing's language, so the site says exactly what /store says.
                 'labels' => [
@@ -597,33 +589,6 @@ class HomeController extends BaseHomeController
 
             return response()->json(['error' => __('message.sorry_something_wrong')], 500);
         }
-    }
-
-    /**
-     * One group of the pricing feed, with its cards priced in each currency; null when nothing in it is priced.
-     *
-     * @param  iterable<string>  $currencies
-     * @return array<string, mixed>|null
-     */
-    private function pricingGroup(ProductGroup $group, iterable $currencies, StoreController $store): ?array
-    {
-        $products = [];
-        $prices = [];
-        foreach ($currencies as $currency) {
-            $cards = $store->storeProducts($group->id, $currency);
-            if ($cards->isEmpty()) {
-                continue;
-            }
-            foreach ($cards as $card) {
-                // A product's text is the same in every currency, so it is sent once.
-                $products[$card['id']] ??= Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']);
-            }
-            $prices[$currency] = $cards->map(fn (array $card): array => Arr::only($card, ['id', 'display_price', 'display_label', 'plans']))->all();
-        }
-
-        return $locale === 'en'
-            ? $currency
-            : new \NumberFormatter($locale, \NumberFormatter::CURRENCY)->getSymbol(\NumberFormatter::CURRENCY_SYMBOL);
     }
 
     public function getDetailedBillingInfo(Request $request): JsonResponse

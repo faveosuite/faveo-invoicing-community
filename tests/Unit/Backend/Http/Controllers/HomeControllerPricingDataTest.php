@@ -8,6 +8,7 @@ use App\Http\Controllers\Front\StoreController;
 use App\Http\Middleware\Install;
 use App\Model\Common\Setting;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -36,7 +37,8 @@ class HomeControllerPricingDataTest extends TestCase
     private function product(string $name, int $contactSales = 0): int
     {
         return DB::table('products')->insertGetId([
-            'name' => $name, 'group' => $this->group, 'status' => $status, 'hidden' => $hidden, 'created_at' => now(),
+            'name' => $name, 'group' => $this->group, 'status' => 0, 'hidden' => 0,
+            'add_to_contact' => $contactSales, 'created_at' => now(),
         ]);
     }
 
@@ -49,7 +51,7 @@ class HomeControllerPricingDataTest extends TestCase
         ]);
     }
 
-    private function pricing(array $query): TestResponse
+    private function feed(): TestResponse
     {
         return $this->getJson('/pricing/data')->assertOk();
     }
@@ -71,12 +73,14 @@ class HomeControllerPricingDataTest extends TestCase
         // Product text once + the per-currency part gives back exactly what /store/{group} shows.
         $details = collect($group['products'])->keyBy('id');
         $cards = collect($group['prices'][$this->currency])->map(fn (array $card): array => $details[$card['id']] + $card);
-        $store = resolve(StoreController::class)->storeProducts($this->group, $this->currency);
+        $store = resolve(StoreController::class)->storeCatalog($this->group, $this->currency)['products']
+            ->map(fn (array $p): array => json_decode(json_encode(Arr::except($p, ['trial_used'])), true)); // trial_used is per signed-in user: not in a public feed
         $this->assertEquals($store->map(fn (array $p): array => collect($p)->sortKeys()->all())->all(), $cards->map(fn (array $p): array => collect($p)->sortKeys()->all())->all());
 
         $this->assertSame(['basic', 'premium', 'enterprise'], $cards->pluck('name')->all());
         $this->assertSame('contact', $cards->last()['button']['type']);
-        $this->assertSame(['id', 'name', 'heading', 'tagline', 'switcher', 'products', 'prices'], array_keys($group));
+        $this->assertSame(['id', 'name', 'heading', 'tagline', 'switcher', 'products', 'prices', 'terms'], array_keys($group));
+        $this->assertSame(['terms', 'default_term', 'term_savings'], array_keys($group['terms'][$this->currency]));
         $this->assertSame('Test Pricing', $group['heading']);
         $this->assertTrue($group['switcher']);
     }
@@ -91,17 +95,25 @@ class HomeControllerPricingDataTest extends TestCase
         $response->assertJsonPath('default_currency', $this->currency);
         $this->assertArrayHasKey($this->currency, $response->json('currencies'));
 
-        $response = $this->pricing(['group' => $this->group, 'ipAddress' => '8.8.8.8'])->assertOk();
-
-        $rows = $response->json('products');
-        $this->assertSame(['both', 'both'], array_column($rows, 'name'));
-        $this->assertEqualsCanonicalizing([30, 365], array_map('intval', array_column($rows, 'days')));
-        $this->assertSame('desc', $rows[0]['price_description']); // the plan's own text, as the admin wrote it
+        // Each mapped country gets the same currency as checkout's getCurrencyForClient(), and that currency is priced.
+        foreach ($response->json('countries') as $country => $currency) {
+            $this->assertSame((string) getCurrencyForClient($country), $currency, "country $country");
+            $this->assertNotSame($this->currency, $currency);
+            $this->assertArrayHasKey($currency, $response->json('currencies'));
+        }
     }
 
     public function test_groups_with_nothing_to_sell_are_left_out(): void
     {
         $this->product('no-price-yet');
+
+        $this->assertNull($this->feedGroup($this->feed()));
+    }
+
+    public function test_hidden_groups_are_left_out(): void
+    {
+        $this->price($this->product('basic'), '100');
+        DB::table('product_groups')->where('id', $this->group)->update(['hidden' => 1]);
 
         $this->assertNull($this->feedGroup($this->feed()));
     }

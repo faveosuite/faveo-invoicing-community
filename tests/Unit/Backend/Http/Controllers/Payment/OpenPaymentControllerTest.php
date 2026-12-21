@@ -155,24 +155,6 @@ class OpenPaymentControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // detectCountry — returns 200 with country key
-    // =========================================================================
-
-    public function test_detect_country_returns_200_with_country_key(): void
-    {
-        $response = $this->getJson('/pay/detect-country');
-
-        $response->assertStatus(200)
-            ->assertJson(['success' => true])
-            ->assertJsonStructure(['data' => ['country']]);
-
-        // Country may be null if IP geolocation fails
-        $this->assertTrue(
-            $response->json('data.country') === null || is_array($response->json('data.country'))
-        );
-    }
-
-    // =========================================================================
     // calculate — with amount and gateway
     // =========================================================================
 

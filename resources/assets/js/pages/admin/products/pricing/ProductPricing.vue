@@ -3,33 +3,50 @@
         <AppAlert :componentName="COMPONENT" />
         <div v-if="loading" class="text-center py-5"><loader /></div>
 
-        <!-- One card around it all, as on Edit Product: title, tabs, the tab's own cards, Save -->
-        <div v-else-if="p.product.value" class="card card-light">
-            <div class="card-header"><div class="pp-row pp-head">
-                <div>
-                    <h4 class="card-title float-none">{{ p.product.value.name }}</h4>
-                    <p>
-                        {{ __('message.pricing_licenses', { count: p.liveLicenses.value }) }} · {{ trialText }} ·
-                        <router-link :to="`/products/${p.product.value.id}/edit`" class="text-primary">{{ __('message.edit_product') }}</router-link>
-                    </p>
+        <!-- One card around it all: a clear product header, tabs, the tab's own cards, Save -->
+        <div v-else-if="p.product.value" class="card card-light pp-workspace">
+            <header class="pp-hero">
+                <div class="pp-hero-main">
+                    <p class="pp-eyebrow"><i class="fas fa-tags me-1" aria-hidden="true"></i>{{ __('message.pricing') }}</p>
+                    <div class="pp-row pp-title-row">
+                        <h2 class="pp-title">{{ p.product.value.name }}</h2>
+                        <div class="pp-row pp-badges" :aria-label="__('message.status')">
+                            <span v-if="p.pricedRows.value.length" class="pp-tag"><i class="fas fa-check me-1" aria-hidden="true"></i>{{ __('message.pricing_on_sale') }}</span>
+                            <span v-else class="pp-tag gray">{{ __('message.pricing_off') }}</span>
+                            <span v-if="p.trial.value?.status" class="pp-note"><i class="fas fa-gift me-1" aria-hidden="true"></i>{{ __('message.pricing_trial_col', { days: p.trial.value.days || '?' }) }}</span>
+                            <span v-if="p.product.value.hidden" class="pp-tag amber"><i class="fas fa-eye-slash me-1" aria-hidden="true"></i>{{ __('message.hidden') }}</span>
+                            <span v-if="p.dirty.value" class="pp-tag amber"><i class="fas fa-pen me-1" aria-hidden="true"></i>{{ __('message.pricing_unsaved') }}</span>
+                        </div>
+                    </div>
+                    <div class="pp-meta">
+                        <span v-if="p.product.value.group"><i class="fas fa-layer-group" aria-hidden="true"></i>{{ p.product.value.group }}</span>
+                        <span><i class="fas fa-users" aria-hidden="true"></i>{{ __('message.pricing_licenses', { count: p.liveLicenses.value }) }}</span>
+                        <span><i class="fas fa-coins" aria-hidden="true"></i>{{ p.currencies.value.length }} {{ __('message.pricing_currencies') }}</span>
+                        <span><i class="fas fa-hourglass-half" aria-hidden="true"></i>{{ trialText }}</span>
+                        <router-link :to="`/products/${p.product.value.id}/edit`">{{ __('message.edit_product') }}<i class="fas fa-arrow-up-right-from-square ms-1" aria-hidden="true"></i></router-link>
+                    </div>
                 </div>
-                <div class="pp-row ms-auto">
-                    <!-- Apply sends what is saved: unsaved edits first, and only with licenses to apply to -->
+                <div class="pp-row pp-hero-actions">
+                    <!-- Preview first: Apply sends what is saved, and only with licenses to apply to -->
+                    <action-button variant="light" class="border" icon="fas fa-eye" :label="__('message.pricing_customer_preview')" @click="modal = { kind: 'preview' }" />
                     <action-button variant="light" class="border" icon="fas fa-sync-alt" :label="__('message.pricing_apply_short')" :disabled="!canApply"
                                    :title="canApply ? __('message.pricing_apply_help') : applyBlocked" @click="showApply = true" />
-                    <action-button variant="light" class="border" icon="fas fa-eye" :label="__('message.pricing_customer_preview')" @click="modal = { kind: 'preview' }" />
                 </div>
-            </div></div>
+            </header>
 
             <div class="card-body px-0 pt-0 pb-0">
-                <ul class="nav nav-tabs px-3 pt-2 pp-tabs">
-                    <li v-for="t in TABS" :key="t.id" class="nav-item"><button type="button" class="nav-link" :class="{ active: t.id === tab }" :aria-current="t.id === tab ? 'page' : undefined" @click="tab = t.id">
-                        <i :class="t.icon" class="me-1" aria-hidden="true"></i>{{ t.label }}
-                        <span v-if="toFixIn(t.id)" class="pp-count" :class="{ bad: refused }" :title="__('message.pricing_blocking', { count: toFixIn(t.id) })">{{ toFixIn(t.id) }}</span>
-                    </button></li>
-                </ul>
+                <nav class="pp-tabs-wrap" :aria-label="__('message.pricing')">
+                    <ul class="nav nav-tabs px-3 pt-2 pp-tabs" role="tablist">
+                        <li v-for="t in TABS" :key="t.id" class="nav-item">
+                            <button :id="`pp-tab-${t.id}`" type="button" class="nav-link" :class="{ active: t.id === tab }" role="tab" :aria-selected="t.id === tab" @click="tab = t.id">
+                                <i :class="t.icon" class="me-1" aria-hidden="true"></i>{{ t.label }}
+                                <span v-if="toFixIn(t.id)" class="pp-count" :class="{ bad: refused }" :title="__('message.pricing_blocking', { count: toFixIn(t.id) })">{{ toFixIn(t.id) }}</span>
+                            </button>
+                        </li>
+                    </ul>
+                </nav>
 
-                <div class="p-3 pb-0">
+                <div :id="`pp-panel-${tab}`" class="pp-panel p-3 pb-0" role="tabpanel" :aria-labelledby="`pp-tab-${tab}`" tabindex="0">
                     <PriceTab v-if="tab === 'prices'" :p="p" :all="allCurrencies" v-model:view="view" :tried="tried" @open="d => (modal = d)" />
                     <FeatureTab v-else-if="tab === 'features'" :p="p" :tried="tried" @remove="removeFeature" />
                     <AddonTab v-else-if="tab === 'addons'" :p="p" :all="allCurrencies" :tried="tried" @open="d => (modal = d)" />
@@ -38,23 +55,25 @@
             </div>
 
             <!-- Always in reach: what's open, and Save -->
-            <div class="pp-savebar card-footer"><div class="pp-row">
-                <span aria-live="polite">
+            <footer class="pp-savebar card-footer"><div class="pp-row">
+                <span class="pp-save-status" :class="{ 'pp-has-issues': toFix.length, 'pp-dirty': !toFix.length && p.dirty.value, 'pp-clean': !toFix.length && !p.dirty.value }" role="status" aria-live="polite">
+                    <i class="pp-status-dot" aria-hidden="true"></i>
                     <button v-if="toFix.length" type="button" class="btn btn-link btn-sm p-0" :class="refused ? 'text-danger' : 'pp-amber-text'" @click="modal = { kind: 'review' }">
-                        <i class="fas fa-exclamation-circle me-1" aria-hidden="true"></i>{{ __('message.pricing_blocking', { count: toFix.length }) }}
+                        {{ __('message.pricing_blocking', { count: toFix.length }) }}
                     </button>
                     <small v-else-if="p.dirty.value">{{ __('message.pricing_unsaved') }}</small>
-                    <small v-else><i class="fas fa-check me-1" aria-hidden="true"></i>{{ __('message.pricing_all_saved') }}</small>
+                    <small v-else>{{ __('message.pricing_all_saved') }}</small>
                 </span>
+                <small class="pp-shortcut d-none d-md-inline">{{ __('message.pricing_save_shortcut') }}</small>
                 <div class="pp-row ms-auto">
                     <button v-if="p.dirty.value" type="button" class="btn btn-link btn-sm text-secondary" @click="discard">{{ __('message.pricing_discard') }}</button>
                     <action-button variant="light" class="border" icon="fas fa-list-ul" :label="__('message.pricing_review')" :disabled="!p.dirty.value && !toFix.length" @click="modal = { kind: 'review' }" />
                     <action-button action="save" :loading="saving" :title="__('message.pricing_save_shortcut')" @click="save" />
                 </div>
-            </div></div>
+            </div></footer>
         </div>
 
-        <AppModal v-if="modal?.kind === 'preview'" :showModal="true" :onClose="closeModal" modalBodyClass="pp-modal-body">
+        <AppModal v-if="modal?.kind === 'preview'" :showModal="true" :onClose="closeModal" modalBodyClass="pp-modal-body pp-preview-body">
             <template #title><h4>{{ __('message.pricing_customer_preview') }}</h4></template>
             <template #fields><PricingPreview :p="p" :all="allCurrencies" :currency="p.shown.value" @update:currency="c => (p.active.value = c)" /></template>
         </AppModal>
@@ -62,6 +81,10 @@
         <AppModal v-else-if="modal?.kind === 'review'" :showModal="true" :onClose="closeModal" modalBodyClass="pp-modal-body">
             <template #title><h4>{{ __('message.pricing_review') }}</h4></template>
             <template #fields>
+                <div class="pp-review-summary pp-row">
+                    <span :class="{ 'text-danger': toFix.length }"><i class="fas fa-circle-exclamation me-1" aria-hidden="true"></i>{{ __('message.pricing_issues') }}: <b>{{ toFix.length }}</b></span>
+                    <span><i class="fas fa-pen me-1" aria-hidden="true"></i>{{ __('message.pricing_changes', { count: p.changes.value.length }) }}</span>
+                </div>
                 <template v-if="toFix.length">
                     <h3>{{ refused ? __('message.pricing_save_refused') : __('message.pricing_to_fix_title', { count: toFix.length }) }}</h3>
                     <ul class="pp-fixes">
@@ -360,6 +383,38 @@ defineExpose({ p, save })
 .pp .pp-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pp .pp-amber-text { color: var(--pp-amber); }
 
+/* A calmer product header: what is being priced, its state, and the two page-wide actions */
+.pp .pp-workspace { overflow: clip; border-radius: 8px; box-shadow: 0 1px 2px rgb(16 42 67 / .06); }
+.pp .pp-hero { display: flex; align-items: flex-start; gap: 16px; padding: 18px 22px 16px; border-bottom: 1px solid var(--pp-line); background: linear-gradient(180deg, #fff 0%, var(--pp-head) 100%); border-start-start-radius: 8px; border-start-end-radius: 8px; }
+.pp .pp-hero-main { flex: 1 1 auto; min-width: 0; }
+.pp .pp-eyebrow { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; color: var(--pp-accent-dark); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.pp .pp-title-row { gap: 10px 14px; }
+.pp .pp-title { margin: 0; color: #212529; font-size: 1.45rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.pp .pp-badges { gap: 6px; }
+.pp .pp-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px; margin-top: 9px; color: var(--pp-muted); font-size: 13px; }
+.pp .pp-meta > span, .pp .pp-meta > a { display: inline-flex; align-items: center; gap: 6px; }
+.pp .pp-meta i { width: 14px; color: var(--pp-accent); text-align: center; }
+.pp .pp-meta a { color: var(--pp-accent-dark); font-weight: 600; }
+.pp .pp-meta a:hover { text-decoration: underline; }
+.pp .pp-hero-actions { flex: none; justify-content: flex-end; }
+.pp .pp-hero-actions .btn { min-height: 36px; }
+@media (max-width: 767.98px) {
+    .pp .pp-hero { flex-direction: column; padding: 16px 14px; }
+    .pp .pp-hero-actions { width: 100%; justify-content: flex-start; }
+}
+
+/* Tabs stay on one row and scroll when there isn't room; the selected one gets a shape, not just colour */
+.pp .pp-tabs-wrap { overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--pp-line); }
+.pp .pp-tabs-wrap::-webkit-scrollbar { display: none; }
+.pp .nav-tabs.pp-tabs { flex-wrap: nowrap; border-bottom: 0; }
+.pp .pp-tabs .nav-link { position: relative; margin: 0; padding: 11px 14px 13px; border: 0; border-radius: 0; background: transparent; color: var(--pp-muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.pp .pp-tabs .nav-link:hover, .pp .pp-tabs .nav-link:focus { border: 0; background: transparent; color: var(--pp-accent-dark); }
+.pp .pp-tabs .nav-link.active { border: 0; background: transparent; color: var(--pp-accent-dark); font-weight: 600; }
+.pp .pp-tabs .nav-link.active::after { content: ""; position: absolute; inset: auto 0 -1px; border-block-end: 3px solid var(--pp-accent); }
+.pp .pp-tabs .nav-link:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: -3px; }
+.pp .pp-panel:focus { outline: 0; }
+.pp .pp-panel:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: -2px; }
+
 .pp .pp-segment button:focus-visible, .pp .pp-snippet:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: -2px; }
 
 .pp .pp-card { border: 1px solid var(--pp-line); border-radius: 6px; margin-bottom: 1rem !important; outline: 0; box-shadow: none; }
@@ -368,8 +423,13 @@ defineExpose({ p, save })
 .pp .card-header.pp-row::after { content: none; }
 .pp .card-header:has(+ :is(.pp-inactive, .pp-empty)) { border-bottom: 0; }
 .pp .pp-toolbar { padding: 14px 20px 0; }
+.pp .pp-view-help { max-width: 460px; color: var(--pp-muted); font-size: 12px; line-height: 1.4; text-align: end; }
+@media (max-width: 991.98px) { .pp .pp-view-help { width: 100%; text-align: start; } }
 .pp .pp-foot { padding: 0 20px 14px; color: var(--pp-muted); font-size: 13px; }
 .pp .pp-empty { padding: 36px 20px; text-align: center; border-top: 1px solid var(--pp-line); }
+.pp .pp-empty > i { display: block; margin: 0 auto 10px; color: var(--pp-accent); font-size: 26px; }
+.pp .pp-empty > b { display: block; color: #212529; font-size: 14px; }
+.pp .pp-empty > p { max-width: 420px; margin: 4px auto 0; }
 .pp .pp-inactive { padding: 11px 20px; border-block: 1px solid var(--pp-line); margin-bottom: -1px; }
 .pp .pp-inactive + .pp-foot { padding-top: 13px; }
 
@@ -404,7 +464,8 @@ defineExpose({ p, save })
 .pp .pp-table thead .pp-note { background: #fff; }
 .pp .pp-table tr > :first-child { position: sticky; inset-inline-start: 0; z-index: 1; width: var(--first); overflow-wrap: break-word; }
 .pp .pp-table thead th:first-child { z-index: 3; }
-.pp .pp-table tbody tr:hover > td { background: #f8fbfd; }
+.pp .pp-table tbody tr:not(.pp-group):hover > :is(td, th) { background: #f8fbfd; }
+.pp .pp-table tbody tr:not(.pp-group) > th { font-weight: 400; }
 .pp .pp-table .pp-group th { padding-block: 14px 6px; color: var(--pp-accent-dark); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
 /* Its name stays in view when the table scrolls sideways */
 .pp .pp-table .pp-group th { position: static; }
@@ -446,7 +507,16 @@ defineExpose({ p, save })
 .pp .pp-trial .vs__dropdown-toggle { background-color: #fff; }
 .pp .pp-off .vs__selected { color: var(--pp-muted); }
 
-.pp .pp-savebar { position: sticky; bottom: 0; z-index: 5; border-top: 1px solid var(--pp-line); background: var(--pp-head); }
+/* A sticky save bar with a state dot: amber while work is pending, green once it is on the server */
+.pp .pp-savebar { position: sticky; bottom: 0; z-index: 5; padding: 10px 20px; border-top: 1px solid var(--pp-line); background: var(--pp-head); box-shadow: 0 -6px 18px rgb(16 42 67 / .07); }
+.pp .pp-save-status { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--pp-muted); font-weight: 500; }
+.pp .pp-status-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #28a745; box-shadow: 0 0 0 3px rgb(40 167 69 / .13); }
+.pp .pp-has-issues .pp-status-dot, .pp .pp-dirty .pp-status-dot { background: #e0a800; box-shadow: 0 0 0 3px rgb(224 168 0 / .16); }
+.pp .pp-shortcut { margin-inline-start: 4px; color: var(--pp-muted); }
+@media (max-width: 767.98px) {
+    .pp .pp-savebar { padding: 9px 12px; }
+    .pp .pp-save-status { font-size: 12px; }
+}
 
 .pp .pp-modal-body { max-height: 70vh; overflow: auto; }
 .pp .pp-modal-body > :is(h3, p):first-child { margin-top: 0; }
@@ -460,6 +530,43 @@ defineExpose({ p, save })
 .pp .pp-opt > div { flex: 1; }
 .pp .pp-fixes { margin: 0; padding-inline-start: 18px; }
 .pp .pp-fixes li { margin-bottom: 6px; }
+.pp .pp-review-summary { gap: 10px 18px; margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--pp-line); border-radius: 6px; background: var(--pp-head); color: var(--pp-muted); font-size: 13px; }
+.pp .pp-review-summary span { display: inline-flex; align-items: center; gap: 6px; }
+.pp .pp-review-summary b { color: #212529; }
+.pp .pp-trial-switch { gap: 8px 12px; }
+.pp .pp-switch-label { padding: 0; border: 0; background: none; color: var(--pp-accent-dark); font-size: 13px; font-weight: 600; text-decoration: none; }
+.pp .pp-switch-label:hover { text-decoration: underline; }
+.pp .pp-switch-label:focus-visible { outline: 2px solid var(--pp-accent); outline-offset: 3px; }
+.pp .pp-trial-fields { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 16px; }
+.pp .pp-field-label { margin: 0; padding-top: 6px; font-weight: 600; }
+.pp .pp-field-hint { color: var(--pp-muted); font-size: 12px; }
+
+/* Customer preview: store-like cards, with the price as the clear focal point */
+.pp .pp-preview-body { background: var(--pp-head); }
+.pp .pp-preview-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.pp .pp-preview-head .pp-segment button { padding: 5px 12px; }
+.pp .pp-preview-head small { font-size: 12px; }
+.pp .pp-preview-card { padding: 16px !important; border: 1px solid var(--pp-line) !important; border-radius: 8px !important; background: #fff !important; box-shadow: 0 1px 2px rgb(16 42 67 / .05); }
+.pp .pp-preview-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pp .pp-preview-main { flex: 1 1 auto; min-width: 0; }
+.pp .pp-preview-side { flex: none; text-align: end; }
+.pp .pp-preview-name { font-size: 14px; font-weight: 600; color: #212529; }
+.pp .pp-preview-desc { margin-top: 2px; color: var(--pp-muted); font-size: 12px; }
+.pp .pp-preview-price { font-size: 1.25rem; font-weight: 700; color: #212529; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.pp .pp-preview-renew { color: var(--pp-muted); font-size: 12px; }
+.pp .pp-preview-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--pp-line); }
+.pp .pp-preview-section-title { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--pp-muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.pp .pp-preview-list { display: flex; flex-direction: column; gap: 5px; }
+.pp .pp-preview-list li { color: #3d4b5a; font-size: 12px; }
+.pp .pp-preview-list li i { color: #28a745; }
+.pp .pp-preview-addon { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.pp .pp-preview-empty { padding: 28px 16px; border: 1px dashed var(--pp-line); border-radius: 8px; background: #fff; color: var(--pp-muted); text-align: center; }
+.pp .pp-preview-empty i { display: block; margin-bottom: 8px; color: var(--pp-accent); font-size: 24px; }
+.pp .pp-preview-empty b { display: block; color: #212529; }
+@media (max-width: 575.98px) {
+    .pp .pp-preview-card-top { flex-direction: column; gap: 8px; }
+    .pp .pp-preview-side { text-align: start; }
+}
 
 @media (max-width: 767.98px) {
     .pp .pp-pad, .pp .pp-foot, .pp .pp-inactive { padding-inline: 12px; }

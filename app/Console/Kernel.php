@@ -27,6 +27,7 @@ use App\Console\Commands\SendCloudEvents;
 use App\Console\Commands\SetupTestEnv;
 use App\Console\Commands\SyncDatabaseToLatestVersion;
 use App\Jobs\DeleteExpiredCloudInstances;
+use App\Console\Commands\UpdateGeoDatabase;
 use App\Model\Mailjob\Condition;
 use File;
 use Illuminate\Console\Scheduling\Schedule;
@@ -38,6 +39,7 @@ class Kernel extends ConsoleKernel
 {
     /** @var array<mixed> */
     protected $commands = [
+        UpdateGeoDatabase::class,
         Inspire::class,
         ReplayGatewayEvents::class,
         ReconcilePayments::class,
@@ -78,6 +80,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('payments:replay --failed')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer();
         $schedule->command('app:failed-message-delivery')->hourly();
         $schedule->command('seo:generate-files')->hourly();
+        // A no-op until a MaxMind key is saved (Settings → Third-Party Integrations → Geolocation)
+        $schedule->command('geo:update-database')->weekly()->onOneServer();
 
         // Faveo Cloud outbox: send what's due each minute; once a day resend every cloud license.
         $schedule->command('cloud:events')->everyMinute()->withoutOverlapping(10)->onOneServer()->runInBackground();

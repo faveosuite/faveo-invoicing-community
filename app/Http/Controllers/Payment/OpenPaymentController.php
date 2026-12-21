@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Payment;
 use App\ApiKey;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Payment\OpenPaymentRequest;
-use App\Model\Common\Country;
 use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
 use App\Model\Payment\Currency;
@@ -248,28 +247,6 @@ class OpenPaymentController extends Controller
         } catch (Exception $exception) {
             return errorResponse(__('message.payment_verification_failed').' '.$exception->getMessage(), 500);
         }
-    }
-
-    /**
-     * Detect country from the user's IP using the installed GeoIP package.
-     */
-    public function detectCountry(Request $request): JsonResponse
-    {
-        $location = getLocation($request->ip());
-        $countryCode = $location->iso_code ?? null;
-
-        $row = $countryCode
-            ? Country::where('country_code_char2', $countryCode)
-                ->first(['country_id', 'country_name', 'country_code_char2'])
-            : null;
-
-        $country = $row ? [
-            'id' => $row->country_id,
-            'name' => $row->country_name,
-            'code' => $row->country_code_char2,
-        ] : null;
-
-        return successResponse('', ['country' => $country]);
     }
 
     /**

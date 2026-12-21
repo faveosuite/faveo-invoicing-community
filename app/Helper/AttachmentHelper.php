@@ -4,10 +4,13 @@ namespace App\Helper;
 
 use App\FileSystemSettings;
 use Exception;
+use GuzzleHttp\Psr7\StreamWrapper;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -53,6 +56,47 @@ class AttachmentHelper
         }
 
         return $adapter->download($path, $filename);
+    }
+
+    /**
+     * The file as a readable stream starting at byte $from. On S3 that is one ranged request
+     * that gives up after 30 seconds without data, so a reader can reopen it where it stopped.
+     *
+     * @return resource
+     */
+    public function openStream(string $path, int $from = 0, ?string $disk = null): mixed
+    {
+        $adapter = $this->getStorageAdapter($disk);
+
+        if ($adapter instanceof AwsS3V3Adapter) {
+            $object = $adapter->getClient()->getObject([
+                'Bucket' => $adapter->getConfig()['bucket'],
+                'Key' => $adapter->path($path),
+                'Range' => 'bytes='.$from.'-',
+                '@http' => ['stream' => true, 'read_timeout' => 30],
+            ]);
+
+            return StreamWrapper::getResource($object['Body']);
+        }
+
+        $stream = $adapter->readStream($path);
+        if (! is_resource($stream)) {
+            throw new RuntimeException("Unable to read {$path}");
+        }
+
+        if ($from > 0 && fseek($stream, $from) !== 0) {
+            // Not seekable: read past the start instead.
+            for ($left = $from; $left > 0 && ! feof($stream);) {
+                $left -= strlen((string) fread($stream, min($left, 1048576)));
+            }
+        }
+
+        return $stream;
+    }
+
+    public function size(string $path, ?string $disk = null): int
+    {
+        return $this->getStorageAdapter($disk)->size($path);
     }
 
     private function getStorageAdapter(?string $disk = null): Filesystem

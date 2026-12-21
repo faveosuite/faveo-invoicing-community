@@ -21,7 +21,8 @@
 import intlTelInput from "intl-tel-input/intlTelInputWithUtils"
 import { markRaw } from "vue";
 import FormFieldTemplate from "./FieldTemplate.vue";
-import {findObjectByKey, getCountry} from "../../helpers/common";
+import {findObjectByKey} from "../../helpers/common";
+import http from "@/plugins/axios";
 import {getIntlTelInputLocale} from "../../helpers/intlTelInputLocale";
 
 export default {
@@ -225,14 +226,19 @@ export default {
       }
     },
 
-    //Fetch the default country code based on the user's IP address —
-    //resolved server-side (api/country-code), no third-party browser call.
+    //Fetch the default country code based on the user's IP address — billing looks it up
+    //(GET detect-country), so the visitor's IP goes to no third party from the browser.
     fetchGeoIpCountryCode() {
       // 'auto' is the geo-mode sentinel, not a real country — when the geo lookup
       // itself fails there is no geo answer to fall back to, so use a concrete 'us'.
       // An explicitly configured country (e.g. 'gb') is still honoured.
       const fallback = (this.defaultCountry && this.defaultCountry !== 'auto') ? this.defaultCountry : 'us';
-      return getCountry()
+      return http.get('/detect-country')
+          .then(({ data }) => {
+            const code = data?.data?.country?.code
+            if (!code) throw new Error('unknown country')
+            return code.toUpperCase()
+          })
           .catch(() => fallback)
           .then(code => {
             this.defaultCountryCode = code;

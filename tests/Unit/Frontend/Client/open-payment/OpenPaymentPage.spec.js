@@ -43,7 +43,7 @@ describe('OpenPaymentPage.vue', () => {
                 gateways: [{ name: 'Razorpay', processing_fee: 0 }],
             },
         })
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: null } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: null } })
 
         wrapper = mount(OpenPaymentPage, {
             global: {
@@ -78,7 +78,7 @@ describe('OpenPaymentPage.vue', () => {
 
     it('falls back to defaults when /pay/config returns 500', async () => {
         axiosMock.onGet('/pay/config').reply(500)
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: null } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: null } })
 
         const w = mount(OpenPaymentPage, {
             global: {
@@ -138,7 +138,7 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
                 gateways: [{ name: 'Razorpay', processing_fee: 0 }, { name: 'Stripe', processing_fee: 0 }],
             },
         })
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: null } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: null } })
 
         wrapper = mount(OpenPaymentPage, {
             global: { plugins: [createTestingPinia()], stubs: STUBS },
@@ -451,14 +451,14 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
 
     // ── autoDetectCountry ────────────────────────────────────────────
     it('autoDetectCountry sets country when backend returns one', async () => {
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: { code: 'IN', name: 'India' } } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: { code: 'IN', name: 'India' } } })
         await wrapper.vm.autoDetectCountry()
         await flushPromises()
         expect(wrapper.vm.form.country).toBe('IN')
     })
 
     it('autoDetectCountry silently ignores errors', async () => {
-        axiosMock.onGet('/pay/detect-country').reply(500)
+        axiosMock.onGet('/detect-country').reply(500)
         await expect(wrapper.vm.autoDetectCountry()).resolves.not.toThrow()
     })
 

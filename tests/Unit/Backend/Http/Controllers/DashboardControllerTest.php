@@ -9,7 +9,9 @@ use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Payment\Currency;
 use App\Model\Product\Product;
+use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
+use App\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Date;
 use Tests\DBTestCase;
@@ -27,219 +29,99 @@ class DashboardControllerTest extends DBTestCase
         $this->classObject = new DashboardController;
     }
 
-    #[Group('Dashboard')]
-    public function test_get_total_sales_in_inr_getting_total_sales_inr(): void
+    public function test_sales_boxes_show_the_default_currency_then_the_dashboard_one(): void
     {
-        $this->withoutMiddleware();
-        $this->getLoggedInUser();
-        $user = $this->user;
-        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'currency' => 'INR', 'status' => 'success']);
-        Payment::create(['user_id' => $user->id, 'amount' => '10000', 'currency' => $invoice->currency])
-            ->invoices()->attach($invoice->id, ['amount' => 10000]);
-        $controller = new DashboardController;
-        $allowedCurrencies2 = 'INR';
-        $response = $controller->getTotalSales($allowedCurrencies2);
-        $this->assertEquals(10000, $response);
+        $this->assertSame(['INR' => 5, 'USD' => 0], $this->getPrivateMethod($this->classObject, 'formatCurrencyTotals', [['INR', 'USD'], ['INR' => 5, 'EUR' => 9]]));
+
+        Setting::where('id', 1)->update(['default_currency' => 'INR']);
+        Currency::query()->update(['dashboard_currency' => 0]);
+        Currency::updateOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'symbol' => '$', 'dashboard_currency' => 1]);
+        $this->assertSame(['INR', 'USD'], $this->getPrivateMethod($this->classObject, 'dashboardCurrencies'));
+
+        // Same currency twice is shown once
+        Currency::where('code', 'USD')->update(['dashboard_currency' => 0]);
+        Currency::updateOrCreate(['code' => 'INR'], ['name' => 'Indian Rupee', 'symbol' => '₹', 'dashboard_currency' => 1]);
+        $this->assertSame(['INR'], $this->getPrivateMethod($this->classObject, 'dashboardCurrencies'));
     }
 
-    #[Group('Dashboard')]
-    public function test_get_yearly_sales_in_inr_getting_yearly_sales_inr(): void
-    {
-        $this->withoutMiddleware();
-        $this->getLoggedInUser();
-        $user = $this->user;
-        $date = date('Y-m-d H:m:i');
-        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'currency' => 'INR', 'status' => 'success', 'date' => $date]);
-        Payment::create(['user_id' => $user->id, 'amount' => '10000', 'currency' => $invoice->currency])
-            ->invoices()->attach($invoice->id, ['amount' => 10000]);
-        $controller = new DashboardController;
-        $allowedCurrencies2 = 'INR';
-        $response = $controller->getYearlySales($allowedCurrencies2);
-        $this->assertEquals(10000, $response);
-
-        // dd($response);
-    }
-
-    #[Group('Dashboard')]
-    public function test_get_yearly_sales_in_inr_when_invoice_total_is_from_previous_year(): void
-    {
-        $this->withoutMiddleware();
-        $this->getLoggedInUser();
-        $user = $this->user;
-        $date = date('Y-m-d H:m:i');
-        Invoice::factory()->count(3)->create(['created_at' => 2017, 'user_id' => $user->id, 'date' => $date]);
-        $controller = new DashboardController;
-        $allowedCurrencies2 = 'INR';
-        $response = $controller->getYearlySales($allowedCurrencies2);
-        $this->assertEquals($response, '0');
-    }
-
-    #[Group('Dashboard')]
-    public function test_get_recent_orders_gets_recently_sold_product_in_last30_days_with_corresponding_count(): void
+    public function test_paid_order_rate_counts_all_and_paid_orders_of_the_period(): void
     {
         $this->getLoggedInUser('admin');
-        $productOne = Product::create(['name' => 'one']);
-        $productTwo = Product::create(['name' => 'two']);
-        $orderOne = $productOne->order()->create(['client' => $this->user->id, 'number' => 1, 'price_override' => 10]);
-        $orderTwo = $productOne->order()->create(['client' => $this->user->id, 'number' => 2, 'price_override' => 20]);
+        $before = $this->getPrivateMethod($this->classObject, 'getConversionRateByDays', [30]);
+        $product = Product::create(['name' => 'rate']);
+        foreach ([10, 20, 0] as $i => $price) {
+            $order = $product->order()->create(['client' => $this->user->id, 'number' => 9100 + $i, 'price_override' => $price]);
+            $order->forceFill(['created_at' => Date::now()->subDays(2)])->save();
+        }
+        // Today's order is outside the period (it ends yesterday)
+        $product->order()->create(['client' => $this->user->id, 'number' => 9199, 'price_override' => 10]);
 
-        // creating one without price override
-        $productOne->order()->create(['client' => $this->user->id, 'number' => 3]);
-        $orderFour = $productTwo->order()->create(['client' => $this->user->id, 'number' => 4, 'price_override' => 10]);
-        $response = $this->classObject->getRecentOrders();
-
-        $this->assertCount(3, $response);
-
-        $this->assertEquals($orderFour->number, $response[0]->order_number);
-        $this->assertEquals($productTwo->name, $response[0]->product_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[0]->client_name);
-
-        $this->assertEquals($orderTwo->number, $response[1]->order_number);
-        $this->assertEquals($productOne->name, $response[1]->product_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[1]->client_name);
-
-        $this->assertEquals($orderOne->number, $response[2]->order_number);
-        $this->assertEquals($productOne->name, $response[2]->product_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[2]->client_name);
+        $after = $this->getPrivateMethod($this->classObject, 'getConversionRateByDays', [30]);
+        $this->assertSame($before['all_orders'] + 3, $after['all_orders']);
+        $this->assertSame($before['paid_orders'] + 2, $after['paid_orders']);
     }
 
-    #[Group('Dashboard')]
-    public function test_get_sold_products_when_number_of_days_is_passed_should_get_orders_for_passed_number_of_days(): void
+    public function test_expiring_orders_are_soonest_first_and_capped_at_ten(): void
     {
         $this->getLoggedInUser('admin');
-        $productOne = Product::create(['name' => 'one']);
-        $productTwo = Product::create(['name' => 'two']);
-        $productOne->order()->create(['client' => $this->user->id, 'number' => 1, 'order_status' => 'executed']);
-        $productOne->order()->create(['client' => $this->user->id, 'number' => 2, 'order_status' => 'executed']);
+        $product = Product::create(['name' => 'expiring']);
+        $order = $product->order()->create(['client' => $this->user->id, 'number' => 9200, 'price_override' => 10]);
+        foreach (range(12, 1) as $days) {
+            $this->featureDates(Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays($days)]);
+        }
 
-        $order = $productOne->order()->create(['client' => $this->user->id, 'number' => 3, 'order_status' => 'executed']);
-        $order->created_at = Date::now()->subDays(2);
-        $order->save();
-
-        $productTwo->order()->create(['client' => $this->user->id, 'number' => 4, 'order_status' => 'executed']);
-        $response = $this->classObject->getSoldProducts(1);
-        $this->assertEquals(2, $response[0]->order_count);
-        $this->assertEquals($productOne->id, $response[0]->product_id);
-        $this->assertEquals($productOne->name, $response[0]->product_name);
-        $this->assertEquals(1, $response[1]->order_count);
-        $this->assertEquals($productTwo->id, $response[1]->product_id);
-        $this->assertEquals($productTwo->name, $response[1]->product_name);
+        $rows = $this->getPrivateMethod($this->classObject, 'getExpiringOrders', [30]);
+        $this->assertSame(range(1, 10), $rows->pluck('days_to_expire')->map(fn ($d) => (int) $d)->all());
     }
 
-    #[Group('Dashboard')]
-    public function test_get_sold_products_when_number_of_days_is_not_passed_should_give_all_records(): void
+    public function test_expired_orders_are_most_recent_first(): void
     {
         $this->getLoggedInUser('admin');
-        $productOne = Product::create(['name' => 'one']);
-        $productTwo = Product::create(['name' => 'two']);
-        $productOne->order()->create(['client' => $this->user->id, 'number' => 1, 'order_status' => 'executed']);
-        $productOne->order()->create(['client' => $this->user->id, 'number' => 2, 'order_status' => 'executed']);
+        $product = Product::create(['name' => 'expired']);
+        $order = $product->order()->create(['client' => $this->user->id, 'number' => 9300, 'price_override' => 10]);
+        foreach ([3, 1, 40, 2] as $days) { // 40 days ago is outside the 30-day window
+            $this->featureDates(Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays($days)]);
+        }
 
-        $order = $productOne->order()->create(['client' => $this->user->id, 'number' => 3, 'order_status' => 'executed']);
-        $order->created_at = Date::now()->subDays(2);
-        $order->save();
-
-        $productTwo->order()->create(['client' => $this->user->id, 'number' => 4, 'order_status' => 'executed']);
-        $response = $this->classObject->getSoldProducts();
-
-        $this->assertEquals(3, $response[0]->order_count);
-        $this->assertEquals($productOne->id, $response[0]->product_id);
-        $this->assertEquals($productOne->name, $response[0]->product_name);
-        $this->assertEquals(1, $response[1]->order_count);
-        $this->assertEquals($productTwo->id, $response[1]->product_id);
-        $this->assertEquals($productTwo->name, $response[1]->product_name);
+        $rows = $this->getPrivateMethod($this->classObject, 'getExpiredOrders', [30]);
+        $this->assertSame([1, 2, 3], $rows->pluck('days_expired')->map(fn ($d) => (int) $d)->all());
     }
 
-    #[Group('Dashboard')]
-    public function test_get_expiring_subscriptions_when_last30_days_is_false_should_give_subscriptions_which_are_expiring_in30_days(): void
+    public function test_outdated_list_holds_paid_subscriptions_on_an_older_version_only(): void
     {
         $this->getLoggedInUser('admin');
-        $product = Product::create(['name' => 'one']);
-        $orderOne = $product->order()->create(['client' => $this->user->id, 'number' => 1, 'price_override' => 10]);
-        $orderTwo = $product->order()->create(['client' => $this->user->id, 'number' => 2, 'price_override' => 10]);
-        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(2)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(3)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(4)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(5)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(5)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addMonth()]);
-        $mouthDiff = ((int) Date::today()->addMonth()->diffInDays(Date::today(), absolute: true)).' days'; // calendar days
-        $response = $this->classObject->getExpiringSubscriptions(past30Days: false);
-        $this->assertCount(5, $response);
-        $this->assertEquals($mouthDiff, $response[0]->days_difference);
-        // Calendar days to the end date (ends in 5 days = "5 days")
-        $this->assertEquals('5 days', $response[1]->days_difference);
-        $this->assertEquals('4 days', $response[2]->days_difference);
-        $this->assertEquals('3 days', $response[3]->days_difference);
-        $this->assertEquals('2 days', $response[4]->days_difference);
+        $product = Product::create(['name' => 'outdated']);
+        ProductUpload::factory()->create(['product_id' => $product->id, 'version' => 'v1.0.0']);
+        ProductUpload::factory()->create(['product_id' => $product->id, 'version' => 'v2.0.0']);
+        $paid = $product->order()->create(['client' => $this->user->id, 'number' => 9400, 'price_override' => 10]);
+        $free = $product->order()->create(['client' => $this->user->id, 'number' => 9401, 'price_override' => 0]);
+        $old = Subscription::create(['order_id' => $paid->id, 'product_id' => $product->id, 'user_id' => $this->user->id, 'version' => 'v1.0.0']);
+        Subscription::create(['order_id' => $paid->id, 'product_id' => $product->id, 'user_id' => $this->user->id, 'version' => 'v2.0.0']);
+        Subscription::create(['order_id' => $free->id, 'product_id' => $product->id, 'user_id' => $this->user->id, 'version' => 'v1.0.0']);
 
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[0]->client_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[1]->client_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[2]->client_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[3]->client_name);
+        $ids = $this->classObject->getClientsUsingOldVersion()->where('product_id', $product->id)->pluck('id')->all();
+        $this->assertSame([$old->id], $ids);
     }
 
-    #[Group('Dashboard')]
-    public function test_get_expiring_subscriptions_when_last30_days_is_true_should_give_subscriptions_which_has_expired_in_last30_days(): void
-    {
-        // subMonth() can land exactly on the 30-day edge; a second ticking before the query would drop it.
-        $this->freezeTime();
-        $this->getLoggedInUser('admin');
-        $product = Product::create(['name' => 'one']);
-        $orderOne = $product->order()->create(['client' => $this->user->id, 'number' => 1, 'price_override' => 10]);
-        $orderTwo = $product->order()->create(['client' => $this->user->id, 'number' => 2, 'price_override' => 10]);
-        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(2)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderOne->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(3)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(4)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subDays(5)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->addDays(5)]);
-        $this->featureDates(Subscription::create(['order_id' => $orderTwo->id, 'product_id' => $product->id, 'user_id' => $this->user->id]), ['updates' => Date::now()->subMonth()]);
-        $mouthDiff = ((int) Date::today()->subMonth()->diffInDays(Date::today(), absolute: true)).' days'; // calendar days
-        $response = $this->classObject->getExpiringSubscriptions(past30Days: true);
-
-        $this->assertCount(5, $response);
-        $this->assertEquals('2 days', $response[0]->days_difference);
-        $this->assertEquals('3 days', $response[1]->days_difference);
-        $this->assertEquals('4 days', $response[2]->days_difference);
-        $this->assertEquals('5 days', $response[3]->days_difference);
-        $this->assertEquals($mouthDiff, $response[4]->days_difference);
-
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[0]->client_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[1]->client_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[2]->client_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[3]->client_name);
-    }
-
-    #[Group('Dashboard')]
-    public function test_get_recent_orders_should_give_orders_in_last30_days_ordered_by_desc_created_at(): void
+    public function test_recent_paid_orders_are_capped_at_ten(): void
     {
         $this->getLoggedInUser('admin');
-        $product = Product::create(['name' => 'one']);
-        $orderOne = $product->order()->create(['client' => $this->user->id, 'number' => 1, 'price_override' => 10]);
-        $orderTwo = $product->order()->create(['client' => $this->user->id, 'number' => 2, 'price_override' => 10]);
+        $product = Product::create(['name' => 'capped']);
+        foreach (range(1, 12) as $i) {
+            $product->order()->create(['client' => $this->user->id, 'number' => 9500 + $i, 'price_override' => 10])
+                ->forceFill(['created_at' => Date::now()->subDays(2)])->save();
+        }
 
-        $response = $this->classObject->getRecentOrders();
-
-        $this->assertCount(2, $response);
-
-        $this->assertEquals($orderTwo->number, $response[0]->order_number);
-        $this->assertEquals($orderOne->number, $response[1]->order_number);
-
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[0]->client_name);
-        $this->assertEquals($this->user->first_name.' '.$this->user->last_name, $response[1]->client_name);
+        $this->assertCount(10, $this->classObject->getRecentPaidOrders(30));
     }
 
-    #[Group('Dashboard')]
-    public function test_to_get_monthly_sales(): void
+    public function test_new_users_list_sends_only_the_fields_the_card_shows(): void
     {
-        $this->withoutMiddleware();
-        $this->getLoggedInUser();
-        $user = $this->user;
-        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'status' => 'success', 'date' => Date::now(), 'currency' => 'INR']);
-        Payment::create(['user_id' => $user->id, 'amount' => '50000', 'currency' => $invoice->currency])
-            ->invoices()->attach($invoice->id, ['amount' => 50000]);
-        $response = $this->getPrivateMethod($this->classObject, 'getMonthlySales', ['INR']);
-        $this->assertEquals(50000, $response);
+        User::factory()->create(['mobile_verified' => 1, 'email_verified' => 1, 'mobile' => '9999999999']);
+
+        $user = $this->getPrivateMethod($this->classObject, 'getUsersWithMobileAndEmailActivation', [30])->first()->toArray();
+        $this->assertEqualsCanonicalizing(['id', 'first_name', 'last_name', 'email', 'profile_pic', 'created_at'], array_keys($user));
+        $this->assertNotEmpty($user['profile_pic']);
     }
 
     #[Group('Dashboard')]

@@ -12,6 +12,7 @@ export default [
         { title: 'Email Validation Logs', titleKey: 'message.email_validation_logs' },
     ] } },
     { path: '/settings/api/mobile-validation',  component: () => import('../../../pages/admin/settings/api/MobileValidationSettings.vue'),meta: { title: 'Mobile Validation',           titleKey: 'message.mobile_provider' } },
+    { path: '/settings/api/geolocation',        component: () => import('../../../pages/admin/settings/api/GeoLocationSettings.vue'),      meta: { title: 'Geolocation',                 titleKey: 'message.geolocation' } },
     { path: '/settings/api/zoho',               component: () => import('../../../pages/admin/settings/api/ZohoSettings.vue'),         meta: { title: 'Zoho',          titleKey: 'message.zoho_integration' } },
     { path: '/settings/api/zoho/:platform',     component: () => import('../../../pages/admin/settings/api/ZohoPlatformSettings.vue'), meta: { title: 'Zoho Settings', titleKey: 'message.zoho_platform_settings' } },
 ]

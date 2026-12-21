@@ -68,7 +68,6 @@ return array(
     '5c6a9495e67e3398fc97ef867ed00846' => $vendorDir . '/spatie/laravel-pdf/src/Support/functions.php',
     'd92f49fe138fde4e7a3ec6f988960524' => $vendorDir . '/stripe/stripe-php/lib/version_check.php',
     'def43f6c87e4f8dfd0c9e1b1bab14fe8' => $vendorDir . '/symfony/polyfill-iconv/bootstrap.php',
-    '1e298922c3e2134d42dcdb03e6d5f55a' => $vendorDir . '/torann/geoip/src/helpers.php',
     '4368e4d537f3da342a5a97079f340105' => $vendorDir . '/twig/cssinliner-extra/Resources/functions.php',
     '6b52321eaf1c2a162c8663515c44adc7' => $vendorDir . '/vemcogroup/laravel-sparkpost-driver/src/helpers.php',
     '6d394c3a532652dafb4dd296ba6a3f0b' => $baseDir . '/app/Http/helpers.php',

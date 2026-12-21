@@ -10,11 +10,10 @@ use Illuminate\Http\Request;
 class TrustProxies extends Middleware
 {
     /**
-     * The trusted proxies for this application.
-     *
-     * @var array<int, string>|string|null
+     * Loopback + private ranges: trusted when TRUSTED_PROXIES is unset. Nobody on the
+     * internet connects from these, so the forwarded headers can't be faked through them.
      */
-    protected $proxies;
+    private const array DEFAULT_PROXIES = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'];
 
     /**
      * The headers that should be used to detect proxies.
@@ -27,4 +26,17 @@ class TrustProxies extends Middleware
         Request::HEADER_X_FORWARDED_PORT |
         Request::HEADER_X_FORWARDED_PROTO |
         Request::HEADER_X_FORWARDED_AWS_ELB;
+
+    /**
+     * From TRUSTED_PROXIES (config/trustedproxy.php): empty = the private ranges, '*' = every
+     * upstream, else a comma-separated list, which the parent splits itself.
+     *
+     * @return array<int, string>|string
+     */
+    protected function proxies(): array|string
+    {
+        $configured = trim((string) config('trustedproxy.proxies'));
+
+        return $configured === '' ? self::DEFAULT_PROXIES : $configured;
+    }
 }

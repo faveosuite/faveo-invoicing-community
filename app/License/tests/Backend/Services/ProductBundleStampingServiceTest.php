@@ -11,6 +11,7 @@ use App\License\tests\Backend\LicenseTestCase;
 use App\Model\Order\Order;
 use App\Model\Product\Product;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Sleep;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -99,7 +100,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         file_put_contents($garbageSource, 'not a real zip');
         $this->stubAttachToServe($garbageSource);
 
-        $before = glob(sys_get_temp_dir().'/product_bundle_*');
+        $before = glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*');
 
         try {
             $this->service->stampToLocalFile('some/path.zip', $product, '1.0.0');
@@ -108,7 +109,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
             $this->assertStringContainsString('Unable to open canonical build for stamping', $runtimeException->getMessage());
         }
 
-        $after = glob(sys_get_temp_dir().'/product_bundle_*');
+        $after = glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*');
         $this->assertSame($before, $after);
 
         File::delete($garbageSource);
@@ -327,6 +328,56 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
 
     #[Test]
     #[Group('product-bundle-stamping')]
+    public function a_storage_read_that_drops_is_picked_up_where_it_stopped(): void
+    {
+        $product = $this->createProduct(['config_file_path' => 'storage/faveoconfig.ini']);
+        $body = bin2hex(random_bytes(10000)); // doesn't compress, so the zip is well past 1,000 bytes
+        $sourceZip = $this->makeZip(['storage/faveoconfig.ini' => '', 'big.txt' => $body]);
+        $bytes = (string) file_get_contents($sourceZip);
+        $opens = [];
+
+        Attach::shouldReceive('exists')->andReturn(true);
+        Attach::shouldReceive('size')->andReturn(strlen($bytes));
+        Attach::shouldReceive('openStream')->andReturnUsing(function (string $path, int $from) use ($bytes, &$opens) {
+            $opens[] = $from;
+
+            // The first connection drops after 1,000 bytes.
+            return $this->memoryStream(count($opens) === 1 ? substr($bytes, 0, 1000) : substr($bytes, $from));
+        });
+
+        $stamped = $this->service->stampToLocalFile('products/build.zip', $product, '1.0.0');
+
+        $this->assertSame([0, 1000], $opens);
+        $this->assertSame($body, $this->readZipEntry($stamped, 'big.txt'));
+        $this->assertStringContainsString('PRODUCT_KEY=', (string) $this->readZipEntry($stamped, 'storage/faveoconfig.ini'));
+
+        File::delete([$stamped, $sourceZip]);
+    }
+
+    #[Test]
+    #[Group('product-bundle-stamping')]
+    public function a_storage_read_that_keeps_failing_gives_up_and_leaves_no_temp_file(): void
+    {
+        $product = $this->createProduct();
+        Attach::shouldReceive('exists')->andReturn(true);
+        Attach::shouldReceive('size')->andReturn(5000);
+        Attach::shouldReceive('openStream')->andThrow(new RuntimeException('connection timed out'));
+        Sleep::fake();
+        $before = glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*');
+
+        try {
+            $this->service->stampToLocalFile('products/build.zip', $product, '1.0.0');
+            $this->fail('Expected the fetch to give up.');
+        } catch (RuntimeException $runtimeException) {
+            $this->assertStringContainsString('kept failing at byte 0 of 5000', $runtimeException->getMessage());
+        }
+
+        $this->assertSame($before, glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*'));
+        Sleep::assertSequence([Sleep::for(1)->seconds(), Sleep::for(2)->seconds(), Sleep::for(4)->seconds(), Sleep::for(8)->seconds(), Sleep::for(8)->seconds()]);
+    }
+
+    #[Test]
+    #[Group('product-bundle-stamping')]
     public function download_response_for_returns_a_downloadable_response(): void
     {
         $product = $this->createProduct(['product_key' => 'DLKEY', 'name' => 'My Product']);
@@ -439,7 +490,23 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
     private function stubAttachToServe(string $localZipPath): void
     {
         Attach::shouldReceive('exists')->andReturn(true);
-        Attach::shouldReceive('readStream')->andReturnUsing(fn () => fopen($localZipPath, 'rb'));
+        Attach::shouldReceive('size')->andReturnUsing(fn (): int => (int) filesize($localZipPath));
+        Attach::shouldReceive('openStream')->andReturnUsing(function (string $path, int $from) use ($localZipPath) {
+            $stream = fopen($localZipPath, 'rb');
+            fseek($stream, $from);
+
+            return $stream;
+        });
+    }
+
+    /** A stream holding $bytes, as storage would hand it over. */
+    private function memoryStream(string $bytes)
+    {
+        $stream = fopen('php://memory', 'w+b');
+        fwrite($stream, $bytes);
+        rewind($stream);
+
+        return $stream;
     }
 
     private function seedLicenseSchemes(): void

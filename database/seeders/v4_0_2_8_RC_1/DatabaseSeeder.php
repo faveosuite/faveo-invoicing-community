@@ -137,10 +137,12 @@ class DatabaseSeeder extends Seeder
             'driftingly/rector-laravel', // Rector dropped as a dev tool
             'rector/rector',             // pulled in by driftingly/rector-laravel
             'webmozart/assert',          // only Rector used it
+            'torann/geoip',              // replaced by App\Services\GeoLocation
         ];
 
         $configs = [
             'shopping_cart.php', // belonged to darryldecode/cart
+            'geoip.php',         // belonged to torann/geoip
         ];
 
         foreach ($packages as $package) {
@@ -173,6 +175,10 @@ class DatabaseSeeder extends Seeder
                 File::delete($configPath);
             }
         }
+
+        // torann/geoip's 2016 GeoLite2 database: stale, and nothing reads it now. A fresh one is
+        // downloaded to storage/app/geoip/ by geo:update-database once a MaxMind key is saved.
+        File::delete(storage_path('app/geoip.mmdb'));
     }
 
     /**

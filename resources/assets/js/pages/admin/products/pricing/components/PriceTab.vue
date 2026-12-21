@@ -3,7 +3,7 @@
     <section id="sec-prices" class="card card-light pp-card" tabindex="-1">
         <div class="card-header pp-pad pp-row">
             <div>
-                <h2>{{ __('message.pricing_matrix') }}</h2>
+                <h2 id="prices-heading" class="pp-row"><i class="fas fa-tag text-primary" aria-hidden="true"></i>{{ __('message.pricing_matrix') }}<span class="pp-note">{{ rows.length }}</span></h2>
                 <p>{{ __('message.pricing_matrix_count', { options: rows.length, currencies: currencies.length }) }}</p>
             </div>
             <div class="pp-row ms-auto">
@@ -19,9 +19,10 @@
                         {{ v.label }}<span v-if="v.field !== 'add_price' && setIn(v.field)" class="pp-count">{{ setIn(v.field) }}</span>
                     </button>
                 </div>
+                <p class="pp-view-help mb-0 ms-auto"><i class="fas fa-circle-info me-1" aria-hidden="true"></i>{{ now.help }}</p>
             </div>
 
-            <div class="pp-scroll">
+            <div class="pp-scroll" tabindex="0" role="region" aria-labelledby="prices-heading">
                 <table class="pp-table pp-prices" :style="{ '--cols': currencies.length }">
                     <thead>
                         <tr>
@@ -34,12 +35,12 @@
                     </thead>
                     <tbody>
                         <tr v-for="r in rows" :key="r.key">
-                            <td>
+                            <th scope="row">
                                 <b>{{ r.label }}</b>
                                 <button type="button" class="pp-snippet" :class="{ 'text-danger': p.problemAt(`note-${r.key}`, tried) }" :title="r.term.price_description || __('message.pricing_add_description')" @click="manage(r)">
                                     {{ r.term.price_description || __('message.pricing_add_description') }}
                                 </button>
-                            </td>
+                            </th>
                             <td v-for="cur in currencies" :key="cur" :data-label="cur">
                                 <small v-if="view === 'renew_price' && isOnce(r)" class="text-muted">{{ __('message.pricing_no_renew') }}</small>
                                 <MoneyBox v-else :id="`${now.id}-${r.key}-${cur}`" :name="`option_${now.id}_${r.key}_${cur}`" :prefix="view === 'offer_price' ? '%' : info(cur).symbol || cur"
@@ -53,11 +54,11 @@
                     </tbody>
                 </table>
             </div>
-            <div class="pp-foot">{{ now.help }}</div>
         </template>
 
         <!-- Nothing on sale yet -->
         <div v-else class="pp-empty">
+            <i class="fas fa-tags" aria-hidden="true"></i>
             <b>{{ __('message.pricing_no_options_title') }}</b>
             <p>{{ __('message.pricing_no_options_help') }}</p>
         </div>
@@ -65,8 +66,7 @@
 
     <section v-if="offSale.length" class="card card-light pp-card">
         <div class="card-header pp-pad pp-row">
-            <h2>{{ __('message.pricing_inactive') }}</h2>
-            <span class="pp-note">{{ offSale.length }}</span>
+            <h2 class="pp-row"><i class="fas fa-pause-circle text-warning" aria-hidden="true"></i>{{ __('message.pricing_inactive') }}<span class="pp-note">{{ offSale.length }}</span></h2>
         </div>
         <div v-for="r in offSale" :key="r.key" class="pp-row pp-inactive">
             <b>{{ r.label }}</b>
