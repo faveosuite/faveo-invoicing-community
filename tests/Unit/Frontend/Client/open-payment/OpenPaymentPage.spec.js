@@ -262,15 +262,15 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
         expect(wrapper.vm.stripeSubmitting).toBe(false)
     })
 
-    // ── onLogoError ──────────────────────────────────────────────────
-    it('onLogoError replaces broken img with a text span', () => {
-        const img = document.createElement('img')
-        document.body.appendChild(img)
-        const span = document.createElement('span')
-        span.replaceWith = jest.fn()
-        img.replaceWith = jest.fn()
-        wrapper.vm.onLogoError({ target: img }, 'Razorpay')
-        expect(img.replaceWith).toHaveBeenCalled()
+    // ── gateway picker ───────────────────────────────────────────────
+    it('pays with the gateway picked', async () => {
+        await flushPromises()
+        wrapper.vm.form.gateway = null
+        await wrapper.vm.$nextTick()
+
+        await wrapper.find('#gw_Razorpay').setValue()
+
+        expect(wrapper.vm.form.gateway).toBe('Razorpay')
     })
 
     // ── fetchCalculation ─────────────────────────────────────────────

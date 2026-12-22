@@ -166,4 +166,25 @@ class TemplateControllerTest extends DBTestCase
 
         $this->assertSame($chosen->id, TemplateType::getSelectedTemplate('selected_test_type')?->id);
     }
+
+    public function test_get_selected_template_ignores_a_selection_of_another_type(): void
+    {
+        $invoiceType = TemplateType::forceCreate(['name' => 'invoice_like_test_type']);
+        $otherType = TemplateType::forceCreate(['name' => 'instance_ready_test_type']);
+        $invoice = Template::create(['name' => 'Invoice', 'data' => '<p>invoice</p>', 'type' => $invoiceType->id]);
+        $wrong = Template::create(['name' => 'Your instance is ready', 'data' => '<p>ready</p>', 'type' => $otherType->id]);
+        $invoiceType->forceFill(['selected_template_id' => $wrong->id])->save();
+
+        $this->assertSame($invoice->id, TemplateType::getSelectedTemplate('invoice_like_test_type')?->id);
+    }
+
+    public function test_get_selected_template_keeps_a_cross_type_selection_when_the_type_has_no_templates(): void
+    {
+        $donorType = TemplateType::forceCreate(['name' => 'donor_test_type']);
+        $emptyType = TemplateType::forceCreate(['name' => 'empty_test_type']);
+        $shared = Template::create(['name' => 'Payment Failed', 'data' => '<p>failed</p>', 'type' => $donorType->id]);
+        $emptyType->forceFill(['selected_template_id' => $shared->id])->save();
+
+        $this->assertSame($shared->id, TemplateType::getSelectedTemplate('empty_test_type')?->id);
+    }
 }

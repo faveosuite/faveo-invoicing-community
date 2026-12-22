@@ -116,4 +116,67 @@ describe('DeleteModal.vue', () => {
         await flushPromises()
         expect(wrapper.emitted('deleted')).toBeTruthy()
     })
+
+    it('is a labelled modal dialog', () => {
+        const dialog = wrapper.find('dialog')
+        // A native, already-open <dialog> (not a div with role="dialog").
+        expect(dialog.attributes('open')).toBeDefined()
+        expect(dialog.attributes('role')).toBeUndefined()
+        expect(dialog.attributes('aria-modal')).toBe('true')
+        expect(wrapper.find(`#${dialog.attributes('aria-labelledby')}`).text()).toBe('message.delete')
+        expect(wrapper.find('.btn-close').attributes('aria-label')).toBe('message.close')
+    })
+
+    it('gives every modal its own title id', () => {
+        const other = mountModal()
+        const ids = [wrapper, other].map(w => w.find('dialog').attributes('aria-labelledby'))
+        expect(ids[0]).toMatch(/^delete-modal-title-\d+$/)
+        expect(ids[1]).not.toBe(ids[0])
+        other.unmount()
+    })
+
+    it('closes on Escape', async () => {
+        await wrapper.find('dialog').trigger('keydown', { key: 'Escape' })
+        expect(onCloseMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('moves focus into the dialog when opened and back to the opener when closed', async () => {
+        const opener = document.createElement('button')
+        document.body.appendChild(opener)
+        opener.focus()
+        const modal = mount(DeleteModal, {
+            attachTo: document.body,
+            props: { showModal: false, onClose: onCloseMock, deleteUrl: '/delete/1' },
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { Teleport: { template: '<div><slot /></div>' }, AppAlert: true, 'spinner-loader': true },
+            },
+        })
+        await modal.setProps({ showModal: true })
+        await flushPromises()
+        expect(document.activeElement).toBe(modal.find('button.btn-secondary').element)
+
+        await modal.setProps({ showModal: false })
+        await flushPromises()
+        expect(document.activeElement).toBe(opener)
+        modal.unmount()
+        opener.remove()
+    })
+
+    it('keeps Tab inside the dialog', async () => {
+        const modal = mount(DeleteModal, {
+            attachTo: document.body,
+            props: { showModal: true, onClose: onCloseMock, deleteUrl: '/delete/1' },
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { Teleport: { template: '<div><slot /></div>' }, AppAlert: true, 'spinner-loader': true },
+            },
+        })
+        await flushPromises()
+        const buttons = modal.findAll('button')
+        buttons[buttons.length - 1].element.focus()
+        await modal.find('dialog').trigger('keydown', { key: 'Tab' })
+        expect(document.activeElement).toBe(buttons[0].element)
+        modal.unmount()
+    })
 })

@@ -50,7 +50,11 @@ class ConfigServiceProvider extends ServiceProvider
                 'sentry.traces_sample_rate' => $rows->get('sentry:performance_monitoring')?->option_value ? 0.1 : 0,
             ]);
 
-            if ($cacheDriver = $rows->get('cache:driver')?->option_value) {
+            // The test suite keeps the driver phpunit.xml sets: the stored one (usually "file")
+            // would share storage/framework/cache with the running site, so values such as the
+            // cached language would leak between the suite and the site in both directions.
+            $cacheDriver = $rows->get('cache:driver')?->option_value;
+            if ($cacheDriver && ! $this->app->runningUnitTests()) {
                 config(['cache.default' => $cacheDriver]);
             }
         } catch (Throwable) {

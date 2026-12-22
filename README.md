@@ -60,6 +60,17 @@ Licensing is part of Faveo Invoicing. A separate license manager is no longer ne
 | [Faveo License Package](https://github.com/faveosuite/faveo-license-package) | Add license checks, entitlements and safe updates to your Laravel product |
 | [Faveo Invoicing WordPress Plugin](https://github.com/faveosuite/Faveo-Invoicing-Wordpress-Plugin) | Show Faveo Invoicing products and pricing on your WordPress site |
 
+### Connecting Faveo Helpdesk
+
+Faveo Invoicing has an API for helpdesks: agents see a client's balance, orders, invoices and organisation next to a ticket, can resend invoices, send payment links, raise renewal invoices, cancel or extend subscriptions and reissue licences, and receive signed webhooks when something changes.
+
+1. In **Settings › Helpdesk connections**, create a connection and pick its scopes (`helpdesk.read` to show context; `helpdesk.notes`, `helpdesk.invoices`, `helpdesk.subscriptions` for actions; `organizations.read`/`organizations.write` for organisation matching; `webhooks.manage` for webhooks). Copy the token: it is shown once.
+2. In the helpdesk, use `https://<your-billing-domain>/v3` as the base URL and the token as a bearer token. `GET /v3/helpdesk/ping` tests the connection and lists the supported features.
+3. Optional: register the helpdesk's webhook URL (from the helpdesk, with `POST /v3/helpdesk/webhooks`, or in **Settings › Webhooks**). Keep the signing secret to verify `X-Faveo-Signature: v1=hex(hmac_sha256(secret, timestamp + "." + body))`.
+4. Run the scheduler (`php artisan schedule:run` every minute): it retries webhook deliveries and sends the daily `subscription.expiring` / `subscription.expired` events.
+
+Organisations are staff-only and never shown to clients. Staff see them on client profiles and in the client list (with an organisation filter), on order and invoice pages, and in the admin search box; *Organisations › Suggestions* proposes groups of clients that share a company e-mail domain or company name, says why, and every accept, merge or ignore can be undone. The full contract is in [`routes/ApiDocs/helpdeskapi.yaml`](routes/ApiDocs/helpdeskapi.yaml). Settings: `HELPDESK_RATE_LIMIT` (300/min), `HELPDESK_ALLOW_IMMEDIATE_CANCEL` (off), `HELPDESK_MAX_EXTEND_DAYS` (90), `HELPDESK_PAYMENT_LINKS` (on), `WEBHOOKS_ALLOW_PRIVATE` (off; development only: allows plain http and LAN/loopback receivers, never link-local metadata addresses).
+
 ---
 
 ## Who Is It For?

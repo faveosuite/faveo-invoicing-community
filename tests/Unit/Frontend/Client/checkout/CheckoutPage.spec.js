@@ -343,26 +343,21 @@ describe('CheckoutPage.vue — removeCoupon() and remove()', () => {
     })
 })
 
-// ─── onLogoError() tests ─────────────────────────────────────────────────────
-describe('CheckoutPage.vue — onLogoError()', () => {
-    let wrapper
+// ─── gateway picker ──────────────────────────────────────────────────────────
+describe('CheckoutPage.vue — gateway picker', () => {
+    it('pays with the gateway picked, and names one whose logo is missing', async () => {
+        const wrapper = createWrapper(cartStateWithGateways)
+        await wrapper.vm.$nextTick()
+        const radio = wrapper.find('#gw_stripe')
+        expect(radio.element.checked).toBe(true)
 
-    beforeEach(() => {
-        wrapper = createWrapper(cartStateWithItems)
-    })
+        wrapper.vm.selectedGateway = null
+        await wrapper.vm.$nextTick()
+        await radio.setValue()
+        expect(wrapper.vm.selectedGateway).toBe('stripe')
 
-    it('onLogoError replaces broken img with a span containing the gateway name', () => {
-        const img = document.createElement('img')
-        img.src = 'http://x.com/stripe.png'
-        const parent = document.createElement('div')
-        parent.appendChild(img)
-
-        const fakeEvent = { target: img }
-        wrapper.vm.onLogoError(fakeEvent, 'stripe')
-
-        expect(parent.querySelector('span')).not.toBeNull()
-        expect(parent.querySelector('span').textContent).toBe('stripe')
-        expect(parent.querySelector('img')).toBeNull()
+        await wrapper.find('img[alt="stripe"]').trigger('error')
+        expect(wrapper.find('label[for="gw_stripe"]').text()).toBe('stripe')
     })
 })
 

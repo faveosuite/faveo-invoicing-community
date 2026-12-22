@@ -19,6 +19,7 @@ use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
+use App\Services\Webhooks\HelpdeskWebhooks;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Dto\SubscriptionRequest;
 use App\Traits\Payment\PostPaymentHandle;
@@ -304,6 +305,10 @@ class PostPaymentService
         // rounds to whole units when the tax rule says so), which would
         // otherwise leave a paid invoice reading as partially paid.
         $invoice->update(['status' => 'success']);
+
+        // The invoice may already read "success" (a gateway claim sets it first), so the model
+        // observer does not see a change; report the payment here. Sent once per invoice.
+        resolve(HelpdeskWebhooks::class)->invoiceStatusChanged($invoice);
     }
 
     /**

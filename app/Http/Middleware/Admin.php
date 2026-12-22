@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\DefaultPage;
+use App\Services\Helpdesk\HelpdeskScopes;
 use App\User;
 use Auth;
 use Closure;
@@ -38,6 +39,17 @@ class Admin
         $authUser = Auth::user();
         if ($authUser->role == 'admin') {
             return $next($request);
+        }
+
+        // Staff endpoints called machine-to-machine (the Helpdesk integration paths, or any call
+        // made with a bearer token) answer a client account with a JSON 403, never a redirect to
+        // the client panel that an API caller cannot use.
+        if (HelpdeskScopes::isHelpdeskApiPath($request) || HelpdeskScopes::tokenId($request) !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => __('helpdesk.staff_only'),
+                'code' => 'not_staff',
+            ], 403);
         }
 
         if ($authUser->role == 'user') {

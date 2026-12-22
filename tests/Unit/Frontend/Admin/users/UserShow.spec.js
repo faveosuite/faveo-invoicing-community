@@ -1,4 +1,4 @@
-jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
+jest.mock('@/helpers/extraLogics', () => ({ ...jest.requireActual('@/helpers/extraLogics'), lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
 jest.mock('vue-router', () => ({
@@ -280,5 +280,55 @@ describe('UserShow.vue', () => {
         await flushPromises()
         const result = wrapper.vm.formatMoney?.(99.99, 'USD')
         if (result !== undefined) expect(typeof result).toBe('string')
+    })
+})
+
+describe('UserShow.vue organisations and comment references', () => {
+    async function mountShow({ user = {}, organizations = [], comments = [] } = {}) {
+        globalThis.mockHttp.onGet(/\/user\/2$/).reply(200, { data: { ...userFixture, ...user } })
+        globalThis.mockHttp.onGet(/\/user\/2\/summary/).reply(200, { data: {} })
+        globalThis.mockHttp.onGet(/\/user\/2\/comments/).reply(200, { data: comments })
+        globalThis.mockHttp.onGet(/\/users\/2\/organizations$/).reply(200, { data: organizations })
+        const wrapper = mount(UserShow, {
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'DataTable', 'DeleteModal', 'PaymentTableActions', 'InvoiceTableActions', 'OrderTableActions', 'TextField', 'DynamicSelect', 'action-button', 'inline-loader', 'loader', 'AppBreadcrumb'],
+            },
+        })
+        await flushPromises()
+        return wrapper
+    }
+
+    it('shows the organisations of the client under the name', async () => {
+        const wrapper = await mountShow({ organizations: [{ id: 41, name: 'Acme Ltd', role: 'member', is_primary: true }] })
+        expect(wrapper.find('[data-test="profile-organizations"]').text()).toContain('Acme Ltd')
+        expect(wrapper.find('[data-test="user-organizations"]').exists()).toBe(true)
+    })
+
+    it('shows no chips for a client without organisations', async () => {
+        const wrapper = await mountShow()
+        expect(wrapper.find('[data-test="profile-organizations"]').exists()).toBe(false)
+        expect(wrapper.find('[data-test="user-organizations"]').exists()).toBe(true)
+    })
+
+    it('has no organisations card for an admin', async () => {
+        const wrapper = await mountShow({ user: { role: 'admin' } })
+        expect(wrapper.find('[data-test="user-organizations"]').exists()).toBe(false)
+    })
+
+    it('links a comment reference only to a web address', async () => {
+        const comment = (id, meta) => ({ id, description: `Note ${id}`, meta })
+        const wrapper = await mountShow({ comments: [
+            comment(1, { reference: 'Ticket #1', reference_url: 'https://helpdesk.example.test/1' }),
+            comment(2, { reference: 'Ticket #2', reference_url: 'javascript:alert(1)' }),
+            comment(3, null),
+        ] })
+        wrapper.vm.activateTab('comments')
+        await flushPromises()
+
+        const references = wrapper.findAll('[data-test="comment-reference"]')
+        expect(references.map(r => r.text())).toEqual(['Ticket #1', 'Ticket #2'])
+        expect(references[0].find('a').attributes('href')).toBe('https://helpdesk.example.test/1')
+        expect(references[1].find('a').exists()).toBe(false)
     })
 })

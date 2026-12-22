@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\Helpdesk\HelpdeskScopes;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Laravel\Passport\Passport;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -22,6 +24,8 @@ class AuthServiceProvider extends ServiceProvider
     {
         $this->registerPolicies();
 
-        //
+        // Scopes for Faveo Helpdesk connection tokens. No default scopes: tokens issued without
+        // scopes (all existing ones) keep their full access.
+        Passport::tokensCan(HelpdeskScopes::descriptions());
     }
 }

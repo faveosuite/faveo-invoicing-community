@@ -74,6 +74,21 @@ describe('OrderShow.vue', () => {
         expect(wrapper.exists()).toBeTruthy()
     })
 
+    it("shows the client's organisation in the customer card", async () => {
+        globalThis.mockHttp.onGet(/\/users\/1\/organizations$/).reply(200, { data: [{ id: 41, name: 'Acme Ltd', is_primary: true }] })
+        const w = mount(OrderShow, {
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: ['AppAlert', 'AppModal', 'DataTable', 'DeleteModal', 'action-button', 'inline-loader', 'loader', 'Switch', 'Tooltip', 'DatePicker'],
+            },
+        })
+        await flushPromises()
+
+        const row = w.find('[data-test="order-organization"]')
+        expect(row.text()).toContain('organizations.client_organization')
+        expect(row.text()).toContain('Acme Ltd')
+    })
+
     it('fetches order data on mount', async () => {
         await flushPromises()
         expect(globalThis.mockHttp.history.get.some(r => /\/order\/0/.test(r.url))).toBe(true)

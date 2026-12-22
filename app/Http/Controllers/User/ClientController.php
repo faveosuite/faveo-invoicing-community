@@ -19,10 +19,14 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
 use App\Model\Order\PaymentInvoice;
+use App\Model\Organization\Organization;
 use App\Model\Order\UserCreditBalance;
 use App\Model\Product\Product;
 use App\Model\User\AccountActivate;
 use App\ReportColumn;
+use App\Services\Helpdesk\HelpdeskActor;
+use App\Services\Helpdesk\HelpdeskScopes;
+use App\Services\Organization\DomainNormalizer;
 use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\UnappliedPaymentService;
 use App\Traits\PaymentsAndInvoices;
@@ -48,6 +52,9 @@ use ZipArchive;
 
 class ClientController extends AdvanceSearchController
 {
+    /** comments.description is a varchar(2000). */
+    private const COMMENT_RULES = ['description' => ['required', 'string', 'max:2000']];
+
     use PaymentsAndInvoices;
 
     /**
@@ -307,6 +314,11 @@ class ClientController extends AdvanceSearchController
 
         $query = User::select('id', 'first_name', 'last_name', 'email', 'mobile', 'mobile_code', 'country', 'created_at', 'email_verified', 'mobile_verified', 'is_2fa_enabled');
 
+        // Exact lookups (Helpdesk) may include suspended clients; they then carry deleted_at.
+        if ($request->boolean('with_trashed')) {
+            $query->withTrashed()->addSelect('deleted_at');
+        }
+
         $query = $this->applyUsersFilters($query, $request); // @phpstan-ignore argument.type
 
         $query = $this->applyUsersSearch($query, $searchQuery);
@@ -318,17 +330,50 @@ class ClientController extends AdvanceSearchController
         }
 
         $users = $query->paginate($limit);
+        // Staff client list asks for each client's organisations; other callers keep the old shape.
+        $withOrganizations = $request->boolean('with_organizations');
+        $organizations = $withOrganizations ? $this->organizationsOf($users->getCollection()->pluck('id')->all()) : [];
 
-        $users->getCollection()->transform(function ($user) {
+        $users->getCollection()->transform(function ($user) use ($organizations, $withOrganizations) {
             if ($user->country) {
                 $name = getCountryByCode($user->country) ?? $user->country;
                 $user->setRawAttributes(array_merge($user->getAttributes(), ['country' => $name]), true);
+            }
+            if ($withOrganizations) {
+                $user->setAttribute('organizations', $organizations[(int) $user->id] ?? []);
             }
 
             return $user;
         });
 
         return successResponse('', $users);
+    }
+
+    /**
+     * {user id: [{id, name, is_primary}]} for the clients on one page of the list.
+     *
+     * @param  array<int, mixed>  $userIds
+     * @return array<int, list<array{id: int, name: string, is_primary: bool}>>
+     */
+    private function organizationsOf(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $byUser = [];
+        $rows = DB::table('organization_user')
+            ->join('organizations', 'organizations.id', '=', 'organization_user.organization_id')
+            ->whereNull('organizations.deleted_at')
+            ->whereIn('organization_user.user_id', $userIds)
+            ->orderByDesc('organization_user.is_primary')
+            ->orderBy('organizations.name')
+            ->get(['organization_user.user_id', 'organizations.id', 'organizations.name', 'organization_user.is_primary']);
+        foreach ($rows as $row) {
+            $byUser[(int) $row->user_id][] = ['id' => (int) $row->id, 'name' => (string) $row->name, 'is_primary' => (bool) $row->is_primary];
+        }
+
+        return $byUser;
     }
 
     public function deleteBulkUsers(Request $request): JsonResponse
@@ -383,15 +428,23 @@ class ClientController extends AdvanceSearchController
                 'zip', 'timezone_id', 'mobile', 'skype', 'manager', 'account_manager',
             ]);
 
+            // A Helpdesk connection (scoped token) creates clients only (ClientRequest refuses
+            // role=admin) and cannot vouch for an address: its clients verify their e-mail and
+            // mobile as any new client does.
+            $trusted = ! HelpdeskScopes::isRestricted($request);
+
             $userData = array_merge($userData, [
                 'password' => $password,
                 'active' => 1,
-                'email_verified' => $request->boolean('email_verified'),
-                'mobile_verified' => $request->boolean('mobile_verified'),
+                'email_verified' => $trusted && $request->boolean('email_verified'),
+                'mobile_verified' => $trusted && $request->boolean('mobile_verified'),
                 'country' => strtoupper((string) $request->input('country')),
                 'mobile_code' => $mobile_code,
                 'ip' => $location['ip'] ?? null,
             ]);
+            if (! $trusted) {
+                $userData['role'] = 'user';
+            }
 
             // role, position, manager, account_manager and active aren't $fillable, so
             // create() would silently drop them; $userData is already a fixed whitelist.
@@ -743,17 +796,17 @@ class ClientController extends AdvanceSearchController
     public function getUserComments(int $id): JsonResponse
     {
         try {
-            $comments = Comment::with('user:id,first_name,last_name')
+            // the note's writer (updated_by_user_id), not the client it is about
+            $comments = Comment::with('author:id,first_name,last_name')
                 ->where('user_id', $id)->latest()
                 ->get()
                 ->map(fn ($c): array => [
                     'id' => $c->id,
                     'description' => $c->description,
+                    'meta' => $c->meta,
                     'created_at' => $c->created_at,
                     'updated_at' => $c->updated_at,
-                    'author' => $c->user
-                        ? trim($c->user->first_name.' '.$c->user->last_name)
-                        : null,
+                    'author' => HelpdeskActor::noteAuthor($c->author ? trim($c->author->first_name.' '.$c->author->last_name) : null, $c->meta),
                 ]);
 
             return successResponse('', $comments);
@@ -766,24 +819,44 @@ class ClientController extends AdvanceSearchController
 
     public function storeUserComment(int $id, Request $request): JsonResponse
     {
+        // An empty note is never saved (a 412 names the missing field), nor a link that is not http(s).
+        $request->validate([...self::COMMENT_RULES, ...HelpdeskActor::REFERENCE_URL_RULES]);
+
         try {
             $user = User::find($id);
-            if (! $user) {
+            // a helpdesk token writes notes on clients only, never on a staff account (as its lookups never return one)
+            if (! $user || (HelpdeskScopes::tokenId($request) !== null && $user->role === 'admin')) {
                 return errorResponse(__('message.user_not_found'), 404);
             }
+
+            // Optional origin of the note, e.g. {"source": "faveo_helpdesk", "reference": "Ticket #123"},
+            // and the helpdesk agent who wrote it (X-Faveo-Agent) when it comes through a helpdesk token.
+            $meta = array_filter([
+                'source' => $request->filled('source') ? Str::limit(trim((string) $request->input('source')), 64, '') : null,
+                'reference' => $request->filled('reference') ? Str::limit(trim((string) $request->input('reference')), 255, '') : null,
+                'reference_url' => filter_var($request->input('reference_url'), FILTER_VALIDATE_URL) && preg_match('#^https?://#i', (string) $request->input('reference_url'))
+                    ? Str::limit((string) $request->input('reference_url'), 512, '') : null,
+                'agent' => HelpdeskScopes::tokenId($request) !== null ? HelpdeskActor::agent($request) : null,
+            ]);
 
             $comment = Comment::create([
                 'user_id' => $id,
                 'updated_by_user_id' => auth()->id(),
                 'description' => $request->input('description'),
+                'meta' => $meta === [] ? null : $meta,
             ]);
+
+            if (isset($meta['agent'])) {
+                HelpdeskActor::audit($request, 'note_added', $user, ['comment_id' => $comment->id]);
+            }
 
             return successResponse(__('message.saved-successfully'), [
                 'id' => $comment->id,
                 'description' => $comment->description,
+                'meta' => $comment->meta,
                 'created_at' => $comment->created_at,
                 'updated_at' => $comment->updated_at,
-                'author' => trim(auth()->user() instanceof User ? auth()->user()->first_name.' '.auth()->user()->last_name : ''),
+                'author' => HelpdeskActor::noteAuthor(trim(auth()->user() instanceof User ? auth()->user()->first_name.' '.auth()->user()->last_name : ''), $comment->meta),
             ]);
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -794,6 +867,8 @@ class ClientController extends AdvanceSearchController
 
     public function updateUserComment(int $id, int $commentId, Request $request): JsonResponse
     {
+        $request->validate(self::COMMENT_RULES);
+
         try {
             $comment = Comment::where('id', $commentId)->where('user_id', $id)->firstOrFail();
             $comment->description = $request->input('description');
@@ -852,6 +927,28 @@ class ClientController extends AdvanceSearchController
             )
             ->when($request->filled('is_2fa_enabled'), fn ($q) => $q->where('is_2fa_enabled', $request->is_2fa_enabled)
             )
+            // Exact lookups for integrations; search-query stays a substring search.
+            ->when($request->filled('email'), fn ($q) => $q->where(DB::raw('LOWER(email)'), Str::lower(trim((string) $request->input('email')))))
+            // clients only: staff and admin accounts are never a helpdesk's customers
+            ->when($request->boolean('clients_only'), fn ($q) => $q->where('role', '!=', 'admin'))
+            ->when($request->filled('email_domain'), function ($q) use ($request): void {
+                $domain = DomainNormalizer::normalize((string) $request->input('email_domain'));
+                $domain === null
+                    ? $q->whereRaw('1 = 0')
+                    : $q->where('email', 'like', '%@'.addcslashes($domain, '%_\\'));
+            })
+            ->when($request->filled('mobile'), function ($q) use ($request): void {
+                $digits = (string) preg_replace('/\D+/', '', (string) $request->input('mobile'));
+                if (strlen($digits) < 6) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->where(fn ($q) => $q
+                    ->whereRaw("REGEXP_REPLACE(mobile, '[^0-9]', '') = ?", [$digits])
+                    ->orWhereRaw("CONCAT(REGEXP_REPLACE(COALESCE(mobile_code, ''), '[^0-9]', ''), REGEXP_REPLACE(mobile, '[^0-9]', '')) = ?", [$digits]));
+            })
+            ->when($request->filled('organization_id'), fn ($q) => $q->whereIn('id', Organization::liveMemberIdsQuery((int) $request->input('organization_id'))))
             ->when($request->hasAny(['reg_from', 'reg_till']), function ($q) use ($request): void {
                 $from = $request->filled('reg_from')
                     ? userDayStart($request->input('reg_from'))

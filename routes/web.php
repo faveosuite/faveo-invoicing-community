@@ -3,6 +3,7 @@
 // ============================================================
 // SECTION 1: USE IMPORTS
 // ============================================================
+use App\Http\Controllers\AdminSearchController;
 use App\Http\Controllers\Api\ApiController;
 use App\Http\Controllers\Auth;
 use App\Http\Controllers\Auth\AuthController;
@@ -36,12 +37,18 @@ use App\Http\Controllers\Front\Cart\CartApiController;
 use App\Http\Controllers\Front\ClientController;
 use App\Http\Controllers\Front\NewsletterController;
 use App\Http\Controllers\Front\PageController;
+use App\Http\Controllers\Front\GuestInvoicePaymentController;
 use App\Http\Controllers\Front\PaymentController;
 use App\Http\Controllers\Front\ProfileVerificationController;
 use App\Http\Controllers\Front\StoreController;
 use App\Http\Controllers\Front\WidgetController;
 use App\Http\Controllers\Github\GithubController;
 use App\Http\Controllers\Google2FAController;
+use App\Http\Controllers\Helpdesk\HelpdeskActionController;
+use App\Http\Controllers\Helpdesk\HelpdeskContextController;
+use App\Http\Controllers\Helpdesk\HelpdeskPingController;
+use App\Http\Controllers\Helpdesk\HelpdeskTokenController;
+use App\Http\Controllers\Helpdesk\HelpdeskWebhookController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Jobs\QueueController;
 use App\Http\Controllers\LanguageController;
@@ -53,6 +60,11 @@ use App\Http\Controllers\Order\ExtendedOrderController;
 use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Controllers\Order\RenewController;
+use App\Http\Controllers\Organization\OrganizationController;
+use App\Http\Controllers\Organization\OrganizationLinkController;
+use App\Http\Controllers\Organization\OrganizationMemberController;
+use App\Http\Controllers\Organization\OrganizationRecordController;
+use App\Http\Controllers\Organization\OrganizationSuggestionController;
 use App\Http\Controllers\Payment\CurrencyController;
 use App\Http\Controllers\Payment\OpenPaymentController;
 use App\Http\Controllers\Payment\PromotionController;
@@ -72,9 +84,12 @@ use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\SoftDeleteController;
 use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\WhatsappController;
+use App\Http\Middleware\HelpdeskIdempotency;
 use App\License\Controllers\Admin\Views\InstallationViewController;
 use App\Model\Order\Order;
+use App\Services\Helpdesk\HelpdeskScopes;
 use Illuminate\Contracts\View\Factory;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -93,6 +108,7 @@ use Illuminate\Support\Facades\Route;
 |    4c  Client Panel APIs  (pages/client/* Vue pages)
 |    4d  Admin Panel APIs   (pages/admin/* Vue pages)
 |    4e  Internal / System  (api prefix, product download callbacks)
+|    4f  Helpdesk integration (Faveo Helpdesk, /v3/helpdesk/* with scoped tokens)
 |  SECTION 5  — SPA shell routes (must stay last)
 |
 */
@@ -122,8 +138,9 @@ Route::get('verify/third-party-token', [TenantController::class, 'verifyThirdPar
 // --- Pricing feed for the marketing (WordPress) site ---
 Route::get('pricing/data', [HomeController::class, 'getPricingData']);
 
-Route::get('api/billingInfo', [HomeController::class, 'getDetailedBillingInfo']);
-Route::get('api/pluginInfo', [HomeController::class, 'getDetailsForAClient']);
+// Both require the caller's own licence code (see HomeController); throttled against guessing.
+Route::get('api/billingInfo', [HomeController::class, 'getDetailedBillingInfo'])->middleware('throttle:60,1');
+Route::get('api/pluginInfo', [HomeController::class, 'getDetailsForAClient'])->middleware('throttle:60,1');
 Route::get('api/billingRelease', [HomeController::class, 'getProductRelease']);
 
 Route::get('/product/detail', [BaseProductController::class, 'getProductUsingLicenseCode']);
@@ -213,7 +230,8 @@ Route::middleware('installAgora')->group(function (): void {
     // Returns JSON (never HTML) so auth store works correctly.
     Route::get('api/user', fn () => auth()->check()
         ? successResponse('user', auth()->user())
-        : response()->json(['message' => 'Unauthenticated.'], 401));
+        : response()->json(['message' => 'Unauthenticated.'], 401))
+        ->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // ==========================================================
     // 4b. SHARED APIs
@@ -228,10 +246,10 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('dependency/{type}', [DependencyController::class, 'handle']);
 
     // PDF invoice download (client views their invoice; admin generates them)
-    Route::get('pdf', [InvoiceController::class, 'pdf']);
+    Route::get('pdf', [InvoiceController::class, 'pdf'])->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // Invoice by ID — both panels fetch a single invoice
-    Route::get('invoice/{id}', [InvoiceController::class, 'getInvoice']);
+    Route::get('invoice/{id}', [InvoiceController::class, 'getInvoice'])->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // Order reissue — called from client OrderShow AND admin OrderShow
     Route::patch('reissue-license', [ExtendedOrderController::class, 'reissueLicense']);
@@ -298,6 +316,17 @@ Route::middleware('installAgora')->group(function (): void {
             ->middleware('throttle:20,1');
         Route::post('webhook/stripe', [PaymentController::class, 'stripeWebhook'])->name('webhook.stripe');
         Route::post('webhook/razorpay', [PaymentController::class, 'razorpayWebhook'])->name('webhook.razorpay');
+
+        // Paying one invoice through a signed guest payment link sent by staff (no login, no
+        // credit). The page itself is /pay/invoice/{invoice} in the client SPA.
+        Route::prefix('invoice/{invoice}')->whereNumber('invoice')->middleware('throttle:30,1')->group(function (): void {
+            Route::get('pay-init', [GuestInvoicePaymentController::class, 'payInit'])->name('invoice.guest-pay.init');
+            Route::get('pay-success', [GuestInvoicePaymentController::class, 'paySuccess'])->name('invoice.guest-pay.success');
+            Route::post('stripe/session', [GuestInvoicePaymentController::class, 'stripeSession'])->name('invoice.guest-pay.stripe.session');
+            Route::post('stripe/confirm', [GuestInvoicePaymentController::class, 'stripeConfirm'])->name('invoice.guest-pay.stripe.confirm');
+            Route::post('razorpay/order', [GuestInvoicePaymentController::class, 'razorpayOrder'])->name('invoice.guest-pay.razorpay.order');
+            Route::post('razorpay/confirm', [GuestInvoicePaymentController::class, 'razorpayConfirm'])->name('invoice.guest-pay.razorpay.confirm');
+        });
     });
 
     // Admin-only open-payment order list. Deliberately registered OUTSIDE the
@@ -368,7 +397,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('stripe/confirm', [AutoRenewalController::class, 'stripeConfirm']);
         Route::post('razorpay/order', [AutoRenewalController::class, 'razorpayOrder']);
         Route::post('razorpay/confirm', [AutoRenewalController::class, 'razorpayConfirm']);
-        Route::post('disable', [AutoRenewalController::class, 'disable']);
+        Route::post('disable', [AutoRenewalController::class, 'disable'])->middleware('token.scope:'.HelpdeskScopes::SUBSCRIPTIONS);
     });
 
     // --- Profile (client) ---
@@ -406,19 +435,67 @@ Route::middleware('installAgora')->group(function (): void {
     // --------------------------------------------------------
 
     // RESTful user endpoints
-    Route::get('users', [User\ClientController::class, 'getAllUsers']);
+    // token.scope:… only restricts scoped Helpdesk tokens (see RestrictScopedToken); sessions and
+    // unscoped tokens are unaffected.
+    Route::get('users', [User\ClientController::class, 'getAllUsers'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::delete('users', [User\ClientController::class, 'deleteBulkUsers']);
-    Route::post('users', [User\ClientController::class, 'userCreate']);
-    Route::get('user/{id}', [User\ClientController::class, 'getEditUser']);
+    Route::post('users', [User\ClientController::class, 'userCreate'])->middleware('token.scope:'.HelpdeskScopes::NOTES);
+    Route::get('user/{id}', [User\ClientController::class, 'getEditUser'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::patch('user/{id}', [User\ClientController::class, 'userUpdate']);
-    Route::get('user/{id}/summary', [User\ClientController::class, 'getUserSummary']);
-    Route::get('user/{id}/invoices', [User\ClientController::class, 'getUserInvoices']);
-    Route::get('user/{id}/payments', [User\ClientController::class, 'getUserPayments']);
-    Route::get('user/{id}/credits', [User\ClientController::class, 'getUserCredits']);
-    Route::get('user/{id}/comments', [User\ClientController::class, 'getUserComments']);
-    Route::post('user/{id}/comments', [User\ClientController::class, 'storeUserComment']);
+    Route::get('user/{id}/summary', [User\ClientController::class, 'getUserSummary'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/invoices', [User\ClientController::class, 'getUserInvoices'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/payments', [User\ClientController::class, 'getUserPayments'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/credits', [User\ClientController::class, 'getUserCredits'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('user/{id}/comments', [User\ClientController::class, 'getUserComments'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::post('user/{id}/comments', [User\ClientController::class, 'storeUserComment'])->middleware('token.scope:'.HelpdeskScopes::NOTES);
     Route::put('user/{id}/comments/{commentId}', [User\ClientController::class, 'updateUserComment']);
     Route::delete('user/{id}/comments/{commentId}', [User\ClientController::class, 'deleteUserComment']);
+
+    // --------------------------------------------------------
+    // Organisations (staff only; never part of the client panel)
+    // --------------------------------------------------------
+    $orgRead = 'token.scope:'.HelpdeskScopes::ORGANIZATIONS_READ.','.HelpdeskScopes::READ;
+    $orgWrite = 'token.scope:'.HelpdeskScopes::ORGANIZATIONS_WRITE;
+    // These endpoints treat "" like a missing value, as standard Laravel apps do: the app-wide
+    // ConvertEmptyStringsToNull is off, and an empty string would otherwise skip rules such as
+    // in/boolean/array and be saved as a blank role, a false flag or a string where a list belongs.
+    Route::prefix('organizations')->middleware(ConvertEmptyStringsToNull::class)->group(function () use ($orgRead, $orgWrite): void {
+        Route::get('/', [OrganizationController::class, 'index'])->middleware($orgRead);
+        Route::post('/', [OrganizationController::class, 'store'])->middleware($orgWrite);
+        Route::delete('/', [OrganizationController::class, 'destroyMany']);
+        Route::get('lookup', [OrganizationLinkController::class, 'lookup'])->middleware($orgRead);
+        Route::post('match', [OrganizationLinkController::class, 'match'])->middleware($orgRead);
+        Route::whereNumber(['id', 'userId'])->group(function () use ($orgRead, $orgWrite): void {
+            Route::get('{id}', [OrganizationController::class, 'show'])->middleware($orgRead);
+            Route::patch('{id}', [OrganizationController::class, 'update'])->middleware($orgWrite);
+            Route::delete('{id}', [OrganizationController::class, 'destroy'])->middleware($orgWrite);
+            Route::get('{id}/members', [OrganizationMemberController::class, 'members'])->middleware($orgRead);
+            Route::post('{id}/members', [OrganizationMemberController::class, 'addMembers'])->middleware($orgWrite);
+            Route::patch('{id}/members/{userId}', [OrganizationMemberController::class, 'updateMember'])->middleware($orgWrite);
+            Route::delete('{id}/members/{userId}', [OrganizationMemberController::class, 'removeMember'])->middleware($orgWrite);
+            Route::put('{id}/external-refs/{system}', [OrganizationLinkController::class, 'putExternalRef'])->middleware($orgWrite);
+            Route::delete('{id}/external-refs/{system}', [OrganizationLinkController::class, 'deleteExternalRef'])->middleware($orgWrite);
+            Route::get('{id}/summary', [OrganizationRecordController::class, 'summary'])->middleware($orgRead);
+            Route::get('{id}/orders', [OrganizationRecordController::class, 'orders'])->middleware($orgRead);
+            Route::get('{id}/invoices', [OrganizationRecordController::class, 'invoices'])->middleware($orgRead);
+            Route::get('{id}/payments', [OrganizationRecordController::class, 'payments'])->middleware($orgRead);
+            Route::get('{id}/activity', [OrganizationRecordController::class, 'activity']);
+        });
+    });
+    Route::get('users/{id}/organizations', [OrganizationMemberController::class, 'userOrganizations'])->whereNumber('id')->middleware($orgRead);
+
+    // Admin "find anything" box (clients, organisations, orders, invoices) — admin session only
+    Route::get('admin-search', [AdminSearchController::class, 'search']);
+
+    // Organisation suggestions (backfill review) — admin session only
+    Route::prefix('organization-suggestions')->middleware(ConvertEmptyStringsToNull::class)->group(function (): void {
+        Route::get('/', [OrganizationSuggestionController::class, 'index']);
+        Route::post('refresh', [OrganizationSuggestionController::class, 'refresh']);
+        Route::post('{id}/accept', [OrganizationSuggestionController::class, 'accept'])->whereNumber('id');
+        Route::post('{id}/merge', [OrganizationSuggestionController::class, 'merge'])->whereNumber('id');
+        Route::post('{id}/ignore', [OrganizationSuggestionController::class, 'ignore'])->whereNumber('id');
+        Route::post('{id}/undo', [OrganizationSuggestionController::class, 'undo'])->whereNumber('id');
+    });
 
     // Soft-delete / restore
     Route::get('soft-delete', [SoftDeleteController::class, 'softDeletedUsers'])->name('soft-delete');
@@ -480,15 +557,15 @@ Route::middleware('installAgora')->group(function (): void {
     // --------------------------------------------------------
 
     // RESTful order endpoints
-    Route::get('orders', [OrderController::class, 'getOrders']);
+    Route::get('orders', [OrderController::class, 'getOrders'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::delete('orders', [OrderController::class, 'deleteBulkOrders']);
-    Route::get('order/{id}', [OrderController::class, 'getOrder']);
-    Route::get('getOrderPayments/{orderId}', [OrderController::class, 'getPaymentByOrderId']);
-    Route::get('getOrderInvoices/{orderId}', [OrderController::class, 'getOrderInvoices']);
+    Route::get('order/{id}', [OrderController::class, 'getOrder'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('getOrderPayments/{orderId}', [OrderController::class, 'getPaymentByOrderId'])->middleware('token.scope:'.HelpdeskScopes::READ);
+    Route::get('getOrderInvoices/{orderId}', [OrderController::class, 'getOrderInvoices'])->middleware('token.scope:'.HelpdeskScopes::READ);
 
     // Legacy order endpoints
     Route::post('update-license-details', [BaseOrderController::class, 'updateLicenseDetails'])->middleware(['auth', 'admin']);
-    Route::get('get-installation-details/{orderId}', [OrderController::class, 'getInstallationDetails']);
+    Route::get('get-installation-details/{orderId}', [OrderController::class, 'getInstallationDetails'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::get('export-orders', [OrderController::class, 'exportOrders'])->name('export-orders');
 
     Route::post('switch-license-mode', [LocalizedLicenseController::class, 'chooseLicenseMode']);
@@ -498,7 +575,7 @@ Route::middleware('installAgora')->group(function (): void {
     // --------------------------------------------------------
 
     // RESTful invoice endpoints
-    Route::get('invoices', [InvoiceController::class, 'getInvoices']);
+    Route::get('invoices', [InvoiceController::class, 'getInvoices'])->middleware('token.scope:'.HelpdeskScopes::READ);
     Route::delete('invoices', [InvoiceController::class, 'deleteBulkInvoices']);
     Route::delete('payments', [InvoiceController::class, 'deleteBulkPayments']);
 
@@ -755,6 +832,11 @@ Route::middleware('installAgora')->group(function (): void {
     Route::get('get-app-key', [ThirdPartyAppController::class, 'getAppKey'])->name('get-app-key');
     Route::delete('third-party-delete', [ThirdPartyAppController::class, 'deleteThirdPartyApp'])->name('third-party-delete');
 
+    // Helpdesk connections (scoped API tokens for Faveo Helpdesk) — admin session only
+    Route::get('settings/helpdesk-tokens', [HelpdeskTokenController::class, 'index']);
+    Route::post('settings/helpdesk-tokens', [HelpdeskTokenController::class, 'store']);
+    Route::delete('settings/helpdesk-tokens/{id}', [HelpdeskTokenController::class, 'destroy']);
+
     // --------------------------------------------------------
     // Cloud / Tenancy (Admin)
     // --------------------------------------------------------
@@ -870,51 +952,100 @@ Route::middleware('installAgora')->group(function (): void {
         [InstallationViewController::class, 'getInstallationCallBacks']);
 
     // ==========================================================
+    // 4f. HELPDESK INTEGRATION APIs
+    // Consumed by Faveo Helpdesk at /v3/helpdesk/* with a scoped token
+    // (Settings › Helpdesk connections). Staff only; never used by the client panel.
+    // ==========================================================
+
+    // "" counts as a missing value here too (see the organisations group).
+    Route::prefix('helpdesk')->middleware(ConvertEmptyStringsToNull::class)->group(function (): void {
+        Route::get('ping', HelpdeskPingController::class)->middleware('token.scope:'.implode(',', HelpdeskScopes::all()));
+        Route::get('customer-context', [HelpdeskContextController::class, 'customer'])->middleware('token.scope:'.HelpdeskScopes::READ);
+        Route::get('organization-context', [HelpdeskContextController::class, 'organization'])->middleware('token.scope:'.HelpdeskScopes::READ.','.HelpdeskScopes::ORGANIZATIONS_READ);
+        Route::get('search', [HelpdeskContextController::class, 'search'])->middleware('token.scope:'.HelpdeskScopes::READ);
+        Route::get('invoices/{id}/pdf-link', [HelpdeskContextController::class, 'pdfLink'])->whereNumber('id')->middleware('token.scope:'.HelpdeskScopes::READ);
+        // Opened by the agent's browser: no login, only a valid 5-minute signature.
+        Route::get('invoice-pdf/{id}', [HelpdeskContextController::class, 'signedPdf'])->whereNumber('id')->middleware(['signed', 'throttle:30,1']);
+
+        // Agent actions. Every POST needs an Idempotency-Key header (replayed, never repeated).
+        $invoices = 'token.scope:'.HelpdeskScopes::INVOICES;
+        $subscriptions = 'token.scope:'.HelpdeskScopes::SUBSCRIPTIONS;
+        $idempotent = ['auth', 'admin', HelpdeskIdempotency::ALIAS];
+        Route::post('invoices/{id}/send', [HelpdeskActionController::class, 'sendInvoice'])->whereNumber('id')->middleware([$invoices, ...$idempotent]);
+        Route::post('invoices/{id}/payment-link', [HelpdeskActionController::class, 'createPaymentLink'])->whereNumber('id')->middleware([$invoices, ...$idempotent]);
+        Route::get('invoices/{id}/payment-links', [HelpdeskActionController::class, 'paymentLinks'])->whereNumber('id')->middleware($invoices);
+        Route::delete('payment-links/{id}', [HelpdeskActionController::class, 'revokePaymentLink'])->whereNumber('id')->middleware($invoices);
+        Route::post('orders/{id}/renewal-invoice', [HelpdeskActionController::class, 'renewalInvoice'])->whereNumber('id')->middleware([$invoices, ...$idempotent]);
+        Route::post('orders/{id}/cancel-subscription', [HelpdeskActionController::class, 'cancelSubscription'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
+        Route::post('orders/{id}/extend', [HelpdeskActionController::class, 'extend'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
+        Route::post('orders/{id}/reissue-licence', [HelpdeskActionController::class, 'reissueLicence'])->whereNumber('id')->middleware([$subscriptions, ...$idempotent]);
+
+        // Outbound webhook endpoints and their delivery log (also Settings › Webhooks).
+        $webhooks = 'token.scope:'.HelpdeskScopes::WEBHOOKS;
+        Route::get('webhooks', [HelpdeskWebhookController::class, 'index'])->middleware($webhooks);
+        Route::get('webhooks/events', [HelpdeskWebhookController::class, 'events'])->middleware($webhooks);
+        Route::post('webhooks', [HelpdeskWebhookController::class, 'store'])->middleware([$webhooks, ...$idempotent]);
+        Route::patch('webhooks/{id}', [HelpdeskWebhookController::class, 'update'])->whereNumber('id')->middleware($webhooks);
+        Route::delete('webhooks/{id}', [HelpdeskWebhookController::class, 'destroy'])->whereNumber('id')->middleware($webhooks);
+        Route::post('webhooks/{id}/test', [HelpdeskWebhookController::class, 'test'])->whereNumber('id')->middleware([$webhooks, ...$idempotent]);
+        Route::post('webhooks/{id}/rotate-secret', [HelpdeskWebhookController::class, 'rotateSecret'])->whereNumber('id')->middleware([$webhooks, ...$idempotent]);
+        Route::get('webhooks/{id}/deliveries', [HelpdeskWebhookController::class, 'deliveries'])->whereNumber('id')->middleware($webhooks);
+        Route::post('webhooks/deliveries/{id}/redeliver', [HelpdeskWebhookController::class, 'redeliver'])->whereNumber('id')->middleware([$webhooks, ...$idempotent]);
+    });
+
+    // ==========================================================
     // SECTION 5: SPA SHELL ROUTES (MUST stay last inside this group)
     // These catch-all routes serve the Vue SPA HTML. They must be
     // registered AFTER all API routes to avoid swallowing API 404s.
     // ==========================================================
-
-    // Admin SPA — every admin route requires an authenticated admin (see
-    // adminRouter.js, nothing under /admin is guest-accessible), so the
-    // server can gate the whole thing: a guest never gets the shell/JS,
-    // no client-side redirect flash.
-    Route::get('/admin/{any?}', fn (): Factory|\Illuminate\Contracts\View\View => view('admin'))
-        ->middleware(['auth', 'admin'])
-        ->where('any', '.*');
-
-    // Client SPA — pages that require login. Registered ahead of the
-    // guest-accessible fallback below so a direct hit on e.g. /my-orders
-    // gets redirected to /login by the server, instead of shipping the SPA
-    // shell and having clientRouter.js's guard bounce it after the fact.
-    // Mirrors the routes in clientRouter.js that don't set
-    // requiresAuth:false — keep both lists in sync.
-    $clientShell = fn (): Factory|\Illuminate\Contracts\View\View => view('client');
-
-    Route::middleware('auth')->group(function () use ($clientShell): void {
-        Route::get('/', $clientShell);
-        Route::get('client-dashboard', $clientShell);
-        Route::get('my-orders', $clientShell);
-        Route::get('my-order/{id}', $clientShell);
-        Route::get('my-invoices', $clientShell);
-        Route::get('my-invoice/{id}', $clientShell);
-        Route::get('my-profile', $clientShell);
-        Route::get('my-profile/change-password', $clientShell);
-        Route::get('my-profile/2fa', $clientShell);
-        Route::get('checkout', $clientShell);
-        Route::get('place-order', $clientShell);
-        Route::get('payment-success', $clientShell);
-    });
 
     // /pages/{slug}: a Pages entry with a URL configured is a link, not a
     // content page, so it redirects there instead of rendering a second,
     // indexable copy. See PageController::showPage().
     Route::get('pages/{slug}', [PageController::class, 'showPage']);
 
-    // Client SPA catch-all — Route::fallback() always matches last, even
-    // after routes registered by service providers. Everything that
-    // reaches here is guest-accessible (login, store, contact-us,
-    // pages/:slug, pay, verify, ...); clientRouter.js's own guard still
-    // handles guest-vs-authenticated routing for those.
-    Route::fallback($clientShell);
+    // The /v3 mirror of this file is an API: a path it does not know answers 404 JSON (code
+    // not_found, see App\Exceptions\Handler), never the SPA's HTML page. So the SPA shell routes
+    // below are left out of it.
+    $isV3Mirror = trim((string) Route::getLastGroupPrefix(), '/') === 'v3';
+
+    if (! $isV3Mirror) {
+        // Admin SPA — every admin route requires an authenticated admin (see
+        // adminRouter.js, nothing under /admin is guest-accessible), so the
+        // server can gate the whole thing: a guest never gets the shell/JS,
+        // no client-side redirect flash.
+        Route::get('/admin/{any?}', fn (): Factory|\Illuminate\Contracts\View\View => view('admin'))
+            ->middleware(['auth', 'admin'])
+            ->where('any', '.*');
+
+        // Client SPA — pages that require login. Registered ahead of the
+        // guest-accessible fallback below so a direct hit on e.g. /my-orders
+        // gets redirected to /login by the server, instead of shipping the SPA
+        // shell and having clientRouter.js's guard bounce it after the fact.
+        // Mirrors the routes in clientRouter.js that don't set
+        // requiresAuth:false — keep both lists in sync.
+        $clientShell = fn (): Factory|\Illuminate\Contracts\View\View => view('client');
+
+        Route::middleware('auth')->group(function () use ($clientShell): void {
+            Route::get('/', $clientShell);
+            Route::get('client-dashboard', $clientShell);
+            Route::get('my-orders', $clientShell);
+            Route::get('my-order/{id}', $clientShell);
+            Route::get('my-invoices', $clientShell);
+            Route::get('my-invoice/{id}', $clientShell);
+            Route::get('my-profile', $clientShell);
+            Route::get('my-profile/change-password', $clientShell);
+            Route::get('my-profile/2fa', $clientShell);
+            Route::get('checkout', $clientShell);
+            Route::get('place-order', $clientShell);
+            Route::get('payment-success', $clientShell);
+        });
+
+        // Client SPA catch-all — Route::fallback() always matches last, even
+        // after routes registered by service providers. Everything that
+        // reaches here is guest-accessible (login, store, contact-us,
+        // pages/:slug, pay, verify, ...); clientRouter.js's own guard still
+        // handles guest-vs-authenticated routing for those.
+        Route::fallback($clientShell);
+    }
 }); // end Route::middleware('installAgora')

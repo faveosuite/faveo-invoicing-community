@@ -254,6 +254,50 @@ class OrderControllerTest extends DBTestCase
         $response = $this->getJson('/get-installation-details/999999');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+        // An empty list, not a missing key: API callers read $.data as the list.
+        $this->assertSame([], $response->json('data'));
+    }
+
+    public function test_get_installation_details_marks_only_recent_check_ins_active(): void
+    {
+        $this->getLoggedInUser('admin');
+        $order = Order::factory()->withRelations()->create(['order_status' => 'executed', 'number' => random_int(900000000, 999999999)]);
+        $code = 'LIC'.uniqid();
+        License::create(['product_id' => $order->product, 'user_id' => $order->client, 'license_code' => $code, 'license_order_number' => $order->number, 'license_status' => 1]);
+        $logs = [
+            'recent.example.test' => now()->subDays(2),
+            'edge.example.test' => now()->subDays(\App\Http\Controllers\Order\OrderSearchController::ACTIVE_INSTALL_DAYS)->addMinute(),
+            'stale.example.test' => now()->subDays(300),
+            'never.example.test' => null,
+        ];
+        foreach ($logs as $domain => $lastActive) {
+            \App\License\Models\InstallationLog::create(['license_code' => $code, 'installation_domain' => $domain, 'installation_last_active_date' => $lastActive]);
+        }
+
+        $response = $this->getJson('/get-installation-details/'.$order->id);
+
+        $response->assertOk();
+        $status = collect($response->json('data'))->pluck('status', 'path')->all();
+        $this->assertSame('Active', $status['recent.example.test']);
+        $this->assertSame('Active', $status['edge.example.test']);
+        // Checked in 300 days ago: Carbon 3's signed diffInDays() showed this as Active.
+        $this->assertSame('Inactive', $status['stale.example.test']);
+        $this->assertSame('Inactive', $status['never.example.test']);
+    }
+
+    public function test_get_installation_details_agrees_with_the_orders_list_version_status(): void
+    {
+        $this->getLoggedInUser('admin');
+        $order = Order::factory()->withRelations()->create(['order_status' => 'executed', 'number' => random_int(900000000, 999999999)]);
+        $code = 'LIC'.uniqid();
+        License::create(['product_id' => $order->product, 'user_id' => $order->client, 'license_code' => $code, 'license_order_number' => $order->number, 'license_status' => 1]);
+        \App\License\Models\InstallationLog::create(['license_code' => $code, 'installation_domain' => 'old.example.test', 'version_number' => 'v1.0.0', 'installation_last_active_date' => now()->subDays(30)]);
+
+        $listed = collect($this->getJson('/orders?limit=100&search-query='.$order->number)->json('data.data'))->firstWhere('id', $order->id);
+        $details = $this->getJson('/get-installation-details/'.$order->id)->json('data.0');
+
+        $this->assertFalse($listed['versions'][0]['active']);
+        $this->assertSame('Inactive', $details['status']);
     }
 
     public function test_orders_list_includes_order_transform_data(): void
@@ -591,7 +635,9 @@ class OrderControllerTest extends DBTestCase
         // (it also matches mobiles, emails…) finds only this order in a full-suite database.
         $order = Order::factory()->withRelations()->create(['product' => $product->id, 'order_status' => 'executed', 'number' => random_int(900000000, 999999999)]);
         \App\Model\Product\Subscription::where('order_id', $order->id)->update(['is_deleted' => (int) $instanceDeleted]);
-        $code = 'LIC'.uniqid();
+        // Random: installedDomains() ignores a code's last four characters, and uniqid() values made
+        // close together differ only there, so two orders would share their domains.
+        $code = 'LIC'.strtoupper(\Illuminate\Support\Str::random(16));
         License::create(['product_id' => $order->product, 'user_id' => $order->client, 'license_code' => $code, 'license_order_number' => $order->number, 'license_status' => 1]);
         \App\License\Models\InstallationLog::create(['license_code' => $code, 'installation_domain' => 'tenant-'.uniqid().'.example.test', 'installation_last_active_date' => now()]);
 
