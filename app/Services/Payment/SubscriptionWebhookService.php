@@ -12,6 +12,7 @@ use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Support\Money;
+use App\Services\Webhooks\HelpdeskWebhooks;
 use App\User;
 use DB;
 use Exception;
@@ -104,6 +105,8 @@ class SubscriptionWebhookService
         Logger::exception(new Exception(sprintf(
             'Stripe subscription %s payment attempt failed — gateway may still retry automatically', $gatewaySubscriptionId
         )));
+
+        $this->reportFailedRenewalCharge((string) $gatewaySubscriptionId, 'stripe', 'Automatic renewal payment failed; the gateway may retry');
     }
 
     /**
@@ -182,6 +185,8 @@ class SubscriptionWebhookService
         Logger::exception(new Exception(sprintf(
             'Razorpay subscription %s payment attempt failed — gateway will retry automatically', $gatewaySubscriptionId
         )));
+
+        $this->reportFailedRenewalCharge((string) $gatewaySubscriptionId, 'razorpay', 'Automatic renewal payment failed; the gateway will retry');
     }
 
     /**
@@ -232,6 +237,8 @@ class SubscriptionWebhookService
         $user = User::find($subscription->user_id);
         $product = Product::find($subscription->product_id);
 
+        resolve(HelpdeskWebhooks::class)->subscriptionCancelled($subscription, 'gateway', 'payment_failed');
+
         $this->handler->sendFailedPayment(
             total: null, exceptionMessage: $exceptionMessage, user: $user,
             number: (string) $order?->number, end: (string) $subscription->update_ends_at,
@@ -239,6 +246,15 @@ class SubscriptionWebhookService
             cancelAtGateway: false,
             clearSubscribeId: $clearSubscribeId,
         );
+    }
+
+    /** payment.failed for a failed automatic renewal charge (outbound webhooks). */
+    private function reportFailedRenewalCharge(string $gatewaySubscriptionId, string $gateway, string $reason): void
+    {
+        $subscription = Subscription::where('subscribe_id', $gatewaySubscriptionId)->first();
+        if ($subscription) {
+            resolve(HelpdeskWebhooks::class)->paymentFailed(null, $subscription, $gateway, $reason);
+        }
     }
 
     // ── Fulfillment ───────────────────────────────────────────────────────

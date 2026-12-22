@@ -54,9 +54,19 @@ class TemplateType extends BaseModel
             return null;
         }
 
+        $selected = $type->selected_template_id ? Template::find($type->selected_template_id) : null;
+        $ownFirst = Template::where('type', $type->id)->orderBy('id')->first();
+
+        // A selection that belongs to another type (the settings page lists every template) would
+        // send the wrong mail, e.g. an "instance ready" mail as the invoice. Use the type's own
+        // template instead; a selection is only kept across types when the type has none of its own.
+        // The column "type" is shadowed by the type() relation on Template, so read the raw value.
+        if ($selected !== null && (int) $selected->getRawOriginal('type') !== $type->id && $ownFirst !== null) {
+            return $ownFirst;
+        }
+
         // Fresh installs seed templates after the migration that fills selected_template_id,
         // so a type can have templates but no selection; fall back to its first template.
-        return ($type->selected_template_id ? Template::find($type->selected_template_id) : null)
-            ?? Template::where('type', $type->id)->orderBy('id')->first();
+        return $selected ?? $ownFirst;
     }
 }

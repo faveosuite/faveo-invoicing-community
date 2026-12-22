@@ -171,7 +171,7 @@ class SettingsControllerTest extends DBTestCase
     // Testcase for handle razorpay api for subscription
     public function test_handle_rzp_auto_pay_correctly(): void
     {
-        $user = User::factory()->create(['id' => mt_rand(1, 999), 'role' => 'user', 'country' => 'IN']);
+        $user = User::factory()->create(['role' => 'user', 'country' => 'IN']);
         $product = Product::create(['name' => 'Helpdesk']);
 
         $invoice = Invoice::factory()->create(['user_id' => $user->id]);

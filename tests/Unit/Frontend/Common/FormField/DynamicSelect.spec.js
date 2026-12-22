@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
+import { nextTick } from 'vue'
 
 // jsdom does not implement IntersectionObserver
 globalThis.IntersectionObserver = class {
@@ -145,5 +146,161 @@ describe('DynamicSelect.vue', () => {
         const createOption = (t) => ({ name: t })
         wrapper = mountDynamic({ createOption })
         expect(wrapper.props('createOption')).toBe(createOption)
+    })
+
+    it('keeps the search results when the first page answers after the search', async () => {
+        let releaseFirstPage
+        globalThis.mockHttp.onGet('/api/staff').reply((config) => {
+            if (config.params['search-query']) {
+                return [200, { data: { data: [{ id: 20, name: 'Local Admin' }], next_page_url: null } }]
+            }
+            return new Promise((resolve) => {
+                releaseFirstPage = () => resolve([200, { data: { data: [{ id: 11, name: 'First Page Staff' }], next_page_url: null } }])
+            })
+        })
+        wrapper = mountDynamic({ apiEndpoint: '/api/staff' })
+
+        // Open (first page requested, still loading), then type before it answers.
+        const opening = wrapper.vm.onOpen()
+        wrapper.vm.onSearch('Local')
+        wrapper.vm.onSearch.flush()
+        await flushPromises()
+        expect(wrapper.vm.listElements.map(e => e.id)).toEqual([20])
+
+        // The slow first page arrives last and must not replace the search results.
+        releaseFirstPage()
+        await opening
+        await flushPromises()
+        expect(wrapper.vm.listElements.map(e => e.id)).toEqual([20])
+        expect(wrapper.vm.isLoading).toBe(false)
+    })
+})
+
+describe('DynamicSelect.vue accessible name', () => {
+    // The real vue-select names its combobox "Search for option" and points the search box at it.
+    const mountReal = (props = {}) => mount(DynamicSelect, {
+        props: { name: 'add_to_organization', label: 'Add to organisation', onChange: jest.fn(), ...props },
+        global: { stubs: { loader: true, ToolTip: true } },
+        attachTo: document.body,
+    })
+
+    it('names the combobox and the search box by the visible label', async () => {
+        const wrapper = mountReal()
+        await nextTick()
+        const label = wrapper.find('label')
+        expect(label.attributes('id')).toBe('add_to_organization-label')
+        expect(label.attributes('for')).toBe('add_to_organization')
+        expect(wrapper.find('.vs__search').attributes('id')).toBe('add_to_organization')
+        expect(wrapper.find('.vs__search').attributes('aria-labelledby')).toBe('add_to_organization-label')
+        expect(wrapper.find('.vs__dropdown-toggle').attributes('aria-labelledby')).toBe('add_to_organization-label')
+        wrapper.unmount()
+    })
+
+    it('keeps the label after the value changes', async () => {
+        const wrapper = mountReal({ elements: [{ id: 1, name: 'Acme Ltd' }] })
+        await wrapper.setProps({ value: { id: 1, name: 'Acme Ltd' } })
+        await nextTick()
+        expect(wrapper.find('.vs__search').attributes('aria-labelledby')).toBe('add_to_organization-label')
+        wrapper.unmount()
+    })
+
+    it('leaves vue-select alone when there is no label', async () => {
+        const wrapper = mountReal({ label: '' })
+        await nextTick()
+        expect(wrapper.find('.vs__search').attributes('aria-labelledby')).toMatch(/__combobox$/)
+        wrapper.unmount()
+    })
+})
+
+describe('DynamicSelect.vue focus after a choice', () => {
+    const ORGS = [{ id: 1, name: 'Acme Ltd' }, { id: 2, name: 'Globex Ltd' }]
+    const mountReal = (props = {}) => mount(DynamicSelect, {
+        props: { name: 'add_to_organization', label: 'Add to organisation', elements: ORGS, onChange: jest.fn(), ...props },
+        global: { stubs: { loader: true, ToolTip: true } },
+        attachTo: document.body,
+    })
+    const key = (el, k, keyCode) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode, bubbles: true }))
+    // The combobox says whether its list is open (the menu itself may still be fading out).
+    const isOpen = (wrapper) => wrapper.find('.vs__dropdown-toggle').attributes('aria-expanded') === 'true'
+
+    it('keeps focus on the combobox, with the list closed, after Enter picks an option', async () => {
+        const onChange = jest.fn()
+        const wrapper = mountReal({ onChange })
+        const search = wrapper.find('.vs__search').element
+        search.focus()
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(true)
+
+        key(search, 'ArrowDown', 40)
+        key(search, 'Enter', 13)
+        await nextTick()
+        await nextTick()
+
+        expect(onChange).toHaveBeenCalledWith(ORGS[0], 'add_to_organization')
+        expect(document.activeElement).toBe(search)
+        expect(isOpen(wrapper)).toBe(false)
+
+        // Typing or an arrow key opens the list again.
+        key(search, 'ArrowDown', 40)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(true)
+        wrapper.unmount()
+    })
+
+    it('Tab after a choice leaves the list closed', async () => {
+        const wrapper = mountReal()
+        const search = wrapper.find('.vs__search').element
+        search.focus()
+        await nextTick()
+        key(search, 'ArrowDown', 40)
+        key(search, 'Enter', 13)
+        await nextTick()
+        await nextTick()
+        key(search, 'Tab', 9)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('keeps focus in the combobox when Clear Selected is pressed (the button goes away)', async () => {
+        const onChange = jest.fn()
+        const wrapper = mountReal({ onChange, value: ORGS[0] })
+        await nextTick()
+        const clear = wrapper.find('.vs__clear')
+        expect(clear.exists()).toBe(true)
+
+        clear.element.focus()
+        await clear.trigger('click')
+        await flushPromises()
+
+        expect(onChange).toHaveBeenCalledWith(null, 'add_to_organization')
+        // vue-select hides the button once there is nothing to clear; focus must not stay on it.
+        expect(wrapper.find('.vs__clear').isVisible()).toBe(false)
+        expect(document.activeElement).toBe(wrapper.find('.vs__search').element)
+        expect(document.activeElement).not.toBe(document.body)
+        expect(isOpen(wrapper)).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('keeps focus in the combobox when a chip is deselected', async () => {
+        const wrapper = mountReal({ multiple: true, value: [ORGS[0], ORGS[1]] })
+        await nextTick()
+        const deselect = wrapper.find('.vs__deselect')
+        deselect.element.focus()
+        await deselect.trigger('click')
+        await flushPromises()
+
+        expect(wrapper.findAll('.vs__deselect')).toHaveLength(1)
+        expect(document.activeElement).toBe(wrapper.find('.vs__search').element)
+        wrapper.unmount()
+    })
+
+    it('focus() puts focus in the combobox without opening the list', async () => {
+        const wrapper = mountReal()
+        wrapper.vm.focus()
+        await nextTick()
+        expect(document.activeElement).toBe(wrapper.find('.vs__search').element)
+        expect(isOpen(wrapper)).toBe(false)
+        wrapper.unmount()
     })
 })

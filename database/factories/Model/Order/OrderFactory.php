@@ -32,7 +32,9 @@ class OrderFactory extends Factory
             'serial_key' => strtoupper(fake()->bothify('????????????????????????')),
             'product' => Product::factory(),
             'qty' => fake()->numberBetween(1, 10),
-            'number' => fake()->unique()->numerify('########'),
+            // Real order numbers are integers (ExtendedOrderController::generateNumber), never with a
+            // leading zero; "0554…" made tests that compare logged numbers flaky.
+            'number' => (string) fake()->unique()->numberBetween(10000000, 99999999),
             'license_mode' => fake()->randomElement(['Database']),
         ];
     }

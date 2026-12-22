@@ -2,10 +2,11 @@
     <FormFieldTemplate :label="label" :labelStyle="labelStyle" :name="name" :classname="classname"
                        :hint="hint" :required="required" :showNewButton="showNewButton"
                        :newBtnName="newBtnName" :onClickEvent="getActionEvent"
-                       :inputGroupBtn="inputGroupBtn" :error="error">
+                       :inputGroupBtn="inputGroupBtn" :error="error" :inputId="inputId">
         <div v-if="type === 'textarea'">
-            <textarea :id="id ? id : 'text-field-' + name" :name="name"
+            <textarea :id="inputId" :name="name"
                       :class="['form-control', inputClass, { 'is-invalid': error }]"
+                      :aria-invalid="error ? 'true' : undefined" :aria-describedby="error ? errorId : undefined"
                       :maxlength="length" :type="type"
                       v-model="changedValue" @input="onChange(changedValue, name)"
                       :cols="columns" :rows="rows" :style="inputStyle"
@@ -15,8 +16,9 @@
         </div>
         <div v-else-if="type === 'password'">
             <div class="input-group">
-                <input :id="id ? id : 'text-field-' + name" :name="name"
+                <input :id="inputId" :name="name"
                        :class="['form-control', inputClass, { 'is-invalid': error }]"
+                       :aria-invalid="error ? 'true' : undefined" :aria-describedby="error ? errorId : undefined"
                        :type="showPassword ? 'text' : 'password'"
                        :disabled="disabled" :readonly="readonly" :style="inputStyle"
                        v-model="changedValue" @input="onChange(changedValue, name)"
@@ -30,8 +32,9 @@
             </div>
         </div>
         <div v-else-if="suffix" class="input-group">
-            <input :id="id ? id : 'text-field-' + name" :name="name"
+            <input :id="inputId" :name="name"
                    :class="['form-control', inputClass, { 'is-invalid': error }]"
+                   :aria-invalid="error ? 'true' : undefined" :aria-describedby="error ? errorId : undefined"
                    :type="type" :disabled="disabled" :readonly="readonly" :style="inputStyle"
                    v-model="changedValue" @input="onChange(changedValue, name)"
                    @keyup="keyupListener($event, name)" @keydown="keydownListener($event, name)"
@@ -40,8 +43,9 @@
                    :required="required" />
             <span class="input-group-text">{{ suffix }}</span>
         </div>
-        <input v-else :id="id ? id : 'text-field-' + name" :name="name"
+        <input v-else :id="inputId" :name="name"
                :class="['form-control', inputClass, { 'is-invalid': error }]"
+               :aria-invalid="error ? 'true' : undefined" :aria-describedby="error ? errorId : undefined"
                :type="type" :disabled="disabled" :readonly="readonly" :style="inputStyle"
                v-model="changedValue" @input="onChange(changedValue, name)"
                @keyup="keyupListener($event, name)" @keydown="keydownListener($event, name)"
@@ -95,6 +99,9 @@ const props = defineProps({
 const changedValue = ref(props.value)
 const showPassword = ref(false)
 const placeholderVal = computed(() => props.placeholder || props.placehold || '')
+const inputId = computed(() => String(props.id ? props.id : 'text-field-' + props.name))
+// FormFieldTemplate gives the error message this id; the input points at it while it shows.
+const errorId = computed(() => `${inputId.value}-error`)
 
 onMounted(() => {
     changedValue.value = props.value

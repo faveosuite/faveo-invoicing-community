@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Events\Organization\OrganizationChanged;
+use App\Events\OrderPlacedEvent;
 use App\Events\UserRegisteredEvent;
 use App\Listeners\MergeGuestCartOnLogin;
+use App\Listeners\QueueHelpdeskWebhooks;
+use App\Model\Order\Invoice;
+use App\Observers\WebhookInvoiceObserver;
+use App\Observers\WebhookUserObserver;
+use App\Services\Webhooks\WebhookDispatcher;
+use App\User;
 use App\Listeners\SyncUserToPipedrive;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
@@ -23,6 +31,13 @@ class EventServiceProvider extends ServiceProvider
         UserRegisteredEvent::class => [
             SyncUserToPipedrive::class,
         ],
+        // Outbound webhooks (Helpdesk integration).
+        OrderPlacedEvent::class => [
+            QueueHelpdeskWebhooks::class.'@handleOrderPlaced',
+        ],
+        OrganizationChanged::class => [
+            QueueHelpdeskWebhooks::class.'@handleOrganizationChanged',
+        ],
     ];
 
     /**
@@ -31,7 +46,10 @@ class EventServiceProvider extends ServiceProvider
     #[Override]
     public function boot(): void
     {
-        //
+        $this->app->singleton(WebhookDispatcher::class);
+
+        Invoice::observe(WebhookInvoiceObserver::class);
+        User::observe(WebhookUserObserver::class);
     }
 
     /**

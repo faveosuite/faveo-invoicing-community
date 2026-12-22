@@ -4,7 +4,8 @@
          :id="label">
 
         <div :class="{ 'col-md-2 flex break': isInlineForm }">
-            <label class="form-label" :for="label" :style="labelStyle">{{ label }}</label>
+            <!-- Tied to the field when the field passes its input id; screen readers then read the label, not the placeholder. -->
+            <label class="form-label" :for="inputId || label" :style="labelStyle">{{ label }}</label>
             <span class="is-danger d-inline-block fw-semibold" :style="[{ marginBottom: '5px' }, labelStyle]" v-if="required">*</span>
             <ToolTip v-if="hint !== '' && !tipRule" :message="getHint(hint)" size="small" />
             <slot name="word-limit-counter"></slot>
@@ -34,7 +35,8 @@
                     <em v-html="getHint(hint)"></em> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
                 </div>
             </template>
-            <div v-if="error" class="invalid-feedback d-block">{{ error }}</div>
+            <!-- Announced as it appears, and named by the input's aria-describedby (see TextField). -->
+            <div v-if="error" :id="inputId ? `${inputId}-error` : undefined" class="invalid-feedback d-block" role="alert">{{ error }}</div>
             <button v-if="actionBtn" class="btn btn-light form-field-action-button"
                     @click="() => actionBtn.action()">
                 <span>{{ lang(actionBtn.text) }}</span>
@@ -66,6 +68,8 @@ const props = defineProps({
     tipRule:       { type: [Number, Boolean],                    default: false },
     newBtnName:    { type: String,                               default: '' },
     error:         { type: String,                               default: undefined },
+    // id of the input this label names (falls back to the label text, as before).
+    inputId:       { type: String,                               default: '' },
 })
 
 function clickEvent(name) {

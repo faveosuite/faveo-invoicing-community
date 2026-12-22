@@ -61,6 +61,11 @@
                                 <span v-if="to.email"><i class="fas fa-envelope fa-xs me-1 text-muted"></i>{{ to.email }}<br></span>
                                 <span v-if="to.gstin">{{ __('message.gstin') }}: {{ to.gstin }}<br></span>
                             </address>
+                            <div v-if="clientId" class="mt-2 d-flex flex-wrap align-items-center gap-2" data-test="invoice-organization">
+                                <ClientOrganizations :clientId="clientId">
+                                    <template #label="{ label }"><span class="text-muted small fw-bold" data-test="invoice-organization-label">{{ label }}:</span></template>
+                                </ClientOrganizations>
+                            </div>
                         </div>
                     </div>
 
@@ -178,6 +183,7 @@ import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { useDownload } from '@/core/composables/useDownload'
+import ClientOrganizations from '../organizations/components/ClientOrganizations.vue'
 
 const { formatDate } = useDateTime()
 
@@ -197,6 +203,7 @@ const to = ref(null)
 const items = ref([])
 const totals = ref(null)
 const payments = ref([])
+const clientId = computed(() => invoice.value?.user_id ?? to.value?.id ?? null)
 
 const statusBadgeClass = computed(() => {
     const s = invoice.value?.status?.toLowerCase()

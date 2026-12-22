@@ -1,7 +1,8 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
+const mockRoute = { params: {}, query: {} }
+jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => mockRoute, RouterLink: { template: '<a><slot/></a>' } }))
 jest.mock('@/core/composables/useDateTime', () => ({ useDateTime: () => ({ formatDate: (v) => v }) }))
 
 import { mount } from '@vue/test-utils'
@@ -70,5 +71,22 @@ describe('Suspended.vue', () => {
         wrapper.vm.selected = []
         wrapper.vm.confirmBulkDelete()
         expect(wrapper.vm.pendingBulkDelete).toBeNull()
+    })
+
+    it('filters to the client named in ?search= (the global search links suspended clients here)', async () => {
+        const search = jest.fn()
+        mockRoute.query = { search: 'sam.roe@example.test' }
+        try {
+            mount(Suspended, {
+                global: {
+                    plugins: [createTestingPinia()],
+                    stubs: { DataTable: { template: '<div/>', methods: { search } }, AppAlert: true, DeleteModal: true, SuspendedTableActions: true },
+                },
+            })
+            await flushPromises()
+            expect(search).toHaveBeenCalledWith('sam.roe@example.test')
+        } finally {
+            mockRoute.query = {}
+        }
     })
 })

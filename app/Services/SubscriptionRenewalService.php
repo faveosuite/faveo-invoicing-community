@@ -6,6 +6,7 @@ use App\Http\Controllers\License\LicensePermissionsController;
 use App\License\Services\LicenseService;
 use App\Model\Order\Order;
 use App\Model\Product\Subscription;
+use App\Services\Webhooks\HelpdeskWebhooks;
 use Illuminate\Support\Facades\Date;
 use Logger;
 use Throwable;
@@ -37,6 +38,8 @@ class SubscriptionRenewalService
         $sub->save();
 
         $this->syncLicenseServer($sub, $licenseExpiry, $updatesExpiry, $supportExpiry);
+
+        resolve(HelpdeskWebhooks::class)->subscriptionRenewed($sub);
     }
 
     private function computeExpiry(bool $permission, mixed $currentDate, int $days, bool $fromNowIfExpired): ?string

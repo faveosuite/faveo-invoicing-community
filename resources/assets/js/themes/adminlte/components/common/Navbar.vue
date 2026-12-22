@@ -22,6 +22,11 @@
             {{ __('message.go_to_client') }}
           </a>
         </li>
+
+        <!-- Find anything (clients, organisations, orders, invoices) -->
+        <li class="nav-item d-flex align-items-center ms-md-2">
+          <GlobalSearch />
+        </li>
       </ul>
 
       <!-- ── Right ──────────────────────────────────────────────────── -->
@@ -101,6 +106,7 @@ import {useSidebar} from '@/core/composables/useSidebar.js'
 import {useNotification} from '@/core/composables/useNotification.js'
 import http, {parseErrorMessage} from '@/plugins/axios.js'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import GlobalSearch from './GlobalSearch.vue'
 
 const {isOpen, toggle} = useSidebar()
 const {notify} = useNotification()
