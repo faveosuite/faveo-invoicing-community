@@ -49,6 +49,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPlanAgentRows();
         $this->seedOrderAgentExtras();
         $this->seedCartAgentExtras();
+        $this->seedUnpaidInvoiceAgentExtras();
         $this->seedUnlimitedAgentsAsEmpty();
         $this->seedUniquePluginLabels();
         $this->seedUnlimitedLicenseOverrides();
@@ -58,7 +59,7 @@ class DatabaseSeeder extends Seeder
         $this->moveCloudTrialSettings(); // after seedTrialPlans: it reads cloud_free_plan first
         $this->stripExtrasFromInvoiceItemNames();
         $this->seedPluginFeatures();
-        $this->seedDateFeatures();
+        DB::transaction(fn () => $this->seedDateFeatures());
         $this->seedLicenseDateGrants();
         $this->seedGrantOwners();
         $this->seedSubscriptionDateGrants();
@@ -471,6 +472,33 @@ class DatabaseSeeder extends Seeder
         }
     }
 
+    /**
+     * The same for purchases not paid yet: the order made once they are paid takes its agents from the
+     * plan and the line's extras, so without this the extra agents would be paid for and not delivered.
+     */
+    public function seedUnpaidInvoiceAgentExtras(): void
+    {
+        $agentsId = (string) EntitlementService::agents()->id;
+        $plans = [];
+
+        DB::table('invoice_items as i')->join('invoices as v', 'v.id', '=', 'i.invoice_id')
+            ->whereNotIn('v.status', ['success', 'void'])->where('v.is_renewed', 0)->where('i.agents', '>', 0)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('order_invoice_relations as r')->whereColumn('r.invoice_id', 'v.id'))
+            ->select('i.id', 'i.plan_id', 'i.agents', 'i.extras')
+            ->chunkById(500, function ($lines) use ($agentsId, &$plans): void {
+                foreach ($lines as $line) {
+                    $plans[$line->plan_id] ??= EntitlementService::includedAgents(Plan::find((int) $line->plan_id));
+                    $extras = json_decode((string) $line->extras, true) ?: [];
+                    $included = $plans[$line->plan_id];
+                    if ($included === null || (int) $line->agents <= $included || isset($extras[$agentsId])) {
+                        continue;
+                    }
+                    $extras[$agentsId] = (int) $line->agents - $included;
+                    DB::table('invoice_items')->where('id', $line->id)->update(['extras' => json_encode($extras)]);
+                }
+            }, 'i.id', 'id');
+    }
+
     /** The agent columns the Agents feature replaces; read by the steps above first. */
     public function dropAgentColumns(): void
     {
@@ -645,6 +673,7 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
+        // All or nothing (the two features above included): it runs once, so a half-done run would never be finished.
         Product::orderBy('id')->each(function (Product $product) use ($items, $permissionOf): void {
             $permissions = $this->oldPermissions($product);
             DB::table('products')->where('id', $product->id)
@@ -852,11 +881,6 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * The old auto-renewal engine is gone in this release: move its customers onto the new one (Stripe and Razorpay
-     * calls, some customer emails), then drop its columns. Runs here, not in a migration, because the update runs
-     * every migration before any seeder and the move needs the old columns. Safe to run again.
-     */
-    /**
      * Gives every renewing subscription the billing engine's period: paid through its current end
      * date (license end, else updates end), renewing on the day after it, collected manually until
      * auto-renewal is moved or turned on. One-time plans and closed orders are left alone. Only rows
@@ -871,12 +895,13 @@ class DatabaseSeeder extends Seeder
             ->join('orders', 'orders.id', '=', 'subscriptions.order_id')
             ->join('plans', 'plans.id', '=', 'subscriptions.plan_id')
             ->whereNull('subscriptions.current_period_end')
+            ->where('subscriptions.is_deleted', 0) // the cloud site is gone: nothing to renew
             ->where('orders.order_status', '!=', 'Terminated')
             // The term end: ends_at, else its last date feature (seeded as grants by the steps before this one)
             ->whereRaw(Subscription::termEndSql().' is not null')
             ->select('subscriptions.id', 'subscriptions.plan_id', DB::raw(Subscription::termEndSql().' as term_end'))
-            ->orderBy('subscriptions.id')
-            ->chunk(500, function ($rows) use ($grace, $today, &$plans): void {
+            // By id, not by page: the rows done so far no longer match, so pages would skip every second batch
+            ->chunkById(500, function ($rows) use ($grace, $today, &$plans): void {
                 foreach ($rows as $row) {
                     // Only plans that renew: a one-time plan's end date is its updates window, not a renewal.
                     $plans[$row->plan_id] ??= Plan::with('periods')->find((int) $row->plan_id);
@@ -891,7 +916,7 @@ class DatabaseSeeder extends Seeder
                         'collection' => 'manual',
                     ]);
                 }
-            });
+            }, 'subscriptions.id', 'id');
     }
 
     /**
@@ -913,12 +938,25 @@ class DatabaseSeeder extends Seeder
         }
     }
 
+    /**
+     * The old auto-renewal engine is gone in this release: move its customers onto the new one (Stripe and Razorpay
+     * calls, some customer emails), then drop its columns. Runs here, not in a migration, because the update runs
+     * every migration before any seeder and the move needs the old columns. Safe to run again.
+     */
     public function moveLegacyAutoRenewals(): void
     {
-        $report = resolve(\App\Billing\Migration\LegacyMover::class)->run();
+        $mover = resolve(\App\Billing\Migration\LegacyMover::class);
+        $report = $mover->run();
         if ($report !== []) {
             Log::info('Moved legacy auto-renewals to the billing engine', ['orders' => $report]);
             $this->command?->table(['Order', 'Before', 'Result'], $report);
+        }
+
+        // One that could not be moved needs the old columns for its next try.
+        if (($left = $mover->left()) > 0) {
+            $this->command?->warn("{$left} auto-renewal(s) could not be moved. Fix the errors above, then run: php artisan billing:move-legacy");
+
+            return;
         }
 
         // Outside the move: a run that stopped part-way (schema changes can't roll back)
@@ -1067,7 +1105,7 @@ class DatabaseSeeder extends Seeder
 
         // The facts those texts hold, moved to where new refusals keep them.
         LicenseReport::whereIn('reason', ['domain_in_use', 'license_limit', 'product_not_found'])->whereNull('details')->whereNull('domain')
-            ->each(function (LicenseReport $report): void {
+            ->eachById(function (LicenseReport $report): void {
                 $text = (string) $report->report_text;
                 if (preg_match('/^Installation on (.+) \((.+)\) belongs/', $text, $found)) {
                     $report->update(['domain' => mb_substr($found[1], 0, 250), 'ip' => mb_substr($found[2], 0, 45)]);
@@ -1183,10 +1221,11 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Email templates move to the notify tables (channel, sets per language, drafts, shortcodes,
-     * categories). Each old email type becomes a draft; the template it was set to send becomes
-     * both the draft's default text and its template in the default English set, so every email
-     * sends exactly what it did before. The old tables go afterwards. Done here rather than in a
-     * migration because older seeders still write the old tables on fresh installs.
+     * categories). Each old email type becomes a draft. The app's own emails get their new default
+     * text (their layout changed), so an admin's old wording is not carried over; other types (a
+     * plugin's) keep their text. The old tables stay, renamed to old_templates and
+     * old_template_types, so that wording can still be looked up and copied. Done here rather than
+     * in a migration because older seeders still write the old tables on fresh installs.
      */
     public function moveTemplatesToNotify(): void
     {
@@ -1221,10 +1260,9 @@ class DatabaseSeeder extends Seeder
                 : $this->seedTemplate($key, 'other', (string) $old->name, [], (string) $old->data);
         }
 
-        Schema::disableForeignKeyConstraints();
-        Schema::dropIfExists('templates');
-        Schema::dropIfExists('template_types');
-        Schema::enableForeignKeyConstraints();
+        foreach (['templates', 'template_types'] as $table) {
+            Schema::hasTable($table) && ! Schema::hasTable('old_'.$table) && Schema::rename($table, 'old_'.$table);
+        }
     }
 
     /** The shipped message of an email, or $fallback when it has none. */

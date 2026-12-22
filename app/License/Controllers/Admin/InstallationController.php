@@ -63,7 +63,7 @@ class InstallationController extends Controller
         ]);
 
         $name = $installation->product->name;
-        $pageMessage = sprintf('%s installation on %s (%s) updated.', $name, $installation->installation_domain, $installation->installation_ip);
+        $pageMessage = sprintf('%s installation on %s (%s) updated.', e($name), e($installation->installation_domain), e($installation->installation_ip));
         LicenseHelper::logAdminAction('updated', 'Installation '.$this->describe($installation).' updated', [
             'old' => array_intersect_key($before, $installation->getChanges()),
             'attributes' => array_intersect_key($installation->getChanges(), $before),

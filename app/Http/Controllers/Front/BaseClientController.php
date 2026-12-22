@@ -35,15 +35,17 @@ class BaseClientController extends Controller
             // Email & mobile are changed only through the verified OTP flow
             // (ProfileVerificationController); the profile save must not alter them.
             $user->company = strip_tags((string) $request->input('company'));
-            $user->gstin = strip_tags((string) $request->input('gstin'));
             $user->address = strip_tags((string) $request->input('address'));
             $user->town = strip_tags((string) $request->input('town'));
             $user->timezone_id = (int) $request->input('timezone_id');
             $user->state = $request->input('state');
             $user->zip = strip_tags($request->input('zipcode') ?? $request->input('zip'));
-            $user->company_size = $request->input('company_size');
-            $user->company_type = $request->input('company_type');
-            $user->bussiness = $request->input('bussiness');
+            // Not on every profile form: one that doesn't send them must not empty them.
+            foreach (['gstin', 'company_size', 'company_type', 'bussiness'] as $field) {
+                if ($request->has($field)) {
+                    $user->$field = $field === 'gstin' ? strip_tags((string) $request->input($field)) : $request->input($field);
+                }
+            }
             $user->save();
 
             return successResponse(__('message.updated-successfully'));

@@ -303,6 +303,21 @@ class Invoice extends BaseModel
         $query->orderBy($column, strtolower($direction) === 'asc' ? 'asc' : 'desc');
     }
 
+    /**
+     * Still to be paid: not settled and not cancelled ('void', a renewal that no longer applies).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function scopeOwed(Builder $query): void
+    {
+        $query->whereNotIn('invoices.status', ['success', 'void']);
+    }
+
+    public function isVoid(): bool
+    {
+        return strtolower((string) $this->getRawOriginal('status')) === 'void';
+    }
+
     /** Re-derive the status from what has actually been paid, and persist it. */
     public function refreshStatus(): void
     {

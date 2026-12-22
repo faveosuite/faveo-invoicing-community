@@ -411,8 +411,8 @@
             <template #fields>
                 <template v-if="dating">
                     <Checkbox name="never" :label="__('message.order_date_never')" :value="dating.never" :onChange="v => (dating.never = v)" />
-                    <DatePicker v-if="!dating.never" name="date" :label="__('message.order_date_ends')" :value="dating.date"
-                                :onChange="v => (dating.date = v)" />
+                    <DatePicker v-if="!dating.never" name="date" :label="__('message.order_date_ends')" :value="dating.date" :error="dating.error"
+                                :onChange="v => { dating.date = v; dating.error = '' }" />
                 </template>
             </template>
             <template #controls>
@@ -781,6 +781,7 @@ async function toggleExempt(checked) {
         successHandler(await http.post(`/order/${orderId}/dunning-exempt`, { exempt: !!checked }), COMPONENT)
         await reload()
     } catch (e) {
+        switchKey.value++ // not saved: back to what it was
         errorHandler(e, COMPONENT, { setErrors })
     } finally {
         saving.renewal = false
@@ -952,16 +953,21 @@ function closeDate() {
 }
 
 async function saveDate() {
+    // No date is not "never": that has its own box
+    if (!dating.value.never && !dating.value.date) {
+        dating.value.error = __('message.please_select_date')
+        return
+    }
     saving.date = true
     try {
         const res = await http.put(`/order/${orderId}/dates/${dating.value.code}`, {
-            date: dating.value.never ? null : (dating.value.date || null),
+            date: dating.value.never ? null : dating.value.date,
         })
         successHandler(res, COMPONENT)
         dating.value = null
-        await loadRights()
+        await reload() // the state, renewal and dates all follow the new date
     } catch (e) {
-        errorHandler(e, MODAL_COMPONENT)
+        errorHandler(e, dating.value ? MODAL_COMPONENT : COMPONENT)
     } finally {
         saving.date = false
     }

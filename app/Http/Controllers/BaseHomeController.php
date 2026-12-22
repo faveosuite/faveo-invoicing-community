@@ -11,6 +11,7 @@ use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
+use App\Services\AgentCountService;
 use App\Services\EntitlementService;
 use Crypt;
 use Exception;
@@ -18,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 
 class BaseHomeController extends Controller
 {
@@ -79,7 +81,7 @@ class BaseHomeController extends Controller
                 return null;
             }
 
-            if ($this_order->serial_key === $faveo_encrypted_key) {
+            if ($this_order->serial_key === License::currentCode($faveo_encrypted_key)) {
                 return $this_order->serial_key;
             }
 
@@ -190,6 +192,7 @@ class BaseHomeController extends Controller
             return null;
         }
 
+        $licenseCode = License::currentCode($licenseCode); // it may still have the code from before a change of agents
         $order = License::where('license_code', $licenseCode)->first()?->order;
 
         // Guard against a license row whose order number points at another order.
@@ -234,6 +237,7 @@ class BaseHomeController extends Controller
             $licenseCode = $request->input('licenseCode');
             $order = $this->orderForLicenseCode($licenseCode);
             if ($order instanceof Order) {
+                $licenseCode = $order->serial_key; // the code the installations are under now
                 if ($url) {
                     // This site's own row: other sites on the server and the plugins run their own versions
                     Installation::where('license_code', $licenseCode)
@@ -297,36 +301,40 @@ class BaseHomeController extends Controller
         return is_string($ip) ? $ip : null;
     }
 
+    /**
+     * Old clients whose license code doesn't end in digits ask for one that does. The agents come
+     * from the order, whatever product name the request carries.
+     */
     public function updateLicenseCode(Request $request, LicenseService $licenseService): ?JsonResponse
     {
         try {
-            $licCode = $request->input('licenseCode'); // The license code already existing for older client
-            $lastFour = $this->getLastFourDigistsOfLicenseCode($request->input('product'));
-            $existingLicense = $this->orderForLicenseCode($licCode);
+            $order = $this->orderForLicenseCode($request->input('licenseCode'));
 
-            if ($existingLicense instanceof Order) {// If the license code that is sent in the request exists in billing
-                resolve(InstallationService::class)->deleteByLicenseCode($licCode); // Delete the installations for the current license before updating license so that no Faveo installation exists on the user domain/IP path and the install slots are freed
+            if ($order instanceof Order) {// If the license code that is sent in the request exists in billing
+                $licCode = (string) $order->serial_key;
+                $serial_key = substr($licCode, 0, 12).$this->agentDigits($order, $licCode); // The new License Code
+                $licExpiry = $this->getLicenseExpiryDate($order);
+                DB::transaction(function () use ($order, $licenseService, $licCode, $serial_key, $licExpiry): void {
+                    // Delete the installations for the current license so that no Faveo installation exists on the user domain/IP path and the install slots are freed
+                    resolve(InstallationService::class)->deleteByLicenseCode($licCode, keepBlocked: true);
 
-                $serial_key = substr((string) $licCode, 0, 12).$lastFour; // The new License Code
-                // Rename the existing license row rather than adding a second one,
-                // which left the old code active alongside the new.
-                $license = $licenseService->findByCode((string) $licCode);
-                $ipAndDomain = LicenseService::parseIpAndDomain($existingLicense->domain ?? '');
-                $licExpiry = $this->getLicenseExpiryDate($existingLicense);
-                $licenseService->update((int) $license?->id, [
-                    'license_code' => $serial_key,
-                    'license_domain' => $ipAndDomain['domain'],
-                    'license_ip' => $ipAndDomain['ip'],
-                    'license_require_domain' => $ipAndDomain['requireDomain'],
-                    'license_expire_date' => ($licExpiry != '') ? Date::parse($licExpiry)->toDateString() : null,
-                ]);
-                // Update the old license code with new one in billing.
-                $existingLicense->serial_key = Crypt::encrypt(substr((string) $licCode, 0, 12).$lastFour);
-                $existingLicense->save();
+                    // Rename the existing license row rather than adding a second one,
+                    // which left the old code active alongside the new.
+                    $licenseService->updateLicenseCode($licCode, $serial_key);
+                    $ipAndDomain = LicenseService::parseIpAndDomain($order->domain ?? '');
+                    $licenseService->update((int) $licenseService->findByCode($serial_key)?->id, [
+                        'license_domain' => $ipAndDomain['domain'],
+                        'license_ip' => $ipAndDomain['ip'],
+                        'license_require_domain' => $ipAndDomain['requireDomain'],
+                        'license_expire_date' => ($licExpiry != '') ? Date::parse($licExpiry)->toDateString() : null,
+                    ]);
+                    // Update the old license code with new one in billing.
+                    $order->serial_key = Crypt::encrypt($serial_key);
+                    $order->save();
+                });
+
                 // send the newly updated license code in response
-                $result = ['status' => 'success', 'updatedLicenseCode' => $existingLicense->serial_key];
-
-                return response()->json($result);
+                return response()->json(['status' => 'success', 'updatedLicenseCode' => $serial_key]);
             }
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -338,15 +346,19 @@ class BaseHomeController extends Controller
         return null;
     }
 
-    public function getLastFourDigistsOfLicenseCode(string $productName): string
+    /** The last four digits of the order's license code: its agents, 0000 = unlimited. */
+    private function agentDigits(Order $order, string $licenseCode): string
     {
-        return match (true) {
-            strpos($productName, 'Enterprise') > 0, strpos($productName, 'Company') > 0 => '0000',
-            strpos($productName, 'Freelancer') > 0 => '0002',
-            strpos($productName, 'Startup') > 0 => '0005',
-            strpos($productName, 'SME') > 0 => '0010',
-            default => throw new Exception(__('message.product_not_found')),
-        };
+        $agents = resolve(AgentCountService::class)->total($order);
+        $current = substr($licenseCode, -4);
+        if ($agents < 1 && ctype_digit($current)) {
+            return $current; // no count to write: the digits it has stay
+        }
+        if ($agents < 0 || $agents > 9999 || ! $order->subscription) {
+            throw new Exception(sprintf('No agent count for the license of order %d', $order->id));
+        }
+
+        return sprintf('%04d', $agents); // a plan without agents, or with unlimited ones, is 0000
     }
 
     public function getLicenseExpiryDate(Order $existingLicense): Carbon|string

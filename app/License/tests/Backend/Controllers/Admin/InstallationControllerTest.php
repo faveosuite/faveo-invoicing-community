@@ -259,4 +259,18 @@ class InstallationControllerTest extends LicenseTestCase
         $this->assertSame([$inactive], $found(['till' => now()->subMonth()->toDateString()]));
         $this->assertSame([$active, $blocked], $found(['from' => now()->subDay()->toDateString()]));
     }
+
+    #[Test]
+    #[Group('license-admin')]
+    public function the_update_message_escapes_the_address(): void
+    {
+        $installation = $this->createInstallation(['installation_domain' => 'a.test/<img src=x>']);
+
+        $json = $this->jsonContent($this->controller->installationUpdate($this->moduleRequest([
+            'id' => $installation->id, 'installation_ip' => '127.0.0.1', 'installation_disable_ip' => 0, 'installation_status' => 1,
+        ], 'POST')));
+
+        $this->assertStringContainsString('a.test/&lt;img src=x&gt;', $json['page_message']);
+        $this->assertStringNotContainsString('<img', $json['page_message']);
+    }
 }

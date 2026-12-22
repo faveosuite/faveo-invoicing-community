@@ -15,6 +15,8 @@ use App\Model\Payment\PaymentAttempt;
 use App\Model\Product\Subscription;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /** What a customer (or an admin for them) can do with a subscription's billing. */
 class SubscriptionActions
@@ -59,7 +61,13 @@ class SubscriptionActions
             return;
         }
         [$gateway, $id] = array_pad(explode(':', $sub->legacy_gateway_subscription_id, 2), 2, '');
-        if (! resolve(\App\Billing\Migration\LegacyGateways::class)->cancel($gateway, $id)) {
+        try {
+            $cancelled = resolve(\App\Billing\Migration\LegacyGateways::class)->cancel($gateway, $id);
+        } catch (Throwable $e) { // the gateway is switched off or has no keys
+            Log::error('Cancelling an old gateway subscription failed', ['subscription' => $sub->id, 'error' => $e->getMessage()]);
+            $cancelled = false;
+        }
+        if (! $cancelled) {
             $this->events->record(BillingEventType::NeedsAttention, $sub, ['reason' => 'legacy_cancel_failed', 'gateway' => $gateway, 'subscription' => $id]);
 
             throw new NotEligible(__('message.billing_legacy_cancel_failed'));
@@ -106,9 +114,17 @@ class SubscriptionActions
     /**
      * The order is gone (deleted, its cloud instance deleted, the account closed): billing stops
      * without an email of its own (whoever closed it sends one) and an unpaid renewal is voided.
+     * An old gateway subscription is cancelled too; if the gateway refuses, an admin is told and closing goes on.
      */
     public function closeForOrder(Order $order): void
     {
+        foreach (Subscription::where('order_id', $order->id)->whereNotNull('legacy_gateway_subscription_id')->get() as $sub) {
+            try {
+                $this->stopLegacyAutoRenewal($sub);
+            } catch (NotEligible) {
+                // recorded for an admin already
+            }
+        }
         DB::transaction(function () use ($order): void {
             foreach (Subscription::where('order_id', $order->id)->lockForUpdate()->get() as $sub) {
                 $sub->update(['collection' => 'manual', 'payment_method_id' => null, 'billing_status' => BillingStatus::Cancelled, 'cancel_reason' => 'order_closed',
@@ -121,7 +137,6 @@ class SubscriptionActions
         });
     }
 
-    /** An admin switched auto-renewal off for a gateway: its customers go to manual payment (and are told). Returns how many. */
     /** The scheduled cancel date has passed: the subscription ends (license and cloud follow the event). */
     public function finaliseCancel(Subscription $sub): void
     {
@@ -130,5 +145,4 @@ class SubscriptionActions
             $this->events->record(BillingEventType::SubscriptionCancelled, $sub, ['reason' => 'customer', 'cancel_reason' => $sub->cancel_reason]);
         });
     }
-
 }

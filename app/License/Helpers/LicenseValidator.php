@@ -43,6 +43,7 @@ class LicenseValidator
         return filter_var($ip, FILTER_VALIDATE_IP) !== false
             && $this->validateIntegerValue($product_id)
             && filter_var($root_url, FILTER_VALIDATE_URL) !== false
+            && strpbrk((string) $root_url, '<>"\'') === false // shown on admin pages, never part of a real address
             && (! in_array($license_code, [null, '', '0'], strict: true) || filter_var($client_email, FILTER_VALIDATE_EMAIL) !== false);
     }
 
@@ -330,6 +331,7 @@ class LicenseValidator
         if (in_array($license_code, [null, '', '0'], strict: true)) {
             return null;
         }
+        $license_code = License::currentCode($license_code);
 
         // Direct match: license_code + product_id
         $license = License::where('license_code', $license_code)

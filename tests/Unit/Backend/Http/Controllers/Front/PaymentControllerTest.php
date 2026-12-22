@@ -246,6 +246,31 @@ class PaymentControllerTest extends DBTestCase
     // razorpayConfirm — forbidden for unowned invoice, fulfils an owned one
     // =========================================================================
 
+    public function test_every_payment_endpoint_refuses_another_customers_invoice(): void
+    {
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class)); // any call would fail
+        $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'currency' => 'USD', 'status' => 'pending']);
+
+        foreach (['apply-credit', 'stripe/session', 'stripe/confirm', 'razorpay/order', 'razorpay/confirm'] as $action) {
+            $this->postJson("/invoice/{$invoice->id}/{$action}")->assertForbidden();
+        }
+        foreach (['pay-init', 'pay-success'] as $page) {
+            $this->getJson("/invoice/{$invoice->id}/{$page}")->assertForbidden();
+        }
+    }
+
+    public function test_a_payment_under_review_says_so_and_a_gateway_error_is_not_shown(): void
+    {
+        $invoice = Invoice::factory()->create(['user_id' => $this->user->id, 'currency' => 'USD', 'grand_total' => 50, 'status' => 'pending']);
+        $service = Mockery::mock(InvoicePaymentService::class);
+        $service->shouldReceive('confirm')->andReturnUsing(fn () => throw new \App\Services\Payment\PaymentUnderReview(__('message.payment_under_review')));
+        $service->shouldReceive('start')->andThrow(new \RuntimeException('Invalid API Key provided: sk_live_x'));
+        $this->app->instance(InvoicePaymentService::class, $service);
+
+        $this->postJson("/invoice/{$invoice->id}/stripe/confirm", ['payment_intent' => 'pi_1'])->assertStatus(409)->assertJsonPath('data.under_review', true);
+        $this->postJson("/invoice/{$invoice->id}/stripe/session")->assertStatus(400)->assertJsonPath('message', __('message.payment_could_not_start'));
+    }
+
     public function test_razorpay_confirm_returns_403_for_unowned_invoice(): void
     {
         $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));

@@ -174,13 +174,21 @@ class BillingRunner
         foreach ($due as $attempt) {
             $invoice = Invoice::find($attempt->payable_id);
             $sub = $invoice?->subscription_id !== null ? Subscription::find($invoice->subscription_id) : null;
-            $attempt->update(['next_retry_at' => null]); // this retry is being used now (or no longer possible)
-            if (! $invoice instanceof Invoice || ! $sub instanceof Subscription || ! $sub->chargesAutomatically()) {
+            if (! $invoice instanceof Invoice || ! $sub instanceof Subscription || $sub->collection !== 'auto'
+                || ! in_array($sub->billing_status, [BillingStatus::Active, BillingStatus::PastDue, BillingStatus::Suspended], true)) {
+                $attempt->update(['next_retry_at' => null]); // no longer possible
+
                 continue;
             }
-            $this->safely($sub, function () use ($sub, $invoice): void {
+            $this->safely($sub, function () use ($sub, $invoice, $attempt): void {
                 $method = $this->chargeableMethod($sub);
-                if ($method instanceof PaymentMethod && StatusSetting::autoRenewalEnabledFor($method->gateway) && $this->needsCustomer($method, Money::toMinor($invoice->outstanding(), (string) $invoice->currency), (string) $invoice->currency) === null
+                if ($sub->autoCollectionPaused() || ($method !== null && ! StatusSetting::autoRenewalEnabledFor($method->gateway))) {
+                    $this->payLinkWhilePaused($sub, $invoice); // the retry waits until an admin switches charging on again
+
+                    return;
+                }
+                $attempt->update(['next_retry_at' => null]); // this retry is being used now
+                if ($method instanceof PaymentMethod && $this->needsCustomer($method, Money::toMinor($invoice->outstanding(), (string) $invoice->currency), (string) $invoice->currency) === null
                     && $method->isUsableFor((string) $invoice->currency, Money::toMinor($invoice->outstanding(), (string) $invoice->currency))) {
                     try {
                         $this->collector->collect($invoice, $method, 'retry');
@@ -196,7 +204,7 @@ class BillingRunner
     {
         Subscription::whereNotNull('cancel_at')->where('cancel_at', '<', $today->toDateString())
             ->whereIn('billing_status', [BillingStatus::Active->value, BillingStatus::PastDue->value, BillingStatus::Suspended->value])
-            ->each(fn (Subscription $sub) => $this->safely($sub, function () use ($sub): void {
+            ->eachById(fn (Subscription $sub) => $this->safely($sub, function () use ($sub): void {
                 $this->actions->finaliseCancel($sub);
                 $this->report->add('cancels');
             }));
@@ -206,7 +214,7 @@ class BillingRunner
     {
         $withUnpaid = Invoice::where('billing_reason', 'renewal')->whereIn('status', ['pending', 'partially paid'])->whereNotNull('subscription_id')->select('subscription_id');
         Subscription::where(fn ($q) => $q->whereIn('id', $withUnpaid)->orWhereIn('billing_status', [BillingStatus::PastDue->value, BillingStatus::Suspended->value]))
-            ->each(fn (Subscription $sub) => $this->safely($sub, function () use ($sub, $today): void {
+            ->eachById(fn (Subscription $sub) => $this->safely($sub, function () use ($sub, $today): void {
                 $before = $sub->billing_status;
                 if ($this->dunning->evaluate($sub, $today) !== $before) {
                     $this->report->add('dunning');
@@ -221,6 +229,8 @@ class BillingRunner
             ->whereNull('legacy_gateway_subscription_id') // still renewed by its old gateway subscription until that is cancelled
             ->whereIn('billing_status', [BillingStatus::Active->value, BillingStatus::PastDue->value])
             ->where(fn ($q) => $q->whereNull('cancel_at')->orWhereColumn('cancel_at', '>', 'current_period_end'))
+            ->where('subscriptions.is_deleted', 0) // its cloud site was deleted
+            ->whereHas('user')
             ->whereHas('order', fn ($q) => $q->where('order_status', '!=', 'Terminated'));
     }
 

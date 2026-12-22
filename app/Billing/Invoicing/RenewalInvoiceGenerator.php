@@ -171,7 +171,7 @@ class RenewalInvoiceGenerator
     {
         $payments = resolve(InvoicePaymentService::class);
         $owed = $invoice->outstanding();
-        if ($owed > 0 && $payments->creditApplied($invoice) >= $owed) {
+        if ($owed > 0 && Invoice::whereKey($invoice->id)->withoutChargeInFlight()->exists() && $payments->creditApplied($invoice) >= $owed) {
             $payments->applyCredit($invoice);
         }
     }

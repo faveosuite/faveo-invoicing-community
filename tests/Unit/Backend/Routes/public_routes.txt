@@ -14,6 +14,7 @@ GET|HEAD auth/2fa-check
 GET|HEAD auth/callback/{provider}
 GET|HEAD auth/login-config
 GET|HEAD auth/logout
+POST auth/logout
 GET|HEAD auth/redirect/{provider}
 GET|HEAD auth/reset-validate/{token}
 GET|HEAD auth/social-complete-config

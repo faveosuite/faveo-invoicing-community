@@ -410,6 +410,18 @@ class RenewControllerTest extends DBTestCase
             ->assertOk()->assertJsonPath('data.invoice_id', $open->id);
     }
 
+    public function test_the_auto_renewal_choice_is_saved_on_an_open_renewal_invoice_too(): void
+    {
+        $sub = $this->ownSubscription();
+        $open = $this->pendingOn($sub, $sub->plan_id, ['kept' => 1]);
+
+        $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id, 'auto_renew_opt_in' => true])->assertOk()->assertJsonPath('data.invoice_id', $open->id);
+        $this->assertSame(['kept' => 1, 'auto_renew_opt_in' => true], (array) $open->fresh()->metadata);
+
+        $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id, 'auto_renew_opt_in' => false])->assertOk();
+        $this->assertFalse($open->fresh()->metadata['auto_renew_opt_in']);
+    }
+
     public function test_renewing_on_another_plan_while_one_is_unpaid_is_refused(): void
     {
         $sub = $this->ownSubscription();

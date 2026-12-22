@@ -2416,7 +2416,7 @@ return [
     'user_order_suspended' => 'இந்த ஆர்டருக்கான பயனர் அமைப்பில் இடைநிறுத்தப்பட்டுள்ளது. மீண்டும் புதுப்பிக்க பயனரை மீளமைக்கவும்.',
     'can-not-generate-invoice' => 'மின்னஞ்சல் உருவாக்க முடியாது.',
     'cannot_delete' => 'அழிக்க முடியாது',
-    'payment_deleted_successfully' => 'கட்டணம் வெற்றிகரமாக அழிக்கப்பட்டது',
+    'payment_deleted_successfully' => 'விலைப்பட்டியல் எண் :invoice_no க்கான கட்டணம் வெற்றிகரமாக அழிக்கப்பட்டது',
     'not-saved-successfully' => 'சேமிக்கப்பட்டது வெற்றிகரமாக இல்லை',
     'no_coupon_code_applied' => 'ஒops! குறியீடு பயன்படுத்தப்படவில்லை.',
     'invalid_promo_code' => 'தவறான பிரோமோ குறியீடு',

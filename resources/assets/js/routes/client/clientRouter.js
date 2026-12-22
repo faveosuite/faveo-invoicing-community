@@ -78,10 +78,32 @@ const router = createRouter({
     routes,
     // New page → top; Back/Forward → where the user was; same page with only the query/hash
     // changed (filters, tabs, pagination) → stay put ({} = scrollTo with no top/left, i.e. no move).
+    // The page scrolls inside <main>, not the window, so its position is kept here (see afterEach).
     scrollBehavior(to, from, savedPosition) {
-        if (savedPosition) return savedPosition
-        return to.path === from.path ? {} : { top: 0 }
+        if (!savedPosition && to.path === from.path) return {}
+        scrollMain(savedPosition ? mainTops[historyAt] ?? 0 : 0)
+        return savedPosition ?? { top: 0 }
     },
+})
+
+const mainEl = () => document.getElementById('main-content')
+const mainTops = {} // how far each history entry was scrolled when it was left
+let historyAt = globalThis.history.state?.position
+
+// Going back, the list is still loading and the page too short: try again until it fits (2 seconds at most)
+function scrollMain(top, tries = 20) {
+    const main = mainEl()
+    if (!main) return
+    main.scrollTop = top
+    const at = historyAt
+    if (main.scrollTop < top - 1 && tries) setTimeout(() => { if (at === historyAt) scrollMain(top, tries - 1) }, 100)
+}
+
+// Before the new page is drawn, so <main> still has the old one's position
+router.afterEach((to, from, failure) => {
+    if (failure) return
+    mainTops[historyAt] = mainEl()?.scrollTop ?? 0
+    historyAt = globalThis.history.state?.position
 })
 
 router.beforeEach((to) => { // NOSONAR - vue-router guard: a redirect location, or true to continue

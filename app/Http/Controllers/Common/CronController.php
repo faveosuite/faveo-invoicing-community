@@ -161,6 +161,7 @@ class CronController extends BaseCronController
             ->where('date', '<=', Date::parse($date)->endOfDay())
             // Billing's renewal invoices: dunning still works on them (overdue, suspended, ended) and voids them itself.
             ->where(fn ($q) => $q->whereNull('billing_reason')->orWhere('billing_reason', '!=', 'renewal'))
+            ->withoutChargeInFlight()
             ->with(['invoiceItem', 'orders'])
             ->get();
     }

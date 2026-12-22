@@ -7,8 +7,10 @@ namespace App\Services\Cloud;
 use App\License\Models\License;
 use App\Model\Cloud\CloudEvent;
 use App\Model\Common\FaveoCloud;
+use App\Model\Order\Order;
 use App\Services\EntitlementService;
 use GuzzleHttp\Client;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
 
@@ -206,7 +208,7 @@ class CloudEvents
 
         $count = 0;
         License::whereIn('product_id', cloudPopupProducts())
-            ->whereNotNull('license_domain')->where('license_domain', '!=', '')
+            ->with('order.subscription')
             ->chunkById(500, function ($licenses) use (&$count, $waiting): void {
                 foreach ($licenses as $license) {
                     $tenant = $this->tenantOf($license);
@@ -266,13 +268,22 @@ class CloudEvents
         ]);
     }
 
-    /** The cloud domain of a cloud product's license, or null (not cloud, or no tenant yet). */
+    /**
+     * The cloud domain a cloud product's license runs, or null: not cloud, no tenant yet, its instance
+     * was deleted, or its order was ended or replaced by an upgrade (the tenant runs on the new
+     * order's license, and the old one's status must not reach it).
+     */
     private function tenantOf(License $license): ?string
     {
         if (! in_array($license->product_id, array_map(intval(...), cloudPopupProducts()), strict: true)) {
             return null;
         }
-        $domain = trim(explode(',', (string) $license->license_domain)[0]);
+        $order = $license->order;
+        if (! $order instanceof Order || $order->order_status === 'Terminated' || $order->subscription?->is_deleted
+            || DB::table('terminated_order_upgrade')->where('terminated_order_id', $order->id)->exists()) {
+            return null;
+        }
+        $domain = (string) $order->installedDomains()->first();
         $domain = (string) (parse_url(str_contains($domain, '://') ? $domain : 'https://'.$domain, PHP_URL_HOST) ?? '');
 
         return $domain !== '' ? $domain : null;

@@ -54,11 +54,12 @@ class LicenseHelper
 
     /**
      * The install address as it is stored everywhere: no scheme, www or trailing slash, path kept.
-     * "https://www.example.com/helpdesk/" → "example.com/helpdesk".
+     * "https://www.example.com/helpdesk/" → "example.com/helpdesk". Products send it, so markup never gets in.
      */
     public static function installationDomain(?string $url): string
     {
-        if (in_array($url, [null, '', '0'], strict: true) || ! filter_var($url, FILTER_VALIDATE_URL)) {
+        $url = str_replace(['<', '>', '"', "'"], '', (string) $url);
+        if (in_array($url, ['', '0'], strict: true) || ! filter_var($url, FILTER_VALIDATE_URL)) {
             return self::getRawDomain($url);
         }
 

@@ -120,6 +120,22 @@ class License extends Model
     }
 
     /**
+     * The code a license has now, for the one a product sent. A change of agents rewrites the last
+     * four digits here while a self-hosted product keeps sending the code it was installed with: that
+     * old code is the license with the same first 12 characters, when exactly one has them. Any other
+     * code comes back as it was sent.
+     */
+    public static function currentCode(string $code): string
+    {
+        if (! preg_match('/^[A-Za-z0-9]{12}\d{4}$/D', $code) || static::where('license_code', $code)->exists()) {
+            return $code;
+        }
+        $codes = static::where('license_code', 'like', substr($code, 0, 12).'____')->limit(2)->pluck('license_code');
+
+        return $codes->count() === 1 && ctype_digit(substr((string) $codes[0], 12)) ? (string) $codes[0] : $code;
+    }
+
+    /**
      * @return HasMany<Grant, $this>
      */
     public function grants(): HasMany

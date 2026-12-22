@@ -21,6 +21,17 @@ class LoginRequest extends FormRequest
         return true;
     }
 
+    /** The field names before this release (`email_username`, `password1`) still work, for API clients not updated yet. */
+    #[Override]
+    protected function prepareForValidation(): void
+    {
+        foreach (['login' => 'email_username', 'password' => 'password1'] as $name => $old) {
+            if (! $this->has($name) && $this->has($old)) {
+                $this->merge([$name => $this->input($old)]);
+            }
+        }
+    }
+
     /**
      * `login` = email or username.
      *

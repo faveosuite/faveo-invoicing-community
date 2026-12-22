@@ -31,7 +31,8 @@ final class JobFailedAlert
                 'Error' => class_basename($e).': '.$e->getMessage(),
                 'Where' => $e->getFile().':'.$e->getLine(),
             ]).'<h2>Stack trace</h2><pre style="white-space:pre-wrap;font-size:12px;">'.e($e->getTraceAsString()).'</pre>'
-            .'<h2>Job data</h2><pre style="white-space:pre-wrap;font-size:12px;">'.e($event->job->getRawBody()).'</pre>',
+            // Not the job's data: it can hold a reset link or a code. It stays in the failed_jobs table.
+            .'<p>Job data: php artisan queue:failed</p>',
         ]);
     }
 }

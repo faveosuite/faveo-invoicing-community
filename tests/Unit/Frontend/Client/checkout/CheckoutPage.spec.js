@@ -489,3 +489,23 @@ describe('CheckoutPage.vue — loadInvoice() direct method coverage', () => {
         expect(wrapper.find('#use-credit').exists()).toBe(false)
     })
 })
+
+describe('CheckoutPage.vue — cart totals', () => {
+    it('a cart whose totals did not load shows the error, not a total of 0 to pay', async () => {
+        const wrapper = createWrapper({ cart: { ...cartStateWithItems.cart, grand_total: undefined }, loading: false, error: 'Could not load' })
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('Could not load')
+        expect(wrapper.find('[data-pay]').exists()).toBe(false)
+    })
+
+    it('credit covering the whole order turns no renewal on', async () => {
+        const wrapper = createWrapper({ ...cartStateWithItems, cart: { ...cartStateWithItems.cart, auto_renew_gateways: ['stripe'],
+            auto_renew: [{ product: 'Helpdesk', date: '2027-12-18' }], grand_total_after_credit: '0.00' } })
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.renews).toBe(true)
+        wrapper.vm.useCredit = true
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.renews).toBe(false)
+        expect(wrapper.find('[data-renews-note]').exists()).toBe(false)
+    })
+})

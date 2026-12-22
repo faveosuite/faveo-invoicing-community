@@ -170,17 +170,12 @@ export function usePricing(productId) {
         return term.prices[cur]
     }
 
-    // A renewal price not set apart follows the price: kept empty, which means "same as the price"
-    const customRenew = (term, cur) => {
-        const pr = term.prices[cur] ?? {}
-        return !isEmpty(pr.renew_price) && String(pr.renew_price) !== String(pr.add_price ?? '')
-    }
-    // One box of the price table as it reads: the renewal only when it differs from the price
-    const boxValue = (term, cur, field) => (field === 'renew_price' && !customRenew(term, cur) ? '' : String(term.prices[cur]?.[field] ?? ''))
+    // An empty renewal price means "same as the price". Prices are turned into that once, when loaded, and
+    // never compared while typing: 500 retyped as 1, 10, 100 must not wipe a renewal price of 100.
+    const loadedPrice = pr => (!isEmpty(pr?.renew_price) && String(pr.renew_price) === String(pr.add_price ?? '') ? { ...pr, renew_price: '' } : { ...pr })
+    const boxValue = (term, cur, field) => String(term.prices[cur]?.[field] ?? '')
     function setBox(term, cur, field, v) {
-        const pr = priceOf(term, cur)
-        if (field === 'add_price' && !customRenew(term, cur)) pr.renew_price = ''
-        pr[field] = v
+        priceOf(term, cur)[field] = v
     }
 
     // ── Currencies and billing options ──
@@ -385,7 +380,7 @@ export function usePricing(productId) {
         terms.value = (d.terms ?? []).map(t => ({
             ...t,
             key: ++nextKey,
-            prices: { ...map(t.prices) },
+            prices: Object.fromEntries(Object.entries(map(t.prices)).map(([cur, pr]) => [cur, loadedPrice(pr)])),
             dates: Object.fromEntries(Object.entries(map(t.dates)).map(([id, rule]) => [id, rule ? { ...rule } : null])),
         }))
         features.value = (d.features ?? []).map(f => {

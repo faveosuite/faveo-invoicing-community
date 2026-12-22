@@ -193,4 +193,18 @@ describe('RenewModal.vue', () => {
         expect(rows).toEqual([['Pro 1 year', '₹100.00'], ['Agents × 3', '₹30.00']])
         expect(wrapper.text()).toContain('₹130.00')
     })
+
+    it('a price that fails to load leaves no old price behind and cannot be continued with', async () => {
+        axiosMock.onGet('/renew-popup-details/10').reply(200, { data: { plans: [{ id: 1, name: 'Pro' }, { id: 2, name: 'Max' }] } })
+        axiosMock.onGet('/get-renew-cost').replyOnce(200, { data: { formatted_price: '$99', lines: [{ label: 'Pro', quantity: 1, amount: '$99' }] } })
+        await wrapper.setProps({ show: true })
+        await flushPromises()
+        expect(wrapper.vm.price).toBe('$99')
+
+        axiosMock.onGet('/get-renew-cost').reply(500)
+        await wrapper.vm.onPlanChange({ id: 2, name: 'Max' })
+        expect([wrapper.vm.price, wrapper.vm.lines]).toEqual(['', []])
+        await wrapper.vm.submit()
+        expect(axiosMock.history.post).toHaveLength(0)
+    })
 })

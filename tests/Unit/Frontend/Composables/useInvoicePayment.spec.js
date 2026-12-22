@@ -155,4 +155,24 @@ describe('useInvoicePayment', () => {
         expect(JSON.parse(axiosMock.history.post.at(-1).data)).toEqual({ razorpay_payment_id: 'pay_1', razorpay_order_id: 'order_1', razorpay_signature: 'sig' })
         expect(mockPush).toHaveBeenCalled()
     })
+
+    it.each(['stripe', 'Razorpay'])('%s: a payment under review shows the server\'s message and cannot be paid again', async (gateway) => {
+        const refused = { success: false, message: 'Your payment is under review.', data: { under_review: true } }
+        session('succeeded')
+        let options
+        globalThis.Razorpay = jest.fn((o) => { options = o; return { open: jest.fn() } })
+        axiosMock.onPost('/invoice/42/razorpay/order').reply(200, { data: { razorpay: {} } })
+        axiosMock.onPost(/confirm$/).reply(400, refused)
+        const pay = setup({ gateway })
+        await pay.continuePay()
+        if (options) await options.handler({})
+
+        expect(useAlertStore().setAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Your payment is under review.' }))
+        expect(pay.underReview.value).toBe(true)
+        const posts = axiosMock.history.post.length
+        await pay.continuePay()
+        expect(axiosMock.history.post.length).toBe(posts)
+        pay.reset() // another invoice
+        expect(pay.underReview.value).toBe(false)
+    })
 })

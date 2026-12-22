@@ -55,6 +55,9 @@ class GuestCart
                 if (! $quantityLocked) {
                     $cart['items'][$id]['quantity'] += (int) ($data['quantity'] ?? 1);
                 }
+                if (filled($data['domain'] ?? null)) {
+                    $cart['items'][$id]['domain'] = $data['domain'];
+                }
 
                 $this->write($cart);
 

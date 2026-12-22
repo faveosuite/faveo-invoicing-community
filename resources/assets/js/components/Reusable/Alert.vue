@@ -4,7 +4,7 @@
         <i v-else-if="store.type === 'danger'"  class="app-alert-icon fas fa-triangle-exclamation me-2" aria-hidden="true"></i>
         <i v-else-if="store.type === 'warning'" class="app-alert-icon fas fa-circle-exclamation me-2" aria-hidden="true"></i>
         <i v-else                               class="app-alert-icon fas fa-circle-info me-2" aria-hidden="true"></i>
-        <span class="app-alert-message" v-html="store.message"></span> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
+        <span class="app-alert-message" v-html="sanitizeAlertHtml(store.message)"></span> <!-- nosemgrep: javascript.vue.security.audit.xss.templates.avoid-v-html.avoid-v-html -->
         <button type="button" class="btn-close ms-auto" :aria-label="__('message.close')" @click="store.unsetAlert()" />
     </div>
 </template>
@@ -25,6 +25,7 @@ const nextUid = () => ++uidCounter
 import { computed, ref, watch, nextTick, onUnmounted } from 'vue'
 import { useAlertStore } from '@/core/stores/alert.js'
 import { __ } from '@/plugins/i18n'
+import { sanitizeAlertHtml } from '@/themes/client/helpers/sanitizeAlertHtml'
 
 const props = defineProps({
     componentName: { type: String, default: '' },

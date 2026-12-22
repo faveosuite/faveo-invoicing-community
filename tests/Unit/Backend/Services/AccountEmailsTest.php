@@ -65,7 +65,7 @@ class AccountEmailsTest extends DBTestCase
         UserRegisteredEvent::dispatchSafely($user, 'register');
 
         $this->assertSame([
-            ['to' => 'admin@test.local', 'subject' => 'New sign-up: '.$user->email],
+            ['to' => 'admin@test.local', 'subject' => 'New registration for '.Setting::find(1)->title],
             ['to' => $user->email, 'subject' => 'Welcome to '.Setting::find(1)->title],
         ], $this->mails());
     }

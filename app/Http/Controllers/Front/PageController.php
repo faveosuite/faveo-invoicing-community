@@ -314,7 +314,7 @@ class PageController extends Controller
                 'request_url' => e($this->formPageUrl($request)),
                 'reply_email' => $request->input('demoemail'),
                 'product' => e($request->input('product') != 'online' ? $request->input('product') : 'our product'),
-                'details' => $this->contactDetails($request, 'demoname', 'demoemail', 'mobile'),
+                'details' => $this->contactDetails($request, 'demoname', 'demoemail', 'Mobile'),
             ]);
             $this->acknowledge((string) $request->input('demoemail'), (string) $request->input('demoname'), demo: true);
 

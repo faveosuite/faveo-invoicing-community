@@ -2,16 +2,19 @@
 
 namespace Tests\Unit\Backend\Services;
 
+use App\License\Models\InstallationLog;
 use App\License\Models\License;
 use App\License\Services\Ed25519SigningService;
 use App\Model\Cloud\CloudEvent;
 use App\Model\Common\FaveoCloud;
+use App\Model\Order\Order;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Entitlement;
 use App\Model\Product\Product;
 use App\Services\Cloud\CloudEvents;
 use App\Services\EntitlementService;
 use App\ThirdPartyApp;
+use App\User;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -45,12 +48,19 @@ class CloudEventsTest extends DBTestCase
         return new CloudEvents(new Client(['handler' => $stack]));
     }
 
+    /** An order's license, checked in from the tenant's domain ('' = no tenant yet). */
     private function cloudLicense(string $domain = 'acme.faveocloud.test'): License
     {
-        return License::create([
+        $order = Order::factory()->create(['product' => $this->product->id, 'client' => User::factory()->create()->id, 'order_status' => 'executed']);
+        $license = License::create([
             'product_id' => $this->product->id, 'license_code' => 'CLOUD'.strtoupper(uniqid()).'0005',
-            'license_domain' => $domain, 'license_limit' => 1, 'license_status' => 1,
+            'license_order_number' => $order->number, 'license_limit' => 1, 'license_status' => 1,
         ]);
+        if ($domain !== '') {
+            InstallationLog::create(['license_code' => $license->license_code, 'installation_domain' => $domain, 'installation_last_active_date' => now()]);
+        }
+
+        return $license;
     }
 
     public function test_a_cloud_license_change_queues_one_license_updated_and_other_products_none(): void
@@ -163,7 +173,7 @@ class CloudEventsTest extends DBTestCase
     public function test_the_daily_reconcile_queues_every_active_cloud_license(): void
     {
         $active = $this->cloudLicense('one.faveocloud.test');
-        $this->cloudLicense('')->update(['license_domain' => null]); // no tenant yet
+        $this->cloudLicense(''); // no tenant yet
 
         resolve(CloudEvents::class)->reconcile();
 
@@ -180,5 +190,26 @@ class CloudEventsTest extends DBTestCase
 
         $this->assertSame(1, CloudEvent::where('type', CloudEvents::LICENSE_SUSPENDED)->whereNull('failed_at')->where('payload->license_id', $suspended->id)->count());
         $this->assertSame(0, CloudEvent::where('type', CloudEvents::LICENSE_UPDATED)->whereNull('failed_at')->where('payload->license_id', $suspended->id)->count());
+    }
+
+    public function test_a_replaced_or_ended_orders_license_never_reaches_the_tenant(): void
+    {
+        $domain = 'moved.faveocloud.test';
+        $replaced = $this->cloudLicense($domain);
+        $ended = $this->cloudLicense($domain);
+        $deleted = $this->cloudLicense($domain);
+        $current = $this->cloudLicense($domain);
+        \Illuminate\Support\Facades\DB::table('terminated_order_upgrade')->insert(['terminated_order_id' => $replaced->order->id, 'upgraded_order_id' => $current->order->id]);
+        $ended->order->update(['order_status' => 'Terminated']);
+        \App\Model\Product\Subscription::factory()->create(['order_id' => $deleted->order->id, 'product_id' => $this->product->id, 'user_id' => $deleted->order->client, 'is_deleted' => 1]);
+        CloudEvent::query()->delete();
+
+        foreach ([$replaced, $ended, $deleted] as $old) {
+            License::find($old->id)->update(['license_status' => 0]);
+        }
+        $this->assertSame(0, CloudEvent::count());
+
+        resolve(CloudEvents::class)->reconcile();
+        $this->assertSame([$current->id], CloudEvent::where('tenant', $domain)->get()->pluck('payload.license_id')->unique()->values()->all());
     }
 }

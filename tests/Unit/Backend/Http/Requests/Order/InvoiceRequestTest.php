@@ -9,14 +9,15 @@ use Tests\TestCase;
 
 class InvoiceRequestTest extends TestCase
 {
+    /** The plan's own rule asks the database; AdminInvoice tests cover it. */
     private function rules(): array
     {
-        return new InvoiceRequest()->rules();
+        return ['plan' => ['required']] + new InvoiceRequest()->rules();
     }
 
     private function valid(): array
     {
-        return ['user' => 1, 'date' => '2025-01-15', 'price' => 99.99, 'product' => 1];
+        return ['user' => 1, 'date' => '2025-01-15', 'price' => 99.99, 'product' => 1, 'plan' => 1];
     }
 
     public function test_authorize_returns_true(): void

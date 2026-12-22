@@ -80,9 +80,9 @@ class LicenseSchemeController extends Controller
 
         // Verify active installation exists (original requires this before returning scheme)
         $installation = Installation::where('product_id', $product_id)
-            ->where(function ($query) use ($client_id, $license_code): void {
+            ->where(function ($query) use ($client_id, $license): void {
                 $query->where('user_id', $client_id)
-                    ->orWhere('license_code', $license_code);
+                    ->orWhere('license_code', $license->license_code);
             })
             ->where(function ($query) use ($ip): void {
                 $query->where('installation_ip', $ip)
@@ -113,7 +113,7 @@ class LicenseSchemeController extends Controller
         }
 
         // Log callback
-        $this->createCallback($product_id, $license->user_id, $license_code, $ip, $root_url, 1);
+        $this->createCallback($product_id, $license->user_id, $license->license_code, $ip, $root_url, 1);
 
         return $this->notificationResponse('notification_license_ok', [
             'scheme_id' => $scheme->id,

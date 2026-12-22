@@ -152,6 +152,18 @@ final class FakeRecurringGateway implements PaymentGateway, RecurringPaymentGate
         return $this->fetchResults[$idempotencyKey] ?? new ChargeResult(ChargeOutcome::Unknown, $gatewayRef);
     }
 
+    /** @var list<string|null> */
+    public array $cancelled = [];
+
+    public bool $canCancel = true;
+
+    public function cancelCharge(?string $gatewayRef): bool
+    {
+        $this->cancelled[] = $gatewayRef;
+
+        return $this->canCancel;
+    }
+
     public function createPayment(PaymentRequest $request): PaymentSession
     {
         throw new PaymentException('Not used by the fake');

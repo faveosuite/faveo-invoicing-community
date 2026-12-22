@@ -34,6 +34,22 @@ class TrustProxiesTest extends TestCase
         $this->assertSame('8.8.8.8', $this->clientIp('8.8.8.8', null)); // a public peer can't fake its IP
     }
 
+    public function test_a_forwarded_host_is_never_used(): void
+    {
+        config(['trustedproxy.proxies' => '*']);
+        $request = Request::create('http://billing.test/', server: ['REMOTE_ADDR' => '10.0.0.5', 'HTTP_X_FORWARDED_HOST' => 'evil.test', 'HTTP_X_FORWARDED_PROTO' => 'https']);
+
+        $seen = [];
+        new TrustProxies()->handle($request, function (Request $r) use (&$seen) {
+            $seen = [$r->getHost(), $r->isSecure()];
+
+            return response('');
+        });
+        Request::setTrustedProxies([], 0);
+
+        $this->assertSame(['billing.test', true], $seen);
+    }
+
     public function test_star_trusts_any_proxy(): void
     {
         $this->assertSame('1.2.3.4', $this->clientIp('104.16.0.1', '*'));

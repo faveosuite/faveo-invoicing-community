@@ -234,7 +234,7 @@ class HomeController extends BaseHomeController
             ->with('subscription')
             ->first();
 
-        if (! $order || $order->serial_key !== $request->input('serial_key')) {
+        if (! $order || $order->serial_key !== License::currentCode((string) $request->input('serial_key'))) {
             return errorResponse(__('message.invalid_credentials'));
         }
 
@@ -729,7 +729,7 @@ class HomeController extends BaseHomeController
 
         // The customer comes from the licence the helpdesk runs on, never from the email it sends
         // (`client`), so an email alone can't list someone's plugin codes and keys.
-        $owner = License::where('license_code', (string) $license)->first();
+        $owner = License::where('license_code', License::currentCode((string) $license))->first();
         $user = $owner ? (Order::where('number', $owner->license_order_number)->value('client') ?? $owner->user_id) : null;
         if ($user === null) {
             return [];

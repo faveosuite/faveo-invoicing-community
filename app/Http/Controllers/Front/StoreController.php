@@ -151,7 +151,7 @@ class StoreController extends Controller
 
         // The free trial is its own button, not a plan to choose
         $plans = $product->planRelation->reject(fn (Plan $plan): bool => $plan->is_trial)
-            ->map(fn (Plan $plan): ?array => $plan->offer($currency))
+            ->map(fn (Plan $plan): ?array => $plan->offer($currency, withFirstAgent: true))
             ->filter()->sortBy('term_order')->values();
         $trial = $product->planRelation->first(fn (Plan $plan): bool => $plan->is_trial);
 
@@ -186,7 +186,7 @@ class StoreController extends Controller
         foreach ($products as $product) {
             $seen = [];
             foreach ($product->planRelation as $plan) {
-                $offer = $plan->offer($currency);
+                $offer = $plan->offer($currency, withFirstAgent: true);
                 // The free trial is its own button, not a billing term; a free plan (Freelancer's One Time) is one
                 if ($plan->is_trial || $offer === null || isset($seen[$offer['term']])) {
                     continue;
@@ -227,7 +227,7 @@ class StoreController extends Controller
         foreach ($products as $product) {
             $monthly = []; // term => price a month
             foreach ($product->planRelation as $plan) {
-                $offer = $plan->offer($currency);
+                $offer = $plan->offer($currency, withFirstAgent: true);
                 $months = $offer === null || $offer['one_time'] || $offer['free'] ? 0 : intdiv($offer['term_order'], 30);
                 if ($months > 0 && in_array($offer['term'], $terms, true)) {
                     $monthly[$offer['term']] = $offer['price_raw'] / $months;

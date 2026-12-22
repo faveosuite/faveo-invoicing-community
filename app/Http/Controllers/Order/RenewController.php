@@ -261,6 +261,8 @@ class RenewController extends BaseRenewController
                 // Already asked to renew on this plan and not paid yet — send them to that invoice.
                 $existingUnpaidInvoice = $this->checkExistingUnpaidInvoice($sub, $planId);
                 if ($existingUnpaidInvoice instanceof InvoiceItem) {
+                    $this->saveAutoRenewChoice($request, (int) $existingUnpaidInvoice->invoice_id);
+
                     return successResponse(trans('message.existings_invoice'), ['invoice_id' => $existingUnpaidInvoice->invoice_id]);
                 }
 
@@ -280,17 +282,22 @@ class RenewController extends BaseRenewController
                 $items = $this->invoiceBySubscriptionId($id, $planId, $cost, $currency, $agents);
                 $invoiceid = $items->invoice_id; // @phpstan-ignore property.notFound
 
-                // "Renew now" with "Turn on auto-renewal" ticked: payment fulfilment opts in (design 5).
-                if ($request->boolean('auto_renew_opt_in')) {
-                    $invoice = Invoice::findOrFail($invoiceid);
-                    $invoice->metadata = array_merge((array) $invoice->metadata, ['auto_renew_opt_in' => true]);
-                    $invoice->save();
-                }
+                $this->saveAutoRenewChoice($request, (int) $invoiceid);
 
                 return successResponse('', ['invoice_id' => $invoiceid]);
             });
         } catch (Exception $exception) {
             return errorResponse($exception->getMessage());
+        }
+    }
+
+    /** "Turn on auto-renewal" in the renew pop-up, ticked or not this time: paying the invoice acts on it. */
+    private function saveAutoRenewChoice(Request $request, int $invoiceId): void
+    {
+        if ($request->has('auto_renew_opt_in')) {
+            $invoice = Invoice::findOrFail($invoiceId);
+            $invoice->metadata = [...(array) $invoice->metadata, 'auto_renew_opt_in' => $request->boolean('auto_renew_opt_in')];
+            $invoice->save();
         }
     }
 

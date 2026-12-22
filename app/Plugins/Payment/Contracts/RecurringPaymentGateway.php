@@ -38,4 +38,7 @@ interface RecurringPaymentGateway
 
     /** What really happened to a charge, looked up by our key or the gateway's reference. */
     public function fetchCharge(string $idempotencyKey, ?string $gatewayRef): ChargeResult;
+
+    /** Stops a charge that waits for the customer's approval. True only when it can no longer take money. */
+    public function cancelCharge(?string $gatewayRef): bool;
 }

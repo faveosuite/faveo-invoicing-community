@@ -52,8 +52,9 @@ class RenewalSettingsController extends Controller
             }
             $schedule = array_filter($request->only(['billing_reminder_days', 'billing_max_attempts', 'auto_renewal_grace_days', 'billing_cancel_days']),
                 fn ($v): bool => $v !== null && $v !== '');
-            if ($request->filled('billing_retry_days')) {
-                $schedule['billing_retry_days'] = implode(',', array_map('intval', explode(',', (string) $request->input('billing_retry_days'))));
+            if ($request->has('billing_retry_days')) {
+                // Empty is saved as '' (no retries); null in the column means "never set" and gives the default days.
+                $schedule['billing_retry_days'] = implode(',', array_map(intval(...), array_filter(explode(',', (string) $request->input('billing_retry_days')), is_numeric(...))));
             }
             $schedule === [] || StatusSetting::query()->update($schedule);
             foreach (array_intersect_key((array) $request->input('tasks', []), array_flip(Condition::BILLING_JOBS)) as $job => $task) {

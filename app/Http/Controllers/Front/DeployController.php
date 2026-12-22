@@ -321,7 +321,9 @@ class DeployController extends Controller
 
         try {
             $tmpFile = $this->stampingService->stampToLocalFile($filePath, $product, $upload->version, $order);
-        } catch (RuntimeException) {
+        } catch (RuntimeException $e) {
+            \Logger::exception($e);
+
             return errorResponse(__('message.deploy_upload_failed'));
         }
 
@@ -333,7 +335,9 @@ class DeployController extends Controller
             }
 
             $sftp->put($this->remoteZipPath($order), $tmpFile, SFTP::SOURCE_LOCAL_FILE);
-        } catch (BaseException) {
+        } catch (BaseException $e) {
+            \Logger::exception($e);
+
             return errorResponse(__('message.deploy_upload_failed'));
         } finally {
             File::delete($tmpFile);

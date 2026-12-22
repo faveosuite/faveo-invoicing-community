@@ -195,4 +195,36 @@ class LicenseValidatorTest extends LicenseTestCase
         $this->assertSame('138.197.237.160', $ip); // still matched as the cloud
         $this->assertTrue($validator->isBanned($ip));
     }
+
+    #[Test]
+    #[Group('license-callbacks')]
+    public function the_code_from_before_a_change_of_agents_still_finds_its_license(): void
+    {
+        $prefix = strtoupper(\Illuminate\Support\Str::random(12));
+        $license = $this->openLicense(['license_code' => $prefix.'0007']);
+        $find = fn (string $code): ?License => new LicenseValidator()->findLicense($code, null, $license->product_id);
+
+        $this->assertSame($prefix.'0007', $find($prefix.'0005')?->license_code, 'the answer has the agents of now');
+        $this->assertNull($find($prefix.'ABCD'));
+        $this->assertNull($find($prefix));
+        $this->assertNull($find(substr($prefix, 0, 11).'_0005'));
+
+        $this->openLicense(['license_code' => $prefix.'0009']); // two licenses: can't tell which
+        $this->assertNull($find($prefix.'0005'));
+        $this->assertSame($license->id, $find($prefix.'0007')?->id);
+    }
+
+    #[Test]
+    #[Group('license-callbacks')]
+    public function an_address_with_markup_is_refused_and_never_stored(): void
+    {
+        $validator = new LicenseValidator();
+        $this->assertTrue($validator->isValidLicenseRequest('127.0.0.1', 1, 'https://acme.com/help', 'CODE'));
+        foreach (['<img>', '"x', "'x"] as $markup) {
+            $this->assertFalse($validator->isValidLicenseRequest('127.0.0.1', 1, 'https://acme.com/'.$markup, 'CODE'));
+            $this->assertDoesNotMatchRegularExpression('/[<>"\']/', \App\License\Helpers\LicenseHelper::installationDomain('https://acme.com/'.$markup));
+        }
+        $this->assertSame('acme.com/help', \App\License\Helpers\LicenseHelper::installationDomain('https://www.acme.com/help/'));
+        $this->assertSame('', \App\License\Helpers\LicenseHelper::installationDomain(null));
+    }
 }

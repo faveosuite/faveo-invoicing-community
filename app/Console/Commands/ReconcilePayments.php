@@ -31,12 +31,12 @@ class ReconcilePayments extends Command
 
         foreach ($attempts as $attempt) {
             try {
-                if ($attempt->payable === null) {
+                $result = $payments->fetchPayment(ucfirst($attempt->gateway), (string) $attempt->gateway_reference);
+                if ($attempt->payable === null && ! $result->paid) {
                     $attempt->update(['status' => PaymentAttempt::ABANDONED, 'status_reason' => 'payable_missing']);
 
                     continue;
                 }
-                $result = $payments->fetchPayment(ucfirst($attempt->gateway), (string) $attempt->gateway_reference);
 
                 if ($result->paid && $this->alreadySettled($attempt, $result->reference)) {
                     $attempt->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $result->reference]);

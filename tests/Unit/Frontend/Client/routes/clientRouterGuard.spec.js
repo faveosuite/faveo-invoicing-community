@@ -53,3 +53,32 @@ describe('client router guard', () => {
         document.body.innerHTML = ''
     })
 })
+
+describe('client router scrolling', () => {
+    it('opens a new page at the top and goes Back to where the user was', async () => {
+        // jsdom has no scrollRestoration; the router keeps positions only when it is manual, as in browsers
+        globalThis.history.scrollRestoration = 'manual'
+        document.body.innerHTML = '<main id="main-content"></main>'
+        const main = document.getElementById('main-content')
+        const settle = () => new Promise(r => setTimeout(r, 50))
+        jest.spyOn(window, 'scrollTo').mockImplementation(() => {})
+
+        await router.push('/404')
+        await settle()
+        main.scrollTop = 420
+        await router.push('/403')
+        await settle()
+        expect(main.scrollTop).toBe(0)
+
+        main.scrollTop = 90
+        await router.push('/403?tab=2') // same page: stay put
+        await settle()
+        expect(main.scrollTop).toBe(90)
+
+        router.go(-2)
+        await settle()
+        expect(router.currentRoute.value.path).toBe('/404')
+        expect(main.scrollTop).toBe(420)
+        document.body.innerHTML = ''
+    })
+})

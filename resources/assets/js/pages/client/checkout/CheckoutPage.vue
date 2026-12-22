@@ -9,8 +9,11 @@
       <Skeleton card title :lines="4" />
     </Skeleton>
 
+    <!-- Not loaded: say so, never a total of 0 with a button to pay it -->
+    <StatusCard v-else-if="mode === 'cart' && cartLoadError" icon="fas fa-shopping-cart" :text="cartLoadError"
+                to="/cart" :linkLabel="__('message.co_back_to_cart')" alt alert />
     <!-- Empty / not found -->
-    <StatusCard v-else-if="isEmpty && mode === 'invoice'" icon="fas fa-file-invoice" :text="invError || __('message.err_msg')"
+    <StatusCard v-else-if="mode === 'invoice' && (isEmpty || invError)" icon="fas fa-file-invoice" :text="invError || __('message.err_msg')"
                 to="/my-invoices" :linkLabel="__('message.back_to_invoices')" alt />
     <StatusCard v-else-if="isEmpty" icon="fas fa-shopping-cart" :title="__('message.cart_empty_title')" :text="__('message.cart_empty_hint')"
                 to="/store" :linkLabel="__('message.browse_products')" />
@@ -47,7 +50,7 @@
 
             <!-- Nothing left to charge (free / trial / credit covers it): no method to pick -->
             <p v-if="!requiresGateway" class="m-0 text-[13px] text-ink-3">{{ __('message.co_nothing_to_pay') }}</p>
-            <fieldset v-else :disabled="busy || placing" class="m-0 min-w-0 border-0 p-0">
+            <fieldset v-else :disabled="busy || placing || underReview" class="m-0 min-w-0 border-0 p-0">
               <legend class="sr-only">{{ __('message.co_choose_payment') }}</legend>
               <p v-if="!gateways.length" class="m-0 text-[13px] text-ink-3">{{ __('message.no_payment_gateway') }}</p>
               <div class="flex flex-col gap-3">
@@ -82,10 +85,10 @@
 
             <div class="mt-4"><alert componentName="payment" /></div>
             <!-- What renews and when, before paying -->
-            <div v-if="renews" data-renews-note class="mt-3 flex items-start gap-2.5 rounded-lg border border-solid border-rule-soft bg-white px-3.5 py-3 text-[13px] text-ink-2">
+            <div v-if="renewLines" data-renews-note class="mt-3 flex items-start gap-2.5 rounded-lg border border-solid border-rule-soft bg-white px-3.5 py-3 text-[13px] text-ink-2">
               <mat-icon icon="fas fa-info-circle" class="mt-0.5 shrink-0 text-ink-3" />
               <div>
-                <p v-for="r in cartStore.autoRenew" :key="r.product + r.date" class="m-0">{{ __('message.co_auto_renews_on', { product: r.product, date: formatDate(r.date) }) }}</p>
+                <p v-for="r in renewLines" :key="r.product + r.date" class="m-0">{{ __('message.co_auto_renews_on', { product: r.product, date: formatDate(r.date) }) }}</p>
                 <p class="m-0 mt-1 text-ink-3">{{ __('message.co_auto_renew_off_any_time') }}</p>
               </div>
             </div>
@@ -144,7 +147,7 @@
 
           <!-- Credit balance: all or nothing -->
           <ClientCheckbox v-if="availableCreditNumber > 0 && toNumber(grandTotal) > 0" class="!mb-0 mt-3" name="use_credit"
-                          :modelValue="useCredit" :disabled="loading || busy" @update:modelValue="v => { useCredit = v; onToggleCredit() }">
+                          :modelValue="useCredit" :disabled="loading || busy || underReview" @update:modelValue="v => { useCredit = v; onToggleCredit() }">
             {{ __('message.co_use_credit') }} <span class="block text-xs text-ink-3">{{ __('message.co_available', { amount: symbol + availableCredit }) }}</span>
           </ClientCheckbox>
 
@@ -222,7 +225,6 @@ const selectedGateway = ref(route.query.gateway ?? null)
 const placing = ref(false)
 // Credit is a single yes/no choice: when on, the full available balance applies.
 const useCredit = ref(route.query.use_credit === '1')
-// Cart mode (new purchase) only — asked via a modal right before submitting.
 
 // Invoice-mode state (populated from pay-init).
 const invoiceLoading = ref(false)
@@ -237,6 +239,8 @@ const invCreditApplied = ref(0)
 const invAvailableCredit = ref(0)
 const invSymbol = ref('')
 const invError = ref('')
+// Paying this invoice turns auto-renewal on: { date } it renews (or null), from the server
+const invAutoRenew = ref(null)
 
 // Money fields come formatted for display ("3,000.00"): strip separators to compare.
 function toNumber(v) {
@@ -339,11 +343,11 @@ const selectedFee = computed(() => gateways.value.find(g => g.name === selectedG
 
 // Paying the invoice: card fields inline, Razorpay's window, or credit alone
 const {
-  busy, showCardForm, card, cardErrors, continuePay, closeCardForm, payStripe, reset: resetPayment,
+  busy, underReview, showCardForm, card, cardErrors, continuePay, closeCardForm, payStripe, reset: resetPayment,
 } = useInvoicePayment({ invoiceId, useCredit, gateway: selectedGateway, amountDue: invAmount, reload: loadInvoice })
 
 const needsGatewayChoice = computed(() => requiresGateway.value && !selectedGateway.value)
-const canProceed = computed(() => !placing.value && !busy.value && !loading.value && !couponBusy.value && !needsGatewayChoice.value)
+const canProceed = computed(() => !placing.value && !busy.value && !underReview.value && !loading.value && !couponBusy.value && !needsGatewayChoice.value)
 
 // What the button does next, in its words
 const payLabel = computed(() => {
@@ -357,7 +361,10 @@ const isEmpty = computed(() =>
 )
 
 // Removing the last item swaps the page for the short "empty" message — bring it into view.
-watch(isEmpty, (empty) => { if (empty) window.scrollTo({ top: 0 }) })
+watch(isEmpty, (empty) => { if (empty) document.getElementById('main-content')?.scrollTo?.({ top: 0 }) })
+
+// The cart's totals come with the checkout request only: without them there is nothing to show or pay
+const cartLoadError = computed(() => (cartStore.cart?.grand_total === undefined ? cartStore.error : null))
 
 // Another method picked while the card fields are open: they belong to the Card option, close them
 watch(selectedGateway, () => { if (showCardForm.value) closeCardForm() })
@@ -365,12 +372,23 @@ watch(selectedGateway, () => { if (showCardForm.value) closeCardForm() })
 // Re-run whenever the invoice id changes — from the cart into its new invoice, from one invoice
 // straight to another, or from an invoice back to plain cart checkout.
 // A new cart order renews automatically when its payment method can (cancel any time from the order)
-const renews = computed(() => mode.value === 'cart' && cartStore.autoRenew.length > 0 && cartStore.autoRenewGateways.includes(selectedGateway.value))
+const renews = computed(() => mode.value === 'cart' && requiresGateway.value && cartStore.autoRenew.length > 0 && cartStore.autoRenewGateways.includes(selectedGateway.value))
+// The lines of the renewal note, null when nothing will renew (credit alone saves no payment method)
+const renewLines = computed(() => {
+  if (mode.value === 'cart') return renews.value ? cartStore.autoRenew : null
+  if (!invAutoRenew.value || !requiresGateway.value) return null
+  const { date } = invAutoRenew.value
+  return date ? [{ product: invItems.value[0]?.product_name ?? '', date }] : []
+})
 
 const ownPath = route.path
+// "Continue to payment" was pressed on this page; a link alone never spends the credit balance
+let pressedPay = false
 watch(invoiceId, async (id) => {
   // Navigating away also clears ?invoice (before unmount) — don't reload the cart for that.
   if (route.path !== ownPath) return
+  const pressed = pressedPay
+  pressedPay = false
   selectedGateway.value = route.query.gateway ?? null
   useCredit.value = route.query.use_credit === '1'
   resetPayment()
@@ -381,10 +399,10 @@ watch(invoiceId, async (id) => {
   await loadInvoice()
   // Arrived from "Continue to payment" (or the old pay page's link): start paying at once,
   // and take ?pay off so a reload doesn't start it again
-  if (route.query.pay === '1' && invoice.value.id) {
+  if (route.query.pay === '1' && invoice.value.id && !invError.value) {
     const { pay, ...query } = route.query
     router.replace({ query })
-    continuePay()
+    if (pressed || !useCredit.value) continuePay()
   }
 }, { immediate: true })
 
@@ -404,6 +422,7 @@ async function loadInvoice() {
     invAvailableCredit.value = data.data.available_credit
     invSymbol.value = data.data.currency_symbol
     invGateways.value = data.data.gateways
+    invAutoRenew.value = data.data.auto_renew ?? null
   } catch (e) {
     invError.value = parseErrorMessage(e)
   } finally {
@@ -478,6 +497,7 @@ async function submitOrder() {
       // Renewal is on whenever the method can renew; the line under the button says so
       auto_renew_opt_in: renews.value,
     })
+    pressedPay = true
     await router.replace({ path: '/checkout', query: { invoice: data.data.invoice_id, gateway: selectedGateway.value, use_credit: useCredit.value ? '1' : '0', pay: '1' } })
   } catch (e) {
     alertStore.setAlert({ message: parseErrorMessage(e), type: 'danger', component_name: 'payment', duration: 600000 })

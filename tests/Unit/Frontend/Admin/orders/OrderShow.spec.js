@@ -436,4 +436,29 @@ describe('OrderShow.vue', () => {
         expect(body).not.toHaveProperty('support_end')
     })
 
+    it('an emptied date is refused, never saved as "never"; a saved one refreshes the order', async () => {
+        await flushPromises()
+        globalThis.mockHttp.onPut('/order/0/dates/support').reply(200, { message: 'ok' })
+        const count = method => globalThis.mockHttp.history[method].length
+        const puts = count('put')
+        wrapper.vm.openDate({ code: 'support', label: 'Support', ends_at: '2027-11-20' })
+        wrapper.vm.dating.date = null
+        await wrapper.vm.saveDate()
+        expect(count('put')).toBe(puts)
+        expect(wrapper.vm.dating.error).toBe('message.please_select_date')
+
+        const reads = () => globalThis.mockHttp.history.get.filter(r => r.url === '/order/0').length
+        const before = reads()
+        wrapper.vm.dating.date = '2028-01-31'
+        await wrapper.vm.saveDate()
+        expect(reads()).toBe(before + 1)
+    })
+
+    it('the Exempt switch goes back when the server refuses', async () => {
+        await flushPromises()
+        globalThis.mockHttp.onPost(/\/order\/\d+\/dunning-exempt/).reply(500)
+        const key = wrapper.vm.switchKey
+        await wrapper.vm.toggleExempt(true)
+        expect(wrapper.vm.switchKey).toBe(key + 1)
+    })
 })

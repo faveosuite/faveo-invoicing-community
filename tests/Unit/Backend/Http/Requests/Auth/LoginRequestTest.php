@@ -22,6 +22,14 @@ class LoginRequestTest extends TestCase
         $this->assertTrue($this->req->authorize());
     }
 
+    public function test_the_old_field_names_still_work(): void
+    {
+        $request = LoginRequest::create('/login', 'POST', ['email_username' => 'a@b.test', 'password1' => 'secret']);
+        new \ReflectionMethod($request, 'prepareForValidation')->invoke($request);
+
+        $this->assertSame(['a@b.test', 'secret'], [$request->input('login'), $request->input('password')]);
+    }
+
     public function test_rules_define_email_username_required(): void
     {
         $rules = $this->req->rules();

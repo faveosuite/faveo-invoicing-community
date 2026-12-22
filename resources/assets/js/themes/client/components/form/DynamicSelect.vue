@@ -1,6 +1,6 @@
 <template>
    <form-field-template v-if="showField" :labelLength="labelLength" :showTooltipOnLabel="showTooltipOnLabel"
-      :name="name"
+      :name="name" :labelFor="String(id)"
       :classname="classname"
       :label="label"
       :hint="hint"
@@ -171,6 +171,7 @@
 </template>
 
 <script>
+import { useId } from "vue";
 import vSelect from "vue-select";
 
 import axios from "axios";
@@ -232,7 +233,7 @@ export default {
 		 */
 		id: {
 			type: [String, Number],
-			default: "dynamic-select"
+			default: () => `dynamic-select-${useId()}`
 		},
 
 		/**

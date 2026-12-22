@@ -114,7 +114,10 @@ async function openMandateCheckout() {
     const c = session.value.client
     new globalThis.Razorpay({
         key: c.key, order_id: c.order_id, customer_id: c.customer_id, recurring: c.recurring, name: c.name,
-        handler: (response) => complete(response.razorpay_payment_id),
+        handler: (response) => complete(response.razorpay_payment_id).catch((e) => {
+            errorHandler(e, 'save-method-modal')
+            session.value = null
+        }),
         modal: { ondismiss: () => { session.value = null } },
     }).open()
 }

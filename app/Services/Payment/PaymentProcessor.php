@@ -52,6 +52,13 @@ class PaymentProcessor
             }
         } elseif ($order) {
             $this->openPayments->markPaid($order, $event->chargeId ?? $event->gatewayReference, $event->gatewayReference);
+        } elseif (isset($event->metadata['invoice_id']) || isset($event->metadata['order_id'])) {
+            // Ours, but its invoice was deleted meanwhile: the money must not go unnoticed. Webhook and reconciler both see it: told once.
+            $attempt = $this->attempt($gateway, $event->gatewayReference);
+            if ($attempt?->status !== PaymentAttempt::NEEDS_REVIEW) {
+                $attempt?->update(['status' => PaymentAttempt::NEEDS_REVIEW, 'status_reason' => 'payable_missing', 'gateway_charge_id' => $event->chargeId]);
+                $this->alertAdmin('Payment received for a deleted invoice', $gateway, $event, null);
+            }
         }
     }
 

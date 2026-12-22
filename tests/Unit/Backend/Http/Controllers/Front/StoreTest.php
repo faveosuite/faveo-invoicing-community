@@ -80,6 +80,20 @@ class StoreTest extends DBTestCase
         $response->assertStatus(200);
     }
 
+    public function test_the_store_price_counts_the_agent_a_plan_without_agents_is_sold_with(): void
+    {
+        $product = Product::factory()->create();
+        $plan = Plan::create(['name' => 'p'.uniqid(), 'product' => $product->id, 'days' => 30, 'status' => 1]);
+        PlanPrice::create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 10, 'renew_price' => 10]);
+        $agents = \App\Services\EntitlementService::agents();
+        \DB::table('plan_entitlements')->updateOrInsert(['plan_id' => $plan->id, 'entitlement_id' => $agents->id], ['value' => json_encode(0)]);
+        \App\Model\Product\EntitlementPrice::create(['entitlement_id' => $agents->id, 'plan_id' => $plan->id, 'currency' => 'USD', 'unit_price' => 5]);
+
+        $offer = fn (bool $store): float => Plan::with('planPrice', 'periods')->find($plan->id)->offer('USD', withFirstAgent: $store)['price_raw'];
+
+        $this->assertSame([10.0, 15.0], [$offer(false), $offer(true)]);
+    }
+
     public function test_store_plan_without_plan_price_is_skipped(): void
     {
         // Covers line 141: plan without planPrice → continue

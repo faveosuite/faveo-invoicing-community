@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Billing\Payments;
 
 use App\Billing\Collections\RetryPolicy;
+use App\Billing\Events\BillingEvent;
 use App\Billing\Events\BillingEventType;
 use App\Billing\Events\Recorder;
 use App\Model\Order\Invoice;
@@ -24,7 +25,13 @@ use Throwable;
  */
 class AttemptReconciler
 {
-    private const int GIVE_UP_DAYS = 7;
+    /** Days until an admin is told: a charge with no answer blocks the customer from paying, a pending one is just slow. */
+    private const int UNKNOWN_DAYS = 1;
+
+    private const int PENDING_DAYS = 7;
+
+    /** A request sent this long ago can't still be on its way: if the gateway has no such charge, it never took place. */
+    private const int NOT_FOUND_HOURS = 3;
 
     public function __construct(
         private readonly PaymentService $payments,
@@ -78,6 +85,12 @@ class AttemptReconciler
             return false;
         }
         $result = $gateway->fetchCharge((string) $attempt->idempotency_key, $attempt->gateway_reference);
+        if ($result->outcome === ChargeOutcome::Unknown && $result->declineCode === ChargeResult::NOT_FOUND && $attempt->outcome !== ChargeOutcome::Pending->value
+            && $attempt->created_at?->lte(now()->subHours(self::NOT_FOUND_HOURS)) && $attempt->created_at->gt(now()->subDays(2))) { // gateways are searched a few days back
+            $this->outcomes->apply($attempt, new ChargeResult(ChargeOutcome::TechnicalError, $result->gatewayRef, reason: 'The gateway has no such charge'));
+
+            return true;
+        }
         if ($result->outcome === ChargeOutcome::Unknown || $result->outcome === ChargeOutcome::Pending) {
             $attempt->touch(); // checked now; the next look follows the schedule
             $this->alertWhenStuck($attempt);
@@ -112,15 +125,15 @@ class AttemptReconciler
 
     private function alertWhenStuck(PaymentAttempt $attempt): void
     {
-        $tooOld = ($attempt->created_at?->diffInDays(now(), true) ?? 0) >= self::GIVE_UP_DAYS;
-        if (! $tooOld || $attempt->status_reason === 'alerted') {
+        $days = $attempt->outcome === ChargeOutcome::Pending->value ? self::PENDING_DAYS : self::UNKNOWN_DAYS;
+        $invoice = Invoice::find($attempt->payable_id);
+        if (($attempt->created_at?->diffInDays(now(), true) ?? 0) < $days || ! $invoice instanceof Invoice
+            || BillingEvent::where('type', BillingEventType::PaymentUnknownUnresolved)->where('subject_type', $invoice->getMorphClass())
+                ->where('subject_id', $invoice->id)->where('payload->attempt_id', $attempt->id)->exists()) {
             return;
         }
-        $invoice = Invoice::find($attempt->payable_id);
-        if ($invoice instanceof Invoice) {
-            $this->events->record(BillingEventType::PaymentUnknownUnresolved, $invoice, ['attempt_id' => $attempt->id,
-                'gateway' => $attempt->gateway, 'gateway_reference' => $attempt->gateway_reference, 'key' => $attempt->idempotency_key]);
-        }
-        $attempt->update(['status_reason' => 'alerted']);
+        $this->events->record(BillingEventType::PaymentUnknownUnresolved, $invoice, ['attempt_id' => $attempt->id,
+            'gateway' => $attempt->gateway, 'gateway_reference' => $attempt->gateway_reference, 'key' => $attempt->idempotency_key,
+            'what_to_do' => "look for this key at the gateway; if nothing was charged, run: php artisan billing:not-charged {$attempt->id}"]);
     }
 }

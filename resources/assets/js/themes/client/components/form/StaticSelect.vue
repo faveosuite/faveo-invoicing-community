@@ -1,6 +1,6 @@
 <template>
 
-    <form-field-template :label="label" :name="name" :classname="classname" :hint="hint" :required="required" :labelStyle="labelStyle"
+    <form-field-template :label="label" :name="name" :labelFor="String(id)" :classname="classname" :hint="hint" :required="required" :labelStyle="labelStyle"
         :isInlineForm="isInlineForm" :marginBottom="marginBottom">
 
 	    <ValidationProvider :name="name" :rules="rules" v-model="selectedValue">
@@ -42,6 +42,7 @@
 
 <script type="text/javascript">
 
+import { useId } from 'vue';
 import { getSubStringValue } from '../../helpers/common';
 import FormFieldTemplate from "./FieldTemplate.vue";
 
@@ -126,7 +127,7 @@ export default {
      * Id of the text field
      * @type {String|Number}
      */
-    id : {type: [String,Number], default:'static-select'},
+    id : {type: [String,Number], default: () => `static-select-${useId()}`},
 
     inputStyle : { type : Object, default : () => ({})},
 

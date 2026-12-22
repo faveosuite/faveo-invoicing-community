@@ -33,7 +33,7 @@ class PeriodAdvancer
             if ($sub->current_period_end !== null && ! $paid->period_end->gt($sub->current_period_end)) {
                 return;
             }
-            $wasSuspended = $sub->billing_status === BillingStatus::Suspended;
+            $wasOff = $this->wasSwitchedOff($sub);
             $sub->update([
                 'current_period_start' => $paid->period_start->toDateString(),
                 'current_period_end' => $paid->period_end->toDateString(),
@@ -44,7 +44,7 @@ class PeriodAdvancer
                 'invoice_id' => $paid->id, 'period_start' => $paid->period_start->toDateString(),
                 'period_end' => $paid->period_end->toDateString(), 'plan_id' => (int) $sub->plan_id,
             ]);
-            if ($wasSuspended) {
+            if ($wasOff) {
                 $this->events->record(BillingEventType::SubscriptionResumed, $sub, ['invoice_id' => $paid->id]);
             }
         });
@@ -66,12 +66,22 @@ class PeriodAdvancer
         }
 
         DB::transaction(function () use ($sub, $end): void {
+            $wasOff = $this->wasSwitchedOff(Subscription::whereKey($sub->id)->lockForUpdate()->firstOrFail());
             Subscription::whereKey($sub->id)->update(['current_period_end' => $end->toDateString(), 'billing_anchor_day' => $end->addDay()->day,
                 'billing_status' => BillingStatus::Active->value]);
             $sub->current_period_end = $end;
             Invoice::where('subscription_id', $sub->id)->where('billing_reason', 'renewal')->whereIn('status', ['pending', 'partially paid'])
                 ->where('period_start', '<=', $end->toDateString())->whereDoesntHave('payments')->withoutChargeInFlight()
                 ->update(['status' => 'void']);
+            if ($wasOff) {
+                $this->events->record(BillingEventType::SubscriptionResumed, $sub);
+            }
         });
+    }
+
+    /** Suspended for non-payment, or ended after that: the cloud license was switched off and must come back on. */
+    private function wasSwitchedOff(Subscription $sub): bool
+    {
+        return in_array($sub->billing_status, [BillingStatus::Suspended, BillingStatus::Expired], true);
     }
 }

@@ -49,6 +49,19 @@ class KernelTest extends DBTestCase
         $this->schedule->shouldReceive('runInBackground')->andReturnSelf();
     }
 
+    /** Without these nobody is invoiced or charged, and unfinished payments stay unfinished. */
+    public function test_the_billing_commands_stay_scheduled(): void
+    {
+        $schedule = new Schedule;
+        new \ReflectionMethod($this->kernel, 'schedule')->invoke($this->kernel, $schedule);
+        $when = collect($schedule->events())->mapWithKeys(fn ($e): array => [trim((string) preg_replace("/^.*artisan'? /", '', (string) $e->command)) => $e->expression]);
+
+        $this->assertSame([
+            'payments:reconcile' => '*/15 * * * *', 'billing:dispatch-events' => '* * * * *', 'billing:reconcile' => '*/5 * * * *',
+            'billing:run' => '0 * * * *', 'payments:replay --failed' => '*/15 * * * *', 'cloud:events' => '* * * * *',
+        ], $when->only(['payments:reconcile', 'billing:dispatch-events', 'billing:reconcile', 'billing:run', 'payments:replay --failed', 'cloud:events'])->all());
+    }
+
     // -------------------------------------------------------------------------
     // getCondition — pure match, covers all branches
     // -------------------------------------------------------------------------

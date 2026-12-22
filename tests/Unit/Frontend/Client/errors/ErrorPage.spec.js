@@ -16,6 +16,11 @@ describe('client error pages', () => {
         expect(w.findAll('h1 [data-icon="fa-regular fa-frown"]')).toHaveLength(frowns)
     })
 
+    it('home is the home page, which guests can open too', () => {
+        const w = mount(NotFound, { global: { stubs: { ...opts.global.stubs, 'router-link': { props: ['to'], template: '<a :href="to"><slot/></a>' } } } })
+        expect(w.find('a').attributes('href')).toBe('/')
+    })
+
     it('only server errors offer retry and support', () => {
         expect(mount(NotFound, opts).find('button').exists()).toBe(false)
         const w = mount(ServerError, opts)

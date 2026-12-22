@@ -1,5 +1,5 @@
 <template>
-  <form-field-template :classname="classname" :label="lang(labelName)" :name="name" :hideLabel="hideLabel" :required="required">
+  <form-field-template :classname="classname" :label="lang(labelName)" :labelFor="name" :name="name" :hideLabel="hideLabel" :required="required">
 
         <div :dir="isRtlLayout ? 'rtl' : 'ltr'" class="intl-tel-input allow-dropdown separate-dial-code iti-sdc-3 telephone-input" :class="from === 'bot-builder' ? 'bot-builder' : ''">
 
@@ -44,7 +44,10 @@ export default {
       // Flag to show or hide the error message
       showError: false,
 
-      ShowField: true
+      ShowField: true,
+
+      // The first country is known; from then on a change is the user's
+      ready: false
 
     };
   },
@@ -148,6 +151,7 @@ export default {
       }));
 
       input.addEventListener('countrychange', this.updatePhone);
+      this.iti.promise?.then(() => { this.ready = true; });
 
       // The geo lookup is async, so the country is only known once the instance settles
       if (isAutoCountry) {
@@ -187,8 +191,13 @@ export default {
     // Update the phone number input when the country changes
     updatePhone() {
 
-      if(this.ShowField){
-        this.changedValue = ''; // Clear the input field when the country changes
+      // Clear the number when the user picks another country, on the page that owns the form too:
+      // else it saves the old number with the new country's code
+      if(this.ShowField && this.ready && !this.pasting && this.changedValue){
+        this.changedValue = '';
+        // the picker sends an input event right after this one: the box must be empty by then
+        this.$refs.phoneInput.value = '';
+        this.onChange('', this.name);
       }
       this.EmitIsoAndDailCodes();
     },
@@ -208,10 +217,19 @@ export default {
       let clipboardData = evt.clipboardData || window.clipboardData;
       let pastedData = clipboardData.getData('Text');
 
-      if (/^[\d\s]+$/.test(pastedData)) {
-        evt.preventDefault();
-        let cleanData = pastedData.replace(/\s/g, '');
-        const input = evt.target;
+      evt.preventDefault();
+      const cleanData = pastedData.replace(/\D/g, ''); // "(044) 2345-678" -> digits
+      const input = evt.target;
+
+      if (cleanData && /^\s*\+/.test(pastedData)) {
+        // A whole international number: it picks the country, the box keeps the rest
+        this.pasting = true;
+        this.iti.setNumber(`+${cleanData}`);
+        this.pasting = false;
+        this.changedValue = input.value.replace(/\D/g, '');
+        this.EmitIsoAndDailCodes();
+        this.onChange(this.changedValue, this.name);
+      } else if (cleanData) {
         const startPos = input.selectionStart;
         const endPos = input.selectionEnd;
         const originalValue = input.value;
@@ -221,8 +239,6 @@ export default {
         this.$nextTick(() => {
           input.setSelectionRange(startPos + cleanData.length, startPos + cleanData.length);
         });
-      } else {
-        evt.preventDefault();
       }
     },
 

@@ -10,6 +10,7 @@ use App\Model\Product\Subscription;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Logger;
 use Throwable;
 
@@ -103,6 +104,8 @@ class SubscriptionRenewalService
             $sub->ends_at = $date !== null ? Date::parse($date) : null;
             $sub->save();
             $this->syncLicense($sub);
+            // The billing period follows, or the engine would charge for time the admin already gave.
+            resolve(PeriodAdvancer::class)->followManualRenewal($sub);
 
             return;
         }
@@ -120,6 +123,7 @@ class SubscriptionRenewalService
      */
     public function setPeriodEnd(Subscription $sub, CarbonInterface $periodEnd, ?int $licenseGraceDays): array
     {
+        $oldEndsAt = $sub->ends_at;
         $oldEnd = $sub->ends_at ? Date::parse($sub->ends_at)->toDateString() : null;
         $new = $periodEnd->toDateTimeString();
         $newPeriod = $oldEnd === null || $periodEnd->toDateString() > $oldEnd;
@@ -144,8 +148,15 @@ class SubscriptionRenewalService
         // Dates that end with the subscription get the same grace on the license server.
         $graced = $licenseGraceDays !== null ? $periodEnd->copy()->addDays($licenseGraceDays)->toDateTimeString() : $new;
         $orderId = (int) $sub->order_id;
-        DB::afterCommit(function () use ($sub, $graced, $dates, $license, $newPeriod, $orderId): void {
-            $this->syncLicenseServer($sub, $graced, $dates);
+        DB::afterCommit(function () use ($sub, $graced, $dates, $license, $newPeriod, $orderId, $oldEndsAt): void {
+            try {
+                $this->syncLicenseServer($sub, $graced, $dates, strict: true);
+            } catch (Throwable $throwable) {
+                // Back to the old end, so the next try sees a new period again and does all of this.
+                $sub->update(['ends_at' => $oldEndsAt]);
+
+                throw $throwable;
+            }
             // No license to deliver to (a service): the subscription keeps its dates itself.
             if ($dates !== [] && ! $license instanceof License) {
                 resolve(EntitlementService::class)->writeDates($sub, $dates);
@@ -184,20 +195,19 @@ class SubscriptionRenewalService
         ]);
     }
 
-    public function syncLicense(Subscription $sub): void
+    public function syncLicense(Subscription $sub, bool $strict = false): void
     {
-        $this->syncLicenseServer($sub, $sub->ends_at);
+        $this->syncLicenseServer($sub, $sub->ends_at, strict: $strict);
     }
 
     /**
-     * Never lets a failure here propagate — by the time this runs, the caller
-     * may have already recorded a real gateway charge (e.g. a renewal invoice
-     * marked paid), and a license-server hiccup must not undo that.
-     */
-    /**
+     * A failure here is only logged by default: the caller may have just recorded a real gateway
+     * charge (e.g. a renewal invoice marked paid), and a license problem must not undo that. The
+     * billing events pass $strict: they are tried again, so for them the failure must show.
+     *
      * @param  array<string, string|null>  $dates  new date feature ends to save as grants
      */
-    private function syncLicenseServer(Subscription $sub, mixed $licenseExpiry, array $dates = []): void
+    private function syncLicenseServer(Subscription $sub, mixed $licenseExpiry, array $dates = [], bool $strict = false): void
     {
         try {
             /** @var Order $subOrder */
@@ -209,6 +219,10 @@ class SubscriptionRenewalService
             $existingLicense = $this->licenseService->findByCode($licenseCode);
 
             if (! $existingLicense instanceof License) {
+                if ($subOrder->kind() !== 'service') {
+                    Log::error('An order has no license to update', ['order' => $orderNo]);
+                }
+
                 return;
             }
 
@@ -224,6 +238,9 @@ class SubscriptionRenewalService
             }
         } catch (Throwable $throwable) {
             Logger::exception($throwable);
+            if ($strict) {
+                throw $throwable;
+            }
         }
     }
 }

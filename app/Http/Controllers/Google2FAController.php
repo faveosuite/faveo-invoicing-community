@@ -216,13 +216,15 @@ class Google2FAController extends Controller
 
     private function handleTwoFactorLogin(Request $request, User $user, string $rateLimiterKey, callable $validator): JsonResponse
     {
-        // Rate limit for 6 hours
-        RateLimiter::hit(sprintf('%s:%s', $rateLimiterKey, $user->id));
+        // Wrong codes add up over 6 hours (the limit is in BlockFailedVerifications)
+        $limiter = sprintf('%s:%s', $rateLimiterKey, $user->id);
+        RateLimiter::hit($limiter, 6 * 3600);
 
         // Run the type-specific validation logic. Validators MUST throw on a failed
         // check (the caller's try/catch turns it into an error response); control
         // only reaches Auth::login below when validation passed.
         $validator($user, $request);
+        RateLimiter::clear($limiter);
 
         // Clear session identifiers
         $session = $request->session();

@@ -311,6 +311,30 @@ class ClientControllerTest extends DBTestCase
         $this->getJson('/get-my-invoices?amount_min=-1')->assertStatus(412);
     }
 
+    public function test_a_cancelled_invoice_is_not_owed(): void
+    {
+        $invoice = Invoice::factory()->create(['user_id' => $this->user->id, 'number' => 'VOID-1', 'currency' => 'USD', 'grand_total' => 50, 'status' => 'void']);
+        $list = $this->getJson('/get-my-invoices?limit=1000&search-query=VOID-1')->assertOk()->json('data');
+
+        $this->assertSame([0, 100], [$list['counts']['unpaid'], $list['per_page']]);
+        $this->assertSame(['Cancelled', false], [$list['data'][0]['status'], $list['data'][0]['show_pay']]);
+        $this->assertNotContains($invoice->id, array_column($this->getJson('/client-dashboard-details')->assertOk()->json('data.unpaid_invoices') ?? [], 'id'));
+    }
+
+    public function test_an_order_with_a_late_payment_is_not_shown_as_expired(): void
+    {
+        $product = Product::factory()->create(['issues_license' => true]);
+        $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
+        $sub = Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id, 'ends_at' => now()->subDay(),
+            'billing_status' => 'past_due', 'current_period_end' => now()->subDay()->toDateString()]);
+
+        $row = collect($this->getJson('/get-my-orders?limit=100&sort-field=ends_at')->assertOk()->json('data.data'))->firstWhere('id', $order->id);
+
+        $this->assertSame($order->fresh()->state(), $row['state']);
+        $this->assertSame([$sub->id, $this->user->id], [$row['sub_id'], (int) $row['client_id']]);
+        $this->assertIsBool($row['autorenewal_enabled']);
+    }
+
     public function test_order_list_filters_never_ending_end_dates_and_auto_renewal(): void
     {
         $make = function (?string $endsAt, bool $autoRenew): Order {
@@ -318,7 +342,7 @@ class ClientControllerTest extends DBTestCase
             $order = Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
                 'number' => mt_rand(10000000, 99999999), 'price_override' => 0]);
             Subscription::factory()->create(['order_id' => $order->id, 'user_id' => $this->user->id, 'product_id' => $product->id,
-                'ends_at' => $endsAt, 'is_subscribed' => $autoRenew]);
+                'ends_at' => $endsAt, 'collection' => $autoRenew ? 'auto' : 'manual']);
 
             return $order;
         };
@@ -569,6 +593,38 @@ class ClientControllerTest extends DBTestCase
             ->assertJson(['success' => true]);
 
         $this->assertEmpty($response->json('data.data'));
+    }
+
+    public function test_a_client_cannot_delete_other_customers_part_paid_or_order_invoices(): void
+    {
+        $make = fn (int $user): Invoice => Invoice::factory()->create(['user_id' => $user, 'grand_total' => 100, 'currency' => 'USD', 'status' => 'pending']);
+        $others = $make(User::factory()->create()->id);
+        $ordered = $make($this->user->id);
+        $order = Order::create(['client' => $this->user->id, 'order_status' => 'executed', 'number' => 'ORD-DEL-'.uniqid()]);
+        $order->invoices()->attach($ordered->id);
+        $partPaid = $make($this->user->id);
+        $payment = \App\Model\Order\Payment::create(['invoice_id' => $partPaid->id, 'parent_id' => 0, 'user_id' => $this->user->id, 'amount' => 40, 'payment_method' => 'Cash',
+            'payment_status' => 'success', 'currency' => 'USD', 'created_at' => now()]);
+        $payment->invoices()->syncWithoutDetaching([$partPaid->id => ['amount' => 40]]);
+        $charging = $make($this->user->id);
+        \App\Model\Payment\PaymentAttempt::create(['payable_type' => Invoice::class, 'payable_id' => $charging->id, 'user_id' => $this->user->id, 'gateway' => 'stripe',
+            'gateway_reference' => 'pi_'.uniqid(), 'amount_minor' => 10000, 'currency' => 'USD', 'trigger' => 'auto', 'status' => 'collecting', 'outcome' => 'pending', 'idempotency_key' => uniqid()]);
+
+        foreach ([$others, $ordered, $partPaid, $charging] as $i => $invoice) {
+            $this->deleteJson('/my-invoice/'.$invoice->id)->assertStatus(400);
+            $this->assertNotNull(Invoice::find($invoice->id), "invoice $i");
+        }
+    }
+
+    public function test_saving_the_profile_keeps_fields_the_form_does_not_send(): void
+    {
+        $this->user->forceFill(['gstin' => '29ABCDE1234F1Z5', 'company_size' => '11-50'])->save();
+        $form = ['first_name' => 'Updated', 'last_name' => 'Name', 'company' => 'New Company', 'address' => '123 Street', 'town' => 'Cityville', 'timezone_id' => 1, 'zip' => '12345',
+            'user_name' => $this->user->user_name, 'email' => $this->user->email, 'mobile' => '9876543210', 'mobile_country_iso' => 'IN', 'country' => 'IN'];
+
+        $this->patchJson('/my-profile', $form)->assertOk();
+
+        $this->assertSame(['Updated', '29ABCDE1234F1Z5', '11-50'], array_values($this->user->fresh()->only(['first_name', 'gstin', 'company_size'])));
     }
 
     public function test_a_client_can_delete_an_unpaid_extras_invoice_linked_to_their_order(): void

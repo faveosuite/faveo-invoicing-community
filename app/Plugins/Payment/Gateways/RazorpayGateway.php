@@ -581,7 +581,9 @@ final readonly class RazorpayGateway implements GatewayDescriptor, PaymentGatewa
             ]);
         } catch (Throwable $e) {
             // No order, no payment: nothing can have been charged.
-            return new ChargeResult(ChargeOutcome::TechnicalError, null, reason: $e->getMessage());
+            $setup = $e instanceof PaymentException || stripos($e->getMessage(), 'authentication failed') !== false;
+
+            return new ChargeResult(ChargeOutcome::TechnicalError, null, $setup ? ChargeResult::GATEWAY_SETUP : null, reason: $e->getMessage());
         }
         $orderId = (string) $order['id'];
 
@@ -612,20 +614,38 @@ final readonly class RazorpayGateway implements GatewayDescriptor, PaymentGatewa
 
     public function fetchCharge(string $idempotencyKey, ?string $gatewayRef): ChargeResult
     {
-        if ($gatewayRef === null || ! str_starts_with($gatewayRef, 'order_')) {
+        if ($gatewayRef !== null && ! str_starts_with($gatewayRef, 'order_')) {
             return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef);
         }
         try {
+            // No reference: we stopped before saving it. The order carries our key as its receipt.
+            $gatewayRef ??= $this->orderByReceipt(substr($idempotencyKey, 0, 40));
+            if ($gatewayRef === null) {
+                return new ChargeResult(ChargeOutcome::Unknown, null, ChargeResult::NOT_FOUND);
+            }
             $payments = $this->orderPayments($gatewayRef);
         } catch (Throwable $e) {
             return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef, reason: $e->getMessage());
         }
         if ($payments === []) {
-            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef);
+            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef, ChargeResult::NOT_FOUND);
         }
         $paid = $this->firstPaidPayment($payments);
 
         return $this->paymentResult($paid ?? $payments[array_key_last($payments)], $gatewayRef);
+    }
+
+    private function orderByReceipt(string $receipt): ?string
+    {
+        $orders = $this->api()->order->all(['receipt' => $receipt]);
+
+        return isset($orders['items'][0]['id']) ? (string) $orders['items'][0]['id'] : null;
+    }
+
+    /** A charge that needs approval is refused before Razorpay is asked, so without a reference nothing is waiting there. */
+    public function cancelCharge(?string $gatewayRef): bool
+    {
+        return $gatewayRef === null;
     }
 
     /** @param array<string, mixed> $payment */

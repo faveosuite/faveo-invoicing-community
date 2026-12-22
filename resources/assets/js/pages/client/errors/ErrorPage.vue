@@ -35,7 +35,7 @@ defineProps({
     // The HTTP status shown big, e.g. "404"
     code:   { type: String, required: true },
     title:  { type: String, required: true },
-    backTo: { type: String, default: '/client-dashboard' },
+    backTo: { type: String, default: '/' },
     // Show "Retry" + a support link (server errors).
     retry:  { type: Boolean, default: false },
 })

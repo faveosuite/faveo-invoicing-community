@@ -526,6 +526,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             if (! $quantityLocked) {
                 $existing->increment('quantity', $data['quantity'] ?? 1);
             }
+            // Added again with another site name: the last one typed counts.
+            if (filled($data['domain'] ?? null)) {
+                $existing->update(['domain' => $data['domain']]);
+            }
         } else {
             $cart->items()->create([
                 'product_id' => $data['product_id'],

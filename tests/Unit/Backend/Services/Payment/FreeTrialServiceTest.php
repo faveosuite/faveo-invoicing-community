@@ -103,6 +103,20 @@ class FreeTrialServiceTest extends DBTestCase
         $this->service->start($this->user, $product, ' ');
     }
 
+    public function test_a_trial_whose_site_failed_is_tried_again_on_the_same_order(): void
+    {
+        $product = $this->productWithTrial();
+        $plan = $this->service->trialPlan($product);
+        $order = Order::findOrFail($this->service->start($this->user, $product)['order_id']);
+        $unused = fn (User $user): ?int => new \ReflectionMethod(FreeTrialService::class, 'unusedOrder')->invoke($this->service, $user, $plan)?->id;
+
+        $this->assertSame($order->id, $unused($this->user));
+        $this->assertNull($unused(User::factory()->create()));
+
+        $this->travel(2)->days(); // most of that trial may be over: a new order
+        $this->assertNull($unused($this->user));
+    }
+
     public function test_trial_invoice_item_carries_no_domain_so_the_license_is_not_domain_locked(): void
     {
         $product = $this->productWithTrial();

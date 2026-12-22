@@ -49,7 +49,7 @@
                                 <mat-icon icon="fa-solid fa-check" class="text-[10px]" />{{ __('message.invoice_paid_in_full') }}
                             </span>
                             <span v-else class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold" :class="status.badge">
-                                <mat-icon :icon="status.icon" class="text-[10px]" />{{ capitalize(invoice.status) }}
+                                <mat-icon :icon="status.icon" class="text-[10px]" />{{ invoice.status?.toLowerCase() === 'void' ? __('message.invoice_cancelled') : capitalize(invoice.status) }}
                             </span>
                         </p>
                     </div>

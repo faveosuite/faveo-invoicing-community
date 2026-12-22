@@ -50,6 +50,10 @@ class AccountSetupController extends Controller
         try {
             /** @var User $user */
             $user = Auth::user();
+            // Once only: the country decides the currency and the tax, so it can't be switched here later.
+            if (! $user->needsAccountSetup()) {
+                return errorResponse(__('message.no_permission_for_action'), 403);
+            }
             $user->fill([
                 'company' => strip_tags((string) $request->input('company')),
                 'address' => strip_tags((string) $request->input('address')),

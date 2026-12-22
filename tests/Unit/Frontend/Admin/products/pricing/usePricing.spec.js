@@ -178,4 +178,21 @@ describe('usePricing', () => {
         p.removeCurrency('USD')
         expect(p.changes.value.map(c => c.id)).toEqual(['cur-USD'])
     })
+
+    it('a renewal price survives typing the price, and can itself be typed past the price', async () => {
+        const p = await loaded()
+        const term = p.paidTerms.value[0]
+        const type = (field, ...values) => values.map(v => { p.setBox(term, 'USD', field, v); return p.boxValue(term, 'USD', field) })
+        expect(p.boxValue(term, 'USD', 'renew_price')).toBe('') // loaded equal to the price: "same as the price"
+        expect(p.dirty.value).toBe(false)
+
+        type('add_price', '500')
+        type('renew_price', '100')
+        type('add_price', '1', '10', '100', '1000')
+        expect(p.payload().terms[0].prices.USD).toMatchObject({ add_price: '1000', renew_price: '100' })
+
+        type('add_price', '100')
+        expect(type('renew_price', '1', '10', '100', '1000')).toEqual(['1', '10', '100', '1000'])
+        expect(p.payload().terms[0].prices.USD).toMatchObject({ add_price: '100', renew_price: '1000' })
+    })
 })

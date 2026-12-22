@@ -89,7 +89,7 @@ trait LicenseCheck
      */
     private function wrongCodeCase(string $code, Product $product): string
     {
-        $owner = $code === '' ? null : License::where('license_code', $code)->first();
+        $owner = $code === '' ? null : License::where('license_code', License::currentCode($code))->first();
         if (! $owner instanceof License) {
             return 'notification_license_not_found';
         }

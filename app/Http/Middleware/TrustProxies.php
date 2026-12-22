@@ -16,13 +16,13 @@ class TrustProxies extends Middleware
     private const array DEFAULT_PROXIES = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'];
 
     /**
-     * The headers that should be used to detect proxies.
+     * The headers that should be used to detect proxies. Not X-Forwarded-Host: a proxy that passes a
+     * visitor's own header on would let them choose the site our email links (password reset) point to.
      *
      * @var int
      */
     protected $headers =
         Request::HEADER_X_FORWARDED_FOR |
-        Request::HEADER_X_FORWARDED_HOST |
         Request::HEADER_X_FORWARDED_PORT |
         Request::HEADER_X_FORWARDED_PROTO |
         Request::HEADER_X_FORWARDED_AWS_ELB;

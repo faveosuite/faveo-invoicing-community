@@ -33,7 +33,7 @@ class ExtendedBaseInvoiceController extends Controller
             // parses as 1 in JavaScript, quietly allocating 1.00 to the invoice
             // and banking the rest as credit.
             $invoices = Invoice::where('user_id', $clientid)
-                ->where('status', '!=', 'Success')
+                ->owed()
                 ->orderBy('created_at', 'desc')
                 ->get()
                 ->map(fn ($inv): array => [

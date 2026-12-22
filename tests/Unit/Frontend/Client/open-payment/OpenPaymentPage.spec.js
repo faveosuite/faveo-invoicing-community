@@ -1,7 +1,8 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn() }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
+const mockRoute = require('vue').reactive({ params: {}, query: {} })
+jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn() }), useRoute: () => mockRoute, RouterLink: { template: '<a><slot/></a>' } }))
 jest.mock('@/validations/client/openPaymentSchema', () => ({ openPaymentSchema: {} }))
 jest.mock('@recaptcha', () => ({
     RecaptchaField: {
@@ -581,5 +582,17 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
         expect(wrapper.vm.showStripeModal).toBe(false)
         expect(wrapper.vm.stripeLoading).toBe(false)
         expect(wrapper.vm.stripeSubmitting).toBe(false)
+    })
+
+    it('browser Back drops the order made for the old details, so a changed amount is not paid at the old one', async () => {
+        mockRoute.query = { step: 'summary' }
+        wrapper.vm.step = 'summary'
+        wrapper.vm.order = { id: 1, amount: '100.00' }
+        await flushPromises()
+
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('form')
+        expect(wrapper.vm.order).toBe(null)
     })
 })

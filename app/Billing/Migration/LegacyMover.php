@@ -6,12 +6,14 @@ namespace App\Billing\Migration;
 
 use App\Billing\Events\BillingEventType;
 use App\Billing\Events\Recorder;
+use App\Billing\Payments\PaymentMethod;
 use App\Billing\Payments\PaymentMethodService;
 use App\Model\Order\Order;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Dto\SavedMethod;
 use App\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -47,9 +49,7 @@ class LegacyMover
         set_time_limit(0);
         $report = [];
         foreach (['stripe' => 'autoRenew_status', 'razorpay' => 'rzp_subscription'] as $gateway => $column) {
-            Subscription::where('is_subscribed', 1)->whereNotNull($column)->where($column, '!=', '0')
-                ->whereNull('payment_method_id')->where('collection', '!=', 'auto')
-                ->orderBy('id')->each(function (Subscription $sub) use ($gateway, $column, &$report): void {
+            $this->waiting($column)->eachById(function (Subscription $sub) use ($gateway, $column, &$report): void {
                     $code = (string) $sub->getAttribute($column);
                     try {
                         $result = $gateway === 'stripe' ? $this->stripe($sub, $code) : $this->razorpay($sub);
@@ -75,6 +75,20 @@ class LegacyMover
         return $report;
     }
 
+    /** How many still wait for their move (each failed one is tried again on the next run). */
+    public function left(): int
+    {
+        return ! Schema::hasColumn('subscriptions', 'subscribe_id') ? 0
+            : $this->waiting('autoRenew_status')->count() + $this->waiting('rzp_subscription')->count();
+    }
+
+    /** @return Builder<Subscription> */
+    private function waiting(string $column): Builder
+    {
+        return Subscription::where('is_subscribed', 1)->whereNotNull($column)->where($column, '!=', '0')
+            ->whereNull('payment_method_id')->where('collection', '!=', 'auto');
+    }
+
     private function stripe(Subscription $sub, string $code): string
     {
         $subscriptionId = (string) $sub->getAttribute('subscribe_id');
@@ -82,7 +96,10 @@ class LegacyMover
             return $this->stripeSubscription($sub, $subscriptionId);
         }
         if ($code === '2') {
-            $subscriptionId !== '' && $this->legacy->cancel('stripe', $subscriptionId); // a setup never approved: nothing to keep
+            // A setup never approved: nothing to keep, but it must not start charging later.
+            if ($subscriptionId !== '' && ! $this->legacy->cancel('stripe', $subscriptionId)) {
+                return $this->leftOnGateway($sub, $subscriptionId);
+            }
 
             return $this->manual($sub, 'reapprove_mandate', 'stuck setup: manual');
         }
@@ -92,28 +109,41 @@ class LegacyMover
             return $this->manual($sub, 'reapprove_mandate', 'no saved card: manual');
         }
 
-        return $this->adopt($sub, $this->legacy->stripeIntentMethod($intent), null, 'moved');
+        return $this->adopt($sub, $this->saveCard($sub, $this->legacy->stripeIntentMethod($intent)), null);
     }
 
     private function stripeSubscription(Subscription $sub, string $subscriptionId): string
     {
         $info = $this->legacy->stripeSubscription($subscriptionId);
-        if (in_array($info['status'], ['canceled', 'incomplete_expired'], true) || $info['customer'] === null || $info['payment_method'] === null) {
+        $over = in_array($info['status'], ['canceled', 'incomplete_expired'], true);
+        if ($over || $info['customer'] === null || $info['payment_method'] === null) {
+            // Still running without a card we can keep: stopped too, or it would charge next to our invoices.
+            if (! $over && ! $this->legacy->cancel('stripe', $subscriptionId)) {
+                return $this->leftOnGateway($sub, $subscriptionId);
+            }
+
             return $this->manual($sub, 'reapprove_mandate', 'subscription '.$info['status'].': manual');
         }
-        $method = $this->legacy->stripeMethod($info['customer'], $info['payment_method']);
+        // Saved before the old subscription is stopped: if saving fails, it is still there to try again.
+        $method = $this->saveCard($sub, $this->legacy->stripeMethod($info['customer'], $info['payment_method']));
         $periodEnd = $info['period_end'] !== null ? CarbonImmutable::createFromTimestamp($info['period_end'])->startOfDay()->subDay() : null; // the gateway renews on that day: paid through the day before
 
         if (! $this->legacy->cancel('stripe', $subscriptionId)) {
-            DB::transaction(function () use ($sub, $subscriptionId): void {
-                $sub->update(['collection' => 'manual', 'legacy_gateway_subscription_id' => 'stripe:'.$subscriptionId]);
-                $this->events->record(BillingEventType::NeedsAttention, $sub, ['reason' => 'legacy_cancel_failed', 'gateway' => 'stripe', 'subscription' => $subscriptionId]);
-            });
-
-            return 'left_on_gateway';
+            return $this->leftOnGateway($sub, $subscriptionId);
         }
 
-        return $this->adopt($sub, $method, $periodEnd, 'moved');
+        return $this->adopt($sub, $method, $periodEnd);
+    }
+
+    /** Stripe would not cancel it: its charges are still recorded (LegacyChargeRecorder) and an admin is told. */
+    private function leftOnGateway(Subscription $sub, string $subscriptionId): string
+    {
+        DB::transaction(function () use ($sub, $subscriptionId): void {
+            $sub->update(['collection' => 'manual', 'legacy_gateway_subscription_id' => 'stripe:'.$subscriptionId]);
+            $this->events->record(BillingEventType::NeedsAttention, $sub, ['reason' => 'legacy_cancel_failed', 'gateway' => 'stripe', 'subscription' => $subscriptionId]);
+        });
+
+        return 'left_on_gateway';
     }
 
     private function razorpay(Subscription $sub): string
@@ -127,29 +157,32 @@ class LegacyMover
         return 'manual until mandate';
     }
 
-    private function adopt(Subscription $sub, SavedMethod $saved, ?CarbonImmutable $periodEnd, string $result): string
+    private function saveCard(Subscription $sub, SavedMethod $saved): PaymentMethod
     {
-        $user = User::findOrFail($sub->user_id);
-        $method = $this->methods->save($user, 'stripe', $saved);
+        return $this->methods->save(User::findOrFail($sub->user_id), 'stripe', $saved);
+    }
+
+    private function adopt(Subscription $sub, PaymentMethod $method, ?CarbonImmutable $periodEnd): string
+    {
         if (! $method->off_session_capable) {
             return $this->manual($sub, 'indian_card', 'india-issued card: manual');
         }
 
         DB::transaction(function () use ($sub, $method, $periodEnd): void {
-            $fields = ['collection' => 'auto', 'payment_method_id' => $method->id];
+            $fields = ['collection' => 'auto', 'payment_method_id' => $method->id, 'legacy_gateway_subscription_id' => null];
             if ($periodEnd !== null && ($sub->current_period_end === null || $periodEnd->gt($sub->current_period_end))) {
                 $fields += ['current_period_end' => $periodEnd->toDateString(), 'billing_anchor_day' => $periodEnd->addDay()->day];
             }
             $sub->update($fields);
         });
 
-        return $result;
+        return 'moved';
     }
 
     private function manual(Subscription $sub, string $reason, string $result): string
     {
         DB::transaction(function () use ($sub, $reason): void {
-            $sub->update(['collection' => 'manual']);
+            $sub->update(['collection' => 'manual', 'legacy_gateway_subscription_id' => null]);
             $this->events->record(BillingEventType::AutoCollectDisabled, $sub, ['reason' => $reason]);
         });
 

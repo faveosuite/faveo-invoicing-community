@@ -16,6 +16,7 @@ use App\Services\Payment\PaymentService;
 use App\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 /** The customer's saved cards and mandates. */
 class PaymentMethodController extends Controller
@@ -62,7 +63,7 @@ class PaymentMethodController extends Controller
                 metadata: array_filter(['method' => $request->input('method'), 'user_id' => $user->id]),
             ));
         } catch (PaymentException $e) {
-            return errorResponse($e->getMessage(), 422);
+            return $this->failed($e);
         }
 
         return successResponse('', ['gateway' => $driver->name(), 'reference' => $session->reference, 'client' => $session->clientData,
@@ -75,7 +76,7 @@ class PaymentMethodController extends Controller
         try {
             $method = $this->methods->complete($this->user(), (string) $request->input('gateway'), (string) $request->input('reference'));
         } catch (PaymentException $e) {
-            return errorResponse($e->getMessage(), 422);
+            return $this->failed($e);
         }
 
         return successResponse(__('message.billing_payment_method_saved'), ['id' => $method->id]);
@@ -95,10 +96,18 @@ class PaymentMethodController extends Controller
         try {
             $this->methods->remove($this->owned($id));
         } catch (PaymentException $e) {
-            return errorResponse($e->getMessage(), 422);
+            return $this->failed($e);
         }
 
         return successResponse(__('message.billing_payment_method_removed'));
+    }
+
+    /** The gateway's own words are for us, not for the customer. */
+    private function failed(PaymentException $e): JsonResponse
+    {
+        Log::error('Saved payment method request failed', ['user' => $this->user()->id, 'exception' => $e]);
+
+        return errorResponse(__('message.billing_payment_method_failed'), 422);
     }
 
     private function owned(int $id): PaymentMethod

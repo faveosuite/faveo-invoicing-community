@@ -83,46 +83,6 @@ class BaseHomeControllerTest extends TestCase
     }
 
     // =========================================================================
-    // getLastFourDigistsOfLicenseCode() – pure match logic
-    // =========================================================================
-
-    public function test_get_last_four_digits_enterprise(): void
-    {
-        $result = $this->controller->getLastFourDigistsOfLicenseCode('Faveo Enterprise');
-        $this->assertSame('0000', $result);
-    }
-
-    public function test_get_last_four_digits_company(): void
-    {
-        $result = $this->controller->getLastFourDigistsOfLicenseCode('Faveo Company');
-        $this->assertSame('0000', $result);
-    }
-
-    public function test_get_last_four_digits_freelancer(): void
-    {
-        $result = $this->controller->getLastFourDigistsOfLicenseCode('Faveo Freelancer');
-        $this->assertSame('0002', $result);
-    }
-
-    public function test_get_last_four_digits_startup(): void
-    {
-        $result = $this->controller->getLastFourDigistsOfLicenseCode('Faveo Startup');
-        $this->assertSame('0005', $result);
-    }
-
-    public function test_get_last_four_digits_sme(): void
-    {
-        $result = $this->controller->getLastFourDigistsOfLicenseCode('Faveo SME');
-        $this->assertSame('0010', $result);
-    }
-
-    public function test_get_last_four_digits_unknown_throws(): void
-    {
-        $this->expectException(\Exception::class);
-        $this->controller->getLastFourDigistsOfLicenseCode('Unknown Product');
-    }
-
-    // =========================================================================
     // checkDomain() — null when domain not found
     // =========================================================================
 

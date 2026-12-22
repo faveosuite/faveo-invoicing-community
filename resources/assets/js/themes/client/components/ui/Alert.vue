@@ -141,21 +141,25 @@ export default {
   },
 
   beforeUnmount() {
+    clearTimeout(this.dismissTimer);
     const index = mountedAlerts.findIndex(entry => entry.uid === this.alertUid);
     if (index > -1) mountedAlerts.splice(index, 1);
   },
 
   watch: {
 
-    message() {
+    // immediate: an alert set just before moving to this page gets its timer here
+    message: { immediate: true, handler() {
 
-      if (this.message !== "") {
+      clearTimeout(this.dismissTimer);
+
+      if (this.message) {
 
         let self = this;
 
         const duration = this.getAlertDuration ? this.getAlertDuration : this.type === "success" ? 7000 : 7000;
 
-        setTimeout(function() {
+        this.dismissTimer = setTimeout(function() {
 
           self.dismiss();
 
@@ -166,13 +170,13 @@ export default {
 
           let x = document.getElementsByClassName("alert-container")[0];
 
-          if(x !== undefined){
+          if(x?.scrollIntoView){
 
             x.scrollIntoView({behavior: "smooth", block: 'start' });
           }
         }, 50)
       }
-    }
+    } }
   },
 
   components : {

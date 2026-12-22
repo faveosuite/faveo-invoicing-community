@@ -3,8 +3,11 @@
 namespace App\License\Services;
 
 use App\License\Models\Installation;
+use App\License\Models\InstallationLog;
 use App\License\Models\License;
+use App\License\Models\LicenseCallback;
 use App\License\Models\LicenseOption;
+use App\License\Models\LicenseReport;
 use App\Model\Configure\PluginCompatibleWithProducts;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
@@ -365,19 +368,26 @@ class LicenseService
     }
 
     /**
-     * Update license code
+     * Update license code, on the license and on everything found by it: its installations (blocked
+     * ones stay blocked), their logs, the callbacks and the reports.
      * Mirrors: POST /api/admin/license/updateLicenseCode.
      */
     public function updateLicenseCode(string $oldCode, string $newCode): int
     {
-        // Through the model, so its saved hook counts the record's version up (the agents are in the code).
-        $count = 0;
-        License::where('license_code', $oldCode)->get()->each(function (License $license) use ($newCode, &$count): void {
-            $license->update(['license_code' => $newCode]);
-            $count++;
-        });
+        return DB::transaction(function () use ($oldCode, $newCode): int {
+            // Through the model, so its saved hook counts the record's version up (the agents are in the code).
+            $licenses = License::where('license_code', $oldCode)->get()
+                ->each(fn (License $license) => $license->update(['license_code' => $newCode]));
 
-        return $count;
+            if ($licenses->isNotEmpty()) {
+                foreach ([Installation::class, InstallationLog::class, LicenseCallback::class, LicenseReport::class] as $model) {
+                    // Not a visit: "last seen" dates stay
+                    $model::query()->toBase()->where('license_code', $oldCode)->update(['license_code' => $newCode]);
+                }
+            }
+
+            return $licenses->count();
+        });
     }
 
     /**
@@ -426,12 +436,17 @@ class LicenseService
     }
 
     /**
-     * Reissue license (delete installations for cloud re-issue)
+     * Reissue license (delete installations for cloud re-issue). The cloud calls it without
+     * credentials, so it only touches cloud products' licenses and keeps what an admin blocked.
      * Mirrors: POST /api/LicenseReissue.
      */
     public function reissueLicenseCloud(string $licenseCode): int
     {
-        return Installation::where('license_code', $licenseCode)->delete();
+        if (! License::where('license_code', $licenseCode)->whereIn('product_id', cloudPopupProducts())->exists()) {
+            return 0;
+        }
+
+        return Installation::where('license_code', $licenseCode)->where('installation_status', 1)->delete();
     }
 
     /**

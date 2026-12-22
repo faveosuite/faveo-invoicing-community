@@ -11,15 +11,20 @@ use App\Model\Payment\Currency;
 use App\Model\Payment\Plan;
 use App\Model\Payment\TaxOption;
 use App\Model\Product\Product;
+use App\Model\Product\Subscription;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
 use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\Services\Payment\InvoicePaymentService;
 use App\Services\Payment\PaymentService;
+use App\Services\Payment\PaymentUnderReview;
 use App\Services\Payment\ProcessingFee;
 use App\Services\Payment\WebhookInbox;
+use Carbon\CarbonImmutable;
+use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -92,7 +97,25 @@ class PaymentController extends Controller
             'currency_symbol' => Currency::where('code', $model->currency)->value('symbol'),
             'gateways' => $gateways,
             'stripe_key' => $this->invoices->publishableKey(),
+            'auto_renew' => $this->autoRenewNote($model),
         ]);
+    }
+
+    /**
+     * Auto-renewal was chosen for this purchase: the page says so, with the first renewal charge's date when it is known.
+     *
+     * @return array{date: string|null}|null
+     */
+    private function autoRenewNote(Invoice $invoice): ?array
+    {
+        if (! ($invoice->metadata['auto_renew_opt_in'] ?? false)) {
+            return null;
+        }
+        $end = Subscription::whereIn('order_id', $invoice->orders()->pluck('orders.id'))->min('current_period_end');
+        $months = $invoice->invoiceItem()->get()->map(fn ($item): ?int => Plan::find($item->plan_id)?->intervalMonths())->filter()->min();
+        $from = $end !== null ? CarbonImmutable::parse((string) $end)->addDay() : CarbonImmutable::today();
+
+        return ['date' => $months !== null ? $from->max(CarbonImmutable::today())->addMonthsNoOverflow($months)->toDateString() : null];
     }
 
     /**
@@ -111,7 +134,7 @@ class PaymentController extends Controller
 
             return successResponse(__('message.payment_updated_succcessfully'), $result);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -234,7 +257,7 @@ class PaymentController extends Controller
         try {
             return successResponse('', $this->invoices->start($model, 'Stripe', $request->boolean('use_credit'))->clientConfig);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -253,8 +276,10 @@ class PaymentController extends Controller
             return $paid
                 ? successResponse('success', [])
                 : errorResponse(__('message.payment_declined_try_other_gateway'));
+        } catch (PaymentUnderReview $e) {
+            return errorResponse($e->getMessage(), 409, ['under_review' => true]);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -269,7 +294,7 @@ class PaymentController extends Controller
         try {
             return successResponse('', ['razorpay' => $this->invoices->start($model, 'Razorpay', $request->boolean('use_credit'))->clientConfig]);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -292,8 +317,10 @@ class PaymentController extends Controller
             return $paid
                 ? successResponse('success', [])
                 : errorResponse(__('message.payment_declined_try_other_gateway'));
+        } catch (PaymentUnderReview $e) {
+            return errorResponse($e->getMessage(), 409, ['under_review' => true]);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -319,6 +346,20 @@ class PaymentController extends Controller
         return $processed
             ? successResponse('Webhook processed')
             : errorResponse('Invalid signature', 400);
+    }
+
+    /**
+     * Our own refusals (a used-up coupon, a cancelled invoice) are written for the customer; a gateway's or the
+     * database's error is not: it goes to the log.
+     */
+    private function failed(Throwable $e, Invoice $invoice): JsonResponse
+    {
+        if ($e::class === Exception::class) {
+            return errorResponse($e->getMessage());
+        }
+        Log::error('Invoice payment failed', ['invoice' => $invoice->id, 'exception' => $e]);
+
+        return errorResponse(__('message.payment_could_not_start'));
     }
 
     private function authorizedInvoice(Request $request, int $invoiceId): Invoice

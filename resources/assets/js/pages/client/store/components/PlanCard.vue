@@ -147,13 +147,24 @@ watch(() => props.product.description, () => nextTick(focusableHints))
 
 // The page's term picks the plan when there is one (every product sells it). Without one, the card
 // starts on its cheapest plan and, selling more than one period (a free one counts), offers its own choice.
-const ownChoice = computed(() => !props.term && props.product.button.type !== 'contact' && props.product.plans.length > 1)
+// Two plans of the page's term are a choice too.
+const choices   = computed(() => (props.term ? props.product.plans.filter(p => p.term === props.term) : props.product.plans))
+const ownChoice = computed(() => props.product.button.type !== 'contact' && choices.value.length > 1)
 const PILLS_MAX = 3 // more than this would wrap the pills onto ragged rows
-const chosenId  = ref(props.product.fallback_plan_id)
-const periodOptions = computed(() => props.product.plans.map(p => ({ id: p.id, name: p.term })))
+const picked    = ref(props.product.fallback_plan_id)
+const chosenId  = computed({ get: () => plan.value?.id, set: (id) => { picked.value = id } })
+// Plans of the same period are told apart by their price, and by the admin's note when that is the same too
+const priceText = p => (p.free ? __('message.free') : `${props.currencySymbol}${p.price}`)
+const periodOptions = computed(() => choices.value.map(p => {
+  const twins = choices.value.filter(o => o.term === p.term)
+  if (twins.length < 2) return { id: p.id, name: p.term }
+  const samePrice = twins.filter(o => priceText(o) === priceText(p)).length > 1
+  return { id: p.id, name: [p.term, priceText(p), samePrice && p.note].filter(Boolean).join(' · ') }
+}))
 const plan = computed(() =>
-  (props.term && props.product.plans.find(p => p.term === props.term))
-  || props.product.plans.find(p => p.id === chosenId.value)
+  choices.value.find(p => p.id === picked.value)
+  || choices.value[0]
+  || props.product.plans.find(p => p.id === picked.value)
   || props.product.plans[0] || null)
 
 // Longer terms read as a monthly price; the rest as the price for the term

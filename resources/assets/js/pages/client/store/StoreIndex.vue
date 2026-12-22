@@ -95,9 +95,11 @@ async function loadGroups() {
 async function selectGroup(groupId) {
     selectedGroupId.value = groupId
     loadingProducts.value = true
+    const replaced = () => selectedGroupId.value !== groupId // another group was picked while this one loaded
 
     try {
         const res  = await http.get(`/store/${groupId}/products`)
+        if (replaced()) return
         const data = res.data?.data ?? {}
 
         currentGroup.value    = data.group ?? null
@@ -124,9 +126,9 @@ async function selectGroup(groupId) {
             router.replace({ path: `/store/${groupId}` })
         }
     } catch (e) {
-        errorHandler(e, 'client-page')
+        if (!replaced()) errorHandler(e, 'client-page')
     } finally {
-        loadingProducts.value = false
+        if (!replaced()) loadingProducts.value = false
     }
 }
 

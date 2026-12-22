@@ -141,7 +141,8 @@ class ClientController extends BaseClientController
                 $q->where('number', 'like', likePattern($search))
                     ->orWhereHas('orders', fn (Builder $o) => $o->where('number', 'like', likePattern($search)))
                     ->when(str_starts_with('paid', $label), fn (Builder $q) => $q->orWhere('status', 'success'))
-                    ->when(str_starts_with('unpaid', $label), fn (Builder $q) => $q->orWhere('status', '!=', 'success'));
+                    ->when(str_starts_with('unpaid', $label), fn (Builder $q) => $q->orWhereNotIn('status', ['success', 'void']))
+                    ->when(str_starts_with('cancelled', $label), fn (Builder $q) => $q->orWhere('status', 'void'));
             });
         }
 
@@ -155,7 +156,7 @@ class ClientController extends BaseClientController
             ->when($request->filled('amount_max'), fn (Builder $q) => $q->whereRaw('cast(grand_total as decimal(15,2)) <= ?', [(float) $request->input('amount_max')]));
 
         // Partly paid: not settled, but something is in (credit applied or a successful payment)
-        $partly = fn (Builder $q) => $q->where('status', '!=', 'success')->where(function (\Illuminate\Database\Eloquent\Builder $w): void {
+        $partly = fn (Builder $q) => $q->whereNotIn('status', ['success', 'void'])->where(function (\Illuminate\Database\Eloquent\Builder $w): void {
             $w->where('billing_pay', '>', 0);
             $w->orWhereHas('allocations', function (\Illuminate\Database\Eloquent\Builder $a): void {
                 $a->where('amount', '>', 0);
@@ -166,7 +167,7 @@ class ClientController extends BaseClientController
         // Tab counts: search and the panel apply, the tab itself does not
         $counts = [
             'all' => (clone $query)->count(),
-            'unpaid' => (clone $query)->where('status', '!=', 'success')->count(),
+            'unpaid' => (clone $query)->whereNotIn('status', ['success', 'void'])->count(),
             'partly' => $partly(clone $query)->count(),
             'paid' => (clone $query)->where('status', 'success')->count(),
         ];
@@ -178,7 +179,7 @@ class ClientController extends BaseClientController
         }
         match ($status) {
             'paid' => $query->where('status', 'success'),
-            'unpaid' => $query->where('status', '!=', 'success'),
+            'unpaid' => $query->whereNotIn('status', ['success', 'void']),
             'partly' => $partly($query),
             default => null,
         };
@@ -188,7 +189,7 @@ class ClientController extends BaseClientController
         $sortDir = $request->input('sort-order', 'desc') === 'asc' ? 'asc' : 'desc';
         $query->orderByField($sortCol, $sortDir);
 
-        $paginated = $query->paginate((int) $request->input('limit', 10));
+        $paginated = $query->paginate(max(1, min(100, (int) $request->input('limit', 10))));
 
         $paginated->getCollection()->transform(function ($invoice): array {
             // The allocated amounts, not the payments' own totals — one payment
@@ -199,6 +200,7 @@ class ClientController extends BaseClientController
             $paid = floatval($invoice->billing_pay ?? 0) + floatval($paymentTotal);
             $balance = max(0, floatval($invoice->grand_total) - $paid);
             $isPaid = strtolower($invoice->status ?? '') === 'success';
+            $isCancelled = $invoice->isVoid(); // nothing to pay any more
 
             return [
                 'id' => $invoice->id,
@@ -216,10 +218,10 @@ class ClientController extends BaseClientController
                 'grand_total' => currencyFormat($invoice->grand_total, $invoice->currency),
                 'paid' => currencyFormat($paid, $invoice->currency),
                 'balance' => currencyFormat($balance, $invoice->currency),
-                'is_partly_paid' => ! $isPaid && $paid > 0 && $balance > 0, // the "Partly paid" pill
-                'status' => $isPaid ? 'Paid' : 'Unpaid',
+                'is_partly_paid' => ! $isPaid && ! $isCancelled && $paid > 0 && $balance > 0, // the "Partly paid" pill
+                'status' => $isPaid ? 'Paid' : ($isCancelled ? 'Cancelled' : 'Unpaid'),
                 'refund_status' => $isPaid ? $invoice->refundStatus() : null, // pill replaces "Paid"
-                'show_pay' => ! $isPaid && floatval($invoice->grand_total) > 0,
+                'show_pay' => ! $isPaid && ! $isCancelled && floatval($invoice->grand_total) > 0,
                 'show_delete' => ! $isPaid && ($invoice->orders->isEmpty() || $invoice->isExtrasPurchase()),
             ];
         });
@@ -476,8 +478,8 @@ class ClientController extends BaseClientController
             ->when($request->date('ends_to'), fn (Builder $q, $to) => $q->whereHas('subscription', fn (Builder $s) => $s->whereRaw("$termEnd <= ?", [$to->endOfDay()])))
             ->when($request->date('ordered_from'), fn (Builder $q, $from) => $q->where('created_at', '>=', $from->startOfDay()))
             ->when($request->date('ordered_to'), fn (Builder $q, $to) => $q->where('created_at', '<=', $to->endOfDay()))
-            ->when($request->input('auto_renew') === 'on', fn (Builder $q) => $q->whereHas('subscription', fn (Builder $s) => $s->where('is_subscribed', 1)))
-            ->when($request->input('auto_renew') === 'off', fn (Builder $q) => $q->whereDoesntHave('subscription', fn (Builder $s) => $s->where('is_subscribed', 1)));
+            ->when($request->input('auto_renew') === 'on', fn (Builder $q) => $q->whereHas('subscription', fn (Builder $s) => $s->where('collection', 'auto')))
+            ->when($request->input('auto_renew') === 'off', fn (Builder $q) => $q->whereDoesntHave('subscription', fn (Builder $s) => $s->where('collection', 'auto')));
 
         // Tab counts: every filter above applies, the tab itself does not
         $counts = [
@@ -503,16 +505,16 @@ class ClientController extends BaseClientController
                 $sortDir
             ),
             // "Never ends" (no date) goes last either way, not first when sorting soonest-first
-            'license_ends_at', 'ends_at' => $query->orderByRaw('(select ends_at from subscriptions where subscriptions.order_id = orders.id limit 1) is null')->orderBy(
-                Subscription::select('ends_at')->whereColumn('order_id', 'orders.id')->limit(1),
-                $sortDir
-            ),
+            'license_ends_at', 'ends_at' => $query->orderByRaw("(select $termEnd from subscriptions where subscriptions.order_id = orders.id limit 1) is null")
+                ->orderByRaw("(select $termEnd from subscriptions where subscriptions.order_id = orders.id limit 1) $sortDir"),
             default => $query->orderBy('created_at', $sortDir),
         };
 
-        $paginated = $query->paginate((int) $request->input('limit', 10));
+        $paginated = $query->paginate(max(1, min(100, (int) $request->input('limit', 10))));
 
-        $paginated->getCollection()->transform(function ($order): array {
+        $user = Auth::user();
+        $autoRenewal = $user instanceof User && $this->autoRenewalOffered($user);
+        $paginated->getCollection()->transform(function ($order) use ($autoRenewal): array {
             $latestInvoice = $order->planInvoices->first();
             $licenseEndsAt = (string) $order->subscription?->ends_at;
 
@@ -536,6 +538,7 @@ class ClientController extends BaseClientController
                 'client_id' => $order->client,
                 'invoice_number' => $latestInvoice?->number,
                 'sub_id' => $order->subscription?->id,
+                'autorenewal_enabled' => $autoRenewal, // Renew offers to turn it on
                 'is_cloud_deleted' => (bool) $order->subscription?->is_deleted,
                 'is_terminated' => $order->order_status === 'Terminated',
                 // Action buttons — decided by OrderPolicy, which the endpoints enforce too.
@@ -698,7 +701,7 @@ class ClientController extends BaseClientController
         try {
             $order = Order::with([
                 'productRelation:id,github_owner,github_repository,product_type,downloadable,keep_old_downloads',
-                'subscription:id,order_id,product_id,is_deleted',
+                'subscription:id,order_id,plan_id,product_id,ends_at,is_deleted,billing_status', // OrderPolicy and the order's state read these
             ])->where('id', $orderid)->where('client', Auth::id())->first();
 
             if (! $order) {
@@ -870,7 +873,7 @@ class ClientController extends BaseClientController
         // could slip between pages (missing from one, repeated on the next).
         $base->orderBy($sortCol, $sortDir)->orderBy('id', $sortDir);
 
-        $paginator = $base->paginate((int) $request->input('limit', 10));
+        $paginator = $base->paginate(max(1, min(100, (int) $request->input('limit', 10))));
 
         $toRow = function ($version) use ($order): array {
             $canDownload = Gate::allows(OrderAbility::DownloadVersion, [$order, $version->created_at?->toDateTimeString()]);
@@ -906,7 +909,7 @@ class ClientController extends BaseClientController
     {
         return Order::with([
             'productRelation:id,name,image,issues_license,github_owner,github_repository,product_type,whatsapp_integration,downloadable,keep_old_downloads', // OrderPolicy reads these per row
-            'subscription:id,order_id,plan_id,version,ends_at,is_subscribed,is_deleted',
+            'subscription:id,order_id,plan_id,version,ends_at,is_subscribed,is_deleted,billing_status,collection',
             'subscription.plan:id,name',
             'subscription.dateGrants', // the term end of one-time orders
             'invoiceItem:id,agents',
@@ -1056,6 +1059,10 @@ class ClientController extends BaseClientController
             if (strtolower($invoice->status) === 'success' || $invoice->allocations()->exists()) {
                 return errorResponse(__('message.cannot_delete_paid_invoice'));
             }
+            // A charge on the saved method may still take the money.
+            if (Invoice::whereKey($invoice->id)->withoutChargeInFlight()->doesntExist()) {
+                return errorResponse(__('message.billing_charge_in_progress'));
+            }
 
             if ($invoice->orders->isNotEmpty() && ! $invoice->isExtrasPurchase()) {
                 return errorResponse(__('message.cannot_delete_invoice_with_order'));
@@ -1080,7 +1087,7 @@ class ClientController extends BaseClientController
             return errorResponse(__('message.unauthenticated'), 401);
         }
 
-        $unpaid = $user->invoice()->where('status', '!=', 'success')->where('grand_total', '>', 0)
+        $unpaid = $user->invoice()->whereNotIn('status', ['success', 'void'])->where('grand_total', '>', 0)
             ->latest('date')->get();
         $orders = $this->getClientPanelOrdersData()->where('order_status', '!=', 'Terminated')->latest()->get();
         // Expired, or the paid term ends within 30 days.
@@ -1089,6 +1096,7 @@ class ClientController extends BaseClientController
 
             return $end !== null && $end->lte(now()->addDays(30));
         });
+        $autoRenewal = $this->autoRenewalOffered($user);
         $orderRow = fn (Order $o): array => [
             'id' => $o->id,
             'number' => $o->number,
@@ -1116,7 +1124,8 @@ class ClientController extends BaseClientController
                 'date' => $i->date,
                 'balance' => currencyFormat($i->outstanding(), $i->currency),
             ])->values()->all(),
-            'renewals_due' => $dueSoon->take(5)->map(fn (Order $o): array => [...$orderRow($o), 'product_id' => $o->productRelation?->id, 'agents' => $o->serial_key ? (int) substr((string) $o->serial_key, -4) : null, 'can_renew' => Gate::allows(OrderAbility::Renew, $o)])->values()->all(),
+            'renewals_due' => $dueSoon->take(5)->map(fn (Order $o): array => [...$orderRow($o), 'product_id' => $o->productRelation?->id,
+                'sub_id' => $o->subscription?->id, 'client_id' => $o->client, 'autorenewal_enabled' => $autoRenewal, 'agents' => $o->serial_key ? (int) substr((string) $o->serial_key, -4) : null, 'can_renew' => Gate::allows(OrderAbility::Renew, $o)])->values()->all(),
         ]);
     }
 

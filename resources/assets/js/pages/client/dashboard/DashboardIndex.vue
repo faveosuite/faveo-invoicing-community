@@ -64,7 +64,7 @@
                     <RouterLink v-if="data.unpaid_invoices_count" to="/my-invoices?status=unpaid" class="inline-flex items-center gap-1 text-portal-header no-underline hover:underline">
                         {{ __('message.account_more_unpaid', { count: data.unpaid_invoices_count }) }}<mat-icon icon="fas fa-arrow-right" class="text-[12px]" />
                     </RouterLink>
-                    <RouterLink v-if="data.renewals_due_count" to="/my-orders?state=expired" class="inline-flex items-center gap-1 text-portal-header no-underline hover:underline">
+                    <RouterLink v-if="data.renewals_due_count" :to="renewalsLink" class="inline-flex items-center gap-1 text-portal-header no-underline hover:underline">
                         {{ __('message.account_more_renewals', { count: data.renewals_due_count }) }}<mat-icon icon="fas fa-arrow-right" class="text-[12px]" />
                     </RouterLink>
                 </div>
@@ -80,6 +80,7 @@ import Skeleton from '@/pages/client/components/Skeleton.vue'
 import { computed, onMounted, ref } from 'vue'
 import PageHeader from '@/pages/client/components/PageHeader.vue'
 import { RouterLink } from 'vue-router'
+import { DateTime } from 'luxon'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { errorHandler } from '@/helpers/responseHandler.js'
@@ -97,12 +98,15 @@ const actionClass = 'cursor-pointer whitespace-nowrap border-0 bg-transparent p-
 
 const amountDue = computed(() => (data.value.amount_due ?? []).join(', '))
 
+// Renewals due = already ended, or ending within 30 days: every state, ending by then
+const renewalsLink = `/my-orders?state=all&ends_to=${DateTime.now().plus({ days: 30 }).toISODate()}`
+
 const stats = computed(() => [
     { to: '/my-invoices?status=unpaid', icon: 'fas fa-credit-card', label: __('message.account_amount_due'), due: !!amountDue.value,
       value: amountDue.value || __('message.account_nothing_due'), hint: __('message.account_unpaid_count', { count: data.value.unpaid_invoices_count ?? 0 }) },
     { to: '/my-orders?state=active', icon: 'fas fa-layer-group', label: __('message.account_active_orders'),
       value: data.value.active_orders_count ?? 0, hint: __('message.account_total_orders', { count: data.value.total_orders_count ?? 0 }) },
-    { to: '/my-orders?state=expired', icon: 'fas fa-rotate', label: __('message.account_renewals_due'),
+    { to: renewalsLink, icon: 'fas fa-rotate', label: __('message.account_renewals_due'),
       value: data.value.renewals_due_count ?? 0, hint: __('message.account_renewals_hint') },
 ])
 

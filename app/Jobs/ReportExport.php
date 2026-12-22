@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ReportExport implements ShouldQueue
@@ -53,6 +54,7 @@ class ReportExport implements ShouldQueue
             }
         } catch (Throwable $exception) {
             // most often "no data to export": retrying won't change that, so tell the admin instead
+            Log::warning('Report export failed', ['report' => $this->reportType, 'exception' => $exception]);
             $this->mailFailure($requester, $exception->getMessage());
         } finally {
             resolve('auth')->forgetGuards(); // the worker is long-lived; don't leak this user into the next job

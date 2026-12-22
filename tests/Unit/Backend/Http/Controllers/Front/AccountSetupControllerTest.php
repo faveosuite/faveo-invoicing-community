@@ -61,6 +61,17 @@ class AccountSetupControllerTest extends DBTestCase
         $this->assertFalse($user->needsAccountSetup());
     }
 
+    public function test_the_country_cannot_be_switched_here_once_setup_is_done(): void
+    {
+        [$country, $state] = $this->countryWithStates();
+        $user = $this->newClient(['company' => 'Acme', 'address' => '1 Main St', 'country' => 'GB']);
+        $this->actingAs($user);
+
+        $this->postJson('/account-setup', ['company' => 'Acme', 'address' => '1 Main St', 'town' => 'X', 'zip' => '1', 'country' => $country, 'state' => $state])->assertForbidden();
+
+        $this->assertSame('GB', $user->fresh()->country);
+    }
+
     public function test_store_requires_company_address_country_and_state_when_the_country_has_states(): void
     {
         [$country] = $this->countryWithStates();

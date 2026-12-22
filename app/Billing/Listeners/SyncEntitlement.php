@@ -12,6 +12,7 @@ use App\Model\Order\Order;
 use App\Model\Product\Subscription;
 use App\Services\SubscriptionRenewalService;
 use Carbon\CarbonImmutable;
+use RuntimeException;
 
 /**
  * Keeps what the customer can use in step with billing. A renewal moves the license dates to
@@ -37,7 +38,7 @@ class SyncEntitlement
                 $sub, CarbonImmutable::parse((string) $event->payload['period_end'])->endOfDay(), $this->settings->graceDays()),
             BillingEventType::SubscriptionSuspended => $this->isCloud($sub) ? $this->setLicenseStatus($sub, 0) : null,
             BillingEventType::SubscriptionResumed => $this->isCloud($sub) ? $this->setLicenseStatus($sub, 1) : null,
-            BillingEventType::SubscriptionCancelled => $this->dates->syncLicense($sub),
+            BillingEventType::SubscriptionCancelled => $this->dates->syncLicense($sub, strict: true),
             default => null,
         };
     }
@@ -52,6 +53,9 @@ class SyncEntitlement
     {
         $number = Order::whereKey($sub->order_id)->value('number');
         $license = $number !== null ? License::where('license_order_number', $number)->first() : null;
-        $license?->update(['license_status' => $status]);
+        if (! $license instanceof License) {
+            throw new RuntimeException("Order {$number} has no license to ".($status === 1 ? 'switch on' : 'suspend').'.'); // tried again, then an admin is told
+        }
+        $license->update(['license_status' => $status]);
     }
 }

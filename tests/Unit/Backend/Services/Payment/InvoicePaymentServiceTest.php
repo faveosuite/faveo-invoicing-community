@@ -363,9 +363,7 @@ class InvoicePaymentServiceTest extends DBTestCase
         $this->payments->shouldReceive('capture')->once()->andReturn($result);
         $this->postPayment->shouldNotReceive('handle');
 
-        $outcome = $this->service->confirm($invoice, 'NoFeeGateway', []);
-
-        $this->assertFalse($outcome);
+        $this->assertUnderReview(fn () => $this->service->confirm($invoice, 'NoFeeGateway', []));
     }
 
     public function test_confirm_rejects_payment_with_no_invoice_metadata_at_all(): void
@@ -380,9 +378,7 @@ class InvoicePaymentServiceTest extends DBTestCase
         $this->payments->shouldReceive('capture')->once()->andReturn($result);
         $this->postPayment->shouldNotReceive('handle');
 
-        $outcome = $this->service->confirm($invoice, 'NoFeeGateway', []);
-
-        $this->assertFalse($outcome);
+        $this->assertUnderReview(fn () => $this->service->confirm($invoice, 'NoFeeGateway', []));
     }
 
     public function test_confirm_accepts_razorpay_notes_style_metadata(): void
@@ -613,12 +609,25 @@ class InvoicePaymentServiceTest extends DBTestCase
         ], fn (float|int|string|null $v): bool => $v !== null));
     }
 
+    /** The money was taken but not applied: never answered as "declined", or the customer pays again. */
+    private function assertUnderReview(\Closure $confirm): void
+    {
+        try {
+            $confirm();
+        } catch (\App\Services\Payment\PaymentUnderReview) {
+            $this->addToAssertionCount(1);
+
+            return;
+        }
+        $this->fail('The payment was not held for review.');
+    }
+
     private function refusesWith(Invoice $invoice, array $raw, array $payload = []): void
     {
         $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', raw: $raw));
         $this->postPayment->shouldNotReceive('handle');
 
-        $this->assertFalse($this->service->confirm($invoice, 'NoFeeGateway', $payload));
+        $this->assertUnderReview(fn () => $this->service->confirm($invoice, 'NoFeeGateway', $payload));
         $this->assertNotSame('success', $invoice->fresh()->status);
     }
 
@@ -727,7 +736,7 @@ class InvoicePaymentServiceTest extends DBTestCase
         $this->payments->shouldReceive('capture')->once()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_2', raw: $this->captured($invoice, minor: 10000)));
         $this->postPayment->shouldNotReceive('handle');
 
-        $this->assertFalse($this->service->confirm($invoice, 'NoFeeGateway', ['payment_intent' => 'pi_2']));
+        $this->assertUnderReview(fn () => $this->service->confirm($invoice, 'NoFeeGateway', ['payment_intent' => 'pi_2']));
 
         $this->assertSame([PaymentAttempt::NEEDS_REVIEW, 'duplicate_payment'], [$attempt->fresh()->status, $attempt->fresh()->status_reason]);
         Queue::assertPushed(SendEmail::class, 2); // admin + customer
@@ -742,8 +751,8 @@ class InvoicePaymentServiceTest extends DBTestCase
         $this->payments->shouldReceive('capture')->twice()->andReturn(new PaymentResult(paid: true, gateway: 'NoFeeGateway', reference: 'pi_2', raw: $this->captured($invoice, minor: 10000)));
         $this->postPayment->shouldNotReceive('handle');
 
-        $this->service->confirm($invoice, 'NoFeeGateway', []);
-        $this->service->confirm($invoice, 'NoFeeGateway', [], verifiedWebhook: true);
+        $this->assertUnderReview(fn () => $this->service->confirm($invoice, 'NoFeeGateway', []));
+        $this->assertUnderReview(fn () => $this->service->confirm($invoice, 'NoFeeGateway', [], verifiedWebhook: true));
 
         Queue::assertPushed(SendEmail::class, 2);
     }

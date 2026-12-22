@@ -63,6 +63,17 @@ class WebhookInboxTest extends TestCase
         $this->inbox(paymentEvents: [new \App\Plugins\Payment\Dto\MethodEvent('invalidated', 'token_1', 'token.cancelled')])->process($event);
     }
 
+    public function test_a_confirmed_mandate_makes_the_method_usable(): void
+    {
+        $event = GatewayEvent::create(['gateway' => 'razorpay', 'event_id' => 'evt_'.uniqid(), 'payload' => ['event' => 'token.confirmed'], 'received_at' => now()]);
+        $method = \App\Billing\Payments\PaymentMethod::create(['user_id' => \App\User::factory()->create()->id, 'gateway' => 'razorpay', 'type' => 'upi', 'gateway_customer_ref' => 'cust_1',
+            'gateway_method_ref' => 'token_ok', 'mandate_status' => 'pending', 'status' => 'active', 'off_session_capable' => true]);
+
+        $this->inbox(paymentEvents: [new \App\Plugins\Payment\Dto\MethodEvent('confirmed', 'token_ok')])->process($event);
+
+        $this->assertSame('active', $method->fresh()->mandate_status);
+    }
+
     public function test_charges_from_old_gateway_subscriptions_go_to_the_legacy_recorder(): void
     {
         $event = GatewayEvent::create(['gateway' => 'razorpay', 'event_id' => 'evt_'.uniqid(), 'payload' => ['event' => 'subscription.charged'], 'received_at' => now()]);

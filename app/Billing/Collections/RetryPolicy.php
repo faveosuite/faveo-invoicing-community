@@ -15,8 +15,8 @@ use Carbon\CarbonImmutable;
  * When billing tries a failed charge again. A declined card is retried on the admin's day list
  * (counted from the due date); a request that never reached the gateway within minutes; anything
  * that might have charged (unknown), is waiting (pending), or needs the customer is never retried.
- * A customer's own failed "Pay now" does not start retries. Nothing is retried past the attempt
- * limit (card networks frown on more) or past the day service is suspended.
+ * A customer's own failed "Pay now" does not start retries. A card is not asked more often than the
+ * attempt limit (card networks frown on more), and nothing is retried past the day service is suspended.
  */
 class RetryPolicy
 {
@@ -27,7 +27,9 @@ class RetryPolicy
     public function next(PaymentAttempt $attempt, ChargeResult $result, Invoice $invoice): ?CarbonImmutable
     {
         $attempts = $this->engineAttempts($invoice);
-        if ($attempts->count() >= $this->settings->maxAttempts()) {
+        // The limit is about asking the card again; a request the gateway never took doesn't count.
+        $asked = $attempts->where('outcome', '!=', ChargeOutcome::TechnicalError->value)->reject(fn (PaymentAttempt $a): bool => $a->is($attempt) && $result->outcome === ChargeOutcome::TechnicalError);
+        if ($asked->count() >= $this->settings->maxAttempts()) {
             return null;
         }
         $chain = $attempts->contains(fn (PaymentAttempt $a): bool => in_array($a->trigger, ['auto', 'retry'], true));
@@ -38,7 +40,7 @@ class RetryPolicy
         $due = CarbonImmutable::parse($invoice->due_date ?? $invoice->created_at ?? $now)->setTimeFrom($now);
 
         $next = match (true) {
-            $result->outcome === ChargeOutcome::TechnicalError => $now->addMinutes(5 * 2 ** max(0, $attempts->where('outcome', ChargeOutcome::TechnicalError->value)->count() - 1)),
+            $result->outcome === ChargeOutcome::TechnicalError => $now->addMinutes(min(720, 5 * 2 ** min(8, max(0, $attempts->where('outcome', ChargeOutcome::TechnicalError->value)->count() - 1)))),
             $result->outcome === ChargeOutcome::Declined && ! $result->hardDecline => $this->nextRetryDay($due, $now),
             default => null,
         };

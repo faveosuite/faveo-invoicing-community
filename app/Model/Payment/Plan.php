@@ -6,6 +6,7 @@ use App\BaseModel;
 use App\Model\Product\Entitlement;
 use App\Model\Product\Product;
 use App\Services\EntitlementSalesService;
+use App\Services\EntitlementService;
 use App\Traits\SystemActivityLogsTrait;
 use DB;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -185,11 +186,13 @@ class Plan extends BaseModel
      * The plan as a buyer sees it in one currency: what it costs now (after the offer), what it
      * cost before, the offer, and what it renews at. The store's cards and the cart's plan picker
      * both read this, and the price is the one the cart charges (EntitlementSalesService).
+     * $withFirstAgent (the store): a plan that includes no agents is sold with at least one, so its
+     * price counts that one. The cart lists it as its own line.
      * Null when the plan has no price in the currency. Load `planPrice` and `periods` first.
      *
      * @return array{id: int, term: string, term_order: int, price_raw: float, price: string|null, original: string|null, offer_pct: int, renew: string|null, per_month: string|null, original_per_month: string|null, one_time: bool, free: bool, note: string|null}|null
      */
-    public function offer(string $currency): ?array
+    public function offer(string $currency, bool $withFirstAgent = false): ?array
     {
         $row = $this->planPrice->firstWhere('currency', $currency);
         if (! $row) {
@@ -198,6 +201,13 @@ class Plan extends BaseModel
         $sales = resolve(EntitlementSalesService::class);
         $price = $sales->planPrice($row, 'purchase');
         $renew = $sales->planPrice($row, 'renewal');
+        $list = (float) $row->add_price;
+        if ($withFirstAgent && EntitlementService::includedAgents($this) === 0) {
+            $agents = EntitlementService::agents();
+            $price += (float) $agents->priceIn($currency, $this);
+            $renew += (float) $agents->priceIn($currency, $this, 'renewal');
+            $list += (float) $agents->priceIn($currency, $this, 'list');
+        }
         $offerPct = (int) round((float) ($row->offer_price ?? 0));
         // A plan with no period and no days (a service sold per issue) is a one-time buy too
         $oneTime = $this->isOneTime();
@@ -212,8 +222,8 @@ class Plan extends BaseModel
             'term_order' => $oneTime ? PHP_INT_MAX : (int) ($this->periods->first()->days ?? $this->days),
             'price_raw' => $price,
             'price' => $free ? null : $money($price),
-            'original' => $offerPct > 0 && ! $free ? $money((float) $row->add_price) : null,
-            'original_raw' => $offerPct > 0 && ! $free ? (float) $row->add_price : null,
+            'original' => $offerPct > 0 && ! $free ? $money($list) : null,
+            'original_raw' => $offerPct > 0 && ! $free ? $list : null,
             'offer_pct' => $free ? 0 : $offerPct,
             // Only when it renews at a different price: a one-time or free plan doesn't renew, and
             // "renews at" the price just paid says nothing. ponytail: within 1 unit counts as the
@@ -221,7 +231,7 @@ class Plan extends BaseModel
             'renew' => $oneTime || $free || $renew == 0 || abs($renew - $price) < 1 ? null : $money($renew),
             // Longer terms also show what that comes to a month
             'per_month' => $perMonth = ! $oneTime && ! $free && $months > 1 ? $money($price / $months) : null,
-            'original_per_month' => $perMonth !== null && $offerPct > 0 ? $money((float) $row->add_price / $months) : null,
+            'original_per_month' => $perMonth !== null && $offerPct > 0 ? $money($list / $months) : null,
             'one_time' => $oneTime,
             'interval_months' => $this->intervalMonths(),
             'free' => $free,
@@ -247,9 +257,12 @@ class Plan extends BaseModel
         return $period instanceof Period ? $period->kind === Period::ONE_TIME : (int) $this->days <= 0;
     }
 
-    /** How many months each renewal covers, or null when the plan does not renew. Old plans with no period follow their days. */
+    /** How many months each renewal covers, or null when the plan does not renew (a free trial ends). Old plans with no period follow their days. */
     public function intervalMonths(): ?int
     {
+        if ($this->is_trial) {
+            return null;
+        }
         $period = $this->periods->first();
 
         return $period instanceof Period ? $period->intervalMonths() : \App\Billing\Subscriptions\BillingPeriod::intervalMonths((int) $this->days);

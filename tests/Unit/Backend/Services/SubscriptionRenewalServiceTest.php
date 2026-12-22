@@ -42,7 +42,7 @@ class SubscriptionRenewalServiceTest extends DBTestCase
 
         $this->service->setDate($sub, 'license', now()->addDays(60)->toDateTimeString());
 
-        $this->assertTrue(true); // no exception
+        $this->assertSame(now()->addDays(60)->toDateString(), $sub->fresh()->ends_at->toDateString()); // no license to sync, no exception
     }
 
     public function test_set_date_updates_the_license_expire_date_for_file_mode_orders(): void
@@ -106,13 +106,16 @@ class SubscriptionRenewalServiceTest extends DBTestCase
         $this->assertSame(5, $license->fresh()->license_limit);
     }
 
-    public function test_sync_license_runs_without_exception(): void
+    public function test_sync_license_gives_the_license_the_subscriptions_end_date(): void
     {
-        $sub = $this->makeSubscription();
+        $order = Order::factory()->withRelations(['serial_key' => 'LIC-SYNC-DATE'])->create();
+        $license = License::create(['product_id' => $order->product, 'license_code' => 'LIC-SYNC-DATE', 'license_status' => 1]);
+        $sub = Subscription::where('order_id', $order->id)->firstOrFail();
+        $sub->update(['ends_at' => '2027-08-09 10:00:00']);
 
         $this->service->syncLicense($sub);
 
-        $this->assertTrue(true);
+        $this->assertStringStartsWith('2027-08-09', (string) $license->fresh()->license_expire_date);
     }
 
     /**
@@ -127,9 +130,10 @@ class SubscriptionRenewalServiceTest extends DBTestCase
         $order = Order::factory()->create(['serial_key' => null]);
         $sub = $this->makeSubscription(['order_id' => $order->id]);
 
+        $before = $sub->ends_at;
         $this->service->extendDates($sub, 30);
 
-        $this->assertTrue(true); // reaching here proves extendDates() didn't throw
+        $this->assertTrue($sub->fresh()->ends_at->gt($before)); // extended, and nothing was thrown
     }
 
     public function test_a_renewal_with_a_pending_agents_reduction_still_extends_the_license(): void
@@ -157,13 +161,10 @@ class SubscriptionRenewalServiceTest extends DBTestCase
     {
         $sub = $this->makeSubscription(['order_id' => 999999]);
 
-        // No order → no license found → returns early
-        try {
-            $this->service->updateInstallationLimit($sub, 5);
-        } catch (\Throwable) {
-            // May throw if order is missing — acceptable
-        }
+        Order::factory()->create(['id' => 999999, 'serial_key' => 'LIC-NOT-THERE']);
 
-        $this->assertTrue(true);
+        $this->service->updateInstallationLimit($sub, 5);
+
+        $this->assertFalse(License::where('license_code', 'LIC-NOT-THERE')->exists());
     }
 }

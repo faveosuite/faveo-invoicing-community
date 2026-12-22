@@ -666,12 +666,19 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
 
             return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, $code,
                 hardDecline: $advice === 'do_not_try_again' || in_array($code, self::HARD_DECLINES, true), reason: $e->getMessage());
-        } catch (\Stripe\Exception\RateLimitException|\Stripe\Exception\AuthenticationException|\Stripe\Exception\PermissionException $e) {
+        } catch (PaymentException|\Stripe\Exception\AuthenticationException|\Stripe\Exception\PermissionException $e) {
+            return new ChargeResult(ChargeOutcome::TechnicalError, null, ChargeResult::GATEWAY_SETUP, reason: $e->getMessage());
+        } catch (\Stripe\Exception\RateLimitException $e) {
             // Refused before anything was attempted: safe to try again later.
             return new ChargeResult(ChargeOutcome::TechnicalError, null, (string) $e->getStripeCode(), reason: $e->getMessage());
         } catch (\Stripe\Exception\InvalidRequestException $e) {
-            // Stripe rejected the request (a removed card, an unknown customer): no money moved and repeating it won't help.
-            $intent = $e->getJsonBody()['error']['payment_intent'] ?? [];
+            // Stripe rejected the request: no money moved. Only an error about the card itself (removed, used up)
+            // says the card is dead; anything else (an amount too small, a wrong account) is ours to fix.
+            $error = $e->getJsonBody()['error'] ?? [];
+            $intent = $error['payment_intent'] ?? [];
+            if (! in_array($error['param'] ?? null, ['payment_method', 'mandate'], true) && ! str_starts_with((string) $e->getStripeCode(), 'payment_method_')) {
+                return new ChargeResult(ChargeOutcome::TechnicalError, $intent['id'] ?? null, ChargeResult::BAD_REQUEST, reason: $e->getMessage());
+            }
 
             return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, (string) ($e->getStripeCode() ?? 'invalid_request'), hardDecline: true, reason: $e->getMessage());
         } catch (ApiConnectionException $e) {
@@ -715,14 +722,31 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
                     return $this->intentResult($intent->toArray());
                 }
                 if (++$seen >= 500) {
-                    break;
+                    return new ChargeResult(ChargeOutcome::Unknown, null); // not all of them were seen
                 }
             }
         } catch (Throwable $e) {
             return new ChargeResult(ChargeOutcome::Unknown, null, reason: $e->getMessage());
         }
 
-        return new ChargeResult(ChargeOutcome::Unknown, null);
+        return new ChargeResult(ChargeOutcome::Unknown, null, ChargeResult::NOT_FOUND);
+    }
+
+    public function cancelCharge(?string $gatewayRef): bool
+    {
+        if ($gatewayRef === null) {
+            return false;
+        }
+        try {
+            return $this->client()->paymentIntents->cancel($gatewayRef)->status === 'canceled';
+        } catch (Throwable) {
+            // Already cancelled, or already paid: Stripe's own record decides.
+        }
+        try {
+            return $this->client()->paymentIntents->retrieve($gatewayRef)->status === 'canceled';
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /** @param array<string, mixed> $intent */

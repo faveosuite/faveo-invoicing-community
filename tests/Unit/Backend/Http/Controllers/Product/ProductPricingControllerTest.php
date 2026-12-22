@@ -299,4 +299,16 @@ class ProductPricingControllerTest extends DBTestCase
         $this->assertTrue($found('group='.$this->product->group));
         $this->assertFalse($found('group=999999'));
     }
+
+    public function test_trials_that_are_off_do_not_count_and_need_no_days(): void
+    {
+        $url = "/pricing/product/{$this->product->id}";
+        $terms = $this->payload();
+        $terms['terms'][1] = ['id' => null, 'is_trial' => true, 'days' => null, 'status' => false, 'prices' => []];
+        $this->putJson($url, $terms)->assertOk();
+        $this->assertSame(2, Plan::where('product', $this->product->id)->where('is_trial', true)->count());
+
+        $terms['terms'][2]['days'] = 0; // the one on offer
+        $this->putJson($url, $terms)->assertStatus(412)->assertJsonFragment([__('message.pricing_trial_days_range')]);
+    }
 }

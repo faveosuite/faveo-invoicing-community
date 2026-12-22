@@ -196,7 +196,8 @@ watch(step, (s) => {
   const query = { ...route.query, step: s === 'form' ? undefined : s }
   s === 'summary' ? router.push({ query }) : router.replace({ query })
 })
-watch(() => route.query.step, (q) => { if (!q && step.value === 'summary') step.value = 'form' })
+// Same as the Back button: the order made for the old details is dropped, so an edited amount gets a new one
+watch(() => route.query.step, (q) => { if (!q && step.value === 'summary') backToForm() })
 
 // New step on screen: put focus on its heading (the old button is gone)
 // (or on the first field with an error, when the server sent the payer back to the form)

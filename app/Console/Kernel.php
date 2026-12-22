@@ -4,6 +4,8 @@ namespace App\Console;
 
 use App\BillingLog\Console\Commands\DeleteLogs;
 use App\Console\Commands\BillingDispatchEvents;
+use App\Console\Commands\BillingMoveLegacy;
+use App\Console\Commands\BillingNotCharged;
 use App\Console\Commands\BillingReconcile;
 use App\Console\Commands\BillingRun;
 use App\Console\Commands\CleanupActivityLogs;
@@ -48,6 +50,8 @@ class Kernel extends ConsoleKernel
         BillingDispatchEvents::class,
         BillingReconcile::class,
         BillingRun::class,
+        BillingNotCharged::class,
+        BillingMoveLegacy::class,
         PaymentsHealthSummary::class,
         RefreshOrderFeatures::class,
         InvoiceReminders::class,

@@ -313,6 +313,21 @@ class ExtendedBaseInvoiceControllerTest extends DBTestCase
         $this->assertDatabaseHas('invoices', ['id' => $invoice->id, 'status' => 'success']);
     }
 
+    public function test_applying_the_same_payment_twice_pays_once(): void
+    {
+        $this->getLoggedInUser('admin');
+        $client = User::factory()->create(['role' => 'user', 'email' => 'apply-twice-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $client->id, 'grand_total' => 30.0, 'currency' => 'USD', 'status' => 'pending']);
+        $unapplied = new UnappliedPaymentService;
+        $payment = $unapplied->record($client->id, 'USD', 100.0, 'check');
+        $form = ['payment_date' => '2025-06-01', 'invoiceChecked' => [0 => $invoice->id], 'invoiceAmount' => [0 => 30]];
+
+        $this->postJson("/payments/{$payment->id}/apply", $form)->assertStatus(200);
+        $this->postJson("/payments/{$payment->id}/apply", $form)->assertStatus(500);
+
+        $this->assertSame([30.0, 70.0], [$invoice->fresh()->paidTotal(), $unapplied->unappliedOn($client->id, (int) $payment->id)]);
+    }
+
     public function test_apply_payment_splits_one_receipt_across_several_invoices(): void
     {
         $this->getLoggedInUser('admin');

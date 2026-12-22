@@ -295,12 +295,21 @@ class StripeRecurringTest extends TestCase
     // Review 9: a request Stripe rejected moved no money: never "unknown".
     public function test_invalid_request_is_a_hard_decline_not_unknown(): void
     {
-        $this->api['POST /v1/payment_intents'] = ['__status' => 400, 'error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'message' => 'No such PaymentMethod']];
+        $this->api['POST /v1/payment_intents'] = ['__status' => 400, 'error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'param' => 'payment_method', 'message' => 'No such PaymentMethod']];
 
         $result = $this->stripe()->charge($this->request());
 
         $this->assertSame(ChargeOutcome::Declined, $result->outcome);
         $this->assertTrue($result->hardDecline);
+    }
+
+    public function test_a_request_that_is_our_mistake_does_not_condemn_the_card(): void
+    {
+        $this->api['POST /v1/payment_intents'] = ['__status' => 400, 'error' => ['type' => 'invalid_request_error', 'code' => 'amount_too_small', 'param' => 'amount', 'message' => 'Amount must be at least 50 cents']];
+
+        $result = $this->stripe()->charge($this->request());
+
+        $this->assertSame([ChargeOutcome::TechnicalError, \App\Plugins\Payment\Dto\ChargeResult::BAD_REQUEST, false], [$result->outcome, $result->declineCode, $result->hardDecline]);
     }
 
     public function test_rate_limit_is_a_technical_error(): void

@@ -111,4 +111,17 @@ describe('PlanCard.vue', () => {
         const w = card(null, { plans: [], fallback_plan_id: null, trial_days: 14, trial_used: false })
         expect(w.findAll('article button').map(b => b.classes())).toEqual([expect.arrayContaining(['store-card-trial'])])
     })
+
+    it('two plans of the same period are told apart, with a page term too', async () => {
+        const plans = [month, { ...year, note: 'Basic' }, { ...year, id: 3, price: '150.00', per_month: '12.50' }]
+        const w = card('1 Year', { plans })
+        const pills = w.findAll('.store-card-period button')
+        expect(pills.map(b => b.text())).toEqual(['1 Year · $96.00', '1 Year · $150.00'])
+        expect(pills[0].attributes('aria-pressed')).toBe('true')
+        await pills[1].trigger('click')
+        expect(w.find('.store-card-amount').text()).toBe('$12.50')
+
+        const same = card(null, { plans: [{ ...year, note: 'Basic' }, { ...year, id: 3, note: 'Plus' }], fallback_plan_id: 2 })
+        expect(same.findAll('.store-card-period button').map(b => b.text())).toEqual(['1 Year · $96.00 · Basic', '1 Year · $96.00 · Plus'])
+    })
 })

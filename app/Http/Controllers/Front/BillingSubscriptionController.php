@@ -100,7 +100,8 @@ class BillingSubscriptionController extends Controller
                 'due_date' => $open->due_date?->toDateString(),
                 'pay_url' => url('my-invoice/'.$open->id),
                 // While a charge on the saved method may still take the money, paying again would charge twice.
-                'can_pay' => ! ($attempt?->blocksNewCharge() ?? false),
+                // One that waits for approval is stopped first when the customer pays here (InvoicePaymentService).
+                'can_pay' => $attempt?->outcome === 'requires_action' || ! ($attempt?->blocksNewCharge() ?? false),
                 'last_attempt' => $attempt !== null ? ['outcome' => $attempt->outcome, 'next_retry_at' => $attempt->next_retry_at?->toDateTimeString(),
                     'needs_approval' => $attempt->outcome === 'requires_action'] : null,
             ] : null,

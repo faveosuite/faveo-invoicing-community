@@ -51,6 +51,7 @@ class DemoContactEmailTest extends DBTestCase
         $body = $this->send($uri, $fields, url('/pricing?group=2'));
 
         $this->assertStringContainsString(e(url('/pricing?group=2')), $body);
+        $this->assertStringContainsString('9876543210', $body);
         $this->assertStringNotContainsString(url($uri), $body);
     }
 

@@ -6,6 +6,7 @@ namespace Tests\Unit\Backend\Http\Controllers;
 
 use App\Http\Controllers\BaseHomeController;
 use App\Http\Controllers\HomeController;
+use App\License\Models\Installation;
 use App\License\Models\License;
 use App\License\Models\LicensePlugin;
 use App\License\Services\LicenseService;
@@ -810,20 +811,52 @@ class HomeControllerTest extends DBTestCase
             ->assertJsonPath('data.product', Product::find($order->product)->name);
     }
 
-    public function test_update_license_code_renames_the_license_instead_of_adding_one(): void
+    /** An order whose license code is $code, on a plan with $agents. */
+    private function orderWithAgents(string $code, string $agents): Order
     {
-        $code = 'ULC'.random_int(100000000, 999999999).'0000';
         $order = $this->orderWithUpdatesEnding('2099-01-01 00:00:00', \Crypt::encrypt($code));
         License::where('license_order_number', $order->number)->delete();
         License::create(['product_id' => $order->product, 'license_code' => $code, 'license_order_number' => $order->number]);
-        $newCode = substr($code, 0, 12).'0005';
+        Plan::where('product', $order->product)->firstOrFail()->entitlements()
+            ->syncWithoutDetaching([\App\Services\EntitlementService::agents()->id => ['value' => $agents]]);
 
-        $this->post('update/lic-code', ['licenseCode' => $code, 'product' => 'Faveo Startup'])
-            ->assertJsonPath('updatedLicenseCode', $newCode);
+        return $order;
+    }
+
+    public function test_update_license_code_takes_the_agents_from_the_order_not_the_request(): void
+    {
+        $code = 'ULC'.random_int(100000000, 999999999).'WXYZ';
+        $order = $this->orderWithAgents($code, '5');
+        $newCode = substr($code, 0, 12).'0005';
+        $site = ['product_id' => $order->product, 'license_code' => $code];
+        $blocked = Installation::create($site + ['installation_domain' => 'blocked.test', 'installation_status' => 0]);
+        Installation::create($site + ['installation_domain' => 'open.test', 'installation_status' => 1]);
+
+        $this->post('update/lic-code', ['licenseCode' => $code, 'product' => 'Faveo Enterprise'])
+            ->assertExactJson(['status' => 'success', 'updatedLicenseCode' => $newCode]);
 
         $this->assertFalse(License::where('license_code', $code)->exists());
         $this->assertSame(1, License::where('license_code', $newCode)->count());
         $this->assertSame($newCode, $order->fresh()->serial_key);
+        $this->assertSame([$blocked->id], Installation::where('license_code', $newCode)->pluck('id')->all(), 'a block outlives the new code');
+    }
+
+    public function test_update_license_code_never_makes_a_counted_license_unlimited(): void
+    {
+        $code = 'ULC'.random_int(100000000, 999999999).'0005';
+        $order = $this->orderWithAgents($code, '0'); // no count to write
+
+        $this->post('update/lic-code', ['licenseCode' => $code, 'product' => 'Faveo Enterprise'])->assertJsonPath('updatedLicenseCode', $code);
+
+        $this->assertSame($code, $order->fresh()->serial_key);
+    }
+
+    public function test_an_old_code_still_finds_its_order_after_a_change_of_agents(): void
+    {
+        $code = 'ULC'.random_int(100000000, 999999999).'0007';
+        $this->orderWithAgents($code, '7');
+
+        $this->postJson('/v1/checkUpdatesExpiry', ['license_code' => substr($code, 0, 12).'0005'])->assertJsonPath('status', 'success');
     }
 
     public function test_check_updates_expiry_by_license_code_fails_when_updates_expired(): void
@@ -1025,45 +1058,6 @@ class HomeControllerTest extends DBTestCase
         $result = $controller->checkFaveoDetails($order->number, 'Faveo', '1.0.0');
         $this->assertSame('success', $result['status']);
         $this->assertArrayHasKey('version', $result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::getLastFourDigitsOfLicenseCode
-    // =========================================================================
-
-    public function test_get_last_four_digits_enterprise_returns_0000(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk Enterprise');
-        $this->assertSame('0000', $result);
-    }
-
-    public function test_get_last_four_digits_startup_returns_0005(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk Startup');
-        $this->assertSame('0005', $result);
-    }
-
-    public function test_get_last_four_digits_sme_returns_0010(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk SME');
-        $this->assertSame('0010', $result);
-    }
-
-    public function test_get_last_four_digits_freelancer_returns_0002(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk Freelancer');
-        $this->assertSame('0002', $result);
-    }
-
-    public function test_get_last_four_digits_unknown_throws_exception(): void
-    {
-        $this->expectException(\Exception::class);
-        $controller = new BaseHomeController;
-        $controller->getLastFourDigistsOfLicenseCode('Unknown Product XYZ');
     }
 
     // =========================================================================

@@ -5901,4 +5901,10 @@ return [
     'renewed_recently' => 'This order was already renewed in the last 24 hours (invoice #:number). It now ends on :date.',
     'renew_again' => 'Renew again',
     'renew_again_title' => 'Renew this order again?',
+    'invoice_was_cancelled' => 'This invoice was cancelled. There is nothing to pay.',
+    'payment_under_review_wait' => 'We received your payment and our team is checking it. Please do not pay again.',
+    'invoice_cancelled' => 'Cancelled',
+    'confirm_current_email_first' => 'Please confirm your current email address first.',
+    'billing_payment_method_failed' => 'We could not do this with your payment method. Please try again or contact us.',
+    'payment_could_not_start' => 'The payment could not be completed. Please try again or contact us.',
 ];

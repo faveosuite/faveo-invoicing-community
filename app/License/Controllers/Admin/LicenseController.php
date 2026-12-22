@@ -429,7 +429,7 @@ class LicenseController extends Controller
 
     public function reissueLicenseCloud(Request $request): void
     {
-        Installation::where('license_code', $request->input('license_code'))->delete();
+        Installation::where('license_code', $request->input('license_code'))->where('installation_status', 1)->delete();
     }
 
     public function licenseDeactivate(Request $request): void

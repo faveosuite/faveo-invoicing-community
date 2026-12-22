@@ -79,6 +79,13 @@ class FreeTrialService
             $this->checkEligibility($user, $product);
             DB::table('free_trial_allowed')->insert(['user_id' => $user->id, 'product_id' => $product->id, 'domain' => $domain]);
 
+            $unused = $domain === '' ? null : $this->unusedOrder($user, $plan);
+            if ($unused instanceof Order) {
+                $unused->invoices()->update(['cloud_domain' => $domain]);
+
+                return $unused;
+            }
+
             $invoice = Invoice::create([
                 'user_id' => $user->id,
                 'number' => random_int(11111111, 99999999),
@@ -111,6 +118,14 @@ class FreeTrialService
         }
 
         return ['order_id' => $order->id, 'cloud' => $result];
+    }
+
+    /** Its site failed a moment ago: the customer tries again on that order, instead of adding one more each time. */
+    private function unusedOrder(User $user, Plan $plan): ?Order
+    {
+        return Order::where('client', $user->id)->where('product', $plan->product)->where('created_at', '>', now()->subDay())
+            ->whereHas('subscription', fn ($q) => $q->where('plan_id', $plan->id)->where('is_deleted', 0))->latest('id')->get()
+            ->first(fn (Order $o): bool => $o->installedDomains()->isEmpty());
     }
 
     /**

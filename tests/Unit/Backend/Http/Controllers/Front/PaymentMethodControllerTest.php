@@ -36,7 +36,8 @@ class PaymentMethodControllerTest extends DBTestCase
     {
         $this->actingAs($this->customer);
 
-        $this->postJson('/client/payment-methods/complete', ['gateway' => 'stripe', 'reference' => 'seti_someone_else'])->assertStatus(422);
+        $this->postJson('/client/payment-methods/complete', ['gateway' => 'stripe', 'reference' => 'seti_someone_else'])
+            ->assertStatus(422)->assertJsonPath('message', __('message.billing_payment_method_failed')); // not the gateway's words
     }
 
     public function test_setup_complete_round_trip_with_fake_gateway(): void

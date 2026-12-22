@@ -106,7 +106,7 @@ const cartStore  = useCartStore()
 
 // Removing the last item swaps the table for the short "empty" message — bring it into view
 // instead of leaving the user scrolled down past it.
-watch(() => cartStore.items.length === 0, (empty) => { if (empty) window.scrollTo({ top: 0 }) })
+watch(() => cartStore.items.length === 0, (empty) => { if (empty) document.getElementById('main-content')?.scrollTo?.({ top: 0 }) })
 const alertStore = useAlertStore()
 const authStore  = useAuthStore()
 

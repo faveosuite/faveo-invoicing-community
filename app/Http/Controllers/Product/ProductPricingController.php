@@ -139,7 +139,7 @@ class ProductPricingController extends Controller
         foreach ($paid->isEmpty() ? $plans->take(1) : $paid as $plan) {
             $included = $included->union($on($plan)); // union keeps the first option's value
         }
-        $trialPlan = $plans->firstWhere('is_trial', true);
+        $trialPlan = $plans->where('is_trial', true)->sortByDesc('status')->first(); // the one on offer first
         $onTrial = $trialPlan ? $on($trialPlan) : collect();
         $catalog = Entitlement::where(fn ($q) => $q->where('is_active', true)
             ->orWhereIn('id', DB::table('plan_entitlements')->whereIn('plan_id', $plans->modelKeys())->select('entitlement_id')))
@@ -261,7 +261,7 @@ class ProductPricingController extends Controller
             'terms.*.id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('product', $product->id)],
             'terms.*.is_trial' => ['required', 'boolean'],
             'terms.*.period_id' => ['nullable', 'integer', Rule::exists('periods', 'id')],
-            'terms.*.days' => ['nullable', 'required_if:terms.*.is_trial,true', 'integer', 'min:1', 'max:365'],
+            'terms.*.days' => ['nullable', 'integer', 'min:0', 'max:365'], // a trial that is on needs at least 1, checked below
             'terms.*.status' => ['required', 'boolean'],
             'terms.*.price_description' => ['nullable', 'string', 'max:255'],
             'terms.*.prices' => ['sometimes', 'array'],
@@ -292,7 +292,8 @@ class ProductPricingController extends Controller
         ]);
 
         $terms = $request->collect('terms');
-        if ($terms->where('is_trial', true)->count() > 1) {
+        // Trials that are off stay for the customers who had them; only one can be offered.
+        if ($terms->filter(fn ($t): bool => $t['is_trial'] && $t['status'])->count() > 1) {
             throw ValidationException::withMessages(['terms' => __('message.pricing_one_trial')]);
         }
         // Only options on sale must differ: an upgraded product may keep a retired plan on the same term, still in use.
@@ -308,7 +309,14 @@ class ProductPricingController extends Controller
         // Every gap is said, each on its own price box.
         $errors = [];
         foreach ($terms as $i => $term) {
-            if (! $term['status'] || $term['is_trial']) {
+            if (! $term['status']) {
+                continue;
+            }
+            if ($term['is_trial']) {
+                if ((int) ($term['days'] ?? 0) < 1) {
+                    $errors["terms.$i.days"] = __('message.pricing_trial_days_range');
+                }
+
                 continue;
             }
             foreach ($data['currencies'] as $currency) {
@@ -420,7 +428,7 @@ class ProductPricingController extends Controller
         $period = $term['is_trial'] ? null : $periods->get($term['period_id']);
         $samePeriod = $plan instanceof Plan && $period && $plan->periods()->value('periods.id') === $period->id;
         $days = match (true) {
-            $term['is_trial'] => (string) $term['days'],
+            $term['is_trial'] => isset($term['days']) ? (string) $term['days'] : $plan?->days,
             // A One Time plan's days are only its old updates window, and an old plan with no
             // term has only its days: keep what it had.
             $samePeriod, $period === null => $plan?->days,

@@ -85,11 +85,22 @@ class ReconcilePaymentsTest extends DBTestCase
     {
         [$invoice, $attempt] = $this->makeAttempt(45, 'pi_gone_'.uniqid());
         $invoice->delete();
-        $this->payments->shouldNotReceive('fetchPayment');
+        $this->payments->shouldReceive('fetchPayment')->andReturn(new PaymentResult(false, 'Stripe', $attempt->gateway_reference, 'requires_payment_method'));
 
         $this->artisan('payments:reconcile')->assertExitCode(0);
 
         $this->assertSame(PaymentAttempt::ABANDONED, $attempt->fresh()->status);
+    }
+
+    public function test_a_payment_that_arrived_for_a_deleted_invoice_goes_to_review(): void
+    {
+        [$invoice, $attempt] = $this->makeAttempt(45, 'pi_gone_'.uniqid());
+        $invoice->delete();
+        $this->payments->shouldReceive('fetchPayment')->andReturn($this->paid($invoice, $attempt->gateway_reference));
+
+        $this->artisan('payments:reconcile')->assertExitCode(0);
+
+        $this->assertSame([PaymentAttempt::NEEDS_REVIEW, 'payable_missing'], [$attempt->fresh()->status, $attempt->fresh()->status_reason]);
     }
 
     public function test_recent_attempt_is_skipped(): void

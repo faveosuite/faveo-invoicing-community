@@ -175,7 +175,8 @@ class AgentCountService
 
     /**
      * The license rewrite and cloud push. $installationPath is the tenant to tell; null = none
-     * (self-hosted orders read the code when they next check in).
+     * (a self-hosted product keeps sending its old code and is found by its first 12 characters, see
+     * License::currentCode()).
      */
     private function rewrite(Order $order, string $lastFour, ?string $installationPath): void
     {
@@ -188,8 +189,7 @@ class AgentCountService
         $oldSerialKey = $order->getRawOriginal('serial_key');
 
         $licenseCode = substr($oldLicense, 0, -4).$lastFour;
-        $this->licenses->updateLicenseCode($oldLicense, $licenseCode);
-        Order::whereKey($order->id)->update(['serial_key' => Crypt::encrypt(substr($licenseCode, 0, 12).$lastFour)]);
+        $this->saveCode($order, $oldLicense, $licenseCode, Crypt::encrypt(substr($licenseCode, 0, 12).$lastFour));
 
         if (empty($installationPath)) {
             return;
@@ -215,6 +215,15 @@ class AgentCountService
         }
     }
 
+    /** The license (with all that is found by its code) and the order change together, or neither does. */
+    private function saveCode(Order $order, string $from, string $to, ?string $serialKey): void
+    {
+        DB::transaction(function () use ($order, $from, $to, $serialKey): void {
+            $this->licenses->updateLicenseCode($from, $to);
+            Order::whereKey($order->id)->update(['serial_key' => $serialKey]);
+        });
+    }
+
     /**
      * Undo a license rewrite the tenant didn't take, so billing and the tenant keep agreeing on the
      * count (and installedDomains() keeps finding the tenant by its license).
@@ -222,8 +231,7 @@ class AgentCountService
     private function revert(Order $order, string $oldLicense, string $newLicense, ?string $oldSerialKey, string $installationPath): void
     {
         try {
-            $this->licenses->updateLicenseCode($newLicense, $oldLicense);
-            Order::whereKey($order->id)->update(['serial_key' => $oldSerialKey]);
+            $this->saveCode($order, $newLicense, $oldLicense, $oldSerialKey);
         } catch (Exception $exception) {
             Logger::exception($exception);
 

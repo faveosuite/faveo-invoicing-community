@@ -234,6 +234,18 @@ class BaseCronControllerTest extends DBTestCase
         Queue::assertPushed(\App\Jobs\SendEmail::class, 1);
     }
 
+    public function test_a_cloud_expiry_mail_says_when_the_site_is_deleted(): void
+    {
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
+        \App\Model\Mailjob\Condition::where('job', 'cloud')->update(['days' => '10']);
+        \App\Model\Product\CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_product_key' => 'k']);
+
+        $this->cron->expiryMail('subscription_expired', $this->user, '2027-03-01', $this->product->id, $this->order);
+
+        Queue::assertPushed(\App\Jobs\SendEmail::class, fn ($job): bool => ((fn () => $this->replace)->call($job)['deletionDate'] ?? '') === date('M j, Y', strtotime('2027-03-11'))
+            || str_contains(serialize($job), 'Deletion Date'));
+    }
+
     public function test_a_trial_expiry_mail_lists_the_paid_options_to_continue_with(): void
     {
         \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);

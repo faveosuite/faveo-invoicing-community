@@ -13,7 +13,9 @@ use App\Model\Order\Payment;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Dto\LegacySubscriptionCharge;
 use App\Plugins\Payment\Support\Money;
+use App\Services\Notifier;
 use App\Services\Payment\PostPaymentService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -38,6 +40,13 @@ class LegacyChargeRecorder
         $sub = Subscription::where('legacy_gateway_subscription_id', $gateway.':'.$charge->subscriptionId)->first();
         if (! $sub instanceof Subscription) {
             Log::warning('A charge from an unknown old gateway subscription', ['gateway' => $gateway, 'subscription' => $charge->subscriptionId, 'charge' => $charge->chargeRef]);
+            // Its order was deleted here while the gateway kept charging: only an admin can stop it and refund.
+            if (Cache::add("billing:unknown-legacy:{$gateway}:{$charge->subscriptionId}", true, now()->addDay())) {
+                $amount = currencyFormat(Money::fromMinor($charge->amountMinor, $charge->currency), $charge->currency);
+                Notifier::send('admin_payment_alert', null, ['heading' => 'An old gateway subscription is still charging a customer',
+                    'message' => '<p>'.e("{$gateway} subscription {$charge->subscriptionId} charged {$amount} ({$charge->chargeRef}), but no order here belongs to it. Cancel it at the gateway and refund the charge if the customer no longer has the product.").'</p>'],
+                    ['category' => 'payment-failed']);
+            }
 
             return false;
         }

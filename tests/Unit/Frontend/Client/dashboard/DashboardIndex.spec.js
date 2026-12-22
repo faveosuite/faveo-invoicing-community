@@ -107,4 +107,8 @@ describe('DashboardIndex.vue', () => {
         expect(errorHandler).toHaveBeenCalled()
     })
 
+    it('Renewals due opens a list that also has the orders not ended yet', async () => {
+        await flushPromises()
+        expect(wrapper.vm.stats[2].to).toMatch(/^\/my-orders\?state=all&ends_to=\d{4}-\d\d-\d\d$/)
+    })
 })

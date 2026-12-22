@@ -71,6 +71,11 @@ trait CoupCodeAndInvoiceSearch
                 return errorResponse(__('message.cannot_delete_invoice_with_order'));
             }
 
+            // A charge on a saved method may still take the money: with the invoice gone it would have nothing to pay.
+            if ($invoices->isNotEmpty() && Invoice::whereIn('id', $invoices->modelKeys())->withoutChargeInFlight()->count() !== $invoices->count()) {
+                return errorResponse(__('message.billing_charge_in_progress'));
+            }
+
             $invoices->each->delete();
 
             return successResponse(__('message.deleted-successfully'));

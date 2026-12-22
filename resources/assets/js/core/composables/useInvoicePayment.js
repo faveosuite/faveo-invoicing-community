@@ -27,6 +27,8 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
   // The card fields are showing (a PaymentIntent is waiting for them)
   const showCardForm = ref(false)
   const card = useStripeCard()
+  // Paid, but the server holds it for a person to check: paying again would charge twice
+  const underReview = ref(false)
 
   let clientSecret = null
   let paymentIntentId = null
@@ -35,7 +37,18 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
   // Shown in the Payment card, above the button; stays until the next try (a failed payment shouldn't vanish)
   const fail = message => alertStore.setAlert({ message, type: 'danger', component_name: 'payment', duration: 600000 })
 
+  // The server didn't accept the payment: say why, in its words
+  function confirmFailed(body, message) {
+    if (body?.data?.under_review === true) {
+      underReview.value = true
+      showCardForm.value = false
+    }
+    fail(message)
+    busy.value = false
+  }
+
   function reset() {
+    underReview.value = false
     clientSecret = null
     paymentIntentId = null
     showCardForm.value = false
@@ -43,7 +56,7 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
   }
 
   async function continuePay() {
-    if (busy.value) return
+    if (busy.value || underReview.value) return
     busy.value = true
     alertStore.unsetAlert()
     try {
@@ -95,7 +108,7 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
   }
 
   async function payStripe() {
-    if (busy.value) return
+    if (busy.value || underReview.value) return
 
     // Shows the errors of untouched empty fields too
     const firstInvalid = card.validate()
@@ -147,12 +160,10 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
         showCardForm.value = false
         onPaid()
       } else {
-        fail(data?.message ?? __('message.err_msg'))
-        busy.value = false
+        confirmFailed(data, data?.message ?? __('message.err_msg'))
       }
     } catch (e) {
-      fail(parseErrorMessage(e))
-      busy.value = false
+      confirmFailed(e.response?.data, parseErrorMessage(e))
     } finally {
       loaderStore.stopLoader('pay-verify')
     }
@@ -170,9 +181,9 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
           razorpay_signature: response.razorpay_signature,
         })
         if (data?.success) onPaid()
-        else fail(data?.message ?? __('message.err_msg'))
+        else confirmFailed(data, data?.message ?? __('message.err_msg'))
       } catch (e) {
-        fail(parseErrorMessage(e))
+        confirmFailed(e.response?.data, parseErrorMessage(e))
       } finally {
         loaderStore.stopLoader('pay-verify')
       }
@@ -189,7 +200,7 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
   }
 
   return {
-    busy, showCardForm, card, cardErrors: card.errors,
+    busy, underReview, showCardForm, card, cardErrors: card.errors,
     continuePay, openStripeCard, closeCardForm, payStripe, finalizeStripe, payRazorpay, onPaid, reset, loadScript,
   }
 }

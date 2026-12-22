@@ -7,6 +7,8 @@ namespace App\Billing\Payments;
 use Illuminate\Support\Facades\Cache;
 use App\Billing\Events\BillingEventType;
 use App\Billing\Events\Recorder;
+use App\Model\Order\Invoice;
+use App\Model\Payment\PaymentAttempt;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Contracts\RecurringPaymentGateway;
 use App\Plugins\Payment\Dto\Customer;
@@ -38,8 +40,8 @@ class PaymentMethodService
         return $session;
     }
 
-    /** Saves what the customer just approved. The same method saved again is the same row. */
     /**
+     * Saves what the customer just approved. The same method saved again is the same row.
      * $fromOwnCheckout: the reference is the customer's own checkout payment (server-side, already
      * verified for their invoice), so it needs no setup started here.
      */
@@ -52,7 +54,14 @@ class PaymentMethodService
             throw new PaymentException('This payment method was not set up from your account.');
         }
         $method = $this->save($user, $gateway, $saved);
-        // A failed renewal waiting for its next try is tried again with the new method now.
+        // A failed renewal waiting for its next try is tried again with the new method now, not the one that failed.
+        if (! $fromOwnCheckout && $method->off_session_capable) {
+            $failed = Invoice::where('user_id', $user->id)->where('billing_reason', 'renewal')->owed()
+                ->whereExists(fn ($q) => $q->selectRaw('1')->from('payment_attempts')->whereColumn('payment_attempts.payable_id', 'invoices.id')
+                    ->where('payment_attempts.payable_type', Invoice::class)->whereNotNull('payment_attempts.trigger')->where('payment_attempts.status', PaymentAttempt::FAILED));
+            Subscription::where('user_id', $user->id)->where('collection', 'auto')->whereIn('id', $failed->select('subscription_id'))
+                ->update(['payment_method_id' => $method->id]);
+        }
         resolve(\App\Billing\Collections\RetryPolicy::class)->retryNowFor($user);
 
         return $method;
@@ -145,7 +154,14 @@ class PaymentMethodService
      */
     public function remove(PaymentMethod $method): void
     {
-        $this->gateway($method->gateway)->removeMethod($method->gateway_customer_ref, $method->gateway_method_ref);
+        try {
+            $this->gateway($method->gateway)->removeMethod($method->gateway_customer_ref, $method->gateway_method_ref);
+        } catch (PaymentException $e) {
+            // Already gone there (removed in the gateway's dashboard): only our side is left to clean.
+            if (! preg_match('/no such|not attached|does not exist|not found|deleted/i', $e->getMessage())) {
+                throw $e;
+            }
+        }
 
         DB::transaction(function () use ($method): void {
             $method->update(['status' => PaymentMethod::REMOVED, 'is_default' => false]);

@@ -63,7 +63,7 @@ class BaseCronController extends Controller
         }
 
         $subscription = $sub !== null ? Subscription::find($sub) : null;
-        $isCloud = $product->type == '4';
+        $isCloud = in_array((int) $product->id, array_map(intval(...), cloudPopupProducts()), true);
         $data = [
             'expiry' => date(self::DATE_FORMAT, $endTime),
             'deletionDate' => $isCloud ? date(self::DATE_FORMAT, (int) strtotime('+'.(Condition::dayCount('cloud') ?? 0).' days', $endTime)) : '',

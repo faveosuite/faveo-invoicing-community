@@ -32,6 +32,29 @@ class ProfileVerificationControllerTest extends DBTestCase
         return User::factory()->create($attributes);
     }
 
+    private function confirmCurrentEmail(User $user): void
+    {
+        AccountActivate::create(['email' => $user->email, 'token' => '135790']);
+        $this->postJson('/profile/email/verify-otp', ['email_to_verify' => $user->email, 'otp' => '135790', 'verify_type' => 'old_email'])->assertStatus(200);
+    }
+
+    /** Someone at an open session can't move the account to their own address without the owner's inbox. */
+    public function test_the_current_email_must_be_confirmed_first(): void
+    {
+        Mail::fake();
+        $user = $this->createUser(['email' => 'owner-'.uniqid().'@example.com']);
+        $this->actingAs($user);
+
+        $this->postJson('/profile/email/send-otp', ['email_to_verify' => 'thief@example.com'])->assertStatus(400);
+        AccountActivate::create(['email' => 'thief@example.com', 'token' => '111222']);
+        foreach (['old_email', 'new_email'] as $type) { // "old_email" with another address doesn't count either
+            $this->postJson('/profile/email/verify-otp', ['email_to_verify' => 'thief@example.com', 'otp' => '111222', 'verify_type' => $type])
+                ->assertStatus(400)->assertJson(['message' => __('message.confirm_current_email_first')]);
+        }
+
+        $this->assertStringStartsWith('owner-', $user->fresh()->email);
+    }
+
     /**
      * Test user can change email after verification.
      */
@@ -46,6 +69,7 @@ class ProfileVerificationControllerTest extends DBTestCase
         ]);
 
         $this->actingAs($user);
+        $this->confirmCurrentEmail($user);
 
         $newEmail = 'new@example.com';
 
@@ -93,6 +117,7 @@ class ProfileVerificationControllerTest extends DBTestCase
         ]);
 
         $this->actingAs($user);
+        $this->confirmCurrentEmail($user);
 
         $newEmail = 'new@example.com';
 
@@ -128,6 +153,7 @@ class ProfileVerificationControllerTest extends DBTestCase
         ]);
 
         $this->actingAs($user);
+        $this->confirmCurrentEmail($user);
 
         $newEmail = 'new@example.com';
 
@@ -289,6 +315,7 @@ class ProfileVerificationControllerTest extends DBTestCase
 
         $user = $this->createUser(['email_verified' => 0]);
         $this->actingAs($user);
+        $this->confirmCurrentEmail($user);
 
         $newEmail = 'new@example.com';
 
@@ -381,6 +408,7 @@ class ProfileVerificationControllerTest extends DBTestCase
 
         $user = $this->createUser(['email_verified' => 0]);
         $this->actingAs($user);
+        $this->confirmCurrentEmail($user);
 
         $newEmail = 'new@example.com';
 

@@ -51,7 +51,7 @@
         </template>
         <template #controls>
             <button type="button" class="client-btn-alt" @click="close">{{ __('message.cancel') }}</button>
-            <button type="button" class="client-btn" :disabled="submitting || !selectedPlan || pricing" @click="submit">
+            <button type="button" class="client-btn" :disabled="submitting || !selectedPlan || pricing || !price" @click="submit">
                 <mat-icon :icon="submitting ? 'fas fa-circle-notch fa-spin' : 'fas fa-lock'" />{{ __('message.co_continue_to_payment') }}
             </button>
         </template>
@@ -118,7 +118,10 @@ async function onPlanChange(plan) {
 }
 
 async function fetchCost() {
-    if (!selectedPlan.value) { price.value = ''; return }
+    // Cleared first: a price that fails to load must not leave the last plan's on screen
+    price.value = ''
+    lines.value = []
+    if (!selectedPlan.value) return
     pricing.value = true
     try {
         const res = await http.get(`/get-renew-cost`, {
@@ -130,7 +133,7 @@ async function fetchCost() {
 }
 
 async function submit() {
-    if (!selectedPlan.value || submitting.value) return
+    if (!selectedPlan.value || !price.value || submitting.value) return
     submitting.value = true
     try {
         const res = await http.post(`/client/renew/${props.order?.sub_id}`, {
