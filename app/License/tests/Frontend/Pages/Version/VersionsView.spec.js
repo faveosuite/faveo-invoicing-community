@@ -1,4 +1,4 @@
-jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 1) }))
+jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 7) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/core/composables/useDateTime', () => ({ useDateTime: () => ({ formatDateTime: (v) => v, formatDate: (v) => v }) }))
 
@@ -6,127 +6,56 @@ import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
+import { errorHandler } from '@/helpers/responseHandler'
 import VersionsView from '../../../../../Resources/js/Pages/Version/VersionsView.vue'
 
-const versionFixture = {
-    id: 1, version_number: '2.0.0', version_status: 1,
-    product_title: 'Product A', product_id: 3,
-    version_date: '2024-01-01', version_install_count: 5,
-}
+const version = { id: 7, version_number: '2.0.0', product_title: 'Product A', product_id: 3, release_type: 'beta', active: true, has_file: true, installed_on: 2, downloads: 5, inactive_days: 9 }
 
 describe('VersionsView.vue', () => {
-    let wrapper
     let axiosMock
-
-    beforeEach(() => {
-        axiosMock = new MockAdapter(http)
-        axiosMock.onGet(/\/api\/admin\/versionView\//).reply(200, { data: versionFixture })
-        wrapper = mount(VersionsView, {
+    const render = async (status = 200, data = version) => {
+        axiosMock.onGet('/api/admin/versionView/7').reply(status, { data })
+        const wrapper = mount(VersionsView, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['AppAlert', 'DataTable', 'table-actions', 'inline-loader', 'action-button'],
-            },
-        })
-    })
-
-    afterEach(() => {
-        axiosMock.restore()
-    })
-
-    it('is a vue instance', () => {
-        expect(wrapper.exists()).toBeTruthy()
-    })
-
-    it('renders the card title', () => {
-        expect(wrapper.find('.card-title').exists()).toBe(true)
-    })
-
-    it('fetches version data on mount', async () => {
-        await flushPromises()
-        expect(axiosMock.history.get.length).toBeGreaterThan(0)
-        expect(axiosMock.history.get[0].url).toContain('/api/admin/versionView/')
-    })
-
-    it('loading is false after data loads', async () => {
-        await flushPromises()
-        expect(wrapper.vm.loading).toBe(false)
-    })
-
-    it('populates product_title after successful fetch', async () => {
-        await flushPromises()
-        expect(wrapper.vm.product_title).toBe('Product A')
-    })
-
-    it('populates version_status after successful fetch', async () => {
-        await flushPromises()
-        expect(wrapper.vm.version_status).toBe(1)
-    })
-
-    it('populates version_install_count after successful fetch', async () => {
-        await flushPromises()
-        expect(wrapper.vm.version_install_count).toBe(5)
-    })
-
-    // ── Callbacks tab (updateData) ────────────────────────────────────────────
-
-    it('updateData sets endPoint for callbacks', async () => {
-        await flushPromises()
-        wrapper.vm.updateData(1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.endPoint).toContain('/api/admin/versionCallbacks/')
-    })
-
-    it('updateData sets callback columns', async () => {
-        await flushPromises()
-        wrapper.vm.updateData(1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.columns).toContain('callback_status')
-        expect(wrapper.vm.columns).toContain('callback_ip')
-    })
-
-    it('callback responseAdapter maps keyVal as version_id', async () => {
-        await flushPromises()
-        wrapper.vm.updateData(1)
-        await wrapper.vm.$nextTick()
-        const rows = [{ version_id: 2, callback_ip: '1.2.3.4' }] // NOSONAR
-        const result = wrapper.vm.tableOptions.responseAdapter({ data: { data: { data: rows, total: 1 } } })
-        expect(result.data[0].keyVal).toBe('version_id')
-        expect(result.data[0].idVal).toBe(2)
-    })
-
-    it('callback requestAdapter maps correctly', async () => {
-        await flushPromises()
-        wrapper.vm.updateData(1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.requestAdapter({ orderBy: '', ascending: true, query: '', limit: 10 })
-        expect(result.sort_field).toBe('id')
-    })
-
-    it('callback template callback_status returns success badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData(1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.callback_status(null, { callback_status: 1 })
-        expect(result.props.class).toContain('bg-success')
-    })
-
-    it('callback template callback_status returns danger badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData(1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.callback_status(null, { callback_status: 0 })
-        expect(result.props.class).toContain('bg-danger')
-    })
-
-    it('handles API error gracefully', async () => {
-        axiosMock.onGet(/\/api\/admin\/versionView\//).reply(500, { message: 'Server error' })
-        wrapper = mount(VersionsView, {
-            global: {
-                plugins: [createTestingPinia()],
-                stubs: ['AppAlert', 'DataTable', 'table-actions', 'inline-loader', 'action-button'],
+                stubs: { AppAlert: true, 'inline-loader': true, 'router-link': true, Tooltip: true, DataTable: { props: ['url'], template: '<data-table-stub :url="url"><slot name="table-tools" /></data-table-stub>' } },
+                directives: { tooltip: () => {} },
             },
         })
         await flushPromises()
+        return wrapper
+    }
+
+    beforeEach(() => { axiosMock = new MockAdapter(http) })
+    afterEach(() => { axiosMock.restore() })
+
+    it('shows the version, and a badge only when something is wrong with it', async () => {
+        const wrapper = await render()
+        expect(wrapper.text()).toContain('2.0.0')
+        expect(wrapper.findAll('.badge')).toHaveLength(0)
+        expect((await render(200, { ...version, active: false, has_file: false })).findAll('.badge')).toHaveLength(2)
+    })
+
+    it('shows the error and stops loading when the version is not found', async () => {
+        const wrapper = await render(404)
+        expect(errorHandler).toHaveBeenCalled()
         expect(wrapper.vm.loading).toBe(false)
+    })
+
+    it('has a tab for the sites and one for this version\'s checks and downloads', async () => {
+        const wrapper = await render()
+        expect(wrapper.find('data-table-stub').attributes('url')).toBe('/api/admin/versionInstallations/7')
+        await wrapper.findAll('.nav-link')[1].trigger('click')
+        expect(wrapper.find('data-table-stub').attributes('url')).toBe('/api/admin/license-logs/downloads')
+        await wrapper.find('select').setValue('download')
+        expect(wrapper.vm.logOptions.requestAdapter({ page: 2 })).toMatchObject({ version_id: 7, type: 'download', page: 2 })
+    })
+
+    it('links a license that exists, and shows an unknown one as text', async () => {
+        const { license, siteOptions, logOptions } = (await render()).vm
+        expect(license(null, { license_code: 'ABCD0001', license_id: 4 }).props.to).toBe('/licenses/4/view')
+        expect(license(null, { license_code: 'ABCD0001' })).toBe('ABCD-0001')
+        const dashes = ['installation_domain', 'installation_ip', 'client_email', 'license_code', 'last_check_in'].map(c => siteOptions.templates[c](null, {}))
+        expect([...dashes, logOptions.templates.customer(null, {}), logOptions.templates.ip(null, {})]).toEqual(Array(7).fill('—'))
     })
 })

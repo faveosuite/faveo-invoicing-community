@@ -67,11 +67,11 @@ class ProductPricingController extends Controller
         return successResponse(__('message.saved-successfully'), $this->pricing($product->fresh() ?? $product));
     }
 
-    /** Pushes the saved features to the live licenses on every billing option. */
+    /** Pushes the saved features to the live orders on every billing option. */
     public function apply(int $productId): JsonResponse
     {
         $count = Plan::where('product', Product::findOrFail($productId)->id)->get()
-            ->sum(fn (Plan $plan): int => $this->service->applyPlanToLicenses($plan));
+            ->sum(fn (Plan $plan): int => $this->service->applyPlanToOrders($plan));
 
         return successResponse(__('message.entitlement_applied', ['count' => $count]));
     }
@@ -80,8 +80,13 @@ class ProductPricingController extends Controller
     public function products(Request $request): JsonResponse
     {
         $search = (string) $request->input('search-query', '');
+        $onSale = fn ($plan) => $plan->where('status', 1)->where('is_trial', false); // a trial alone sells nothing
         $products = Product::with(['planRelation.planPrice', 'planRelation.periods', 'groupRelation:id,name'])
             ->when($search !== '', fn ($q) => $q->where('name', 'like', likePattern($search)))
+            ->when($request->filled('group'), fn ($q) => $q->where('group', $request->input('group')))
+            ->when($request->filled('currency'), fn ($q) => $q->whereHas('planRelation.planPrice', fn ($p) => $p->where('currency', $request->input('currency'))))
+            ->when($request->input('sale') === 'on', fn ($q) => $q->whereHas('planRelation', $onSale))
+            ->when($request->input('sale') === 'off', fn ($q) => $q->whereDoesntHave('planRelation', $onSale))
             ->orderBy('name')
             ->paginate((int) $request->input('limit', 25));
 
@@ -188,7 +193,7 @@ class ProductPricingController extends Controller
                 'is_trial' => $plan->is_trial,
                 'status' => (bool) $plan->status,
                 'in_use' => in_array($plan->id, $inUse, strict: true),
-                'live_licenses' => $this->service->liveLicenses($plan)->count(),
+                'live_licenses' => $this->service->liveOrderCount($plan),
                 'price_description' => $plan->planPrice->first()->price_description ?? '',
                 'prices' => $plan->planPrice->mapWithKeys(fn ($p): array => [$p->currency => [
                     'add_price' => $p->add_price,

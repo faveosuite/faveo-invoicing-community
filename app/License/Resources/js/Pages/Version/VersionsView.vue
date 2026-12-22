@@ -4,153 +4,171 @@
 
         <div class="card card-light">
             <div class="card-header">
-                <h4 class="card-title">{{ product_heading }}</h4>
+                <h4 class="card-title">
+                    {{ lang('version_details') }}
+                    <template v-if="version">
+                        <span v-if="!version.active" class="badge bg-secondary" v-tooltip="lang('version_inactive_tip')">{{ lang('inactive') }}</span>
+                        <span v-if="!version.has_file" class="badge bg-warning text-dark" v-tooltip="lang('no_file_tip')">{{ lang('no_file') }}</span>
+                    </template>
+                </h4>
+                <div v-if="version" class="card-tools">
+                    <router-link :to="`/products/${version.product_id}/versions/${id}/edit`" v-tooltip="lang('edit')" class="btn btn-tool">
+                        <i class="fas fa-edit"></i>
+                    </router-link>
+                    <button type="button" class="btn btn-tool" v-tooltip="__('message.Delete')" :aria-label="__('message.Delete')" @click="deleting = true">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
             </div>
 
             <inline-loader v-if="loading" context="card-body" />
 
-            <template v-else>
-                <div class="card-body">
-                    <div class="row g-0">
-                        <div class="col-sm-6 mb-3">
-                            <div class="d-flex">
-                                <span class="fw-bold me-2">{{ lang('product_name') }}:</span>
-                                <router-link v-if="product_title && product_id" :to="'/products/' + product_id + '/edit'">{{ product_title }}</router-link>
-                                <span v-else class="text-muted">—</span>
-                            </div>
-                        </div>
-                        <div class="col-sm-6 mb-3">
-                            <div class="d-flex">
-                                <span class="fw-bold me-2">{{ lang('version_date') }}:</span>
-                                <span>{{ formatDateTime(version_date) }}</span>
-                            </div>
-                        </div>
-                        <div class="col-sm-6 mb-3">
-                            <div class="d-flex">
-                                <span class="fw-bold me-2">{{ lang('installs_count') }}:</span>
-                                <span>{{ version_install_count || '—' }}</span>
-                            </div>
-                        </div>
-                        <div class="col-sm-6 mb-3">
-                            <div class="d-flex align-items-center">
-                                <span class="fw-bold me-2">{{ lang('version_status') }}:</span>
-                                <span :class="version_status ? 'badge bg-success' : 'badge bg-danger'">
-                                    {{ version_status ? lang('active') : lang('inactive') }}
-                                </span>
-                            </div>
-                        </div>
+            <div v-else-if="version" class="card-body">
+                <div class="row">
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ lang('product') }}:</span>
+                        <router-link :to="'/products/' + version.product_id + '/edit'">{{ version.product_title }}</router-link>
+                    </div>
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ lang('version') }}:</span>
+                        {{ version.version_number }}
+                    </div>
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ lang('release_date') }}:</span>
+                        {{ formatDateTime(version.version_date) }}
+                    </div>
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ __('message.release_type') }}:</span>
+                        {{ releaseType(version.release_type) }}
+                    </div>
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ lang('visibility') }} <Tooltip :message="lang('visibility_tip')" size="small" />:</span>
+                        {{ visibility(version.private) }}
+                    </div>
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ __('message.restrict_update') }} <Tooltip :message="__('message.update_restricted')" size="small" />:</span>
+                        {{ lang(version.restricted ? 'yes' : 'no') }}
+                    </div>
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ lang('installed_on') }} <Tooltip :message="lang('installed_on_tip')" size="small" />:</span>
+                        {{ sites(version.installed_on) }}
+                    </div>
+                    <div class="col-md-6 col-xl-4 mb-3">
+                        <span class="fw-bold me-2">{{ lang('version_downloads') }} <Tooltip :message="lang('version_downloads_tip')" size="small" />:</span>
+                        {{ version.downloads }}
                     </div>
                 </div>
-            </template>
+            </div>
         </div>
 
         <div class="card card-light">
-            <div class="card-header">
-                <h4 class="card-title">
-                    {{ lang('callbacks') }}
-                </h4>
-            </div>
-            <div class="card-body">
-                <DataTable v-if="endPoint" :url="endPoint" ref="dataTable" :dataColumns="columns" :option="tableOptions">
-                    <template #actions="props"><table-actions :data="props.row" /></template>
+            <ul class="nav nav-tabs px-3 pt-2">
+                <li v-for="(tip, name) in TABS" :key="name" class="nav-item">
+                    <a class="nav-link" :class="{ active: activeTab === name }" href="#" @click.prevent="activeTab = name">
+                        {{ lang(name) }} <Tooltip :message="lang(tip)" size="small" />
+                    </a>
+                </li>
+            </ul>
+            <div class="p-3">
+                <DataTable v-if="activeTab === 'installed_on'" key="sites" :url="'/api/admin/versionInstallations/' + id" :dataColumns="siteColumns" :option="siteOptions" />
+                <!-- A new choice starts the table again, on its first page -->
+                <DataTable v-else :key="'log-' + filters.type" url="/api/admin/license-logs/downloads" :dataColumns="logColumns" :option="logOptions">
+                    <template #table-tools>
+                        <select v-model="filters.type" class="form-select w-auto" :aria-label="lang('type')">
+                            <option value="">{{ lang('checks_and_downloads') }}</option>
+                            <option value="check">{{ __('message.license_logs_type_check') }}</option>
+                            <option value="download">{{ __('message.license_logs_type_download') }}</option>
+                        </select>
+                    </template>
                 </DataTable>
             </div>
         </div>
+
+        <VersionDeleteModal v-if="deleting" :ids="[id]" :onClose="() => deleting = false" componentName="dataTableModal" @deleted="router.push('/versions/list')" />
     </div>
 </template>
 
 <script setup>
-import { ref, h, onBeforeMount } from 'vue'
-import { getIdFromUrl, lang } from '@/helpers/extraLogics'
+import { h, onBeforeMount, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import axios from '@/plugins/axios'
+import { getIdFromUrl, lang } from '@/helpers/extraLogics'
+import { errorHandler } from '@/helpers/responseHandler'
 import { useDateTime } from '@/core/composables/useDateTime'
+import { makeRequestAdapter } from '@/helpers/tableUtils'
+import Tooltip from '@/components/Reusable/Tooltip.vue'
+import VersionDeleteModal from '@/components/Reusable/VersionDeleteModal.vue'
+import { activityBadge } from '../Installations/installationDisplay.js'
+import { headingWithTip, releaseType, sites, visibility } from './versionDisplay.js'
 
-const { formatDateTime } = useDateTime()
+const { formatDate, formatDateTime } = useDateTime()
 
+const id = getIdFromUrl(globalThis.location.pathname)
 const loading = ref(true)
-const endPoint = ref('')
-const product_heading = ref('')
-const product_title = ref('')
-const version_date = ref('')
-const version_install_count = ref('')
-const version_status = ref(null)
-const columns = ref([])
-const tableOptions = ref({})
-const id = ref(null)
-const product_id = ref(null)
+const version = ref(null)
+const router = useRouter()
+const deleting = ref(false)
 
-function updateStatesWithData(data) {
-    product_title.value = data.product_title || data.product?.name || ''
-    product_id.value = data.product_id || data.product?.id || null
-    product_heading.value = `${product_title.value} - ${data.version_number ?? ''}`
-    if (data.version_date) version_date.value = data.version_date
-    if (data.version_install_count) version_install_count.value = data.version_install_count
-    if (data.version_status !== undefined) version_status.value = data.version_status
+// Each tab, and what its (?) says
+const TABS = { installed_on: 'installed_on_tip', checks_and_downloads: 'checks_and_downloads_tip' }
+const activeTab = ref('installed_on')
+const filters = ref({ type: '', version_id: id })
+
+const link = (to, text) => h(RouterLink, { to }, () => text)
+const license = (f, row) => {
+    if (!row.license_code) return '—'
+    const code = row.license_code.match(/.{1,4}/g).join('-')
+    return row.license_id ? link('/licenses/' + row.license_id + '/view', code) : code
 }
 
-function getInitialValues(verId) {
-    loading.value = true
-    axios.get('/api/admin/versionView/' + verId).then(res => {
-        updateStatesWithData(res.data.data)
-    }).catch(() => {}).finally(() => {
-        loading.value = false
-    })
+const siteColumns = ['installation_domain', 'installation_ip', 'client_email', 'license_code', 'last_check_in', 'activity']
+const siteOptions = {
+    sortable: ['installation_domain', 'last_check_in'],
+    filterable: true,
+    requestAdapter: makeRequestAdapter('last_check_in'),
+    texts: { noResults: lang('no_sites_on_version'), loading: __('message.loading') },
+    templates: {
+        installation_domain: (f, row) => row.installation_domain ? link('/installations/' + row.id + '/view', row.installation_domain) : '—',
+        installation_ip: (f, row) => row.installation_ip || '—',
+        client_email: (f, row) => row.client_email ? link('/users/' + row.client_id, row.client_email) : '—',
+        license_code: license,
+        last_check_in: (f, row) => row.last_check_in ? formatDate(row.last_check_in) : '—',
+        activity: (f, row) => activityBadge(row.activity),
+    },
+    headings: {
+        installation_domain: lang('domain'),
+        installation_ip: lang('ip'),
+        client_email: lang('client_email'),
+        license_code: lang('license_code'),
+        last_check_in: lang('last_check_in'),
+        activity: () => headingWithTip(lang('status'), lang('status_tip').replaceAll(':days', version.value?.inactive_days ?? 7))(),
+    },
 }
 
-function updateData(versionId) {
-    if (versionId) id.value = versionId
-
-    endPoint.value = '/api/admin/versionCallbacks/' + id.value
-    columns.value = ['callback_ip', 'callback_type', 'callback_date_time', 'callback_status']
-    tableOptions.value = {
-        sortable: ['callback_type', 'callback_date_time', 'callback_status'],
-        filterable: ['callback_date_time'],
-        requestAdapter(data) {
-            return {
-                'sort_field': data.orderBy ? data.orderBy : 'id',
-                'sort_order': data.ascending ? 'desc' : 'asc',
-                'search_query': data.query.trim(),
-                perPage: data.limit,
-            }
-        },
-        responseAdapter({ data }) {
-            return {
-                data: data.data.data.map(data => {
-                    data.keyVal = 'version_id'
-                    data.idVal = data.version_id
-                    return data
-                }),
-                count: data.data.total
-            }
-        },
-        columnsClasses: {
-            callback_ip: 'dt-code',
-            callback_type: 'dt-name',
-            callback_date_time: 'dt-date',
-            callback_status: 'dt-status',
-        },
-        templates: {
-            callback_date_time: (f, row) => formatDateTime(row.callback_date_time),
-            callback_status: (f, row) => {
-                return h('span', { class: row.callback_status ? 'badge bg-success' : 'badge bg-danger' },
-                    row.callback_status ? lang('active') : lang('inactive'))
-            },
-        },
-        headings: {
-            callback_ip: lang('ip_address'),
-            callback_type: lang('type'),
-            callback_date_time: lang('date'),
-            callback_status: lang('status'),
-            actions: lang('actions')
-        },
-    }
+const logColumns = ['date', 'type', 'customer', 'license_code', 'ip', 'path']
+const logOptions = {
+    sortable: ['date'],
+    filterable: true,
+    requestAdapter: makeRequestAdapter('date', filters),
+    texts: { noResults: lang('no_checks_or_downloads'), loading: __('message.loading') },
+    templates: {
+        date: (f, row) => formatDateTime(row.date),
+        type: (f, row) => __('message.license_logs_type_' + row.type),
+        customer: (f, row) => row.customer ? link('/users/' + row.customer_id, row.customer) : '—',
+        license_code: license,
+        ip: (f, row) => row.ip || '—',
+        path: (f, row) => h('span', { class: 'text-break' }, row.path || '—'),
+    },
+    headings: {
+        date: lang('date'), type: lang('type'), customer: lang('client_email'), license_code: lang('license_code'),
+        ip: lang('ip'), path: __('message.license_logs_path'),
+    },
 }
 
 onBeforeMount(() => {
-    const path = globalThis.location.pathname
-    const versionId = getIdFromUrl(path)
-    id.value = versionId
-    getInitialValues(versionId)
-    updateData(versionId)
+    axios.get('/api/admin/versionView/' + id)
+        .then(res => { version.value = res.data.data })
+        .catch(err => errorHandler(err, 'version-view'))
+        .finally(() => { loading.value = false })
 })
 </script>

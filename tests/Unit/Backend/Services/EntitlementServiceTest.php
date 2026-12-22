@@ -96,9 +96,30 @@ class EntitlementServiceTest extends DBTestCase
 
         $plan->entitlements()->attach($storage->id, ['value' => '40']);
 
-        $this->assertSame(1, $this->service->applyPlanToLicenses($plan));
+        $this->assertSame(1, $this->service->applyPlanToOrders($plan));
         $this->assertEquals(['storage' => '40'], $this->grantsOf($liveLicense, 'plan'));
         $this->assertSame([], $this->grantsOf($deadLicense, 'plan'));
+    }
+
+    public function test_a_plan_update_also_reaches_orders_without_a_license(): void
+    {
+        $storage = $this->item('storage', 'number', '5');
+        $agents = EntitlementService::agents();
+        $plan = Plan::factory()->create(['product' => $this->product->id]);
+        $plan->entitlements()->attach([$storage->id => ['value' => '40'], $agents->id => ['value' => '3']]);
+        $planGrants = fn (Subscription $s): array => \App\Model\Product\Grant::where('subscription_id', $s->id)->whereNull('license_id')
+            ->where('source', 'plan')->pluck('value', 'code')->all();
+
+        $never = Subscription::factory()->create(['plan_id' => $plan->id, 'product_id' => $this->product->id,
+            'order_id' => Order::factory()->create(['product' => $this->product->id, 'order_status' => 'executed'])->id]);
+        $bought = Subscription::factory()->create(['plan_id' => $plan->id, 'product_id' => $this->product->id,
+            'order_id' => Order::factory()->create(['product' => $this->product->id, 'order_status' => 'executed'])->id]);
+        \App\Model\Product\Grant::create(['subscription_id' => $bought->id, 'code' => 'agents', 'value' => '7', 'source' => 'plan']);
+
+        $this->assertSame(2, $this->service->liveOrderCount($plan));
+        $this->assertSame(2, $this->service->applyPlanToOrders($plan));
+        $this->assertEquals(['storage' => '40', 'agents' => '3'], $planGrants($never)); // never got them: takes the plan's agents
+        $this->assertEquals(['storage' => '40', 'agents' => '7'], $planGrants($bought)); // agents stay as bought
     }
 
     public function test_override_wins_until_its_end_date_and_agents_come_from_the_code(): void

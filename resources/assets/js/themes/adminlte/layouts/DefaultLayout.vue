@@ -1,7 +1,7 @@
 <template>
-    <Navbar />
+    <Navbar @click.capture="onMenuClick" />
 
-    <Sidebar id="app-sidebar" />
+    <Sidebar id="app-sidebar" @click.capture="onMenuClick" />
 
     <main class="app-main">
 
@@ -50,7 +50,7 @@
 
                 <RouterView v-slot="{ Component }">
                     <Suspense>
-                        <component :is="Component" :key="$route.path" />
+                        <component :is="Component" :key="$route.path + '#' + reloadKey" />
                         <template #fallback>
                             <div class="row justify-content-center py-3"><loader /></div>
                         </template>
@@ -74,10 +74,12 @@
 import { watch }              from 'vue'
 import { useRoute }           from 'vue-router'
 import { useSidebar }         from '@/core/composables/useSidebar.js'
+import { usePageReload }      from '@/core/composables/usePageReload.js'
 import { useBreadcrumb }      from '@/core/composables/useBreadcrumb.js'
 import { useNotification }    from '@/core/composables/useNotification.js'
 
 const { isOpen, close }          = useSidebar()
+const { reloadKey, onMenuClick } = usePageReload()
 const { pageTitle, breadcrumbs } = useBreadcrumb()
 const { message, type, visible, dismiss } = useNotification()
 const route                      = useRoute()
@@ -86,7 +88,7 @@ const route                      = useRoute()
 // blanket unsetAlert() here used to wipe out a success alert set just before
 // navigating to the next page (e.g. save → redirect to the index with a
 // "saved" message).
-watch(() => route.path, () => {
+watch([() => route.path, reloadKey], () => {
     if (window.innerWidth < 992) {
         close()
     }

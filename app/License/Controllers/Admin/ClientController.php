@@ -29,11 +29,17 @@ class ClientController extends Controller
 
         $paginated->getCollection()->transform(fn ($u): array => [
             'client_id' => $u->id,
-            'full_name' => trim($u->first_name.' '.$u->last_name),
+            'full_name' => self::label($u),
             'email' => $u->email,
         ]);
 
         return successResponse('', $paginated);
+    }
+
+    /** Many clients share a name; the email tells them apart. */
+    public static function label(User $user): string
+    {
+        return trim($user->first_name.' '.$user->last_name).' ('.$user->email.')';
     }
 
     public function viewProducts(): JsonResponse

@@ -55,6 +55,8 @@
         </div>
     </div>
 
+    <OrderFeaturesModal v-if="featuresOrder" :order="featuresOrder" @close="featuresOrder = null" />
+
     <DeleteModal
         v-if="pendingBulkDelete"
         :showModal="true"
@@ -69,7 +71,7 @@
 </template>
 
 <script setup>
-import { h, ref, reactive, watch, withDirectives, resolveDirective } from 'vue'
+import { h, ref, reactive, computed, watch, withDirectives, resolveDirective } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import http from '@/plugins/axios'
 import { errorHandler, successHandler } from '@/helpers/responseHandler.js'
@@ -77,6 +79,8 @@ import { errorHandler, successHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
 import OrderTableActions from './components/OrderTableActions.vue'
 import OrderFilter from './components/OrderFilter.vue'
+import OrderFeaturesModal from './components/OrderFeaturesModal.vue'
+import { dateHint } from './dateHint.js'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 import ColumnSelector from '@/components/Reusable/ColumnSelector.vue'
 import BulkActionIcons from '@/components/Reusable/BulkActionIcons.vue'
@@ -96,7 +100,11 @@ const dtRef = ref(null)
 const { selected: selectedOrders, allSelected, toggleRow, toggleAll } = useTableSelection(dtRef)
 const showFilter = ref(false)
 
-const allowedOrderFilters = ['order_no', 'product_id', 'plan_id', 'from', 'till', 'domain', 'act_ins', 'renewal', 'version', 'auto_renewal', 'auto_renewal_gateway']
+const allowedOrderFilters = [
+    'order_no', 'product_id', 'plan_id', 'kind', 'from', 'till', 'country',
+    'state', 'ends_from', 'ends_till', 'trial', 'cancelling',
+    'auto_renewal', 'auto_renewal_gateway', 'act_ins', 'version', 'license_mode', 'domain',
+]
 
 function parseOrderQuery(query) {
     const params = {}
@@ -107,12 +115,22 @@ function parseOrderQuery(query) {
 const activeFilters = ref(parseOrderQuery(route.query))
 const exporting = ref(false)
 
+// The order whose features are shown in the pop-up.
+const featuresOrder = ref(null)
+
 async function exportOrders() {
     exporting.value = true
     try {
         const params = new URLSearchParams()
         Object.entries(activeFilters.value).forEach(([k, v]) => {
-            if (v !== '' && v !== null) params.append(k, v)
+            if (v === '' || v === null) return
+            if (typeof v !== 'object') return params.append(k, v)
+            // feature_filter: { code: 'yes' | 'no' | { min, max, in: [], contains, from, till } }
+            Object.entries(v).forEach(([code, match]) => {
+                if (typeof match !== 'object') return params.append(`${k}[${code}]`, match)
+                Object.entries(match).forEach(([part, x]) => [].concat(x).forEach(one =>
+                    params.append(Array.isArray(x) ? `${k}[${code}][${part}][]` : `${k}[${code}][${part}]`, one)))
+            })
         })
         selectedReportColumns.value.forEach(col => params.append('selected_columns[]', col))
 
@@ -134,15 +152,18 @@ watch(() => route.query, (newQuery) => {
 }, { deep: true })
 const pendingBulkDelete = ref(null)
 
-function onFilterApply(params) {
+function setFilters(params) {
     activeFilters.value = params
-    showFilter.value = false
     dtRef.value?.refresh()
 }
 
+function onFilterApply(params) {
+    showFilter.value = false
+    setFilters(params)
+}
+
 function onFilterReset() {
-    activeFilters.value = {}
-    dtRef.value?.refresh()
+    setFilters({})
 }
 
 function confirmBulkDelete() {
@@ -153,42 +174,57 @@ function confirmBulkDelete() {
 // report_columns keys (type 'orders') ↔ this table's internal column names.
 const REPORT_TO_COL = {
     checkbox:       'select',
+    number:         'number',
     client:         'client',
     email:          'email',
     mobile:         'mobile',
     country:        'country',
-    number:         'number',
-    status:         'status',
     product_name:   'product_name',
     plan_name:      'plan',
-    version:        'version',
-    agents:         'agents',
-    order_status:   'order_status',
-    order_date:     'order_date',
-    update_ends_at: 'update_ends_at',
     group_name:     'group',
+    kind:           'kind',
+    state:          'state',
+    update_ends_at: 'update_ends_at',
+    renewal:        'renewal',
+    installs:       'installs',
+    features:       'features',
+    next_charge:    'next_charge',
+    gateway:        'gateway',
+    version:        'version',
+    license_mode:   'license_mode',
+    order_date:     'order_date',
     action:         'action',
 }
 
-// Labels shown in the ColumnSelector dropdown (keyed by report_columns key).
-const columnLabels = {
-    client:         __('message.contact'),
-    email:          __('message.email'),
-    mobile:         __('message.mobile'),
-    country:        __('message.country'),
-    number:         __('message.order_no'),
-    status:         __('message.installation_status'),
-    product_name:   __('message.product'),
-    plan_name:      __('message.plan'),
-    version:        __('message.version'),
-    agents:         __('message.agents'),
-    order_status:   __('message.order-status'),
-    order_date:     __('message.order_date'),
-    update_ends_at: __('message.expiry'),
-    group_name:     __('message.group'),
+const HEADINGS = {
+    client:         'message.order_col_customer',
+    email:          'message.email',
+    mobile:         'message.mobile',
+    country:        'message.country',
+    number:         'message.order_no',
+    product_name:   'message.product',
+    plan:           'message.plan',
+    group:          'message.group',
+    kind:           'message.order_col_kind',
+    state:          'message.order_col_state',
+    update_ends_at: 'message.order_ends',
+    renewal:        'message.order_col_renewal',
+    installs:       'message.order_col_installs',
+    features:       'message.order_col_features',
+    next_charge:    'message.order_col_next_charge',
+    gateway:        'message.order_col_gateway',
+    version:        'message.version',
+    license_mode:   'message.order_col_license_mode',
+    order_date:     'message.order_col_ordered',
+    action:         'message.actions',
 }
 
-const DEFAULT_COLUMNS = ['select', 'client', 'email', 'mobile', 'country', 'number', 'order_status', 'product_name', 'group', 'plan', 'version', 'agents', 'status', 'order_date', 'update_ends_at', 'action']
+// Labels shown in the ColumnSelector dropdown (keyed by report_columns key).
+const columnLabels = Object.fromEntries(Object.entries(REPORT_TO_COL)
+    .filter(([, col]) => HEADINGS[col] && col !== 'action')
+    .map(([key, col]) => [key, __(HEADINGS[col])]))
+
+const DEFAULT_COLUMNS = ['select', 'number', 'client', 'product_name', 'kind', 'state', 'update_ends_at', 'renewal', 'installs', 'features', 'action']
 const columns = ref([...DEFAULT_COLUMNS])
 
 // Report_columns keys currently selected in the ColumnSelector — this is what
@@ -201,25 +237,21 @@ function onColumnsChange(reportKeys) {
     columns.value = mapped.length ? mapped : [...DEFAULT_COLUMNS]
 }
 
+const STATE_BADGE = {
+    active: 'bg-success', past_due: 'bg-warning text-dark', suspended: 'bg-danger',
+    cancelled: 'bg-secondary', expired: 'bg-secondary', terminated: 'bg-danger',
+}
+const stateText = state => __(['past_due', 'suspended', 'cancelled'].includes(state) ? `message.billing_status_${state}` : `message.order_state_${state}`)
+const KIND_ICON = { self_hosted: 'fas fa-server', cloud: 'fas fa-cloud', service: 'fas fa-handshake' }
+const RENEWAL_HINT = { paused: 'message.order_renewal_paused_hint', manual: 'message.order_renewal_manual_hint' }
+const tip = (vnode, text) => text ? withDirectives(vnode, [[vTooltipDirective, text]]) : vnode
+const link = (to, text) => h(RouterLink, { to }, () => text)
+
 const tableOptions = reactive({
-    headings: {
-        select:        () => h('input', { type: 'checkbox', checked: allSelected.value, onChange: toggleAll }),
-        client:        __('message.contact'),
-        email:         __('message.email'),
-        mobile:        __('message.mobile'),
-        country:       __('message.country'),
-        number:        __('message.order_no'),
-        order_status:  __('message.order-status'),
-        product_name:  __('message.product'),
-        group:         __('message.group'),
-        plan:          __('message.plan'),
-        version:       __('message.version'),
-        agents:        __('message.agents'),
-        status:        __('message.installation_status'),
-        order_date:    __('message.order_date'),
-        update_ends_at: __('message.expiry'),
-        action:        __('message.actions'),
-    },
+    headings: computed(() => ({
+        select: () => h('input', { type: 'checkbox', checked: allSelected.value, onChange: toggleAll }),
+        ...Object.fromEntries(Object.entries(HEADINGS).map(([col, key]) => [col, __(key)])),
+    })),
 
     columnsClasses: {
         select: 'dt-select',
@@ -228,31 +260,34 @@ const tableOptions = reactive({
         mobile: 'dt-mobile',
         country: 'dt-country',
         number: 'dt-number',
-        order_status: 'dt-status',
         product_name: 'dt-name',
         group: 'dt-name',
         plan: 'dt-name',
+        kind: 'dt-status',
+        state: 'dt-status',
+        renewal: 'dt-status',
+        installs: 'dt-code',
+        features: 'dt-text',
         version: 'dt-code',
-        agents: 'dt-code',
-        status: 'dt-status',
         order_date: 'dt-date',
         update_ends_at: 'dt-date',
+        next_charge: 'dt-date',
         action: 'dt-action',
     },
 
-    templates: {
+    templates: computed(() => ({
         select:       (f, row) => h('input', { type: 'checkbox', checked: selectedOrders.value.includes(row.id), onChange: () => toggleRow(row.id) }),
+        // Name, and the email under it to tell customers apart.
         client:       (f, row) => {
             if (!row.user) return '—'
-            const fullName = `${row.user.first_name ?? ''} ${row.user.last_name ?? ''}`.trim()
+            const fullName = `${row.user.first_name ?? ''} ${row.user.last_name ?? ''}`.trim() || row.user.email
             // A deleted customer's page can't load ("user not found"), so show the name without a link.
-            if (fullName && row.user.deleted_at) return fullName
-            if (fullName && row.user.id) return h(RouterLink, { to: '/users/' + row.user.id }, () => fullName)
-            return '—'
+            const name = row.user.deleted_at || !row.user.id ? fullName : link('/users/' + row.user.id, fullName)
+            return name
         },
         email:        (f, row) => {
             if (row.user?.email && row.user?.deleted_at) return row.user.email
-            if (row.user?.email && row.user?.id) return h(RouterLink, { to: '/users/' + row.user.id }, () => row.user.email)
+            if (row.user?.email && row.user?.id) return link('/users/' + row.user.id, row.user.email)
             return '—'
         },
         mobile: (f, row) => {
@@ -261,37 +296,68 @@ const tableOptions = reactive({
             return code ? `+${code} ${row.user.mobile.trim()}` : row.user.mobile.trim()
         },
         country:      (f, row) => row.user?.country || '—',
-        number:       (f, row) => row.number && row.id ? h(RouterLink, { to: '/orders/' + row.id }, () => row.number) : '—',
-        order_status: (f, row) => row.order_status
-            ? h('span', { class: `badge ${{ Executed: 'bg-success', Terminated: 'bg-danger' }[row.order_status] ?? 'bg-secondary'}` }, row.order_status)
+        number:       (f, row) => row.number && row.id ? link('/orders/' + row.id, row.number) : '—',
+        product_name: (f, row) => row.product_name && row.product_id ? link('/products/' + row.product_id + '/edit', row.product_name) : (row.product_name || '—'),
+        group:        (f, row) => row.group && row.group_id ? link('/products/groups/' + row.group_id + '/edit', row.group) : (row.group || '—'),
+        plan:         (f, row) => row.plan && row.plan_id ? link('/products/plans/' + row.plan_id + '/edit', row.plan) : (row.plan || '—'),
+        kind:         (f, row) => h('span', { class: 'text-nowrap' }, [h('i', { class: `${KIND_ICON[row.kind]} text-muted me-1`, 'aria-hidden': 'true' }), __(`message.order_type_${row.kind}`)]),
+        state:        (f, row) => h('div', { class: 'd-flex flex-wrap gap-1 align-items-center' }, [
+            h('span', { class: `badge ${STATE_BADGE[row.state] ?? 'bg-secondary'}` }, stateText(row.state)),
+            row.is_trial ? h('span', { class: 'badge bg-info text-dark' }, __('message.order_trial')) : null,
+            row.cancel_at ? h('div', { class: 'small text-warning-emphasis w-100' }, __('message.order_cancels_on', { date: formatDate(row.cancel_at) })) : null,
+        ]),
+        // The day the term ends, and how far off it is.
+        update_ends_at: (f, row) => {
+            if (!row.update_ends_at) return '—'
+            const hint = dateHint({ ends_at: String(row.update_ends_at).slice(0, 10) })
+            return h('div', [formatDate(row.update_ends_at), hint ? h('div', { class: `small ${hint.class}` }, hint.text) : null])
+        },
+        renewal:      (f, row) => row.renewal
+            ? tip(h('span', { class: row.renewal === 'paused' ? 'text-warning-emphasis' : '' }, __(`message.order_renewal_${row.renewal}`)), RENEWAL_HINT[row.renewal] ? __(RENEWAL_HINT[row.renewal]) : '')
             : '—',
-        product_name: (f, row) => row.product_name && row.product_id ? h(RouterLink, { to: '/products/' + row.product_id + '/edit' }, () => row.product_name) : (row.product_name || '—'),
-        group:        (f, row) => row.group && row.group_id ? h(RouterLink, { to: '/products/groups/' + row.group_id + '/edit' }, () => row.group) : (row.group || '—'),
-        plan:         (f, row) => row.plan && row.plan_id ? h(RouterLink, { to: '/products/plans/' + row.plan_id + '/edit' }, () => row.plan) : (row.plan || '—'),
+        // Self-hosted: installs used of the limit. Cloud: its address. Service: nothing to install.
+        installs:     (f, row) => {
+            if (row.installs) {
+                const { used, limit } = row.installs
+                if (!limit) return __('message.order_installs_no_limit', { used })
+                return h('span', { class: used >= limit ? 'text-danger fw-semibold' : '' }, `${used} / ${limit}`)
+            }
+            return row.domain || '—'
+        },
+        next_charge:  (f, row) => row.next_charge ? formatDate(row.next_charge) : '—',
+        gateway:      (f, row) => row.gateway ? row.gateway.charAt(0).toUpperCase() + row.gateway.slice(1) : '—',
+        license_mode: (f, row) => row.license_mode ? __(`message.order_license_mode_${row.license_mode}`) : '—',
         version: (f, row) => {
             if (!row.versions?.length) return '—'
             return h('div', { class: 'd-flex flex-wrap gap-1' },
                 row.versions.map(({ version, active }) =>
-                    withDirectives(
-                        h('span', {
-                            class: `badge ${active ? 'bg-success' : 'bg-danger'}`,
-                            style: 'cursor:default',
-                        }, version),
-                        [[vTooltipDirective, active ? 'Active' : 'Inactive']]
-                    )
+                    tip(h('span', { class: `badge ${active ? 'bg-success' : 'bg-danger'}`, style: 'cursor:default' }, version), active ? 'Active' : 'Inactive')
                 )
             )
         },
-        agents:       (f, row) => row.agents ?? '—',
-        status:       (f, row) => h('span', { class: `badge ${row.installed ? 'bg-success' : 'bg-danger'}` },
-            __(row.installed ? 'message.order_installed' : 'message.order_not_installed')),
         order_date:   (f, row) => row.order_date ? formatDate(row.order_date) : '—',
-        update_ends_at: (f, row) => row.update_ends_at ? formatDate(row.update_ends_at) : '—',
+        // The first few features as chips; "+N more" opens all of them.
+        features: (f, row) => {
+            if (!row.features?.count) return '—'
+            const more = row.features.count - row.features.top.length
+            return h('div', { class: 'd-flex flex-wrap align-items-center gap-1' }, [
+                // The name in bold, its value (if any) in normal text: "Agents 10", "Live Chat"
+                ...row.features.top.map(({ label, value }) => h('span', {
+                    class: 'badge bg-light text-dark border fw-normal text-truncate',
+                    style: 'max-width: 100%',
+                    title: value ? `${label}: ${value}` : label,
+                }, [h('span', { class: 'fw-bold' }, label), value ? ` ${value}` : null])),
+                more > 0
+                    ? h('button', { type: 'button', class: 'btn btn-link btn-sm p-0 text-nowrap', onClick: () => { featuresOrder.value = row } }, __('message.order_features_more', { count: more }))
+                    : null,
+            ])
+        },
         action: (f, row) => h(OrderTableActions, { orderId: row.id, canRenew: !!row.can_renew, renewBlockedReason: row.renew_blocked_reason || '', baseUrl: baseUrl, showDelete: true }),
-    },
+    })),
 
-    sortable: ['client', 'email', 'mobile', 'country', 'number', 'order_status', 'product_name', 'group', 'plan', 'order_date', 'update_ends_at'],
+    sortable: ['client', 'email', 'mobile', 'country', 'number', 'product_name', 'group', 'plan', 'order_date', 'update_ends_at'],
     filterable: true,
+    searchPlaceholder: __('message.order_search_hint'),
 
     requestAdapter: makeRequestAdapter('created_at', activeFilters, { order_date: 'created_at' }),
 

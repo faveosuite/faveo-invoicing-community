@@ -134,6 +134,12 @@
                                     <span class="text-[13px] text-ink-3">{{ installLeft }}</span>
                                     <button type="button" :class="ui.linkBtn" @click="openTab('installations')">{{ __('message.order_install_view') }}</button>
                                 </div>
+                                <!-- Where it runs now, at a glance: the last seen first, the rest in the tab -->
+                                <div v-if="installsUsed" class="mt-3 text-[13px]">
+                                    <span class="font-semibold break-all text-ink-1" translate="no">{{ order.installations[0].domain || order.installations[0].ip }}</span>
+                                    <span :class="['ms-2', INSTALL_STATUS[order.installations[0].status].class]">{{ __(INSTALL_STATUS[order.installations[0].status].label) }}</span>
+                                    <span class="block text-ink-3">{{ installSeen(order.installations[0]) }}</span>
+                                </div>
                             </div>
 
                             <!-- Offline license: activate on the server first, then the files can be downloaded -->
@@ -361,6 +367,8 @@
                             </button>
                         </h2>
                         <p class="m-0 mb-3 text-[13px] text-ink-3">{{ installLeft }}.</p>
+                        <!-- No room left, and one of them looks unused: say which -->
+                        <p v-if="unusedInstall" class="m-0 mb-3 rounded-md bg-page px-3 py-2 text-[13px] text-ink-2">{{ __('message.order_install_remove_unused', { host: unusedInstall.domain || unusedInstall.ip }) }}</p>
                         <div v-if="installsUsed" class="overflow-x-auto rounded-lg border border-solid border-rule-soft">
                             <table class="w-full border-collapse text-[13px]">
                                 <thead class="bg-page">
@@ -368,6 +376,7 @@
                                         <th scope="col" :class="ui.th">{{ __('message.installation_path') }}</th>
                                         <th scope="col" :class="ui.th">{{ __('message.installation_ip') }}</th>
                                         <th scope="col" :class="ui.th">{{ __('message.version') }}</th>
+                                        <th scope="col" :class="ui.th" :title="__('message.order_install_status_hint_client')">{{ __('message.status') }}</th>
                                         <th scope="col" :class="ui.th">{{ __('message.last_active') }}</th>
                                         <th v-if="order.can_reissue" scope="col" :class="ui.th"><span class="sr-only">{{ __('message.actions') }}</span></th>
                                     </tr>
@@ -377,10 +386,11 @@
                                         <td :class="[ui.td, 'font-semibold break-all text-ink-1']" translate="no">{{ inst.domain || '—' }}</td>
                                         <td :class="[ui.td, 'tabular-nums']" translate="no">{{ inst.ip || '—' }}</td>
                                         <td :class="ui.td" translate="no">{{ inst.version || '—' }}</td>
-                                        <td :class="ui.td">{{ inst.last_active ? formatDate(inst.last_active) : '—' }}</td>
+                                        <td :class="ui.td"><span :class="INSTALL_STATUS[inst.status].class">{{ __(INSTALL_STATUS[inst.status].label) }}</span></td>
+                                        <td :class="ui.td">{{ inst.last_active ? formatDate(inst.last_active) : __('message.order_install_never_seen') }}</td>
                                         <td v-if="order.can_reissue" :class="[ui.td, 'text-end']">
                                             <!-- Frees just this spot -->
-                                            <button type="button" class="client-btn-alt client-btn-sm" @click="removingInstall = inst">
+                                            <button v-if="inst.status !== 'blocked'" type="button" class="client-btn-alt client-btn-sm" @click="removingInstall = inst">
                                                 {{ __('message.order_install_remove') }}<span class="sr-only">: {{ inst.domain || inst.ip }}</span>
                                             </button>
                                         </td>
@@ -689,6 +699,14 @@ const installLeft = computed(() => {
     const left = installLimit.value - installsUsed.value
     return left > 0 ? __('message.order_install_left', { count: left }) : __('message.order_install_none_left')
 })
+const INSTALL_STATUS = {
+    active:   { label: 'message.active',                class: `${ui.pill} bg-state-ok-bg text-state-ok-ink` },
+    inactive: { label: 'message.inactive',              class: `${ui.pill} bg-state-warn-bg text-state-warn-ink` },
+    blocked:  { label: 'message.order_install_blocked', class: `${ui.pill} bg-state-bad-bg text-state-bad-ink` },
+}
+const installSeen = inst => [inst.version, inst.last_active ? `${__('message.last_active')}: ${formatDate(inst.last_active)}` : __('message.order_install_never_seen')].filter(Boolean).join(' · ')
+const unusedInstall = computed(() => order.value?.can_reissue && installLimit.value && installsUsed.value >= installLimit.value
+    ? order.value.installations.findLast(i => i.status === 'inactive') : undefined)
 // The cloud domain is stored without a scheme.
 const cloudUrl = computed(() => {
     const d = cloud.value?.installation_path ?? ''
@@ -995,7 +1013,8 @@ async function reissueLicense() {
             component_name: 'client-page',
         })
         // Reissuing frees every installation.
-        order.value = { ...order.value, installations: [], installations_count: 0 }
+        const blocked = (order.value.installations ?? []).filter(i => i.status === 'blocked') // only an admin frees those
+        order.value = { ...order.value, installations: blocked, installations_count: blocked.length }
     } catch (e) {
         errorHandler(e, 'client-page')
     } finally {

@@ -1151,4 +1151,19 @@ class SettingsControllerTest extends DBTestCase
 
         $this->assertContains($response->status(), [200, 302, 400, 412, 500]);
     }
+
+    public function test_the_inactive_days_are_saved_and_used_at_once(): void
+    {
+        $this->getLoggedInUser('admin');
+        $this->withoutMiddleware();
+        \App\License\Models\Installation::activeSince(); // cached
+        $save = fn (mixed $days) => $this->patchJson('/settings/datetime-data', [
+            'timezone_id' => 1, 'date_format' => 'd-m-Y', 'time_format' => 'H:i', 'language' => 'en', 'default_currency' => 'USD', 'installation_inactive_days' => $days,
+        ]);
+
+        $save(1)->assertStatus(412); // installations check in about once a day
+        $save(20)->assertOk();
+
+        $this->assertSame(20, (int) round(\App\License\Models\Installation::activeSince()->diffInDays(now())));
+    }
 }

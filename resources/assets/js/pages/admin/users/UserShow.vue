@@ -198,12 +198,33 @@
                                 </div>
                             </li>
 
-                            <li v-if="user.skype" class="list-group-item">
+                            <li class="list-group-item">
                                 <div class="row">
                                     <div class="col-sm-5">
                                         <span class="d-inline-block mw-100 text-truncate mb-0 fw-semibold">{{ __('message.skype') }}</span>
                                     </div>
-                                    <div class="col-sm-7 text-end text-truncate" v-tooltip="user.skype">{{ user.skype }}</div>
+                                    <div class="col-sm-7 text-end nowrap-hidden">
+                                        <span class="d-inline-block text-truncate align-middle truncate-with-copy" v-tooltip="user.skype">{{ user.skype || '—' }}</span>
+                                        <a v-if="user.skype" href="javascript:;" v-tooltip="__('message.copy')" @click.prevent="copy('skype', user.skype)" class="align-middle">
+                                            <i class="far fa-copy"></i>
+                                        </a>
+                                        <span v-if="copied === 'skype'" class="copy-clip">{{ __('message.copied') || 'Copied' }}</span>
+                                    </div>
+                                </div>
+                            </li>
+
+                            <li class="list-group-item">
+                                <div class="row">
+                                    <div class="col-sm-5">
+                                        <span class="d-inline-block mw-100 text-truncate mb-0 fw-semibold" v-tooltip="__('message.microsoft_teams_id')">{{ __('message.microsoft_teams_id') }}</span>
+                                    </div>
+                                    <div class="col-sm-7 text-end nowrap-hidden">
+                                        <span class="d-inline-block text-truncate align-middle truncate-with-copy" v-tooltip="user.microsoft_teams_id">{{ user.microsoft_teams_id || '—' }}</span>
+                                        <a v-if="user.microsoft_teams_id" href="javascript:;" v-tooltip="__('message.copy')" @click.prevent="copy('microsoft_teams_id', user.microsoft_teams_id)" class="align-middle">
+                                            <i class="far fa-copy"></i>
+                                        </a>
+                                        <span v-if="copied === 'microsoft_teams_id'" class="copy-clip">{{ __('message.copied') || 'Copied' }}</span>
+                                    </div>
                                 </div>
                             </li>
 
@@ -662,12 +683,13 @@ function statusBadge(status, map) {
 
 // ── DataTable column definitions ──────────────────────────────────────────────
 
-const invoiceColumns = ['select', 'date', 'number', 'grand_total', 'paid', 'balance', 'status', 'type', 'action']
+const invoiceColumns = ['select', 'date', 'number', 'orders', 'grand_total', 'paid', 'balance', 'status', 'type', 'action']
 const invoiceOptions = {
     headings: {
         select:      () => h('input', { type: 'checkbox', checked: allInvSelected.value, onChange: toggleAllInvoices }),
         date:        __('message.date')       || 'Date',
         number:      __('message.invoice_no') || 'Invoice No',
+        orders:      __('message.order_no'),
         grand_total: __('message.total')      || 'Total',
         paid:        __('message.paid')       || 'Paid',
         balance:     __('message.balance')    || 'Balance',
@@ -679,6 +701,7 @@ const invoiceOptions = {
         select: 'dt-select',
         date: 'dt-date',
         number: 'dt-number',
+        orders: 'dt-number',
         grand_total: 'dt-amount',
         paid: 'dt-amount',
         balance: 'dt-amount',
@@ -689,13 +712,15 @@ const invoiceOptions = {
     templates: {
         select:      (_, row) => selectCheckbox(selInvoices, toggleInvoiceRow, row),
         number:      (_, row) => row.number && row.id ? h(RouterLink, { to: '/invoices/' + row.id }, () => row.number) : (row.number || '—'),
+        // Two invoices of the same day and amount are usually two orders: this tells them apart
+        orders:      (_, row) => row.orders?.length ? row.orders.flatMap((o, i) => [i ? ', ' : '', h(RouterLink, { to: '/orders/' + o.id }, () => o.number)]) : '—',
         date:        (_, row) => fmtDate(row.date),
         grand_total: (_, row) => formatMoney(row.grand_total, row.currency),
         paid:        (_, row) => formatMoney(row.paid, row.currency),
         balance:     (_, row) => h('span', { class: row.balance > 0 ? 'text-danger' : '' }, formatMoney(row.balance, row.currency)),
         status:      (_, row) => statusBadge(row.status, { success: 'bg-success', pending: 'bg-warning text-dark', 'partially paid': 'bg-info text-dark' }),
         type:        (_, row) => invoiceTypeBadge(row.type),
-        action:      (_, row) => h(InvoiceTableActions, { invoiceId: row.id, isExecuted: !!row.is_executed, isPaid: ['Paid', 'Success'].includes(row.status), showDelete: true, componentName: COMPONENT }),
+        action:      (_, row) => h(InvoiceTableActions, { invoiceId: row.id, userId, isExecuted: !!row.is_executed, isPaid: ['Paid', 'Success'].includes(row.status), showDelete: true, componentName: COMPONENT }),
     },
     sortable:   ['date', 'number', 'grand_total', 'status'],
     filterable: true,

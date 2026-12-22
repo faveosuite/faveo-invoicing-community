@@ -13,6 +13,7 @@ use Override;
  * @property int $id
  * @property int $product_id
  * @property int|null $version_id
+ * @property string|null $license_code
  * @property string $callback_type
  * @property string|null $callback_ip
  * @property string|null $callback_path
@@ -46,6 +47,7 @@ class VersionCallback extends Model
     protected $fillable = [
         'product_id',
         'version_id',
+        'license_code',
         'callback_type',
         'callback_ip',
         'callback_path',
@@ -67,6 +69,14 @@ class VersionCallback extends Model
     public function version(): BelongsTo
     {
         return $this->belongsTo(ProductUpload::class, 'version_id');
+    }
+
+    /**
+     * @return BelongsTo<License, $this>
+     */
+    public function license(): BelongsTo
+    {
+        return $this->belongsTo(License::class, 'license_code', 'license_code');
     }
 
     #[Override]

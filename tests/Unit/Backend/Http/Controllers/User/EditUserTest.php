@@ -19,4 +19,24 @@ class EditUserTest extends TestCase
             'manager' => 'Ashutosh', 'timezone_id' => $user->timezone_id, ]);
         $this->assertDatabaseHas('users', ['id' => $user->id]);
     }
+
+    public function test_the_teams_id_is_saved_beside_the_skype_id(): void
+    {
+        $this->withoutMiddleware();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $user = User::factory()->create(['skype' => 'old.skype']);
+        $details = [
+            'first_name' => 'A', 'last_name' => 'B', 'email' => $user->email, 'user_name' => $user->user_name, 'company' => 'C',
+            'address' => 'D', 'mobile' => '9876543210', 'mobile_code' => '91', 'mobile_country_iso' => 'IN', 'country' => 'IN',
+            'timezone_id' => $user->timezone_id, 'zip' => '560038', 'role' => 'user', 'skype' => 'old.skype',
+        ];
+
+        $this->patchJson('/user/'.$user->id, [...$details, 'microsoft_teams_id' => 'a@teams.test'])->assertOk();
+
+        $this->getJson('/user/'.$user->id)->assertOk()
+            ->assertJsonPath('data.skype', 'old.skype')
+            ->assertJsonPath('data.microsoft_teams_id', 'a@teams.test');
+
+        $this->patchJson('/user/'.$user->id, [...$details, 'microsoft_teams_id' => str_repeat('x', 256)])->assertStatus(412)->assertJsonStructure(['message' => ['microsoft_teams_id']]);
+    }
 }

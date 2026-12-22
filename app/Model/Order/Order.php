@@ -237,13 +237,24 @@ class Order extends BaseModel
 
     /**
      * The order's latest invoice when it isn't fully paid — renewing on top of it would bill
-     * the customer twice. Shared by the admin renew button and the renew endpoint.
+     * the customer twice. A cancelled (void) one is not owed, so it doesn't count. Shared by the admin renew button and the renew endpoint.
      */
     public function latestUnpaidInvoice(): ?Invoice
     {
-        $invoice = $this->planInvoices()->latest('invoices.id')->first();
+        $invoice = $this->planInvoices()->where('invoices.status', '!=', 'void')->latest('invoices.id')->first();
 
         return $invoice && strcasecmp((string) $invoice->status, 'Success') !== 0 ? $invoice : null;
+    }
+
+    /** A renewal of this order made or paid in the last 24 hours: renewing again is usually a mistake. */
+    public function renewedInLastDay(): ?Invoice
+    {
+        $since = now()->subDay();
+
+        return $this->planInvoices()->where('invoices.is_renewed', 1)->whereNull('invoices.metadata->type')->where('invoices.status', 'success')
+            ->where(fn ($q) => $q->where('invoices.created_at', '>=', $since)
+                ->orWhereHas('payments', fn ($p) => $p->where('payments.created_at', '>=', $since)))
+            ->latest('invoices.id')->first();
     }
 
     /**
@@ -308,13 +319,82 @@ class Order extends BaseModel
         };
     }
 
+    /** The states the admin order list shows and filters by ({@see listState()}). */
+    public const array LIST_STATES = ['active', 'past_due', 'suspended', 'cancelled', 'expired', 'terminated'];
+
+    /**
+     * The order's state for the admin order list: state() with the payment states the billing
+     * engine adds. Terminated first; then a renewal that is unpaid (past due, still running) or
+     * unpaid past grace (suspended), a subscription the customer ended (cancelled), a term that is
+     * over (expired); otherwise active. An order without a subscription is active, as in state().
+     *
+     * @return 'active'|'past_due'|'suspended'|'cancelled'|'expired'|'terminated'
+     */
+    public function listState(): string
+    {
+        $status = $this->subscription?->billing_status;
+
+        return match (true) {
+            $this->order_status === 'Terminated' => 'terminated',
+            $status === \App\Billing\Subscriptions\BillingStatus::Suspended => 'suspended',
+            $status === \App\Billing\Subscriptions\BillingStatus::PastDue => 'past_due',
+            $status === \App\Billing\Subscriptions\BillingStatus::Cancelled => 'cancelled',
+            $status === \App\Billing\Subscriptions\BillingStatus::Expired,
+            (bool) $this->subscription?->termEndsAt()?->isPast() => 'expired',
+            default => 'active',
+        };
+    }
+
+    /**
+     * Same rule as listState(), as a query.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeInListState(Builder $query, string $state): void
+    {
+        $subscriptions = fn () => Subscription::query()->select('order_id');
+        $termOver = Subscription::termEndSql().' < ?';
+        $unpaid = ['past_due', 'suspended', 'cancelled'];
+        $notTerminated = fn () => $query->where(fn ($q) => $q->whereNull('orders.order_status')->orWhere('orders.order_status', '!=', 'Terminated'));
+
+        match ($state) {
+            'terminated' => $query->where('orders.order_status', 'Terminated'),
+            'past_due', 'suspended', 'cancelled' => $notTerminated()->whereIn('orders.id', $subscriptions()->where('billing_status', $state)),
+            'expired' => $notTerminated()->whereIn('orders.id', $subscriptions()
+                ->where(fn ($q) => $q->whereNull('billing_status')->orWhereNotIn('billing_status', $unpaid))
+                ->where(fn ($q) => $q->where('billing_status', 'expired')->orWhereRaw($termOver, [now()]))),
+            'active' => $notTerminated()->whereNotIn('orders.id', $subscriptions()
+                ->where(fn ($q) => $q->whereIn('billing_status', [...$unpaid, 'expired'])->orWhereRaw($termOver, [now()]))),
+            default => null,
+        };
+    }
+
+    /**
+     * Orders of one kind ({@see kind()}), as a query.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeOfKind(Builder $query, string $kind): void
+    {
+        $cloud = cloudPopupProducts();
+        $licensed = Product::where('issues_license', true)->select('id');
+
+        match ($kind) {
+            'cloud' => $query->whereIn('orders.product', $cloud),
+            // An order whose product is gone issues no license either.
+            'service' => $query->where(fn ($q) => $q->whereNull('orders.product')
+                ->orWhere(fn ($q) => $q->whereNotIn('orders.product', $cloud)->whereNotIn('orders.product', $licensed))),
+            'self_hosted' => $query->whereNotIn('orders.product', $cloud)->whereIn('orders.product', $licensed),
+            default => null,
+        };
+    }
+
     /**
      * Where the order's product is installed now: the installs its license limit counts, for both
      * the admin and the client page. Plugin installs on the same server are left out (they don't
-     * take a slot). Version and last check-in come from the install log for the same IP; most
-     * recently seen first. Servers that only appear in the log are history, not current installs.
+     * take a slot). One per place, most recently seen first. Servers that only appear in the log are history, not current installs.
      *
-     * @return array<int, array{id: int, domain: string|null, ip: string|null, version: string|null, active: bool, last_active: \Illuminate\Support\Carbon|null}>
+     * @return array<int, array{id: int, domain: string|null, ip: string|null, version: string|null, status: string, last_active: \Illuminate\Support\Carbon|null}>
      */
     public function currentInstalls(): array
     {
@@ -322,49 +402,37 @@ class Order extends BaseModel
         if ($codes === []) {
             return [];
         }
-        $logs = InstallationLog::whereIn('license_code', $codes)
-            ->orderByDesc('installation_last_active_date')
-            ->get(['installation_ip', 'version_number', 'installation_last_active_date']);
 
-        return Installation::whereIn('license_code', $codes)
+        return array_values(Installation::onePerPlace(Installation::whereIn('license_code', $codes)
             ->where('product_id', $this->getRawOriginal('product'))
-            ->get(['id', 'installation_domain', 'installation_ip', 'version'])
-            ->map(function (Installation $install) use ($logs): array {
-                $log = $logs->firstWhere('installation_ip', $install->installation_ip);
-
-                return [
-                    'id' => $install->id,
-                    'domain' => $install->installation_domain,
-                    'ip' => $install->installation_ip,
-                    'version' => $log->version_number ?? $install->version,
-                    'active' => $log?->isActive() ?? false,
-                    'last_active' => $log?->installation_last_active_date,
-                ];
-            })
-            ->sortByDesc('last_active')
-            ->values()
-            ->all();
+            ->get())
+            ->map(fn (Installation $install): array => [
+                'id' => $install->id,
+                'domain' => $install->installation_domain,
+                'ip' => $install->installation_ip,
+                'version' => $install->version,
+                'status' => $install->activity(),
+                'last_active' => $install->last_check_in,
+            ])->all());
     }
 
     /**
      * Frees one installation's spot so the license can be installed somewhere else: removes it and
      * the plugin installs on the same server, and lets go of the license's domain/IP binding when it
      * pointed there. The install log stays as history. Null when the install isn't this order's.
-     * Used by the admin's Unbind and the customer's Remove alike.
+     * Used by the admin's Unbind and the customer's Remove alike; a customer can't remove one an admin
+     * blocked, as activating it again would let it back in.
      */
-    public function removeInstall(int $installationId): ?Installation
+    public function removeInstall(int $installationId, bool $evenBlocked = true): ?Installation
     {
         $codes = License::where('license_order_number', $this->number)->pluck('license_code')->filter()->all();
         $install = Installation::whereKey($installationId)->whereIn('license_code', $codes)->first();
-        if (! $install) {
+        if (! $install || (! $evenBlocked && $install->samePlace()->where('installation_status', '!=', 1)->exists())) {
             return null;
         }
 
         DB::transaction(function () use ($install): void {
-            Installation::where('license_code', $install->license_code)
-                ->where(fn ($q) => $q->whereKey($install->id)
-                    ->orWhere(fn ($plugins) => $plugins->where('installation_ip', $install->installation_ip)->where('product_id', '!=', $install->product_id)))
-                ->delete();
+            $install->samePlace()->delete();
 
             // A license tied to that server would refuse every other one.
             License::where('license_code', $install->license_code)

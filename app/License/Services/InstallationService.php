@@ -2,6 +2,7 @@
 
 namespace App\License\Services;
 
+use App\License\Helpers\LicenseHelper;
 use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use Illuminate\Support\Collection;
@@ -9,29 +10,30 @@ use Illuminate\Support\Collection;
 class InstallationService
 {
     /**
-     * Register a new installation.
-     * Original matches on product_id + license_code/client_id + IP + domain + hash.
-     * Uses product_id + installation_ip + installation_domain as the unique key
-     * so the same license can have multiple installations on different domains.
+     * Register an installation, or refresh the one already at this place (LicenseHelper::installationPlace):
+     * a real domain whose server got a new IP keeps its installation instead of using up another one.
      *
      * @param  array<mixed>  $data
      */
     public function register(array $data): Installation
     {
-        return Installation::updateOrCreate(
-            [
-                'product_id' => $data['product_id'],
-                'license_code' => $data['license_code'],
-                'installation_ip' => $data['installation_ip'] ?? request()->ip(),
-                'installation_domain' => $data['installation_domain'] ?? null,
-            ],
-            [
-                'user_id' => $data['user_id'],
-                'installation_date' => $data['installation_date'] ?? now(),
-                'installation_status' => $data['installation_status'] ?? 1,
-                'installation_hash' => $data['installation_hash'] ?? null,
-            ]
-        );
+        $ip = $data['installation_ip'] ?? request()->ip();
+        $domain = $data['installation_domain'] ?? null;
+        $key = ['product_id' => $data['product_id'], 'license_code' => $data['license_code'], 'installation_domain' => $domain];
+
+        $installation = Installation::where($key)->where('installation_ip', $ip)->first()
+            ?? (LicenseHelper::isPublicDomain($domain) ? Installation::where($key)->latest('installation_date')->first() : null)
+            ?? new Installation($key);
+
+        $installation->fill([
+            'installation_ip' => $ip,
+            'user_id' => $data['user_id'],
+            'installation_date' => $data['installation_date'] ?? now(),
+            'installation_status' => $data['installation_status'] ?? 1,
+            'installation_hash' => $data['installation_hash'] ?? null,
+        ])->save();
+
+        return $installation;
     }
 
     /**
@@ -44,15 +46,10 @@ class InstallationService
      */
     public function updateLogs(array $data): array
     {
-        $domain = $data['root_url'] ?? $data['installation_domain'] ?? '';
-        // Extract raw domain
-        if (! empty($domain)) {
-            $scheme = parse_url((string) $domain, PHP_URL_SCHEME);
-            if (empty($scheme)) {
-                $domain = 'http://'.$domain;
-            }
-
-            $domain = str_ireplace('www.', '', parse_url((string) $domain, PHP_URL_HOST) ?? $domain);
+        $domain = (string) ($data['root_url'] ?? $data['installation_domain'] ?? '');
+        if ($domain !== '') {
+            // The full address, as installations keep it: two installs on one website are two places.
+            $domain = LicenseHelper::installationDomain(parse_url($domain, PHP_URL_SCHEME) ? $domain : 'http://'.$domain);
         }
 
         InstallationLog::updateOrCreate(
@@ -61,7 +58,7 @@ class InstallationService
                 'installation_domain' => $domain,
             ],
             [
-                'version_number' => $data['version_number'] ?? null,
+                ...(empty($data['version_number']) ? [] : ['version_number' => $data['version_number']]), // keep the last known one
                 'installation_ip' => $data['installation_ip'] ?? request()->ip(),
                 'installation_status' => 1,
                 'installation_last_active_date' => now(),
@@ -93,11 +90,14 @@ class InstallationService
      * re-install on a new domain — the install limit check counts rows
      * regardless of installation_status, so they must be deleted, not deactivated.
      *
+     * @param  bool  $keepBlocked  leave the ones an admin blocked, or a reset would let them in again
      * @return int Number of deleted rows.
      */
-    public function deleteByLicenseCode(string $licenseCode): int
+    public function deleteByLicenseCode(string $licenseCode, bool $keepBlocked = false): int
     {
-        return Installation::where('license_code', $licenseCode)->delete();
+        return Installation::where('license_code', $licenseCode)
+            ->when($keepBlocked, fn ($query) => $query->where('installation_status', 1))
+            ->delete();
     }
 
     /**

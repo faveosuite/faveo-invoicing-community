@@ -78,15 +78,16 @@
                     </div>
                 </section>
 
-                <!-- Lines. Fixed column widths; on phones only item and amount stay, with "qty × price" under the item. -->
+                <!-- Lines. Fixed column widths; on phones only item and amount stay, with the plan and "qty × price" under the item. -->
                 <table class="w-full table-fixed border-separate border-spacing-0 text-start text-[13px]" :aria-label="__('message.invoice')">
                     <thead class="text-ink-3">
                         <tr>
                             <th :class="[th, 'w-[6%] rounded-s-md text-start max-sm:hidden']">#</th>
-                            <th :class="[th, 'w-[44%] text-start max-sm:rounded-s-md']">{{ __('message.item') }}</th>
-                            <th :class="[th, 'w-[12%] text-center max-sm:hidden']">{{ __('message.qty') }}</th>
-                            <th :class="[th, 'w-[19%] text-end max-sm:hidden']">{{ __('message.unit_price') }}</th>
-                            <th :class="[th, 'w-[19%] rounded-e-md text-end']">{{ __('message.amount') }}</th>
+                            <th :class="[th, 'w-[29%] text-start max-sm:w-auto max-sm:rounded-s-md']">{{ __('message.item') }}</th>
+                            <th :class="[th, 'w-[23%] text-start max-sm:hidden']">{{ __('message.plan') }}</th>
+                            <th :class="[th, 'w-[8%] text-center max-sm:hidden']">{{ __('message.qty') }}</th>
+                            <th :class="[th, 'w-[17%] text-end max-sm:hidden']">{{ __('message.unit_price') }}</th>
+                            <th :class="[th, 'w-[17%] rounded-e-md text-end max-sm:w-[35%]']">{{ __('message.amount') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -94,17 +95,19 @@
                             <td :class="[td, 'max-sm:hidden']">{{ n + 1 }}</td>
                             <td :class="[td, 'break-words']">
                                 <strong class="text-ink-1">{{ item.product_name }}</strong>
+                                <span v-if="item.plan?.name" class="mt-0.5 block text-[12px] text-ink-3 sm:hidden">{{ item.plan.name }}</span>
                                 <!-- Add-ons charged on this line -->
                                 <span v-for="e in (item.extras || [])" :key="e.entitlement_id" class="mt-0.5 block text-[12px] text-ink-3">+ {{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></span>
                                 <RouterLink v-if="item.order" :to="`/my-order/${item.order.id}`" class="mt-1 block text-[12px] text-portal-header no-underline hover:underline" translate="no">{{ __('message.order_no') }} #{{ item.order.number }}</RouterLink>
                                 <span class="mt-1 block text-ink-3 sm:hidden">{{ item.quantity }} × {{ item.regular_price_formatted }}</span>
                             </td>
+                            <td :class="[td, 'break-words max-sm:hidden']">{{ item.plan?.name || '—' }}</td>
                             <td :class="[td, 'text-center max-sm:hidden']">{{ item.quantity }}</td>
                             <td :class="[td, 'text-end max-sm:hidden']">{{ item.regular_price_formatted }}</td>
                             <td :class="[td, 'text-end font-semibold whitespace-nowrap text-ink-1']">{{ item.subtotal_formatted }}</td>
                         </tr>
                         <tr v-if="!items?.length">
-                            <td colspan="5" class="px-3 py-6 text-center text-ink-4">{{ __('message.no_items_found') }}</td>
+                            <td colspan="6" class="px-3 py-6 text-center text-ink-4">{{ __('message.no_items_found') }}</td>
                         </tr>
                     </tbody>
                 </table>

@@ -115,7 +115,7 @@ Route::middleware('installAgora')->group(function (): void {
     Route::post('v1/checkUpdatesExpiry', [HomeController::class, 'checkUpdatesExpiry']);
     Route::post('update/lic-code', [HomeController::class, 'updateLicenseCode']);
     Route::get('new-version-available', [HomeController::class, 'isNewVersionAvailable']);
-    Route::post('renewurl', [HomeController::class, 'renewurl']);
+    Route::post('renewurl', [HomeController::class, 'renewurl'])->middleware('throttle:30,1');
 
     Route::get('verify/third-party-token', [TenantController::class, 'verifyThirdPartyToken']);
     Route::get('pricing/data', [HomeController::class, 'getPricingData'])->middleware('throttle:60,1');
@@ -442,6 +442,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('product/upload/{productId}/', [ProductController::class, 'productUploadCreate']);
         Route::post('product/upload-build/apply', [ProductController::class, 'applyBuildToProducts']);
         Route::delete('product/upload', [ProductController::class, 'deleteBulkProductUploads']);
+        Route::post('product/upload-delete-info', [ProductController::class, 'versionDeleteInfo']);
         Route::get('product/download/{id}/{release?}', [ProductController::class, 'adminDownload'])->middleware('downloadStarted');
         Route::post('get-price', [ProductController::class, 'getPrice']);
         Route::post('chunkupload', [ProductController::class, 'uploadFile']);
@@ -473,7 +474,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::delete('order/{orderId}/installations/{installationId}', [OrderController::class, 'unbindInstallation'])->whereNumber(['orderId', 'installationId']);
         Route::get('export-orders', [OrderController::class, 'exportOrders'])->name('export-orders');
         Route::post('update-license-details', [BaseOrderController::class, 'updateLicenseDetails']);
-        Route::post('admin/renew/{id}', [RenewController::class, 'renew']); // extends dates immediately
+        Route::post('admin/renew/{id}', [RenewController::class, 'renew'])->middleware('form.once'); // extends dates immediately
         Route::post('switch-license-mode', [LocalizedLicenseController::class, 'chooseLicenseMode']);
         Route::get('LocalizedLicense/downloadLicense/{orderNo}/{productId?}', [LocalizedLicenseController::class, 'downloadFileAdmin']);
         Route::get('localized-license/orders', [LocalizedLicenseController::class, 'listFileModeOrders']);
@@ -483,12 +484,12 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('invoices', [InvoiceController::class, 'getInvoices']);
         Route::delete('invoices', [InvoiceController::class, 'deleteBulkInvoices']);
         Route::post('invoices/{id}/execute', [InvoiceController::class, 'executeInvoice']);
-        Route::post('generate/invoice/{user_id?}', [InvoiceController::class, 'invoiceGenerateByForm']);
+        Route::post('generate/invoice/{user_id?}', [InvoiceController::class, 'invoiceGenerateByForm'])->middleware('form.once');
         Route::get('export-invoices', [InvoiceController::class, 'exportInvoices'])->name('export-invoices');
         Route::delete('payments', [InvoiceController::class, 'deleteBulkPayments']);
         Route::get('newPayment/receive', [InvoiceController::class, 'newPayment']);
         Route::post('newPayment/receive/{clientid}', [InvoiceController::class, 'postNewPayment']);
-        Route::post('newMultiplePayment/receive/{clientid}', [InvoiceController::class, 'postNewMultiplePayment']);
+        Route::post('newMultiplePayment/receive/{clientid}', [InvoiceController::class, 'postNewMultiplePayment'])->middleware('form.once');
         Route::post('newMultiplePayment/update/{clientid}', [InvoiceController::class, 'updateNewMultiplePayment']);
         Route::get('payments/{id}/edit', [InvoiceController::class, 'paymentEditById']);
         Route::post('payments/{id}/apply', [InvoiceController::class, 'applyPaymentToInvoices']);

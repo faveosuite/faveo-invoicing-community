@@ -1039,7 +1039,7 @@ class ClientController extends BaseClientController
         if ($access->denied()) {
             return deniedResponse($access);
         }
-        $install = $order->removeInstall($installationId);
+        $install = $order->removeInstall($installationId, evenBlocked: false);
         if (! $install) {
             return errorResponse(__('message.record_not_found'), 404);
         }

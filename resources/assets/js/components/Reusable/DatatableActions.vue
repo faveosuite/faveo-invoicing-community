@@ -67,7 +67,7 @@
                          :onClose="onClose" :showModal="showModal"
                          :deleteUrl="data.delete_url"
                          :deleteData="computedDeleteData"
-                         :title="data.modalTitle ? trans(data.modalTitle) : trans('delete')"
+                         :title="data.modalTitle ? trans(data.modalTitle) : __('message.delete')"
                          :message="data.modalMessage ? trans(data.modalMessage) : trans('are_you_sure')"
                          :componentName="alert"
                          :method="data.method" />

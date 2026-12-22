@@ -635,29 +635,52 @@ class EntitlementService
     }
 
     /**
-     * Re-copies the plan's current values onto every live license on it. Returns how many
-     * licenses were updated. Overrides are kept.
+     * Re-copies the plan's current values onto every live order on it: delivered to the order's
+     * license, or kept on its subscription when it has none (a service, or an old order without a
+     * license). Returns how many orders were updated. Overrides are kept.
      */
-    public function applyPlanToLicenses(Plan $plan): int
+    public function applyPlanToOrders(Plan $plan): int
     {
         $values = $this->forPlan((int) $plan->product, $plan->id);
         $count = 0;
 
-        // ponytail: one write per license; batch per chunk if plans grow to tens of thousands of licenses.
-        $this->liveLicenses($plan)
-            ->each(function (License $license) use ($values, &$count): void {
-                // Agents stay as bought: the license code carries them and the customer paid for that count.
-                $kept = $values;
+        // ponytail: one write per order; batch per chunk if plans grow to tens of thousands of orders.
+        $apply = function (License|Subscription $owner) use ($values, &$count): void {
+            // Agents stay as bought: the license code carries them and the customer paid for that count.
+            // An order that never got them takes the plan's.
+            $kept = $values;
+            $current = $this->current($owner, Grant::PLAN);
+            if (array_key_exists(self::AGENTS, $current)) {
+                $kept[self::AGENTS] = $current[self::AGENTS]['value'];
+            } elseif ($owner instanceof License) {
                 unset($kept[self::AGENTS]);
-                $current = $this->current($license, Grant::PLAN);
-                if (array_key_exists(self::AGENTS, $current)) {
-                    $kept[self::AGENTS] = $current[self::AGENTS]['value'];
-                }
-                $this->bumpIf($license, $this->writePlan($license, $kept));
-                $count++;
-            });
+            }
+            $this->bumpIf($owner, $this->writePlan($owner, $kept));
+            $count++;
+        };
+        $this->liveLicenses($plan)->each($apply);
+        $this->liveUnlicensed($plan)->each($apply);
 
         return $count;
+    }
+
+    /** How many live orders a plan update reaches ({@see applyPlanToOrders()}). */
+    public function liveOrderCount(Plan $plan): int
+    {
+        return $this->liveLicenses($plan)->count() + $this->liveUnlicensed($plan)->count();
+    }
+
+    /**
+     * Subscriptions on the plan whose order isn't terminated and has no license.
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<Subscription>
+     */
+    private function liveUnlicensed(Plan $plan): \Illuminate\Database\Eloquent\Builder
+    {
+        return Subscription::where('plan_id', $plan->id)
+            ->whereIn('order_id', Order::where('order_status', '!=', 'Terminated')
+                ->whereNotIn('number', License::whereNotNull('license_order_number')->select('license_order_number'))
+                ->select('id'));
     }
 
     /**
@@ -807,6 +830,7 @@ class EntitlementService
                 'source' => $source, 'ends_at' => $row['ends_at'], 'created_at' => $now, 'updated_at' => $now,
             ], array_keys($rows), $rows));
         });
+        resolve(OrderFeatures::class)->refreshFor($owner); // the order list searches the saved copy
 
         return true;
     }
@@ -852,6 +876,7 @@ class EntitlementService
     public function changed(License $license): void
     {
         $this->bumpIf($license, true);
+        resolve(OrderFeatures::class)->refreshFor($license); // agents live in the code
     }
 
     /** A product compares versions to tell a newer record, so every change to a license counts one up. */

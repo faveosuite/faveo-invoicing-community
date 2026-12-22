@@ -3,6 +3,7 @@
 namespace App\Model\Order;
 
 use App\BaseModel;
+use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
@@ -122,6 +123,16 @@ class InvoiceItem extends BaseModel
         }
 
         return strtolower($domain);
+    }
+
+    /**
+     * The plan bought; null on add-on lines and when the plan was deleted since.
+     *
+     * @return BelongsTo<Plan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'plan_id');
     }
 
     /**

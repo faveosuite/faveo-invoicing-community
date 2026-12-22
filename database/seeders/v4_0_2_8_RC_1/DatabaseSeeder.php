@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Database\Seeders\v4_0_2_8_RC_1;
 
 use App\Http\Controllers\Common\PhpMailController;
+use App\License\Helpers\LicenseHelper;
+use App\License\Models\Installation;
 use App\License\Models\License;
+use App\License\Models\LicenseReport;
 use App\Model\Mailjob\Condition;
 use App\Model\Notify\NotifyChannel;
 use App\Model\Notify\NotifyShortcode;
@@ -26,6 +29,7 @@ use App\Services\EmailCatalog;
 use App\Services\EntitlementService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -63,12 +67,122 @@ class DatabaseSeeder extends Seeder
         $this->moveTemplatesToNotify(); // before the catalog: it brings over admins' reply-to addresses
         $this->seedEmailCatalog();
         $this->seedInvoiceReminderTask();
+        $this->seedReleaseFilesTask();
         $this->removeOldAutoRenewalReminderTask();
+        $this->tidyLicenseLogs();
+        $this->fillInstallationActivity(); // after the logs: it matches check-ins by their address
         $this->backfillBillingColumns(); // before moving auto-renewals: they need each subscription's period
         $this->moveLegacyAutoRenewals(); // after the templates: it sends auto-renewal emails
         $this->quantityOnlyForServices();
+        $this->seedOrderListColumns();
+        $this->seedInstallationListColumns();
+        $this->seedProductListColumns();
+        $this->tidyLicenseListColumns();
+        $this->clearPlaceholderDefaultPage();
+        $this->grantPlanFeaturesToUnlicensedOrders();
+        $this->fillOrderFeatures(); // after every step that changes features
         $this->dropSubscriptionDateColumns(); // last: earlier steps read them
         $this->dropLicenseDateColumns();
+    }
+
+    /**
+     * Orders without a license (services, old orders) that never got their plan's features: a plan
+     * update used to reach licensed orders only. They get them now, as a new order would.
+     */
+    private function grantPlanFeaturesToUnlicensedOrders(): void
+    {
+        $subscriptions = Subscription::whereNotNull('plan_id')
+            ->whereIn('order_id', Order::where('order_status', '!=', 'Terminated')
+                ->whereNotIn('number', License::whereNotNull('license_order_number')->select('license_order_number'))
+                ->select('id'))
+            ->whereIn('plan_id', DB::table('plan_entitlements as pe')->join('entitlements as e', 'e.id', '=', 'pe.entitlement_id')
+                ->where('e.type', '!=', 'date')->select('pe.plan_id'))
+            ->whereNotIn('id', Grant::where('source', Grant::PLAN)->whereNotNull('subscription_id')->select('subscription_id'))
+            ->get();
+
+        foreach ($subscriptions as $subscription) {
+            resolve(EntitlementService::class)->grant($subscription, (int) $subscription->plan_id);
+        }
+        $this->command?->info("Plan features given to {$subscriptions->count()} order(s) without a license");
+    }
+
+    /** "My Invoices" used to be saved as page 1, which is also a real page's id: save it as 0. */
+    private function clearPlaceholderDefaultPage(): void
+    {
+        DB::table('default_pages')->where('page_id', 1)->where('page_url', 'like', '%/my-invoices')->update(['page_id' => 0]);
+    }
+
+    /** The order list's feature filter searches a saved copy of each order's features: build it once. */
+    private function fillOrderFeatures(): void
+    {
+        $count = resolve(\App\Services\OrderFeatures::class)->refreshAll();
+        $this->command?->info("Saved the features of {$count} order(s) for the order list filter");
+    }
+
+    /**
+     * The admin order list's columns, in the order the list shows them: Agents (from the key
+     * digits), Order Status (always "Executed") and Installation Status give way to Kind, State,
+     * Renewal and Installs. The set is rewritten in this order, so the saved column choices of the
+     * old set are dropped: admins start from the new defaults. Runs once: skipped when Kind exists.
+     */
+    private function seedOrderListColumns(): void
+    {
+        if (DB::table('report_columns')->where('type', 'orders')->where('key', 'features')->exists()) {
+            return;
+        }
+
+        $defaults = ['checkbox', 'number', 'client', 'product_name', 'kind', 'state', 'update_ends_at', 'renewal', 'installs', 'features', 'action'];
+        $keys = ['checkbox', 'number', 'client', 'product_name', 'kind', 'state', 'update_ends_at', 'renewal', 'installs', 'features',
+            'order_date', 'next_charge', 'gateway', 'version', 'license_mode', 'plan_name', 'group_name', 'email', 'mobile', 'country', 'action'];
+
+        DB::transaction(function () use ($keys, $defaults): void {
+            $old = DB::table('report_columns')->where('type', 'orders')->pluck('id');
+            DB::table('users_link_reports')->whereIn('column_id', $old)->delete();
+            DB::table('report_columns')->whereIn('id', $old)->delete();
+            DB::table('report_columns')->insert(array_map(fn (string $key): array => [
+                'key' => $key, 'label' => $key, 'type' => 'orders', 'default' => in_array($key, $defaults, true) ? '1' : '0',
+                'created_at' => now(), 'updated_at' => now(),
+            ], $keys));
+        });
+    }
+
+    /** The installations list's columns, in the order it shows them. Safe to run again. */
+    public function seedInstallationListColumns(): void
+    {
+        $this->saveListColumns('installations', ['installation_domain', 'product_title', 'order_number', 'client_email', 'version', 'last_check_in', 'activity'],
+            ['installation_ip', 'license', 'installation_date'], 'actions');
+    }
+
+    /** Column choices for the products, plans, coupons, product groups and suspended users lists. Safe to run again. */
+    public function seedProductListColumns(): void
+    {
+        $this->saveListColumns('products', ['select', 'name', 'image', 'group', 'kind', 'store'], ['product_sku', 'created_at']);
+        $this->saveListColumns('plans', ['name', 'group', 'terms', 'currencies', 'warnings']);
+        $this->saveListColumns('coupons', ['select', 'code', 'type', 'value', 'products', 'uses', 'expiry', 'state'], ['start', 'created_at']);
+        $this->saveListColumns('product_groups', ['select', 'name', 'products_count', 'store'], ['created_at']);
+        $this->saveListColumns('suspended_users', ['select', 'name', 'email', 'mobile', 'country', 'deleted_at'], ['created_at']);
+    }
+
+    /**
+     * @param  list<string>  $shown
+     * @param  list<string>  $hidden  offered, but off until the admin picks them
+     */
+    private function saveListColumns(string $type, array $shown, array $hidden = [], string $actions = 'action'): void
+    {
+        foreach ([...$shown, ...$hidden, $actions] as $key) {
+            DB::table('report_columns')->updateOrInsert(['type' => $type, 'key' => $key], [
+                'label' => $key, 'default' => in_array($key, $hidden, true) ? '0' : '1', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    }
+
+    /** The licenses list: the limit is part of Installations now, and mostly empty columns start hidden. Safe to run again. */
+    public function tidyLicenseListColumns(): void
+    {
+        $columns = fn () => DB::table('report_columns')->where('type', 'licenses');
+        DB::table('users_link_reports')->whereIn('column_id', $columns()->where('key', 'license_limit')->pluck('id'))->delete();
+        $columns()->where('key', 'license_limit')->delete();
+        $columns()->whereIn('key', ['license_domain', 'license_ip', 'license_date', 'call_backs_count'])->update(['default' => '0']);
     }
 
     /**
@@ -877,6 +991,14 @@ class DatabaseSeeder extends Seeder
         ]);
     }
 
+    /** The cron task that deletes uploaded zips no version uses. Off until an admin turns it on. */
+    public function seedReleaseFilesTask(): void
+    {
+        Condition::firstOrCreate(['job' => 'releaseFilesCleanup'], [
+            'command' => 'release-files:cleanup', 'value' => 'daily', 'active' => false, 'days' => 1,
+        ]);
+    }
+
     /** Updates and support live in grants (date features); the subscription's copies go. */
     public function dropSubscriptionDateColumns(): void
     {
@@ -910,6 +1032,107 @@ class DatabaseSeeder extends Seeder
     public function removeOldAutoRenewalReminderTask(): void
     {
         Condition::where('job', 'subsExpirymail')->delete();
+    }
+
+    /**
+     * License Logs replaced the four report pages and the callbacks page: two clean-up tasks have
+     * nothing left to clean, check-ins saved with a full URL get the address form installations use,
+     * and refusals saved as text get their reason. Safe to run again.
+     */
+    public function tidyLicenseLogs(): void
+    {
+        Condition::whereIn('job', ['licenseCrackReportsCleanup', 'licenseSystemReportsCleanup'])->delete();
+
+        DB::table('license_callbacks')->where('callback_domain', 'like', 'http%://%')->distinct()->pluck('callback_domain')
+            ->each(fn (string $url) => DB::table('license_callbacks')->where('callback_domain', $url)
+                ->update(['callback_domain' => LicenseHelper::installationDomain($url)]));
+
+        $reasons = [
+            'License not found' => 'license_not_found',
+            'Invalid license signature' => 'invalid_signature',
+            'Installation does not exist or is inactive' => 'installation_not_found',
+            'Product not found (ID: %' => 'product_not_found',
+            'Host banned: %' => 'host_banned',
+            'Maximum installations limit (%' => 'license_limit',
+            'Installation on % belongs to another user' => 'domain_in_use',
+            'Plugin license used on another customer%' => 'plugin_other_account',
+        ];
+        foreach (['invalid_ip', 'invalid_domain', 'domain_required', 'license_expired', 'license_suspended', 'license_cancelled'] as $reason) {
+            $reasons[$reason] = $reason;
+        }
+        foreach ($reasons as $text => $reason) {
+            DB::table('license_reports')->whereNull('reason')->whereNotNull('license_code')
+                ->where('report_text', 'like', $text)->update(['reason' => $reason]);
+        }
+
+        // The facts those texts hold, moved to where new refusals keep them.
+        LicenseReport::whereIn('reason', ['domain_in_use', 'license_limit', 'product_not_found'])->whereNull('details')->whereNull('domain')
+            ->each(function (LicenseReport $report): void {
+                $text = (string) $report->report_text;
+                if (preg_match('/^Installation on (.+) \((.+)\) belongs/', $text, $found)) {
+                    $report->update(['domain' => mb_substr($found[1], 0, 250), 'ip' => mb_substr($found[2], 0, 45)]);
+                } elseif (preg_match('/^Maximum installations limit \((\d+)\)/', $text, $found)) {
+                    $report->update(['details' => ['expected' => ['license_limit' => (int) $found[1]]]]);
+                } elseif (preg_match('/^Product not found \(ID: (.+)\)/', $text, $found)) {
+                    $report->update(['details' => ['sent' => ['product_id' => $found[1]]]]);
+                }
+            });
+    }
+
+    /**
+     * Installations keep their own last check-in and version now: filled from the check-ins and the
+     * installation history. The task that marked them inactive gives way to a setting, which keeps the
+     * days of an admin who used it. Safe to run again.
+     */
+    public function fillInstallationActivity(): void
+    {
+        $task = Condition::where('job', 'installationLogs')->first();
+        if ($task) {
+            if ($task->active && is_numeric($task->days)) {
+                DB::table('settings')->update(['installation_inactive_days' => max(2, min(365, (int) $task->days))]);
+                Cache::forget(Installation::INACTIVE_DAYS);
+            }
+            $task->delete();
+        }
+
+        // The same address and IP first; then real domains whose server changed its IP.
+        $this->fillActivityFromHistory(['installation_ip' => 'ip']);
+        Installation::whereNull('last_check_in')->distinct()->pluck('installation_domain')
+            ->filter(fn (?string $domain): bool => LicenseHelper::isPublicDomain($domain))
+            ->chunk(1000)
+            ->each(fn ($domains) => $this->fillActivityFromHistory([], array_values($domains->all())));
+        $this->command?->info('Installations with a last check-in: '.Installation::whereNotNull('last_check_in')->count());
+    }
+
+    /**
+     * @param  array<string, string>  $alsoMatch  installation column => check-in column, besides the license and address
+     * @param  list<string>|null  $domains  only these addresses
+     */
+    private function fillActivityFromHistory(array $alsoMatch, ?array $domains = null): void
+    {
+        $checkIns = DB::table('license_callbacks')->where('callback_status', '1')
+            ->selectRaw('license_code, product_id, callback_domain as domain, callback_ip as ip, callback_date_time as seen, NULL as version');
+        // The history has one row per address, of the license's main product.
+        $history = DB::table('installation_logs as g')->join('licenses as l', 'l.license_code', '=', 'g.license_code')
+            ->selectRaw('g.license_code, l.product_id, g.installation_domain, g.installation_ip, g.installation_last_active_date, NULLIF(g.version_number, "")');
+        $columns = ['license_code', 'product_id', 'domain', ...array_values($alsoMatch)];
+        $seen = DB::query()->fromSub($checkIns->unionAll($history), 'h')
+            ->when($domains !== null, fn ($query) => $query->whereIn('domain', $domains))
+            ->groupBy($columns)
+            ->select($columns)->selectRaw('MAX(seen) as seen, MAX(version) as version');
+
+        DB::table('installations as i')
+            ->joinSub($seen, 's', function ($join) use ($alsoMatch): void {
+                $join->on('s.license_code', '=', 'i.license_code')->on('s.product_id', '=', 'i.product_id')->on('s.domain', '=', 'i.installation_domain');
+                foreach ($alsoMatch as $ours => $theirs) {
+                    $join->on('s.'.$theirs, '=', 'i.'.$ours);
+                }
+            })
+            ->whereNull('i.last_check_in')
+            ->update([
+                'i.last_check_in' => DB::raw('s.seen'),
+                'i.version' => DB::raw('COALESCE(NULLIF(i.version, ""), s.version)'),
+            ]);
     }
 
     private function seedCatalogEmail(string $key): void

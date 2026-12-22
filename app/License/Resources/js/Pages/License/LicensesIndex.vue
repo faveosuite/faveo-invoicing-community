@@ -5,19 +5,48 @@
             <div class="card-header">
                 <h4 class="card-title">{{ lang('all_licenses') }}</h4>
                 <div class="card-tools">
+                    <button type="button" class="btn btn-tool" v-tooltip="__('message.filter')" :aria-label="__('message.filter')" @click="showFilter = !showFilter">
+                        <i class="fas fa-filter"></i>
+                    </button>
                     <router-link to="/licenses/create" class="btn btn-tool" v-tooltip="lang('create_license')">
                         <i class="fas fa-plus"></i>
                     </router-link>
                 </div>
             </div>
             <div class="card-body">
-                <DataTable :url="endPoint" :dataColumns="dataColumns" :option="options">
+                <div v-if="showFilter" class="card card-light mb-3">
+                    <div class="card-body pb-0">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <DynamicSelect name="status" :label="lang('status')" :elements="STATUSES" :searchable="false" :value="form.status" :onChange="(v) => form.status = v" />
+                            </div>
+                            <div class="col-md-4">
+                                <TreeSelect name="product_id" :label="lang('product')" apiEndpoint="/dependency/products?include_hidden=1" dataKey="products" :value="form.product_id" :onChange="(v) => form.product_id = v" />
+                            </div>
+                            <div class="col-md-4">
+                                <DynamicSelect name="installs" :label="lang('installs')" :elements="INSTALLS" :searchable="false" :value="form.installs" :onChange="(v) => form.installs = v" />
+                            </div>
+                            <div class="col-md-4">
+                                <DatePicker name="from" :label="lang('expires_from')" :value="form.from" :onChange="(v) => form.from = v" :placeholder="__('message.select_date')" />
+                            </div>
+                            <div class="col-md-4">
+                                <DatePicker name="till" :label="lang('expires_till')" :value="form.till" :onChange="(v) => form.till = v" :placeholder="__('message.select_date')" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-footer d-flex gap-2">
+                        <action-button action="apply" type="button" @click="apply" />
+                        <action-button action="reset" type="button" @click="reset" />
+                    </div>
+                </div>
+
+                <DataTable ref="table" :url="endPoint" :dataColumns="dataColumns" :option="options">
                     <template #table-tools>
                         <ColumnSelector
                             :entityType="'licenses'"
                             :pinStart="[]"
                             :pinEnd="['actions']"
-                            :labels="columnLabels"
+                            :labels="options.headings"
                             componentName="dataTableModal"
                             @change="onColumnsChange"
                         />
@@ -37,8 +66,12 @@ import { useDateTime } from '@/core/composables/useDateTime'
 import ColumnSelector from '@/components/Reusable/ColumnSelector.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
+import DatePicker from '@/components/Reusable/FormField/DatePicker.vue'
+import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
+import TreeSelect from '@/components/Reusable/FormField/TreeSelect.vue'
+import { deleteMessage, domainLinks, installsUsed, licenseStatus } from './licenseDisplay.js'
 
-const { formatDate, formatDateTime } = useDateTime()
+const { formatDate } = useDateTime()
 
 const baseUrl = useBaseUrl()
 
@@ -47,37 +80,40 @@ const endPoint = '/api/admin/viewLicenses'
 // report_columns keys (type 'licenses') equal these column names 1:1, so no
 // key map is needed — the ColumnSelector emits the names this table uses.
 const DEFAULT_COLUMNS = [
-    'license_code', 'client_email', 'product_title', 'license_order_number', 'license_domain', 'license_ip',
-    'license_date', 'installation_counts', 'call_backs_count', 'latest_call_backs',
-    'license_limit', 'license_expire_date', 'license_status', 'actions'
+    'license_code', 'client_email', 'product_title', 'license_order_number', 'installation_counts',
+    'latest_call_backs', 'license_expire_date', 'license_status', 'actions'
 ]
 const dataColumns = ref([...DEFAULT_COLUMNS])
-
-// Labels shown in the ColumnSelector dropdown (keyed by column key).
-const columnLabels = {
-    license_code:         lang('license_code'),
-    client_email:         lang('email'),
-    product_title:        lang('product'),
-    license_order_number: lang('order_number'),
-    license_domain:       lang('license_domain'),
-    license_ip:           lang('license_ip'),
-    license_date:         lang('date'),
-    installation_counts:  lang('installations_count'),
-    call_backs_count:     lang('callbacks_count'),
-    latest_call_backs:    lang('latest_callbacks'),
-    license_limit:        lang('license_limit'),
-    license_expire_date:  lang('license_expiry'),
-    license_status:       lang('status'),
-}
 
 function onColumnsChange(reportKeys) {
     dataColumns.value = reportKeys.length ? [...reportKeys] : [...DEFAULT_COLUMNS]
 }
 
+const STATUSES = ['active', 'expired', 'inactive'].map(id => ({ id, name: lang(id) }))
+const INSTALLS = ['none', 'free', 'full'].map(id => ({ id, name: lang('installs_' + id) }))
+
+const table = ref(null)
+const showFilter = ref(false)
+const empty = () => ({ status: null, product_id: null, installs: null, from: null, till: null })
+const form = reactive(empty())
+const filters = ref({})
+
+function apply() {
+    filters.value = Object.fromEntries(Object.entries(form)
+        .map(([key, value]) => [key, value?.id ?? value])
+        .filter(([, value]) => value))
+    table.value?.refresh()
+}
+
+function reset() {
+    Object.assign(form, empty())
+    apply()
+}
+
 const options = reactive({
-    sortable: ['product_title', 'client_email', 'license_code', 'license_limit', 'license_order_number', 'license_expire_date', 'license_status'],
+    sortable: ['product_title', 'client_email', 'license_code', 'license_order_number', 'license_expire_date', 'license_status'],
     filterable: ['product_title'],
-    requestAdapter: makeRequestAdapter('id'),
+    requestAdapter: makeRequestAdapter('id', filters),
     responseAdapter({ data }) {
         return {
             data: data.data.data.map(data => {
@@ -86,32 +122,23 @@ const options = reactive({
                 data.view_url = '/licenses/' + data.id + '/view'
                 data.keyVal = 'id'
                 data.idVal = data.id
+                data.modalMessage = deleteMessage(data.installation_counts)
                 return data
             }),
             count: data.data.total
         }
     },
     columnsClasses: {
-        product_title: 'dt-name',
-        license_ip: 'dt-code',
-        license_domain: 'dt-text',
-        license_code: 'dt-license',
-        client_email: 'dt-email',
-        license_order_number: 'dt-number',
-        installation_counts: 'dt-number',
-        call_backs_count: 'dt-number',
-        latest_call_backs: 'dt-date',
-        license_limit: 'dt-number',
-        license_expire_date: 'dt-date',
-        license_date: 'dt-date',
-        license_status: 'dt-status',
-        actions: 'dt-action',
+        license_code: 'lic-code', client_email: 'lic-name', product_title: 'lic-name', license_order_number: 'lic-short',
+        installation_counts: 'lic-mid', latest_call_backs: 'lic-mid', license_expire_date: 'lic-short', license_status: 'lic-short',
+        license_domain: 'lic-name', license_ip: 'lic-mid', license_date: 'lic-short', call_backs_count: 'lic-short', actions: 'lic-actions',
     },
     templates: {
         license_ip: (f, row) => row.license_ip || '—',
-        latest_call_backs: (f, row) => row.latest_call_backs ? formatDateTime(row.latest_call_backs) : '—',
+        installation_counts: (f, row) => installsUsed(row.installation_counts, row.license_limit),
+        latest_call_backs: (f, row) => row.latest_call_backs ? formatDate(row.latest_call_backs) : '—',
         license_date: (f, row) => formatDate(row.license_date),
-        license_expire_date: (f, row) => row.license_expire_date ? formatDate(row.license_expire_date) : '—',
+        license_expire_date: (f, row) => row.license_expire_date ? formatDate(row.license_expire_date) : lang('never'),
         license_code: (f, row) => {
             if (row.license_code && row.id) {
                 return h(RouterLink, { to: '/licenses/' + row.id + '/view' },
@@ -132,14 +159,11 @@ const options = reactive({
             return '—'
         },
         license_domain: (f, row) => {
-            if (row.license_domain) {
-                return h('a', { href: 'https://' + row.license_domain, target: '_blank' }, [row.license_domain])
-            }
-            return '—'
+            return row.license_domain ? h('div', domainLinks(row.license_domain)) : '—'
         },
         license_status: (f, row) => {
-            return h('span', { class: row.license_status ? 'badge bg-success' : 'badge bg-danger' },
-                row.license_status ? lang('active') : lang('inactive'))
+            const status = licenseStatus(row)
+            return h('span', { class: status.class }, status.label)
         },
         license_order_number: (f, row) => {
             if (!row.license_order_number) return '—'
@@ -148,55 +172,30 @@ const options = reactive({
         }
     },
     headings: {
-        product_title: lang('product'),
-        license_ip: lang('license_ip'),
-        license_domain: lang('license_domain'),
-        client_email: lang('email'),
         license_code: lang('license_code'),
+        client_email: lang('email'),
+        product_title: lang('product'),
         license_order_number: lang('order_number'),
-        installation_counts: lang('installations_count'),
-        call_backs_count: lang('callbacks_count'),
-        latest_call_backs: lang('latest_callbacks'),
-        license_limit: lang('license_limit'),
-        license_expire_date: lang('license_expiry'),
+        installation_counts: lang('installs'),
+        latest_call_backs: lang('last_check_in'),
+        license_expire_date: lang('expires'),
         license_status: lang('status'),
-        actions: lang('actions')
+        license_domain: lang('license_domain'),
+        license_ip: lang('license_ip'),
+        license_date: lang('license_date'),
+        call_backs_count: lang('license_checks'),
+        actions: lang('actions'),
     },
 })
 </script>
 
 <style scoped>
-/* Genuinely fixed columns. Bootstrap's .table forces width:100%; under the
-   default table-layout:auto, that stretches every dt-* column proportionally
-   to fill the container instead of holding its declared px. table-layout:
-   fixed (+ width:auto to cancel the forced 100%) makes width depend only on
-   these declared values, immune to content and consistent every render. */
-:deep(.VueTables__table) {
-    table-layout: fixed;
-    width: auto;
-}
-:deep(.dt-name)   { width: 180px; }
-:deep(.dt-code)   { width: 120px; }
-:deep(.dt-license) { width: 220px; }
-:deep(.dt-email)  { width: 220px; }
-:deep(.dt-text)   { width: 250px; }
-:deep(.dt-date)   { width: 160px; }
-:deep(.dt-number) { width: 130px; }
-:deep(.dt-status) { width: 130px; }
-:deep(.dt-action) { width: 200px; }
-
-/* Sort icon: float:right participates in the header's flow, so anything
-   changing the header's content width nudges it. position:absolute takes
-   it out of flow entirely; reserved padding-right keeps it clear of text. */
-:deep(.VueTables__table th.VueTables__sortable) {
-    position: relative;
-    padding-right: 1.75rem;
-}
-:deep(.VueTables__sort-icon) {
-    position: absolute;
-    right: 0.75rem;
-    top: 50%;
-    float: none !important;
-    transform: translateY(-50%) !important;
-}
+/* Fixed widths, so the nine default columns fit a laptop screen without scrolling sideways */
+:deep(.VueTables__table) { table-layout: fixed; }
+:deep(td) { overflow-wrap: anywhere; }
+:deep(.lic-code)    { width: 175px; }
+:deep(.lic-name)    { width: 150px; }
+:deep(.lic-mid)     { width: 119px; }
+:deep(.lic-short)   { width: 112px; }
+:deep(.lic-actions) { width: 171px; }
 </style>

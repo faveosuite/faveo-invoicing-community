@@ -2,6 +2,7 @@
 
 namespace App\License\tests\Backend\Controllers\Admin\Views;
 
+use App\License\Controllers\Admin\LicenseLogController;
 use App\License\Controllers\Admin\Views\LicenseViewController;
 use App\License\tests\Backend\LicenseTestCase;
 use PHPUnit\Framework\Attributes\Group;
@@ -70,39 +71,71 @@ class LicenseViewControllerTest extends LicenseTestCase
         $this->assertSame($installation->id, $json['data']['data'][0]['id']);
     }
 
-    #[Test]
-    #[Group('license-admin')]
-    public function get_license_callbacks_returns_callbacks_for_license(): void
+    /**
+     * @param  array<string, mixed>  $query
+     * @return list<array<string, mixed>>
+     */
+    private function rows(string $method, int $id, array $query = []): array
     {
-        $license = $this->createLicense();
-        $callback = $this->createLicenseCallback([
-            'license' => $license,
-            'callback_domain' => 'license-callback-detail.example.com',
-        ]);
-
-        $response = $this->controller->getLicenseCallBacks($this->moduleRequest([
-            'search_query' => 'license-callback-detail.example.com',
-        ]), $license->id);
-        $json = $this->assertSuccessfulJson($response);
-
-        $this->assertSame($callback->id, $json['data']['data'][0]['id']);
+        return $this->jsonContent(resolve(LicenseViewController::class)->{$method}($this->moduleRequest($query), $id))['data']['data'];
     }
 
     #[Test]
     #[Group('license-admin')]
-    public function get_license_installation_logs_returns_logs_for_license(): void
+    public function installations_show_one_row_per_site_with_its_plugins(): void
     {
         $license = $this->createLicense();
-        $log = $this->createInstallationLog([
-            'license' => $license,
-            'installation_domain' => 'license-log-detail.example.com',
-        ]);
+        $old = ['license' => $license, 'installation_domain' => 'a.example.com', 'last_check_in' => now()->subDays(3)];
+        $this->createInstallation($old);
+        $moved = $this->createInstallation(['installation_ip' => '10.0.0.9', 'last_check_in' => now()] + $old); // same domain, new IP
+        $this->createInstallation(['product_id' => $this->createProduct()->id] + $old);
+        // Without a customer it still belongs to the license.
+        $other = $this->createInstallation(['license' => $license, 'installation_domain' => 'b.example.com', 'user_id' => null, 'last_check_in' => now()->subDay()]);
 
-        $response = $this->controller->getLicenseInstallationLogs($this->moduleRequest([
-            'search_query' => 'license-log-detail.example.com',
-        ]), $license->id);
-        $json = $this->assertSuccessfulJson($response);
+        $rows = $this->rows('getLicenseInstallations', $license->id);
+        $this->assertSame([$moved->id, $other->id], array_column($rows, 'id'));
+        $this->assertSame([1, 0], array_column($rows, 'plugins_count'));
+        $this->assertSame([$other->id], array_column($this->rows('getLicenseInstallations', $license->id, ['search-query' => 'B.example']), 'id'));
+        $this->assertSame(2, $this->jsonContent($this->controller->getLicenseDetails($license->id))['data']['installation_counts']);
+    }
 
-        $this->assertSame($log->id, $json['data']['data'][0]['id']);
+    #[Test]
+    #[Group('license-admin')]
+    public function past_installations_leave_out_the_sites_in_use(): void
+    {
+        $license = $this->createLicense();
+        $this->createInstallation(['license' => $license, 'installation_domain' => 'now.example.com']);
+        $this->createInstallationLog(['license' => $license, 'installation_domain' => 'now.example.com', 'installation_ip' => '10.0.0.1']);
+        $older = $this->createInstallationLog(['license' => $license, 'installation_domain' => 'a.example.com', 'installation_last_active_date' => now()->subYear()]);
+        $newer = $this->createInstallationLog(['license' => $license, 'installation_domain' => 'b.example.com', 'installation_last_active_date' => now()->subMonth()]);
+        $this->createInstallationLog(['license' => $this->createLicense(), 'installation_domain' => 'c.example.com']);
+
+        $this->assertSame([$newer->id, $older->id], array_column($this->rows('getPastInstallations', $license->id), 'id'));
+        $sorted = $this->rows('getPastInstallations', $license->id, ['sort-field' => 'installation_domain', 'sort-order' => 'asc']);
+        $this->assertSame([$older->id, $newer->id], array_column($sorted, 'id'));
+    }
+
+    #[Test]
+    #[Group('license-admin')]
+    public function a_missing_license_is_not_found(): void
+    {
+        $this->assertErrorJson(resolve(LicenseViewController::class)->getLicenseDetails(99999999), 404);
+    }
+
+    #[Test]
+    #[Group('license-admin')]
+    public function old_failed_checks_are_neither_listed_nor_counted(): void
+    {
+        $license = $this->createLicense();
+        $this->createLicenseCallback(['license' => $license, 'callback_date_time' => '2026-01-01 10:00:00']);
+        $this->createLicenseCallback(['license' => $license, 'callback_date_time' => '2026-02-01 10:00:00', 'callback_status' => 0]);
+
+        $controller = resolve(LicenseViewController::class);
+        $rows = $this->jsonContent(resolve(LicenseLogController::class)->ofLicense($this->moduleRequest(), $license->id))['data']['data'];
+        $data = $this->jsonContent($controller->getLicenseDetails($license->id))['data'];
+
+        $this->assertSame([true], array_column($rows, 'approved'));
+        $this->assertStringStartsWith('2026-01-01', $rows[0]['date']);
+        $this->assertSame([1, '2026-01-01 10:00:00'], [$data['call_backs_count'], $data['latest_call_backs']]);
     }
 }

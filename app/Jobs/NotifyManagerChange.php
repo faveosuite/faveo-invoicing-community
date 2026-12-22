@@ -31,7 +31,7 @@ class NotifyManagerChange implements ShouldQueue
         $templateType = $isAccount ? 'account_manager_email' : 'sales_manager_email';
         $categoryName = $isAccount ? 'account-manager-mail' : 'sales-manager-mail';
 
-        $newManager = User::select('first_name', 'last_name', 'email', 'mobile_code', 'mobile', 'skype')
+        $newManager = User::select('first_name', 'last_name', 'email', 'mobile_code', 'mobile', 'skype', 'microsoft_teams_id')
             ->find($this->newManagerId);
         if (! $newManager) {
             return;
@@ -44,6 +44,7 @@ class NotifyManagerChange implements ShouldQueue
             'manager_code' => '+'.$newManager->mobile_code,
             'manager_mobile' => $newManager->mobile,
             'manager_skype' => $newManager->skype,
+            'manager_teams' => e((string) $newManager->microsoft_teams_id),
         ];
 
         User::whereIn('id', $this->userIds)

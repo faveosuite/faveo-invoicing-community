@@ -321,6 +321,9 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
         $cart->refresh()->loadMissing('items.plan.planPrice', 'items.product');
 
         $invoice = DB::transaction(function () use ($cart, $user, $autoRenewOptIn, $gateway) {
+            // Two checkouts at the same moment: the second waits here, then reuses the first one's invoice.
+            $cart->invoice_id = Cart::whereKey($cart->id)->lockForUpdate()->value('invoice_id');
+
             $summary = $this->summary($cart, $user);
             $invoice = $this->reusablePendingInvoice($cart);
 

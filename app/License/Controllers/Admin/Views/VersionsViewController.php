@@ -3,71 +3,41 @@
 namespace App\License\Controllers\Admin\Views;
 
 use App\Http\Controllers\Controller;
-use App\License\Helpers\LicenseHelper;
-use App\License\Models\VersionCallback;
+use App\License\Controllers\Admin\VersionsController;
+use App\License\Controllers\Traits\PagesLoadedRows;
+use App\License\Models\Installation;
 use App\Model\Product\ProductUpload;
-use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class VersionsViewController extends Controller
 {
-    public function getVersionInfo(mixed $version_id): JsonResponse
+    use PagesLoadedRows;
+
+    public function getVersionInfo(int $version_id): JsonResponse
     {
-        $version = ProductUpload::with('product:id,name')
-            ->find($version_id);
+        $version = ProductUpload::with('product:id,name')->withCount(VersionsController::downloads())->findOrFail($version_id);
 
-        if (! $version) {
-            return successResponse(__('license::lang.version_details'), data: null);
-        }
-
-        /** @var ProductUpload $version */
-        return successResponse(__('license::lang.version_details'), [
-            'id' => $version->id,
-            'product_id' => $version->product_id,
-            'version_number' => $version->version,
-            'version_date' => $version->created_at,
-            'version_status' => $version->status,
-            'version_install_count' => $version->version_install_count ?? 0,
-            'product' => [
-                'id' => $version->product->id,
-                'name' => $version->product->name,
-            ],
-            'product_title' => $version->product->name,
+        return successResponse('', [
+            ...VersionsController::present($version, VersionsController::sitesOn(collect([$version]))),
+            'inactive_days' => Installation::inactiveDays(),
         ]);
     }
 
-    public function getVersionCallbacks(Request $request, mixed $version_id): JsonResponse
+    /** The sites using this version now, one row per site. */
+    public function getVersionInstallations(Request $request, int $version_id): JsonResponse
     {
-        $perPage = $request->input('limit', $request->input('perPage', 10));
-        $page = $request->input('page', 1);
-        $searchQuery = $request->input('search-query', $request->input('search-query', $request->input('search_query', '')));
-        $sortOrder = $request->input('sort-order', $request->input('sort_order', 'desc'));
-        $sortField = $request->input('sort-field', $request->input('sort_field', 'id'));
-        /** @var ProductUpload $productUpload */
-        $productUpload = ProductUpload::find($version_id);
-        $versionInstallation = $productUpload
-            ->callbacks()
-            ->select('id', 'version_id', 'callback_ip', 'callback_date_time', 'callback_status', 'callback_type')
-            ->when($searchQuery, function ($query) use ($searchQuery): void {
-                $query->where(function (Builder $query) use ($searchQuery): void {
-                    $query->where('callback_ip', 'like', '%'.$searchQuery.'%')
-                        ->orWhere('callback_status', 'LIKE', '%'.LicenseHelper::statusFormatter($searchQuery).'%')
-                        ->orWhere('callback_date_time', 'like', '%'.$searchQuery.'%');
-                });
-            })
-            ->orderBy($sortField, $sortOrder)
-            ->paginate($perPage, ['*'], 'page', $page);
+        $version = ProductUpload::findOrFail($version_id);
+        $sites = Installation::onePerPlace(Installation::with(['user:id,email', 'license:id,license_code'])
+            ->where('product_id', $version->product_id)->where('version', $version->version)->get());
 
-        $versionInstallation->getCollection()->transform(fn (VersionCallback $cb): array => [
-            'id' => $cb->id,
-            'version_id' => $cb->version_id,
-            'callback_ip' => $cb->callback_ip,
-            'callback_date_time' => $cb->callback_date_time,
-            'callback_status' => $cb->callback_status,
-            'callback_type' => $cb->callback_type,
-        ]);
-
-        return successResponse(__('license::lang.version_callbacks'), $versionInstallation);
+        return successResponse('', $this->page($request, $sites, ['installation_domain', 'installation_ip', 'license_code'], ['installation_domain', 'last_check_in'])
+            ->through(fn (Installation $site): array => [
+                ...$site->only(['id', 'installation_domain', 'installation_ip', 'license_code', 'last_check_in']),
+                'license_id' => $site->license?->id,
+                'client_id' => $site->user?->id,
+                'client_email' => $site->user?->email,
+                'activity' => $site->activity(),
+            ]));
     }
 }

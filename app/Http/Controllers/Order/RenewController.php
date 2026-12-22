@@ -77,24 +77,36 @@ class RenewController extends BaseRenewController
         ]);
 
         try {
-            $sub = Subscription::where('order_id', $id)->firstOrFail();
-            $order = Order::findOrFail($id);
+            // Locked, so two admins renewing the same order go one after the other.
+            return DB::transaction(function () use ($id, $request): JsonResponse {
+                $sub = Subscription::where('order_id', $id)->lockForUpdate()->firstOrFail();
+                $order = Order::findOrFail($id);
 
-            // Same rule as the admin Renew button — see OrderPolicy::adminRenew.
-            $access = Gate::inspect(OrderAbility::AdminRenew, $order);
-            if ($access->denied()) {
-                return deniedResponse($access);
-            }
+                // Same rule as the admin Renew button — see OrderPolicy::adminRenew.
+                $access = Gate::inspect(OrderAbility::AdminRenew, $order);
+                if ($access->denied()) {
+                    return deniedResponse($access);
+                }
 
-            $this->renewBySubId(
-                $sub->id,
-                (int) $request->input('plan'),
-                $request->input('payment_method'),
-                (float) $request->input('cost'),
-                (string) $request->input('code', ''),
-            );
+                // Renewing twice can be right (a customer two years late), so the admin is asked, not refused.
+                $recent = $request->boolean('renew_again') ? null : $order->renewedInLastDay();
+                if ($recent instanceof Invoice) {
+                    return errorResponse(__('message.renewed_recently', [
+                        'number' => $recent->number,
+                        'date' => $sub->termEndsAt()?->translatedFormat('M j, Y') ?? '—',
+                    ]), 409, ['confirm_renew_again' => true]);
+                }
 
-            return successResponse(__('message.renewed_successfully'));
+                $this->renewBySubId(
+                    $sub->id,
+                    (int) $request->input('plan'),
+                    $request->input('payment_method'),
+                    (float) $request->input('cost'),
+                    (string) $request->input('code', ''),
+                );
+
+                return successResponse(__('message.renewed_successfully'));
+            });
         } catch (Exception $exception) {
             return errorResponse([$exception->getMessage()]);
         }
@@ -242,36 +254,41 @@ class RenewController extends BaseRenewController
                 return errorResponse(__('message.renew_plan_not_allowed'), 422);
             }
 
-            // Already asked to renew on this plan and not paid yet — send them to that invoice.
-            $existingUnpaidInvoice = $this->checkExistingUnpaidInvoice($sub, $planId);
-            if ($existingUnpaidInvoice instanceof InvoiceItem) {
-                return successResponse(trans('message.existings_invoice'), ['invoice_id' => $existingUnpaidInvoice->invoice_id]);
-            }
+            // Locked, so two requests at the same moment can't both find no unpaid invoice and each make one.
+            return DB::transaction(function () use ($sub, $order, $plan, $planId, $authUser, $id, $request): JsonResponse {
+                Subscription::whereKey($sub->id)->lockForUpdate()->first();
 
-            // Any other unpaid invoice on the order (a renewal on another plan, an agent change)
-            // must be settled or cancelled first — the same rule as admin renew. Otherwise plan A
-            // then plan B left two renewal invoices, and paying both extended the dates twice.
-            $unpaid = $order->latestUnpaidInvoice();
-            if ($unpaid instanceof Invoice) {
-                return errorResponse(__('message.renew_blocked_unpaid_invoice', ['number' => $unpaid->number]));
-            }
+                // Already asked to renew on this plan and not paid yet — send them to that invoice.
+                $existingUnpaidInvoice = $this->checkExistingUnpaidInvoice($sub, $planId);
+                if ($existingUnpaidInvoice instanceof InvoiceItem) {
+                    return successResponse(trans('message.existings_invoice'), ['invoice_id' => $existingUnpaidInvoice->invoice_id]);
+                }
 
-            $planDetails = userCurrencyAndPrice($authUser->id, $plan);
-            $currency = $planDetails['currency'];
-            $agents = resolve(AgentCountService::class)->total($order);
-            $cost = $this->renewalCost((int) $sub->order_id, $planDetails['plan']);
+                // Any other unpaid invoice on the order (a renewal on another plan, an agent change)
+                // must be settled or cancelled first — the same rule as admin renew. Otherwise plan A
+                // then plan B left two renewal invoices, and paying both extended the dates twice.
+                $unpaid = $order->latestUnpaidInvoice();
+                if ($unpaid instanceof Invoice) {
+                    return errorResponse(__('message.renew_blocked_unpaid_invoice', ['number' => $unpaid->number]));
+                }
 
-            $items = $this->invoiceBySubscriptionId($id, $planId, $cost, $currency, $agents);
-            $invoiceid = $items->invoice_id; // @phpstan-ignore property.notFound
+                $planDetails = userCurrencyAndPrice($authUser->id, $plan);
+                $currency = $planDetails['currency'];
+                $agents = resolve(AgentCountService::class)->total($order);
+                $cost = $this->renewalCost((int) $sub->order_id, $planDetails['plan']);
 
-            // "Renew now" with "Turn on auto-renewal" ticked: payment fulfilment opts in (design 5).
-            if ($request->boolean('auto_renew_opt_in')) {
-                $invoice = Invoice::findOrFail($invoiceid);
-                $invoice->metadata = array_merge((array) $invoice->metadata, ['auto_renew_opt_in' => true]);
-                $invoice->save();
-            }
+                $items = $this->invoiceBySubscriptionId($id, $planId, $cost, $currency, $agents);
+                $invoiceid = $items->invoice_id; // @phpstan-ignore property.notFound
 
-            return successResponse('', ['invoice_id' => $invoiceid]);
+                // "Renew now" with "Turn on auto-renewal" ticked: payment fulfilment opts in (design 5).
+                if ($request->boolean('auto_renew_opt_in')) {
+                    $invoice = Invoice::findOrFail($invoiceid);
+                    $invoice->metadata = array_merge((array) $invoice->metadata, ['auto_renew_opt_in' => true]);
+                    $invoice->save();
+                }
+
+                return successResponse('', ['invoice_id' => $invoiceid]);
+            });
         } catch (Exception $exception) {
             return errorResponse($exception->getMessage());
         }
@@ -284,7 +301,7 @@ class RenewController extends BaseRenewController
      */
     private function checkExistingUnpaidInvoice(Subscription $subscription, int $planId): ?InvoiceItem
     {
-        $invoiceId = Order::find($subscription->order_id)?->planInvoices()->latest('invoices.id')->value('invoices.id');
+        $invoiceId = Order::find($subscription->order_id)?->planInvoices()->where('invoices.status', '!=', 'void')->latest('invoices.id')->value('invoices.id');
 
         return InvoiceItem::where('invoice_id', $invoiceId)
             ->where('plan_id', $planId)

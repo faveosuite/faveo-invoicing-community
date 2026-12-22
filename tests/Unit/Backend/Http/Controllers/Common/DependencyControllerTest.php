@@ -130,6 +130,21 @@ class DependencyControllerTest extends DBTestCase
         $this->assertContains($response->getStatusCode(), [200, 400]);
     }
 
+    public function test_order_versions_list_only_the_picked_products_versions(): void
+    {
+        $product = Product::factory()->create();
+        $other = Product::factory()->create();
+        foreach ([[$product, '9.2.0'], [$product, 'v9.10.1'], [$other, '1.0.0']] as [$owner, $version]) {
+            $code = 'VER'.strtoupper(uniqid());
+            \App\License\Models\License::create(['product_id' => $owner->id, 'license_code' => $code, 'license_order_number' => (string) random_int(10000000, 99999999)]);
+            \App\License\Models\Installation::create(['product_id' => $owner->id, 'license_code' => $code, 'version' => $version, 'installation_domain' => uniqid().'.test']);
+        }
+        $names = fn (string $query): array => array_column($this->getJson('/dependency/order-versions'.$query)->assertOk()->json('data.versions'), 'name');
+
+        $this->assertSame(['Latest', 'Outdated'], $names('')); // no product: only what fits every product
+        $this->assertSame(['Latest', 'Outdated', 'v9.10.1', '9.2.0'], $names('?product_id='.$product->id)); // newest first, not the other product's
+    }
+
     public function test_product_plans_dependency_returns_200(): void
     {
         $response = $this->getJson('/dependency/product-plans');

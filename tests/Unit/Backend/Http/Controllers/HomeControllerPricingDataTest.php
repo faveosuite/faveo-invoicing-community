@@ -103,6 +103,20 @@ class HomeControllerPricingDataTest extends TestCase
         }
     }
 
+    public function test_our_own_images_and_links_get_the_full_address(): void
+    {
+        $product = $this->product('with-image');
+        $this->price($product, '100');
+        DB::table('products')->where('id', $product)->update([
+            'description' => '<img alt="" src="/billing/public/storage/a.png"><img src="https://cdn.test/b.png"><img src="//cdn.test/c.png"><a href="/terms">T</a>',
+        ]);
+        $origin = request()->getSchemeAndHttpHost();
+
+        $description = collect($this->feedGroup($this->feed())['products'])->firstWhere('id', $product)['description'];
+
+        $this->assertSame('<img alt="" src="'.$origin.'/billing/public/storage/a.png"><img src="https://cdn.test/b.png"><img src="//cdn.test/c.png"><a href="'.$origin.'/terms">T</a>', $description);
+    }
+
     public function test_groups_with_nothing_to_sell_are_left_out(): void
     {
         $this->product('no-price-yet');

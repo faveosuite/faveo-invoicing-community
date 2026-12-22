@@ -294,61 +294,14 @@
                         </ul>
                     </li>
 
-                    <!-- Callbacks -->
-                    <li class="nav-item" :class="{ 'menu-open': isOpen('callbacks') }">
-                        <a class="nav-link" :class="{ active: isGroupActive('/callbacks') }"
-                           @click.prevent="toggleSection('callbacks')">
-                            <i class="nav-icon fas fa-phone"></i>
-                            <p>{{ __('message.callbacks_menu') }} <i class="nav-arrow fas fa-chevron-right"></i></p>
-                        </a>
-                        <ul class="nav nav-treeview">
-                            <li class="nav-item">
-                                <RouterLink to="/callbacks/list" class="nav-link"
-                                            :class="{ active: isExact('/callbacks/list') }"
-                                            active-class="" exact-active-class="">
-                                    <i class="nav-icon far fa-circle"></i><p>{{ __('message.callbacks') }}</p>
-                                </RouterLink>
-                            </li>
-                        </ul>
-                    </li>
-
-                    <!-- Log Reports -->
-                    <li class="nav-item" :class="{ 'menu-open': isOpen('log-reports') }">
-                        <a class="nav-link" :class="{ active: isGroupActive('/log-reports') }"
-                           @click.prevent="toggleSection('log-reports')">
+                    <!-- License Logs -->
+                    <li class="nav-item">
+                        <RouterLink to="/license-logs" class="nav-link"
+                                    :class="{ active: isExact('/license-logs') }"
+                                    active-class="" exact-active-class="">
                             <i class="nav-icon fas fa-clipboard-list"></i>
-                            <p>{{ __('message.log_reports') }} <i class="nav-arrow fas fa-chevron-right"></i></p>
-                        </a>
-                        <ul class="nav nav-treeview">
-                            <li class="nav-item">
-                                <RouterLink to="/log-reports/license" class="nav-link"
-                                            :class="{ active: isExact('/log-reports/license') }"
-                                            active-class="" exact-active-class="">
-                                    <i class="nav-icon far fa-circle"></i><p>{{ __('message.license_reports') }}</p>
-                                </RouterLink>
-                            </li>
-                            <li class="nav-item">
-                                <RouterLink to="/log-reports/system" class="nav-link"
-                                            :class="{ active: isExact('/log-reports/system') }"
-                                            active-class="" exact-active-class="">
-                                    <i class="nav-icon far fa-circle"></i><p>{{ __('message.system_reports') }}</p>
-                                </RouterLink>
-                            </li>
-                            <li class="nav-item">
-                                <RouterLink to="/log-reports/update" class="nav-link"
-                                            :class="{ active: isExact('/log-reports/update') }"
-                                            active-class="" exact-active-class="">
-                                    <i class="nav-icon far fa-circle"></i><p>{{ __('message.update_reports') }}</p>
-                                </RouterLink>
-                            </li>
-                            <li class="nav-item">
-                                <RouterLink to="/log-reports/crack" class="nav-link"
-                                            :class="{ active: isExact('/log-reports/crack') }"
-                                            active-class="" exact-active-class="">
-                                    <i class="nav-icon far fa-circle"></i><p>{{ __('message.cracking_reports') }}</p>
-                                </RouterLink>
-                            </li>
-                        </ul>
+                            <p>{{ __('message.license_logs') }}</p>
+                        </RouterLink>
                     </li>
 
                     <!-- Banned Hosts -->
@@ -435,12 +388,10 @@ const routeGroupMap = {
     '/pages':    'pages',
     '/products': 'products',
     '/reports':  'reports',
-    '/log-reports': 'log-reports',
     '/server': 'server',
     '/versions': 'versions',
     '/licenses': 'licenses',
     '/installations': 'installations',
-    '/callbacks': 'callbacks',
     '/banned-hosts': 'banned-hosts',
 }
 

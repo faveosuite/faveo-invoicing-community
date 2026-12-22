@@ -56,7 +56,7 @@ const invoiceShowResponse = {
         items: [
             {
                 id: 1,
-                product_name: 'Product A',
+                product_name: 'Product A', plan: { id: 3, name: 'Yearly plan' },
                 regular_price: 99,
                 subtotal: 99,
                 quantity: 1,
@@ -108,6 +108,10 @@ describe('InvoiceShow.vue', () => {
 
     it('is a vue instance', () => {
         expect(wrapper.exists()).toBeTruthy()
+    })
+
+    it('shows the plan in its own column', () => {
+        expect(wrapper.findAll('td').some(td => td.text() === 'Yearly plan')).toBe(true)
     })
 
     it('fetches GET /invoice/42 on mount', async () => {

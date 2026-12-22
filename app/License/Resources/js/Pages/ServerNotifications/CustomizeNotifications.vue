@@ -125,6 +125,11 @@
                             type="textarea" name="notification_plugin_other_account" :onChange="onChange" classname="col-sm-6"
                             :required="true" :error="errors.notification_plugin_other_account">
                         </text-field>
+
+                        <text-field :label="lang('notification_installation_blocked')" :value="notification_installation_blocked"
+                            type="textarea" name="notification_installation_blocked" :onChange="onChange" classname="col-sm-6"
+                            :required="true" :error="errors.notification_installation_blocked">
+                        </text-field>
                     </div>
                 </div>
 
@@ -169,6 +174,7 @@ const notification_unknown_error = ref('')
 const notification_plugin_code = ref('')
 const notification_plugin_not_included = ref('')
 const notification_plugin_other_account = ref('')
+const notification_installation_blocked = ref('')
 
 const fieldRefs = {
     notification_product_not_found, notification_product_inactive, notification_license_ok,
@@ -178,6 +184,7 @@ const fieldRefs = {
     notification_license_cancelled, notification_license_limit, notification_installation_not_found,
     notification_invalid_signature, notification_host_banned, notification_unknown_error,
     notification_plugin_code, notification_plugin_not_included, notification_plugin_other_account,
+    notification_installation_blocked,
 }
 
 function onChange(value, name) {

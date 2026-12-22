@@ -57,7 +57,7 @@ const INVOICE_SHOW_RESPONSE = {
             gstin: null,
         },
         items: [
-            { id: 1, product_name: 'Product A', regular_price: 200, subtotal: 200, agents: null, quantity: 1, order: { id: 10, number: 'ORD-010' } },
+            { id: 1, product_name: 'Product A', plan: { id: 3, name: 'Yearly plan' }, regular_price: 200, subtotal: 200, agents: null, quantity: 1, order: { id: 10, number: 'ORD-010' } },
         ],
         totals: {
             subtotal: '$200.00',
@@ -107,6 +107,10 @@ describe('InvoiceShow.vue', () => {
         await flushPromises()
         expect(wrapper.vm.loading).toBe(false)
         expect(wrapper.find('loader-stub').exists()).toBe(false)
+    })
+
+    it('shows the plan in its own column', () => {
+        expect(wrapper.findAll('td').some(td => td.text() === 'Yearly plan')).toBe(true)
     })
 
     it('calls GET /invoice/:id on mount', async () => {

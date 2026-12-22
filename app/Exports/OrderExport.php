@@ -43,11 +43,16 @@ class OrderExport implements FromCollection, WithHeadings, WithTitle
             'group_name' => 'Group',
             'plan_name' => 'Plan',
             'version' => 'Version',
-            'agents' => 'Agents',
-            'order_status' => 'Status',
-            'status' => 'Order Status',
-            'order_date' => 'Order Date',
-            'update_ends_at' => 'Expiry',
+            'kind' => 'Kind',
+            'state' => 'State',
+            'renewal' => 'Renewal',
+            'installs' => 'Installs',
+            'next_charge' => 'Next Charge',
+            'gateway' => 'Gateway',
+            'license_mode' => 'License Mode',
+            'order_date' => 'Ordered',
+            'update_ends_at' => 'Ends',
+            'features' => 'Features',
         ];
 
         return array_map(fn ($column) => $headingsMap[$column] ?? $column, $this->selectedColumns);

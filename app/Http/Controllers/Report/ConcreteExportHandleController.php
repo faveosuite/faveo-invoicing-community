@@ -18,6 +18,7 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\ReportSetting;
 use App\Services\Cloud\CloudApi;
+use App\Services\OrderListPresenter;
 use App\Services\Notifier;
 use App\Traits\CoupCodeAndInvoiceSearch;
 use App\User;
@@ -353,61 +354,47 @@ class ConcreteExportHandleController extends ExportHandleController
 
             $orders->latest('orders.created_at');
 
-            // Use LazyCollection for efficient memory usage
-            $filteredOrders = $orders->lazy()->map(function (Order $order) use ($selectedColumns): array {
-                $orderData = [];
-                $orderUser = $order->user;
-                foreach ($selectedColumns as $column) {
-                    switch ($column) {
-                        case 'client':
-                            $orderData['name'] = $orderUser
-                                ? $orderUser->first_name.' '.$orderUser->last_name
-                                : null;
-                            break;
-                        case 'email':
-                            $orderData['email'] = $orderUser?->email;
-                            break;
-                        case 'mobile':
-                            $orderData['mobile'] = $orderUser?->mobile;
-                            break;
-                        case 'country':
-                            $country = $orderUser?->country
-                                ? Country::where('country_code_char2', $orderUser->country)->value('country_name')
-                                : null;
-                            $orderData['country'] = $country ?: null;
+            // The same values as the list (OrderListPresenter); features only when that column is exported.
+            $selectedColumns = array_values($selectedColumns);
+            $presenter = new OrderListPresenter(withFeatures: false);
 
-                            break;
-                        case 'status':
-                            $orderData['status'] = __($order->installationLogs->isNotEmpty() ? 'message.order_installed' : 'message.order_not_installed');
-                            break;
-                        case 'product_name':
-                            $orderData['product_name'] = $order->productRelation?->name;
-                            break;
-                        case 'plan_name':
-                            $plan = $order->subscription?->plan;
-                            $orderData['plan_name'] = $plan ? $plan->name : 'Unknown Plan';
-                            break;
-                        case 'group_name':
-                            $orderData['group_name'] = $order->productRelation?->groupRelation?->name;
-                            break;
-                        case 'version':
-                            $orderData['version'] = $order->subscription?->version;
-                            break;
-                        case 'agents':
-                            $orderData['agents'] = $this->getAgents($order);
-                            break;
-                        case 'order_date':
-                            $orderData['order_date'] = $order->subscription
-                                ? userDate($order->subscription->created_at)
-                                : null;
-                            break;
-                        case 'update_ends_at':
-                            $end = $order->subscription?->termEndsAt(); // the "Expiry" column: when the term ends
-                            $orderData['update_ends_at'] = $end ? userDate($end) : null;
-                            break;
-                        default:
-                            $orderData[$column] = $order->$column;
-                    }
+            // Use LazyCollection for efficient memory usage
+            // Install counts are read 500 orders at a time.
+            $filteredOrders = $orders->lazy()->chunk(500)->flatMap(function (\Illuminate\Support\LazyCollection $page) use ($presenter): array {
+                $presenter->prime($page);
+
+                return $page->all();
+            })->map(function (Order $order) use ($selectedColumns, $presenter): array {
+                $orderUser = $order->user;
+                $row = $presenter->row($order);
+                $orderData = [];
+                foreach ($selectedColumns as $column) {
+                    $orderData[$column] = match (true) {
+                        $column === 'client' => $orderUser ? trim($orderUser->first_name.' '.$orderUser->last_name) : null,
+                        $column === 'email' => $orderUser?->email,
+                        $column === 'mobile' => $orderUser?->mobile,
+                        $column === 'country' => $orderUser?->country
+                            ? (Country::where('country_code_char2', $orderUser->country)->value('country_name') ?: null)
+                            : null,
+                        $column === 'number' => $order->number,
+                        $column === 'product_name' => $row['product_name'],
+                        $column === 'plan_name' => $row['plan'],
+                        $column === 'group_name' => $row['group'],
+                        $column === 'version' => implode(', ', array_column($row['versions'], 'version')) ?: null,
+                        $column === 'order_date' => $order->created_at ? userDate($order->created_at) : null,
+                        $column === 'update_ends_at' => $row['update_ends_at'] ? userDate($row['update_ends_at']) : null,
+                        $column === 'kind' => __('message.order_type_'.$row['kind']),
+                        $column === 'state' => OrderListPresenter::stateLabel($row),
+                        $column === 'renewal' => $row['renewal'] ? __('message.order_renewal_'.$row['renewal']) : null,
+                        $column === 'installs' => OrderListPresenter::installsLabel($row),
+                        $column === 'next_charge' => $row['next_charge'],
+                        $column === 'gateway' => $row['gateway'] ? ucfirst((string) $row['gateway']) : null,
+                        $column === 'license_mode' => $row['license_mode'] ? __('message.order_license_mode_'.$row['license_mode']) : null,
+                        $column === 'features' => implode('; ', array_map(
+                            fn (array $f): string => $f['value'] === null ? $f['label'] : $f['label'].': '.$f['value'],
+                            $presenter->featureList($order))) ?: null,
+                        default => $order->$column,
+                    };
                 }
 
                 return $orderData;
@@ -725,15 +712,5 @@ class ConcreteExportHandleController extends ExportHandleController
         }
 
         return $baseQuery;
-    }
-
-    public function getAgents(Order $order): string|int
-    {
-        $license = substr((string) $order->serial_key, 12, 16);
-        if ($license === '0000') {
-            return 'Unlimited';
-        }
-
-        return intval($license, 10);
     }
 }

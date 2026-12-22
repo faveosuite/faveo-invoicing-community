@@ -1,5 +1,6 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { usePageReload } from '@/core/composables/usePageReload.js'
 
 // Open state for a top-bar popover (language, cart, profile, store menu):
 // closes on a click outside `wrap`, on Escape, and on navigation.
@@ -7,6 +8,7 @@ export function useMenu() {
     const open = ref(false)
     const wrap = ref(null)
     const route = useRoute()
+    const { reloadKey } = usePageReload()
 
     // composedPath, not contains(): a click that swaps the menu's content removes the
     // clicked node before this runs, and contains() would then call it "outside".
@@ -20,7 +22,7 @@ export function useMenu() {
         }
     }
 
-    watch(() => route.fullPath, () => { open.value = false })
+    watch([() => route.fullPath, reloadKey], () => { open.value = false })
     onMounted(() => {
         document.addEventListener('click', onDocClick)
         document.addEventListener('keydown', onKey)

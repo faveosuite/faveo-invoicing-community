@@ -81,6 +81,7 @@ use Spatie\Activitylog\Models\Activity;
  * @property int $email_verified
  * @property string|null $position
  * @property string|null $skype
+ * @property string|null $microsoft_teams_id
  * @property User|null $manager
  * @property string|null $currency_symbol
  * @property string|null $account_manager
@@ -221,7 +222,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'state', 'town', 'mobile', 'mobile_country_iso',
         'email', 'password', 'profile_pic',
         'address', 'country', 'currency', 'currency_symbol', 'timezone_id', 'mobile_code', 'bussiness',
-        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'skype', 'currency_symbol', 'referrer', 'google2fa_secret', 'is_2fa_enabled', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
+        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'skype', 'microsoft_teams_id', 'currency_symbol', 'referrer', 'google2fa_secret', 'is_2fa_enabled', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
 
     protected string $logName = 'user';
 
@@ -234,7 +235,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'state', 'town', 'mobile', 'mobile_country_iso',
         'email', 'role', 'active', 'profile_pic',
         'address', 'country', 'currency', 'timezone_id', 'mobile_code', 'bussiness',
-        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
+        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'microsoft_teams_id', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
 
     /**
      * @var array<mixed>
@@ -502,6 +503,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
                 },
             ],
             'skype' => ['Skype', fn ($value) => $value],
+            'microsoft_teams_id' => ['Microsoft Teams ID', fn ($value) => $value],
             'google2fa_activation_date' => ['2FA activation date', fn ($value) => Date::parse($value)->toDateTimeString()],
             'code_usage_count' => ['Code usage count', fn ($value) => $value],
             'language' => ['Language', fn ($value) => $value],

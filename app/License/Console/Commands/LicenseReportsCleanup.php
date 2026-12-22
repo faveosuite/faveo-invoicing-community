@@ -19,8 +19,8 @@ class LicenseReportsCleanup extends Command
             return;
         }
 
-        LicenseReport::whereNotNull('license_code')
-            ->where('license_code', '!=', '')
+        // The rows License Logs → Rejected shows.
+        LicenseReport::where(fn ($query) => $query->whereNotNull('reason')->orWhereNotNull('license_code'))
             ->where('report_date_time', '<', now()->subDays($days))
             ->delete();
     }

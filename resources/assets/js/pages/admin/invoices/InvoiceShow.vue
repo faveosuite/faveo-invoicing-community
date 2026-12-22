@@ -6,6 +6,9 @@
             <div class="card-header">
                 <h4 class="card-title">{{ __('message.invoice') }} #{{ invoice?.number }}</h4>
                 <div class="card-tools">
+                    <router-link v-if="invoice?.has_balance" :to="`/users/${to.id}/payments/create?invoice=${invoiceId}`" class="btn btn-tool" v-tooltip="__('message.create-payment')" :aria-label="__('message.create-payment')">
+                        <i class="fas fa-credit-card"></i>
+                    </router-link>
                     <!-- Fetched (not a plain link) so a failed PDF shows as an alert instead of raw JSON -->
                     <button type="button" class="btn btn-tool" v-tooltip="__('message.download_pdf')" :disabled="!!downloadingUrl" @click="downloadFile(pdfUrl, `${__('message.invoice')} #${invoice?.number ?? ''}`)">
                         <i :class="downloadingUrl ? 'fas fa-spinner fa-spin' : 'fas fa-download'"></i>
@@ -72,6 +75,7 @@
                                 <tr>
                                     <th>{{ __('message.order_no') }}</th>
                                     <th>{{ __('message.product') }}</th>
+                                    <th>{{ __('message.plan') }}</th>
                                     <th class="text-end">{{ __('message.price') }}</th>
                                     <th class="text-center">{{ __('message.qty') }}</th>
                                     <th class="text-end">{{ __('message.sub_total') }}</th>
@@ -88,12 +92,13 @@
                                         <!-- Add-ons charged on this line, one per line -->
                                         <div v-for="e in (item.extras || [])" :key="e.entitlement_id" class="small text-muted">{{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></div>
                                     </td>
+                                    <td>{{ item.plan?.name || '—' }}</td>
                                     <td class="text-end">{{ formatCurrency(item.regular_price) }}</td>
                                     <td class="text-center">{{ item.quantity }}</td>
                                     <td class="text-end">{{ formatCurrency(item.subtotal) }}</td>
                                 </tr>
                                 <tr v-if="!items?.length">
-                                    <td colspan="5" class="text-center text-muted">{{ __('message.no_items_found') }}</td>
+                                    <td colspan="6" class="text-center text-muted">{{ __('message.no_items_found') }}</td>
                                 </tr>
                             </tbody>
                         </table>

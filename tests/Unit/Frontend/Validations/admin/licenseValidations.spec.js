@@ -30,8 +30,8 @@ describe('licenseSchema', () => {
         await expect(licenseSchema.validate({ ...valid, client: '' })).resolves.toBeTruthy()
     })
 
-    it('fails when license_code is empty', async () => {
-        await expect(licenseSchema.validate({ ...valid, license_code: '' })).rejects.toThrow()
+    it('needs no license_code: the server makes one', async () => {
+        await expect(licenseSchema.validate({ ...valid, license_code: '' })).resolves.toBeTruthy()
     })
 
     // Empty expiry dates mean "never expires" (lifetime licenses), so all three are optional.

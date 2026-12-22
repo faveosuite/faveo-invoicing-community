@@ -7,6 +7,7 @@ use App\Console\Commands\BillingDispatchEvents;
 use App\Console\Commands\BillingReconcile;
 use App\Console\Commands\BillingRun;
 use App\Console\Commands\CleanupActivityLogs;
+use App\Console\Commands\CleanupReleaseFiles;
 use App\Console\Commands\CleanupMsg91Reports;
 use App\Console\Commands\DropTables;
 use App\Console\Commands\ExpiryCron;
@@ -19,6 +20,7 @@ use App\Console\Commands\invoiceDeletion;
 use App\Console\Commands\InvoiceReminders;
 use App\Console\Commands\moveImages;
 use App\Console\Commands\PaymentsHealthSummary;
+use App\Console\Commands\RefreshOrderFeatures;
 use App\Console\Commands\PostExpiryCron;
 use App\Console\Commands\ReconcilePayments;
 use App\Console\Commands\ReoonLogsDeletion;
@@ -47,6 +49,7 @@ class Kernel extends ConsoleKernel
         BillingReconcile::class,
         BillingRun::class,
         PaymentsHealthSummary::class,
+        RefreshOrderFeatures::class,
         InvoiceReminders::class,
         Install::class,
         DropTables::class,
@@ -63,6 +66,7 @@ class Kernel extends ConsoleKernel
         FailedMessageDelivery::class,
         GenerateSeoFiles::class,
         CleanupActivityLogs::class,
+        CleanupReleaseFiles::class,
         SendCloudEvents::class,
     ];
 
@@ -86,6 +90,8 @@ class Kernel extends ConsoleKernel
         // Faveo Cloud outbox: send what's due each minute; once a day resend every cloud license.
         $schedule->command('cloud:events')->everyMinute()->withoutOverlapping(10)->onOneServer()->runInBackground();
         $schedule->command('cloud:events --reconcile')->dailyAt('02:30')->onOneServer();
+        // The order list's feature filter: catches what changes with time alone (an admin change running out).
+        $schedule->command('orders:refresh-features')->dailyAt('03:00')->withoutOverlapping(120)->onOneServer();
 
         $this->scheduleConfigurableTasks($schedule);
     }

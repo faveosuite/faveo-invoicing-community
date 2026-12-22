@@ -134,12 +134,14 @@ describe('OrderShow.vue', () => {
 
     it('overview counts installations; the Installations section lists the active ones in a table', async () => {
         await flushPromises()
-        const installs = [{ id: 1, domain: 'help.acme.test', ip: '10.0.0.1', version: 'v4.0.2', last_active: '2026-12-09' }]
+        const installs = [{ id: 1, domain: 'help.acme.test', ip: '10.0.0.1', version: 'v4.0.2', status: 'active', last_active: '2026-12-09' }]
         wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 3, installations: installs, installations_count: 1 }
         await wrapper.vm.$nextTick()
         expect(wrapper.findAll('.order-slots span').map(x => x.classes('bg-portal-header'))).toEqual([true, false, false])
         expect(wrapper.vm.installLeft).toBe('message.order_install_left')
-        expect(wrapper.text()).not.toContain('help.acme.test') // no list on the overview
+        expect(wrapper.text()).toContain('help.acme.test') // where it runs now, at a glance; the list is in its own section
+        expect(wrapper.text()).toContain('message.active')
+        expect(wrapper.find('#panel-installations').exists()).toBe(false)
 
         wrapper.vm.openTab('installations')
         await wrapper.vm.$nextTick()
@@ -151,6 +153,19 @@ describe('OrderShow.vue', () => {
         wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 0, installations: [], installations_count: 0 }
         await wrapper.vm.$nextTick()
         expect(wrapper.vm.installLeft).toBe('message.order_install_no_limit')
+    })
+
+    it('says which unused installation to remove when none are left; a blocked one has no Remove', async () => {
+        const installations = [{ id: 1, domain: 'new.test', status: 'active' }, { id: 2, domain: 'old.test', status: 'inactive' }, { id: 3, domain: 'bad.test', status: 'blocked' }]
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', can_reissue: true, install_limit: 4, installations, installations_count: 3 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.unusedInstall).toBeFalsy() // still room
+
+        wrapper.vm.order = { ...wrapper.vm.order, install_limit: 3 }
+        wrapper.vm.openTab('installations')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.unusedInstall.id).toBe(2)
+        expect(wrapper.findAll('#panel-installations tbody tr').map(r => r.find('button').exists())).toEqual([true, true, false])
     })
 
     it('header pill follows the order state from the server', async () => {
@@ -165,7 +180,7 @@ describe('OrderShow.vue', () => {
     it('removes one installation and keeps the others', async () => {
         axiosMock.onDelete('/my-order/1/installations/1').reply(200, { success: true, message: 'removed' })
         wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', can_reissue: true, install_limit: 2, installations_count: 2,
-            installations: [{ id: 1, domain: 'a.test' }, { id: 2, domain: 'b.test' }] }
+            installations: [{ id: 1, domain: 'a.test', status: 'active' }, { id: 2, domain: 'b.test', status: 'inactive' }] }
         wrapper.vm.removingInstall = wrapper.vm.order.installations[0]
         await wrapper.vm.removeInstall()
         await flushPromises()
@@ -510,10 +525,10 @@ describe('OrderShow.vue — modal and state helpers', () => {
     // ── Reissue license ──────────────────────────────────────────────
     it('reissueLicense patches reissue-license and clears the installations it freed', async () => {
         axiosMock.onPatch('/reissue-license').reply(200, { message: 'Reissued' })
-        wrapper.vm.order = { ...orderFixture, installations: [{ id: 1, domain: 'a.test' }], installations_count: 1 }
+        wrapper.vm.order = { ...orderFixture, installations: [{ id: 1, domain: 'a.test', status: 'active' }, { id: 2, domain: 'b.test', status: 'blocked' }], installations_count: 2 }
         await wrapper.vm.reissueLicense()
         await flushPromises()
-        expect(wrapper.vm.order.installations).toEqual([])
+        expect(wrapper.vm.order.installations.map(i => i.id)).toEqual([2]) // an admin's block stays
         expect(wrapper.vm.reissuing).toBe(false)
     })
 

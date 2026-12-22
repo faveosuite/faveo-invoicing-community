@@ -79,5 +79,6 @@ class LicenseNotification extends Model
         'notification_plugin_code',
         'notification_plugin_not_included',
         'notification_plugin_other_account',
+        'notification_installation_blocked',
     ];
 }

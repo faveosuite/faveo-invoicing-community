@@ -590,4 +590,21 @@ class ClientControllerTest extends DBTestCase
         $this->assertEquals(0, $data['order_count']);
         $this->assertEquals(0.0, $data['invoice_total']);
     }
+
+    public function test_user_invoices_show_and_find_the_order_each_one_is_for(): void
+    {
+        $this->getLoggedInUser('admin');
+        $client = User::factory()->create();
+        $numbers = [];
+        foreach ([1, 2] as $_) {
+            $order = \App\Model\Order\Order::factory()->create(['client' => $client->id]);
+            $invoice = Invoice::factory()->create(['user_id' => $client->id, 'grand_total' => 1992]);
+            \App\Model\Order\OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
+            $numbers[$invoice->id] = [['id' => $order->id, 'number' => $order->number]];
+        }
+        $rows = fn (string $query = '') => collect($this->getJson("/user/{$client->id}/invoices{$query}")->assertOk()->json('data.data'))->pluck('orders', 'id')->sortKeys()->all();
+
+        $this->assertEquals($numbers, $rows());
+        $this->assertEquals([$invoice->id => $numbers[$invoice->id]], $rows('?search-query='.$order->number));
+    }
 }

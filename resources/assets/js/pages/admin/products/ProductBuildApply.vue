@@ -49,81 +49,101 @@
 
                 <hr class="my-4" />
 
-                <div class="card card-light products-panel mb-0">
-                    <div class="card-header d-flex flex-column gap-2">
-                        <div class="row g-3">
-                            <div class="col-md-4">
-                                <TextField name="main_version" :label="__('message.main_version') || 'Main Version'" :value="mainVersion"
-                                    :hint="__('message.main_version_hint')" :onChange="onMainVersionChange" />
-                            </div>
-                        </div>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <TextField name="main_version" :label="__('message.main_version')" :value="mainVersion"
+                            :hint="__('message.build_main_version_hint')" :onChange="onMainVersionChange" />
+                    </div>
+                </div>
 
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            <h4 class="card-title mb-0">{{ __('message.products') }}<span class="text-danger ms-1">*</span></h4>
-                            <span :class="['badge', selectedCount > 0 ? 'bg-primary' : 'bg-secondary']">
-                                {{ selectedCount === 0 ? (__('message.none_selected') || 'None selected') : selectedCount + ' ' + (__('message.selected') || 'selected') }}
-                            </span>
-                            <div class="ms-auto d-flex align-items-center gap-2">
-                                <div class="search-box">
-                                    <i class="fas fa-search search-box-icon"></i>
-                                    <input type="text" class="form-control form-control-sm" style="width: 220px;"
-                                        v-model="productSearch" :placeholder="searchPlaceholder" />
-                                </div>
-                                <button type="button" :class="['chip', { 'chip-active': onlySelected }]" @click="toggleOnlySelected">
-                                    <i class="fas fa-check" style="font-size: 10px;"></i>{{ __('message.selected_only') || 'Selected only' }}
-                                </button>
-                                <button type="button" class="chip" @click="clearAll">
-                                    <i class="fas fa-times" style="font-size: 10px;"></i>{{ __('message.clear') || 'Clear' }}
-                                </button>
-                            </div>
-                        </div>
-                        <div v-if="errors.products" class="invalid-feedback d-block mb-0">{{ errors.products }}</div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <button v-for="c in groupChips" :key="c.groupName" type="button"
-                                :class="['chip', { 'chip-active': c.active }]" @click="selectGroup(c.groupName)">
-                                {{ c.groupName }}
-                                <span class="chip-count">{{ c.count > 0 ? c.count + '/' + c.total : c.total }}</span>
-                            </button>
-                        </div>
+                <div class="card card-light mb-0">
+                    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <h4 class="card-title mb-0">{{ __('message.products') }}<span class="text-danger ms-1">*</span></h4>
+                        <span :class="['badge', selectedCount ? 'bg-primary' : 'bg-secondary']">{{ __('message.build_selected_count', { count: selectedCount }) }}</span>
+                        <span v-if="selectedCount && missingCount" class="badge bg-warning text-dark">{{ __('message.build_missing_count', { count: missingCount }) }}</span>
+                        <button v-if="selectedCount" type="button" class="btn btn-link btn-sm p-0" @click="clearAll">{{ __('message.build_clear_selection') }}</button>
+                        <input v-model="productSearch" type="search" class="form-control build-search ms-auto"
+                            :placeholder="__('message.search')" :aria-label="__('message.search')" />
                     </div>
 
                     <div v-if="loadingProducts" class="text-center py-4"><loader /></div>
 
-                    <template v-else>
-                        <div class="products-toolbar d-flex align-items-center gap-3 flex-wrap">
-                            <div class="form-check mb-0">
-                                <input class="form-check-input" type="checkbox" id="select-all-visible"
-                                    :checked="allVisibleSelected" :disabled="!visibleProducts.length" @change="toggleAllVisible" />
-                                <label class="form-check-label small" for="select-all-visible">{{ selectAllLabel }}</label>
+                    <div v-else class="card-body p-0">
+                        <div v-if="errors.products" class="invalid-feedback d-block px-3 py-2 mt-0 border-bottom" role="alert">{{ errors.products }}</div>
+                        <div class="row g-0">
+                            <!-- What to browse: across every group, or one group -->
+                            <div class="col-md-3 border-end build-groups">
+                                <template v-for="section in viewSections" :key="section.key">
+                                    <div v-if="section.title" class="px-3 pt-3 pb-2 small fw-bold text-muted bg-light border-top border-bottom">{{ section.title }}</div>
+                                    <div class="list-group list-group-flush">
+                                        <button v-for="v in section.views" :key="v.key" type="button"
+                                            :class="['list-group-item list-group-item-action d-flex align-items-center justify-content-between gap-2', { active: v.active }]"
+                                            :aria-current="v.active ? 'true' : undefined" @click="selectView(v.key)">
+                                            <span class="text-truncate" :title="v.name"><i v-if="v.icon" :class="[v.icon, 'fa-fw me-2']" aria-hidden="true"></i>{{ v.name }}</span>
+                                            <span :class="['badge', v.active ? 'bg-light text-dark' : v.count ? 'bg-primary' : 'bg-secondary']">{{ v.badge }}</span>
+                                        </button>
+                                    </div>
+                                </template>
                             </div>
-                            <span class="vr d-none d-sm-block"></span>
-                            <span class="small text-muted flex-shrink-0">{{ __('message.group_version') || 'Version for this view' }}</span>
-                            <input type="text" class="form-control form-control-sm" style="width: 140px;"
-                                :value="bulkVersionInput" @input="onBulkVersionInput($event.target.value)"
-                                :placeholder="__('message.version') || 'Version'" />
-                            <span class="ms-auto small text-muted">{{ visibleMeta }}</span>
-                        </div>
 
-                        <div class="products-grid-wrap flex-grow-1">
-                            <div v-if="!visibleProducts.length" class="d-flex flex-column align-items-center gap-2 text-center py-5">
-                                <i class="far fa-folder-open text-muted" style="font-size: 22px;"></i>
-                                <span>{{ emptyTitle }}</span>
-                                <span class="text-muted small">{{ emptyHint }}</span>
-                            </div>
-                            <div v-else class="products-grid">
-                                <div v-for="p in visibleProducts" :key="p.id" :class="['product-row', { 'product-row-checked': selectedProductIds.includes(p.id) }]">
-                                    <input class="form-check-input flex-shrink-0" type="checkbox" :id="`product-${p.id}`"
-                                        :checked="selectedProductIds.includes(p.id)" @change="toggleProduct(p.id)">
-                                    <label class="flex-grow-1 min-width-0 mb-0" :for="`product-${p.id}`">
-                                        <div class="product-row-name">{{ p.name }}</div>
-                                        <div v-if="subtitleFor(p)" class="product-row-sub">{{ subtitleFor(p) }}</div>
-                                    </label>
-                                    <input v-if="selectedProductIds.includes(p.id)" type="text" class="form-control form-control-sm product-row-version"
-                                        :placeholder="__('message.version') || 'version'" v-model="productVersions[p.id]">
+                            <div class="col-md-9 d-flex flex-column build-products">
+                                <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom">
+                                    <span class="fw-bold">{{ viewTitle }}</span>
+                                    <span class="small text-muted">{{ __('message.build_selected_of', { count: visibleSelected.length, total: visibleProducts.length }) }}</span>
+                                    <div class="input-group build-bulk ms-auto">
+                                        <input v-model="bulkVersion" type="text" class="form-control" :disabled="!visibleSelected.length"
+                                            :placeholder="__('message.build_set_version')" :aria-label="__('message.build_set_version')" @keydown.enter.prevent="applyBulkVersion" />
+                                        <button type="button" class="btn btn-primary" :disabled="!canApplyBulk" @click="applyBulkVersion">
+                                            {{ visibleSelected.length ? __('message.build_apply_to', { count: visibleSelected.length }) : __('message.apply') }}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <p v-if="!visibleProducts.length" class="text-muted text-center py-5 mb-0">
+                                    {{ activeView === SELECTED && !productSearch.trim() ? __('message.nothing_selected_yet') : __('message.no_matching_records') }}
+                                </p>
+                                <div v-else class="overflow-auto">
+                                    <table class="table table-hover align-middle mb-0">
+                                        <thead class="sticky-top">
+                                            <tr>
+                                                <th class="build-check">
+                                                    <input type="checkbox" class="form-check-input" :checked="allVisibleSelected"
+                                                        :indeterminate="!allVisibleSelected && visibleSelected.length > 0"
+                                                        :aria-label="__('message.select_all')" @change="toggleAllVisible" />
+                                                </th>
+                                                <th>{{ __('message.product') }}</th>
+                                                <th class="build-version">{{ __('message.version') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="p in visibleProducts" :key="p.id">
+                                                <td class="align-middle"><input :id="`product-${p.id}`" type="checkbox" class="form-check-input" :checked="isSelected(p.id)" @change="toggleProduct(p.id)" /></td>
+                                                <td class="align-middle">
+                                                    <label :class="['d-block mb-0', isSelected(p.id) ? 'fw-bold' : 'fw-normal']" :for="`product-${p.id}`">
+                                                        {{ p.name }}
+                                                        <small v-if="showGroupName" class="text-muted fw-normal d-block">{{ p.groupName }}</small>
+                                                    </label>
+                                                </td>
+                                                <td class="align-middle">
+                                                    <div class="input-group input-group-sm">
+                                                        <input v-model="productVersions[p.id]" type="text" :disabled="!isSelected(p.id)"
+                                                            :class="['form-control', { 'fw-bold': isCustom(p.id), 'is-invalid': errors.products && isSelected(p.id) && !versionOf(p.id) }]"
+                                                            :placeholder="mainVersion.trim() ? __('message.build_default_version', { version: mainVersion.trim() }) : __('message.version')"
+                                                            :aria-label="`${__('message.version')}: ${p.name}`"
+                                                            @input="setFieldError('products', undefined)" @change="dropBlankVersion(p.id)" />
+                                                        <button v-if="isSelected(p.id) && isCustom(p.id)" type="button" class="btn btn-outline-secondary"
+                                                            v-tooltip="__('message.build_use_main_version')" :aria-label="__('message.build_use_main_version')" @click="resetVersion(p.id)">
+                                                            <i class="fas fa-undo" aria-hidden="true"></i>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
-                    </template>
+                    </div>
                 </div>
             </div>
 
@@ -141,7 +161,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
@@ -157,103 +177,113 @@ const { errors, setErrors, setFieldError } = useForm()
 const saving = ref(false)
 const { file, uploading, uploadProgress, fileError, uploadedName, uploadedForFile, onFile } = useChunkedFileUpload()
 
+const ALL = '__all__'
+const SELECTED = '__selected__'
+const CUSTOM = '__custom__'
+
 const loadingProducts = ref(true)
 const rawGroups = ref([]) // [{ groupName, products: [{id, name}] }] — pre-grouped + permission-filtered server-side
-const activeGroup = ref('')
-const onlySelected = ref(false)
+const activeView = ref(ALL) // ALL, SELECTED, CUSTOM or a group's name; a search looks through every group instead
 const productSearch = ref('')
 const selectedProductIds = ref([])
-const productVersions = ref({}) // { [productId]: version } — cascades main -> bulk-for-view -> individual, last one touched wins
-const mainVersion = ref('') // stamps every product across every group the moment it changes
-const bulkVersionInput = ref('') // transient — stamps whatever is currently visible (group / search / tray)
+const mainVersion = ref('') // used by every selected product without its own version
+const productVersions = ref({}) // { [productId]: version } — only the versions typed for one product
+const bulkVersion = ref('')
 
 onMounted(async () => {
     try {
         const res = await http.get('/dependency/products', { params: { downloadable: 1 } })
         const groups = res.data?.data?.products ?? []
         rawGroups.value = groups.map(g => ({ groupName: g.name, products: g.children ?? [] }))
-        activeGroup.value = rawGroups.value[0]?.groupName ?? ''
+        activeView.value = rawGroups.value[0]?.groupName ?? ALL
     } finally {
         loadingProducts.value = false
     }
 })
 
-const allProductsFlat = computed(() =>
+const allProducts = computed(() =>
     rawGroups.value.flatMap(g => g.products.map(p => ({ id: p.id, name: p.name, groupName: g.groupName })))
 )
 
-const searchPlaceholder = computed(() => __('message.search') || 'Search')
+const isSelected = id => selectedProductIds.value.includes(id)
+const isCustom = id => !!productVersions.value[id]?.trim()
+const versionOf = id => productVersions.value[id]?.trim() || mainVersion.value.trim()
 
-// Three mutually exclusive ways to browse: one active group at a time,
-// everything currently selected (regardless of group), or a live search
-// across every group. Only one is ever "visible" at once.
-const viewMode = computed(() => {
-    if (productSearch.value.trim()) return 'search'
-    if (onlySelected.value) return 'selected'
-    return 'group'
-})
+const selectedCount = computed(() => selectedProductIds.value.length)
+const customCount = computed(() => selectedProductIds.value.filter(isCustom).length)
+const missingCount = computed(() => selectedProductIds.value.filter(id => !versionOf(id)).length)
 
+// The products of the open view, or of the search.
 const visibleProducts = computed(() => {
-    if (viewMode.value === 'search') {
-        const q = productSearch.value.trim().toLowerCase()
-        return allProductsFlat.value.filter(p => p.name.toLowerCase().includes(q))
-    }
-    if (viewMode.value === 'selected') {
-        return allProductsFlat.value.filter(p => selectedProductIds.value.includes(p.id))
-    }
-    return allProductsFlat.value.filter(p => p.groupName === activeGroup.value)
+    const q = productSearch.value.trim().toLowerCase()
+    if (q) return allProducts.value.filter(p => p.name.toLowerCase().includes(q) || p.groupName.toLowerCase().includes(q))
+    if (activeView.value === ALL) return allProducts.value
+    if (activeView.value === SELECTED) return allProducts.value.filter(p => isSelected(p.id))
+    // A key, not a value: a row must not vanish while its version is being retyped
+    if (activeView.value === CUSTOM) return allProducts.value.filter(p => isSelected(p.id) && p.id in productVersions.value)
+    return allProducts.value.filter(p => p.groupName === activeView.value)
 })
+const visibleSelected = computed(() => visibleProducts.value.filter(p => isSelected(p.id)))
+const allVisibleSelected = computed(() => visibleProducts.value.length > 0 && visibleSelected.value.length === visibleProducts.value.length)
 
-// Browsing one group, the active chip already names it; once results span
-// groups (search / the selected tray), each shows the group it came from.
-function subtitleFor(p) {
-    return viewMode.value === 'group' ? '' : p.groupName
-}
+const showGroupName = computed(() => !!productSearch.value.trim() || [ALL, SELECTED, CUSTOM].includes(activeView.value))
 
-// A bulk value typed for one view has no honest meaning once the visible set
-// changes underneath it — clear it rather than silently reapplying it.
-watch([viewMode, activeGroup], () => { bulkVersionInput.value = '' })
+const viewSections = computed(() => {
+    const searching = !!productSearch.value.trim()
+    const view = (key, name, count, badge, icon = '') => ({ key, name, count, badge, icon, active: !searching && activeView.value === key })
+    return [
+        { key: 'across', views: [
+            view(ALL, __('message.all_products'), selectedCount.value, `${selectedCount.value}/${allProducts.value.length}`, 'fas fa-boxes-stacked'),
+            view(SELECTED, __('message.build_all_selected'), selectedCount.value, selectedCount.value, 'fas fa-check-square'),
+            view(CUSTOM, __('message.build_own_version'), customCount.value, customCount.value, 'fas fa-pen'),
+        ] },
+        { key: 'groups', title: __('message.groups'), views: rawGroups.value.map(g => {
+            const count = g.products.filter(p => isSelected(p.id)).length
+            return view(g.groupName, g.groupName, count, `${count}/${g.products.length}`)
+        }) },
+    ]
+})
+const viewTitle = computed(() => (productSearch.value.trim()
+    ? __('message.build_search_results')
+    : viewSections.value.flatMap(s => s.views).find(v => v.active)?.name))
 
-function selectGroup(groupName) {
-    activeGroup.value = groupName
-    onlySelected.value = false
-    productSearch.value = ''
-}
-
-function toggleOnlySelected() {
-    onlySelected.value = !onlySelected.value
+function selectView(key) {
+    activeView.value = key
     productSearch.value = ''
 }
 
 function toggleProduct(id) {
-    const idx = selectedProductIds.value.indexOf(id)
-    if (idx === -1) selectedProductIds.value.push(id)
-    else selectedProductIds.value.splice(idx, 1)
+    selectedProductIds.value = isSelected(id) ? selectedProductIds.value.filter(x => x !== id) : [...selectedProductIds.value, id]
     setFieldError('products', undefined)
 }
-
-const allVisibleSelected = computed(() =>
-    visibleProducts.value.length > 0 && visibleProducts.value.every(p => selectedProductIds.value.includes(p.id))
-)
 
 function toggleAllVisible() {
     const ids = visibleProducts.value.map(p => p.id)
-    if (allVisibleSelected.value) {
-        selectedProductIds.value = selectedProductIds.value.filter(id => !ids.includes(id))
-    } else {
-        selectedProductIds.value = [...new Set([...selectedProductIds.value, ...ids])]
-    }
+    selectedProductIds.value = allVisibleSelected.value
+        ? selectedProductIds.value.filter(id => !ids.includes(id))
+        : [...new Set([...selectedProductIds.value, ...ids])]
     setFieldError('products', undefined)
 }
 
-function onBulkVersionInput(value) {
-    bulkVersionInput.value = value
-    visibleProducts.value.forEach(p => { productVersions.value[p.id] = value })
+function onMainVersionChange(value) {
+    mainVersion.value = value ?? ''
+    setFieldError('products', undefined)
 }
 
-function onMainVersionChange(value) {
-    mainVersion.value = value
-    allProductsFlat.value.forEach(p => { productVersions.value[p.id] = value })
+const canApplyBulk = computed(() => !!bulkVersion.value.trim() && visibleSelected.value.length > 0)
+function applyBulkVersion() {
+    if (!canApplyBulk.value) return
+    visibleSelected.value.forEach(p => { productVersions.value[p.id] = bulkVersion.value.trim() })
+    bulkVersion.value = ''
+    setFieldError('products', undefined)
+}
+
+function resetVersion(id) {
+    delete productVersions.value[id]
+}
+
+function dropBlankVersion(id) {
+    if (!isCustom(id)) resetVersion(id)
 }
 
 function clearAll() {
@@ -261,40 +291,6 @@ function clearAll() {
     productVersions.value = {}
     setFieldError('products', undefined)
 }
-
-const selectAllLabel = computed(() => {
-    if (viewMode.value === 'search') return `${__('message.select_all') || 'Select All'} (${visibleProducts.value.length})`
-    if (viewMode.value === 'selected') return `${__('message.select_all') || 'Select All'} (${visibleProducts.value.length})`
-    return `${__('message.select_all') || 'Select All'} (${activeGroup.value})`
-})
-
-const visibleMeta = computed(() => {
-    const total = visibleProducts.value.length
-    const sel = visibleProducts.value.filter(p => selectedProductIds.value.includes(p.id)).length
-    if (viewMode.value === 'search') return `${sel} of ${total} results selected`
-    if (viewMode.value === 'selected') return `${total} product${total === 1 ? '' : 's'} in the tray`
-    return `${sel} of ${total} selected`
-})
-
-const emptyTitle = computed(() => {
-    if (viewMode.value === 'selected') return __('message.nothing_selected_yet') || 'Nothing selected yet'
-    if (viewMode.value === 'search') return `No products match "${productSearch.value}"`
-    return __('message.no_records_found') || 'No records found.'
-})
-const emptyHint = computed(() => {
-    if (viewMode.value === 'selected') return 'Pick products from any group — they collect here.'
-    if (viewMode.value === 'search') return 'Try a shorter term, or clear the search to browse by group.'
-    return ''
-})
-
-const groupChips = computed(() => rawGroups.value.map(g => ({
-    groupName: g.groupName,
-    count: g.products.filter(p => selectedProductIds.value.includes(p.id)).length,
-    total: g.products.length,
-    active: viewMode.value === 'group' && activeGroup.value === g.groupName,
-})))
-
-const selectedCount = computed(() => selectedProductIds.value.length)
 
 const releaseTypes = [
     { name: __('message.official') || 'Official', value: 'official' },
@@ -342,7 +338,7 @@ async function submit() {
     const errs = {}
     if (!selectedProductIds.value.length) {
         errs.products = __('message.select_at_least_one_product') || 'Select at least one product.'
-    } else if (selectedProductIds.value.some(id => !productVersions.value[id]?.trim())) {
+    } else if (missingCount.value) {
         errs.products = __('message.version_required_per_product') || 'Every selected product needs a version.'
     }
     const deps = parseDependencies()
@@ -361,7 +357,7 @@ async function submit() {
             is_private: form.value.is_private,
             is_restricted: form.value.is_restricted,
             dependencies: deps.data,
-            products: selectedProductIds.value.map(id => ({ id, version: productVersions.value[id] })),
+            products: selectedProductIds.value.map(id => ({ id, version: versionOf(id) })),
         })
 
         successHandler(res, 'product-build-apply')
@@ -375,131 +371,16 @@ async function submit() {
 </script>
 
 <style scoped>
-.min-width-0 {
-    min-width: 0;
-}
+/* Sizes, and the theme's blue on the open group (!important: the app's global list style has it too) */
+.build-groups .list-group-item.active { background-color: #3c8dbc !important; border-color: #3c8dbc !important; }
+.build-search { width: 220px; }
+.build-bulk { width: 300px; }
+.build-check { width: 44px; }
+.build-version { width: 260px; }
+.build-groups { max-height: 220px; overflow-y: auto; }
+.build-products { max-height: 580px; }
 
-.products-panel {
-    display: flex;
-    flex-direction: column;
-    height: min(78vh, 780px);
-    min-height: 480px;
-}
-
-.search-box {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-}
-
-.search-box-icon {
-    position: absolute;
-    left: 10px;
-    font-size: 0.75rem;
-    color: #99a1af;
-    pointer-events: none;
-}
-
-.search-box .form-control {
-    padding-left: 1.85rem;
-}
-
-.chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    border: 1px solid #ced4da;
-    background: #fff;
-    border-radius: 999px;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.8rem;
-    color: #495057;
-    white-space: nowrap;
-}
-
-.chip-active {
-    background: #3c8dbc;
-    border-color: #3c8dbc;
-    color: #fff;
-}
-
-.chip-count {
-    font-size: 0.7rem;
-    opacity: 0.85;
-}
-
-.products-toolbar {
-    padding: 0.6rem 1rem;
-    background: #f8f9fa;
-    border-top: 1px solid #dee2e6;
-    border-bottom: 1px solid #dee2e6;
-    flex-shrink: 0;
-}
-
-.products-grid-wrap {
-    overflow-y: auto;
-    padding: 0.75rem 1rem;
-    min-height: 0;
-}
-
-.products-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 10px 14px;
-    align-content: start;
-}
-
-.product-row {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    padding: 0.55rem 0.75rem;
-    border-radius: 14px;
-    border: 1px solid transparent;
-}
-
-.product-row label {
-    cursor: pointer;
-}
-
-.product-row-checked {
-    background: #dceefb;
-    border-color: #3c8dbc;
-}
-
-.product-row .form-check-input {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    flex-shrink: 0;
-}
-
-.product-row .form-check-input:checked {
-    background-color: #3c8dbc;
-    border-color: #3c8dbc;
-}
-
-.product-row-name {
-    font-size: 0.83rem;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.product-row-sub {
-    font-size: 0.7rem;
-    color: #6c757d;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.product-row-version {
-    width: 90px;
-    flex-shrink: 0;
-    border-radius: 999px;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
+@media (min-width: 768px) {
+    .build-groups { max-height: 580px; }
 }
 </style>

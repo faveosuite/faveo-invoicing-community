@@ -127,11 +127,12 @@
 
     {{-- Lines --}}
     <table>
-        <colgroup><col style="width:6%"><col style="width:44%"><col style="width:12%"><col style="width:19%"><col style="width:19%"></colgroup>
+        <colgroup><col style="width:6%"><col style="width:29%"><col style="width:23%"><col style="width:8%"><col style="width:17%"><col style="width:17%"></colgroup>
         <thead>
             <tr>
                 <th>#</th>
                 <th>{{ __('message.item') }}</th>
+                <th>{{ __('message.plan') }}</th>
                 <th class="center">{{ __('message.qty') }}</th>
                 <th class="end">{{ __('message.unit_price') }}</th>
                 <th class="end">{{ __('message.amount') }}</th>
@@ -150,6 +151,7 @@
                             <span class="order">{{ __('message.order_no') }} #{{ $item->order->number }}</span>
                         @endif
                     </td>
+                    <td>{{ $item->plan->name ?? '—' }}</td>
                     <td class="center">{{ $item->quantity }}</td>
                     <td class="end">{{ currencyFormat($item->regular_price, $symbol) }}</td>
                     <td class="end"><strong>{{ currencyFormat($item->subtotal, $symbol) }}</strong></td>

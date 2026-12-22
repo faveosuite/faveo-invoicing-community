@@ -26,17 +26,7 @@ class LicenseRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
-
-            'license_code' => ['nullable', 'string'],
-            'product_id' => ['numeric'],
-            'license_order_number' => ['numeric'],
-            'license_require_domain' => ['boolean'],
-            'license_limit' => ['numeric'],
-            'license_date' => ['date'],
-            'license_cancel_date' => ['date'],
-            'license_expire_email_date' => ['date'],
-            'license_status' => ['integer', 'in:0,1,2'],
-        ];
+        // The rest is checked by LicenseController::fieldErrors(), the same for new and edited licenses.
+        return ['product_id' => ['required', 'integer']];
     }
 }

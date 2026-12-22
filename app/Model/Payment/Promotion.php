@@ -117,6 +117,22 @@ class Promotion extends BaseModel
             ->count() >= (int) $this->uses;
     }
 
+    /**
+     * Where today falls in its dates. No date (or the old 0000-00-00) means no limit on that side.
+     *
+     * @return 'active'|'upcoming'|'expired'
+     */
+    public function state(): string
+    {
+        $date = fn (mixed $value) => blank($value) || str_starts_with((string) $value, '0000') ? null : \Illuminate\Support\Facades\Date::parse($value);
+
+        return match (true) {
+            (bool) $date($this->expiry)?->isPast() => 'expired',
+            (bool) $date($this->start)?->isFuture() => 'upcoming',
+            default => 'active',
+        };
+    }
+
     #[Override]
     public function delete()
     {

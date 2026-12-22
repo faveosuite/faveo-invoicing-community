@@ -23,7 +23,7 @@ class SoftDeleteController extends ClientController
         $sortField = $request->input('sort-field', 'created_at');
         $limit = $request->input('limit', 10);
 
-        $users = User::select('id', 'first_name', 'last_name', 'email', 'mobile', 'mobile_code', 'country', 'created_at')
+        $users = User::select('id', 'first_name', 'last_name', 'email', 'mobile', 'mobile_code', 'country', 'created_at', 'deleted_at')
             ->where(function ($query) use ($searchQuery): void {
                 $query->where('email', 'like', '%'.$searchQuery.'%')
                     ->orWhere(DB::raw('CONCAT(first_name, " ", last_name)'), 'like', '%'.$searchQuery.'%')
@@ -31,6 +31,9 @@ class SoftDeleteController extends ClientController
                     ->orWhere('country', 'like', '%'.$searchQuery.'%')
                     ->orWhere('created_at', 'like', '%'.$searchQuery.'%');
             })
+            ->when($request->filled('country'), fn ($q) => $q->where('country', $request->input('country')))
+            ->when($request->filled('from'), fn ($q) => $q->where('deleted_at', '>=', userDayStart((string) $request->input('from'))))
+            ->when($request->filled('till'), fn ($q) => $q->where('deleted_at', '<=', userDayEnd((string) $request->input('till'))))
             ->when($sortField === 'name', function ($query) use ($sortOrder): void {
                 $query->orderBy('first_name', $sortOrder)->orderBy('last_name', $sortOrder);
             }, function ($query) use ($sortField, $sortOrder): void {

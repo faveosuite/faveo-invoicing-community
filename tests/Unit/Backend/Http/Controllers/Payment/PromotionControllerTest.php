@@ -324,4 +324,24 @@ class PromotionControllerTest extends DBTestCase
 
         $this->assertNotSame('success', $controller->checkExpiry($codeExpired));
     }
+
+    public function test_the_list_filters_by_type_product_and_status(): void
+    {
+        $this->getLoggedInUser('admin');
+        $product = Product::factory()->create();
+        $make = function (string $code, mixed $start, mixed $expiry, int $type = 1) use ($product): void {
+            $promotion = Promotion::create(['code' => $code, 'type' => $type, 'uses' => 5, 'value' => 10, 'start' => $start, 'expiry' => $expiry]);
+            PromoProductRelation::create(['promotion_id' => $promotion->id, 'product_id' => $product->id]);
+        };
+        $make('ZQ-OPEN', now()->subDay(), now()->addDay());
+        $make('ZQ-NODATES', null, null, 2);
+        $make('ZQ-SOON', now()->addDay(), now()->addWeek());
+        $make('ZQ-OVER', now()->subWeek(), now()->subDay());
+        $rows = fn (string $query) => collect($this->getJson("/promotions?product_id={$product->id}&sort-field=code&sort-order=asc&{$query}")->assertOk()->json('data.data'))->pluck('state', 'code')->all();
+
+        $this->assertSame(['ZQ-NODATES' => 'active', 'ZQ-OPEN' => 'active'], $rows('state=active'));
+        $this->assertSame(['ZQ-SOON' => 'upcoming'], $rows('state=upcoming'));
+        $this->assertSame(['ZQ-OVER' => 'expired'], $rows('state=expired'));
+        $this->assertSame(['ZQ-NODATES' => 'active'], $rows('type=2'));
+    }
 }

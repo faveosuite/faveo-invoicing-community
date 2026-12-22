@@ -68,6 +68,25 @@ class CartExtrasTest extends DBTestCase
         );
     }
 
+    public function test_an_on_off_feature_the_plan_includes_is_not_sold_again(): void
+    {
+        $plan = Plan::factory()->create(['product' => Product::factory()->create()->id, 'status' => 1, 'days' => 30]);
+        $ids = [];
+        foreach (['on' => '1', 'off' => '0', 'absent' => null] as $code => $value) {
+            $item = Entitlement::create(['code' => "chat_$code", 'label' => $code, 'type' => 'boolean', 'default_value' => '0']);
+            $item->prices()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'unit_price' => 10]);
+            $value !== null && $plan->entitlements()->attach($item->id, ['value' => $value]);
+            $ids[$code] = $item->id;
+        }
+
+        // Every one was picked before; the included one is no longer offered or charged.
+        $line = new \App\Model\Cart\CartItem(['plan_id' => $plan->id]);
+        $line->extras = array_fill_keys($ids, 1);
+
+        $this->assertEqualsCanonicalizing([$ids['off'], $ids['absent']], array_column($line->availableExtras('USD'), 'entitlement_id'));
+        $this->assertEqualsCanonicalizing([$ids['off'], $ids['absent']], array_column($line->chosenExtras('USD'), 'entitlement_id'));
+    }
+
     public function test_a_limit_the_plan_includes_reports_its_included_amount_so_the_cart_can_start_there(): void
     {
         $this->withoutMiddleware();

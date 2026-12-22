@@ -77,7 +77,10 @@ class BaseProductController extends ExtendedBaseProductController
         $line = new CartItem(['plan_id' => $plan->id]);
         $line->setRelation('plan', $plan);
 
-        return $line->availableExtras($currency);
+        return array_map(
+            fn (array $extra): array => $extra + ['price_formatted' => currencyFormat($extra['unit_price'], $currency)],
+            $line->availableExtras($currency),
+        );
     }
 
     public function userDownload(mixed $order_id, mixed $version_id = ''): Response|JsonResponse

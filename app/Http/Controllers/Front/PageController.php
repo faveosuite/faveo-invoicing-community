@@ -28,6 +28,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Validation\Rule;
 use Logger;
 use Throwable;
 
@@ -330,19 +331,11 @@ class PageController extends Controller
     public function getPageSettings(): JsonResponse
     {
         $demo = Demo_page::first();
-        $defaultPageId = DefaultPage::value('page_id');
-
-        // page_id used to be written as 1 (instead of a real "nothing
-        // selected" value) whenever no custom page was picked, which
-        // collides with an actual page once one exists with id 1. Only
-        // report a default_page_id that still resolves to a real page.
-        if ($defaultPageId && ! FrontendPage::where('id', $defaultPageId)->exists()) {
-            $defaultPageId = null;
-        }
 
         return successResponse('', [
             'status' => $demo && (bool) $demo->status,
-            'default_page_id' => $defaultPageId,
+            'default_page_id' => DefaultPage::page()?->id,
+            'pages' => FrontendPage::openable()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -350,23 +343,19 @@ class PageController extends Controller
     {
         $request->validate([
             'status' => ['required', 'boolean'],
-            'default_page_id' => ['nullable', 'integer', 'exists:frontend_pages,id'],
+            'default_page_id' => ['nullable', 'integer', Rule::in(FrontendPage::openable()->pluck('id'))],
         ]);
 
         Demo_page::updateOrCreate([],
             ['status' => $request->boolean('status')]
         );
 
-        $defaultPageId = $request->input('default_page_id');
-        $defaultUrl = $defaultPageId
-            ? FrontendPage::where('id', $defaultPageId)->first(['url', 'type'])?->url
-            : url('my-invoices');
+        $page = FrontendPage::find($request->integer('default_page_id'));
 
-        DefaultPage::findOrFail(1)->update([
-            // 0 is never a real frontend_pages id, unlike 1 — safe sentinel
-            // for "no custom page selected, fall back to my-invoices".
-            'page_id' => $defaultPageId ?? 0,
-            'page_url' => $defaultUrl,
+        DefaultPage::updateOrCreate([], [
+            // 0 is never a real page id: "nothing picked, use My Invoices".
+            'page_id' => $page->id ?? 0,
+            'page_url' => $page?->link() ?? url('my-invoices'),
         ]);
 
         return successResponse(__('message.data_updated_successfully'));
@@ -404,7 +393,7 @@ class PageController extends Controller
     {
         $ids = $request->input('page_ids', []);
 
-        $defaultPageId = DefaultPage::value('page_id');
+        $defaultPageId = DefaultPage::page()?->id;
 
         if (empty($ids)) {
             return errorResponse(__('message.select-a-row'));
@@ -414,7 +403,7 @@ class PageController extends Controller
             return errorResponse(__('message.can-not-delete-default-page'));
         }
 
-        FrontendPage::whereIn('id', $ids)->where('id', '!=', $defaultPageId)->delete();
+        FrontendPage::whereIn('id', $ids)->delete();
 
         $this->regenerateSeoFiles();
 

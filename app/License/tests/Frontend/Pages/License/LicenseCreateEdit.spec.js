@@ -1,4 +1,4 @@
-jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0), generateRandomString: jest.fn(() => 'RANDOM16') }))
+jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => ({ params: {}, query: {} }) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)) }))
@@ -7,6 +7,7 @@ import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
+import { licenseSchema } from '@/validations/admin/licenseValidations'
 import LicenseCreateEdit from '../../../../../Resources/js/Pages/License/LicenseCreateEdit.vue'
 
 describe('LicenseCreateEdit.vue', () => {
@@ -65,11 +66,14 @@ describe('LicenseCreateEdit.vue', () => {
         expect(errorHandler).toHaveBeenCalled()
     })
 
-    it('saving is false after submit completes', async () => {
-        axiosMock.onPost(/\/api\/admin\/license/).reply(200, { data: {}, message: 'Created' })
-        wrapper.vm.onSubmit()
+    it('stays busy until the list opens, but not after an error', async () => {
+        axiosMock.onPost(/\/api\/admin\/license/).replyOnce(500, {}).onPost(/\/api\/admin\/license/).reply(200, { data: {}, message: 'Created' })
+        await wrapper.vm.onSubmit()
         await flushPromises()
         expect(wrapper.vm.saving).toBe(false)
+        await wrapper.vm.onSubmit()
+        await flushPromises()
+        expect(wrapper.vm.saving).toBe(true)
     })
 
     it('fetches license data in edit mode when path contains edit', async () => {
@@ -172,14 +176,30 @@ describe('LicenseCreateEdit.vue', () => {
         expect(wrapper.vm.license_ip).toBe('')
     })
 
-    // ── generateCode ──────────────────────────────────────────────────────────
+    it('shows the agents of a typed code, and lets them be chosen only for a new one', async () => {
+        wrapper.vm.isEdit = false
+        wrapper.vm.onChange('', 'license_code')
+        wrapper.vm.onChange('', 'license_order_number')
+        expect(wrapper.vm.agentsField.disabled).toBe(false)
+        wrapper.vm.onChange('ABCD-EFGH-IJKL-0025', 'license_code')
+        expect(wrapper.vm.agentsField).toMatchObject({ value: 25, disabled: true })
+        wrapper.vm.onChange('ABCDEFGHIJKL0000', 'license_code')
+        expect(wrapper.vm.agentsField).toMatchObject({ value: '', placeholder: 'agents_placeholder' })
+        wrapper.vm.onChange('', 'license_code')
+        wrapper.vm.onChange(63147692, 'license_order_number')
+        expect(wrapper.vm.agentsField).toMatchObject({ disabled: true, placeholder: 'taken_from_order' })
+    })
 
-    it('generateCode sets a non-empty license_code', async () => {
-        const { generateRandomString } = require('@/helpers/extraLogics')
-        generateRandomString.mockReturnValue('GENERATEDCODE16X')
-        wrapper.vm.generateCode()
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.license_code).toBe('GENERATEDCODE16X')
+    it('sends the agents only for a new code', async () => {
+        wrapper.vm.isEdit = false // an earlier test left the address on /edit
+        axiosMock.onPost(/\/api\/admin\/license/).reply(200, { data: {}, message: 'Created' })
+        wrapper.vm.onChange(25, 'agents')
+        await wrapper.vm.onSubmit()
+        wrapper.vm.onChange('ABCD0005', 'license_code')
+        await wrapper.vm.onSubmit()
+        await flushPromises()
+        expect(axiosMock.history.post.map(r => JSON.parse(r.data).agents)).toEqual([25, undefined])
+        expect(wrapper.vm.license_require_domain).toBe(0)
     })
 
     // ── submit redirect with fake timers ──────────────────────────────────────
@@ -201,5 +221,31 @@ describe('LicenseCreateEdit.vue', () => {
         wrapper.vm.onSubmit()
         await flushPromises()
         expect(wrapper.exists()).toBe(true)
+    })
+
+    it('sends 0 only when no limit was chosen, and forgets a cleared client', async () => {
+        axiosMock.onPost(/\/api\/admin\/license/).reply(200, { data: {}, message: 'Created' })
+        wrapper.vm.onChange({ client_id: 3, full_name: 'John Doe' }, 'client')
+        wrapper.vm.onChange(null, 'client')
+        wrapper.vm.onChange(4, 'license_limit')
+        await wrapper.vm.onSubmit()
+        wrapper.vm.onChange(0, 'has_limit')
+        await wrapper.vm.onSubmit()
+        await flushPromises()
+        const sent = axiosMock.history.post.map(r => JSON.parse(r.data))
+        expect(sent.map(d => d.license_limit)).toEqual([4, 0])
+        expect(sent[0]).not.toHaveProperty('client_id')
+    })
+})
+
+describe('licenseSchema', () => {
+    const ok = (data) => licenseSchema.isValid({ product: '1', client: '', license_code: 'A', has_limit: 1, license_limit: '1', ...data })
+
+    it('needs a product, and a limit unless there is none', async () => {
+        expect(await ok({})).toBe(true)
+        expect(await ok({ product: '' })).toBe(false)
+        expect(await ok({ license_limit: '' })).toBe(false)
+        expect(await ok({ license_limit: '', has_limit: 0 })).toBe(true)
+        expect(await ok({ license_code: '' })).toBe(true) // the server creates one
     })
 })

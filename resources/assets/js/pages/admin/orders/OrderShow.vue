@@ -297,7 +297,7 @@
                                                 <tr>
                                                     <th>{{ __('message.installation_path') }}</th>
                                                     <th>{{ __('message.version') }}</th>
-                                                    <th>{{ __('message.status') }}</th>
+                                                    <th>{{ __('message.status') }} <ToolTip :message="installStatusHint" size="small" /></th>
                                                     <th>{{ __('message.last_active') }}</th>
                                                     <th v-if="kind === 'self_hosted'">{{ __('message.action') }}</th>
                                                 </tr>
@@ -309,8 +309,8 @@
                                                         <small v-if="i.domain && i.ip" class="d-block text-muted">{{ i.ip }}</small>
                                                     </td>
                                                     <td class="tabular-nums" translate="no">{{ i.version || '—' }}</td>
-                                                    <td><span class="badge" :class="i.active ? 'bg-success' : 'bg-secondary'">{{ i.active ? __('message.active') : __('message.inactive') }}</span></td>
-                                                    <td class="text-nowrap tabular-nums">{{ i.last_active ? formatDate(i.last_active) : '—' }}</td>
+                                                    <td><span class="badge" :class="INSTALL_STATUS[i.status].class">{{ __(INSTALL_STATUS[i.status].label) }}</span></td>
+                                                    <td class="text-nowrap tabular-nums">{{ i.last_active ? formatDateTime(i.last_active) : __('message.order_install_never_seen') }}</td>
                                                     <!-- A cloud install is our hosted instance: not unbound from here -->
                                                     <td v-if="kind === 'self_hosted'">
                                                         <action-button variant="light" class="table_btn" icon="fas fa-link-slash" :iconOnly="true"
@@ -501,6 +501,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, h, nextTick } from 'vue'
+import { dateHint } from './dateHint.js'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import DeleteModal from '@/components/Reusable/DeleteModal.vue'
 import http from '@/plugins/axios'
@@ -514,6 +515,7 @@ import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
 import DatePicker from '@/components/Reusable/FormField/DatePicker.vue'
 import OrderEntitlements from './components/OrderEntitlements.vue'
 import { useDateTime } from '@/core/composables/useDateTime'
+import ToolTip from '@/components/Reusable/Tooltip.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter, invoiceTypeBadge } from '@/helpers/tableUtils'
 
@@ -554,9 +556,16 @@ const KIND = {
 }
 // Stored without a scheme, so the link needs one.
 const cloudUrl = computed(() => (/^https?:\/\//.test(cloudDomain.value ?? '') ? cloudDomain.value : `https://${cloudDomain.value}`))
-const installs          = ref([]) // [{ domain, ip, version, active, last_active }], most recently seen first
+const installs          = ref([]) // [{ domain, ip, version, status, last_active }], most recently seen first
+const inactiveDays      = ref(7)
+const INSTALL_STATUS    = {
+    active:   { class: 'bg-success',   label: 'message.active' },
+    inactive: { class: 'bg-secondary', label: 'message.inactive' },
+    blocked:  { class: 'bg-danger',    label: 'message.order_install_blocked' },
+}
+const installStatusHint = computed(() => __('message.order_install_status_hint', { days: inactiveDays.value }))
 // Opening tab comes from ?tab=, defaulting to Invoices.
-const tab               = ref(['installations', 'payments', 'features', 'renewals'].includes(route.query?.tab) ? route.query.tab : 'invoices')
+const tab               = ref(route.query?.tab ?? 'installations')
 const pluginLicenses    = ref([])
 const renewBlockedReason = ref('')
 const rights            = reactive({ entitlements: [], available: [], dates: [], categories: [] })
@@ -594,12 +603,12 @@ const tabs = computed(() => [
 // A service has no license, so no license pane.
 const showLicensePane = computed(() => kind.value !== 'service' && (hasLicense.value || kind.value === 'cloud'))
 
-// The open tab lives in the URL (?tab=payments) so a reload or a shared link keeps it.
+// The open tab lives in the URL (?tab=payments) so a reload or a shared link keeps it; the first tab needs none.
 const seen = reactive({})
 function selectTab(key) {
     tab.value = key
     seen[key] = true
-    router.replace({ query: { ...route.query, tab: key === 'invoices' ? undefined : key } })
+    router.replace({ query: { ...route.query, tab: key === tabs.value[0].key ? undefined : key } })
 }
 
 const planName = computed(() => order.value?.subscription?.plan?.name ?? null)
@@ -885,6 +894,7 @@ async function reload() {
     autoRenewal.value    = d.renewal ?? null
     if (d.renewal) http.get(`/order/${orderId}/billing-events`).then(r => { autoRenewalEvents.value = r.data?.data ?? [] }).catch(() => {})
     installs.value       = d.installations ?? []
+    inactiveDays.value   = d.installation_inactive_days ?? 7
     await Promise.all([loadPluginLicenses(), loadRights()])
     if (tabs.value.some(t => t.key === 'installations')) {
         http.get(`/get-installation-details/${orderId}`, { params: { limit: 1 } })
@@ -909,16 +919,6 @@ async function loadRights() {
 }
 
 // ── Dates (license end, updates, support, …) ──────────────────────────────
-const DAY = 24 * 60 * 60 * 1000
-
-function dateHint(d) {
-    if (!d.ends_at) return null
-    const days = Math.ceil((new Date(`${d.ends_at}T23:59:59`) - new Date()) / DAY)
-    if (days < 0) return { text: __('message.order_date_ended'), class: 'text-danger fw-semibold' }
-    const text = days === 1 ? __('message.order_date_in_one_day') : __('message.order_date_in_days', { days })
-    if (days <= 30) return { text, class: 'text-warning-emphasis' }
-    return days <= 365 ? { text, class: 'text-muted' } : null
-}
 
 // Each end date with its hint and tone: ended is bad, within 30 days warn.
 const toned = d => {
@@ -980,8 +980,8 @@ async function loadPluginLicenses() {
 onMounted(async () => {
     try {
         await reload()
-        // A ?tab= this order doesn't have (no installs on a service) falls back to Invoices
-        if (!tabs.value.some(t => t.key === tab.value)) tab.value = 'invoices'
+        // A tab this order doesn't have (no installs on a service) falls back to the first one
+        if (!tabs.value.some(t => t.key === tab.value)) tab.value = tabs.value[0].key
         seen[tab.value] = true
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })

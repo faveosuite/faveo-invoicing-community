@@ -853,4 +853,46 @@ class ProductControllerTest extends DBTestCase
         $this->assertDatabaseMissing('plans', ['id' => $plan->id]);
         $this->assertDatabaseMissing('cloud_products', ['cloud_product' => $product->id]);
     }
+
+    public function test_a_product_with_orders_is_kept_with_its_licenses_and_the_reason_is_given(): void
+    {
+        $this->getLoggedInUser('admin');
+        $sold = Product::factory()->create(['name' => 'Sold Desk']);
+        $unused = Product::factory()->create(['name' => 'Unused Desk']);
+        \App\Model\Order\Order::factory()->count(2)->create(['product' => $sold->id]);
+
+        $message = $this->deleteJson('/products', ['product_ids' => [$sold->id, $unused->id]])->assertStatus(400)->json('message');
+
+        $this->assertStringContainsString('Sold Desk (2 orders)', $message);
+        $this->assertStringNotContainsString('Unused Desk', $message);
+        $this->assertSame(2, Product::whereIn('id', [$sold->id, $unused->id])->count()); // all or nothing
+    }
+
+    public function test_a_product_on_an_invoice_is_kept(): void
+    {
+        $this->getLoggedInUser('admin');
+        $product = Product::factory()->create(['name' => 'Billed Desk']);
+        \App\Model\Order\InvoiceItem::factory()->create(['product_id' => $product->id]);
+
+        $this->assertStringContainsString('Billed Desk (1 invoice)', $this->deleteJson('/products', ['product_ids' => [$product->id]])->assertStatus(400)->json('message'));
+    }
+
+    public function test_the_list_filters_by_group_type_and_store_together_with_the_search(): void
+    {
+        $this->getLoggedInUser('admin');
+        $group = ProductGroup::factory()->create();
+        $make = fn (string $name, array $set) => tap(Product::factory()->create(['name' => $name, 'group' => $group->id]), fn (Product $p) => Product::whereKey($p->id)->toBase()->update($set));
+        $make('Zq Software', ['issues_license' => 1, 'hidden' => 0]);
+        $make('Zq Service', ['issues_license' => 0, 'hidden' => 1]);
+        $cloud = $make('Zq Cloud', ['issues_license' => 1, 'hidden' => 0]);
+        CloudProducts::create(['cloud_product' => $cloud->id, 'cloud_product_key' => 'zq']);
+        $names = fn (string $query) => collect($this->getJson("/products?group={$group->id}&sort-field=name&sort-order=asc&{$query}")->assertOk()->json('data.data'))->pluck('name')->all();
+
+        $this->assertSame(['Zq Cloud', 'Zq Service', 'Zq Software'], $names(''));
+        $this->assertSame(['Zq Software'], $names('kind=self_hosted'));
+        $this->assertSame(['Zq Service'], $names('kind=service'));
+        $this->assertSame(['Zq Cloud'], $names('kind=cloud'));
+        $this->assertSame(['Zq Service'], $names('store=hidden'));
+        $this->assertSame([], $names('store=hidden&search-query=Software'));
+    }
 }

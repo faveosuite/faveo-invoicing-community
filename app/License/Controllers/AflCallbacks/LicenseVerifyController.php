@@ -34,8 +34,6 @@ class LicenseVerifyController extends Controller
 
         // Verify never registers: the installation must have been activated here.
         if (! $this->registeredInstallation($request, $license, $ip, $domain) instanceof Installation) {
-            $this->createReport($request->input('product_id'), $license->user_id, $license->license_code, 'Installation does not exist or is inactive');
-
             return $this->notificationResponse('notification_installation_not_found', [], $product, $license);
         }
         $this->recordCheckIn($request, $license, $ip);

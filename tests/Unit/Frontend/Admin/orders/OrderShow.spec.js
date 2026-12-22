@@ -87,7 +87,7 @@ describe('OrderShow.vue', () => {
         await flushPromises()
         wrapper.vm.kind = 'cloud'
         wrapper.vm.cloudDomain = 'acme.faveocloud.com'
-        wrapper.vm.installs = [{ id: 1, domain: 'acme.faveocloud.com', active: true }]
+        wrapper.vm.installs = [{ id: 1, domain: 'acme.faveocloud.com', status: 'active' }]
         await wrapper.vm.$nextTick()
         expect(wrapper.text()).toContain('message.order_cloud_instance')
         const open = jest.spyOn(window, 'open').mockImplementation(() => null)
@@ -257,14 +257,14 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.licenseEditModal.show).toBe(true)
     })
 
-    it('opens on Invoices; installs, features and renewal history are tabs with counts', async () => {
+    it('opens on Installations; features and renewal history are tabs with counts', async () => {
         await flushPromises()
         wrapper.vm.installs = [
-            { id: 1, domain: 'support.acme.com', ip: '10.0.0.1', version: 'v9.2.1', active: true, last_active: '2026-11-20' },
-            { id: 2, domain: null, ip: '10.0.0.2', version: null, active: false, last_active: null },
+            { id: 1, domain: 'support.acme.com', ip: '10.0.0.1', version: 'v9.2.1', status: 'active', last_active: '2026-11-20' },
+            { id: 2, domain: null, ip: '10.0.0.2', version: null, status: 'inactive', last_active: null },
         ]
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tab).toBe('invoices')
+        expect(wrapper.vm.tab).toBe('installations')
         expect(wrapper.vm.tabs.map(t => t.key)).toEqual(['installations', 'invoices', 'payments', 'features'])
         expect(wrapper.vm.tabs[0].count).toBe(2)
         wrapper.vm.autoRenewalEvents = [{ date: '2026-11-01', event: 'charged' }]
@@ -276,10 +276,10 @@ describe('OrderShow.vue', () => {
     })
 
     it('In use and History are pills with counts; History loads its table on first open', async () => {
-        wrapper.vm.installs = [{ id: 1, domain: 'a.test', active: true }]
+        wrapper.vm.installs = [{ id: 1, domain: 'a.test', status: 'active' }]
         await wrapper.vm.reload()
         await flushPromises()
-        wrapper.vm.installs = [{ id: 1, domain: 'a.test', active: true }]
+        wrapper.vm.installs = [{ id: 1, domain: 'a.test', status: 'active' }]
         expect(wrapper.vm.installTabs.map(t => [t.key, t.count])).toEqual([['current', 1], ['history', 6]])
         expect(wrapper.vm.installTab).toBe('current')
         expect(wrapper.vm.historySeen).toBe(false)
@@ -290,7 +290,7 @@ describe('OrderShow.vue', () => {
 
     it('unbinds one install after confirming, then reloads the order', async () => {
         await flushPromises()
-        wrapper.vm.installs = [{ id: 7, domain: 'a.test', ip: '10.0.0.1', active: true }]
+        wrapper.vm.installs = [{ id: 7, domain: 'a.test', ip: '10.0.0.1', status: 'active' }]
         await wrapper.vm.$nextTick()
         expect(wrapper.find('#installs-panel-current tbody tr action-button-stub').attributes('icon')).toBe('fas fa-link-slash')
         wrapper.vm.unbinding = wrapper.vm.installs[0] // what the row's Unbind button does
@@ -304,7 +304,7 @@ describe('OrderShow.vue', () => {
     it('masks the key but its last group, and says how many installs are used', async () => {
         await flushPromises()
         wrapper.vm.licenseDetails = { ...wrapper.vm.licenseDetails, licence_code: 'AAAABBBBCCCC0025', installation_limit: 2 }
-        wrapper.vm.installs = [{ domain: 'a.test', active: true }, { domain: 'b.test', active: false }]
+        wrapper.vm.installs = [{ domain: 'a.test', status: 'active' }, { domain: 'b.test', status: 'inactive' }]
         wrapper.vm.keyHidden = true
         await wrapper.vm.$nextTick()
         expect(wrapper.vm.keyText).toBe('•••• •••• •••• 0025')
@@ -390,11 +390,13 @@ describe('OrderShow.vue', () => {
 
     it('keeps the open tab in the URL and mounts its table on first visit', async () => {
         await flushPromises()
-        expect(wrapper.vm.tab).toBe('invoices') // the first billing tab
+        expect(wrapper.vm.tab).toBe('installations') // the first tab
+        wrapper.vm.selectTab('invoices')
         expect(wrapper.vm.seen.invoices).toBe(true)
+        expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: 'invoices' } })
         wrapper.vm.selectTab('payments')
         expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: 'payments' } })
-        wrapper.vm.selectTab('invoices')
+        wrapper.vm.selectTab('installations')
         expect(mockReplace).toHaveBeenLastCalledWith({ query: { tab: undefined } })
     })
 

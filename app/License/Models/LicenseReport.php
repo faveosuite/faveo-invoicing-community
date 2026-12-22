@@ -20,6 +20,11 @@ use Override;
  * @property string|null $report_text
  * @property int|null $report_system
  * @property int $report_status
+ * @property string|null $reason
+ * @property string|null $ip
+ * @property string|null $domain
+ * @property array<string, mixed>|null $details
+ * @property int $attempts
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read License|null $license
@@ -55,6 +60,11 @@ class LicenseReport extends Model
         'report_text',
         'report_system',
         'report_status',
+        'reason',
+        'ip',
+        'domain',
+        'details',
+        'attempts',
     ];
 
     /**
@@ -99,6 +109,8 @@ class LicenseReport extends Model
             'report_status' => 'integer',
             'product_id' => 'integer',
             'user_id' => 'integer',
+            'details' => 'array',
+            'attempts' => 'integer',
         ];
     }
 }

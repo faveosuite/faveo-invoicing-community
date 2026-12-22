@@ -2,10 +2,11 @@
 
 namespace App\License\Controllers\Traits;
 
+use App\License\Helpers\LicenseHelper;
 use App\License\Models\License;
 use App\License\Models\LicenseCallback;
 use App\License\Models\LicenseNotification;
-use App\License\Models\LicenseReport;
+use App\License\Services\RefusalRecorder;
 use App\Model\Product\Product;
 use App\Services\EntitlementService;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +49,9 @@ trait AflCallbackHelpers
     ): JsonResponse {
         if (! in_array($notificationCase, ['notification_license_ok', 'notification_host_banned'], strict: true)) {
             $this->bannedHostService->recordFailedLicensing((string) request()->ip());
+        }
+        if ($notificationCase !== 'notification_license_ok') {
+            resolve(RefusalRecorder::class)->record($notificationCase, $product, $license);
         }
 
         $notification = LicenseNotification::first();
@@ -154,15 +158,7 @@ trait AflCallbackHelpers
      */
     protected function getInstallationDomain(?string $url): string
     {
-        if (in_array($url, [null, '', '0'], strict: true) || ! filter_var($url, FILTER_VALIDATE_URL)) {
-            return $this->getRawDomain($url);
-        }
-
-        $parsed = parse_url($url);
-        $host = str_ireplace('www.', '', $parsed['host'] ?? '');
-        $path = rtrim($parsed['path'] ?? '', '/');
-
-        return $host.$path;
+        return LicenseHelper::installationDomain($url);
     }
 
     /**
@@ -189,6 +185,7 @@ trait AflCallbackHelpers
     protected function createCallback(int $productId, ?int $userId, string $licenseCode, string $ip, string $domain, int $status): void
     {
         $today = today();
+        $domain = LicenseHelper::installationDomain($domain); // as installations store it, so the two match
 
         // Prevent duplicate callbacks for the same license/IP/domain on the same day
         $exists = LicenseCallback::where('product_id', $productId)
@@ -210,25 +207,6 @@ trait AflCallbackHelpers
             'callback_domain' => $domain,
             'callback_date_time' => now(),
             'callback_status' => $status,
-        ]);
-    }
-
-    /**
-     * Create license report.
-     */
-    protected function createReport(?int $productId, ?int $userId, ?string $licenseCode, string $text): void
-    {
-        LicenseReport::create([
-            'product_id' => $productId ?: null,
-            'user_id' => $userId ?: null,
-            'license_code' => $licenseCode,
-            'report_date_time' => now(),
-            'report_text' => $text,
-            // A licensing report, never a system one: these show under License (or Cracking) Reports,
-            // while System Reports keeps admin/system actions.
-            'report_system' => 0,
-            // Every caller logs a rejected install/verify (bad signature, limit reached…), so it's an error.
-            'report_status' => 0,
         ]);
     }
 }

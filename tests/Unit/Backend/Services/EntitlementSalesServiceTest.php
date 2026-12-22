@@ -120,6 +120,18 @@ class EntitlementSalesServiceTest extends DBTestCase
         $this->assertSame(4, OrderEntitlement::where('order_id', $this->order->id)->value('quantity'));
     }
 
+    public function test_buying_the_same_extra_again_before_paying_opens_the_same_invoice(): void
+    {
+        $storage = $this->item('storage', 'number');
+        $first = $this->sales->createPurchaseInvoice($this->order, $storage, 4);
+
+        $this->assertSame($first->id, $this->sales->createPurchaseInvoice($this->order, $storage, 4)->id);
+        $this->assertNotSame($first->id, $this->sales->createPurchaseInvoice($this->order, $storage, 5)->id); // another purchase
+
+        $first->update(['status' => 'success']);
+        $this->assertNotSame($first->id, $this->sales->createPurchaseInvoice($this->order, $storage, 4)->id);
+    }
+
     public function test_an_unpaid_extras_invoice_is_never_taken_for_the_plan_invoice(): void
     {
         $extras = $this->sales->createPurchaseInvoice($this->order, $this->item('storage', 'number'), 4);

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Common\Dependency;
 
-use App\License\Models\InstallationLog;
+use App\License\Models\Installation;
 use App\Model\Common\Bussiness;
 use App\Model\Common\PricingTemplate;
 use App\Model\Order\Invoice;
@@ -122,6 +122,7 @@ class NonPublicDependencies extends BaseDependencyController
             ->when(! $this->request->boolean('include_hidden'), fn ($q) => $q->where('invoice_hidden', 0))
             ->when($this->searchQuery, fn ($q, string $s) => $q->where('name', 'like', "%{$s}%"))
             ->when($this->request->boolean('downloadable'), fn ($q) => $q->where('downloadable', true))
+            ->when($this->request->boolean('licensed'), fn ($q) => $q->where('issues_license', true))
             ->with(['groupRelation:id,name'])
             ->orderBy('group')
             ->orderBy('name')
@@ -163,11 +164,13 @@ class NonPublicDependencies extends BaseDependencyController
      */
     private function orderVersions(): array
     {
-        // The installed versions the orders list shows, newest first (v9.4.3.7 above v9.4.3.RC.4).
-        $versions = InstallationLog::where('version_number', '!=', '')
-            ->whereNotNull('version_number')
+        // Latest / Outdated fit every product; actual version numbers only for the picked product
+        // (products number their releases on their own). Newest first (v9.4.3.7 above v9.4.3.RC.4).
+        $productId = (int) $this->request->input('product_id');
+        $versions = $productId <= 0 ? collect() : Installation::where('product_id', $productId)
+            ->where('version', '!=', '')
             ->distinct()
-            ->pluck('version_number')
+            ->pluck('version')
             ->sort(fn ($a, $b): int => version_compare(ltrim((string) $b, 'v'), ltrim((string) $a, 'v')))
             ->values()
             ->map(fn ($v): array => ['id' => $v, 'name' => $v]);

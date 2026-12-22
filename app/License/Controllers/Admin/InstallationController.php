@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\License\Helpers\LicenseHelper;
 use App\License\Models\Installation;
 use App\License\Models\License;
-use App\Services\EntitlementService;
+use App\Model\Product\Product;
+use App\Model\Product\ProductUpload;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -29,10 +32,7 @@ class InstallationController extends Controller
         }
 
         if ($request->input('delete_record') == 1) {
-            $removed = $this->deleteInstallation($id);
-            if ($removed > 0) {
-                LicenseHelper::logAdminReport(sprintf('Deleted %s installation(s).', $removed), 1);
-            }
+            $removed = $this->deleteInstallation($installation);
 
             return response()->json([
                 'api_action_success' => 1,
@@ -53,6 +53,9 @@ class InstallationController extends Controller
             ]);
         }
 
+        $before = $installation->only(['installation_ip', 'installation_disable_ip_verification', 'installation_status']);
+        // Blocking is about the place: repeats of it follow, or it would stay blocked (or open) by them.
+        $installation->samePlace()->where('product_id', $installation->product_id)->update(['installation_status' => $request->input('installation_status')]);
         $installation->update([
             'installation_ip' => $request->input('installation_ip'),
             'installation_disable_ip_verification' => $request->input('installation_disable_ip'),
@@ -61,7 +64,10 @@ class InstallationController extends Controller
 
         $name = $installation->product->name;
         $pageMessage = sprintf('%s installation on %s (%s) updated.', $name, $installation->installation_domain, $installation->installation_ip);
-        LicenseHelper::logAdminReport(strip_tags($pageMessage), 1);
+        LicenseHelper::logAdminAction('updated', 'Installation '.$this->describe($installation).' updated', [
+            'old' => array_intersect_key($before, $installation->getChanges()),
+            'attributes' => array_intersect_key($installation->getChanges(), $before),
+        ]);
 
         return response()->json([
             'api_action_success' => 1,
@@ -72,48 +78,59 @@ class InstallationController extends Controller
         ]);
     }
 
-    private function deleteInstallation(mixed $id): mixed
+    /** The main product goes with the plugins at the same place; a plugin goes alone. */
+    private function deleteInstallation(Installation $installation): int
     {
-        /** @var Installation|null $installation */
-        $installation = Installation::find($id);
-        if (! $installation) {
-            return 0;
-        }
+        // Without its license we can't tell what belongs together: it goes alone.
+        $alone = $installation->isPlugin() || ! $installation->license;
 
-        $license = License::where('license_code', $installation->license_code)->first();
-        $pluginProductIds = $license ? resolve(EntitlementService::class)->pluginIds($license) : [];
-
-        return Installation::where('license_code', $installation->license_code)
-            ->where(function ($query) use ($id, $pluginProductIds): void {
-                $query->where('id', $id)->orWhereIn('product_id', $pluginProductIds);
-            })
-            ->delete();
+        return $this->remove($installation->samePlace()
+            ->when($alone, fn ($query) => $query->where('product_id', $installation->product_id))
+            ->with(['product:id,name', 'license'])->get());
     }
 
+    /**
+     * Deletes them and says in the Activity Log which ones they were.
+     *
+     * @param  Collection<int, Installation>  $installations
+     */
+    private function remove(Collection $installations): int
+    {
+        foreach ($installations as $installation) {
+            $installation->delete();
+            LicenseHelper::logAdminAction('deleted', 'Installation '.$this->describe($installation).' deleted');
+        }
+
+        return $installations->count();
+    }
+
+    /** "Helpdesk on support.abc.com (1.2.3.4), license ABCD, order 1234". */
+    private function describe(Installation $installation): string
+    {
+        return sprintf('%s on %s (%s), %s', $installation->product?->name, $installation->installation_domain, $installation->installation_ip, // @phpstan-ignore nullsafe.neverNull
+            LicenseHelper::licenseName($installation->license_code, $installation->license?->license_order_number));
+    }
+
+    /** One row per installed product; the plugins installed with it are counted on its row, or listed on request. */
     public function show(Request $request): JsonResponse
     {
-        $perPage = $request->input('limit', $request->input('perPage', 10));
-        $page = $request->input('page', 1);
-        $searchQuery = $request->input('search-query', $request->input('search-query', $request->input('search_query', '')));
+        $sortField = $request->input('sort-field', $request->input('sort_field'));
+        $sortField = in_array($sortField, ['id', 'installation_domain', 'installation_date', 'version', 'product_title'], strict: true) ? $sortField : 'last_check_in';
         $sortOrder = strtolower((string) $request->input('sort-order', $request->input('sort_order', 'desc'))) === 'asc' ? 'asc' : 'desc';
-        $sortField = in_array($request->input('sort-field', $request->input('sort_field', 'id')), ['id', 'product_id', 'user_id', 'license_code', 'installation_ip', 'installation_domain', 'installation_date', 'installation_status'], strict: true) ? $request->input('sort-field', $request->input('sort_field', 'id')) : 'id';
 
         $installations = Installation::query()
-            ->with(['product:id,name', 'user:id,email', 'license:id,license_code'])
-            ->when($searchQuery, function ($query) use ($searchQuery): void {
-                $query->where(function (Builder $q) use ($searchQuery): void {
-                    $q->whereHas('user', fn (Builder $u) => $u->where('email', 'like', '%'.$searchQuery.'%'))
-                        ->orWhereHas('product', fn (Builder $p) => $p->where('name', 'like', '%'.$searchQuery.'%'))
-                        ->orWhere('license_code', 'like', '%'.str_replace('-', '', $searchQuery).'%')
-                        ->orWhere('installation_ip', 'like', '%'.$searchQuery.'%')
-                        ->orWhere('installation_status', 'like', '%'.LicenseHelper::statusFormatter($searchQuery).'%')
-                        ->orWhere('installation_domain', 'like', '%'.$searchQuery.'%');
-                });
-            })
-            ->orderBy($sortField, $sortOrder)
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->with(['product:id,name,product_type', 'user:id,email', 'license:id,license_code,product_id,license_order_number', 'license.order:id,number']);
+        $this->filter($installations, $request);
+        $this->search($installations, trim((string) $request->input('search-query', $request->input('search_query', ''))));
 
-        $installations->getCollection()->transform(fn (Installation $installation): array => [
+        $installations = $installations
+            ->orderBy($sortField === 'product_title' ? Product::select('name')->whereColumn('products.id', 'installations.product_id') : $sortField, $sortOrder)
+            ->orderByDesc('id')
+            ->paginate($request->input('limit', $request->input('perPage', 10)), ['*'], 'page', $request->input('page', 1));
+
+        $plugins = Installation::pluginsOf($installations->getCollection());
+
+        return successResponse(__('license::lang.Install_show'), $installations->through(fn (Installation $installation): array => [
             'id' => $installation->id,
             'product_id' => $installation->product_id,
             'client_id' => $installation->user_id,
@@ -122,12 +139,81 @@ class InstallationController extends Controller
             'installation_domain' => $installation->installation_domain,
             'installation_date' => $installation->installation_date,
             'installation_status' => $installation->installation_status,
+            'activity' => $installation->activity(),
+            'last_check_in' => $installation->last_check_in,
+            'version' => $installation->version,
+            'plugins_count' => $plugins[$installation->id]->count(),
+            'deletes_plugins' => $plugins[$installation->id]->contains('license_code', $installation->license_code),
             'product_title' => $installation->product->name,
             'client_email' => $installation->user?->email,
             'license_id' => $installation->license?->id,
-        ]);
+            'order_id' => $installation->license?->order?->id,
+            'order_number' => $installation->license?->license_order_number,
+        ]));
+    }
 
-        return successResponse(__('license::lang.Install_show'), $installations);
+    /**
+     * @param  EloquentBuilder<Installation>  $query
+     */
+    private function filter(EloquentBuilder $query, Request $request): void
+    {
+        // Plugins stay out unless asked for; picking a product shows it even when it is a plugin.
+        if (! $request->boolean('plugins') && ! $request->filled('product_id')) {
+            $query->whereDoesntHave('license', fn (Builder $license) => $license->whereColumn('licenses.product_id', '!=', 'installations.product_id'));
+        }
+
+        $query->when($request->input('product_id'), fn ($q, $id) => $q->where('product_id', $id))
+            ->when($request->date('from'), fn ($q, $from) => $q->where('last_check_in', '>=', $from->startOfDay()))
+            ->when($request->date('till'), fn ($q, $till) => $q->where('last_check_in', '<=', $till->endOfDay()));
+
+        // The same rules as Installation::activity()
+        match ($request->input('activity')) {
+            'blocked' => $query->where('installation_status', '!=', 1),
+            'active' => $query->where('installation_status', 1)->where('last_check_in', '>=', Installation::activeSince()),
+            'inactive' => $query->where('installation_status', 1)
+                ->where(fn ($q) => $q->whereNull('last_check_in')->orWhere('last_check_in', '<', Installation::activeSince())),
+            default => null,
+        };
+
+        match ($version = $request->input('version')) {
+            null, '' => null,
+            'Latest' => $query->where($this->onLatestVersion(...)),
+            'Outdated' => $query->where('version', '!=', '')->whereNot($this->onLatestVersion(...)),
+            default => $query->where('version', $version),
+        };
+    }
+
+    /**
+     * "Latest" = the product's most recently uploaded release, as in the order list.
+     *
+     * @param  EloquentBuilder<Installation>  $query
+     */
+    private function onLatestVersion(EloquentBuilder $query): void
+    {
+        $query->whereRaw('0 = 1'); // no releases uploaded: nothing is on the latest
+        foreach (ProductUpload::latest()->get(['product_id', 'version'])->unique('product_id') as $release) {
+            $query->orWhere(fn ($q) => $q->where('product_id', $release->product_id)->where('version', $release->version));
+        }
+    }
+
+    /**
+     * @param  EloquentBuilder<Installation>  $query
+     */
+    private function search(EloquentBuilder $query, string $search): void
+    {
+        if ($search === '') {
+            return;
+        }
+
+        $like = likePattern($search);
+        $query->where(fn (Builder $q) => $q
+            ->whereHas('user', fn (Builder $user) => $user->where('email', 'like', $like))
+            ->orWhereHas('product', fn (Builder $product) => $product->where('name', 'like', $like))
+            ->orWhereHas('license', fn (Builder $license) => $license->where('license_order_number', 'like', $like))
+            ->orWhere('license_code', 'like', likePattern(str_replace('-', '', $search)))
+            ->orWhere('installation_ip', 'like', $like)
+            ->orWhere('version', 'like', $like)
+            ->orWhere('installation_domain', 'like', $like));
     }
 
     public function installationAdd(Request $request): JsonResponse
@@ -170,9 +256,9 @@ class InstallationController extends Controller
 
     public function deleteInstallations(Request $request): JsonResponse
     {
-        $id = $request->input('id');
-        if (LicenseHelper::validateIntegerValue($id)) {
-            Installation::where('id', $id)->delete();
+        $installation = Installation::find((int) $request->input('id'));
+        if ($installation) {
+            $this->deleteInstallation($installation);
         }
 
         return successResponse(__('license::lang.installation_delete'));

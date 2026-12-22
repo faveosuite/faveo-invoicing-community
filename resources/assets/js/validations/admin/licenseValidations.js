@@ -2,8 +2,9 @@ import * as yup from 'yup'
 
 export const licenseSchema = yup.object({
     product:              yup.string().required(() => __('validation.license.product.required')),
-    client:               yup.string().nullable(),
-    license_code:         yup.string().required(() => __('validation.license.license_code.required')),
+    license_limit:        yup.string().when('has_limit', ([hasLimit], schema) => hasLimit
+        ? schema.nullable().test('limit', () => __('validation.license.license_limit.required'), value => Number(value) >= 1)
+        : schema.nullable()),
     // The three expiry dates are optional: empty means it never expires (lifetime licenses).
 })
 

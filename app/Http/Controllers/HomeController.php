@@ -23,6 +23,7 @@ use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Services\AgentCountService;
+use App\Services\BillingInfoToken;
 use App\Services\EntitlementService;
 use App\User;
 use DB;
@@ -348,10 +349,11 @@ class HomeController extends BaseHomeController
                 ->whereIn('release_type', $releases)
                 ->orderBy('id', 'desc')->pluck('version')->toArray();
             $currenctVersion = $this->getPHPCompatibleVersionString($request->version);
-            $message = ['status' => '', 'message' => 'no-new-version-available'];
+            // `versions`: released helpdesks hand it to their mobile app's update popup, newest first.
+            $message = ['status' => '', 'message' => 'no-new-version-available', 'versions' => $allVersions];
             foreach ($allVersions as $version) {
                 if (version_compare($this->getPHPCompatibleVersionString($version), $currenctVersion) === 1) {
-                    $message = ['status' => 'true', 'message' => 'new-version-available'];
+                    $message = ['status' => 'true', 'message' => 'new-version-available', 'versions' => $allVersions];
                     break;
                 }
             }
@@ -473,12 +475,20 @@ class HomeController extends BaseHomeController
                 throw new Exception('User not found');
             }
 
-            $renewController = new RenewController;
-            $cost = $renewController->renewalCost($order->id, $planPrice);
-            $invoiceItems = $renewController->generateInvoice($product_details, $user, $order->id, $planid, $cost, '', resolve(AgentCountService::class)->total($order), $oldcurrency);
-            if (! $invoiceItems instanceof InvoiceItem) {
-                throw new Exception('Renewal failed');
-            }
+            // Clicked again before paying: the unpaid invoice is already on the page this opens.
+            DB::transaction(function () use ($subscription, $order, $planPrice, $product_details, $user, $planid, $oldcurrency): void {
+                Subscription::whereKey($subscription->id)->lockForUpdate()->first();
+                if ($order->latestUnpaidInvoice() instanceof Invoice) {
+                    return;
+                }
+
+                $renewController = new RenewController;
+                $cost = $renewController->renewalCost($order->id, $planPrice);
+                $invoiceItems = $renewController->generateInvoice($product_details, $user, $order->id, $planid, $cost, '', resolve(AgentCountService::class)->total($order), $oldcurrency);
+                if (! $invoiceItems instanceof InvoiceItem) {
+                    throw new Exception('Renewal failed');
+                }
+            });
 
             return url('my-invoices');
         } catch (Exception $exception) {
@@ -506,6 +516,17 @@ class HomeController extends BaseHomeController
             'ServiceDesk Company (Recurring)' => 'ServiceDesk Enterprise (Recurring)',
             default => $title
         };
+    }
+
+    /**
+     * The editor saves our own images and links without the domain ("/storage/images/…"), which another
+     * site would look for on itself. Puts this site's address in front; full URLs are left alone.
+     */
+    private function withFullLinks(?string $html): ?string
+    {
+        $origin = preg_replace('#^(https?://[^/]+).*$#i', '$1', url('/'));
+
+        return $html === null ? null : preg_replace('#(\s(?:src|href)=["\'])/(?!/)#i', '${1}'.$origin.'/', $html);
     }
 
     /**
@@ -545,7 +566,11 @@ class HomeController extends BaseHomeController
                     $priced->push($currency);
                     foreach ($catalog['products'] as $card) {
                         // A product's text is the same in every currency, so it is sent once.
-                        $products[$card['id']] ??= Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']);
+                        $products[$card['id']] ??= [
+                            ...Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']),
+                            'short_description' => $this->withFullLinks($card['short_description']),
+                            'description' => $this->withFullLinks($card['description']),
+                        ];
                     }
                     $prices[$currency] = $catalog['products']->map(fn (array $card): array => Arr::only($card, ['id', 'plans', 'fallback_plan_id', 'trial_days']))->all();
                     $terms[$currency] = Arr::only($catalog, ['terms', 'default_term', 'term_savings']);
@@ -591,21 +616,55 @@ class HomeController extends BaseHomeController
         }
     }
 
+    /**
+     * GET /api/billingInfo — the helpdesk's Settings > Subscription page. A plain order number only gets
+     * the email, as older helpdesks expect; everything else needs the token /api/getOrder gives for a license.
+     */
     public function getDetailedBillingInfo(Request $request): JsonResponse
     {
-        $order = $request->input('order');
-        // Fetch the order details
-        $user = Order::where('number', $order)->value('client');
+        $sent = (string) $request->input('order');
+        $licensed = BillingInfoToken::orderNumber($sent);
+        $order = Order::where('number', $licensed ?? $sent)->first();
+        $user = $order instanceof Order ? User::find($order->client) : null;
 
-        $email = User::where('id', $user)->value('email');
-
-        if (! $email) {
+        if (! $user instanceof User || ! $user->email) {
             return response()->json([]);
         }
 
         return response()->json([
-            'billing_client_email' => $email,
+            'billing_client_email' => $user->email, // first: older helpdesks store only the first value
+            ...($licensed === null ? [] : $this->subscriptionDetails($order, $user)),
         ]);
+    }
+
+    /**
+     * Empty text, not null, for what doesn't apply: helpdesks skip a null and would keep showing the old value.
+     *
+     * @return array<string, string>
+     */
+    private function subscriptionDetails(Order $order, User $user): array
+    {
+        $subscription = $order->subscription;
+        $plan = $subscription?->plan;
+        $license = License::where('license_order_number', $order->number)->first();
+        $status = $license instanceof License ? EntitlementService::status($license) : 'active';
+        $ends = $subscription?->termEndsAt();
+        $stopped = $order->order_status === 'Terminated' || $subscription?->is_deleted || in_array($status, ['suspended', 'cancelled'], true);
+
+        return [
+            'company' => (string) $user->company,
+            'plan_name' => (string) $plan?->name,
+            'billing_cycle' => (string) $plan?->periods->first()?->name,
+            'subscription_status' => match (true) {
+                $stopped => 'inactive',
+                $status === 'expired' || $ends?->isPast() => 'expired',
+                default => 'active',
+            },
+            'start_date' => (string) $order->created_at?->toDateTimeString(),
+            // The helpdesk reads a future date as "active", so a stopped subscription sends none.
+            'next_billing_date' => $stopped ? '' : (string) $ends?->toDateTimeString(),
+            'order_url' => url('my-order/'.$order->id),
+        ];
     }
 
     public function getDetailsForAClient(Request $request, LicenseService $licenseService): string

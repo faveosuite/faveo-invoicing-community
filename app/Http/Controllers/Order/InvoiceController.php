@@ -521,7 +521,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
 
             // Same renewal fallback as the invoice page: renewal items own no order.
             $linkedOrder = $invoice->orders()->count() === 1 ? $invoice->orders()->first() : null;
-            $invoiceItems = $invoice->invoiceItem()->with('order:id,number,invoice_item_id')->get()
+            $invoiceItems = $invoice->invoiceItem()->with(['order:id,number,invoice_item_id', 'plan:id,name'])->get()
                 ->each(fn ($item) => $item->setRelation('order', $item->order ?? $linkedOrder));
 
             return Pdf::view('themes.default1.invoice.newpdf', [
@@ -614,6 +614,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             $query = Invoice::with([
                 'user:id,first_name,last_name,email,company,address,town,state,country,zip,mobile_code,mobile,gstin',
                 'invoiceItem.order:id,number,invoice_item_id',
+                'invoiceItem.plan:id,name',
                 'orders:id,number',
                 'allocations.payment',
             ])->findOrFail($id);

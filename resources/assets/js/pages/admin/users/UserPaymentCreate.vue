@@ -127,12 +127,16 @@ import http from '@/plugins/axios'
 import { useAlertStore } from '@/core/stores/alert'
 import { __ } from '@/plugins/i18n'
 import { useDateTime } from '@/core/composables/useDateTime'
+import { useFormKey } from '@/core/composables/useFormKey'
 
 const COMPONENT = 'user-payment-create'
 
 const route   = useRoute()
 const router  = useRouter()
 const userId  = route.params.id
+const once    = useFormKey()
+// Opened from an invoice (?invoice=id): that invoice is filled in, and saving goes back to it.
+const fromInvoice = route.query.invoice
 const alertStore = useAlertStore()
 const { formatDate } = useDateTime()
 const { errors, setErrors, setFieldError } = useForm()
@@ -188,13 +192,12 @@ const filteredInvoices = computed(() =>
     invoices.value.filter(inv => inv.currency === form.value.currency)
 )
 
-const amountToCredit = computed(() => {
-    const total = parseFloat(form.value.amount) || 0
-    const allocated = filteredInvoices.value
-        .filter(i => i.checked)
-        .reduce((s, i) => s + (parseFloat(i.payAmount) || 0), 0)
-    return Math.max(0, total - allocated).toFixed(2)
-})
+const allocated = computed(() =>
+    filteredInvoices.value.filter(i => i.checked).reduce((s, i) => s + (parseFloat(i.payAmount) || 0), 0)
+)
+const amountToCredit = computed(() =>
+    Math.max(0, (parseFloat(form.value.amount) || 0) - allocated.value).toFixed(2)
+)
 
 function distributeAmount() {
     let remaining = parseFloat(form.value.amount) || 0
@@ -226,7 +229,13 @@ function validate() {
     if (!form.value.payment_method) errs.payment_method = __('message.payment_method')
     if (!form.value.amount && !spendsExistingPool.value) errs.amount = __('message.payment_amount')
     setErrors(errs)
-    return !Object.keys(errs).length
+    if (Object.keys(errs).length) return false
+    // Credit has no Amount field: what it pays is what is put against the invoices.
+    if (spendsExistingPool.value && !allocated.value) {
+        alertStore.setAlert({ message: __('message.sweet_invoice'), type: 'danger', component_name: COMPONENT })
+        return false
+    }
+    return true
 }
 
 async function submit() {
@@ -240,7 +249,7 @@ async function submit() {
 
     try {
         await http.post(`/newMultiplePayment/receive/${userId}`, {
-            totalAmt:       form.value.amount,
+            totalAmt:       spendsExistingPool.value ? allocated.value : form.value.amount,
             payment_date:   form.value.payment_date,
             payment_method: form.value.payment_method,
             currency:       form.value.currency,
@@ -248,18 +257,17 @@ async function submit() {
             invoiceAmount,
             // amountToCredit is a preview only — the server derives the leftover
             // from the amount received, so it can't be told to bank a different figure.
-        })
+        }, once)
         alertStore.setAlert({ message: __('message.payment_updated_succcessfully'), type: 'success', component_name: COMPONENT })
-        router.push(`/users/${userId}`)
+        router.push(fromInvoice ? `/invoices/${fromInvoice}` : `/users/${userId}`)
     } catch (err) {
+        submitting.value = false
         const res = err.response?.data
         if (res?.errors) {
             setErrors(Object.fromEntries(Object.entries(res.errors).map(([k, v]) => [k, v[0]])))
         } else {
             alertStore.setAlert({ message: res?.message || __('message.something_wrong'), type: 'danger', component_name: COMPONENT })
         }
-    } finally {
-        submitting.value = false
     }
 }
 
@@ -275,9 +283,15 @@ onMounted(async () => {
             payAmount: '',
         }))
         // Default to the currency of the first unpaid invoice, else the first enabled currency.
-        form.value.currency = invoices.value[0]?.currency
+        const invoice = invoices.value.find(inv => String(inv.id) === fromInvoice)
+        form.value.currency = (invoice ?? invoices.value[0])?.currency
             ?? currencies.value[0]?.code
             ?? ''
+        if (invoice) {
+            invoice.checked = true
+            form.value.amount = invoice.pending
+            distributeAmount()
+        }
     } catch {
         alertStore.setAlert({ message: __('message.something_wrong'), type: 'danger', component_name: COMPONENT })
     } finally {

@@ -296,7 +296,7 @@ class AgentCountServiceTest extends DBTestCase
         $plan = Plan::findOrFail($subscription->plan_id);
         DB::table('plan_entitlements')->where('plan_id', $plan->id)->where('entitlement_id', $this->agents->id)->update(['value' => '2']);
 
-        $entitlements->applyPlanToLicenses($plan);
+        $entitlements->applyPlanToOrders($plan);
 
         $this->assertSame('5', \App\Model\Product\Grant::where('license_id', $license->id)->where('code', EntitlementService::AGENTS)->where('source', 'plan')->value('value'));
     }

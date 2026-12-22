@@ -101,7 +101,7 @@ class ExtendedOrderController extends Controller
                 // counts rows regardless of installation_status, so deactivating
                 // (status => 0) would NOT free the slot — they must be removed.
                 resolve(InstallationService::class)
-                    ->deleteByLicenseCode($licenseCode);
+                    ->deleteByLicenseCode($licenseCode, keepBlocked: true);
             });
 
             // A customer resetting their own license sees it happen; one reset by our team is news to them.

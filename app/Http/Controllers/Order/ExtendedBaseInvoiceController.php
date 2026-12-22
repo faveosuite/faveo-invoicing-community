@@ -323,7 +323,7 @@ class ExtendedBaseInvoiceController extends Controller
     private function clientInvoice(int $clientid, mixed $invoiceId): Invoice
     {
         /** @var Invoice|null $invoice */
-        $invoice = Invoice::where('id', $invoiceId)->where('user_id', $clientid)->first();
+        $invoice = Invoice::where('id', $invoiceId)->where('user_id', $clientid)->lockForUpdate()->first(); // two payments saved at once: the second sees what is still due
 
         if (! $invoice) {
             throw new Exception(__('message.no_records_found'));
@@ -400,6 +400,8 @@ class ExtendedBaseInvoiceController extends Controller
                         throw new Exception(__('message.amount_exceeds_invoice_due'));
                     }
 
+                    $wasPaid = $this->isPaid($invoice);
+
                     // Throws insufficient_credit_balance if this invoice's currency can't cover it.
                     resolve(CreditBalanceService::class)->apply($clientid, $invoice->currency, $amount, (int) $invoice->id);
 
@@ -418,6 +420,7 @@ class ExtendedBaseInvoiceController extends Controller
                     ])->invoices()->attach($invoice->id, ['amount' => $amount]);
 
                     $invoice->refreshStatus();
+                    $this->fulfilIfJustPaid($invoice, $wasPaid, $payment_method);
                     $applied += $amount;
                 }
 

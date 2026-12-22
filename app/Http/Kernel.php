@@ -14,6 +14,7 @@ use App\Http\Middleware\IsInstalled;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Http\Middleware\MarkAppResponse;
 use App\Http\Middleware\RedirectIfAuthenticated;
+use App\Http\Middleware\SaveFormOnce;
 use App\Http\Middleware\SecurityEnforcer;
 use App\Http\Middleware\SessionTimeout;
 use App\Http\Middleware\TrustProxies;
@@ -113,6 +114,7 @@ class Kernel extends HttpKernel
         'language' => LanguageMiddleware::class,
         'blockFailedVerifications' => BlockFailedVerifications::class,
         'session.timeout' => SessionTimeout::class,
+        'form.once' => SaveFormOnce::class,
         'force.json' => AddJsonAcceptHeader::class,
         'password.confirm' => RequirePassword::class,
     ];
