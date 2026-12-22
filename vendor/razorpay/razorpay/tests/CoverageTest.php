@@ -289,4 +289,94 @@ class CoverageTest extends TestCase
       $utility->testPaymentLinkVerification();
       $utility->testSubscriptionVerification();
     }
+
+    /**
+     * @covers \Razorpay\Api\Utility::verifySignature
+     * @covers \Razorpay\Api\Errors\SignatureVerificationError
+     */
+    public function testSignatureVerificationFailsClosedOnEmptySecret()
+    {
+      $utility = new UtilityTest('testVerifySignatureRejectsEmptySecret');
+      $utility->setup();
+
+      foreach (array('', null, 0, array()) as $secret)
+      {
+        try
+        {
+          $utility->testVerifySignatureRejectsEmptySecret($secret);
+          $this->fail('Verification passed with an empty secret: ' . var_export($secret, true));
+        }
+        catch (\Razorpay\Api\Errors\SignatureVerificationError $e)
+        {
+          $this->addToAssertionCount(1);
+        }
+      }
+    }
+
+    /**
+     * @covers \Razorpay\Api\Entity::setFile
+     * @covers \Razorpay\Api\Errors\BadRequestError
+     */
+    public function testSetFileCoverage()
+    {
+      $setFile = new SetFileTest();
+      $setFile->setup();
+
+      foreach (SetFileTest::streamWrapperPathProvider() as $case)
+      {
+        try
+        {
+          $setFile->testSetFileRejectsStreamWrapperPaths($case[0]);
+          $this->fail('setFile accepted a stream wrapper: ' . $case[0]);
+        }
+        catch (\Razorpay\Api\Errors\BadRequestError $e)
+        {
+          $this->addToAssertionCount(1);
+        }
+      }
+
+      try
+      {
+        $setFile->testSetFileRejectsNonexistentPath();
+        $this->fail('setFile accepted a nonexistent path');
+      }
+      catch (\Razorpay\Api\Errors\BadRequestError $e)
+      {
+        $this->addToAssertionCount(1);
+      }
+
+      try
+      {
+        $setFile->testSetFileRejectsDirectory();
+        $this->fail('setFile accepted a directory');
+      }
+      catch (\Razorpay\Api\Errors\BadRequestError $e)
+      {
+        $this->addToAssertionCount(1);
+      }
+
+      try
+      {
+        $setFile->testSetFileRejectsNonStringPath();
+        $this->fail('setFile accepted a non-string path');
+      }
+      catch (\Razorpay\Api\Errors\BadRequestError $e)
+      {
+        $this->addToAssertionCount(1);
+      }
+
+      try
+      {
+        $setFile->testSetFileRejectsNullByteInPath();
+        $this->fail('setFile accepted a path with NUL byte');
+      }
+      catch (\Razorpay\Api\Errors\BadRequestError $e)
+      {
+        $this->addToAssertionCount(1);
+      }
+
+      $setFile->testSetFileAcceptsReadableLocalFile();
+
+      $setFile->teardown();
+    }
 }

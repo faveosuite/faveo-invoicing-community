@@ -27,6 +27,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NearMissValueResolverException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Serializer\Encoder\DecoderInterface;
 use Symfony\Component\Serializer\Exception\InvalidArgumentException as SerializerInvalidArgumentException;
 use Symfony\Component\Serializer\Exception\NotEncodableValueException;
 use Symfony\Component\Serializer\Exception\PartialDenormalizationException;
@@ -56,6 +57,7 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
      */
     private const CONTEXT_DENORMALIZE = [
         'collect_denormalization_errors' => true,
+        '_max_collected_denormalization_errors' => 50,
     ];
 
     /**
@@ -63,6 +65,7 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
      */
     private const CONTEXT_DESERIALIZE = [
         'collect_denormalization_errors' => true,
+        '_max_collected_denormalization_errors' => 50,
     ];
 
     public function __construct(
@@ -150,6 +153,10 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
                     if (null !== $extraAttributesError = method_exists($e, 'getExtraAttributesError') ? $e->getExtraAttributesError() : null) {
                         $template = 'This attribute was not expected.';
                         foreach ($extraAttributesError->getExtraAttributes() as $extraAttribute) {
+                            if (\count($violations) >= self::CONTEXT_DENORMALIZE['_max_collected_denormalization_errors']) {
+                                break;
+                            }
+
                             $message = $trans($template, [], $this->translationDomain);
                             $violations->add(new ConstraintViolation($message, $template, [], null, $extraAttribute, null));
                         }
@@ -228,7 +235,7 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
     private function mapRequestPayload(Request $request, ArgumentMetadata $argument, MapRequestPayload $attribute): object|array|null
     {
         if ('' === $data = $request->request->all() ?: $request->getContent()) {
-            if ($attribute->mapWhenEmpty) {
+            if ($attribute->mapWhenEmpty || $request->files->count()) {
                 $data = [];
             } elseif ($argument->isNullable() || $argument->hasDefaultValue()) {
                 return null;
@@ -243,6 +250,22 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
             throw new UnsupportedMediaTypeHttpException(\sprintf('Unsupported format, expects "%s", but "%s" given.', implode('", "', (array) $attribute->acceptFormat), $format));
         }
 
+        $contentType = trim(explode(';', $request->headers->get('CONTENT_TYPE', ''), 2)[0]);
+        $suffix = str_starts_with($contentType, 'application/') ? strrchr($contentType, '+') : false;
+        $suffixFormat = match ($suffix) {
+            '+json' => 'json',
+            '+xml' => 'xml',
+            default => null,
+        };
+
+        if (!$attribute->acceptFormat && null === $suffixFormat && !\in_array($format, ['form', 'json', 'xml'], true)) {
+            throw new UnsupportedMediaTypeHttpException(\sprintf('Unsupported format, "%s" must be explicitly listed in "acceptFormat".', $format));
+        }
+
+        if (null !== $suffixFormat && (!$this->serializer instanceof DecoderInterface || !$this->serializer->supportsDecoding($format))) {
+            $format = $suffixFormat;
+        }
+
         $type = match (true) {
             $argument->isVariadic() => ($attribute->type ?? $argument->getType()).'[]',
             'array' === $argument->getType() && null !== $attribute->type => $attribute->type.'[]',
@@ -250,7 +273,7 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
         };
 
         if (\is_array($data)) {
-            $data = $this->mergeParamsAndFiles($data, $request->files->all());
+            $data = $this->mergeParamsAndFiles($data, self::wrapUploadedFiles($request->files->all(), $type));
 
             return $this->serializer->denormalize($data, $type, self::hasNonStringScalar($data) ? $format : 'csv', $attribute->serializationContext + self::CONTEXT_DENORMALIZE + ('form' === $format ? ['filter_bool' => true] : []));
         }
@@ -281,6 +304,44 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
         }
 
         return 'array' === $argument->getType() ? [] : null;
+    }
+
+    /**
+     * Wraps uploaded files so that the serializer gives them only to properties and parameters typed for files.
+     *
+     * A file sent for a property whose native type accepts it stays as is, so that this also works without a type extractor.
+     */
+    private static function wrapUploadedFiles(array $files, string $type): array
+    {
+        $class = class_exists($type) ? new \ReflectionClass($type) : null;
+
+        foreach ($files as $key => $file) {
+            if ($file instanceof UploadedFile) {
+                if (!\is_string($key) || !$class?->hasProperty($key) || !self::acceptsFile($class->getProperty($key)->getType(), $file)) {
+                    $files[$key] = new UploadedFileReference($file);
+                }
+            } elseif (\is_array($file)) {
+                array_walk_recursive($file, static function (&$f) {
+                    if ($f instanceof UploadedFile) {
+                        $f = new UploadedFileReference($f);
+                    }
+                });
+                $files[$key] = $file;
+            }
+        }
+
+        return $files;
+    }
+
+    private static function acceptsFile(?\ReflectionType $type, UploadedFile $file): bool
+    {
+        foreach ($type instanceof \ReflectionUnionType ? $type->getTypes() : [$type] as $t) {
+            if ($t instanceof \ReflectionNamedType && is_a($t->getName(), \SplFileInfo::class, true) && $file instanceof ($t->getName())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function mergeParamsAndFiles(array $params, array $files): array
@@ -348,9 +409,9 @@ class RequestPayloadValueResolver implements ValueResolverInterface, EventSubscr
             foreach (array_pop($stack) as $v) {
                 if (\is_array($v)) {
                     $stack[] = $v;
-                } elseif (!\is_string($v) && !\is_object($v)) {
-                    // uploaded files are merged into the payload of a "form" request; being objects,
-                    // they are not scalars and must not make the payload look like a typed one
+                } elseif (!\is_string($v) && \is_scalar($v)) {
+                    // uploaded files are merged into the payload of a "form" request, as objects or as null when the
+                    // file input is left empty; they are not scalars and must not make the payload look like a typed one
                     return true;
                 }
             }

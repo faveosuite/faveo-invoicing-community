@@ -73,10 +73,14 @@ final class LogsAggregator
         $parentSpanId = $traceData['parent_span_id'];
 
         $log = (new Log($timestamp, $traceId, $level, $formattedMessage))
-            ->setAttribute('sentry.release', $options->getRelease())
             ->setAttribute('sentry.environment', $options->getEnvironment() ?? Event::DEFAULT_ENVIRONMENT)
             ->setAttribute('server.address', $options->getServerName())
             ->setAttribute('sentry.trace.parent_span_id', $parentSpanId);
+
+        $release = $options->getRelease();
+        if ($release !== null) {
+            $log->setAttribute('sentry.release', $release);
+        }
 
         if ($client instanceof Client) {
             $log->setAttribute('sentry.sdk.name', $client->getSdkIdentifier());
@@ -137,6 +141,10 @@ final class LogsAggregator
         try {
             $log = ($options->getBeforeSendLogCallback())($log);
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             $options->getLoggerOrNullLogger()->error(\sprintf('The "before_send_log" callback failed with exception: "%s".', $exception->getMessage()));
             ClientReportAggregator::getInstance()->add(DataCategory::logItem(), Reason::beforeSend(), 1);
 
@@ -163,7 +171,13 @@ final class LogsAggregator
         $logFlushThreshold = $options->getLogFlushThreshold();
         $logs = $this->getStorage($logFlushThreshold);
 
+        $logCount = \count($logs);
         $logs->push($log);
+
+        // A full bounded buffer drops its oldest log on push, so the count stays the same
+        if (\count($logs) === $logCount) {
+            ClientReportAggregator::getInstance()->add(DataCategory::logItem(), Reason::bufferOverflow(), 1);
+        }
 
         if ($logFlushThreshold !== null && \count($logs) >= $logFlushThreshold) {
             $this->flush($hub);

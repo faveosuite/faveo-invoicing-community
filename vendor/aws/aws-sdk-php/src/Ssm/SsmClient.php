@@ -208,6 +208,13 @@ use Aws\AwsClient;
  *             Targets?: array,
  *             ...,
  *         },
+ *         GcpConfiguration?: array{
+ *             OrganizationId?: string,
+ *             WorkloadIdentityPoolProvider?: string,
+ *             ServiceAccountEmail?: string,
+ *             Targets?: array,
+ *             ...,
+ *         },
  *         ...,
  *     },
  *     ConfigConnectorArn?: string,
@@ -225,6 +232,13 @@ use Aws\AwsClient;
  *             TenantDisplayName?: string,
  *             ApplicationId?: string,
  *             ApplicationDisplayName?: string,
+ *             Targets?: array,
+ *             ...,
+ *         },
+ *         GcpConfiguration?: array{
+ *             OrganizationId?: string,
+ *             WorkloadIdentityPoolProvider?: string,
+ *             ServiceAccountEmail?: string,
  *             Targets?: array,
  *             ...,
  *         },
@@ -246,6 +260,7 @@ use Aws\AwsClient;
  *     DocumentFormat?: 'JSON'|'TEXT'|'YAML',
  *     TargetType?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     CloudProviders?: list<'AWS'|'Azure'|'GCP'>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createDocumentAsync(array $args = [])
@@ -260,6 +275,7 @@ use Aws\AwsClient;
  *     DocumentFormat?: 'JSON'|'TEXT'|'YAML',
  *     TargetType?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     CloudProviders?: list<'AWS'|'Azure'|'GCP'>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createMaintenanceWindow(array $args = [])
@@ -506,6 +522,10 @@ use Aws\AwsClient;
  *     DeletionMode?: 'RemoveSharing'|'RollbackMigration',
  *     ...,
  * } $args = [])
+ * @method \Aws\Result deregisterDefaultHostManagementConfiguration(array $args = [])
+ * @phpstan-method \Aws\Result deregisterDefaultHostManagementConfiguration(array{...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deregisterDefaultHostManagementConfigurationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deregisterDefaultHostManagementConfigurationAsync(array{...} $args = [])
  * @method \Aws\Result deregisterManagedInstance(array $args = [])
  * @phpstan-method \Aws\Result deregisterManagedInstance(array{InstanceId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deregisterManagedInstanceAsync(array $args = [])
@@ -1306,14 +1326,14 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listCloudConnectors(array{
  *     MaxResults?: int,
  *     NextToken?: string,
- *     Filters?: list<array{FilterKey?: 'SubscriptionId'|'TenantId', FilterValues?: list<string>, ...}>,
+ *     Filters?: list<array{FilterKey?: 'OrganizationId'|'ProjectId'|'SubscriptionId'|'TenantId', FilterValues?: list<string>, ...}>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise listCloudConnectorsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listCloudConnectorsAsync(array{
  *     MaxResults?: int,
  *     NextToken?: string,
- *     Filters?: list<array{FilterKey?: 'SubscriptionId'|'TenantId', FilterValues?: list<string>, ...}>,
+ *     Filters?: list<array{FilterKey?: 'OrganizationId'|'ProjectId'|'SubscriptionId'|'TenantId', FilterValues?: list<string>, ...}>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result listCommandInvocations(array $args = [])
@@ -1738,6 +1758,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result putResourcePolicy(array{ResourceArn?: string, Policy?: string, PolicyId?: string, PolicyHash?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise putResourcePolicyAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise putResourcePolicyAsync(array{ResourceArn?: string, Policy?: string, PolicyId?: string, PolicyHash?: string, ...} $args = [])
+ * @method \Aws\Result registerDefaultHostManagementConfiguration(array $args = [])
+ * @phpstan-method \Aws\Result registerDefaultHostManagementConfiguration(array{PermissionModel?: 'SELF_MANAGED'|'SERVICE_MANAGED', RoleArn?: string, Overwrite?: bool, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise registerDefaultHostManagementConfigurationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise registerDefaultHostManagementConfigurationAsync(array{PermissionModel?: 'SELF_MANAGED'|'SERVICE_MANAGED', RoleArn?: string, Overwrite?: bool, ...} $args = [])
  * @method \Aws\Result registerDefaultPatchBaseline(array $args = [])
  * @phpstan-method \Aws\Result registerDefaultPatchBaseline(array{BaselineId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise registerDefaultPatchBaselineAsync(array $args = [])
@@ -2253,6 +2277,13 @@ use Aws\AwsClient;
  *             Targets?: array,
  *             ...,
  *         },
+ *         GcpConfiguration?: array{
+ *             OrganizationId?: string,
+ *             WorkloadIdentityPoolProvider?: string,
+ *             ServiceAccountEmail?: string,
+ *             Targets?: array,
+ *             ...,
+ *         },
  *         ...,
  *     },
  *     Description?: string,
@@ -2271,6 +2302,13 @@ use Aws\AwsClient;
  *             Targets?: array,
  *             ...,
  *         },
+ *         GcpConfiguration?: array{
+ *             OrganizationId?: string,
+ *             WorkloadIdentityPoolProvider?: string,
+ *             ServiceAccountEmail?: string,
+ *             Targets?: array,
+ *             ...,
+ *         },
  *         ...,
  *     },
  *     Description?: string,
@@ -2286,6 +2324,7 @@ use Aws\AwsClient;
  *     DocumentVersion?: string,
  *     DocumentFormat?: 'JSON'|'TEXT'|'YAML',
  *     TargetType?: string,
+ *     CloudProviders?: list<'AWS'|'Azure'|'GCP'>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateDocumentAsync(array $args = [])
@@ -2298,6 +2337,7 @@ use Aws\AwsClient;
  *     DocumentVersion?: string,
  *     DocumentFormat?: 'JSON'|'TEXT'|'YAML',
  *     TargetType?: string,
+ *     CloudProviders?: list<'AWS'|'Azure'|'GCP'>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateDocumentDefaultVersion(array $args = [])

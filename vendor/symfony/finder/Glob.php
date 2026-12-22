@@ -45,6 +45,7 @@ class Glob
         $curlies = [];
         $bracketScanEnd = 0;
         $regex = '';
+        $notSlash = '/' === $delimiter ? '[^\/]' : '[^/]';
         if ($unanchored = str_starts_with($glob, '**/')) {
             $glob = '/'.$glob;
         }
@@ -77,15 +78,15 @@ class Glob
 
             if ($delimiter === $car || '.' === $car || '(' === $car || ')' === $car || '|' === $car || '+' === $car || '^' === $car || '$' === $car) {
                 $regex .= "\\$car";
-            } elseif ('[' === $car && !$escaping && null !== $class = self::bracketExpressionToRegex($glob, $i, $delimiter, $bracketScanEnd)) {
-                $regex .= $class;
+            } elseif ('[' === $car && !$escaping) {
+                $regex .= self::bracketExpressionToRegex($glob, $i, $strictWildcardSlash, $delimiter, $bracketScanEnd);
             } elseif ('*' === $car) {
                 if ($escaping || $strictWildcardSlash || !str_ends_with($regex, '.*')) {
                     // ".*.*" matches the same as ".*" but backtracks quadratically
-                    $regex .= $escaping ? '\\*' : ($strictWildcardSlash ? '[^/]*' : '.*');
+                    $regex .= $escaping ? '\\*' : ($strictWildcardSlash ? $notSlash.'*' : '.*');
                 }
             } elseif ('?' === $car) {
-                $regex .= $escaping ? '\\?' : ($strictWildcardSlash ? '[^/]' : '.');
+                $regex .= $escaping ? '\\?' : ($strictWildcardSlash ? $notSlash : '.');
             } elseif ('{' === $car) {
                 if (!$escaping) {
                     $curlies[] = [\strlen($regex)];
@@ -135,33 +136,39 @@ class Glob
     }
 
     /**
-     * Returns null when a "/" comes before the closing "]", and "\[" when no "]" closes the "[" at position $i.
+     * Returns "\[" when no "]" closes the "[" at position $i, or when a "/" comes before the closing "]".
      *
-     * $scanEnd is where the last scan stopped without finding a "]": every "[" before that position gets the same result.
+     * $scanEnd is where the last scan stopped without finding a "]": every "[" before that position gets the same result, except one that starts a POSIX class such as "[:alpha:]", which opens a bracket expression of its own.
      */
-    private static function bracketExpressionToRegex(string $glob, int &$i, string $delimiter, int &$scanEnd): ?string
+    private static function bracketExpressionToRegex(string $glob, int &$i, bool $strictWildcardSlash, string $delimiter, int &$scanEnd): string
     {
         $sizeGlob = \strlen($glob);
 
-        if ($i < $scanEnd) {
-            return $scanEnd < $sizeGlob ? null : '\\[';
+        if ($i < $scanEnd && !preg_match('/\[:[a-z]++:\]/A', $glob, $m, 0, $i)) {
+            return '\\[';
         }
 
         $class = '[';
+        $start = $i + 1;
 
-        for ($j = $i + 1; $j < $sizeGlob; ++$j) {
+        if (isset($glob[$start]) && ('!' === $glob[$start] || '^' === $glob[$start])) {
+            $class = ($strictWildcardSlash ? ('/' === $delimiter ? '(?!\/)' : '(?!/)') : '').'[^';
+            ++$start;
+        }
+
+        for ($j = $start; $j < $sizeGlob; ++$j) {
             $car = $glob[$j];
 
-            if (']' === $car && $j > $i + 1) {
+            if (']' === $car && $j > $start) {
                 $i = $j;
+                $class .= ']';
 
-                return $class.']';
+                // PCRE rejects some bracket expressions that POSIX leaves undefined, such as a range whose endpoints are reversed: those match nothing
+                return false === @preg_match($delimiter.$class.$delimiter, '') ? '(?!)' : $class;
             }
 
             if ('/' === $car || ('\\' === $car && '/' === ($glob[$j + 1] ?? ''))) {
-                $scanEnd = $j;
-
-                return null;
+                break;
             }
 
             if ('[' === $car && preg_match('/\[:[a-z]++:\]/A', $glob, $m, 0, $j)) {
@@ -172,13 +179,14 @@ class Glob
                     break;
                 }
                 $class .= preg_quote($glob[$j], $delimiter);
-            } elseif ($delimiter === $car || str_contains('.()|+^$', $car)) {
+            } elseif ($delimiter === $car || str_contains('.()|+^$:', $car)) {
+                // ":" is escaped so that a class such as "[:alpha:]" is not read as a POSIX one
                 $class .= '\\'.$car;
             } else {
                 $class .= $car;
             }
         }
-        $scanEnd = $sizeGlob;
+        $scanEnd = $j;
 
         return '\\[';
     }

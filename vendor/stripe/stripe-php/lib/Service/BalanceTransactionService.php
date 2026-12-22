@@ -19,15 +19,20 @@ class BalanceTransactionService extends AbstractService
      * The previous name of this endpoint was “Balance history,” and it used the path
      * <code>/v1/balance/history</code>.
      *
-     * @param null|array{created?: array|int, currency?: string, ending_before?: string, expand?: string[], limit?: int, payout?: string, source?: string, starting_after?: string, type?: string} $params
+     * @param null|array{created?: array{gt?: int, gte?: int, lt?: int, lte?: int}|int, currency?: string, ending_before?: string, expand?: string[], limit?: int, payout?: string, source?: string, starting_after?: string, type?: string} $params
      * @param null|RequestOptionsArray|\Stripe\Util\RequestOptions $opts
      *
      * @return \Stripe\Collection<\Stripe\BalanceTransaction>
      *
      * @throws \Stripe\Exception\ApiErrorException if the request fails
      */
-    public function all($params = null, $opts = null)
-    {
+    public function all(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = \Stripe\Util\RequestOptions::protect($opts);
+
         return $this->requestCollection('get', '/v1/balance_transactions', $params, $opts);
     }
 
@@ -45,8 +50,14 @@ class BalanceTransactionService extends AbstractService
      *
      * @throws \Stripe\Exception\ApiErrorException if the request fails
      */
-    public function retrieve($id, $params = null, $opts = null)
-    {
+    public function retrieve(
+        $id,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = \Stripe\Util\RequestOptions::protect($opts);
+
         return $this->request('get', $this->buildPath('/v1/balance_transactions/%s', $id), $params, $opts);
     }
 }

@@ -7,7 +7,7 @@ namespace Stripe;
 /**
  * Products describe the specific goods or services you offer to your customers.
  * For example, you might offer a Standard and Premium version of your goods or service; each version would be a separate Product.
- * They can be used in conjunction with <a href="https://api.stripe.com#prices">Prices</a> to configure pricing in Payment Links, Checkout, and Subscriptions.
+ * They can be used in conjunction with <a href="https://docs.stripe.com/api#prices">Prices</a> to configure pricing in Payment Links, Checkout, and Subscriptions.
  *
  * Related guides: <a href="https://docs.stripe.com/billing/subscriptions/set-up-subscription">Set up a subscription</a>,
  * <a href="https://docs.stripe.com/payment-links">share a Payment Link</a>,
@@ -21,14 +21,15 @@ namespace Stripe;
  * @property null|Price|string $default_price The ID of the <a href="https://docs.stripe.com/api/prices">Price</a> object that is the default price for this product.
  * @property null|string $description The product's description, meant to be displayable to the customer. Use this field to optionally store a long form explanation of the product being sold for your own rendering purposes.
  * @property string[] $images A list of up to 8 URLs of images for this product, meant to be displayable to the customer.
- * @property bool $livemode If the object exists in live mode, the value is <code>true</code>. If the object exists in test mode, the value is <code>false</code>.
- * @property (object{name?: string}&StripeObject)[] $marketing_features A list of up to 15 marketing features for this product. These are displayed in <a href="https://docs.stripe.com/payments/checkout/pricing-table">pricing tables</a>.
+ * @property bool $livemode If the object exists in live mode, the value is <code>true</code>. Otherwise, the value is <code>false</code>, including for objects in a sandbox.
+ * @property (object{loss_message?: string, name?: string}&StripeObject)[] $marketing_features A list of up to 15 marketing features for this product. These are displayed in <a href="https://docs.stripe.com/payments/checkout/pricing-table">pricing tables</a>.
  * @property StripeObject $metadata Set of <a href="https://docs.stripe.com/api/metadata">key-value pairs</a> that you can attach to an object. This can be useful for storing additional information about the object in a structured format.
  * @property string $name The product's name, meant to be displayable to the customer.
  * @property null|(object{height: float, length: float, weight: float, width: float}&StripeObject) $package_dimensions The dimensions of this product for shipping purposes.
  * @property null|bool $shippable Whether this product is shipped (i.e., physical goods).
  * @property null|string $statement_descriptor Extra information about a product which will appear on your customer's credit card statement. In the case that multiple products are billed at once, the first statement descriptor will be used. Only used for subscription payments.
  * @property null|string|TaxCode $tax_code A <a href="https://docs.stripe.com/tax/tax-categories">tax code</a> ID.
+ * @property null|(object{performance_location: null|string, tax_code: null|string}&StripeObject) $tax_details Tax details for this product, including the <a href="/tax/tax-codes">tax code</a> and an optional performance location.
  * @property string $type The type of the product. The product is either of type <code>good</code>, which is eligible for use with Orders and SKUs, or <code>service</code>, which is eligible for use with Subscriptions and Plans.
  * @property null|string $unit_label A label that represents units of this product. When set, this will be included in customers' receipts, invoices, Checkout, and the customer portal.
  * @property int $updated Time at which the object was last updated. Measured in seconds since the Unix epoch.
@@ -47,15 +48,19 @@ class Product extends ApiResource
     /**
      * Creates a new product object.
      *
-     * @param null|array{active?: bool, default_price_data?: array{currency: string, currency_options?: array<string, array{custom_unit_amount?: array{enabled: bool, maximum?: int, minimum?: int, preset?: int}, tax_behavior?: string, tiers?: (array{flat_amount?: int, flat_amount_decimal?: string, unit_amount?: int, unit_amount_decimal?: string, up_to: array|int|string})[], unit_amount?: int, unit_amount_decimal?: string}>, custom_unit_amount?: array{enabled: bool, maximum?: int, minimum?: int, preset?: int}, metadata?: array<string, string>, recurring?: array{interval: string, interval_count?: int}, tax_behavior?: string, unit_amount?: int, unit_amount_decimal?: string}, description?: string, expand?: string[], id?: string, images?: string[], marketing_features?: array{name: string}[], metadata?: array<string, string>, name: string, package_dimensions?: array{height: float, length: float, weight: float, width: float}, shippable?: bool, statement_descriptor?: string, tax_code?: string, type?: string, unit_label?: string, url?: string} $params
+     * @param null|array{active?: bool, default_price_data?: array{currency: string, currency_options?: array<string, array{custom_unit_amount?: array{enabled: bool, maximum?: int, minimum?: int, preset?: int}, tax_behavior?: string, tiers?: (array{flat_amount?: int, flat_amount_decimal?: string, unit_amount?: int, unit_amount_decimal?: string, up_to: int|string})[], unit_amount?: int, unit_amount_decimal?: string}>, custom_unit_amount?: array{enabled: bool, maximum?: int, minimum?: int, preset?: int}, metadata?: array<string, string>, recurring?: array{interval: string, interval_count?: int}, tax_behavior?: string, unit_amount?: int, unit_amount_decimal?: string}, description?: string, expand?: string[], id?: string, images?: string[], marketing_features?: (array{loss_message?: null|string, name: string})[], metadata?: array<string, string>, name: string, package_dimensions?: array{height: float, length: float, weight: float, width: float}, shippable?: bool, statement_descriptor?: string, tax_code?: string, tax_details?: array{performance_location?: string, tax_code?: null|string}, type?: string, unit_label?: string, url?: string} $params
      * @param null|array|string $options
      *
      * @return Product the created resource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function create($params = null, $options = null)
-    {
+    public static function create(
+        $params = null,
+        #[\SensitiveParameter]
+        $options = null
+    ) {
+        $options = Util\RequestOptions::protect($options);
         self::_validateParams($params);
         $url = static::classUrl();
 
@@ -78,8 +83,12 @@ class Product extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public function delete($params = null, $opts = null)
-    {
+    public function delete(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         self::_validateParams($params);
 
         $url = $this->instanceUrl();
@@ -93,15 +102,19 @@ class Product extends ApiResource
      * Returns a list of your products. The products are returned sorted by creation
      * date, with the most recently created products appearing first.
      *
-     * @param null|array{active?: bool, created?: array|int, ending_before?: string, expand?: string[], ids?: string[], limit?: int, shippable?: bool, starting_after?: string, type?: string, url?: string} $params
+     * @param null|array{active?: bool, created?: array{gt?: int, gte?: int, lt?: int, lte?: int}|int, ending_before?: string, expand?: string[], ids?: string[], limit?: int, shippable?: bool, starting_after?: string, type?: string, url?: string} $params
      * @param null|array|string $opts
      *
      * @return Collection<Product> of ApiResources
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function all($params = null, $opts = null)
-    {
+    public static function all(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $url = static::classUrl();
 
         return static::_requestPage($url, Collection::class, $params, $opts);
@@ -119,8 +132,12 @@ class Product extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function retrieve($id, $opts = null)
-    {
+    public static function retrieve(
+        $id,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $opts = Util\RequestOptions::parse($opts);
         $instance = new static($id, $opts);
         $instance->refresh();
@@ -133,15 +150,20 @@ class Product extends ApiResource
      * parameters not provided will be left unchanged.
      *
      * @param string $id the ID of the resource to update
-     * @param null|array{active?: bool, default_price?: string, description?: null|string, expand?: string[], images?: null|string[], marketing_features?: null|array{name: string}[], metadata?: null|array<string, string>, name?: string, package_dimensions?: null|array{height: float, length: float, weight: float, width: float}, shippable?: bool, statement_descriptor?: string, tax_code?: null|string, unit_label?: null|string, url?: null|string} $params
+     * @param null|array{active?: bool, default_price?: string, description?: null|string, expand?: string[], images?: null|string[], marketing_features?: null|(array{loss_message?: null|string, name: string})[], metadata?: null|array<string, string>, name?: string, package_dimensions?: null|array{height: float, length: float, weight: float, width: float}, shippable?: bool, statement_descriptor?: string, tax_code?: null|string, tax_details?: null|array{performance_location?: string, tax_code?: null|string}, unit_label?: null|string, url?: null|string} $params
      * @param null|array|string $opts
      *
      * @return Product the updated resource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function update($id, $params = null, $opts = null)
-    {
+    public static function update(
+        $id,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         self::_validateParams($params);
         $url = static::resourceUrl($id);
 
@@ -160,8 +182,12 @@ class Product extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function search($params = null, $opts = null)
-    {
+    public static function search(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $url = '/v1/products/search';
 
         return static::_requestPage($url, SearchResult::class, $params, $opts);
@@ -178,8 +204,14 @@ class Product extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function allFeatures($id, $params = null, $opts = null)
-    {
+    public static function allFeatures(
+        $id,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
+
         return self::_allNestedResources($id, static::PATH_FEATURES, $params, $opts);
     }
 
@@ -192,8 +224,14 @@ class Product extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function createFeature($id, $params = null, $opts = null)
-    {
+    public static function createFeature(
+        $id,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
+
         return self::_createNestedResource($id, static::PATH_FEATURES, $params, $opts);
     }
 
@@ -207,8 +245,15 @@ class Product extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function deleteFeature($id, $featureId, $params = null, $opts = null)
-    {
+    public static function deleteFeature(
+        $id,
+        $featureId,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
+
         return self::_deleteNestedResource($id, static::PATH_FEATURES, $featureId, $params, $opts);
     }
 
@@ -222,8 +267,15 @@ class Product extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function retrieveFeature($id, $featureId, $params = null, $opts = null)
-    {
+    public static function retrieveFeature(
+        $id,
+        $featureId,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
+
         return self::_retrieveNestedResource($id, static::PATH_FEATURES, $featureId, $params, $opts);
     }
 }

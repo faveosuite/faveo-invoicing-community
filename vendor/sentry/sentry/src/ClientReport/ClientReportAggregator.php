@@ -27,7 +27,7 @@ class ClientReportAggregator
      * ]
      *```
      *
-     * @var array<array<string, int>>
+     * @var array<string, array<string, int>>
      */
     private $reports = [];
 
@@ -89,6 +89,9 @@ class ClientReportAggregator
                 break;
             case EventType::metrics():
                 $this->add(DataCategory::metric(), $reason, \count($event->getMetrics()));
+                break;
+            case EventType::profileChunk():
+                $this->add(DataCategory::profileChunk(), $reason, 1);
                 break;
         }
     }

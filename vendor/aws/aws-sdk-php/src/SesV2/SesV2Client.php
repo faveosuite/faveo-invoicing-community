@@ -42,8 +42,25 @@ use Aws\AwsClient;
  * @method \Aws\Result createConfigurationSet(array $args = [])
  * @phpstan-method \Aws\Result createConfigurationSet(array{
  *     ConfigurationSetName?: string,
- *     TrackingOptions?: array{CustomRedirectDomain?: string, HttpsPolicy?: 'OPTIONAL'|'REQUIRE'|'REQUIRE_OPEN_ONLY', ...},
- *     DeliveryOptions?: array{TlsPolicy?: 'OPTIONAL'|'REQUIRE', SendingPoolName?: string, MaxDeliverySeconds?: int, ...},
+ *     TrackingOptions?: array{
+ *         CustomRedirectDomain?: string,
+ *         HttpsPolicy?: 'OPTIONAL'|'REQUIRE'|'REQUIRE_OPEN_ONLY',
+ *         MessageThreading?: array{
+ *             Status?: 'DISABLED'|'ENABLED',
+ *             ReplyToLocalPartPrefix?: string,
+ *             ReplyToDisplayName?: string,
+ *             ReplyRuleSetArn?: string,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     DeliveryOptions?: array{
+ *         TlsPolicy?: 'OPTIONAL'|'REQUIRE',
+ *         SendingPoolName?: string,
+ *         MaxDeliverySeconds?: int,
+ *         SharedPoolDeliveryMode?: 'ACCOUNT'|'GLOBAL'|'REGIONAL',
+ *         ...,
+ *     },
  *     ReputationOptions?: array{ReputationMetricsEnabled?: bool, LastFreshStart?: int|string|\DateTimeInterface, ...},
  *     SendingOptions?: array{SendingEnabled?: bool, ...},
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
@@ -60,13 +77,35 @@ use Aws\AwsClient;
  *     },
  *     ArchivingOptions?: array{ArchiveArn?: string, ...},
  *     MessageSecurityOptions?: array{SigningScheme?: array{DefaultScheme?: array, SmimeScheme?: array, ...}, ...},
+ *     ContactListOptions?: array{
+ *         NoContactListOptions?: array,
+ *         ListManagementOptions?: array{ContactListName?: string, TopicName?: string, ...},
+ *         ...,
+ *     },
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createConfigurationSetAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise createConfigurationSetAsync(array{
  *     ConfigurationSetName?: string,
- *     TrackingOptions?: array{CustomRedirectDomain?: string, HttpsPolicy?: 'OPTIONAL'|'REQUIRE'|'REQUIRE_OPEN_ONLY', ...},
- *     DeliveryOptions?: array{TlsPolicy?: 'OPTIONAL'|'REQUIRE', SendingPoolName?: string, MaxDeliverySeconds?: int, ...},
+ *     TrackingOptions?: array{
+ *         CustomRedirectDomain?: string,
+ *         HttpsPolicy?: 'OPTIONAL'|'REQUIRE'|'REQUIRE_OPEN_ONLY',
+ *         MessageThreading?: array{
+ *             Status?: 'DISABLED'|'ENABLED',
+ *             ReplyToLocalPartPrefix?: string,
+ *             ReplyToDisplayName?: string,
+ *             ReplyRuleSetArn?: string,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     DeliveryOptions?: array{
+ *         TlsPolicy?: 'OPTIONAL'|'REQUIRE',
+ *         SendingPoolName?: string,
+ *         MaxDeliverySeconds?: int,
+ *         SharedPoolDeliveryMode?: 'ACCOUNT'|'GLOBAL'|'REGIONAL',
+ *         ...,
+ *     },
  *     ReputationOptions?: array{ReputationMetricsEnabled?: bool, LastFreshStart?: int|string|\DateTimeInterface, ...},
  *     SendingOptions?: array{SendingEnabled?: bool, ...},
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
@@ -83,6 +122,11 @@ use Aws\AwsClient;
  *     },
  *     ArchivingOptions?: array{ArchiveArn?: string, ...},
  *     MessageSecurityOptions?: array{SigningScheme?: array{DefaultScheme?: array, SmimeScheme?: array, ...}, ...},
+ *     ContactListOptions?: array{
+ *         NoContactListOptions?: array,
+ *         ListManagementOptions?: array{ContactListName?: string, TopicName?: string, ...},
+ *         ...,
+ *     },
  *     ...,
  * } $args = [])
  * @method \Aws\Result createConfigurationSetEventDestination(array $args = [])
@@ -124,6 +168,7 @@ use Aws\AwsClient;
  *     TopicPreferences?: list<array{TopicName?: string, SubscriptionStatus?: 'OPT_IN'|'OPT_OUT', ...}>,
  *     UnsubscribeAll?: bool,
  *     AttributesData?: string,
+ *     DefaultSubscriptionStatus?: 'INHERIT'|'OPT_OUT',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createContactAsync(array $args = [])
@@ -133,6 +178,7 @@ use Aws\AwsClient;
  *     TopicPreferences?: list<array{TopicName?: string, SubscriptionStatus?: 'OPT_IN'|'OPT_OUT', ...}>,
  *     UnsubscribeAll?: bool,
  *     AttributesData?: string,
+ *     DefaultSubscriptionStatus?: 'INHERIT'|'OPT_OUT',
  *     ...,
  * } $args = [])
  * @method \Aws\Result createContactList(array $args = [])
@@ -143,10 +189,12 @@ use Aws\AwsClient;
  *         DisplayName?: string,
  *         Description?: string,
  *         DefaultSubscriptionStatus?: 'OPT_IN'|'OPT_OUT',
+ *         SubscriptionManagement?: 'DISABLED'|'ENABLED',
  *         ...,
  *     }>,
  *     Description?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     AttributesSchema?: array<string, 'BOOLEAN'|'DATE'|'NUMBER'|'STRING'>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createContactListAsync(array $args = [])
@@ -157,10 +205,12 @@ use Aws\AwsClient;
  *         DisplayName?: string,
  *         Description?: string,
  *         DefaultSubscriptionStatus?: 'OPT_IN'|'OPT_OUT',
+ *         SubscriptionManagement?: 'DISABLED'|'ENABLED',
  *         ...,
  *     }>,
  *     Description?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     AttributesSchema?: array<string, 'BOOLEAN'|'DATE'|'NUMBER'|'STRING'>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createCustomVerificationEmailTemplate(array $args = [])
@@ -239,6 +289,26 @@ use Aws\AwsClient;
  *         ...,
  *     },
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createDnsSetupUrl(array $args = [])
+ * @phpstan-method \Aws\Result createDnsSetupUrl(array{
+ *     EmailIdentity?: string,
+ *     Dkim?: array,
+ *     MailFrom?: array,
+ *     Dmarc?: array,
+ *     Tracking?: array{SubdomainPrefix?: string, ...},
+ *     Bimi?: array{LogoUrl?: string, CertificateUrl?: string, ...},
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createDnsSetupUrlAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createDnsSetupUrlAsync(array{
+ *     EmailIdentity?: string,
+ *     Dkim?: array,
+ *     MailFrom?: array,
+ *     Dmarc?: array,
+ *     Tracking?: array{SubdomainPrefix?: string, ...},
+ *     Bimi?: array{LogoUrl?: string, CertificateUrl?: string, ...},
  *     ...,
  * } $args = [])
  * @method \Aws\Result createEmailIdentity(array $args = [])
@@ -339,7 +409,7 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result createImportJob(array{
  *     ImportDestination?: array{
  *         SuppressionListDestination?: array{SuppressionListImportAction?: 'DELETE'|'PUT', ...},
- *         ContactListDestination?: array{ContactListName?: string, ContactListImportAction?: 'DELETE'|'PUT', ...},
+ *         ContactListDestination?: array{ContactListName?: string, ContactListImportAction?: 'DELETE'|'PUT', EmailAddressValidation?: array, ...},
  *         ...,
  *     },
  *     ImportDataSource?: array{S3Url?: string, DataFormat?: 'CSV'|'JSON', ...},
@@ -349,7 +419,7 @@ use Aws\AwsClient;
  * @phpstan-method \GuzzleHttp\Promise\Promise createImportJobAsync(array{
  *     ImportDestination?: array{
  *         SuppressionListDestination?: array{SuppressionListImportAction?: 'DELETE'|'PUT', ...},
- *         ContactListDestination?: array{ContactListName?: string, ContactListImportAction?: 'DELETE'|'PUT', ...},
+ *         ContactListDestination?: array{ContactListName?: string, ContactListImportAction?: 'DELETE'|'PUT', EmailAddressValidation?: array, ...},
  *         ...,
  *     },
  *     ImportDataSource?: array{S3Url?: string, DataFormat?: 'CSV'|'JSON', ...},
@@ -529,6 +599,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getExportJob(array{JobId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getExportJobAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getExportJobAsync(array{JobId?: string, ...} $args = [])
+ * @method \Aws\Result getHealth(array $args = [])
+ * @phpstan-method \Aws\Result getHealth(array{...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getHealthAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getHealthAsync(array{...} $args = [])
  * @method \Aws\Result getImportJob(array $args = [])
  * @phpstan-method \Aws\Result getImportJob(array{JobId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getImportJobAsync(array $args = [])
@@ -541,6 +615,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getMultiRegionEndpoint(array{EndpointName?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getMultiRegionEndpointAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getMultiRegionEndpointAsync(array{EndpointName?: string, ...} $args = [])
+ * @method \Aws\Result getRecommendation(array $args = [])
+ * @phpstan-method \Aws\Result getRecommendation(array{RecommendationId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getRecommendationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getRecommendationAsync(array{RecommendationId?: string, ...} $args = [])
  * @method \Aws\Result getReputationEntity(array $args = [])
  * @phpstan-method \Aws\Result getReputationEntity(array{ReputationEntityReference?: string, ReputationEntityType?: 'RESOURCE', ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getReputationEntityAsync(array $args = [])
@@ -567,10 +645,12 @@ use Aws\AwsClient;
  *     Filter?: array{
  *         FilteredStatus?: 'OPT_IN'|'OPT_OUT',
  *         TopicFilter?: array{TopicName?: string, UseDefaultIfPreferenceUnavailable?: bool, ...},
+ *         AttributeFilter?: array{LogicalOperator?: 'AND'|'OR', FilterGroups?: list<array>, ...},
  *         ...,
  *     },
  *     PageSize?: int,
  *     NextToken?: string,
+ *     AttributesToGet?: list<string>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise listContactsAsync(array $args = [])
@@ -579,10 +659,12 @@ use Aws\AwsClient;
  *     Filter?: array{
  *         FilteredStatus?: 'OPT_IN'|'OPT_OUT',
  *         TopicFilter?: array{TopicName?: string, UseDefaultIfPreferenceUnavailable?: bool, ...},
+ *         AttributeFilter?: array{LogicalOperator?: 'AND'|'OR', FilterGroups?: list<array>, ...},
  *         ...,
  *     },
  *     PageSize?: int,
  *     NextToken?: string,
+ *     AttributesToGet?: list<string>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result listCustomVerificationEmailTemplates(array $args = [])
@@ -651,6 +733,24 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listMultiRegionEndpoints(array{NextToken?: string, PageSize?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listMultiRegionEndpointsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listMultiRegionEndpointsAsync(array{NextToken?: string, PageSize?: int, ...} $args = [])
+ * @method \Aws\Result listRecommendationEvents(array $args = [])
+ * @phpstan-method \Aws\Result listRecommendationEvents(array{
+ *     RecommendationId?: string,
+ *     Type?: 'ACTION'|'EVIDENCE'|'OUTCOME',
+ *     SortOrder?: 'ASCENDING'|'DESCENDING',
+ *     NextToken?: string,
+ *     PageSize?: int,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listRecommendationEventsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listRecommendationEventsAsync(array{
+ *     RecommendationId?: string,
+ *     Type?: 'ACTION'|'EVIDENCE'|'OUTCOME',
+ *     SortOrder?: 'ASCENDING'|'DESCENDING',
+ *     NextToken?: string,
+ *     PageSize?: int,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result listRecommendations(array $args = [])
  * @phpstan-method \Aws\Result listRecommendations(array{Filter?: array<string, string>, NextToken?: string, PageSize?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listRecommendationsAsync(array $args = [])
@@ -699,6 +799,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result putAccountDedicatedIpWarmupAttributes(array{AutoWarmupEnabled?: bool, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise putAccountDedicatedIpWarmupAttributesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise putAccountDedicatedIpWarmupAttributesAsync(array{AutoWarmupEnabled?: bool, ...} $args = [])
+ * @method \Aws\Result putAccountDeliveryAttributes(array $args = [])
+ * @phpstan-method \Aws\Result putAccountDeliveryAttributes(array{SharedPoolDeliveryMode?: 'GLOBAL'|'REGIONAL', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise putAccountDeliveryAttributesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise putAccountDeliveryAttributesAsync(array{SharedPoolDeliveryMode?: 'GLOBAL'|'REGIONAL', ...} $args = [])
  * @method \Aws\Result putAccountDetails(array $args = [])
  * @phpstan-method \Aws\Result putAccountDetails(array{
  *     MailType?: 'MARKETING'|'TRANSACTIONAL',
@@ -750,7 +854,7 @@ use Aws\AwsClient;
  *     VdmAttributes?: array{
  *         VdmEnabled?: 'DISABLED'|'ENABLED',
  *         DashboardAttributes?: array{EngagementMetrics?: 'DISABLED'|'ENABLED', ...},
- *         GuardianAttributes?: array{OptimizedSharedDelivery?: 'DISABLED'|'ENABLED', ...},
+ *         GuardianAttributes?: array{OptimizedSharedDelivery?: 'DISABLED'|'ENABLED', ActionMode?: 'AUTO'|'MANUAL', ...},
  *         ...,
  *     },
  *     ...,
@@ -760,7 +864,7 @@ use Aws\AwsClient;
  *     VdmAttributes?: array{
  *         VdmEnabled?: 'DISABLED'|'ENABLED',
  *         DashboardAttributes?: array{EngagementMetrics?: 'DISABLED'|'ENABLED', ...},
- *         GuardianAttributes?: array{OptimizedSharedDelivery?: 'DISABLED'|'ENABLED', ...},
+ *         GuardianAttributes?: array{OptimizedSharedDelivery?: 'DISABLED'|'ENABLED', ActionMode?: 'AUTO'|'MANUAL', ...},
  *         ...,
  *     },
  *     ...,
@@ -775,6 +879,7 @@ use Aws\AwsClient;
  *     TlsPolicy?: 'OPTIONAL'|'REQUIRE',
  *     SendingPoolName?: string,
  *     MaxDeliverySeconds?: int,
+ *     SharedPoolDeliveryMode?: 'ACCOUNT'|'GLOBAL'|'REGIONAL',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise putConfigurationSetDeliveryOptionsAsync(array $args = [])
@@ -783,6 +888,7 @@ use Aws\AwsClient;
  *     TlsPolicy?: 'OPTIONAL'|'REQUIRE',
  *     SendingPoolName?: string,
  *     MaxDeliverySeconds?: int,
+ *     SharedPoolDeliveryMode?: 'ACCOUNT'|'GLOBAL'|'REGIONAL',
  *     ...,
  * } $args = [])
  * @method \Aws\Result putConfigurationSetReputationOptions(array $args = [])
@@ -1111,12 +1217,46 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result updateConfigurationSet(array{
  *     ConfigurationSetName?: string,
  *     MessageSecurityOptions?: array{SigningScheme?: array{DefaultScheme?: array, SmimeScheme?: array, ...}, ...},
+ *     TrackingOptions?: array{
+ *         CustomRedirectDomain?: string,
+ *         HttpsPolicy?: 'OPTIONAL'|'REQUIRE'|'REQUIRE_OPEN_ONLY',
+ *         MessageThreading?: array{
+ *             Status?: 'DISABLED'|'ENABLED',
+ *             ReplyToLocalPartPrefix?: string,
+ *             ReplyToDisplayName?: string,
+ *             ReplyRuleSetArn?: string,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     ContactListOptions?: array{
+ *         NoContactListOptions?: array,
+ *         ListManagementOptions?: array{ContactListName?: string, TopicName?: string, ...},
+ *         ...,
+ *     },
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateConfigurationSetAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateConfigurationSetAsync(array{
  *     ConfigurationSetName?: string,
  *     MessageSecurityOptions?: array{SigningScheme?: array{DefaultScheme?: array, SmimeScheme?: array, ...}, ...},
+ *     TrackingOptions?: array{
+ *         CustomRedirectDomain?: string,
+ *         HttpsPolicy?: 'OPTIONAL'|'REQUIRE'|'REQUIRE_OPEN_ONLY',
+ *         MessageThreading?: array{
+ *             Status?: 'DISABLED'|'ENABLED',
+ *             ReplyToLocalPartPrefix?: string,
+ *             ReplyToDisplayName?: string,
+ *             ReplyRuleSetArn?: string,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     ContactListOptions?: array{
+ *         NoContactListOptions?: array,
+ *         ListManagementOptions?: array{ContactListName?: string, TopicName?: string, ...},
+ *         ...,
+ *     },
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateConfigurationSetEventDestination(array $args = [])
@@ -1158,6 +1298,7 @@ use Aws\AwsClient;
  *     TopicPreferences?: list<array{TopicName?: string, SubscriptionStatus?: 'OPT_IN'|'OPT_OUT', ...}>,
  *     UnsubscribeAll?: bool,
  *     AttributesData?: string,
+ *     DefaultSubscriptionStatus?: 'INHERIT'|'OPT_OUT',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateContactAsync(array $args = [])
@@ -1167,6 +1308,7 @@ use Aws\AwsClient;
  *     TopicPreferences?: list<array{TopicName?: string, SubscriptionStatus?: 'OPT_IN'|'OPT_OUT', ...}>,
  *     UnsubscribeAll?: bool,
  *     AttributesData?: string,
+ *     DefaultSubscriptionStatus?: 'INHERIT'|'OPT_OUT',
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateContactList(array $args = [])
@@ -1177,9 +1319,11 @@ use Aws\AwsClient;
  *         DisplayName?: string,
  *         Description?: string,
  *         DefaultSubscriptionStatus?: 'OPT_IN'|'OPT_OUT',
+ *         SubscriptionManagement?: 'DISABLED'|'ENABLED',
  *         ...,
  *     }>,
  *     Description?: string,
+ *     AttributesSchema?: array<string, 'BOOLEAN'|'DATE'|'NUMBER'|'STRING'>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateContactListAsync(array $args = [])
@@ -1190,9 +1334,11 @@ use Aws\AwsClient;
  *         DisplayName?: string,
  *         Description?: string,
  *         DefaultSubscriptionStatus?: 'OPT_IN'|'OPT_OUT',
+ *         SubscriptionManagement?: 'DISABLED'|'ENABLED',
  *         ...,
  *     }>,
  *     Description?: string,
+ *     AttributesSchema?: array<string, 'BOOLEAN'|'DATE'|'NUMBER'|'STRING'>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateCustomVerificationEmailTemplate(array $args = [])
@@ -1231,6 +1377,10 @@ use Aws\AwsClient;
  *     TemplateContent?: array{Subject?: string, Text?: string, Html?: string, ...},
  *     ...,
  * } $args = [])
+ * @method \Aws\Result updateRecommendation(array $args = [])
+ * @phpstan-method \Aws\Result updateRecommendation(array{RecommendationId?: string, Status?: 'ACCEPTED'|'REJECTED'|'REVERTED', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateRecommendationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateRecommendationAsync(array{RecommendationId?: string, Status?: 'ACCEPTED'|'REJECTED'|'REVERTED', ...} $args = [])
  * @method \Aws\Result updateReputationEntityCustomerManagedStatus(array $args = [])
  * @phpstan-method \Aws\Result updateReputationEntityCustomerManagedStatus(array{
  *     ReputationEntityType?: 'RESOURCE',

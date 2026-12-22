@@ -308,7 +308,7 @@ use Aws\AwsClient;
  *     applicationId?: string,
  *     agentSpaceId?: string,
  *     membershipId?: string,
- *     memberType?: 'USER',
+ *     memberType?: 'GROUP'|'USER',
  *     config?: array{user?: array{role?: 'MEMBER', ...}, ...},
  *     ...,
  * } $args = [])
@@ -317,7 +317,7 @@ use Aws\AwsClient;
  *     applicationId?: string,
  *     agentSpaceId?: string,
  *     membershipId?: string,
- *     memberType?: 'USER',
+ *     memberType?: 'GROUP'|'USER',
  *     config?: array{user?: array{role?: 'MEMBER', ...}, ...},
  *     ...,
  * } $args = [])
@@ -341,6 +341,7 @@ use Aws\AwsClient;
  *     vpcConfig?: array{vpcArn?: string, securityGroupArns?: list<string>, subnetArns?: list<string>, ...},
  *     networkTrafficConfig?: array{rules?: list<array>, customHeaders?: list<array>, ...},
  *     codeRemediationStrategy?: 'AUTOMATIC'|'DISABLED',
+ *     cleanUpStrategy?: 'BEST_EFFORT_DELETE'|'RETAIN_ALL',
  *     disableManagedSkills?: list<'FINDING_PERSONALIZATION'|'LOGIN_OPTIMIZATION'>,
  *     maxTaskHours?: float,
  *     reportDestination?: array{integrationId?: string, containerId?: string, parentId?: string, documentId?: string, ...},
@@ -379,6 +380,7 @@ use Aws\AwsClient;
  *     vpcConfig?: array{vpcArn?: string, securityGroupArns?: list<string>, subnetArns?: list<string>, ...},
  *     networkTrafficConfig?: array{rules?: list<array>, customHeaders?: list<array>, ...},
  *     codeRemediationStrategy?: 'AUTOMATIC'|'DISABLED',
+ *     cleanUpStrategy?: 'BEST_EFFORT_DELETE'|'RETAIN_ALL',
  *     disableManagedSkills?: list<'FINDING_PERSONALIZATION'|'LOGIN_OPTIMIZATION'>,
  *     maxTaskHours?: float,
  *     reportDestination?: array{integrationId?: string, containerId?: string, parentId?: string, documentId?: string, ...},
@@ -572,9 +574,9 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise deleteIntegrationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteIntegrationAsync(array{integrationId?: string, ...} $args = [])
  * @method \Aws\Result deleteMembership(array $args = [])
- * @phpstan-method \Aws\Result deleteMembership(array{applicationId?: string, agentSpaceId?: string, membershipId?: string, memberType?: 'USER', ...} $args = [])
+ * @phpstan-method \Aws\Result deleteMembership(array{applicationId?: string, agentSpaceId?: string, membershipId?: string, memberType?: 'GROUP'|'USER', ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteMembershipAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise deleteMembershipAsync(array{applicationId?: string, agentSpaceId?: string, membershipId?: string, memberType?: 'USER', ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteMembershipAsync(array{applicationId?: string, agentSpaceId?: string, membershipId?: string, memberType?: 'GROUP'|'USER', ...} $args = [])
  * @method \Aws\Result deletePrivateConnection(array $args = [])
  * @phpstan-method \Aws\Result deletePrivateConnection(array{privateConnectionName?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deletePrivateConnectionAsync(array $args = [])
@@ -777,7 +779,7 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listMemberships(array{
  *     applicationId?: string,
  *     agentSpaceId?: string,
- *     memberType?: 'ALL'|'USER',
+ *     memberType?: 'ALL'|'GROUP'|'USER',
  *     maxResults?: int,
  *     nextToken?: string,
  *     ...,
@@ -786,7 +788,7 @@ use Aws\AwsClient;
  * @phpstan-method \GuzzleHttp\Promise\Promise listMembershipsAsync(array{
  *     applicationId?: string,
  *     agentSpaceId?: string,
- *     memberType?: 'ALL'|'USER',
+ *     memberType?: 'ALL'|'GROUP'|'USER',
  *     maxResults?: int,
  *     nextToken?: string,
  *     ...,
@@ -879,6 +881,44 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listThreats(array{threatJobId?: string, agentSpaceId?: string, nextToken?: string, maxResults?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listThreatsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listThreatsAsync(array{threatJobId?: string, agentSpaceId?: string, nextToken?: string, maxResults?: int, ...} $args = [])
+ * @method \Aws\Result resumePentestJob(array $args = [])
+ * @phpstan-method \Aws\Result resumePentestJob(array{
+ *     agentSpaceId?: string,
+ *     pentestJobId?: string,
+ *     actors?: list<array{
+ *         identifier?: string,
+ *         uris?: list<string>,
+ *         authentication?: array,
+ *         description?: string,
+ *         enableEmailMfa?: bool,
+ *         mfaForwardingAddress?: string,
+ *         ...,
+ *     }>,
+ *     networkTrafficConfig?: array{rules?: list<array>, customHeaders?: list<array>, ...},
+ *     vpcConfig?: array{vpcArn?: string, securityGroupArns?: list<string>, subnetArns?: list<string>, ...},
+ *     maxTaskHours?: float,
+ *     copyConfigFromPentest?: bool,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise resumePentestJobAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise resumePentestJobAsync(array{
+ *     agentSpaceId?: string,
+ *     pentestJobId?: string,
+ *     actors?: list<array{
+ *         identifier?: string,
+ *         uris?: list<string>,
+ *         authentication?: array,
+ *         description?: string,
+ *         enableEmailMfa?: bool,
+ *         mfaForwardingAddress?: string,
+ *         ...,
+ *     }>,
+ *     networkTrafficConfig?: array{rules?: list<array>, customHeaders?: list<array>, ...},
+ *     vpcConfig?: array{vpcArn?: string, securityGroupArns?: list<string>, subnetArns?: list<string>, ...},
+ *     maxTaskHours?: float,
+ *     copyConfigFromPentest?: bool,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result startCodeRemediation(array $args = [])
  * @phpstan-method \Aws\Result startCodeRemediation(array{agentSpaceId?: string, pentestJobId?: string, codeReviewJobId?: string, findingIds?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise startCodeRemediationAsync(array $args = [])
@@ -928,9 +968,9 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise stopCodeReviewJobAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise stopCodeReviewJobAsync(array{agentSpaceId?: string, codeReviewJobId?: string, ...} $args = [])
  * @method \Aws\Result stopPentestJob(array $args = [])
- * @phpstan-method \Aws\Result stopPentestJob(array{agentSpaceId?: string, pentestJobId?: string, ...} $args = [])
+ * @phpstan-method \Aws\Result stopPentestJob(array{agentSpaceId?: string, pentestJobId?: string, pause?: bool, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise stopPentestJobAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise stopPentestJobAsync(array{agentSpaceId?: string, pentestJobId?: string, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise stopPentestJobAsync(array{agentSpaceId?: string, pentestJobId?: string, pause?: bool, ...} $args = [])
  * @method \Aws\Result stopThreatModelJob(array $args = [])
  * @phpstan-method \Aws\Result stopThreatModelJob(array{agentSpaceId?: string, threatModelJobId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise stopThreatModelJobAsync(array $args = [])
@@ -1120,6 +1160,7 @@ use Aws\AwsClient;
  *     vpcConfig?: array{vpcArn?: string, securityGroupArns?: list<string>, subnetArns?: list<string>, ...},
  *     networkTrafficConfig?: array{rules?: list<array>, customHeaders?: list<array>, ...},
  *     codeRemediationStrategy?: 'AUTOMATIC'|'DISABLED',
+ *     cleanUpStrategy?: 'BEST_EFFORT_DELETE'|'RETAIN_ALL',
  *     disableManagedSkills?: list<'FINDING_PERSONALIZATION'|'LOGIN_OPTIMIZATION'>,
  *     maxTaskHours?: float,
  *     reportDestination?: array{integrationId?: string, containerId?: string, parentId?: string, documentId?: string, ...},
@@ -1159,6 +1200,7 @@ use Aws\AwsClient;
  *     vpcConfig?: array{vpcArn?: string, securityGroupArns?: list<string>, subnetArns?: list<string>, ...},
  *     networkTrafficConfig?: array{rules?: list<array>, customHeaders?: list<array>, ...},
  *     codeRemediationStrategy?: 'AUTOMATIC'|'DISABLED',
+ *     cleanUpStrategy?: 'BEST_EFFORT_DELETE'|'RETAIN_ALL',
  *     disableManagedSkills?: list<'FINDING_PERSONALIZATION'|'LOGIN_OPTIMIZATION'>,
  *     maxTaskHours?: float,
  *     reportDestination?: array{integrationId?: string, containerId?: string, parentId?: string, documentId?: string, ...},

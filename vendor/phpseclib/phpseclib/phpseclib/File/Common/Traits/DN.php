@@ -40,22 +40,23 @@ trait DN
     public static function mapInDNs(array|Constructed &$dn): void
     {
         ASN1::disableCacheInvalidation();
-
-        if ("$dn[type]" == 'id-at-postalAddress') {
-            $dn['value'] = ASN1::map(ASN1::decodeBER($dn['value']->getEncoded()), Maps\PostalAddress::MAP);
-            // if we swapped out the above line for the following code then
-            // $cert['tbsCertificate']['subject']['rdnSequence'][0][0]['value'] would be an array vs a BaseType
-            // object and ->getEncoded() wouldn't work
-            /*
-            $temp = ASN1::map(ASN1::decodeBER($dn['value']->getEncoded()), Maps\PostalAddress::MAP);
-            $dn['value'] = [];
-            foreach ($temp as $key => $part) {
-                $dn['value'][] = current($part->toArray());
+        try {
+            if ("$dn[type]" == 'id-at-postalAddress') {
+                $dn['value'] = ASN1::map(ASN1::decodeBER($dn['value']->getEncoded()), Maps\PostalAddress::MAP);
+                // if we swapped out the above line for the following code then
+                // $cert['tbsCertificate']['subject']['rdnSequence'][0][0]['value'] would be an array vs a BaseType
+                // object and ->getEncoded() wouldn't work
+                /*
+                $temp = ASN1::map(ASN1::decodeBER($dn['value']->getEncoded()), Maps\PostalAddress::MAP);
+                $dn['value'] = [];
+                foreach ($temp as $key => $part) {
+                    $dn['value'][] = current($part->toArray());
+                }
+                */
             }
-            */
+        } finally {
+            ASN1::enableCacheInvalidation();
         }
-
-        ASN1::enableCacheInvalidation();
     }
 
     private static function mapOutDNsInner(array|Constructed|Element &$dns): void
@@ -90,6 +91,11 @@ trait DN
         }
     }
 
+    /**
+     * @template TValue of BaseType|array|string
+     * @param TValue $value
+     * @param-out TValue|BaseType|Element $value
+     */
     private static function encodeDNS(OID|string $type, BaseType|array|string &$value): void
     {
         if ($type == 'id-at-postalAddress') {
@@ -275,7 +281,8 @@ trait DN
         $rdn = &$dn['rdnSequence'];
         $size = count($rdn);
         for ($i = 0; $i < $size; $i++) {
-            if ($rdn[$i][0]['type'] == $propName) {
+            // an RDN should hold at least one attribute (SET SIZE (1..MAX)); skip one that doesn't
+            if (isset($rdn[$i][0]['type']) && $rdn[$i][0]['type'] == $propName) {
                 return true;
             }
         }
@@ -289,14 +296,19 @@ trait DN
         $rdn = &$dn['rdnSequence'];
         $size = count($rdn);
         for ($i = 0; $i < $size; $i++) {
-            if ($rdn[$i][0]['type'] == $propName) {
+            if (isset($rdn[$i][0]['type']) && $rdn[$i][0]['type'] == $propName) {
                 unset($rdn[$i]);
             }
         }
     }
 
-    private static function setDNInternal(array|Choice &$dn, array|string|Element $props): void
+    /** @param-out ($props is Element ? Element : array|Choice) $dn */
+    private static function setDNInternal(array|Choice|Element &$dn, array|string|Element $props): void
     {
+        // a DN that was set to a raw Element can only be replaced as a whole
+        if ($dn instanceof Element) {
+            $dn = [];
+        }
         $dn['rdnSequence'] = [];
 
         if ($props instanceof Element) {
@@ -342,7 +354,7 @@ trait DN
                 $propName = $match[1];
                 $propValue = $match[2];
                 $propValue = str_replace('\/', '/', $propValue);
-                $callback = fn ($x) => chr(hexdec($x[1]));
+                $callback = fn ($x): string => chr(hexdec($x[1]));
                 $propValue = preg_replace_callback('#\\\x([0-9A-Fa-f]{2})#', $callback, $propValue);
                 $temp = [
                     'type' => self::translateDNProp($propName),
@@ -393,7 +405,7 @@ trait DN
                 $propValue = substr($propValue, 1, -1);
             }
             // restore non-printable ascii
-            $callback = fn ($x) => chr(hexdec($x[1]));
+            $callback = fn ($x): string => chr(hexdec($x[1]));
             $propValue = preg_replace_callback('#\\\([0-9A-Fa-f]{2})#', $callback, $propValue);
             // replace \" with " and \\ with \
             $propValue = str_replace(['\"', '\\\\'], ['"', '\\'], $propValue);
@@ -420,6 +432,11 @@ trait DN
                 // No SEQUENCE around RDNs and all string values normalized as
                 // trimmed lowercase UTF-8 with all spacing as one blank.
                 // constructed RDNs (save for id-at-postalAddress) will not be canonicalized
+                // the values are normalized in place so this has to be done on a copy of the DN
+                $dn = ASN1::decodeBER(self::formatDN($dn, self::DN_ASN1));
+                $rules = [];
+                $rules['rdnSequence']['*']['*'] = self::mapInDNs(...);
+                $dn = ASN1::map($dn, Maps\Name::MAP, $rules);
                 $result = '';
                 foreach ($dn['rdnSequence'] as $rdn) {
                     foreach ($rdn as $i => $attr) {
@@ -446,6 +463,7 @@ trait DN
                             self::encodeDNS($attr['type'], $attr['value']);
                         }
                     }
+                    unset($attr);
                     $result .= ASN1::encodeDER($rdn, Maps\RelativeDistinguishedName::MAP);
                 }
                 return $result;
@@ -464,8 +482,16 @@ trait DN
         $result = [];
 
         foreach ($dn['rdnSequence'] as $field) {
+            if (!isset($field[0]['type'])) {
+                throw new UnexpectedValueException('An RDN without attributes was encountered');
+            }
             $prop = (string) $field[0]['type'];
             $value = $field[0]['value'];
+            // RFC 4514 2.4: a value of a type with no string form is written as '#' and the hex
+            // of its BER encoding (eg. a BOOLEAN, which can't be converted to a string)
+            if ($value instanceof BaseType && !$value instanceof \Stringable && $value->hasEncoded()) {
+                $value = new Element($value->getEncoded());
+            }
 
             $desc = match ($prop) {
                 'id-at-countryName' => 'C',
@@ -512,7 +538,7 @@ trait DN
             // replace \ with \\ and " with \"
             $value = str_replace(['\\', '"'], ['\\\\', '\"'], "$value");
             // replace non printable ascii
-            $callback = fn ($x) => '\\' . strtoupper(bin2hex($x[0]));
+            $callback = fn ($x): string => '\\' . strtoupper(bin2hex($x[0]));
             $value = preg_replace_callback('#[^\x20-\x7E]#', $callback, $value);
             switch (true) {
                 // if there are spaces on either end or a comma in the middle then encapsulate with double quotes
@@ -528,7 +554,7 @@ trait DN
     }
 
     /**
-     * @return BaseType[]
+     * @return array<BaseType|Element|array>
      */
     private static function retrieveDNProps(array|Choice $dn, string $propName): array
     {
@@ -536,7 +562,7 @@ trait DN
         $dn = $dn['rdnSequence'];
         $result = [];
         for ($i = 0; $i < count($dn); $i++) {
-            if ($dn[$i][0]['type'] == $propName) {
+            if (isset($dn[$i][0]['type']) && $dn[$i][0]['type'] == $propName) {
                 $v = $dn[$i][0]['value'];
                 if (is_string($v)) {
                     $v = new UTF8String($v);

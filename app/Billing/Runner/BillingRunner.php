@@ -128,10 +128,11 @@ class BillingRunner
             ->get();
         foreach ($open as $invoice) {
             $sub = Subscription::find($invoice->subscription_id);
-            if (! $sub instanceof Subscription || $sub->collection !== 'auto' || $invoice->due_date === null) {
+            $dueDate = $invoice->due_date;
+            if (! $sub instanceof Subscription || $sub->collection !== 'auto' || $dueDate === null) {
                 continue;
             }
-            $this->safely($sub, function () use ($sub, $invoice): void {
+            $this->safely($sub, function () use ($sub, $invoice, $dueDate): void {
                 $method = $this->chargeableMethod($sub);
                 if ($sub->autoCollectionPaused() || ($method !== null && ! StatusSetting::autoRenewalEnabledFor($method->gateway))) {
                     $this->payLinkWhilePaused($sub, $invoice);
@@ -139,7 +140,7 @@ class BillingRunner
                     return;
                 }
                 $leadHours = $method !== null ? $this->leadHours($method->gateway) : 0;
-                if ($invoice->due_date->subHours($leadHours)->isFuture()) {
+                if ($dueDate->subHours($leadHours)->isFuture()) {
                     return;
                 }
                 $total = Money::toMinor($invoice->outstanding(), (string) $invoice->currency);

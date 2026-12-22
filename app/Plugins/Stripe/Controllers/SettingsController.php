@@ -5,6 +5,7 @@ namespace App\Plugins\Stripe\Controllers;
 use App\ApiKey;
 use App\Http\Controllers\Controller;
 use App\Model\Common\StatusSetting;
+use App\Plugins\Payment\Gateways\StripeGateway;
 use App\Services\Payment\ProcessingFee;
 use App\Traits\Payment\PostPaymentHandle;
 use App\User;
@@ -72,7 +73,7 @@ class SettingsController extends Controller
         try {
             // Format is checked above; this proves the key actually authenticates
             // with Stripe. Read-only call — no throwaway data created on every save.
-            $stripe = new StripeClient($request->input('stripe_secret'));
+            $stripe = new StripeClient(['api_key' => $request->input('stripe_secret'), 'stripe_version' => StripeGateway::API_VERSION]);
             $stripe->balance->retrieve();
 
             ApiKey::where('id', 1)->update([
@@ -114,7 +115,7 @@ class SettingsController extends Controller
         $user ??= auth()->user();
 
         $stripeSecretKey = ApiKey::value('stripe_secret');
-        $stripe = new StripeClient($stripeSecretKey);
+        $stripe = new StripeClient(['api_key' => $stripeSecretKey, 'stripe_version' => StripeGateway::API_VERSION]);
 
         $cost = calculateUnitCost($currency, $amount);
 

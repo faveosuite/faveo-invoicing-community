@@ -336,17 +336,20 @@ class SentinelReplication extends AbstractAggregateConnection implements Replica
                     RawCommand::create('SENTINEL', 'sentinels', $this->service)
                 );
 
+                $sentinelParameters = $sentinel->getParameters();
+                $inheritedParameters = $this->getInheritedNodeParameters($sentinelParameters, ['role']);
+
                 $this->sentinels = [];
                 $this->sentinelIndex = 0;
                 // NOTE: sentinel server does not return itself, so we add it back.
-                $this->sentinels[] = $sentinel->getParameters()->toArray();
+                $this->sentinels[] = $sentinelParameters->toArray();
 
-                foreach ($payload as $sentinel) {
+                foreach ($payload as $peer) {
                     $this->sentinels[] = [
-                        'host' => $sentinel[3],
-                        'port' => $sentinel[5],
+                        'host' => $peer[3],
+                        'port' => $peer[5],
                         'role' => 'sentinel',
-                    ];
+                    ] + $inheritedParameters;
                 }
             } catch (ConnectionException|StreamInitException $exception) {
                 $this->sentinelConnection = null;
@@ -374,7 +377,7 @@ class SentinelReplication extends AbstractAggregateConnection implements Replica
      * @param NodeConnectionInterface $sentinel Connection to a sentinel server.
      * @param ErrorResponseInterface  $error    Error response.
      */
-    private function handleSentinelErrorResponse(NodeConnectionInterface $sentinel, ErrorResponseInterface $error)
+    private function handleSentinelErrorResponse(NodeConnectionInterface $sentinel, ErrorResponseInterface $error): void
     {
         if ($error->getErrorType() === 'IDONTKNOW') {
             throw new ConnectionException($sentinel, $error->getMessage());
@@ -424,8 +427,15 @@ class SentinelReplication extends AbstractAggregateConnection implements Replica
         $slaves = [];
 
         $payload = $sentinel->executeCommand(
-            RawCommand::create('SENTINEL', 'slaves', $service)
+            RawCommand::create('SENTINEL', 'replicas', $service)
         );
+
+        // NOTE: SENTINEL REPLICAS is available since Redis 5.0, older sentinels only know SENTINEL SLAVES.
+        if ($payload instanceof ErrorResponseInterface && stripos($payload->getMessage(), 'unknown sentinel subcommand') !== false) {
+            $payload = $sentinel->executeCommand(
+                RawCommand::create('SENTINEL', 'slaves', $service)
+            );
+        }
 
         if ($payload instanceof ErrorResponseInterface) {
             $this->handleSentinelErrorResponse($sentinel, $payload);
@@ -728,7 +738,7 @@ class SentinelReplication extends AbstractAggregateConnection implements Replica
      *
      * @return mixed
      */
-    private function retryCommandOnFailure(CommandInterface $command, $method)
+    private function retryCommandOnFailure(CommandInterface $command, string $method)
     {
         $parameters = $this->getParameters();
 

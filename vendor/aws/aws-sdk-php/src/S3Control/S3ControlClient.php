@@ -20,7 +20,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     AccountId?: string,
  *     AccessGrantsLocationId?: string,
  *     AccessGrantsLocationConfiguration?: array{S3SubPrefix?: string, ...},
- *     Grantee?: array{GranteeType?: 'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM', GranteeIdentifier?: string, ...},
+ *     Grantee?: array{GranteeType?: 'ATTRIBUTE'|'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM', GranteeIdentifier?: string, ...},
  *     Permission?: 'READ'|'READWRITE'|'WRITE',
  *     ApplicationArn?: string,
  *     S3PrefixType?: 'Object',
@@ -32,7 +32,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     AccountId?: string,
  *     AccessGrantsLocationId?: string,
  *     AccessGrantsLocationConfiguration?: array{S3SubPrefix?: string, ...},
- *     Grantee?: array{GranteeType?: 'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM', GranteeIdentifier?: string, ...},
+ *     Grantee?: array{GranteeType?: 'ATTRIBUTE'|'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM', GranteeIdentifier?: string, ...},
  *     Permission?: 'READ'|'READWRITE'|'WRITE',
  *     ApplicationArn?: string,
  *     S3PrefixType?: 'Object',
@@ -590,6 +590,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     Privilege?: 'Default'|'Minimal',
  *     TargetType?: 'Object',
  *     AuditContext?: string,
+ *     InstanceScope?: 'ALL'|'SELF',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise getDataAccessAsync(array $args = [])
@@ -601,6 +602,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     Privilege?: 'Default'|'Minimal',
  *     TargetType?: 'Object',
  *     AuditContext?: string,
+ *     InstanceScope?: 'ALL'|'SELF',
  *     ...,
  * } $args = [])
  * @method \Aws\Result getJobTagging(array $args = [])
@@ -644,7 +646,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     AccountId?: string,
  *     NextToken?: string,
  *     MaxResults?: int,
- *     GranteeType?: 'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM',
+ *     GranteeType?: 'ATTRIBUTE'|'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM',
  *     GranteeIdentifier?: string,
  *     Permission?: 'READ'|'READWRITE'|'WRITE',
  *     GrantScope?: string,
@@ -656,7 +658,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     AccountId?: string,
  *     NextToken?: string,
  *     MaxResults?: int,
- *     GranteeType?: 'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM',
+ *     GranteeType?: 'ATTRIBUTE'|'DIRECTORY_GROUP'|'DIRECTORY_USER'|'IAM',
  *     GranteeIdentifier?: string,
  *     Permission?: 'READ'|'READWRITE'|'WRITE',
  *     GrantScope?: string,
@@ -706,6 +708,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     NextToken?: string,
  *     MaxResults?: int,
  *     AllowedByApplication?: bool,
+ *     InstanceScope?: 'ALL'|'SELF',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise listCallerAccessGrantsAsync(array $args = [])
@@ -715,6 +718,7 @@ use GuzzleHttp\Promise\PromiseInterface;
  *     NextToken?: string,
  *     MaxResults?: int,
  *     AllowedByApplication?: bool,
+ *     InstanceScope?: 'ALL'|'SELF',
  *     ...,
  * } $args = [])
  * @method \Aws\Result listJobs(array $args = [])
@@ -907,10 +911,12 @@ use GuzzleHttp\Promise\PromiseInterface;
  *         Exclude?: array{Buckets?: list<string>, Regions?: list<string>, ...},
  *         DataExport?: array{S3BucketDestination?: array, CloudWatchMetrics?: array, StorageLensTableDestination?: array, ...},
  *         ExpandedPrefixesDataExport?: array{S3BucketDestination?: array, StorageLensTableDestination?: array, ...},
+ *         CostAndUsageReportsPublish?: array{PrefixLevel?: array, ...},
  *         IsEnabled?: bool,
  *         AwsOrg?: array{Arn?: string, ...},
  *         StorageLensArn?: string,
  *         PrefixDelimiter?: string,
+ *         IntAccessTiers?: array{IsEnabled?: bool, ...},
  *         ...,
  *     },
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
@@ -936,10 +942,12 @@ use GuzzleHttp\Promise\PromiseInterface;
  *         Exclude?: array{Buckets?: list<string>, Regions?: list<string>, ...},
  *         DataExport?: array{S3BucketDestination?: array, CloudWatchMetrics?: array, StorageLensTableDestination?: array, ...},
  *         ExpandedPrefixesDataExport?: array{S3BucketDestination?: array, StorageLensTableDestination?: array, ...},
+ *         CostAndUsageReportsPublish?: array{PrefixLevel?: array, ...},
  *         IsEnabled?: bool,
  *         AwsOrg?: array{Arn?: string, ...},
  *         StorageLensArn?: string,
  *         PrefixDelimiter?: string,
+ *         IntAccessTiers?: array{IsEnabled?: bool, ...},
  *         ...,
  *     },
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,

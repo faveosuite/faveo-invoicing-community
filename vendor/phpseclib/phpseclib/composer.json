@@ -51,9 +51,8 @@
         },
         {
             "name": "Jack Worman",
-            "email": "jack.worman@gmail.com",
-            "role": "Developer",
-            "homepage": "https://jackworman.com"
+            "email": "jack.worman@proton.me",
+            "role": "Developer"
         }
     ],
     "require": {
@@ -63,22 +62,20 @@
     },
     "require-dev": {
         "ext-xml": "*",
-        "brianium/paratest": "^7.22",
-        "phpunit/phpunit": "^13",
-        "php-parallel-lint/php-parallel-lint": "^1.3",
-        "squizlabs/php_codesniffer": "^3.7",
-        "vimeo/psalm": "*"
+        "brianium/paratest": "7.31.0",
+        "php-parallel-lint/php-parallel-lint": "1.4.0",
+        "phpstan/phpstan": "2.4.0",
+        "phpstan/phpstan-phpunit": "2.1.11",
+        "phpunit/phpunit": "13.5.2",
+        "squizlabs/php_codesniffer": "4.0.4"
     },
     "suggest": {
-        "ext-libsodium": "SSH2/SFTP can make use of some algorithms provided by the libsodium-php extension.",
+        "ext-sodium": "SSH2/SFTP can make use of some algorithms provided by the libsodium-php extension.",
         "ext-openssl": "Install the OpenSSL extension in order to speed up a wide variety of cryptographic operations.",
         "ext-gmp": "Install the GMP (GNU Multiple Precision) extension in order to speed up arbitrary precision integer arithmetic operations.",
         "ext-dom": "Install the DOM extension to load XML formatted public keys."
     },
     "autoload": {
-        "files": [
-            "phpseclib/bootstrap.php"
-        ],
         "psr-4": {
             "phpseclib4\\": "phpseclib/"
         }
@@ -92,16 +89,15 @@
         "sort-packages": true
     },
     "scripts": {
-        "lint": "vendor/bin/parallel-lint --show-deprecated build phpseclib tests",
-        "php_codesniffer": "vendor/bin/phpcs --standard=build/php_codesniffer.xml",
-        "php_codesniffer-fix": "vendor/bin/phpcbf --standard=build/php_codesniffer.xml",
-        "psalm": "vendor/bin/psalm --config=build/psalm.xml --no-cache --long-progress --threads=4",
-        "psalm-set-baseline": "vendor/bin/psalm --config=build/psalm.xml --no-cache --long-progress --set-baseline=psalm_baseline.xml --threads=4",
+        "lint": "vendor/bin/parallel-lint --show-deprecated phpseclib tests",
+        "php_codesniffer": "vendor/bin/phpcs",
+        "php_codesniffer-fix": "vendor/bin/phpcbf",
+        "phpstan": "vendor/bin/phpstan analyse --configuration=phpstan.neon --memory-limit=1G --no-progress",
         "test": "vendor/bin/paratest --verbose --configuration=tests/phpunit.xml --runner=WrapperRunner",
         "all-quality-tools": [
             "@lint",
-            "@phpcs",
-            "@psalm",
+            "@php_codesniffer",
+            "@phpstan",
             "@test"
         ]
     }

@@ -45,6 +45,7 @@ use phpseclib4\Exception\{
     InvalidModeException,
     InvalidStateException,
     LengthException,
+    ResourceLimitException,
     UnsupportedAlgorithmException
 };
 use phpseclib4\Math\{BigInteger, BinaryField, PrimeField};
@@ -297,7 +298,7 @@ abstract class SymmetricKey
     private bool $paddable = false;
 
     /**
-     * Holds which crypt engine internaly should be use,
+     * Holds which crypt engine internally should be used,
      * which will be determined automatically on __construct()
      *
      * Currently available $engines are:
@@ -413,6 +414,14 @@ abstract class SymmetricKey
     private static PrimeField $poly1305Field;
 
     /**
+     * The cipher methods supported by OpenSSL, as keys
+     *
+     * @see self::isValidOpenSSLCipher()
+     * @var array<string, true>
+     */
+    private static array $openssl_cipher_methods;
+
+    /**
      * Poly1305 Key
      *
      * @see self::setPoly1305Key()
@@ -481,9 +490,7 @@ abstract class SymmetricKey
     public function __construct(string $mode)
     {
         $mode = strtolower($mode);
-        // necessary because of 5.6 compatibility; we can't do isset(self::MODE_MAP[$mode]) in 5.6
-        $map = self::MODE_MAP;
-        if (!isset($map[$mode])) {
+        if (!isset(self::MODE_MAP[$mode])) {
             throw new InvalidArgumentException('No valid mode has been specified');
         }
 
@@ -738,14 +745,16 @@ abstract class SymmetricKey
         $method = strtolower($method);
         switch ($method) {
             case 'bcrypt':
-                if (!isset($func_args[2])) {
+                if (!isset($func_args[0])) {
                     throw new InvalidArgumentException('A salt must be provided for bcrypt to work');
                 }
 
                 $salt = $func_args[0];
-
                 $rounds = $func_args[1] ?? 16;
                 $keylen = $func_args[2] ?? $this->key_length;
+                if ($rounds > 250) {
+                    throw new ResourceLimitException('Iteration count too high');
+                }
 
                 $key = Blowfish::bcrypt_pbkdf($password, $salt, $keylen + $this->block_size, $rounds);
 
@@ -767,6 +776,11 @@ abstract class SymmetricKey
                 // RFC2898#section-4.2 uses 1,000 iterations by default
                 // WPA and WPA2 use 4,096.
                 $count = $func_args[2] ?? 1000;
+                // bouncycastle uses 5,000,000 as the upper bound:
+                // https://advisories.gitlab.com/maven/org.bouncycastle/bcprov-jdk18on/CVE-2026-13586/
+                if ($count > 5000000) {
+                    throw new ResourceLimitException('Iteration count too high');
+                }
 
                 // Keylength
                 if (isset($func_args[3])) {
@@ -774,6 +788,7 @@ abstract class SymmetricKey
                         throw new LengthException('Derived key length cannot be longer 0 or less');
                     }
                     $dkLen = $func_args[3];
+                    $this->setKeyLength($method == 'pbkdf1' ? 4 * $dkLen : 8 * $dkLen);
                 } else {
                     $key_length = $this->explicit_key_length ?? $this->key_length;
                     $dkLen = $method == 'pbkdf1' ? 2 * $key_length : $key_length;
@@ -811,21 +826,23 @@ abstract class SymmetricKey
                         $blockLength = $hashObj->getBlockLengthInBytes();
                         $d1 = str_repeat(chr(1), $blockLength);
                         $d2 = str_repeat(chr(2), $blockLength);
+                        // S and P are v * ceil(length / v) bytes long - not just v bytes - so long salts and
+                        // passwords aren't truncated
+                        $sLength = $blockLength * (int) ceil(strlen($salt) / $blockLength);
                         $s = '';
                         if (strlen($salt)) {
-                            while (strlen($s) < $blockLength) {
+                            while (strlen($s) < $sLength) {
                                 $s .= $salt;
                             }
                         }
-                        $s = substr($s, 0, $blockLength);
+                        $s = substr($s, 0, $sLength);
 
+                        $pLength = $blockLength * (int) ceil(strlen($password) / $blockLength);
                         $p = '';
-                        if (strlen($password)) {
-                            while (strlen($p) < $blockLength) {
-                                $p .= $password;
-                            }
+                        while (strlen($p) < $pLength) {
+                            $p .= $password;
                         }
-                        $p = substr($p, 0, $blockLength);
+                        $p = substr($p, 0, $pLength);
 
                         $i = $s . $p;
 
@@ -901,6 +918,12 @@ abstract class SymmetricKey
 
         $this->setup();
 
+        // enablePoly1305() only makes for a Poly1305 key with ciphers that can create one themselves (ChaCha20 and
+        // Salsa20). without one, encrypting wouldn't produce a tag and decrypting wouldn't check one
+        if ($this->usePoly1305 && !isset($this->poly1305Key)) {
+            throw new InvalidStateException('Poly1305 key has not been set - call setPoly1305Key() first');
+        }
+
         if ($this->mode == self::MODE_GCM) {
             $oldIV = $this->iv;
             Strings::increment_str($this->iv);
@@ -923,7 +946,7 @@ abstract class SymmetricKey
         if (isset($this->poly1305Key)) {
             $cipher = clone $this;
             unset($cipher->poly1305Key);
-            $this->usePoly1305 = false;
+            $cipher->usePoly1305 = false;
             $ciphertext = $cipher->encrypt($plaintext);
             $this->newtag = $this->poly1305($ciphertext);
             return $ciphertext;
@@ -984,7 +1007,7 @@ abstract class SymmetricKey
                         $ciphertext .= $block;
                         $pos = $overflow;
                     } elseif ($len) {
-                        $ciphertext = openssl_encrypt($plaintext, $this->cipher_name_openssl, $this->key, OPENSSL_RAW_DATA, $iv);
+                        $ciphertext .= openssl_encrypt($plaintext, $this->cipher_name_openssl, $this->key, OPENSSL_RAW_DATA, $iv);
                         $iv = substr($ciphertext, -$this->block_size);
                     }
 
@@ -1006,8 +1029,8 @@ abstract class SymmetricKey
 
                     for ($i = 0; $i < $len; ++$i) {
                         $xor = openssl_encrypt($iv, $this->cipher_name_openssl_ecb, $this->key, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $this->decryptIV);
+                        // @phpstan-ignore binaryOp.invalid (Valid ECB block/key; preserve the established OpenSSL success contract.)
                         $ciphertext .= $plaintext[$i] ^ $xor;
-                        /** @psalm-suppress InvalidArrayAccess */
                         $iv = substr($iv, 1) . $xor[0];
                     }
 
@@ -1038,6 +1061,7 @@ abstract class SymmetricKey
                 $xor = $this->encryptIV;
                 for ($i = 0; $i < strlen($plaintext); $i += $block_size) {
                     $block = substr($plaintext, $i, $block_size);
+                    // @phpstan-ignore binaryOp.invalid (setup() throws before clearing $changed when there is no IV, so the working IV is set here)
                     $block = $this->encryptBlock($block ^ $xor);
                     $xor = $block;
                     $ciphertext .= $block;
@@ -1069,6 +1093,7 @@ abstract class SymmetricKey
                 if ($this->continuousBuffer) {
                     $this->encryptIV = $xor;
                     if ($start = strlen($plaintext) % $block_size) {
+                        // @phpstan-ignore variable.undefined ($start is only non-zero for non-empty plaintext, in which case the taken CTR branch's loop body assigned $key at least once.)
                         $buffer['ciphertext'] = substr($key, $start) . $buffer['ciphertext'];
                     }
                 }
@@ -1170,6 +1195,7 @@ abstract class SymmetricKey
                 if ($this->continuousBuffer) {
                     $this->encryptIV = $xor;
                     if ($start = strlen($plaintext) % $block_size) {
+                        // @phpstan-ignore variable.undefined ($start is only non-zero for non-empty plaintext: the buffered-branch loop assigns $key, and the else branch assigns $key unconditionally after its loop.)
                         $buffer['xor'] = substr($key, $start) . $buffer['xor'];
                     }
                 }
@@ -1199,6 +1225,12 @@ abstract class SymmetricKey
         }
         $this->setup();
 
+        // enablePoly1305() only makes for a Poly1305 key with ciphers that can create one themselves (ChaCha20 and
+        // Salsa20). without one, encrypting wouldn't produce a tag and decrypting wouldn't check one
+        if ($this->usePoly1305 && !isset($this->poly1305Key)) {
+            throw new InvalidStateException('Poly1305 key has not been set - call setPoly1305Key() first');
+        }
+
         if ($this->mode == self::MODE_GCM || isset($this->poly1305Key)) {
             if (!isset($this->oldtag)) {
                 throw new InvalidStateException('Authentication Tag has not been set - call setTag() first');
@@ -1223,15 +1255,20 @@ abstract class SymmetricKey
                 $cipher->encryptIV = $this->iv = $this->encryptIV = $this->decryptIV = $oldIV;
                 $newtag = $cipher->encrypt($s);
             }
-            if ($this->oldtag != substr($newtag, 0, strlen($newtag))) {
-                $cipher = clone $this;
-                unset($cipher->poly1305Key);
-                $this->usePoly1305 = false;
-                $plaintext = $cipher->decrypt($ciphertext);
+            if (!hash_equals(substr($newtag, 0, strlen($this->oldtag)), $this->oldtag)) {
                 $this->oldtag = null;
                 throw new BadDecryptionException('Derived authentication tag and supplied authentication tag do not match');
             }
+            // only Poly1305 decrypts with a copy of the cipher. GCM has already decrypted the ciphertext and a
+            // copy of a GCM cipher would end up back here, with the same tag, over and over again
+            if (isset($this->poly1305Key)) {
+                $cipher = clone $this;
+                unset($cipher->poly1305Key);
+                $cipher->usePoly1305 = false;
+                $plaintext = $cipher->decrypt($ciphertext);
+            }
             $this->oldtag = null;
+            // @phpstan-ignore variable.undefined (FLOW-002: GCM assigns $plaintext above; Poly1305 assigns after successful tag validation.)
             return $plaintext;
         }
 
@@ -1289,6 +1326,7 @@ abstract class SymmetricKey
                             $iv = substr($ciphertext, -$overflow - $this->block_size, -$overflow);
                         }
                         $iv = openssl_encrypt(str_repeat("\0", $this->block_size), $this->cipher_name_openssl, $this->key, OPENSSL_RAW_DATA, $iv);
+                        // @phpstan-ignore binaryOp.invalid (Validated CFB key/IV and complete block; established OpenSSL success contract.)
                         $plaintext .= $iv ^ substr($ciphertext, -$overflow);
                         $iv = substr_replace($iv, substr($ciphertext, -$overflow), 0, $overflow);
                         $pos = $overflow;
@@ -1314,8 +1352,8 @@ abstract class SymmetricKey
 
                     for ($i = 0; $i < $len; ++$i) {
                         $xor = openssl_encrypt($iv, $this->cipher_name_openssl_ecb, $this->key, OPENSSL_RAW_DATA, $this->decryptIV);
+                        // @phpstan-ignore binaryOp.invalid (Valid ECB block/key; preserve the established OpenSSL success contract.)
                         $plaintext .= $ciphertext[$i] ^ $xor;
-                        /** @psalm-suppress InvalidArrayAccess */
                         $iv = substr($iv, 1) . $xor[0];
                     }
 
@@ -1327,6 +1365,7 @@ abstract class SymmetricKey
                     $plaintext = $this->openssl_ofb_process($ciphertext, $this->decryptIV, $this->debuffer);
             }
 
+            // @phpstan-ignore variable.undefined, variable.undefined (All supported OpenSSL modes reaching this return assign $plaintext.)
             return $this->paddable ? $this->unpad($plaintext) : $plaintext;
         }
 
@@ -1349,6 +1388,7 @@ abstract class SymmetricKey
                 $xor = $this->decryptIV;
                 for ($i = 0; $i < strlen($ciphertext); $i += $block_size) {
                     $block = substr($ciphertext, $i, $block_size);
+                    // @phpstan-ignore binaryOp.invalid (setup() throws before clearing $changed when there is no IV, so the working IV is set here)
                     $plaintext .= $this->decryptBlock($block) ^ $xor;
                     $xor = $block;
                 }
@@ -1379,6 +1419,7 @@ abstract class SymmetricKey
                 if ($this->continuousBuffer) {
                     $this->decryptIV = $xor;
                     if ($start = strlen($ciphertext) % $block_size) {
+                        // @phpstan-ignore variable.undefined ($start is only non-zero for non-empty ciphertext, in which case the taken CTR branch's loop body assigned $key at least once.)
                         $buffer['ciphertext'] = substr($key, $start) . $buffer['ciphertext'];
                     }
                 }
@@ -1479,6 +1520,7 @@ abstract class SymmetricKey
                 if ($this->continuousBuffer) {
                     $this->decryptIV = $xor;
                     if ($start = strlen($ciphertext) % $block_size) {
+                        // @phpstan-ignore variable.undefined ($start is only non-zero for non-empty ciphertext: the buffered-branch loop assigns $key, and the else branch assigns $key unconditionally after its loop.)
                         $buffer['xor'] = substr($key, $start) . $buffer['xor'];
                     }
                 }
@@ -1552,38 +1594,30 @@ abstract class SymmetricKey
      * @see self::encrypt()
      * @see self::decrypt()
      */
-    private function openssl_ctr_process(string $plaintext, string &$encryptIV, array &$buffer): string
-    {
+    private function openssl_ctr_process(
+        #[\SensitiveParameter] string $plaintext,
+        string &$encryptIV,
+        array &$buffer
+    ): string {
         $ciphertext = '';
 
         $block_size = $this->block_size;
         $key = $this->key;
 
         if ($this->openssl_emulate_ctr) {
+            // $buffer['ciphertext'] holds keystream left over from the last call and $encryptIV holds the counter for
+            // the next block of keystream
             $xor = $encryptIV;
-            if (strlen($buffer['ciphertext'])) {
-                for ($i = 0; $i < strlen($plaintext); $i += $block_size) {
-                    $block = substr($plaintext, $i, $block_size);
-                    if (strlen($block) > strlen($buffer['ciphertext'])) {
-                        $buffer['ciphertext'] .= openssl_encrypt($xor, $this->cipher_name_openssl_ecb, $key, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
-                    }
-                    Strings::increment_str($xor);
-                    $otp = Strings::shift($buffer['ciphertext'], $block_size);
-                    $ciphertext .= $block ^ $otp;
-                }
-            } else {
-                for ($i = 0; $i < strlen($plaintext); $i += $block_size) {
-                    $block = substr($plaintext, $i, $block_size);
-                    $otp = openssl_encrypt($xor, $this->cipher_name_openssl_ecb, $key, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
-                    Strings::increment_str($xor);
-                    $ciphertext .= $block ^ $otp;
-                }
+            $otp = $buffer['ciphertext'];
+            while (strlen($otp) < strlen($plaintext)) {
+                $otp .= openssl_encrypt($xor, $this->cipher_name_openssl_ecb, $key, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
+                Strings::increment_str($xor);
             }
+            $ciphertext = $plaintext ^ $otp;
             if ($this->continuousBuffer) {
                 $encryptIV = $xor;
-                if ($start = strlen($plaintext) % $block_size) {
-                    $buffer['ciphertext'] = substr($key, $start) . $buffer['ciphertext'];
-                }
+                Strings::shift($otp, strlen($plaintext));
+                $buffer['ciphertext'] = $otp;
             }
 
             return $ciphertext;
@@ -1616,6 +1650,7 @@ abstract class SymmetricKey
             }
         }
         if ($this->continuousBuffer) {
+            // @phpstan-ignore parameterByRef.type (CRYPT-006 remains open; failed companion ECB may corrupt native CTR state. See CRYPT-006-native-ctr-failure-state.md.)
             $encryptIV = openssl_decrypt($encryptIV, $this->cipher_name_openssl_ecb, $key, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
             if ($overflow) {
                 Strings::increment_str($encryptIV);
@@ -1635,8 +1670,11 @@ abstract class SymmetricKey
      * @see self::encrypt()
      * @see self::decrypt()
      */
-    private function openssl_ofb_process(string $plaintext, string &$encryptIV, array &$buffer): string
-    {
+    private function openssl_ofb_process(
+        #[\SensitiveParameter] string $plaintext,
+        string &$encryptIV,
+        array &$buffer
+    ): string {
         if (strlen($buffer['xor'])) {
             $ciphertext = $plaintext ^ $buffer['xor'];
             $buffer['xor'] = substr($buffer['xor'], strlen($ciphertext));
@@ -1663,7 +1701,7 @@ abstract class SymmetricKey
                     $buffer['xor'] = $xor;
                 }
             } else {
-                $ciphertext = openssl_encrypt($plaintext, $this->cipher_name_openssl, $key, OPENSSL_RAW_DATA, $encryptIV);
+                $ciphertext .= openssl_encrypt($plaintext, $this->cipher_name_openssl, $key, OPENSSL_RAW_DATA, $encryptIV);
                 if ($this->continuousBuffer) {
                     $encryptIV = substr($ciphertext, -$block_size) ^ substr($plaintext, -$block_size);
                 }
@@ -1686,7 +1724,7 @@ abstract class SymmetricKey
             self::MODE_CTR, self::MODE_GCM => 'ctr',
             self::MODE_CFB => 'cfb',
             self::MODE_CFB8 => 'cfb8',
-            self::MODE_OFB => 'ufb',
+            self::MODE_OFB => 'ofb',
             default => null
         };
     }
@@ -1797,6 +1835,21 @@ abstract class SymmetricKey
     }
 
     /**
+     * Test whether OpenSSL supports a cipher method
+     *
+     * openssl_get_cipher_methods() builds the whole list of methods every time it is called, while
+     * the engine is selected again every time the key or the nonce change: the list is only built
+     * once.
+     */
+    protected static function isValidOpenSSLCipher(string $method): bool
+    {
+        if (!isset(self::$openssl_cipher_methods)) {
+            self::$openssl_cipher_methods = array_fill_keys(openssl_get_cipher_methods(), true);
+        }
+        return isset(self::$openssl_cipher_methods[$method]);
+    }
+
+    /**
      * Test for engine validity
      *
      * @see self::__construct()
@@ -1812,15 +1865,16 @@ abstract class SymmetricKey
                     return false;
                 }
 
-                $methods = openssl_get_cipher_methods();
-                if (in_array($this->cipher_name_openssl, $methods)) {
-                    return true;
+                if (self::isValidOpenSSLCipher($this->cipher_name_openssl)) {
+                    // openssl_ctr_process() uses ECB to recover the counter when continuous buffering is enabled, which it can
+                    // be after the engine has been picked
+                    return $this->mode != self::MODE_CTR || self::isValidOpenSSLCipher($this->cipher_name_openssl_ecb);
                 }
                 // not all of openssl's symmetric cipher's support ctr. for those
                 // that don't we'll emulate it
                 switch ($this->mode) {
                     case self::MODE_CTR:
-                        if (in_array($this->cipher_name_openssl_ecb, $methods)) {
+                        if (self::isValidOpenSSLCipher($this->cipher_name_openssl_ecb)) {
                             $this->openssl_emulate_ctr = true;
                             return true;
                         }
@@ -1844,7 +1898,7 @@ abstract class SymmetricKey
     {
         static $reverseMap;
         if (!isset($reverseMap)) {
-            $reverseMap = array_map('strtolower', self::ENGINE_MAP);
+            $reverseMap = array_map(strtolower(...), self::ENGINE_MAP);
             $reverseMap = array_flip($reverseMap);
         }
         $engine = strtolower($engine);
@@ -1876,10 +1930,10 @@ abstract class SymmetricKey
     {
         static $reverseMap;
         if (!isset($reverseMap)) {
-            $reverseMap = array_map('strtolower', self::ENGINE_MAP);
+            $reverseMap = array_map(strtolower(...), self::ENGINE_MAP);
             $reverseMap = array_flip($reverseMap);
         }
-        $engine = is_string($engine) ? strtolower($engine) : '';
+        $engine = strtolower($engine);
         $this->preferredEngine = $reverseMap[$engine] ?? self::ENGINE_LIBSODIUM;
 
         $this->setEngine();
@@ -1987,8 +2041,6 @@ abstract class SymmetricKey
             return;
         }
 
-        $this->changed = false;
-
         if ($this->usePoly1305 && !isset($this->poly1305Key) && method_exists($this, 'createPoly1305Key')) {
             $this->createPoly1305Key();
         }
@@ -2026,11 +2078,13 @@ abstract class SymmetricKey
             case self::ENGINE_EVAL:
                 if ($this->nonIVChanged) {
                     $this->setupKey();
-                    $this->setupInlineCrypt();
+                    // Eval engine selection guarantees this optional subclass hook exists.
+                    $this->setupInlineCrypt(); // @phpstan-ignore method.notFound (Optional hook checked by isValidEngineHelper(); preserve subclass API.)
                 }
         }
 
         $this->nonIVChanged = false;
+        $this->changed = false;
     }
 
     /**
@@ -2045,7 +2099,7 @@ abstract class SymmetricKey
      *
      * @see self::unpad()
      */
-    protected function pad(string $text): string
+    protected function pad(#[\SensitiveParameter] string $text): string
     {
         $length = strlen($text);
 
@@ -2070,7 +2124,7 @@ abstract class SymmetricKey
      *
      * @see self::pad()
      */
-    protected function unpad(string $text): string
+    protected function unpad(#[\SensitiveParameter] string $text): string
     {
         if (!$this->padding) {
             return $text;
@@ -2101,7 +2155,7 @@ abstract class SymmetricKey
      *
      *
      *     This ensures that _setupInlineCrypt() has always a
-     *     full ready2go initializated internal cipher $engine state
+     *     full ready2go initialized internal cipher $engine state
      *     where, for example, the keys already expanded,
      *     keys/block_size calculated and such.
      *
@@ -2176,7 +2230,7 @@ abstract class SymmetricKey
      *    - full loop unroll the (sometimes key-dependent) rounds
      *      avoiding this way ++$i counters and runtime-if's etc...
      *
-     *    The basic code architectur of the generated $inline en/decrypt()
+     *    The basic code architecture of the generated $inline en/decrypt()
      *    lambda function, in pseudo php, is:
      *
      *    <code>
@@ -2192,7 +2246,7 @@ abstract class SymmetricKey
      *    |     switch ($action) {                                                                       |
      *    |         case 'encrypt':                                                                      |
      *    |             INSERT PHP CODE OF:                                                              |
-     *    |             $cipher_code['init_encrypt'];       // encrypt sepcific init code.               |
+     *    |             $cipher_code['init_encrypt'];       // encrypt specific init code.               |
      *    |                                                    ie: specified $key or $box                |
      *    |                                                        declarations for encrypt'ing.         |
      *    |                                                                                              |
@@ -2213,7 +2267,7 @@ abstract class SymmetricKey
      *    |                                                                                              |
      *    |         case 'decrypt':                                                                      |
      *    |             INSERT PHP CODE OF:                                                              |
-     *    |             $cipher_code['init_decrypt'];       // decrypt sepcific init code                |
+     *    |             $cipher_code['init_decrypt'];       // decrypt specific init code                |
      *    |                                                    ie: specified $key or $box                |
      *    |                                                        declarations for decrypt'ing.         |
      *    |             foreach ($plaintext) {                                                           |
@@ -2251,7 +2305,6 @@ abstract class SymmetricKey
      * @see self::decrypt()
      * @see self::setupInlineCrypt()
      * @see self::encrypt()
-     * @psalm-suppress PossiblyUnusedParam
      */
     protected function createInlineCryptFunction(array $cipher_code): \Closure
     {

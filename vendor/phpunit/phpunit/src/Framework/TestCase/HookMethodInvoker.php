@@ -9,8 +9,11 @@
  */
 namespace PHPUnit\Framework\TestCase;
 
+use function sprintf;
+use AssertionError;
 use PHPUnit\Event;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\IncompleteTest;
 use PHPUnit\Framework\SkippedTest;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Metadata\Api\HookMethods;
@@ -109,6 +112,7 @@ final readonly class HookMethodInvoker
             'afterTestMethodErrored',
             'afterTestMethodFailed',
             'afterTestMethodFinished',
+            true,
         );
     }
 
@@ -119,9 +123,33 @@ final readonly class HookMethodInvoker
      *
      * @codeCoverageIgnore
      */
-    public static function invokeAfterClass(TestCase $test, array $hookMethods): void
+    public static function invokeAfterClass(TestCase $test, array $hookMethods, Event\Emitter $emitter): void
     {
-        self::invokeWithoutEmittingEvents($test, $hookMethods['afterClass']);
+        $reflector = new ReflectionClass($test::class);
+
+        foreach ($hookMethods['afterClass']->methodNamesSortedByPriority() as $methodName) {
+            if (Reflection::methodDoesNotExistOrIsDeclaredInTestCase($reflector, $methodName)) {
+                continue;
+            }
+
+            $hookMethod = $reflector->getMethod($methodName);
+
+            try {
+                if ($hookMethod->isStatic()) {
+                    $hookMethod->invoke(null);
+                } else {
+                    $hookMethod->invoke($test);
+                }
+            } catch (IncompleteTest|SkippedTest $e) {
+                // an after-last-test method cannot mark the test as incomplete
+                // or skip it, just as it cannot when it is called for the test
+                // class in the process that runs the test suite
+                $emitter->testTriggeredPhpunitDeprecation(
+                    $test->valueObjectForEvents(),
+                    self::deprecationMessageForMarkingTestInHookMethod($e, 'after-last-test', $test::class, $methodName),
+                );
+            }
+        }
     }
 
     /**
@@ -132,7 +160,7 @@ final readonly class HookMethodInvoker
      *
      * @throws Throwable
      */
-    private static function invokeMethodLevel(TestCase $test, HookMethodCollection $hookMethods, Event\Emitter $emitter, string $calledMethod, string $erroredMethod, string $failedMethod, string $finishedMethod): void
+    private static function invokeMethodLevel(TestCase $test, HookMethodCollection $hookMethods, Event\Emitter $emitter, string $calledMethod, string $erroredMethod, string $failedMethod, string $finishedMethod, bool $markingTestAsIncompleteOrSkippedIsDeprecated = false): void
     {
         $eventTest      = $test->valueObjectForEvents();
         $reflector      = new ReflectionClass($test::class);
@@ -150,6 +178,14 @@ final readonly class HookMethodInvoker
 
             $hookMethod = $reflector->getMethod($methodName);
 
+            /** @phpstan-ignore method.dynamicName */
+            $emitter->{$calledMethod}(
+                $eventTest,
+                $methodInvoked
+            );
+
+            $methodsInvoked[] = $methodInvoked;
+
             try {
                 if ($hookMethod->isStatic()) {
                     $hookMethod->invoke(null);
@@ -159,17 +195,16 @@ final readonly class HookMethodInvoker
             } catch (Throwable $t) {
             }
 
-            /** @phpstan-ignore method.dynamicName */
-            $emitter->{$calledMethod}(
-                $eventTest,
-                $methodInvoked
-            );
-
-            $methodsInvoked[] = $methodInvoked;
-
             if (isset($t)) {
-                if (!$t instanceof SkippedTest) {
-                    if ($t instanceof AssertionFailedError) {
+                if ($markingTestAsIncompleteOrSkippedIsDeprecated && ($t instanceof IncompleteTest || $t instanceof SkippedTest)) {
+                    $emitter->testTriggeredPhpunitDeprecation(
+                        $eventTest,
+                        self::deprecationMessageForMarkingTestInHookMethod($t, 'after-test', $test::class, $methodName),
+                    );
+                }
+
+                if (!$t instanceof IncompleteTest && !$t instanceof SkippedTest) {
+                    if ($t instanceof AssertionError || $t instanceof AssertionFailedError) {
                         $method = $failedMethod;
                     } else {
                         $method = $erroredMethod;
@@ -198,6 +233,30 @@ final readonly class HookMethodInvoker
         if (isset($t)) {
             throw $t;
         }
+    }
+
+    /**
+     * @param 'after-last-test'|'after-test' $typeOfHookMethod
+     * @param class-string                   $className
+     * @param non-empty-string               $methodName
+     *
+     * @return non-empty-string
+     */
+    private static function deprecationMessageForMarkingTestInHookMethod(IncompleteTest|SkippedTest $t, string $typeOfHookMethod, string $className, string $methodName): string
+    {
+        $markingMethod = 'markTestSkipped';
+
+        if ($t instanceof IncompleteTest) {
+            $markingMethod = 'markTestIncomplete';
+        }
+
+        return sprintf(
+            'Calling %s() in %s method %s::%s() is deprecated and will no longer be possible in PHPUnit 14.',
+            $markingMethod,
+            $typeOfHookMethod,
+            $className,
+            $methodName,
+        );
     }
 
     /**

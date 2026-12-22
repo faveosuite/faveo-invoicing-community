@@ -80,11 +80,12 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
         'done' => 'bool',
         'location' => '\Pipedrive\versions\v2\Model\ActivityRequestBodyLocation',
         'participants' => '\Pipedrive\versions\v2\Model\ActivityItemParticipants[]',
-        'attendees' => '\Pipedrive\versions\v2\Model\ActivityItemAttendees[]',
+        'attendees' => '\Pipedrive\versions\v2\Model\ActivityRequestBodyAttendees[]',
         'public_description' => 'string',
         'priority' => 'int',
         'outcome' => 'int',
-        'note' => 'string'
+        'note' => 'string',
+        'custom_fields' => 'array<string,object>'
     ];
 
     /**
@@ -113,7 +114,8 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
         'public_description' => null,
         'priority' => null,
         'outcome' => null,
-        'note' => null
+        'note' => null,
+        'custom_fields' => null
     ];
 
     /**
@@ -165,7 +167,8 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
         'public_description' => 'public_description',
         'priority' => 'priority',
         'outcome' => 'outcome',
-        'note' => 'note'
+        'note' => 'note',
+        'custom_fields' => 'custom_fields'
     ];
 
     /**
@@ -192,7 +195,8 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
         'public_description' => 'setPublicDescription',
         'priority' => 'setPriority',
         'outcome' => 'setOutcome',
-        'note' => 'setNote'
+        'note' => 'setNote',
+        'custom_fields' => 'setCustomFields'
     ];
 
     /**
@@ -219,7 +223,8 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
         'public_description' => 'getPublicDescription',
         'priority' => 'getPriority',
         'outcome' => 'getOutcome',
-        'note' => 'getNote'
+        'note' => 'getNote',
+        'custom_fields' => 'getCustomFields'
     ];
 
     /**
@@ -308,6 +313,7 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
         $this->container['priority'] = $data['priority'] ?? null;
         $this->container['outcome'] = $data['outcome'] ?? null;
         $this->container['note'] = $data['note'] ?? null;
+        $this->container['custom_fields'] = $data['custom_fields'] ?? null;
     }
 
     /**
@@ -320,6 +326,66 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
     public function listInvalidProperties(): array
     {
         $invalidProperties = [];
+
+        if (!is_null($this->container['subject']) && (mb_strlen($this->container['subject']) > 255)) {
+            $invalidProperties[] = "invalid value for 'subject', the character length must be smaller than or equal to 255.";
+        }
+
+        if (!is_null($this->container['subject']) && (mb_strlen($this->container['subject']) < 1)) {
+            $invalidProperties[] = "invalid value for 'subject', the character length must be bigger than or equal to 1.";
+        }
+
+        if (!is_null($this->container['owner_id']) && ($this->container['owner_id'] < 1)) {
+            $invalidProperties[] = "invalid value for 'owner_id', must be bigger than or equal to 1.";
+        }
+
+        if (!is_null($this->container['deal_id']) && ($this->container['deal_id'] < 1)) {
+            $invalidProperties[] = "invalid value for 'deal_id', must be bigger than or equal to 1.";
+        }
+
+        if (!is_null($this->container['lead_id']) && (mb_strlen($this->container['lead_id']) > 36)) {
+            $invalidProperties[] = "invalid value for 'lead_id', the character length must be smaller than or equal to 36.";
+        }
+
+        if (!is_null($this->container['lead_id']) && (mb_strlen($this->container['lead_id']) < 36)) {
+            $invalidProperties[] = "invalid value for 'lead_id', the character length must be bigger than or equal to 36.";
+        }
+
+        if (!is_null($this->container['org_id']) && ($this->container['org_id'] < 1)) {
+            $invalidProperties[] = "invalid value for 'org_id', must be bigger than or equal to 1.";
+        }
+
+        if (!is_null($this->container['project_id']) && ($this->container['project_id'] < 1)) {
+            $invalidProperties[] = "invalid value for 'project_id', must be bigger than or equal to 1.";
+        }
+
+        if (!is_null($this->container['due_time']) && !preg_match("/^(([01]?[0-9]|2[0-3]):[0-5][0-9])?$/", $this->container['due_time'])) {
+            $invalidProperties[] = "invalid value for 'due_time', must be conform to the pattern /^(([01]?[0-9]|2[0-3]):[0-5][0-9])?$/.";
+        }
+
+        if (!is_null($this->container['duration']) && !preg_match("/^([0-9]{1,4}:[0-5][0-9])?$/", $this->container['duration'])) {
+            $invalidProperties[] = "invalid value for 'duration', must be conform to the pattern /^([0-9]{1,4}:[0-5][0-9])?$/.";
+        }
+
+        if (!is_null($this->container['public_description']) && (mb_strlen($this->container['public_description']) > 10000)) {
+            $invalidProperties[] = "invalid value for 'public_description', the character length must be smaller than or equal to 10000.";
+        }
+
+        if (!is_null($this->container['priority']) && ($this->container['priority'] < 1)) {
+            $invalidProperties[] = "invalid value for 'priority', must be bigger than or equal to 1.";
+        }
+
+        if (!is_null($this->container['outcome']) && ($this->container['outcome'] < 1)) {
+            $invalidProperties[] = "invalid value for 'outcome', must be bigger than or equal to 1.";
+        }
+
+        if (!is_null($this->container['note']) && (mb_strlen($this->container['note']) > 100000)) {
+            $invalidProperties[] = "invalid value for 'note', the character length must be smaller than or equal to 100000.";
+        }
+
+        if (!is_null($this->container['note']) && (mb_strlen($this->container['note']) < 1)) {
+            $invalidProperties[] = "invalid value for 'note', the character length must be bigger than or equal to 1.";
+        }
 
         return $invalidProperties;
     }
@@ -355,6 +421,13 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setSubject($subject): self
     {
+        if (!is_null($subject) && (mb_strlen($subject) > 255)) {
+            throw new \InvalidArgumentException('invalid length for $subject when calling ActivityRequestBody., must be smaller than or equal to 255.');
+        }
+        if (!is_null($subject) && (mb_strlen($subject) < 1)) {
+            throw new \InvalidArgumentException('invalid length for $subject when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['subject'] = $subject;
 
         return $this;
@@ -373,7 +446,7 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
     /**
      * Sets type
      *
-     * @param string|null $type The type of the activity
+     * @param string|null $type The type of the activity. Must be the `key_string` of an active activity type, matched case-sensitively (key strings are lowercase, for example `call` or `meeting`), not its display name. Deactivated types (`active_flag` is `false`) are rejected. Activity types with their `key_string` and `active_flag` values are returned by `GET /v1/activityTypes`. If omitted when adding an activity, `call` is used.
      *
      * @return self
      */
@@ -403,6 +476,11 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setOwnerId($owner_id): self
     {
+
+        if (!is_null($owner_id) && ($owner_id < 1)) {
+            throw new \InvalidArgumentException('invalid value for $owner_id when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['owner_id'] = $owner_id;
 
         return $this;
@@ -427,6 +505,11 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setDealId($deal_id): self
     {
+
+        if (!is_null($deal_id) && ($deal_id < 1)) {
+            throw new \InvalidArgumentException('invalid value for $deal_id when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['deal_id'] = $deal_id;
 
         return $this;
@@ -451,6 +534,13 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setLeadId($lead_id): self
     {
+        if (!is_null($lead_id) && (mb_strlen($lead_id) > 36)) {
+            throw new \InvalidArgumentException('invalid length for $lead_id when calling ActivityRequestBody., must be smaller than or equal to 36.');
+        }
+        if (!is_null($lead_id) && (mb_strlen($lead_id) < 36)) {
+            throw new \InvalidArgumentException('invalid length for $lead_id when calling ActivityRequestBody., must be bigger than or equal to 36.');
+        }
+
         $this->container['lead_id'] = $lead_id;
 
         return $this;
@@ -475,6 +565,11 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setOrgId($org_id): self
     {
+
+        if (!is_null($org_id) && ($org_id < 1)) {
+            throw new \InvalidArgumentException('invalid value for $org_id when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['org_id'] = $org_id;
 
         return $this;
@@ -499,6 +594,11 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setProjectId($project_id): self
     {
+
+        if (!is_null($project_id) && ($project_id < 1)) {
+            throw new \InvalidArgumentException('invalid value for $project_id when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['project_id'] = $project_id;
 
         return $this;
@@ -541,12 +641,17 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
     /**
      * Sets due_time
      *
-     * @param string|null $due_time The due time of the activity
+     * @param string|null $due_time The due time of the activity, in H:MM or HH:MM format (24-hour), for example 09:30.
      *
      * @return self
      */
     public function setDueTime($due_time): self
     {
+
+        if (!is_null($due_time) && (!preg_match("/^(([01]?[0-9]|2[0-3]):[0-5][0-9])?$/", $due_time))) {
+            throw new \InvalidArgumentException("invalid value for $due_time when calling ActivityRequestBody., must conform to the pattern /^(([01]?[0-9]|2[0-3]):[0-5][0-9])?$/.");
+        }
+
         $this->container['due_time'] = $due_time;
 
         return $this;
@@ -565,12 +670,17 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
     /**
      * Sets duration
      *
-     * @param string|null $duration The duration of the activity
+     * @param string|null $duration The duration of the activity, in H:MM format, for example 1:30.
      *
      * @return self
      */
     public function setDuration($duration): self
     {
+
+        if (!is_null($duration) && (!preg_match("/^([0-9]{1,4}:[0-5][0-9])?$/", $duration))) {
+            throw new \InvalidArgumentException("invalid value for $duration when calling ActivityRequestBody., must conform to the pattern /^([0-9]{1,4}:[0-5][0-9])?$/.");
+        }
+
         $this->container['duration'] = $duration;
 
         return $this;
@@ -675,7 +785,7 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
     /**
      * Gets attendees
      *
-     * @return \Pipedrive\versions\v2\Model\ActivityItemAttendees[]|null
+     * @return \Pipedrive\versions\v2\Model\ActivityRequestBodyAttendees[]|null
      */
     public function getAttendees()
     {
@@ -685,7 +795,7 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
     /**
      * Sets attendees
      *
-     * @param \Pipedrive\versions\v2\Model\ActivityItemAttendees[]|null $attendees The attendees of the activity
+     * @param \Pipedrive\versions\v2\Model\ActivityRequestBodyAttendees[]|null $attendees The attendees of the activity
      *
      * @return self
      */
@@ -715,6 +825,10 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setPublicDescription($public_description): self
     {
+        if (!is_null($public_description) && (mb_strlen($public_description) > 10000)) {
+            throw new \InvalidArgumentException('invalid length for $public_description when calling ActivityRequestBody., must be smaller than or equal to 10000.');
+        }
+
         $this->container['public_description'] = $public_description;
 
         return $this;
@@ -739,6 +853,11 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setPriority($priority): self
     {
+
+        if (!is_null($priority) && ($priority < 1)) {
+            throw new \InvalidArgumentException('invalid value for $priority when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['priority'] = $priority;
 
         return $this;
@@ -763,6 +882,11 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setOutcome($outcome): self
     {
+
+        if (!is_null($outcome) && ($outcome < 1)) {
+            throw new \InvalidArgumentException('invalid value for $outcome when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['outcome'] = $outcome;
 
         return $this;
@@ -787,7 +911,38 @@ class ActivityRequestBody implements ModelInterface, ArrayAccess, JsonSerializab
      */
     public function setNote($note): self
     {
+        if (!is_null($note) && (mb_strlen($note) > 100000)) {
+            throw new \InvalidArgumentException('invalid length for $note when calling ActivityRequestBody., must be smaller than or equal to 100000.');
+        }
+        if (!is_null($note) && (mb_strlen($note) < 1)) {
+            throw new \InvalidArgumentException('invalid length for $note when calling ActivityRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['note'] = $note;
+
+        return $this;
+    }
+
+    /**
+     * Gets custom_fields
+     *
+     * @return array<string,object>|null
+     */
+    public function getCustomFields()
+    {
+        return $this->container['custom_fields'];
+    }
+
+    /**
+     * Sets custom_fields
+     *
+     * @param array<string,object>|null $custom_fields The custom field values to set, keyed by custom field key. The key is the 40-character hash returned by the entity's fields endpoint (for example `GET /api/v2/dealFields`). Unknown keys are rejected. To clear a value, set it to `null`.  The value format depends on the field type. Formats for the common types (`time` and `timerange` fields aren't covered here):  - `varchar`, `varchar_auto` and `phone`: a non-empty string of up to 255 characters. - `text`: a non-empty string of up to 65,535 characters. - `double`: a number, not a numeric string. - `monetary`: an object with a numeric `value` (required) and an optional `currency` code, for example `{ \"value\": 1500, \"currency\": \"USD\" }`. A plain number is rejected. - `enum`: one option ID (an integer), not the option label. - `set`: a non-empty array of option IDs (integers), not labels or a comma-separated string. To clear it, send `null`, not `[]`. - `address`: an object with `value`, the full address as a string. Optional components such as `country` or `postal_code` are rejected unless `value` is sent too. - `date`: a string in `YYYY-MM-DD` format. - `daterange`: an object `{ \"value\": \"YYYY-MM-DD\", \"until\": \"YYYY-MM-DD\" }`. - `user`, `people` and `org`: the integer ID of an existing user, person or organization.  Option IDs are the `id` values in the field's `options`, as returned by the fields endpoint.
+     *
+     * @return self
+     */
+    public function setCustomFields($custom_fields): self
+    {
+        $this->container['custom_fields'] = $custom_fields;
 
         return $this;
     }

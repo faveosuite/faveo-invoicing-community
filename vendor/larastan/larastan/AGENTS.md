@@ -6,8 +6,11 @@ implementation and follow its complete pattern before adding a new one.
 ## Sources of truth
 
 - `composer.json` defines supported PHP, Laravel, PHPStan, and PHPUnit versions.
-- `extension.neon` defines services, extension tags, parameters, and defaults.
-- `CONTRIBUTING.md` documents setup and contribution expectations.
+- `extension.neon` defines parameters, defaults, and the services that PHP
+  attributes cannot express. Other services are registered with PHPStan DI
+  attributes on their classes in `src/`.
+- `CONTRIBUTING.md` documents setup, contribution expectations, and which
+  branch a change targets.
 - `.github/workflows/` defines the complete CI matrix.
 
 Do not copy version numbers or CI matrices into documentation. Link to their
@@ -90,9 +93,14 @@ Check sibling extensions for the full set of files a change requires.
   releases. Respect `@api-do-not-implement` on interfaces. Inject PHPStan
   services rather than constructing internal implementations whose
   constructors are outside the compatibility promise.
-- Register extensions in `extension.neon` with the tag required by their
-  PHPStan interface. For feature-gated tags or explicit `active` arguments,
-  follow the nearest existing registration pattern.
+- Register extensions with `#[AutowiredService]`; PHPStan adds the extension
+  tag from the implemented interface. Use it for rules too, not
+  `#[RegisteredRule]`, so they also run when no rule level is configured. Gate
+  optional extensions with `#[Conditional]` and supply parameters or named
+  services with `#[AutowiredParameter]`, following the nearest existing
+  pattern. Keep in `extension.neon` only what attributes cannot express, such
+  as a class registered several times with different arguments. See
+  [attribute services](https://phpstan.org/developing-extensions/dependency-injection-configuration#attribute-services).
 - Add every Larastan-owned public configuration parameter to both `parameters`
   and `parametersSchema`, then document it in
   `docs/custom-config-parameters.md` or, for rule-specific settings, alongside
@@ -203,11 +211,15 @@ Check sibling extensions for the full set of files a change requires.
   `getVariants()[0]` bypasses overload selection and call-site template inference;
   reserve it for inspecting a known single declaration. See the
   [reflection guide](https://phpstan.org/developing-extensions/reflection).
-- Raw call arguments in rules may be named or unpacked. Before indexing by
-  parameter position, use the selected signature with `ArgumentsNormalizer`
-  and handle its `null` result. PHPStan already normalizes calls passed to
-  dynamic return type extensions; check the calling contract before adding
-  another normalization step. Still handle missing arguments and unpacking.
+- Dynamic return type extensions receive a call whose named arguments PHPStan
+  already reordered into parameter order, so `getArgs()[0]` is the first
+  parameter. Do not normalize it again. For other extension types, check the
+  calling contract first.
+- Rules and collectors receive the call as written, so `getArgs()[0]` is the
+  first argument in the source, whichever parameter it is bound to. Before
+  indexing by parameter position, reorder the call with the selected signature
+  and `ArgumentsNormalizer::reorder*Arguments()`, and handle its `null` result.
+- In both cases, still handle missing arguments and unpacking.
 - For arbitrary callables, establish `isCallable()->yes()` and use
   `getCallableParametersAcceptors($scope)`. A callable can be a closure, string,
   array, or invokable object; select its signature using the actual arguments.

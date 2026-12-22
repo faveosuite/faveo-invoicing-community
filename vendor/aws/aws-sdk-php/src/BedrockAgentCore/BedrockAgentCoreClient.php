@@ -5,6 +5,26 @@ use Aws\AwsClient;
 
 /**
  * This client is used to interact with the **Amazon Bedrock AgentCore Data Plane Fronting Layer** service.
+ * @method \Aws\Result authorizePaymentIntent(array $args = [])
+ * @phpstan-method \Aws\Result authorizePaymentIntent(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     partnerCallbackResult?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise authorizePaymentIntentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise authorizePaymentIntentAsync(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     partnerCallbackResult?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result batchCreateMemoryRecords(array $args = [])
  * @phpstan-method \Aws\Result batchCreateMemoryRecords(array{
  *     memoryId?: string,
@@ -73,6 +93,44 @@ use Aws\AwsClient;
  *     recordExpirySpecification?: array{recordExpiryDurationDays?: int, action?: 'REMOVE', ...},
  *     ...,
  * } $args = [])
+ * @method \Aws\Result cancelPaymentIntent(array $args = [])
+ * @phpstan-method \Aws\Result cancelPaymentIntent(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise cancelPaymentIntentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise cancelPaymentIntentAsync(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result capturePaymentIntent(array $args = [])
+ * @phpstan-method \Aws\Result capturePaymentIntent(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     captureAmount?: array{value?: string, currency?: 'EUR'|'USD', ...},
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise capturePaymentIntentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise capturePaymentIntentAsync(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     captureAmount?: array{value?: string, currency?: 'EUR'|'USD', ...},
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result completeResourceTokenAuth(array $args = [])
  * @phpstan-method \Aws\Result completeResourceTokenAuth(array{userIdentifier?: array{userToken?: string, userId?: string, ...}, sessionUri?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise completeResourceTokenAuthAsync(array $args = [])
@@ -103,6 +161,26 @@ use Aws\AwsClient;
  *     enableOnCreate?: bool,
  *     clientToken?: string,
  *     tags?: array<string, string>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createBuyerApprovalUrl(array $args = [])
+ * @phpstan-method \Aws\Result createBuyerApprovalUrl(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     parentOrigin?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createBuyerApprovalUrlAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createBuyerApprovalUrlAsync(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     parentOrigin?: string,
+ *     clientToken?: string,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createEvent(array $args = [])
@@ -173,6 +251,46 @@ use Aws\AwsClient;
  *     clientToken?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result createPaymentIntent(array $args = [])
+ * @phpstan-method \Aws\Result createPaymentIntent(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentConnectorId?: string,
+ *     checkoutDetails?: array{
+ *         lineItems?: list<array>,
+ *         totalAmount?: array{value?: string, currency?: 'EUR'|'USD', ...},
+ *         amountBreakdown?: array{shipping?: array, tax?: array, discount?: array, ...},
+ *         amountMode?: 'EXACT'|'UPTO',
+ *         returnUrl?: string,
+ *         referenceId?: string,
+ *         merchant?: array{name?: string, website?: string, ...},
+ *         ...,
+ *     },
+ *     captureStrategy?: 'FUTURE'|'INSTANT'|'SETUP',
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createPaymentIntentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createPaymentIntentAsync(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentConnectorId?: string,
+ *     checkoutDetails?: array{
+ *         lineItems?: list<array>,
+ *         totalAmount?: array{value?: string, currency?: 'EUR'|'USD', ...},
+ *         amountBreakdown?: array{shipping?: array, tax?: array, discount?: array, ...},
+ *         amountMode?: 'EXACT'|'UPTO',
+ *         returnUrl?: string,
+ *         referenceId?: string,
+ *         merchant?: array{name?: string, website?: string, ...},
+ *         ...,
+ *     },
+ *     captureStrategy?: 'FUTURE'|'INSTANT'|'SETUP',
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result createPaymentSession(array $args = [])
  * @phpstan-method \Aws\Result createPaymentSession(array{
  *     userId?: string,
@@ -205,6 +323,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteCapacityProviderSession(array{capacityProviderId?: string, sessionId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteCapacityProviderSessionAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteCapacityProviderSessionAsync(array{capacityProviderId?: string, sessionId?: string, ...} $args = [])
+ * @method \Aws\Result deleteDatasetGeneration(array $args = [])
+ * @phpstan-method \Aws\Result deleteDatasetGeneration(array{datasetId?: string, generationId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteDatasetGenerationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteDatasetGenerationAsync(array{datasetId?: string, generationId?: string, ...} $args = [])
  * @method \Aws\Result deleteEvent(array $args = [])
  * @phpstan-method \Aws\Result deleteEvent(array{memoryId?: string, sessionId?: string, eventId?: string, actorId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteEventAsync(array $args = [])
@@ -261,6 +383,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getAgentCard(array{runtimeSessionId?: string, agentRuntimeArn?: string, qualifier?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getAgentCardAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getAgentCardAsync(array{runtimeSessionId?: string, agentRuntimeArn?: string, qualifier?: string, ...} $args = [])
+ * @method \Aws\Result getAgentInsight(array $args = [])
+ * @phpstan-method \Aws\Result getAgentInsight(array{applicationName?: string, agentInsightId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getAgentInsightAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getAgentInsightAsync(array{applicationName?: string, agentInsightId?: string, ...} $args = [])
  * @method \Aws\Result getBatchEvaluation(array $args = [])
  * @phpstan-method \Aws\Result getBatchEvaluation(array{batchEvaluationId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getBatchEvaluationAsync(array $args = [])
@@ -273,6 +399,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getCodeInterpreterSession(array{codeInterpreterIdentifier?: string, sessionId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getCodeInterpreterSessionAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getCodeInterpreterSessionAsync(array{codeInterpreterIdentifier?: string, sessionId?: string, ...} $args = [])
+ * @method \Aws\Result getDatasetGeneration(array $args = [])
+ * @phpstan-method \Aws\Result getDatasetGeneration(array{datasetId?: string, generationId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getDatasetGenerationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getDatasetGenerationAsync(array{datasetId?: string, generationId?: string, ...} $args = [])
  * @method \Aws\Result getEvent(array $args = [])
  * @phpstan-method \Aws\Result getEvent(array{memoryId?: string, sessionId?: string, actorId?: string, eventId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getEventAsync(array $args = [])
@@ -321,6 +451,10 @@ use Aws\AwsClient;
  *     token?: 'USDC',
  *     ...,
  * } $args = [])
+ * @method \Aws\Result getPaymentIntent(array $args = [])
+ * @phpstan-method \Aws\Result getPaymentIntent(array{userId?: string, agentName?: string, paymentManagerArn?: string, paymentIntentId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getPaymentIntentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getPaymentIntentAsync(array{userId?: string, agentName?: string, paymentManagerArn?: string, paymentIntentId?: string, ...} $args = [])
  * @method \Aws\Result getPaymentSession(array $args = [])
  * @phpstan-method \Aws\Result getPaymentSession(array{userId?: string, agentName?: string, paymentManagerArn?: string, paymentSessionId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getPaymentSessionAsync(array $args = [])
@@ -383,6 +517,8 @@ use Aws\AwsClient;
  *             includeAuthorizationSignature?: bool,
  *             ...,
  *         },
+ *         stripeTokenRequest?: array,
+ *         payPalTokenRequest?: array,
  *         ...,
  *     },
  *     ...,
@@ -407,6 +543,8 @@ use Aws\AwsClient;
  *             includeAuthorizationSignature?: bool,
  *             ...,
  *         },
+ *         stripeTokenRequest?: array,
+ *         payPalTokenRequest?: array,
  *         ...,
  *     },
  *     ...,
@@ -444,6 +582,24 @@ use Aws\AwsClient;
  *     sessionId?: string,
  *     extractionConfig?: array{namespaceVariables?: array<string, string>, ...},
  *     metadata?: array<string, array{stringValue?: string, ...}>,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result initiatePaymentIntent(array $args = [])
+ * @phpstan-method \Aws\Result initiatePaymentIntent(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise initiatePaymentIntentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise initiatePaymentIntentAsync(array{
+ *     userId?: string,
+ *     agentName?: string,
+ *     paymentManagerArn?: string,
+ *     paymentIntentId?: string,
  *     clientToken?: string,
  *     ...,
  * } $args = [])
@@ -733,6 +889,32 @@ use Aws\AwsClient;
  *     actorId?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result invokeWebSearch(array $args = [])
+ * @phpstan-method \Aws\Result invokeWebSearch(array{
+ *     webSearchId?: string,
+ *     searchQuery?: string,
+ *     maxResults?: int,
+ *     filters?: array{
+ *         domainFilter?: array{include?: list<string>, exclude?: list<string>, ...},
+ *         publishedDateFilter?: array{publishedAfter?: int|string|\DateTimeInterface, publishedBefore?: int|string|\DateTimeInterface, ...},
+ *         ...,
+ *     },
+ *     userLocation?: array{country?: string, ...},
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise invokeWebSearchAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise invokeWebSearchAsync(array{
+ *     webSearchId?: string,
+ *     searchQuery?: string,
+ *     maxResults?: int,
+ *     filters?: array{
+ *         domainFilter?: array{include?: list<string>, exclude?: list<string>, ...},
+ *         publishedDateFilter?: array{publishedAfter?: int|string|\DateTimeInterface, publishedBefore?: int|string|\DateTimeInterface, ...},
+ *         ...,
+ *     },
+ *     userLocation?: array{country?: string, ...},
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result listABTests(array $args = [])
  * @phpstan-method \Aws\Result listABTests(array{maxResults?: int, nextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listABTestsAsync(array $args = [])
@@ -741,6 +923,24 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listActors(array{memoryId?: string, maxResults?: int, nextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listActorsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listActorsAsync(array{memoryId?: string, maxResults?: int, nextToken?: string, ...} $args = [])
+ * @method \Aws\Result listAgentInsights(array $args = [])
+ * @phpstan-method \Aws\Result listAgentInsights(array{
+ *     applicationName?: string,
+ *     batchEvaluationId?: string,
+ *     archiveStatus?: 'ACTIVE'|'ARCHIVED',
+ *     maxResults?: int,
+ *     nextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listAgentInsightsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listAgentInsightsAsync(array{
+ *     applicationName?: string,
+ *     batchEvaluationId?: string,
+ *     archiveStatus?: 'ACTIVE'|'ARCHIVED',
+ *     maxResults?: int,
+ *     nextToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result listBatchEvaluations(array $args = [])
  * @phpstan-method \Aws\Result listBatchEvaluations(array{maxResults?: int, nextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listBatchEvaluationsAsync(array $args = [])
@@ -765,6 +965,10 @@ use Aws\AwsClient;
  *     status?: 'READY'|'TERMINATED',
  *     ...,
  * } $args = [])
+ * @method \Aws\Result listDatasetGenerations(array $args = [])
+ * @phpstan-method \Aws\Result listDatasetGenerations(array{datasetId?: string, maxResults?: int, nextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listDatasetGenerationsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listDatasetGenerationsAsync(array{datasetId?: string, maxResults?: int, nextToken?: string, ...} $args = [])
  * @method \Aws\Result listEvents(array $args = [])
  * @phpstan-method \Aws\Result listEvents(array{
  *     memoryId?: string,
@@ -912,10 +1116,11 @@ use Aws\AwsClient;
  *     paymentManagerArn?: string,
  *     paymentSessionId?: string,
  *     paymentInstrumentId?: string,
- *     paymentType?: 'CRYPTO_X402'|'MPP',
+ *     paymentType?: 'AWS_BILLING_X402'|'CRYPTO_X402'|'MPP',
  *     paymentInput?: array{
  *         cryptoX402?: array{version?: string, payload?: array, permit2AllowanceLimit?: string, ...},
  *         mpp?: array{version?: string, wwwAuthenticateHeaders?: list<string>, buyerPaysGasFees?: bool, ...},
+ *         awsBillingX402?: array{version?: string, payload?: array, options?: array, ...},
  *         ...,
  *     },
  *     clientToken?: string,
@@ -928,10 +1133,11 @@ use Aws\AwsClient;
  *     paymentManagerArn?: string,
  *     paymentSessionId?: string,
  *     paymentInstrumentId?: string,
- *     paymentType?: 'CRYPTO_X402'|'MPP',
+ *     paymentType?: 'AWS_BILLING_X402'|'CRYPTO_X402'|'MPP',
  *     paymentInput?: array{
  *         cryptoX402?: array{version?: string, payload?: array, permit2AllowanceLimit?: string, ...},
  *         mpp?: array{version?: string, wwwAuthenticateHeaders?: list<string>, buyerPaysGasFees?: bool, ...},
+ *         awsBillingX402?: array{version?: string, payload?: array, options?: array, ...},
  *         ...,
  *     },
  *     clientToken?: string,
@@ -1012,6 +1218,11 @@ use Aws\AwsClient;
  *         },
  *         ...,
  *     },
+ *     datasetExecutionConfig?: array{
+ *         dataset?: array{datasetId?: string, datasetVersion?: string, ...},
+ *         agentInvocation?: array{agentCoreRuntime?: array, ...},
+ *         ...,
+ *     },
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise startBatchEvaluationAsync(array $args = [])
@@ -1043,6 +1254,11 @@ use Aws\AwsClient;
  *             resultDestination?: 'DEDICATED_LOG_GROUP'|'SOURCE_LOG_GROUP',
  *             ...,
  *         },
+ *         ...,
+ *     },
+ *     datasetExecutionConfig?: array{
+ *         dataset?: array{datasetId?: string, datasetVersion?: string, ...},
+ *         agentInvocation?: array{agentCoreRuntime?: array, ...},
  *         ...,
  *     },
  *     ...,
@@ -1102,6 +1318,46 @@ use Aws\AwsClient;
  *     sessionTimeoutSeconds?: int,
  *     certificates?: list<array{location?: array, ...}>,
  *     filesystemConfigurations?: list<array{s3FilesConfiguration?: array, efsConfiguration?: array, ...}>,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result startDatasetGeneration(array $args = [])
+ * @phpstan-method \Aws\Result startDatasetGeneration(array{
+ *     datasetId?: string,
+ *     name?: string,
+ *     description?: string,
+ *     scenarioType?: 'DYNAMIC'|'FIXED',
+ *     source?: array{
+ *         traceGeneration?: array{
+ *             sourceConfig?: array,
+ *             selection?: array,
+ *             sampling?: array,
+ *             groundTruth?: array,
+ *             redactionConfiguration?: array,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise startDatasetGenerationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise startDatasetGenerationAsync(array{
+ *     datasetId?: string,
+ *     name?: string,
+ *     description?: string,
+ *     scenarioType?: 'DYNAMIC'|'FIXED',
+ *     source?: array{
+ *         traceGeneration?: array{
+ *             sourceConfig?: array,
+ *             selection?: array,
+ *             sampling?: array,
+ *             groundTruth?: array,
+ *             redactionConfiguration?: array,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
  *     clientToken?: string,
  *     ...,
  * } $args = [])
@@ -1209,6 +1465,10 @@ use Aws\AwsClient;
  *     executionStatus?: 'NOT_STARTED'|'PAUSED'|'RUNNING'|'STOPPED',
  *     ...,
  * } $args = [])
+ * @method \Aws\Result updateAgentInsight(array $args = [])
+ * @phpstan-method \Aws\Result updateAgentInsight(array{applicationName?: string, agentInsightId?: string, archiveStatus?: 'ACTIVE'|'ARCHIVED', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateAgentInsightAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateAgentInsightAsync(array{applicationName?: string, agentInsightId?: string, archiveStatus?: 'ACTIVE'|'ARCHIVED', ...} $args = [])
  * @method \Aws\Result updateBrowserStream(array $args = [])
  * @phpstan-method \Aws\Result updateBrowserStream(array{
  *     browserIdentifier?: string,

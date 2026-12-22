@@ -9,7 +9,6 @@
  */
 namespace PHPUnit\Framework;
 
-use const PHP_EOL;
 use function array_any;
 use function array_keys;
 use function array_merge;
@@ -61,7 +60,9 @@ use PHPUnit\Metadata\Api\Groups;
 use PHPUnit\Metadata\Api\HookMethods;
 use PHPUnit\Metadata\Api\Requirements;
 use PHPUnit\Metadata\Parser\Registry as MetadataRegistry;
+use PHPUnit\Runner\RandomNumberGeneratorSeeder;
 use PHPUnit\TestRunner\TestResult\PassedTests;
+use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
 use ReflectionMethod;
 use SebastianBergmann\CodeCoverage\UnintentionallyCoveredCodeException;
 use SebastianBergmann\Comparator\Comparator;
@@ -423,7 +424,7 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
         }
 
         if ($hasMetRequirements) {
-            $e = $this->tearDownTest($hookMethods, $e);
+            $e = $this->tearDownTest($hookMethods, $e, $testSucceeded);
         }
 
         // $e is null when the test failed with a throwable of a registered failure type
@@ -854,7 +855,7 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
         if ($requiredInvocations < 1) {
             Event\Facade::emitter()->testTriggeredPhpunitDeprecation(
                 $this->valueObjectForEvents(),
-                'Calling atLeast() with an argument that is not positive is deprecated.' . PHP_EOL .
+                "Calling atLeast() with an argument that is not positive is deprecated.\n" .
                 'This will become an error in PHPUnit 14.',
             );
         }
@@ -920,6 +921,28 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
         $this->outputBuffer->expectString($expectedString);
     }
 
+    /**
+     * Suspends the buffering of the test's output so that it can be resumed
+     * in another output buffering context, for instance inside a coroutine
+     * started by an implementation of invokeTestMethod().
+     *
+     * Output that was captured before buffering was suspended is retained.
+     * Output buffering that is not resumed causes the test to be considered risky.
+     */
+    final protected function suspendOutputBuffering(): void
+    {
+        $this->outputBuffer->suspend();
+    }
+
+    /**
+     * Resumes the buffering of the test's output that was suspended
+     * using suspendOutputBuffering().
+     */
+    final protected function resumeOutputBuffering(): void
+    {
+        $this->outputBuffer->resume();
+    }
+
     final protected function expectErrorLog(): void
     {
         $this->errorLogCapture->expect();
@@ -973,8 +996,18 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
         $this->expectExceptionCode($exception->getCode());
     }
 
+    /**
+     * @deprecated https://github.com/sebastianbergmann/phpunit/issues/7217
+     */
     final protected function expectNotToPerformAssertions(): void
     {
+        if ($this->doesNotPerformAssertions) {
+            Event\Facade::emitter()->testTriggeredPhpunitNotice(
+                $this->valueObjectForEvents(),
+                'expectNotToPerformAssertions() is redundant because the test is already expected not to perform assertions',
+            );
+        }
+
         $this->doesNotPerformAssertions = true;
     }
 
@@ -1206,9 +1239,20 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
             $this->markTestSkipped($this->emptyDataProviderSkipMessage);
         }
 
+        $randomNumberGeneratorSeeder = new RandomNumberGeneratorSeeder(ConfigurationRegistry::get());
+
         if ($this->inIsolation) {
             // @codeCoverageIgnoreStart
-            HookMethodInvoker::invokeBeforeClass($this, $hookMethods);
+            $randomNumberGeneratorSeeder->seedFor(static::class);
+
+            try {
+                HookMethodInvoker::invokeBeforeClass($this, $hookMethods);
+            } catch (IncompleteTest $e) {
+                // a before-first-test method that marks the test as incomplete
+                // skips the test class when it is called in the process of the
+                // test runner, so it must skip the test in a child process, too
+                $this->markTestSkipped($e->getMessage());
+            }
             // @codeCoverageIgnoreEnd
         }
 
@@ -1216,6 +1260,8 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
             MetadataRegistry::parser()->forClassAndMethod(static::class, $this->methodName)->isDoesNotPerformAssertions()->isNotEmpty()) {
             $this->doesNotPerformAssertions = true;
         }
+
+        $randomNumberGeneratorSeeder->seedFor($this->valueObjectForEvents()->id());
 
         HookMethodInvoker::invokeBeforeTest($this, $hookMethods, $this->emitter);
         HookMethodInvoker::invokePreCondition($this, $hookMethods, $this->emitter);
@@ -1399,28 +1445,58 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
      *
      * @param HookMethodsByType $hookMethods
      */
-    private function tearDownTest(array $hookMethods, ?Throwable $e): ?Throwable
+    private function tearDownTest(array $hookMethods, ?Throwable $e, bool $testSucceeded): ?Throwable
     {
+        // $e is null when the test failed with a throwable of a registered failure type
+        $testPassed = $testSucceeded && $e === null;
+
         try {
             HookMethodInvoker::invokeAfterTest($this, $hookMethods, $this->emitter);
 
             if ($this->inIsolation) {
                 // @codeCoverageIgnoreStart
-                HookMethodInvoker::invokeAfterClass($this, $hookMethods);
+                HookMethodInvoker::invokeAfterClass($this, $hookMethods, $this->emitter);
                 // @codeCoverageIgnoreEnd
             }
+        } catch (IncompleteTest $t) {
+            if ($testPassed) {
+                $this->status = TestStatus::incomplete($t->getMessage());
+
+                $this->emitter->testMarkedAsIncomplete(
+                    $this->valueObjectForEvents(),
+                    Event\Code\ThrowableBuilder::from($t),
+                );
+
+                return $t;
+            }
+        } catch (SkippedTest $t) {
+            if ($testPassed) {
+                $this->status = TestStatus::skipped($t->getMessage());
+
+                /** @var non-empty-string $skipMessage */
+                $skipMessage = $t->getMessage();
+
+                $this->emitter->testSkipped(
+                    $this->valueObjectForEvents(),
+                    $skipMessage,
+                );
+
+                return $t;
+            }
         } catch (AssertionError|AssertionFailedError $t) {
-            $this->status = TestStatus::failure($t->getMessage());
+            if ($testPassed || $e instanceof SkippedWithMessageException) {
+                $this->status = TestStatus::failure($t->getMessage());
 
-            $this->emitter->testFailed(
-                $this->valueObjectForEvents(),
-                Event\Code\ThrowableBuilder::from($t),
-                Event\Code\ComparisonFailureBuilder::from($t),
-            );
+                $this->emitter->testFailed(
+                    $this->valueObjectForEvents(),
+                    Event\Code\ThrowableBuilder::from($t),
+                    Event\Code\ComparisonFailureBuilder::from($t),
+                );
 
-            return $t;
+                return $t;
+            }
         } catch (Throwable $t) {
-            if ($e === null || $e instanceof SkippedWithMessageException) {
+            if ($testPassed || $e instanceof SkippedWithMessageException) {
                 $this->status = TestStatus::error($t->getMessage());
 
                 $this->emitter->testErrored(
@@ -1494,7 +1570,7 @@ abstract class TestCase extends Assert implements Reorderable, SelfDescribing, T
         );
 
         if ($missingRequirements !== []) {
-            $this->markTestSkipped(implode(PHP_EOL, $missingRequirements));
+            $this->markTestSkipped(implode("\n", $missingRequirements));
         }
     }
 

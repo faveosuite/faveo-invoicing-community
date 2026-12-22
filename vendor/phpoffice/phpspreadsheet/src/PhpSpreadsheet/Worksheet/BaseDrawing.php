@@ -45,6 +45,11 @@ class BaseDrawing implements IComparable
     protected string $description = '';
 
     /**
+     * A decorative drawing adds nothing to the content: assistive technology skips it.
+     */
+    protected bool $decorative = false;
+
+    /**
      * Worksheet.
      */
     protected ?Worksheet $worksheet = null;
@@ -184,6 +189,18 @@ class BaseDrawing implements IComparable
     public function setDescription(string $description): self
     {
         $this->description = $description;
+
+        return $this;
+    }
+
+    public function isDecorative(): bool
+    {
+        return $this->decorative;
+    }
+
+    public function setDecorative(bool $decorative): self
+    {
+        $this->decorative = $decorative;
 
         return $this;
     }
@@ -479,12 +496,12 @@ class BaseDrawing implements IComparable
     }
 
     /**
-     * Set Fact Sizes and Type of Image.
+     * Set Fact Sizes and Type of Image passed as string rather than path.
      */
-    protected function setSizesAndType(string $path): void
+    protected function setSizesAndTypeFromString(string $imageString): void
     {
         if ($this->imageWidth === 0 && $this->imageHeight === 0 && $this->type === IMAGETYPE_UNKNOWN) {
-            $imageData = getimagesize($path);
+            $imageData = getimagesizefromstring($imageString);
 
             if (!empty($imageData)) {
                 $this->imageWidth = $imageData[0];

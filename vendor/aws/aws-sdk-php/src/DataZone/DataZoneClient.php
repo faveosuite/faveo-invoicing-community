@@ -904,6 +904,7 @@ use Aws\AwsClient;
  *     projectProfileId?: string,
  *     userParameters?: list<array{
  *         environmentId?: string,
+ *         environmentBlueprintId?: string,
  *         environmentResolvedAccount?: array,
  *         environmentConfigurationName?: string,
  *         environmentParameters?: list<array>,
@@ -930,6 +931,7 @@ use Aws\AwsClient;
  *     projectProfileId?: string,
  *     userParameters?: list<array{
  *         environmentId?: string,
+ *         environmentBlueprintId?: string,
  *         environmentResolvedAccount?: array,
  *         environmentConfigurationName?: string,
  *         environmentParameters?: list<array>,
@@ -1063,6 +1065,14 @@ use Aws\AwsClient;
  *     grantedEntity?: array{listing?: array{identifier?: string, revision?: string, ...}, ...},
  *     assetTargetNames?: list<array{assetId?: string, targetName?: string, ...}>,
  *     clientToken?: string,
+ *     subscribedPrincipal?: array{
+ *         project?: array{identifier?: string, ...},
+ *         user?: array{identifier?: string, ...},
+ *         group?: array{identifier?: string, ...},
+ *         iam?: array{identifier?: string, ...},
+ *         ...,
+ *     },
+ *     subscribedLocation?: array{accountId?: string, region?: string, ...},
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createSubscriptionGrantAsync(array $args = [])
@@ -1073,6 +1083,14 @@ use Aws\AwsClient;
  *     grantedEntity?: array{listing?: array{identifier?: string, revision?: string, ...}, ...},
  *     assetTargetNames?: list<array{assetId?: string, targetName?: string, ...}>,
  *     clientToken?: string,
+ *     subscribedPrincipal?: array{
+ *         project?: array{identifier?: string, ...},
+ *         user?: array{identifier?: string, ...},
+ *         group?: array{identifier?: string, ...},
+ *         iam?: array{identifier?: string, ...},
+ *         ...,
+ *     },
+ *     subscribedLocation?: array{accountId?: string, region?: string, ...},
  *     ...,
  * } $args = [])
  * @method \Aws\Result createSubscriptionRequest(array $args = [])
@@ -1085,6 +1103,7 @@ use Aws\AwsClient;
  *     metadataForms?: list<array{formName?: string, typeIdentifier?: string, typeRevision?: string, content?: string, ...}>,
  *     assetPermissions?: list<array{assetId?: string, permissions?: array, ...}>,
  *     assetScopes?: list<array{assetId?: string, filterIds?: list<string>, ...}>,
+ *     defaultSubscribedLocation?: array{accountId?: string, region?: string, ...},
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createSubscriptionRequestAsync(array $args = [])
@@ -1097,6 +1116,7 @@ use Aws\AwsClient;
  *     metadataForms?: list<array{formName?: string, typeIdentifier?: string, typeRevision?: string, content?: string, ...}>,
  *     assetPermissions?: list<array{assetId?: string, permissions?: array, ...}>,
  *     assetScopes?: list<array{assetId?: string, filterIds?: list<string>, ...}>,
+ *     defaultSubscribedLocation?: array{accountId?: string, region?: string, ...},
  *     ...,
  * } $args = [])
  * @method \Aws\Result createSubscriptionTarget(array $args = [])
@@ -1563,7 +1583,7 @@ use Aws\AwsClient;
  *     name?: string,
  *     environmentIdentifier?: string,
  *     projectIdentifier?: string,
- *     type?: 'AMAZON_Q'|'ATHENA'|'BIGQUERY'|'DATABRICKS'|'DATABRICKSICEBERGRESTCATALOG'|'DOCUMENTDB'|'DYNAMODB'|'GIT'|'HYPERPOD'|'IAM'|'ICEBERGRESTCATALOG'|'MLFLOW'|'MYSQL'|'OPENSEARCH'|'ORACLE'|'POSTGRESQL'|'REDSHIFT'|'S3'|'SAPHANA'|'SNOWFLAKE'|'SNOWFLAKEICEBERGRESTCATALOG'|'SPARK'|'SQLSERVER'|'TERADATA'|'VERTICA'|'VPC'|'WORKFLOWS_MWAA',
+ *     type?: 'AMAZON_Q'|'ATHENA'|'BIGQUERY'|'DATABRICKS'|'DATABRICKSICEBERGRESTCATALOG'|'DOCUMENTDB'|'DYNAMODB'|'GIT'|'HYPERPOD'|'IAM'|'ICEBERGRESTCATALOG'|'MLFLOW'|'MYSQL'|'OPENSEARCH'|'ORACLE'|'POSTGRESQL'|'REDSHIFT'|'S3'|'SAPHANA'|'SNOWFLAKE'|'SNOWFLAKEICEBERGRESTCATALOG'|'SPARK'|'SQLSERVER'|'TERADATA'|'VERTICA'|'VPC'|'WORKDAYICEBERGRESTCATALOG'|'WORKDAYLDQ'|'WORKFLOWS_MWAA',
  *     scope?: 'DOMAIN'|'PROJECT',
  *     ...,
  * } $args = [])
@@ -1577,7 +1597,7 @@ use Aws\AwsClient;
  *     name?: string,
  *     environmentIdentifier?: string,
  *     projectIdentifier?: string,
- *     type?: 'AMAZON_Q'|'ATHENA'|'BIGQUERY'|'DATABRICKS'|'DATABRICKSICEBERGRESTCATALOG'|'DOCUMENTDB'|'DYNAMODB'|'GIT'|'HYPERPOD'|'IAM'|'ICEBERGRESTCATALOG'|'MLFLOW'|'MYSQL'|'OPENSEARCH'|'ORACLE'|'POSTGRESQL'|'REDSHIFT'|'S3'|'SAPHANA'|'SNOWFLAKE'|'SNOWFLAKEICEBERGRESTCATALOG'|'SPARK'|'SQLSERVER'|'TERADATA'|'VERTICA'|'VPC'|'WORKFLOWS_MWAA',
+ *     type?: 'AMAZON_Q'|'ATHENA'|'BIGQUERY'|'DATABRICKS'|'DATABRICKSICEBERGRESTCATALOG'|'DOCUMENTDB'|'DYNAMODB'|'GIT'|'HYPERPOD'|'IAM'|'ICEBERGRESTCATALOG'|'MLFLOW'|'MYSQL'|'OPENSEARCH'|'ORACLE'|'POSTGRESQL'|'REDSHIFT'|'S3'|'SAPHANA'|'SNOWFLAKE'|'SNOWFLAKEICEBERGRESTCATALOG'|'SPARK'|'SQLSERVER'|'TERADATA'|'VERTICA'|'VPC'|'WORKDAYICEBERGRESTCATALOG'|'WORKDAYLDQ'|'WORKFLOWS_MWAA',
  *     scope?: 'DOMAIN'|'PROJECT',
  *     ...,
  * } $args = [])
@@ -2046,6 +2066,7 @@ use Aws\AwsClient;
  *     owningIamPrincipalArn?: string,
  *     owningUserId?: string,
  *     owningGroupId?: string,
+ *     requesterId?: string,
  *     sortBy?: 'CREATED_AT'|'UPDATED_AT',
  *     sortOrder?: 'ASCENDING'|'DESCENDING',
  *     maxResults?: int,
@@ -2063,6 +2084,7 @@ use Aws\AwsClient;
  *     owningIamPrincipalArn?: string,
  *     owningUserId?: string,
  *     owningGroupId?: string,
+ *     requesterId?: string,
  *     sortBy?: 'CREATED_AT'|'UPDATED_AT',
  *     sortOrder?: 'ASCENDING'|'DESCENDING',
  *     maxResults?: int,
@@ -2079,6 +2101,7 @@ use Aws\AwsClient;
  *     approverProjectId?: string,
  *     owningUserId?: string,
  *     owningGroupId?: string,
+ *     requesterId?: string,
  *     sortBy?: 'CREATED_AT'|'UPDATED_AT',
  *     sortOrder?: 'ASCENDING'|'DESCENDING',
  *     maxResults?: int,
@@ -2095,6 +2118,7 @@ use Aws\AwsClient;
  *     approverProjectId?: string,
  *     owningUserId?: string,
  *     owningGroupId?: string,
+ *     requesterId?: string,
  *     sortBy?: 'CREATED_AT'|'UPDATED_AT',
  *     sortOrder?: 'ASCENDING'|'DESCENDING',
  *     maxResults?: int,
@@ -2132,6 +2156,7 @@ use Aws\AwsClient;
  *     owningUserId?: string,
  *     owningGroupId?: string,
  *     approverProjectId?: string,
+ *     requesterId?: string,
  *     sortBy?: 'CREATED_AT'|'UPDATED_AT',
  *     sortOrder?: 'ASCENDING'|'DESCENDING',
  *     maxResults?: int,
@@ -2149,6 +2174,7 @@ use Aws\AwsClient;
  *     owningUserId?: string,
  *     owningGroupId?: string,
  *     approverProjectId?: string,
+ *     requesterId?: string,
  *     sortBy?: 'CREATED_AT'|'UPDATED_AT',
  *     sortOrder?: 'ASCENDING'|'DESCENDING',
  *     maxResults?: int,
@@ -2785,6 +2811,22 @@ use Aws\AwsClient;
  *     },
  *     ...,
  * } $args = [])
+ * @method \Aws\Result updateAssetOwner(array $args = [])
+ * @phpstan-method \Aws\Result updateAssetOwner(array{
+ *     domainIdentifier?: string,
+ *     identifier?: string,
+ *     targetProjectIdentifier?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateAssetOwnerAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateAssetOwnerAsync(array{
+ *     domainIdentifier?: string,
+ *     identifier?: string,
+ *     targetProjectIdentifier?: string,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result updateConnection(array $args = [])
  * @phpstan-method \Aws\Result updateConnection(array{
  *     configurations?: list<array{classification?: string, properties?: array<string, string>, ...}>,
@@ -3193,12 +3235,14 @@ use Aws\AwsClient;
  *     },
  *     userParameters?: list<array{
  *         environmentId?: string,
+ *         environmentBlueprintId?: string,
  *         environmentResolvedAccount?: array,
  *         environmentConfigurationName?: string,
  *         environmentParameters?: list<array>,
  *         ...,
  *     }>,
  *     projectProfileVersion?: string,
+ *     projectProfileAction?: 'DISASSOCIATE',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateProjectAsync(array $args = [])
@@ -3217,12 +3261,14 @@ use Aws\AwsClient;
  *     },
  *     userParameters?: list<array{
  *         environmentId?: string,
+ *         environmentBlueprintId?: string,
  *         environmentResolvedAccount?: array,
  *         environmentConfigurationName?: string,
  *         environmentParameters?: list<array>,
  *         ...,
  *     }>,
  *     projectProfileVersion?: string,
+ *     projectProfileAction?: 'DISASSOCIATE',
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateProjectProfile(array $args = [])

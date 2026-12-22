@@ -237,6 +237,7 @@ final class Collector
      */
     private array $retriedTests                        = [];
     private ?TimeLimitExceeded $timeLimitExceededEvent = null;
+    private bool $executionAborted                     = false;
 
     public function __construct(Facade $facade, IssueFilter $issueFilter)
     {
@@ -281,6 +282,7 @@ final class Collector
             new TestRunnerTriggeredIssueWarningSubscriber($this),
             new ChildProcessErroredSubscriber($this),
             new TestRunnerTimeLimitExceededSubscriber($this),
+            new TestRunnerExecutionAbortedSubscriber($this),
         );
 
         $this->issueFilter = $issueFilter;
@@ -328,6 +330,7 @@ final class Collector
             ],
             $this->retriedTests,
             $this->timeLimitExceededEvent,
+            $this->executionAborted,
         );
     }
 
@@ -526,12 +529,13 @@ final class Collector
                 $event->message(),
                 $event->test(),
                 $event->stackTrace(),
+                $event->trigger(),
             );
 
             return;
         }
 
-        $this->deprecations[$id]->triggeredBy($event->test());
+        $this->deprecations[$id]->triggeredBy($event->test(), $event->trigger());
     }
 
     public function testTriggeredPhpDeprecation(PhpDeprecationTriggered $event): void
@@ -556,12 +560,14 @@ final class Collector
                 $event->line(),
                 $event->message(),
                 $event->test(),
+                null,
+                $event->trigger(),
             );
 
             return;
         }
 
-        $this->phpDeprecations[$id]->triggeredBy($event->test());
+        $this->phpDeprecations[$id]->triggeredBy($event->test(), $event->trigger());
     }
 
     public function testTriggeredPhpunitDeprecation(PhpunitDeprecationTriggered $event): void
@@ -755,7 +761,13 @@ final class Collector
 
     public function testRunnerTriggeredIssueDeprecation(TestRunnerIssueDeprecationTriggered $event): void
     {
-        if ($event->ignoredByFilter()) {
+        if (!$this->issueFilter->shouldTestRunnerIssueBeProcessed($event)) {
+            return;
+        }
+
+        if ($event->ignoredByBaseline()) {
+            $this->numberOfIssuesIgnoredByBaseline++;
+
             return;
         }
 
@@ -771,12 +783,28 @@ final class Collector
 
     public function testRunnerTriggeredIssueNotice(TestRunnerIssueNoticeTriggered $event): void
     {
+        if (!$this->issueFilter->shouldTestRunnerIssueBeProcessed($event)) {
+            return;
+        }
+
+        if ($event->ignoredByBaseline()) {
+            $this->numberOfIssuesIgnoredByBaseline++;
+
+            return;
+        }
+
         $this->testRunnerTriggeredIssueNoticeEvents[] = $event;
     }
 
     public function testRunnerTriggeredIssuePhpDeprecation(TestRunnerIssuePhpDeprecationTriggered $event): void
     {
-        if ($event->ignoredByFilter()) {
+        if (!$this->issueFilter->shouldTestRunnerIssueBeProcessed($event)) {
+            return;
+        }
+
+        if ($event->ignoredByBaseline()) {
+            $this->numberOfIssuesIgnoredByBaseline++;
+
             return;
         }
 
@@ -787,16 +815,46 @@ final class Collector
 
     public function testRunnerTriggeredIssuePhpNotice(TestRunnerIssuePhpNoticeTriggered $event): void
     {
+        if (!$this->issueFilter->shouldTestRunnerIssueBeProcessed($event)) {
+            return;
+        }
+
+        if ($event->ignoredByBaseline()) {
+            $this->numberOfIssuesIgnoredByBaseline++;
+
+            return;
+        }
+
         $this->testRunnerTriggeredIssuePhpNoticeEvents[] = $event;
     }
 
     public function testRunnerTriggeredIssuePhpWarning(TestRunnerIssuePhpWarningTriggered $event): void
     {
+        if (!$this->issueFilter->shouldTestRunnerIssueBeProcessed($event)) {
+            return;
+        }
+
+        if ($event->ignoredByBaseline()) {
+            $this->numberOfIssuesIgnoredByBaseline++;
+
+            return;
+        }
+
         $this->testRunnerTriggeredIssuePhpWarningEvents[] = $event;
     }
 
     public function testRunnerTriggeredIssueWarning(TestRunnerIssueWarningTriggered $event): void
     {
+        if (!$this->issueFilter->shouldTestRunnerIssueBeProcessed($event)) {
+            return;
+        }
+
+        if ($event->ignoredByBaseline()) {
+            $this->numberOfIssuesIgnoredByBaseline++;
+
+            return;
+        }
+
         $this->testRunnerTriggeredIssueWarningEvents[] = $event;
     }
 
@@ -808,6 +866,11 @@ final class Collector
     public function wasTimeLimitExceeded(): bool
     {
         return $this->timeLimitExceededEvent !== null;
+    }
+
+    public function testRunnerExecutionAborted(): void
+    {
+        $this->executionAborted = true;
     }
 
     public function childProcessErrored(ChildProcessErrored $event): void
@@ -830,9 +893,19 @@ final class Collector
         return count($this->testConsideredRiskyEvents);
     }
 
+    /**
+     * The tests of a test suite that is skipped, for instance because a
+     * before-first-test method calls markTestSkipped(), are skipped tests, too.
+     */
     public function numberOfSkippedTests(): int
     {
-        return count($this->testSkippedEvents);
+        $numberOfSkippedTests = count($this->testSkippedEvents);
+
+        foreach ($this->testSuiteSkippedEvents as $event) {
+            $numberOfSkippedTests += $event->testSuite()->count();
+        }
+
+        return $numberOfSkippedTests;
     }
 
     public function numberOfIncompleteTests(): int

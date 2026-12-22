@@ -99,15 +99,23 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise createInstanceProfileAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise createInstanceProfileAsync(array{InstanceProfileName?: string, Path?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
  * @method \Aws\Result createLoginProfile(array $args = [])
- * @phpstan-method \Aws\Result createLoginProfile(array{UserName?: string, Password?: string, PasswordResetRequired?: bool, ...} $args = [])
+ * @phpstan-method \Aws\Result createLoginProfile(array{UserName?: string, Password?: string, PasswordResetRequired?: bool, MaxSigninSessionDuration?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise createLoginProfileAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise createLoginProfileAsync(array{UserName?: string, Password?: string, PasswordResetRequired?: bool, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createLoginProfileAsync(array{UserName?: string, Password?: string, PasswordResetRequired?: bool, MaxSigninSessionDuration?: int, ...} $args = [])
  * @method \Aws\Result createOpenIDConnectProvider(array $args = [])
  * @phpstan-method \Aws\Result createOpenIDConnectProvider(array{
  *     Url?: string,
  *     ClientIDList?: list<string>,
  *     ThumbprintList?: list<string>,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createOpenIDConnectProviderAsync(array $args = [])
@@ -116,6 +124,14 @@ use Aws\AwsClient;
  *     ClientIDList?: list<string>,
  *     ThumbprintList?: list<string>,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createPolicy(array $args = [])
@@ -147,6 +163,7 @@ use Aws\AwsClient;
  *     AssumeRolePolicyDocument?: string,
  *     Description?: string,
  *     MaxSessionDuration?: int,
+ *     MaxSigninSessionDuration?: int,
  *     PermissionsBoundary?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ...,
@@ -158,6 +175,7 @@ use Aws\AwsClient;
  *     AssumeRolePolicyDocument?: string,
  *     Description?: string,
  *     MaxSessionDuration?: int,
+ *     MaxSigninSessionDuration?: int,
  *     PermissionsBoundary?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ...,
@@ -169,6 +187,14 @@ use Aws\AwsClient;
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     AssertionEncryptionMode?: 'Allowed'|'Required',
  *     AddPrivateKey?: string,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createSAMLProviderAsync(array $args = [])
@@ -178,6 +204,14 @@ use Aws\AwsClient;
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     AssertionEncryptionMode?: 'Allowed'|'Required',
  *     AddPrivateKey?: string,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createServiceLinkedRole(array $args = [])
@@ -216,6 +250,66 @@ use Aws\AwsClient;
  *     Path?: string,
  *     VirtualMFADeviceName?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createWorkloadIdentityProvider(array $args = [])
+ * @phpstan-method \Aws\Result createWorkloadIdentityProvider(array{
+ *     ProviderName?: string,
+ *     Description?: string,
+ *     Scheme?: 'NONE'|'SPIFFE',
+ *     WorkloadIdentityDomain?: string,
+ *     ResourceScope?: 'ACCOUNT'|'ORGANIZATION',
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createWorkloadIdentityProviderAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createWorkloadIdentityProviderAsync(array{
+ *     ProviderName?: string,
+ *     Description?: string,
+ *     Scheme?: 'NONE'|'SPIFFE',
+ *     WorkloadIdentityDomain?: string,
+ *     ResourceScope?: 'ACCOUNT'|'ORGANIZATION',
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createWorkloadIdentityProviderOutboundSigner(array $args = [])
+ * @phpstan-method \Aws\Result createWorkloadIdentityProviderOutboundSigner(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     OutboundSigner?: array{X509?: array{CertificateAuthorityId?: string, AccountId?: string, ...}, ...},
+ *     SigningDelayInHours?: int,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createWorkloadIdentityProviderOutboundSignerAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createWorkloadIdentityProviderOutboundSignerAsync(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     OutboundSigner?: array{X509?: array{CertificateAuthorityId?: string, AccountId?: string, ...}, ...},
+ *     SigningDelayInHours?: int,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createWorkloadIdentityTemplate(array $args = [])
+ * @phpstan-method \Aws\Result createWorkloadIdentityTemplate(array{
+ *     Name?: string,
+ *     Description?: string,
+ *     ResourceScope?: 'ACCOUNT'|'ORGANIZATION',
+ *     WorkloadIdentityProviderArn?: string,
+ *     PathPrefix?: string,
+ *     PathPattern?: string,
+ *     AttestationPolicy?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     TemplateDefinition?: array{TemplateDefinitionArn?: string, ReplacementValues?: array<string, array>, ...},
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createWorkloadIdentityTemplateAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createWorkloadIdentityTemplateAsync(array{
+ *     Name?: string,
+ *     Description?: string,
+ *     ResourceScope?: 'ACCOUNT'|'ORGANIZATION',
+ *     WorkloadIdentityProviderArn?: string,
+ *     PathPrefix?: string,
+ *     PathPattern?: string,
+ *     AttestationPolicy?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     TemplateDefinition?: array{TemplateDefinitionArn?: string, ReplacementValues?: array<string, array>, ...},
  *     ...,
  * } $args = [])
  * @method \Aws\Result deactivateMFADevice(array $args = [])
@@ -314,6 +408,34 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteVirtualMFADevice(array{SerialNumber?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteVirtualMFADeviceAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteVirtualMFADeviceAsync(array{SerialNumber?: string, ...} $args = [])
+ * @method \Aws\Result deleteWorkloadIdentityProvider(array $args = [])
+ * @phpstan-method \Aws\Result deleteWorkloadIdentityProvider(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityProviderAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityProviderAsync(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \Aws\Result deleteWorkloadIdentityProviderOutboundSigner(array $args = [])
+ * @phpstan-method \Aws\Result deleteWorkloadIdentityProviderOutboundSigner(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     OutboundSigner?: array{X509?: array{CertificateAuthorityId?: string, AccountId?: string, ...}, ...},
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityProviderOutboundSignerAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityProviderOutboundSignerAsync(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     OutboundSigner?: array{X509?: array{CertificateAuthorityId?: string, AccountId?: string, ...}, ...},
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result deleteWorkloadIdentityProviderResourcePolicy(array $args = [])
+ * @phpstan-method \Aws\Result deleteWorkloadIdentityProviderResourcePolicy(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityProviderResourcePolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityProviderResourcePolicyAsync(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \Aws\Result deleteWorkloadIdentityTemplate(array $args = [])
+ * @phpstan-method \Aws\Result deleteWorkloadIdentityTemplate(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityTemplateAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityTemplateAsync(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
+ * @method \Aws\Result deleteWorkloadIdentityTemplateAttestationPolicy(array $args = [])
+ * @phpstan-method \Aws\Result deleteWorkloadIdentityTemplateAttestationPolicy(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityTemplateAttestationPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteWorkloadIdentityTemplateAttestationPolicyAsync(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
  * @method \Aws\Result detachGroupPolicy(array $args = [])
  * @phpstan-method \Aws\Result detachGroupPolicy(array{GroupName?: string, PolicyArn?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise detachGroupPolicyAsync(array $args = [])
@@ -326,6 +448,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result detachUserPolicy(array{UserName?: string, PolicyArn?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise detachUserPolicyAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise detachUserPolicyAsync(array{UserName?: string, PolicyArn?: string, ...} $args = [])
+ * @method \Aws\Result disableOrganizationLevelResources(array $args = [])
+ * @phpstan-method \Aws\Result disableOrganizationLevelResources(array{...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disableOrganizationLevelResourcesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disableOrganizationLevelResourcesAsync(array{...} $args = [])
  * @method \Aws\Result disableOrganizationsRootCredentialsManagement(array $args = [])
  * @phpstan-method \Aws\Result disableOrganizationsRootCredentialsManagement(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disableOrganizationsRootCredentialsManagementAsync(array $args = [])
@@ -338,6 +464,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result disableOutboundWebIdentityFederation(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disableOutboundWebIdentityFederationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise disableOutboundWebIdentityFederationAsync(array{...} $args = [])
+ * @method \Aws\Result disableWorkloadIdentityProviderOutboundSigner(array $args = [])
+ * @phpstan-method \Aws\Result disableWorkloadIdentityProviderOutboundSigner(array{WorkloadIdentityProviderArn?: string, SignerType?: 'JWT'|'X509', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disableWorkloadIdentityProviderOutboundSignerAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disableWorkloadIdentityProviderOutboundSignerAsync(array{WorkloadIdentityProviderArn?: string, SignerType?: 'JWT'|'X509', ...} $args = [])
  * @method \Aws\Result enableMFADevice(array $args = [])
  * @phpstan-method \Aws\Result enableMFADevice(array{
  *     UserName?: string,
@@ -354,6 +484,10 @@ use Aws\AwsClient;
  *     AuthenticationCode2?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result enableOrganizationLevelResources(array $args = [])
+ * @phpstan-method \Aws\Result enableOrganizationLevelResources(array{...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise enableOrganizationLevelResourcesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise enableOrganizationLevelResourcesAsync(array{...} $args = [])
  * @method \Aws\Result enableOrganizationsRootCredentialsManagement(array $args = [])
  * @phpstan-method \Aws\Result enableOrganizationsRootCredentialsManagement(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise enableOrganizationsRootCredentialsManagementAsync(array $args = [])
@@ -366,6 +500,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result enableOutboundWebIdentityFederation(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise enableOutboundWebIdentityFederationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise enableOutboundWebIdentityFederationAsync(array{...} $args = [])
+ * @method \Aws\Result enableWorkloadIdentityProviderOutboundSigner(array $args = [])
+ * @phpstan-method \Aws\Result enableWorkloadIdentityProviderOutboundSigner(array{WorkloadIdentityProviderArn?: string, SignerType?: 'JWT'|'X509', SigningDelayInHours?: int, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise enableWorkloadIdentityProviderOutboundSignerAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise enableWorkloadIdentityProviderOutboundSignerAsync(array{WorkloadIdentityProviderArn?: string, SignerType?: 'JWT'|'X509', SigningDelayInHours?: int, ...} $args = [])
  * @method \Aws\Result generateCredentialReport(array $args = [])
  * @phpstan-method \Aws\Result generateCredentialReport(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise generateCredentialReportAsync(array $args = [])
@@ -524,6 +662,26 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getUserPolicy(array{UserName?: string, PolicyName?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getUserPolicyAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getUserPolicyAsync(array{UserName?: string, PolicyName?: string, ...} $args = [])
+ * @method \Aws\Result getWorkloadIdentityProvider(array $args = [])
+ * @phpstan-method \Aws\Result getWorkloadIdentityProvider(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getWorkloadIdentityProviderAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getWorkloadIdentityProviderAsync(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \Aws\Result getWorkloadIdentityProviderDeletionStatus(array $args = [])
+ * @phpstan-method \Aws\Result getWorkloadIdentityProviderDeletionStatus(array{DeletionTaskId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getWorkloadIdentityProviderDeletionStatusAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getWorkloadIdentityProviderDeletionStatusAsync(array{DeletionTaskId?: string, ...} $args = [])
+ * @method \Aws\Result getWorkloadIdentityProviderResourcePolicy(array $args = [])
+ * @phpstan-method \Aws\Result getWorkloadIdentityProviderResourcePolicy(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getWorkloadIdentityProviderResourcePolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getWorkloadIdentityProviderResourcePolicyAsync(array{WorkloadIdentityProviderArn?: string, ...} $args = [])
+ * @method \Aws\Result getWorkloadIdentityTemplate(array $args = [])
+ * @phpstan-method \Aws\Result getWorkloadIdentityTemplate(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getWorkloadIdentityTemplateAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getWorkloadIdentityTemplateAsync(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
+ * @method \Aws\Result getWorkloadIdentityTemplateAttestationPolicy(array $args = [])
+ * @phpstan-method \Aws\Result getWorkloadIdentityTemplateAttestationPolicy(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getWorkloadIdentityTemplateAttestationPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getWorkloadIdentityTemplateAttestationPolicyAsync(array{WorkloadIdentityTemplateArn?: string, ...} $args = [])
  * @method \Aws\Result listAccessKeys(array $args = [])
  * @phpstan-method \Aws\Result listAccessKeys(array{UserName?: string, Marker?: string, MaxItems?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listAccessKeysAsync(array $args = [])
@@ -700,6 +858,40 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listVirtualMFADevices(array{AssignmentStatus?: 'Any'|'Assigned'|'Unassigned', Marker?: string, MaxItems?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listVirtualMFADevicesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listVirtualMFADevicesAsync(array{AssignmentStatus?: 'Any'|'Assigned'|'Unassigned', Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \Aws\Result listWorkloadIdentityProviderOutboundSigners(array $args = [])
+ * @phpstan-method \Aws\Result listWorkloadIdentityProviderOutboundSigners(array{WorkloadIdentityProviderArn?: string, Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listWorkloadIdentityProviderOutboundSignersAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listWorkloadIdentityProviderOutboundSignersAsync(array{WorkloadIdentityProviderArn?: string, Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \Aws\Result listWorkloadIdentityProviderTags(array $args = [])
+ * @phpstan-method \Aws\Result listWorkloadIdentityProviderTags(array{WorkloadIdentityProviderArn?: string, Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listWorkloadIdentityProviderTagsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listWorkloadIdentityProviderTagsAsync(array{WorkloadIdentityProviderArn?: string, Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \Aws\Result listWorkloadIdentityProviders(array $args = [])
+ * @phpstan-method \Aws\Result listWorkloadIdentityProviders(array{ResourceScope?: 'ACCOUNT'|'ORGANIZATION', Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listWorkloadIdentityProvidersAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listWorkloadIdentityProvidersAsync(array{ResourceScope?: 'ACCOUNT'|'ORGANIZATION', Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \Aws\Result listWorkloadIdentityTemplateTags(array $args = [])
+ * @phpstan-method \Aws\Result listWorkloadIdentityTemplateTags(array{WorkloadIdentityTemplateArn?: string, Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listWorkloadIdentityTemplateTagsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listWorkloadIdentityTemplateTagsAsync(array{WorkloadIdentityTemplateArn?: string, Marker?: string, MaxItems?: int, ...} $args = [])
+ * @method \Aws\Result listWorkloadIdentityTemplates(array $args = [])
+ * @phpstan-method \Aws\Result listWorkloadIdentityTemplates(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     ResourceScope?: 'ACCOUNT'|'ORGANIZATION',
+ *     Marker?: string,
+ *     MaxItems?: int,
+ *     Filter?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listWorkloadIdentityTemplatesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listWorkloadIdentityTemplatesAsync(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     ResourceScope?: 'ACCOUNT'|'ORGANIZATION',
+ *     Marker?: string,
+ *     MaxItems?: int,
+ *     Filter?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result putAccountProperties(array $args = [])
  * @phpstan-method \Aws\Result putAccountProperties(array{Properties?: array<string, string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise putAccountPropertiesAsync(array $args = [])
@@ -724,6 +916,14 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result putUserPolicy(array{UserName?: string, PolicyName?: string, PolicyDocument?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise putUserPolicyAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise putUserPolicyAsync(array{UserName?: string, PolicyName?: string, PolicyDocument?: string, ...} $args = [])
+ * @method \Aws\Result putWorkloadIdentityProviderResourcePolicy(array $args = [])
+ * @phpstan-method \Aws\Result putWorkloadIdentityProviderResourcePolicy(array{WorkloadIdentityProviderArn?: string, PolicyDocument?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise putWorkloadIdentityProviderResourcePolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise putWorkloadIdentityProviderResourcePolicyAsync(array{WorkloadIdentityProviderArn?: string, PolicyDocument?: string, ...} $args = [])
+ * @method \Aws\Result putWorkloadIdentityTemplateAttestationPolicy(array $args = [])
+ * @phpstan-method \Aws\Result putWorkloadIdentityTemplateAttestationPolicy(array{WorkloadIdentityTemplateArn?: string, AttestationPolicy?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise putWorkloadIdentityTemplateAttestationPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise putWorkloadIdentityTemplateAttestationPolicyAsync(array{WorkloadIdentityTemplateArn?: string, AttestationPolicy?: string, ...} $args = [])
  * @method \Aws\Result rejectDelegationRequest(array $args = [])
  * @phpstan-method \Aws\Result rejectDelegationRequest(array{DelegationRequestId?: string, Notes?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise rejectDelegationRequestAsync(array $args = [])
@@ -900,6 +1100,14 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result tagUser(array{UserName?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise tagUserAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise tagUserAsync(array{UserName?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
+ * @method \Aws\Result tagWorkloadIdentityProvider(array $args = [])
+ * @phpstan-method \Aws\Result tagWorkloadIdentityProvider(array{WorkloadIdentityProviderArn?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise tagWorkloadIdentityProviderAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise tagWorkloadIdentityProviderAsync(array{WorkloadIdentityProviderArn?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
+ * @method \Aws\Result tagWorkloadIdentityTemplate(array $args = [])
+ * @phpstan-method \Aws\Result tagWorkloadIdentityTemplate(array{WorkloadIdentityTemplateArn?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise tagWorkloadIdentityTemplateAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise tagWorkloadIdentityTemplateAsync(array{WorkloadIdentityTemplateArn?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
  * @method \Aws\Result untagInstanceProfile(array $args = [])
  * @phpstan-method \Aws\Result untagInstanceProfile(array{InstanceProfileName?: string, TagKeys?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise untagInstanceProfileAsync(array $args = [])
@@ -932,6 +1140,14 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result untagUser(array{UserName?: string, TagKeys?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise untagUserAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise untagUserAsync(array{UserName?: string, TagKeys?: list<string>, ...} $args = [])
+ * @method \Aws\Result untagWorkloadIdentityProvider(array $args = [])
+ * @phpstan-method \Aws\Result untagWorkloadIdentityProvider(array{WorkloadIdentityProviderArn?: string, TagKeys?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise untagWorkloadIdentityProviderAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise untagWorkloadIdentityProviderAsync(array{WorkloadIdentityProviderArn?: string, TagKeys?: list<string>, ...} $args = [])
+ * @method \Aws\Result untagWorkloadIdentityTemplate(array $args = [])
+ * @phpstan-method \Aws\Result untagWorkloadIdentityTemplate(array{WorkloadIdentityTemplateArn?: string, TagKeys?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise untagWorkloadIdentityTemplateAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise untagWorkloadIdentityTemplateAsync(array{WorkloadIdentityTemplateArn?: string, TagKeys?: list<string>, ...} $args = [])
  * @method \Aws\Result updateAccessKey(array $args = [])
  * @phpstan-method \Aws\Result updateAccessKey(array{UserName?: string, AccessKeyId?: string, Status?: 'Active'|'Expired'|'Inactive', ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateAccessKeyAsync(array $args = [])
@@ -975,17 +1191,75 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise updateGroupAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateGroupAsync(array{GroupName?: string, NewPath?: string, NewGroupName?: string, ...} $args = [])
  * @method \Aws\Result updateLoginProfile(array $args = [])
- * @phpstan-method \Aws\Result updateLoginProfile(array{UserName?: string, Password?: string, PasswordResetRequired?: bool, ...} $args = [])
+ * @phpstan-method \Aws\Result updateLoginProfile(array{
+ *     UserName?: string,
+ *     Password?: string,
+ *     PasswordResetRequired?: bool,
+ *     MaxSigninSessionDuration?: int,
+ *     ResetMaxSigninSessionDuration?: bool,
+ *     ...,
+ * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateLoginProfileAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise updateLoginProfileAsync(array{UserName?: string, Password?: string, PasswordResetRequired?: bool, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateLoginProfileAsync(array{
+ *     UserName?: string,
+ *     Password?: string,
+ *     PasswordResetRequired?: bool,
+ *     MaxSigninSessionDuration?: int,
+ *     ResetMaxSigninSessionDuration?: bool,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result updateOpenIDConnectProvider(array $args = [])
+ * @phpstan-method \Aws\Result updateOpenIDConnectProvider(array{
+ *     OpenIDConnectProviderArn?: string,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
+ *     RemoveContextProvider?: bool,
+ *     RemoveIdentityCenterInstance?: bool,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateOpenIDConnectProviderAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateOpenIDConnectProviderAsync(array{
+ *     OpenIDConnectProviderArn?: string,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
+ *     RemoveContextProvider?: bool,
+ *     RemoveIdentityCenterInstance?: bool,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result updateOpenIDConnectProviderThumbprint(array $args = [])
  * @phpstan-method \Aws\Result updateOpenIDConnectProviderThumbprint(array{OpenIDConnectProviderArn?: string, ThumbprintList?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateOpenIDConnectProviderThumbprintAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateOpenIDConnectProviderThumbprintAsync(array{OpenIDConnectProviderArn?: string, ThumbprintList?: list<string>, ...} $args = [])
  * @method \Aws\Result updateRole(array $args = [])
- * @phpstan-method \Aws\Result updateRole(array{RoleName?: string, Description?: string, MaxSessionDuration?: int, ...} $args = [])
+ * @phpstan-method \Aws\Result updateRole(array{
+ *     RoleName?: string,
+ *     Description?: string,
+ *     MaxSessionDuration?: int,
+ *     MaxSigninSessionDuration?: int,
+ *     ResetMaxSigninSessionDuration?: bool,
+ *     ...,
+ * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateRoleAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise updateRoleAsync(array{RoleName?: string, Description?: string, MaxSessionDuration?: int, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateRoleAsync(array{
+ *     RoleName?: string,
+ *     Description?: string,
+ *     MaxSessionDuration?: int,
+ *     MaxSigninSessionDuration?: int,
+ *     ResetMaxSigninSessionDuration?: bool,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result updateRoleDescription(array $args = [])
  * @phpstan-method \Aws\Result updateRoleDescription(array{RoleName?: string, Description?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateRoleDescriptionAsync(array $args = [])
@@ -997,6 +1271,16 @@ use Aws\AwsClient;
  *     AssertionEncryptionMode?: 'Allowed'|'Required',
  *     AddPrivateKey?: string,
  *     RemovePrivateKey?: string,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
+ *     RemoveContextProvider?: bool,
+ *     RemoveIdentityCenterInstance?: bool,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateSAMLProviderAsync(array $args = [])
@@ -1006,6 +1290,16 @@ use Aws\AwsClient;
  *     AssertionEncryptionMode?: 'Allowed'|'Required',
  *     AddPrivateKey?: string,
  *     RemovePrivateKey?: string,
+ *     ContextProvider?: array{
+ *         KeyDefinitionList?: list<array>,
+ *         SubjectSourceKey?: string,
+ *         SubjectTypeValue?: string,
+ *         SubjectTypeSourceKey?: string,
+ *         ...,
+ *     },
+ *     IdentityCenterInstanceArn?: string,
+ *     RemoveContextProvider?: bool,
+ *     RemoveIdentityCenterInstance?: bool,
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateSSHPublicKey(array $args = [])
@@ -1028,6 +1322,20 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result updateUser(array{UserName?: string, NewPath?: string, NewUserName?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateUserAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateUserAsync(array{UserName?: string, NewPath?: string, NewUserName?: string, ...} $args = [])
+ * @method \Aws\Result updateWorkloadIdentityProviderOutboundSigner(array $args = [])
+ * @phpstan-method \Aws\Result updateWorkloadIdentityProviderOutboundSigner(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     OutboundSigner?: array{X509?: array{CertificateAuthorityId?: string, AccountId?: string, ...}, ...},
+ *     SigningDelayInHours?: int,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateWorkloadIdentityProviderOutboundSignerAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateWorkloadIdentityProviderOutboundSignerAsync(array{
+ *     WorkloadIdentityProviderArn?: string,
+ *     OutboundSigner?: array{X509?: array{CertificateAuthorityId?: string, AccountId?: string, ...}, ...},
+ *     SigningDelayInHours?: int,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result uploadSSHPublicKey(array $args = [])
  * @phpstan-method \Aws\Result uploadSSHPublicKey(array{UserName?: string, SSHPublicKeyBody?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise uploadSSHPublicKeyAsync(array $args = [])

@@ -7,6 +7,7 @@ use DateTimeInterface;
 use PhpOffice\PhpSpreadsheet\Calculation\ArrayEnabled;
 use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
 use PhpOffice\PhpSpreadsheet\Calculation\DateTimeExcel;
+use PhpOffice\PhpSpreadsheet\Calculation\Engine\FormattedNumber;
 use PhpOffice\PhpSpreadsheet\Calculation\Exception as CalcExp;
 use PhpOffice\PhpSpreadsheet\Calculation\Functions;
 use PhpOffice\PhpSpreadsheet\Calculation\Information\ErrorValue;
@@ -46,6 +47,9 @@ class Format
         try {
             $value = Helpers::extractFloat($value);
             $decimals = Helpers::extractInt($decimals, -100, 0, true);
+            if ($decimals > 127) { // not documented but confirmed in Excel
+                throw new CalcExp(ExcelError::VALUE());
+            }
         } catch (CalcExp $e) {
             return $e->getMessage();
         }
@@ -201,6 +205,16 @@ class Format
             if (is_numeric($numberValue)) {
                 return (float) $numberValue;
             }
+            // A percentage, such as "50%", as the formula engine reads it.
+            $percentValue = $value;
+            if (FormattedNumber::convertToNumberIfPercent($percentValue)) {
+                return (float) $percentValue;
+            }
+
+            // Reject text that is not a date/time before DateValue's permissive parser.
+            if (!self::isDateTimeString($value)) {
+                return ExcelError::VALUE();
+            }
 
             $dateSetting = Functions::getReturnDateType();
             Functions::setReturnDateType(Functions::RETURNDATE_EXCEL);
@@ -209,6 +223,16 @@ class Format
                 /** @var DateTimeInterface|float|int|string */
                 $timeValue = Functions::scalar(DateTimeExcel\TimeValue::fromString($value));
                 if ($timeValue !== ExcelError::VALUE()) {
+                    // A date before the time ("2026-03-04 10:00") adds its serial;
+                    // TIMEVALUE alone drops it. Time-only text has nothing left once
+                    // the time is removed.
+                    $datePart = trim(Preg::replace('/\d{1,2}:\d{1,2}(:\d{1,2}(\.\d+)?)?(\s*[ap]\.?m\.?)?/i', '', $value));
+                    if ($datePart !== '' && is_numeric($timeValue)) {
+                        $dateValue = Functions::scalar(DateTimeExcel\DateValue::fromString($value));
+                        if (is_numeric($dateValue)) {
+                            $timeValue = (float) $dateValue + (float) $timeValue;
+                        }
+                    }
                     Functions::setReturnDateType($dateSetting);
 
                     return $timeValue;
@@ -216,17 +240,39 @@ class Format
             }
             /** @var DateTimeInterface|float|int|string */
             $dateValue = Functions::scalar(DateTimeExcel\DateValue::fromString($value));
-            if ($dateValue !== ExcelError::VALUE()) {
-                Functions::setReturnDateType($dateSetting);
-
-                return $dateValue;
-            }
             Functions::setReturnDateType($dateSetting);
 
-            return ExcelError::VALUE();
+            return $dateValue;
         }
 
         return (float) $value;
+    }
+
+    /**
+     * True when $value only contains date/time tokens (digits, separators, English month/weekday, am/pm).
+     * Product descriptions such as "5V 2.1A - EU Wall Adaptor" leave leftover letters and are rejected.
+     */
+    private static function isDateTimeString(string $value): bool
+    {
+        $text = strtolower(trim($value, "\" \t\n\r\0\x0B"));
+        if ($text === '' || strpbrk($text, '0123456789') === false) {
+            return false;
+        }
+
+        // Full month names, then full day names, then leftover abbreviations (longer first).
+        $text = str_replace([
+            'january', 'february', 'march', 'april', 'may', 'june',
+            'july', 'august', 'september', 'october', 'november', 'december',
+            'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday',
+            'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sept', 'sep',
+            'oct', 'nov', 'dec',
+            'sun', 'mon', 'tues', 'tue', 'wed', 'thurs', 'thur', 'thu', 'fri', 'sat',
+            'utc', 'gmt', 'am', 'pm',
+        ], '', $text);
+
+        $text = Preg::replace('/\d(?:st|nd|rd|th)?|[\/.,:+\-tz\s]/', '', $text);
+
+        return $text === '';
     }
 
     /**

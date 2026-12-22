@@ -73,11 +73,6 @@ class PhoneNumberUtil
     protected const RFC3966_PHONE_CONTEXT = ';phone-context=';
     protected const RFC3966_ISDN_SUBADDRESS = ';isub=';
     /**
-     * We use this pattern to check if the phone number has at least three letters in it - if so, then
-     * we treat it as a number where some phone-number digits are represented by letters.
-     */
-    protected const VALID_ALPHA_PHONE_PATTERN = '(?:.*?[A-Za-z]){3}.*';
-    /**
      * We accept alpha characters in phone numbers, ASCII only, upper and lower case.
      */
     protected const VALID_ALPHA = 'A-Za-z';
@@ -580,8 +575,8 @@ class PhoneNumberUtil
         static::$RFC3966_GLOBAL_NUMBER_DIGITS = '^\\' . static::PLUS_SIGN . static::$RFC3966_PHONE_DIGIT . '*' . static::DIGITS . static::$RFC3966_PHONE_DIGIT . '*$';
 
         static::$ALPHANUM = static::VALID_ALPHA . static::DIGITS;
-        static::$RFC3966_DOMAINLABEL = '[' . static::$ALPHANUM . ']+((\\-)*[' . static::$ALPHANUM . '])*';
-        static::$RFC3966_TOPLABEL = '[' . static::VALID_ALPHA . ']+((\\-)*[' . static::$ALPHANUM . '])*';
+        static::$RFC3966_DOMAINLABEL = '[' . static::$ALPHANUM . ']+(\\-+[' . static::$ALPHANUM . ']+)*';
+        static::$RFC3966_TOPLABEL = '[' . static::VALID_ALPHA . '][' . static::$ALPHANUM . ']*(\\-+[' . static::$ALPHANUM . ']+)*';
         static::$RFC3966_DOMAINNAME = '^(' . static::$RFC3966_DOMAINLABEL . '\\.)*' . static::$RFC3966_TOPLABEL . '\\.?$';
     }
 
@@ -625,11 +620,16 @@ class PhoneNumberUtil
     protected static function normalizeHelper(string $number, array $normalizationReplacements, bool $removeNonMatches): string
     {
         $normalizedNumber = '';
-        $strLength = mb_strlen($number, 'UTF-8');
-        for ($i = 0; $i < $strLength; $i++) {
-            $character = mb_substr($number, $i, 1, 'UTF-8');
-            if (isset($normalizationReplacements[mb_strtoupper($character, 'UTF-8')])) {
-                $normalizedNumber .= $normalizationReplacements[mb_strtoupper($character, 'UTF-8')];
+        // Split the string once. Taking each character with mb_substr() walks the string from the
+        // start every time, which takes quadratic time for a long string. mb_substr() also replaced
+        // malformed UTF-8 with "?", so do that first.
+        if (preg_match('//u', $number) !== 1) {
+            $number = mb_scrub($number, 'UTF-8');
+        }
+        foreach (mb_str_split($number, 1, 'UTF-8') as $character) {
+            $upperCaseCharacter = mb_strtoupper($character, 'UTF-8');
+            if (isset($normalizationReplacements[$upperCaseCharacter])) {
+                $normalizedNumber .= $normalizationReplacements[$upperCaseCharacter];
             } elseif (!$removeNonMatches) {
                 $normalizedNumber .= $character;
             }
@@ -1375,7 +1375,7 @@ class PhoneNumberUtil
     /**
      * Checks whether the supplied string contains at least three ASCII letters.
      */
-    private function hasAtLeastThreeAlphaChars(string $number): bool
+    private static function hasAtLeastThreeAlphaChars(string $number): bool
     {
         $alphaCount = 0;
         $length = strlen($number);
@@ -1419,7 +1419,7 @@ class PhoneNumberUtil
 
         $this->maybeStripExtension($number);
 
-        return $this->hasAtLeastThreeAlphaChars($number);
+        return self::hasAtLeastThreeAlphaChars($number);
     }
 
     /**
@@ -1622,7 +1622,7 @@ class PhoneNumberUtil
             if ($e->getErrorType() === NumberParseException::INVALID_COUNTRY_CODE && $matcher->lookingAt()) {
                 // Strip the plus-char, and try again.
                 $countryCode = $this->maybeExtractCountryCode(
-                    substr($nationalNumber, $matcher->end()),
+                    mb_substr($nationalNumber, $matcher->end()),
                     $regionMetadata,
                     $normalizedNationalNumber,
                     $keepRawInput,
@@ -1727,7 +1727,7 @@ class PhoneNumberUtil
 
         $phoneContextStart = $indexOfPhoneContext + strlen(static::RFC3966_PHONE_CONTEXT);
         // If phone-context parameter is empty
-        if ($phoneContextStart >= mb_strlen($numberToExtractFrom)) {
+        if ($phoneContextStart >= strlen($numberToExtractFrom)) {
             return '';
         }
 
@@ -1859,7 +1859,7 @@ class PhoneNumberUtil
             // Remove trailing non-alpha non-numerical characters.
             $trailingCharsMatcher = new Matcher(static::UNWANTED_END_CHAR_PATTERN, $number);
             if ($trailingCharsMatcher->find() && $trailingCharsMatcher->start() > 0) {
-                $number = substr($number, 0, $trailingCharsMatcher->start());
+                $number = mb_substr($number, 0, $trailingCharsMatcher->start());
             }
 
             // Check for extra numbers at the end.
@@ -2057,8 +2057,7 @@ class PhoneNumberUtil
      */
     public static function normalize(string $number): string
     {
-        $m = new Matcher(static::VALID_ALPHA_PHONE_PATTERN, $number);
-        if ($m->matches()) {
+        if (self::hasAtLeastThreeAlphaChars($number)) {
             return static::normalizeHelper($number, static::ALPHA_PHONE_MAPPINGS, true);
         }
 
@@ -2079,6 +2078,25 @@ class PhoneNumberUtil
 
     public static function normalizeDigits(string $number, bool $keepNonDigits): string
     {
+        // The fast paths give the same result as the loop below. The exception is a string that ends
+        // with "\n": there, the split keeps the last character and the "\n" together.
+        if (!str_ends_with($number, "\n")) {
+            // A single Unicode digit, as AsYouTypeFormatter passes it.
+            if (isset(static::NUMERIC_CHARACTERS[$number])) {
+                return (string) static::NUMERIC_CHARACTERS[$number];
+            }
+            // ASCII input has no characters to map: only the ASCII digits are numeric.
+            if (preg_match('/[^\x00-\x7F]/', $number) !== 1) {
+                return $keepNonDigits ? $number : preg_replace('/[^0-9]+/', '', $number);
+            }
+            if (preg_match('//u', $number) === 1) {
+                // Map each Unicode digit to its ASCII digit. Every other character stays as it is.
+                $normalizedDigits = strtr($number, static::NUMERIC_CHARACTERS);
+
+                return $keepNonDigits ? $normalizedDigits : preg_replace('/[^0-9]+/', '', $normalizedDigits);
+            }
+        }
+
         $normalizedDigits = '';
         $numberAsArray = preg_split('/(?<!^)(?!$)/u', $number);
         if ($numberAsArray === false) {
@@ -2108,14 +2126,14 @@ class PhoneNumberUtil
             $matchEnd = $m->end();
             // Only strip this if the first digit after the match is not a 0, since country calling codes
             // cannot begin with 0.
-            $digitMatcher = new Matcher(static::CAPTURING_DIGIT_PATTERN, substr($number, $matchEnd));
+            $digitMatcher = new Matcher(static::CAPTURING_DIGIT_PATTERN, mb_substr($number, $matchEnd));
             if ($digitMatcher->find()) {
                 $normalizedGroup = static::normalizeDigitsOnly($digitMatcher->group(1));
                 if ($normalizedGroup === '0') {
                     return false;
                 }
             }
-            $number = substr($number, $matchEnd);
+            $number = mb_substr($number, $matchEnd);
             return true;
         }
         return false;
@@ -2155,9 +2173,8 @@ class PhoneNumberUtil
      */
     public function maybeStripNationalPrefixAndCarrierCode(string &$number, PhoneMetadata $metadata, string &$carrierCode): bool
     {
-        $numberLength = mb_strlen($number);
         $possibleNationalPrefix = $metadata->getNationalPrefixForParsing();
-        if ($numberLength === 0 || $possibleNationalPrefix === null || $possibleNationalPrefix === '') {
+        if ($number === '' || $possibleNationalPrefix === null || $possibleNationalPrefix === '') {
             // Early return for numbers of zero length.
             return false;
         }
@@ -2180,7 +2197,7 @@ class PhoneNumberUtil
                 // If the original number was viable, and the resultant number is not, we return.
                 if ($isViableOriginalNumber &&
                     !$this->matcherAPI->matchNationalNumber(
-                        substr($number, $prefixMatcher->end()),
+                        mb_substr($number, $prefixMatcher->end()),
                         $generalDesc,
                         false
                     )) {
@@ -2190,19 +2207,13 @@ class PhoneNumberUtil
                     $carrierCode .= $prefixMatcher->group(1);
                 }
 
-                $number = substr($number, $prefixMatcher->end());
+                $number = mb_substr($number, $prefixMatcher->end());
                 return true;
             }
 
             // Check that the resultant number is still viable. If not, return. Check this by copying
             // the string and making the transformation on the copy first.
-            $transformedNumber = $number;
-            $transformedNumber = substr_replace(
-                $transformedNumber,
-                $prefixMatcher->replaceFirst($transformRule),
-                0,
-                $numberLength
-            );
+            $transformedNumber = $prefixMatcher->replaceFirst($transformRule);
             if ($isViableOriginalNumber
                 && !$this->matcherAPI->matchNationalNumber($transformedNumber, $generalDesc, false)) {
                 return false;
@@ -2210,7 +2221,7 @@ class PhoneNumberUtil
             if ($numOfGroups > 1) {
                 $carrierCode .= $prefixMatcher->group(1);
             }
-            $number = substr_replace($number, $transformedNumber, 0, mb_strlen($number));
+            $number = $transformedNumber;
             return true;
         }
         return false;

@@ -8,11 +8,14 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Queue;
 use Larastan\Larastan\Concerns\InspectsQueuedJobs;
+use Larastan\Larastan\Support\CallArgumentsHelper;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Name;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\DependencyInjection\Conditional;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -41,9 +44,14 @@ use function sprintf;
  *
  * @implements Rule<StaticCall>
  */
+#[Conditional(attribute: new AutowiredService(), if: '%noBatchedUniqueJob%')]
 class NoBatchedUniqueJobRule implements Rule
 {
     use InspectsQueuedJobs;
+
+    public function __construct(private CallArgumentsHelper $callArgumentsHelper)
+    {
+    }
 
     private const BULK_METHODS = ['batch', 'bulk'];
 
@@ -63,7 +71,7 @@ class NoBatchedUniqueJobRule implements Rule
             return [];
         }
 
-        $jobsArg = $node->getArgs()[0] ?? null;
+        $jobsArg = $this->callArgumentsHelper->ofMethodCall($node, $scope)[0] ?? null;
 
         if ($jobsArg === null) {
             return [];

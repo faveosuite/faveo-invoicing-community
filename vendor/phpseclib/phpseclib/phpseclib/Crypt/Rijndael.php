@@ -88,6 +88,8 @@ class Rijndael extends BlockCipher
      *    of that, we'll just precompute it once.}
      *
      * @see self::setBlockLength()
+     *
+     * @var 4|5|6|7|8
      */
     private int $Nb = 4;
 
@@ -142,17 +144,10 @@ class Rijndael extends BlockCipher
      */
     public function setKeyLength(int $length): void
     {
-        switch ($length) {
-            case 128:
-            case 160:
-            case 192:
-            case 224:
-            case 256:
-                $this->key_length = $length >> 3;
-                break;
-            default:
-                throw new LengthException('Key size of ' . $length . ' bits is not supported by this algorithm. Only keys of sizes 128, 160, 192, 224 or 256 bits are supported');
-        }
+        $this->key_length = match ($length) {
+            128, 160, 192, 224, 256 => $length >> 3,
+            default => throw new LengthException('Key size of ' . $length . ' bits is not supported by this algorithm. Only keys of sizes 128, 160, 192, 224 or 256 bits are supported'),
+        };
 
         parent::setKeyLength($length);
     }
@@ -226,10 +221,8 @@ class Rijndael extends BlockCipher
                 if (!extension_loaded('openssl')) {
                     return false;
                 }
-                $methods = openssl_get_cipher_methods();
                 return $this->mode == self::MODE_GCM &&
-                       version_compare(PHP_VERSION, '7.1.0', '>=') &&
-                       in_array('aes-' . $this->getKeyLength() . '-gcm', $methods) &&
+                       self::isValidOpenSSLCipher('aes-' . $this->getKeyLength() . '-gcm') &&
                        $this->block_size == 16;
             case self::ENGINE_OPENSSL:
                 if ($this->block_size != 16) {
@@ -438,6 +431,8 @@ class Rijndael extends BlockCipher
         parent::setup();
 
         if (is_string($this->iv) && strlen($this->iv) != $this->block_size) {
+            // parent::setup() completed before this subclass-specific validation.
+            $this->changed = true;
             throw new LengthException('The IV length (' . strlen($this->iv) . ') does not match the block size (' . $this->block_size . ')');
         }
     }
@@ -532,7 +527,6 @@ class Rijndael extends BlockCipher
                     $this->dw[$row] = $temp;
                 }
 
-                /** @psalm-suppress LoopInvalidation */
                 $col = 0;
                 $row++;
             }
@@ -753,7 +747,6 @@ class Rijndael extends BlockCipher
      * Setup the performance-optimized function for de/encrypt()
      *
      * @see Common\SymmetricKey::setup()
-     * @psalm-suppress PossiblyUnusedMethod
      */
     protected function setupInlineCrypt(): void
     {

@@ -10,6 +10,14 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result acceptAccountLinkInvitation(array{LinkId?: string, ClientToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise acceptAccountLinkInvitationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise acceptAccountLinkInvitationAsync(array{LinkId?: string, ClientToken?: string, ...} $args = [])
+ * @method \Aws\Result associateAccountModels(array $args = [])
+ * @phpstan-method \Aws\Result associateAccountModels(array{ModelIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateAccountModelsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateAccountModelsAsync(array{ModelIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result associateAgentEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result associateAgentEnforcedPolicy(array{WorkspaceId?: string, PolicyId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateAgentEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateAgentEnforcedPolicyAsync(array{WorkspaceId?: string, PolicyId?: string, ...} $args = [])
  * @method \Aws\Result associateConnectionAlias(array $args = [])
  * @phpstan-method \Aws\Result associateConnectionAlias(array{AliasId?: string, ResourceId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise associateConnectionAliasAsync(array $args = [])
@@ -18,14 +26,58 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result associateIpGroups(array{DirectoryId?: string, GroupIds?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise associateIpGroupsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise associateIpGroupsAsync(array{DirectoryId?: string, GroupIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result associateWorkspaceAgenticConnectors(array $args = [])
+ * @phpstan-method \Aws\Result associateWorkspaceAgenticConnectors(array{WorkspaceId?: string, AgenticConnectorIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateWorkspaceAgenticConnectorsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateWorkspaceAgenticConnectorsAsync(array{WorkspaceId?: string, AgenticConnectorIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result associateWorkspaceAgenticContexts(array $args = [])
+ * @phpstan-method \Aws\Result associateWorkspaceAgenticContexts(array{WorkspaceId?: string, AgenticContextIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateWorkspaceAgenticContextsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateWorkspaceAgenticContextsAsync(array{WorkspaceId?: string, AgenticContextIds?: list<string>, ...} $args = [])
  * @method \Aws\Result associateWorkspaceApplication(array $args = [])
  * @phpstan-method \Aws\Result associateWorkspaceApplication(array{WorkspaceId?: string, ApplicationId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise associateWorkspaceApplicationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise associateWorkspaceApplicationAsync(array{WorkspaceId?: string, ApplicationId?: string, ...} $args = [])
+ * @method \Aws\Result associateWorkspaceEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result associateWorkspaceEnforcedPolicy(array{WorkspaceId?: string, PolicyId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateWorkspaceEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateWorkspaceEnforcedPolicyAsync(array{WorkspaceId?: string, PolicyId?: string, ...} $args = [])
+ * @method \Aws\Result associateWorkspaceModels(array $args = [])
+ * @phpstan-method \Aws\Result associateWorkspaceModels(array{WorkspaceId?: string, ModelIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateWorkspaceModelsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateWorkspaceModelsAsync(array{WorkspaceId?: string, ModelIds?: list<string>, ...} $args = [])
  * @method \Aws\Result authorizeIpRules(array $args = [])
  * @phpstan-method \Aws\Result authorizeIpRules(array{GroupId?: string, UserRules?: list<array{ipRule?: string, ruleDesc?: string, ...}>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise authorizeIpRulesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise authorizeIpRulesAsync(array{GroupId?: string, UserRules?: list<array{ipRule?: string, ruleDesc?: string, ...}>, ...} $args = [])
+ * @method \Aws\Result batchGetAgentEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result batchGetAgentEnforcedPolicy(array{PolicyIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise batchGetAgentEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise batchGetAgentEnforcedPolicyAsync(array{PolicyIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result batchGetAgentRuntime(array $args = [])
+ * @phpstan-method \Aws\Result batchGetAgentRuntime(array{AgentRuntimeIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise batchGetAgentRuntimeAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise batchGetAgentRuntimeAsync(array{AgentRuntimeIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result batchGetAgenticConnector(array $args = [])
+ * @phpstan-method \Aws\Result batchGetAgenticConnector(array{AgenticConnectorIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise batchGetAgenticConnectorAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise batchGetAgenticConnectorAsync(array{AgenticConnectorIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result batchGetAgenticContextMetadata(array $args = [])
+ * @phpstan-method \Aws\Result batchGetAgenticContextMetadata(array{AgenticContextIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise batchGetAgenticContextMetadataAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise batchGetAgenticContextMetadataAsync(array{AgenticContextIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result batchGetAgenticPersonaConfiguration(array $args = [])
+ * @phpstan-method \Aws\Result batchGetAgenticPersonaConfiguration(array{AgenticPersonaConfigurationIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise batchGetAgenticPersonaConfigurationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise batchGetAgenticPersonaConfigurationAsync(array{AgenticPersonaConfigurationIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result batchGetModel(array $args = [])
+ * @phpstan-method \Aws\Result batchGetModel(array{ModelIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise batchGetModelAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise batchGetModelAsync(array{ModelIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result batchGetWorkspaceEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result batchGetWorkspaceEnforcedPolicy(array{PolicyIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise batchGetWorkspaceEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise batchGetWorkspaceEnforcedPolicyAsync(array{PolicyIds?: list<string>, ...} $args = [])
  * @method \Aws\Result copyWorkspaceImage(array $args = [])
  * @phpstan-method \Aws\Result copyWorkspaceImage(array{
  *     Name?: string,
@@ -48,6 +100,72 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result createAccountLinkInvitation(array{TargetAccountId?: string, ClientToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise createAccountLinkInvitationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise createAccountLinkInvitationAsync(array{TargetAccountId?: string, ClientToken?: string, ...} $args = [])
+ * @method \Aws\Result createAgentEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result createAgentEnforcedPolicy(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     PolicyBody?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createAgentEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createAgentEnforcedPolicyAsync(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     PolicyBody?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createAgenticContext(array $args = [])
+ * @phpstan-method \Aws\Result createAgenticContext(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     Description?: string,
+ *     ContextType?: 'SKILL'|'STEERING'|'WORKFLOW',
+ *     TargetFilePath?: string,
+ *     ContextBody?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createAgenticContextAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createAgenticContextAsync(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     Description?: string,
+ *     ContextType?: 'SKILL'|'STEERING'|'WORKFLOW',
+ *     TargetFilePath?: string,
+ *     ContextBody?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createAgenticPersonaConfiguration(array $args = [])
+ * @phpstan-method \Aws\Result createAgenticPersonaConfiguration(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     Description?: string,
+ *     ModelIds?: list<string>,
+ *     AgenticConnectorIds?: list<string>,
+ *     AgenticContextIds?: list<string>,
+ *     WorkspaceEnforcedPolicyId?: string,
+ *     AgentEnforcedPolicyId?: string,
+ *     AgenticManagementMode?: 'AMAZON_MANAGED'|'SELF_MANAGED',
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createAgenticPersonaConfigurationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createAgenticPersonaConfigurationAsync(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     Description?: string,
+ *     ModelIds?: list<string>,
+ *     AgenticConnectorIds?: list<string>,
+ *     AgenticContextIds?: list<string>,
+ *     WorkspaceEnforcedPolicyId?: string,
+ *     AgentEnforcedPolicyId?: string,
+ *     AgenticManagementMode?: 'AMAZON_MANAGED'|'SELF_MANAGED',
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result createConnectClientAddIn(array $args = [])
  * @phpstan-method \Aws\Result createConnectClientAddIn(array{ResourceId?: string, Name?: string, URL?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise createConnectClientAddInAsync(array $args = [])
@@ -146,6 +264,22 @@ use Aws\AwsClient;
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result createWorkspaceEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result createWorkspaceEnforcedPolicy(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     PolicyBody?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createWorkspaceEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createWorkspaceEnforcedPolicyAsync(array{
+ *     ClientToken?: string,
+ *     Name?: string,
+ *     PolicyBody?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result createWorkspaceImage(array $args = [])
  * @phpstan-method \Aws\Result createWorkspaceImage(array{
  *     Name?: string,
@@ -175,6 +309,7 @@ use Aws\AwsClient;
  *         Tags?: list<array>,
  *         WorkspaceName?: string,
  *         Ipv6Address?: string,
+ *         AgenticPersonaConfigurationId?: string,
  *         ...,
  *     }>,
  *     ...,
@@ -192,6 +327,7 @@ use Aws\AwsClient;
  *         Tags?: list<array>,
  *         WorkspaceName?: string,
  *         Ipv6Address?: string,
+ *         AgenticPersonaConfigurationId?: string,
  *         ...,
  *     }>,
  *     ...,
@@ -236,6 +372,18 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteAccountLinkInvitation(array{LinkId?: string, ClientToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteAccountLinkInvitationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteAccountLinkInvitationAsync(array{LinkId?: string, ClientToken?: string, ...} $args = [])
+ * @method \Aws\Result deleteAgentEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result deleteAgentEnforcedPolicy(array{PolicyId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteAgentEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteAgentEnforcedPolicyAsync(array{PolicyId?: string, ...} $args = [])
+ * @method \Aws\Result deleteAgenticContext(array $args = [])
+ * @phpstan-method \Aws\Result deleteAgenticContext(array{AgenticContextId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteAgenticContextAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteAgenticContextAsync(array{AgenticContextId?: string, ...} $args = [])
+ * @method \Aws\Result deleteAgenticPersonaConfiguration(array $args = [])
+ * @phpstan-method \Aws\Result deleteAgenticPersonaConfiguration(array{AgenticPersonaConfigurationId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteAgenticPersonaConfigurationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteAgenticPersonaConfigurationAsync(array{AgenticPersonaConfigurationId?: string, ...} $args = [])
  * @method \Aws\Result deleteClientBranding(array $args = [])
  * @phpstan-method \Aws\Result deleteClientBranding(array{
  *     ResourceId?: string,
@@ -268,6 +416,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteWorkspaceBundle(array{BundleId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteWorkspaceBundleAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteWorkspaceBundleAsync(array{BundleId?: string, ...} $args = [])
+ * @method \Aws\Result deleteWorkspaceEnforcedPolicy(array $args = [])
+ * @phpstan-method \Aws\Result deleteWorkspaceEnforcedPolicy(array{PolicyId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteWorkspaceEnforcedPolicyAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteWorkspaceEnforcedPolicyAsync(array{PolicyId?: string, ...} $args = [])
  * @method \Aws\Result deleteWorkspaceImage(array $args = [])
  * @phpstan-method \Aws\Result deleteWorkspaceImage(array{ImageId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteWorkspaceImageAsync(array $args = [])
@@ -309,7 +461,7 @@ use Aws\AwsClient;
  *     ApplicationIds?: list<string>,
  *     ComputeTypeNames?: list<'GENERALPURPOSE_4XLARGE'|'GENERALPURPOSE_8XLARGE'|'GRAPHICS'|'GRAPHICSPRO'|'GRAPHICSPRO_G4DN'|'GRAPHICS_G4DN'|'GRAPHICS_G6F_2XLARGE'|'GRAPHICS_G6F_4XLARGE'|'GRAPHICS_G6F_LARGE'|'GRAPHICS_G6F_XLARGE'|'GRAPHICS_G6_16XLARGE'|'GRAPHICS_G6_2XLARGE'|'GRAPHICS_G6_4XLARGE'|'GRAPHICS_G6_8XLARGE'|'GRAPHICS_G6_XLARGE'|'GRAPHICS_G7_12XLARGE'|'GRAPHICS_G7_2XLARGE'|'GRAPHICS_G7_4XLARGE'|'GRAPHICS_G7_8XLARGE'|'GRAPHICS_GR6F_4XLARGE'|'GRAPHICS_GR6_4XLARGE'|'GRAPHICS_GR6_8XLARGE'|'PERFORMANCE'|'POWER'|'POWERPRO'|'STANDARD'|'VALUE'>,
  *     LicenseType?: 'LICENSED'|'UNLICENSED',
- *     OperatingSystemNames?: list<'AMAZON_LINUX_2'|'RHEL_8'|'ROCKY_8'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025'>,
+ *     OperatingSystemNames?: list<'AMAZON_LINUX_2'|'RHEL_10'|'RHEL_8'|'RHEL_9'|'ROCKY_10'|'ROCKY_8'|'ROCKY_9'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UBUNTU_24_04'|'UBUNTU_26_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025'>,
  *     Owner?: string,
  *     MaxResults?: int,
  *     NextToken?: string,
@@ -320,7 +472,7 @@ use Aws\AwsClient;
  *     ApplicationIds?: list<string>,
  *     ComputeTypeNames?: list<'GENERALPURPOSE_4XLARGE'|'GENERALPURPOSE_8XLARGE'|'GRAPHICS'|'GRAPHICSPRO'|'GRAPHICSPRO_G4DN'|'GRAPHICS_G4DN'|'GRAPHICS_G6F_2XLARGE'|'GRAPHICS_G6F_4XLARGE'|'GRAPHICS_G6F_LARGE'|'GRAPHICS_G6F_XLARGE'|'GRAPHICS_G6_16XLARGE'|'GRAPHICS_G6_2XLARGE'|'GRAPHICS_G6_4XLARGE'|'GRAPHICS_G6_8XLARGE'|'GRAPHICS_G6_XLARGE'|'GRAPHICS_G7_12XLARGE'|'GRAPHICS_G7_2XLARGE'|'GRAPHICS_G7_4XLARGE'|'GRAPHICS_G7_8XLARGE'|'GRAPHICS_GR6F_4XLARGE'|'GRAPHICS_GR6_4XLARGE'|'GRAPHICS_GR6_8XLARGE'|'PERFORMANCE'|'POWER'|'POWERPRO'|'STANDARD'|'VALUE'>,
  *     LicenseType?: 'LICENSED'|'UNLICENSED',
- *     OperatingSystemNames?: list<'AMAZON_LINUX_2'|'RHEL_8'|'ROCKY_8'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025'>,
+ *     OperatingSystemNames?: list<'AMAZON_LINUX_2'|'RHEL_10'|'RHEL_8'|'RHEL_9'|'ROCKY_10'|'ROCKY_8'|'ROCKY_9'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UBUNTU_24_04'|'UBUNTU_26_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025'>,
  *     Owner?: string,
  *     MaxResults?: int,
  *     NextToken?: string,
@@ -450,6 +602,10 @@ use Aws\AwsClient;
  *     NextToken?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result disassociateAccountModels(array $args = [])
+ * @phpstan-method \Aws\Result disassociateAccountModels(array{ModelIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disassociateAccountModelsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disassociateAccountModelsAsync(array{ModelIds?: list<string>, ...} $args = [])
  * @method \Aws\Result disassociateConnectionAlias(array $args = [])
  * @phpstan-method \Aws\Result disassociateConnectionAlias(array{AliasId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disassociateConnectionAliasAsync(array $args = [])
@@ -458,14 +614,38 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result disassociateIpGroups(array{DirectoryId?: string, GroupIds?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disassociateIpGroupsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise disassociateIpGroupsAsync(array{DirectoryId?: string, GroupIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result disassociateWorkspaceAgenticConnectors(array $args = [])
+ * @phpstan-method \Aws\Result disassociateWorkspaceAgenticConnectors(array{WorkspaceId?: string, AgenticConnectorIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disassociateWorkspaceAgenticConnectorsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disassociateWorkspaceAgenticConnectorsAsync(array{WorkspaceId?: string, AgenticConnectorIds?: list<string>, ...} $args = [])
+ * @method \Aws\Result disassociateWorkspaceAgenticContexts(array $args = [])
+ * @phpstan-method \Aws\Result disassociateWorkspaceAgenticContexts(array{WorkspaceId?: string, AgenticContextIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disassociateWorkspaceAgenticContextsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disassociateWorkspaceAgenticContextsAsync(array{WorkspaceId?: string, AgenticContextIds?: list<string>, ...} $args = [])
  * @method \Aws\Result disassociateWorkspaceApplication(array $args = [])
  * @phpstan-method \Aws\Result disassociateWorkspaceApplication(array{WorkspaceId?: string, ApplicationId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disassociateWorkspaceApplicationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise disassociateWorkspaceApplicationAsync(array{WorkspaceId?: string, ApplicationId?: string, ...} $args = [])
+ * @method \Aws\Result disassociateWorkspaceModels(array $args = [])
+ * @phpstan-method \Aws\Result disassociateWorkspaceModels(array{WorkspaceId?: string, ModelIds?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disassociateWorkspaceModelsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disassociateWorkspaceModelsAsync(array{WorkspaceId?: string, ModelIds?: list<string>, ...} $args = [])
  * @method \Aws\Result getAccountLink(array $args = [])
  * @phpstan-method \Aws\Result getAccountLink(array{LinkId?: string, LinkedAccountId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getAccountLinkAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getAccountLinkAsync(array{LinkId?: string, LinkedAccountId?: string, ...} $args = [])
+ * @method \Aws\Result getAgenticAccountSetup(array $args = [])
+ * @phpstan-method \Aws\Result getAgenticAccountSetup(array{...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getAgenticAccountSetupAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getAgenticAccountSetupAsync(array{...} $args = [])
+ * @method \Aws\Result getAgenticContext(array $args = [])
+ * @phpstan-method \Aws\Result getAgenticContext(array{AgenticContextId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getAgenticContextAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getAgenticContextAsync(array{AgenticContextId?: string, ...} $args = [])
+ * @method \Aws\Result getAgenticWorkspaceConfiguration(array $args = [])
+ * @phpstan-method \Aws\Result getAgenticWorkspaceConfiguration(array{WorkspaceId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getAgenticWorkspaceConfigurationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getAgenticWorkspaceConfigurationAsync(array{WorkspaceId?: string, ...} $args = [])
  * @method \Aws\Result importClientBranding(array $args = [])
  * @phpstan-method \Aws\Result importClientBranding(array{
  *     ResourceId?: string,
@@ -638,10 +818,48 @@ use Aws\AwsClient;
  *     MaxResults?: int,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result listAccountModels(array $args = [])
+ * @phpstan-method \Aws\Result listAccountModels(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listAccountModelsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listAccountModelsAsync(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listAgentEnforcedPolicies(array $args = [])
+ * @phpstan-method \Aws\Result listAgentEnforcedPolicies(array{Owner?: 'AMAZON'|'SELF', MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listAgentEnforcedPoliciesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listAgentEnforcedPoliciesAsync(array{Owner?: 'AMAZON'|'SELF', MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listAgenticConnectors(array $args = [])
+ * @phpstan-method \Aws\Result listAgenticConnectors(array{
+ *     ActivationStatus?: 'ACTIVATED'|'ACTIVATION_ERROR'|'DEACTIVATED'|'DEACTIVATION_ERROR'|'PENDING'|'PENDING_DELETE',
+ *     MaxResults?: int,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listAgenticConnectorsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listAgenticConnectorsAsync(array{
+ *     ActivationStatus?: 'ACTIVATED'|'ACTIVATION_ERROR'|'DEACTIVATED'|'DEACTIVATION_ERROR'|'PENDING'|'PENDING_DELETE',
+ *     MaxResults?: int,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result listAgenticContexts(array $args = [])
+ * @phpstan-method \Aws\Result listAgenticContexts(array{ContextType?: 'SKILL'|'STEERING'|'WORKFLOW', MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listAgenticContextsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listAgenticContextsAsync(array{ContextType?: 'SKILL'|'STEERING'|'WORKFLOW', MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listAgenticPersonaConfigurations(array $args = [])
+ * @phpstan-method \Aws\Result listAgenticPersonaConfigurations(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listAgenticPersonaConfigurationsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listAgenticPersonaConfigurationsAsync(array{MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \Aws\Result listAvailableManagementCidrRanges(array $args = [])
  * @phpstan-method \Aws\Result listAvailableManagementCidrRanges(array{ManagementCidrRangeConstraint?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listAvailableManagementCidrRangesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listAvailableManagementCidrRangesAsync(array{ManagementCidrRangeConstraint?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listSupportedModels(array $args = [])
+ * @phpstan-method \Aws\Result listSupportedModels(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listSupportedModelsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listSupportedModelsAsync(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listWorkspaceEnforcedPolicies(array $args = [])
+ * @phpstan-method \Aws\Result listWorkspaceEnforcedPolicies(array{Owner?: 'AMAZON'|'SELF', MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listWorkspaceEnforcedPoliciesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listWorkspaceEnforcedPoliciesAsync(array{Owner?: 'AMAZON'|'SELF', MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \Aws\Result migrateWorkspace(array $args = [])
  * @phpstan-method \Aws\Result migrateWorkspace(array{SourceWorkspaceId?: string, BundleId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise migrateWorkspaceAsync(array $args = [])
@@ -723,6 +941,8 @@ use Aws\AwsClient;
  *         ChangeComputeType?: 'DISABLED'|'ENABLED',
  *         SwitchRunningMode?: 'DISABLED'|'ENABLED',
  *         RebuildWorkspace?: 'DISABLED'|'ENABLED',
+ *         NestedVirtualization?: 'DISABLED'|'ENABLED',
+ *         EnableEndUserAdvisor?: 'DISABLED'|'ENABLED',
  *         ...,
  *     },
  *     ...,
@@ -736,6 +956,8 @@ use Aws\AwsClient;
  *         ChangeComputeType?: 'DISABLED'|'ENABLED',
  *         SwitchRunningMode?: 'DISABLED'|'ENABLED',
  *         RebuildWorkspace?: 'DISABLED'|'ENABLED',
+ *         NestedVirtualization?: 'DISABLED'|'ENABLED',
+ *         EnableEndUserAdvisor?: 'DISABLED'|'ENABLED',
  *         ...,
  *     },
  *     ...,
@@ -838,7 +1060,7 @@ use Aws\AwsClient;
  *         UserVolumeSizeGib?: int,
  *         ComputeTypeName?: 'GENERALPURPOSE_4XLARGE'|'GENERALPURPOSE_8XLARGE'|'GRAPHICS'|'GRAPHICSPRO'|'GRAPHICSPRO_G4DN'|'GRAPHICS_G4DN'|'GRAPHICS_G6F_2XLARGE'|'GRAPHICS_G6F_4XLARGE'|'GRAPHICS_G6F_LARGE'|'GRAPHICS_G6F_XLARGE'|'GRAPHICS_G6_16XLARGE'|'GRAPHICS_G6_2XLARGE'|'GRAPHICS_G6_4XLARGE'|'GRAPHICS_G6_8XLARGE'|'GRAPHICS_G6_XLARGE'|'GRAPHICS_G7_12XLARGE'|'GRAPHICS_G7_2XLARGE'|'GRAPHICS_G7_4XLARGE'|'GRAPHICS_G7_8XLARGE'|'GRAPHICS_GR6F_4XLARGE'|'GRAPHICS_GR6_4XLARGE'|'GRAPHICS_GR6_8XLARGE'|'PERFORMANCE'|'POWER'|'POWERPRO'|'STANDARD'|'VALUE',
  *         Protocols?: list<'PCOIP'|'WSP'>,
- *         OperatingSystemName?: 'AMAZON_LINUX_2'|'RHEL_8'|'ROCKY_8'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025',
+ *         OperatingSystemName?: 'AMAZON_LINUX_2'|'RHEL_10'|'RHEL_8'|'RHEL_9'|'ROCKY_10'|'ROCKY_8'|'ROCKY_9'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UBUNTU_24_04'|'UBUNTU_26_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025',
  *         GlobalAccelerator?: array{Mode?: 'DISABLED'|'ENABLED_AUTO'|'INHERITED', PreferredProtocol?: 'INHERITED'|'NONE'|'TCP', ...},
  *         NestedVirtualizationEnabled?: bool,
  *         ...,
@@ -856,7 +1078,7 @@ use Aws\AwsClient;
  *         UserVolumeSizeGib?: int,
  *         ComputeTypeName?: 'GENERALPURPOSE_4XLARGE'|'GENERALPURPOSE_8XLARGE'|'GRAPHICS'|'GRAPHICSPRO'|'GRAPHICSPRO_G4DN'|'GRAPHICS_G4DN'|'GRAPHICS_G6F_2XLARGE'|'GRAPHICS_G6F_4XLARGE'|'GRAPHICS_G6F_LARGE'|'GRAPHICS_G6F_XLARGE'|'GRAPHICS_G6_16XLARGE'|'GRAPHICS_G6_2XLARGE'|'GRAPHICS_G6_4XLARGE'|'GRAPHICS_G6_8XLARGE'|'GRAPHICS_G6_XLARGE'|'GRAPHICS_G7_12XLARGE'|'GRAPHICS_G7_2XLARGE'|'GRAPHICS_G7_4XLARGE'|'GRAPHICS_G7_8XLARGE'|'GRAPHICS_GR6F_4XLARGE'|'GRAPHICS_GR6_4XLARGE'|'GRAPHICS_GR6_8XLARGE'|'PERFORMANCE'|'POWER'|'POWERPRO'|'STANDARD'|'VALUE',
  *         Protocols?: list<'PCOIP'|'WSP'>,
- *         OperatingSystemName?: 'AMAZON_LINUX_2'|'RHEL_8'|'ROCKY_8'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025',
+ *         OperatingSystemName?: 'AMAZON_LINUX_2'|'RHEL_10'|'RHEL_8'|'RHEL_9'|'ROCKY_10'|'ROCKY_8'|'ROCKY_9'|'UBUNTU_18_04'|'UBUNTU_20_04'|'UBUNTU_22_04'|'UBUNTU_24_04'|'UBUNTU_26_04'|'UNKNOWN'|'WINDOWS_10'|'WINDOWS_11'|'WINDOWS_7'|'WINDOWS_SERVER_2016'|'WINDOWS_SERVER_2019'|'WINDOWS_SERVER_2022'|'WINDOWS_SERVER_2025',
  *         GlobalAccelerator?: array{Mode?: 'DISABLED'|'ENABLED_AUTO'|'INHERITED', PreferredProtocol?: 'INHERITED'|'NONE'|'TCP', ...},
  *         NestedVirtualizationEnabled?: bool,
  *         ...,
@@ -873,9 +1095,15 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise rebootWorkspacesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise rebootWorkspacesAsync(array{RebootWorkspaceRequests?: list<array{WorkspaceId?: string, ...}>, ...} $args = [])
  * @method \Aws\Result rebuildWorkspaces(array $args = [])
- * @phpstan-method \Aws\Result rebuildWorkspaces(array{RebuildWorkspaceRequests?: list<array{WorkspaceId?: string, ...}>, ...} $args = [])
+ * @phpstan-method \Aws\Result rebuildWorkspaces(array{
+ *     RebuildWorkspaceRequests?: list<array{WorkspaceId?: string, SelectedSnapshotTimestamp?: int|string|\DateTimeInterface, ...}>,
+ *     ...,
+ * } $args = [])
  * @method \GuzzleHttp\Promise\Promise rebuildWorkspacesAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise rebuildWorkspacesAsync(array{RebuildWorkspaceRequests?: list<array{WorkspaceId?: string, ...}>, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise rebuildWorkspacesAsync(array{
+ *     RebuildWorkspaceRequests?: list<array{WorkspaceId?: string, SelectedSnapshotTimestamp?: int|string|\DateTimeInterface, ...}>,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result registerWorkspaceDirectory(array $args = [])
  * @phpstan-method \Aws\Result registerWorkspaceDirectory(array{
  *     DirectoryId?: string,
@@ -886,6 +1114,7 @@ use Aws\AwsClient;
  *     WorkspaceDirectoryName?: string,
  *     WorkspaceDirectoryDescription?: string,
  *     UserIdentityType?: 'AWS_DIRECTORY_SERVICE'|'AWS_IAM_IDENTITY_CENTER'|'CUSTOMER_MANAGED',
+ *     WorkspaceOsUserMode?: 'DOMAIN_JOIN'|'ENTRA_JOIN'|'LOCAL_USER'|'SELF_MANAGED',
  *     IdcInstanceArn?: string,
  *     MicrosoftEntraConfig?: array{TenantId?: string, ApplicationConfigSecretArn?: string, ...},
  *     WorkspaceType?: 'PERSONAL'|'POOLS',
@@ -902,6 +1131,7 @@ use Aws\AwsClient;
  *     WorkspaceDirectoryName?: string,
  *     WorkspaceDirectoryDescription?: string,
  *     UserIdentityType?: 'AWS_DIRECTORY_SERVICE'|'AWS_IAM_IDENTITY_CENTER'|'CUSTOMER_MANAGED',
+ *     WorkspaceOsUserMode?: 'DOMAIN_JOIN'|'ENTRA_JOIN'|'LOCAL_USER'|'SELF_MANAGED',
  *     IdcInstanceArn?: string,
  *     MicrosoftEntraConfig?: array{TenantId?: string, ApplicationConfigSecretArn?: string, ...},
  *     WorkspaceType?: 'PERSONAL'|'POOLS',
@@ -913,13 +1143,17 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise rejectAccountLinkInvitationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise rejectAccountLinkInvitationAsync(array{LinkId?: string, ClientToken?: string, ...} $args = [])
  * @method \Aws\Result restoreWorkspace(array $args = [])
- * @phpstan-method \Aws\Result restoreWorkspace(array{WorkspaceId?: string, ...} $args = [])
+ * @phpstan-method \Aws\Result restoreWorkspace(array{WorkspaceId?: string, SelectedSnapshotTimestamp?: int|string|\DateTimeInterface, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise restoreWorkspaceAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise restoreWorkspaceAsync(array{WorkspaceId?: string, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise restoreWorkspaceAsync(array{WorkspaceId?: string, SelectedSnapshotTimestamp?: int|string|\DateTimeInterface, ...} $args = [])
  * @method \Aws\Result revokeIpRules(array $args = [])
  * @phpstan-method \Aws\Result revokeIpRules(array{GroupId?: string, UserRules?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise revokeIpRulesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise revokeIpRulesAsync(array{GroupId?: string, UserRules?: list<string>, ...} $args = [])
+ * @method \Aws\Result startAgenticAccountSetup(array $args = [])
+ * @phpstan-method \Aws\Result startAgenticAccountSetup(array{ClientToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise startAgenticAccountSetupAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise startAgenticAccountSetupAsync(array{ClientToken?: string, ...} $args = [])
  * @method \Aws\Result startWorkspaces(array $args = [])
  * @phpstan-method \Aws\Result startWorkspaces(array{StartWorkspaceRequests?: list<array{WorkspaceId?: string, ...}>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise startWorkspacesAsync(array $args = [])
@@ -948,6 +1182,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result terminateWorkspacesPoolSession(array{SessionId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise terminateWorkspacesPoolSessionAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise terminateWorkspacesPoolSessionAsync(array{SessionId?: string, ...} $args = [])
+ * @method \Aws\Result updateAgenticConnectorActivationStatus(array $args = [])
+ * @phpstan-method \Aws\Result updateAgenticConnectorActivationStatus(array{AgenticConnectorId?: string, ActivationStatus?: 'ACTIVATED'|'DEACTIVATED', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateAgenticConnectorActivationStatusAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateAgenticConnectorActivationStatusAsync(array{AgenticConnectorId?: string, ActivationStatus?: 'ACTIVATED'|'DEACTIVATED', ...} $args = [])
  * @method \Aws\Result updateConnectClientAddIn(array $args = [])
  * @phpstan-method \Aws\Result updateConnectClientAddIn(array{AddInId?: string, ResourceId?: string, Name?: string, URL?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateConnectClientAddInAsync(array $args = [])

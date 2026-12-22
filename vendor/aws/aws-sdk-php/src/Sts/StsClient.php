@@ -10,7 +10,6 @@ use Aws\Middleware;
 use Aws\Result;
 use Aws\Retry\ConfigurationInterface as RetryConfigurationInterface;
 use Aws\Retry\ConfigurationProvider as RetryConfigurationProvider;
-use Aws\Retry\V3\OptIn as NewRetriesOptIn;
 use Aws\Retry\V3\RetryMiddleware as RetryV3Middleware;
 use Aws\RetryMiddleware;
 use Aws\Sts\RegionalEndpoints\ConfigurationProvider;
@@ -126,6 +125,10 @@ use Aws\Sts\RegionalEndpoints\ConfigurationProvider;
  * @phpstan-method \Aws\Result getCallerIdentity(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getCallerIdentityAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getCallerIdentityAsync(array{...} $args = [])
+ * @method \Aws\Result getCertificate(array $args = [])
+ * @phpstan-method \Aws\Result getCertificate(array{CertificateSigningRequest?: string, MaxDurationSeconds?: int, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getCertificateAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getCertificateAsync(array{CertificateSigningRequest?: string, MaxDurationSeconds?: int, ...} $args = [])
  * @method \Aws\Result getDelegatedAccessToken(array $args = [])
  * @phpstan-method \Aws\Result getDelegatedAccessToken(array{TradeInToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getDelegatedAccessTokenAsync(array $args = [])
@@ -150,16 +153,39 @@ use Aws\Sts\RegionalEndpoints\ConfigurationProvider;
  *     MinimumSessionTokenSize?: int,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result getScopedCredentials(array $args = [])
+ * @phpstan-method \Aws\Result getScopedCredentials(array{
+ *     Policy?: string,
+ *     DurationSeconds?: int,
+ *     MinimumSessionTokenSize?: int,
+ *     ScopedSessionDescription?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise getScopedCredentialsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getScopedCredentialsAsync(array{
+ *     Policy?: string,
+ *     DurationSeconds?: int,
+ *     MinimumSessionTokenSize?: int,
+ *     ScopedSessionDescription?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result getSessionToken(array $args = [])
  * @phpstan-method \Aws\Result getSessionToken(array{DurationSeconds?: int, SerialNumber?: string, TokenCode?: string, MinimumSessionTokenSize?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getSessionTokenAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getSessionTokenAsync(array{DurationSeconds?: int, SerialNumber?: string, TokenCode?: string, MinimumSessionTokenSize?: int, ...} $args = [])
+ * @method \Aws\Result getTrustBundles(array $args = [])
+ * @phpstan-method \Aws\Result getTrustBundles(array{ProviderArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getTrustBundlesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getTrustBundlesAsync(array{ProviderArn?: string, ...} $args = [])
  * @method \Aws\Result getWebIdentityToken(array $args = [])
  * @phpstan-method \Aws\Result getWebIdentityToken(array{
  *     Audience?: list<string>,
  *     DurationSeconds?: int,
  *     SigningAlgorithm?: string,
+ *     Scope?: string,
+ *     SubjectMode?: 'AWSIdentity'|'OriginIdentity',
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     TokenType?: 'AWSIdentity'|'JWT_SVID',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise getWebIdentityTokenAsync(array $args = [])
@@ -167,7 +193,28 @@ use Aws\Sts\RegionalEndpoints\ConfigurationProvider;
  *     Audience?: list<string>,
  *     DurationSeconds?: int,
  *     SigningAlgorithm?: string,
+ *     Scope?: string,
+ *     SubjectMode?: 'AWSIdentity'|'OriginIdentity',
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     TokenType?: 'AWSIdentity'|'JWT_SVID',
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result issueWorkloadIdentityContext(array $args = [])
+ * @phpstan-method \Aws\Result issueWorkloadIdentityContext(array{
+ *     WorkloadIdentityTemplateArn?: string,
+ *     AttestationDocument?: string,
+ *     TargetRoleArn?: string,
+ *     DurationSeconds?: int,
+ *     SessionDurationSeconds?: int,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise issueWorkloadIdentityContextAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise issueWorkloadIdentityContextAsync(array{
+ *     WorkloadIdentityTemplateArn?: string,
+ *     AttestationDocument?: string,
+ *     TargetRoleArn?: string,
+ *     DurationSeconds?: int,
+ *     SessionDurationSeconds?: int,
  *     ...,
  * } $args = [])
  */
@@ -208,19 +255,12 @@ class StsClient extends AwsClient
     public static function getArguments()
     {
         $args = parent::getArguments();
-        // Off-path STS keeps the default ClientResolver retry handling. The
-        // override below adds IDPCommunicationError as a transient error and
-        // is only registered when the AWS_NEW_RETRIES_2026 flag is on.
-        if (NewRetriesOptIn::isEnabled()) {
-            $args['retries']['fn'] = [__CLASS__, '_applyRetryConfig'];
-        }
+        // Adds IDPCommunicationError as a transient error.
+        $args['retries']['fn'] = [__CLASS__, '_applyRetryConfig'];
         return $args;
     }
 
-    /**
-     * @internal Only invoked when AWS_NEW_RETRIES_2026=true. The off-path
-     *           uses the default ClientResolver::_apply_retries.
-     */
+    /** @internal */
     public static function _applyRetryConfig(
         $value,
         array &$args,

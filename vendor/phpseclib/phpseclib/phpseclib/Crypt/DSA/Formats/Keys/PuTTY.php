@@ -22,14 +22,13 @@ namespace phpseclib4\Crypt\DSA\Formats\Keys;
 
 use phpseclib4\Common\Functions\Strings;
 use phpseclib4\Crypt\Common\Formats\Keys\PuTTY as Progenitor;
-use phpseclib4\Exception\{LengthException, UnexpectedValueException};
+use phpseclib4\Exception\LengthException;
 use phpseclib4\Math\BigInteger;
 
 /**
  * PuTTY Formatted DSA Key Handler
  *
  * @author  Jim Wigginton <terrafrost@php.net>
- * @psalm-api
  */
 abstract class PuTTY extends Progenitor
 {
@@ -47,6 +46,23 @@ abstract class PuTTY extends Progenitor
 
     /**
      * Break a public or private key down into its constituent components
+     *
+     * @return array{
+     *     p: BigInteger,
+     *     q: BigInteger,
+     *     g: BigInteger,
+     *     y: BigInteger,
+     *     x: BigInteger,
+     *     comment: string,
+     *     ...<array-key, string>
+     * }|array{
+     *     p: BigInteger,
+     *     q: BigInteger,
+     *     g: BigInteger,
+     *     y: BigInteger,
+     *     comment: string,
+     *     ...<array-key, string>
+     * }
      */
     public static function load(
         #[\SensitiveParameter] string $key,
@@ -67,7 +83,7 @@ abstract class PuTTY extends Progenitor
         [$p, $q, $g, $y] = Strings::unpackSSH2('iiii', $public);
         [$x] = Strings::unpackSSH2('i', $private);
 
-        return compact('p', 'q', 'g', 'y', 'x', 'comment');
+        return ['p' => $p, 'q' => $q, 'g' => $g, 'y' => $y, 'x' => $x, 'comment' => $comment];
     }
 
     /**

@@ -9,12 +9,13 @@
  */
 namespace PHPUnit\TextUI;
 
-use function mt_srand;
 use PHPUnit\Event;
 use PHPUnit\Framework\TestSuite;
 use PHPUnit\Runner\ExecutionOrder\ReorderPipeline;
+use PHPUnit\Runner\RandomNumberGeneratorSeeder;
 use PHPUnit\Runner\TestRunHistory\TestRunHistory;
 use PHPUnit\Runner\TestSuiteSorter;
+use PHPUnit\Runner\TimeLimit\TimeLimitHandler;
 use PHPUnit\TextUI\Configuration\Configuration;
 use Throwable;
 
@@ -40,9 +41,7 @@ final class TestRunner
         try {
             $this->emitter->testRunnerStarted();
 
-            if ($configuration->executionOrder() === TestSuiteSorter::ORDER_RANDOMIZED) {
-                mt_srand($configuration->randomOrderSeed());
-            }
+            new RandomNumberGeneratorSeeder($configuration)->seed();
 
             $testRunHistory->load();
 
@@ -50,6 +49,7 @@ final class TestRunner
                 $configuration->executionOrder(),
                 $configuration->executionOrderDefects(),
                 $configuration->resolveDependencies(),
+                $configuration->randomSeed(),
             );
 
             if (!$pipeline->isEmpty()) {
@@ -70,6 +70,10 @@ final class TestRunner
             );
 
             $suite->run();
+
+            // the time limit may have been exceeded without a test having
+            // been started or finished after that
+            TimeLimitHandler::check();
 
             $this->emitter->testRunnerExecutionFinished();
             $this->emitter->testRunnerFinished();

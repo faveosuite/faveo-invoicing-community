@@ -46,10 +46,13 @@ class ServiceProvider extends BaseServiceProvider
         // We do not want these settings to hit the PHP SDK because they are Laravel specific and the PHP SDK will throw errors
         'tracing',
         'breadcrumbs',
+        'crons',
         // We resolve the integrations through the container later, so we initially do not pass it to the SDK yet
         'integrations',
         // We have this setting to allow us to capture the .env LOG_LEVEL for the sentry_logs channel
         'logs_channel_level',
+        // Set by a coding agent once it has been through SETUP_CHECKLIST.md
+        'agent_setup_complete',
         // This is kept for backwards compatibility and can be dropped in a future breaking release
         'breadcrumbs.sql_bindings',
 
@@ -82,6 +85,7 @@ class ServiceProvider extends BaseServiceProvider
         Features\ConsoleSchedulingIntegration::class,
         Features\AiIntegration::class,
         Features\ClassificationIntegration::class,
+        Features\AgentHintIntegration::class,
     ];
 
     /**
@@ -396,6 +400,13 @@ class ServiceProvider extends BaseServiceProvider
                             return false;
                         }
 
+                        // We also remove the default transaction integration so it can be readded
+                        // after our own integration. This way the route name set by Laravel takes
+                        // precedence over the fallbacks of the SDK
+                        if ($integration instanceof SdkIntegration\TransactionIntegration) {
+                            return false;
+                        }
+
                         return true;
                     });
 
@@ -413,6 +424,10 @@ class ServiceProvider extends BaseServiceProvider
                     ],
                     $userIntegrations
                 );
+
+                if ($options->hasDefaultIntegrations()) {
+                    $integrations[] = new SdkIntegration\TransactionIntegration;
+                }
 
                 if (\is_callable($userIntegrationOption)) {
                     return $userIntegrationOption($integrations);

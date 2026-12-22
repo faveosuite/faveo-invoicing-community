@@ -507,6 +507,7 @@ use Aws\AwsClient;
  *         dataset?: array{datasetId?: string, trimSettings?: array, exportDataTypes?: list<'ANNOTATION'|'TELEMETRY'|'VIDEO'>, ...},
  *         ...,
  *     },
+ *     jobName?: string,
  *     errorReportLocation?: array{s3Uri?: string, ...},
  *     ...,
  * } $args = [])
@@ -520,6 +521,7 @@ use Aws\AwsClient;
  *         dataset?: array{datasetId?: string, trimSettings?: array, exportDataTypes?: list<'ANNOTATION'|'TELEMETRY'|'VIDEO'>, ...},
  *         ...,
  *     },
+ *     jobName?: string,
  *     errorReportLocation?: array{s3Uri?: string, ...},
  *     ...,
  * } $args = [])
@@ -583,6 +585,7 @@ use Aws\AwsClient;
  *     pipelineName?: string,
  *     description?: string,
  *     environmentVariables?: array<string, string>,
+ *     artifactsPersistenceConfiguration?: array{failedExecutionRetentionInHours?: int, ...},
  *     computations?: list<array{
  *         computeNodeName?: string,
  *         taskName?: string,
@@ -600,6 +603,7 @@ use Aws\AwsClient;
  *     pipelineName?: string,
  *     description?: string,
  *     environmentVariables?: array<string, string>,
+ *     artifactsPersistenceConfiguration?: array{failedExecutionRetentionInHours?: int, ...},
  *     computations?: list<array{
  *         computeNodeName?: string,
  *         taskName?: string,
@@ -801,6 +805,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deletePipeline(array{workspaceName?: string, pipelineName?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deletePipelineAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deletePipelineAsync(array{workspaceName?: string, pipelineName?: string, ...} $args = [])
+ * @method \Aws\Result deletePipelineExecutionArtifacts(array $args = [])
+ * @phpstan-method \Aws\Result deletePipelineExecutionArtifacts(array{workspaceName?: string, pipelineName?: string, pipelineExecutionId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deletePipelineExecutionArtifactsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deletePipelineExecutionArtifactsAsync(array{workspaceName?: string, pipelineName?: string, pipelineExecutionId?: string, ...} $args = [])
  * @method \Aws\Result deletePortal(array $args = [])
  * @phpstan-method \Aws\Result deletePortal(array{portalId?: string, clientToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deletePortalAsync(array $args = [])
@@ -1571,6 +1579,24 @@ use Aws\AwsClient;
  *     disallowIngestNullNaN?: bool,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result redrivePipelineExecution(array $args = [])
+ * @phpstan-method \Aws\Result redrivePipelineExecution(array{
+ *     workspaceName?: string,
+ *     pipelineName?: string,
+ *     pipelineExecutionId?: string,
+ *     computeNodeNames?: list<string>,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise redrivePipelineExecutionAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise redrivePipelineExecutionAsync(array{
+ *     workspaceName?: string,
+ *     pipelineName?: string,
+ *     pipelineExecutionId?: string,
+ *     computeNodeNames?: list<string>,
+ *     clientToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result startPipelineExecution(array $args = [])
  * @phpstan-method \Aws\Result startPipelineExecution(array{
  *     workspaceName?: string,
@@ -1578,6 +1604,7 @@ use Aws\AwsClient;
  *     executionEnvironmentVariableOverrides?: array{global?: array<string, string>, computeNodes?: array<string, array<string, string>>, ...},
  *     executionMountOverrides?: array{computeNodes?: array<string, list<array>>, ...},
  *     executionPriority?: int,
+ *     executionArtifactsPersistenceConfigurationOverrides?: array{failedExecutionRetentionInHours?: int, ...},
  *     clientToken?: string,
  *     ...,
  * } $args = [])
@@ -1588,6 +1615,7 @@ use Aws\AwsClient;
  *     executionEnvironmentVariableOverrides?: array{global?: array<string, string>, computeNodes?: array<string, array<string, string>>, ...},
  *     executionMountOverrides?: array{computeNodes?: array<string, list<array>>, ...},
  *     executionPriority?: int,
+ *     executionArtifactsPersistenceConfigurationOverrides?: array{failedExecutionRetentionInHours?: int, ...},
  *     clientToken?: string,
  *     ...,
  * } $args = [])
@@ -1891,6 +1919,7 @@ use Aws\AwsClient;
  *     pipelineName?: string,
  *     description?: string,
  *     environmentVariables?: array<string, string>,
+ *     artifactsPersistenceConfiguration?: array{failedExecutionRetentionInHours?: int, ...},
  *     computations?: list<array{
  *         computeNodeName?: string,
  *         taskName?: string,
@@ -1906,6 +1935,7 @@ use Aws\AwsClient;
  *     pipelineName?: string,
  *     description?: string,
  *     environmentVariables?: array<string, string>,
+ *     artifactsPersistenceConfiguration?: array{failedExecutionRetentionInHours?: int, ...},
  *     computations?: list<array{
  *         computeNodeName?: string,
  *         taskName?: string,

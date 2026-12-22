@@ -22,7 +22,7 @@ declare(strict_types=1);
 namespace phpseclib4\Crypt\DH\Formats\Keys;
 
 use phpseclib4\Crypt\Common\Formats\Keys\PKCS8 as Progenitor;
-use phpseclib4\Exception\{InvalidArgumentException, UnexpectedValueException};
+use phpseclib4\Exception\UnexpectedValueException;
 use phpseclib4\File\ASN1;
 use phpseclib4\File\ASN1\Maps;
 use phpseclib4\Math\BigInteger;
@@ -31,7 +31,6 @@ use phpseclib4\Math\BigInteger;
  * PKCS#8 Formatted DH Key Handler
  *
  * @author  Jim Wigginton <terrafrost@php.net>
- * @psalm-api
  */
 abstract class PKCS8 extends Progenitor
 {
@@ -70,7 +69,7 @@ abstract class PKCS8 extends Progenitor
         }
 
         $decoded = ASN1::decodeBER($key[$type . 'Algorithm']['parameters']->value);
-        $components = ASN1::map($decoded, Maps\DHParameter::MAP)->toArray();
+        $components = ASN1::map($decoded, Maps\DHParameter::MAP)->toArray(); // @phpstan-ignore method.notFound
 
         $decoded = ASN1::decodeBER((string) $key[$type]);
         if (!$decoded['content'] instanceof BigInteger) {
@@ -83,13 +82,11 @@ abstract class PKCS8 extends Progenitor
 
     /**
      * Convert a private key to the appropriate format.
-     *
-     * @psalm-suppress PossiblyUnusedParam
      */
     public static function savePrivateKey(
         BigInteger $prime,
         BigInteger $base,
-        BigInteger $privateKey,
+        #[\SensitiveParameter] BigInteger $privateKey,
         BigInteger $publicKey,
         #[\SensitiveParameter] ?string $password = null,
         array $options = []

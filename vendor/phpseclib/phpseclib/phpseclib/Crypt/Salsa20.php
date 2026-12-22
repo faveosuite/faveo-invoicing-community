@@ -80,6 +80,24 @@ class Salsa20 extends StreamCipher
     }
 
     /**
+     * Sets the key length.
+     *
+     * SymmetricKey::setPassword() relies on this to reject derived key lengths it can't use before doing any work.
+     */
+    public function setKeyLength(int $length): void
+    {
+        switch ($length) {
+            case 128:
+            case 256:
+                break;
+            default:
+                throw new LengthException('Key size of ' . $length . ' bits is not supported by this algorithm. Only keys of sizes 128 or 256 bits are supported');
+        }
+
+        parent::setKeyLength($length);
+    }
+
+    /**
      * Sets the key.
      */
     public function setKey(#[\SensitiveParameter] string $key): void
@@ -134,8 +152,9 @@ class Salsa20 extends StreamCipher
         }
 
         $c = clone $this;
-        $c->setCounter(0);
         $c->usePoly1305 = false;
+        $c->changed = true;
+        $c->setCounter(0);
         $block = $c->encrypt(str_repeat("\0", 256));
         $this->setPoly1305Key(substr($block, 0, 32));
 
@@ -222,6 +241,7 @@ class Salsa20 extends StreamCipher
      */
     public function encrypt(#[\SensitiveParameter] string $plaintext): string
     {
+        $this->setup();
         $ciphertext = $this->crypt($plaintext, self::ENCRYPT);
         if (isset($this->poly1305Key)) {
             $this->newtag = $this->poly1305($ciphertext);
@@ -241,12 +261,13 @@ class Salsa20 extends StreamCipher
      */
     public function decrypt(string $ciphertext): string
     {
+        $this->setup();
         if (isset($this->poly1305Key)) {
             if (!isset($this->oldtag)) {
                 throw new InvalidStateException('Authentication Tag has not been set - call setTag() first');
             }
             $newtag = $this->poly1305($ciphertext);
-            if ($this->oldtag != substr($newtag, 0, strlen($this->oldtag))) {
+            if (!hash_equals(substr($newtag, 0, strlen($this->oldtag)), $this->oldtag)) {
                 $this->oldtag = null;
                 throw new BadDecryptionException('Derived authentication tag and supplied authentication tag do not match');
             }
@@ -280,9 +301,8 @@ class Salsa20 extends StreamCipher
      * @see self::decrypt()
      * @see self::encrypt()
      */
-    private function crypt(string $text, int $mode): string
+    private function crypt(#[\SensitiveParameter] string $text, int $mode): string
     {
-        $this->setup();
         if (!$this->continuousBuffer) {
             if ($this->engine == self::ENGINE_OPENSSL) {
                 $iv = pack('V', $this->counter) . $this->p2;

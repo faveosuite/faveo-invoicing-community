@@ -4,7 +4,6 @@ namespace App\Plugins\Zoho\Controllers\Api;
 
 use App\Plugins\Zoho\Models\ZohoOAuthClient;
 use App\Plugins\Zoho\Models\ZohoOAuthToken;
-use Illuminate\Support\Arr;
 
 class ZohoAccessToken
 {
@@ -60,7 +59,7 @@ class ZohoAccessToken
             $refreshToken
         );
 
-        if (Arr::get($response, 'access_token') === null) {
+        if (! isset($response['access_token'])) {
             return null;
         }
 

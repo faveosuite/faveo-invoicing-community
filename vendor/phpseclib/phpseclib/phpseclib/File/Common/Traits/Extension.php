@@ -31,7 +31,7 @@ trait Extension
 {
     private static function getMapping(string $extnId): array|bool|null
     {
-        if (isset(self::$extensions[$extnId])) {
+        if (isset(self::$extensions[$extnId])) { // @phpstan-ignore staticProperty.notFound (The extension registry is optional on trait consumers; isset treats an absent registry as unregistered.)
             return self::$extensions[$extnId];
         }
 
@@ -95,6 +95,9 @@ trait Extension
         };
     }
 
+    /**
+     * @param 'id-ce-subjectAltName'|'id-ce-issuerAltName'|'id-ce-authorityKeyIdentifier'|'id-pe-authorityInfoAccess'|'id-ce-cRLDistributionPoints' $id
+     */
     private static function getPathToIPAddress(string $id): string
     {
         return match ($id) {
@@ -110,82 +113,82 @@ trait Extension
     public static function mapInExtensions(Constructed $ext): void
     {
         ASN1::disableCacheInvalidation();
-
-        $extnId = "$ext[extnId]";
-
-        $map = self::getMapping($extnId);
-
-        $rules = [];
-        switch ($extnId) {
-            case 'id-ce-certificatePolicies':
-                $rules['*']['policyQualifiers']['*'] = function (Constructed $el): void {
-                    if ("$el[policyQualifierId]" == 'id-qt-unotice' && $el['qualifier'] instanceof ASN1\Element) {
-                        $el['qualifier'] = ASN1::map(ASN1::decodeBER($el['qualifier']->getEncoded()), Maps\UserNotice::MAP);
-                    }
-                    // in theory id-qt-cps maps to Maps\CPSuri::MAP but since id-qt-cps isn't a constructed type it will have
-                    // already been decoded to a string by the time it gets back aroud to map() and we don't want to
-                    // decode it again
-                };
-                break;
-            // see https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.10
-            case 'id-ce-nameConstraints':
-                $rules['permittedSubtrees']['*']['base'] = $rules['excludedSubtrees']['*']['base'] = function (Choice $el): void {
-                    if (isset($el['iPAddress'])) {
-                        $ip = (string) $el['iPAddress'];
-                        $size = strlen($ip) >> 1;
-                        $mask = substr($ip, $size);
-                        $ip = substr($ip, 0, $size);
-                        $el['iPAddress'] = [inet_ntop($ip), inet_ntop($mask)];
-                    }
-                };
-                break;
-            // see https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.6
-            case 'id-ce-subjectAltName':
-            case 'id-ce-issuerAltName':
-            case 'id-ce-authorityKeyIdentifier':
-            case 'id-pe-authorityInfoAccess':
-            case 'id-ce-cRLDistributionPoints':
-                $path = self::getPathToIPAddress($extnId);
-                $rule = &Arrays::subArray($rules, $path, true);
-                // pretty much every $extnId requires Choice, save for id-pe-authorityInfoAccess,
-                // which needs Constructed
-                $rule = function (Choice|Constructed $el): void {
-                    if (isset($el['iPAddress'])) {
-                        $el['iPAddress'] = inet_ntop("$el[iPAddress]");
-                    }
-                };
-                break;
-            case 'id-pe-qcStatements':
-                $rules['*'] = function (Constructed $el): void {
-                    if ("$el[statementId]" == 'id-etsi-qcs-QcLimitValue' && $el['qualifier'] instanceof ASN1\Element) {
-                        $el['statementInfo'] = ASN1::map(ASN1::decodeBER($el['statementInfo']->getEncoded()), Maps\QcEuLimitValue::MAP);
-                    }
-                };
-        }
-
-        if ($map === true) {
-            $map = ['type' => ASN1::TYPE_ANY];
-        }
-
         try {
-            if (isset($map)) {
-                $ext['extnValue'] = ASN1::map(ASN1::decodeBER((string) $ext['extnValue']), $map, $rules);
-                if ($ext['extnValue'] instanceof Constructed) {
-                    $ext['extnValue']->parent = $ext;
-                    $ext['extnValue']->depth = $ext->depth + 1;
-                    $ext['extnValue']->key = 'extnValue';
-                }
-            } else {
-                $temp = ASN1::decodeBER((string) $ext['extnValue']);
-                $ext['extnValue'] = is_array($temp) && $temp['content'] instanceof Constructed ?
-                    new Element($ext['extnValue']->value) :
-                    $temp;
-            }
-        } catch (\Exception $e) {
-            $ext['extnValue'] = new Element($ext['extnValue']->value);
-        }
+            $extnId = "$ext[extnId]";
 
-        ASN1::enableCacheInvalidation();
+            $map = self::getMapping($extnId);
+
+            $rules = [];
+            switch ($extnId) {
+                case 'id-ce-certificatePolicies':
+                    $rules['*']['policyQualifiers']['*'] = function (Constructed $el): void {
+                        if ("$el[policyQualifierId]" == 'id-qt-unotice' && $el['qualifier'] instanceof ASN1\Element) {
+                            $el['qualifier'] = ASN1::map(ASN1::decodeBER($el['qualifier']->getEncoded()), Maps\UserNotice::MAP);
+                        }
+                        // in theory id-qt-cps maps to Maps\CPSuri::MAP but since id-qt-cps isn't a constructed type it will have
+                        // already been decoded to a string by the time it gets back around to map() and we don't want to
+                        // decode it again
+                    };
+                    break;
+                // see https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.10
+                case 'id-ce-nameConstraints':
+                    $rules['permittedSubtrees']['*']['base'] = $rules['excludedSubtrees']['*']['base'] = function (Choice $el): void {
+                        // an address and a mask, IPv4 or IPv6; anything else stays an OCTET STRING
+                        if (isset($el['iPAddress']) && in_array(strlen((string) $el['iPAddress']), [8, 32])) {
+                            $ip = (string) $el['iPAddress'];
+                            $size = strlen($ip) >> 1;
+                            $mask = substr($ip, $size);
+                            $ip = substr($ip, 0, $size);
+                            $el['iPAddress'] = [inet_ntop($ip), inet_ntop($mask)];
+                        }
+                    };
+                    break;
+                // see https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.6
+                case 'id-ce-subjectAltName':
+                case 'id-ce-issuerAltName':
+                case 'id-ce-authorityKeyIdentifier':
+                case 'id-pe-authorityInfoAccess':
+                case 'id-ce-cRLDistributionPoints':
+                    $path = self::getPathToIPAddress($extnId);
+                    $rule = &Arrays::subArray($rules, $path, true);
+                    // pretty much every $extnId requires Choice, save for id-pe-authorityInfoAccess,
+                    // which needs Constructed
+                    $rule = function (Choice|Constructed $el): void {
+                        // IPv4 or IPv6; anything else stays an OCTET STRING (inet_ntop would give false)
+                        if (isset($el['iPAddress']) && in_array(strlen("$el[iPAddress]"), [4, 16])) {
+                            $el['iPAddress'] = inet_ntop("$el[iPAddress]");
+                        }
+                    };
+                    break;
+                case 'id-pe-qcStatements':
+                    $rules['*'] = function (Constructed $el): void {
+                        if ("$el[statementId]" == 'id-etsi-qcs-QcLimitValue' && $el['qualifier'] instanceof ASN1\Element) {
+                            $el['statementInfo'] = ASN1::map(ASN1::decodeBER($el['statementInfo']->getEncoded()), Maps\QcEuLimitValue::MAP);
+                        }
+                    };
+            }
+
+            if ($map === true) {
+                $map = ['type' => ASN1::TYPE_ANY];
+            }
+
+            try {
+                if (isset($map)) {
+                    $ext['extnValue'] = ASN1::map(ASN1::decodeBER((string) $ext['extnValue']), $map, $rules);
+                    if ($ext['extnValue'] instanceof Constructed) {
+                        $ext['extnValue']->parent = $ext;
+                        $ext['extnValue']->depth = $ext->depth + 1;
+                        $ext['extnValue']->key = 'extnValue';
+                    }
+                } else {
+                    $ext['extnValue'] = new Element($ext['extnValue']->value);
+                }
+            } catch (\Exception) {
+                $ext['extnValue'] = new Element($ext['extnValue']->value);
+            }
+        } finally {
+            ASN1::enableCacheInvalidation();
+        }
     }
 
     private static function mapOutExtensionsHelper(array|Constructed|Element &$extensions): void
@@ -222,7 +225,7 @@ trait Extension
                     $oldValue = $value instanceof Constructed ? $value->toArray() : $value;
                     $path = self::getPathToIPAddress($id);
                     Arrays::subArrayMapWithWildcards($value, $path, function (Choice|Element|array $val): Choice|Element|array {
-                        if ($val instanceof Element || !isset($val['iPAddress'])) {
+                        if ($val instanceof Element || !isset($val['iPAddress']) || $val['iPAddress'] instanceof OctetString) {
                             return $val;
                         }
                         return new Choice('iPAddress', new OctetString(inet_pton("$val[iPAddress]")));
@@ -233,7 +236,9 @@ trait Extension
                     $paths = ['permittedSubtrees/*/base', 'excludedSubtrees/*/base'];
                     foreach ($paths as $path) {
                         Arrays::subArrayMapWithWildcards($value, $path, function (Choice|Element|array $val): Choice|Element|array {
-                            if ($val instanceof Element || !isset($val['iPAddress'])) {
+                            // an is_array() check is done here vs the instanceof OctetString check that's done above because
+                            // this extension, uniquely, has an IP address and a subnet mask that can be denoted as an array
+                            if ($val instanceof Element || !isset($val['iPAddress']) || !is_array($val['iPAddress'])) {
                                 return $val;
                             }
                             return new Choice('iPAddress', new OctetString(inet_pton($val['iPAddress'][0]) . inet_pton($val['iPAddress'][1])));
@@ -260,10 +265,8 @@ trait Extension
                 case 'id-pe-qcStatements':
                     $oldValue = $value instanceof Constructed ? $value->toArray() : $value;
                     $path = '*';
-                    /** @psalm-suppress InvalidReturnType */
-                    Arrays::subArrayMapWithWildcards($value, $path, function (Choice|Element|array $val): Constructed|Element|array {
+                    Arrays::subArrayMapWithWildcards($value, $path, function (Choice|Element|array $val): Choice|Element|array {
                         if ($val instanceof Element || "$val[statementId]" != 'id-etsi-qcs-QcLimitValue') {
-                            /** @psalm-suppress InvalidReturnStatement */
                             return $val;
                         }
                         if ($val instanceof BaseType) {
@@ -273,7 +276,6 @@ trait Extension
                             $val['statementInfo'] = ASN1::map(ASN1::decodeBER($temp), Maps\QcEuLimitValue::MAP);
                         }
                         $val['statementInfo']->enableForcedCache();
-                        /** @psalm-suppress InvalidReturnStatement */
                         return $val;
                     });
             }

@@ -75,7 +75,8 @@ class DealProductRequestBody implements ModelInterface, ArrayAccess, JsonSeriali
         'is_enabled' => 'bool',
         'tax_method' => 'string',
         'discount_type' => 'string',
-        'product_variation_id' => 'int'
+        'product_variation_id' => 'int',
+        'custom_fields' => 'array<string,object>'
     ];
 
     /**
@@ -95,7 +96,8 @@ class DealProductRequestBody implements ModelInterface, ArrayAccess, JsonSeriali
         'is_enabled' => null,
         'tax_method' => null,
         'discount_type' => null,
-        'product_variation_id' => null
+        'product_variation_id' => null,
+        'custom_fields' => null
     ];
 
     /**
@@ -138,7 +140,8 @@ class DealProductRequestBody implements ModelInterface, ArrayAccess, JsonSeriali
         'is_enabled' => 'is_enabled',
         'tax_method' => 'tax_method',
         'discount_type' => 'discount_type',
-        'product_variation_id' => 'product_variation_id'
+        'product_variation_id' => 'product_variation_id',
+        'custom_fields' => 'custom_fields'
     ];
 
     /**
@@ -156,7 +159,8 @@ class DealProductRequestBody implements ModelInterface, ArrayAccess, JsonSeriali
         'is_enabled' => 'setIsEnabled',
         'tax_method' => 'setTaxMethod',
         'discount_type' => 'setDiscountType',
-        'product_variation_id' => 'setProductVariationId'
+        'product_variation_id' => 'setProductVariationId',
+        'custom_fields' => 'setCustomFields'
     ];
 
     /**
@@ -174,7 +178,8 @@ class DealProductRequestBody implements ModelInterface, ArrayAccess, JsonSeriali
         'is_enabled' => 'getIsEnabled',
         'tax_method' => 'getTaxMethod',
         'discount_type' => 'getDiscountType',
-        'product_variation_id' => 'getProductVariationId'
+        'product_variation_id' => 'getProductVariationId',
+        'custom_fields' => 'getCustomFields'
     ];
 
     /**
@@ -290,6 +295,7 @@ class DealProductRequestBody implements ModelInterface, ArrayAccess, JsonSeriali
         $this->container['tax_method'] = $data['tax_method'] ?? null;
         $this->container['discount_type'] = $data['discount_type'] ?? 'percentage';
         $this->container['product_variation_id'] = $data['product_variation_id'] ?? null;
+        $this->container['custom_fields'] = $data['custom_fields'] ?? null;
     }
 
     /**
@@ -592,6 +598,30 @@ class DealProductRequestBody implements ModelInterface, ArrayAccess, JsonSeriali
     public function setProductVariationId($product_variation_id): self
     {
         $this->container['product_variation_id'] = $product_variation_id;
+
+        return $this;
+    }
+
+    /**
+     * Gets custom_fields
+     *
+     * @return array<string,object>|null
+     */
+    public function getCustomFields()
+    {
+        return $this->container['custom_fields'];
+    }
+
+    /**
+     * Sets custom_fields
+     *
+     * @param array<string,object>|null $custom_fields An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to `null`. For multi-option fields (field type `set`), use `null` to clear the selection — sending an empty array `[]` is not supported and will result in a validation error.
+     *
+     * @return self
+     */
+    public function setCustomFields($custom_fields): self
+    {
+        $this->container['custom_fields'] = $custom_fields;
 
         return $this;
     }

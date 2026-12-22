@@ -201,18 +201,22 @@ abstract class Protocol
      *   present, such as cookies [RFC6265].  The format and parsing of
      *   headers is as defined in [RFC2616].
      *
-     * @param string $uri    WebSocket URI, e.g. ws://example.org:8000/chat
-     * @param string $key    16 byte binary string key
-     * @param string $origin Origin of the request
+     * @param string      $uri    WebSocket URI, e.g. ws://example.org:8000/chat
+     * @param string      $key    16 byte binary string key
+     * @param string|null $origin Origin of the request, or null to include none
      */
     public function getRequestHandshake(
         string $uri,
         string $key,
-        string $origin,
+        ?string $origin = null,
         array $headers = []
     ): string {
-        if (!$uri || !$key || !$origin) {
-            throw new InvalidArgumentException('You must supply a URI, key and origin');
+        if (!$uri || !$key) {
+            throw new InvalidArgumentException('You must supply a URI and key');
+        }
+
+        if ('' === $origin) {
+            throw new InvalidArgumentException('The origin must not be empty');
         }
 
         [$scheme, $host, $port, $path, $query] = self::validateUri($uri);
@@ -338,16 +342,22 @@ abstract class Protocol
     protected function getDefaultRequestHeaders(
         string $host,
         string $key,
-        string $origin
+        ?string $origin
     ): array {
-        return [
+        $headers = [
             self::HEADER_HOST => $host,
             self::HEADER_UPGRADE => self::UPGRADE_VALUE,
             self::HEADER_CONNECTION => self::CONNECTION_VALUE,
             self::HEADER_KEY => $key,
-            self::HEADER_ORIGIN => $origin,
-            self::HEADER_VERSION => (string) $this->getVersion(),
         ];
+
+        if (null !== $origin) {
+            $headers[self::HEADER_ORIGIN] = $origin;
+        }
+
+        $headers[self::HEADER_VERSION] = (string) $this->getVersion();
+
+        return $headers;
     }
 
     /**

@@ -12,7 +12,7 @@ use Aws\AwsClient;
  *     name?: string,
  *     description?: string,
  *     rules?: list<array{
- *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
+ *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'DEVICE_TYPE'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
  *         operator?: 'CONTAINS'|'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'IN'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_IN',
  *         value?: string,
  *         ...,
@@ -26,7 +26,7 @@ use Aws\AwsClient;
  *     name?: string,
  *     description?: string,
  *     rules?: list<array{
- *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
+ *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'DEVICE_TYPE'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
  *         operator?: 'CONTAINS'|'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'IN'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_IN',
  *         value?: string,
  *         ...,
@@ -268,7 +268,7 @@ use Aws\AwsClient;
  *         billingMethod?: 'METERED'|'UNMETERED',
  *         environmentVariables?: list<array>,
  *         executionRoleArn?: string,
- *         insightsTypes?: list<'TEST_REPORT'>,
+ *         insightsTypes?: list<'NONE'|'TEST_REPORT'>,
  *         ...,
  *     },
  *     projectArn?: string,
@@ -300,7 +300,7 @@ use Aws\AwsClient;
  *         billingMethod?: 'METERED'|'UNMETERED',
  *         environmentVariables?: list<array>,
  *         executionRoleArn?: string,
- *         insightsTypes?: list<'TEST_REPORT'>,
+ *         insightsTypes?: list<'NONE'|'TEST_REPORT'>,
  *         ...,
  *     },
  *     projectArn?: string,
@@ -379,7 +379,7 @@ use Aws\AwsClient;
  *     arn?: string,
  *     nextToken?: string,
  *     filters?: list<array{
- *         attribute?: 'ARN'|'AVAILABILITY'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
+ *         attribute?: 'ARN'|'AVAILABILITY'|'DEVICE_TYPE'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
  *         operator?: 'CONTAINS'|'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'IN'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_IN',
  *         values?: list<string>,
  *         ...,
@@ -391,7 +391,7 @@ use Aws\AwsClient;
  *     arn?: string,
  *     nextToken?: string,
  *     filters?: list<array{
- *         attribute?: 'ARN'|'AVAILABILITY'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
+ *         attribute?: 'ARN'|'AVAILABILITY'|'DEVICE_TYPE'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
  *         operator?: 'CONTAINS'|'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'IN'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_IN',
  *         values?: list<string>,
  *         ...,
@@ -544,7 +544,7 @@ use Aws\AwsClient;
  *         billingMethod?: 'METERED'|'UNMETERED',
  *         environmentVariables?: list<array>,
  *         executionRoleArn?: string,
- *         insightsTypes?: list<'TEST_REPORT'>,
+ *         insightsTypes?: list<'NONE'|'TEST_REPORT'>,
  *         ...,
  *     },
  *     executionConfiguration?: array{
@@ -585,7 +585,7 @@ use Aws\AwsClient;
  *         billingMethod?: 'METERED'|'UNMETERED',
  *         environmentVariables?: list<array>,
  *         executionRoleArn?: string,
- *         insightsTypes?: list<'TEST_REPORT'>,
+ *         insightsTypes?: list<'NONE'|'TEST_REPORT'>,
  *         ...,
  *     },
  *     executionConfiguration?: array{
@@ -628,7 +628,7 @@ use Aws\AwsClient;
  *     name?: string,
  *     description?: string,
  *     rules?: list<array{
- *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
+ *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'DEVICE_TYPE'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
  *         operator?: 'CONTAINS'|'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'IN'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_IN',
  *         value?: string,
  *         ...,
@@ -643,7 +643,7 @@ use Aws\AwsClient;
  *     name?: string,
  *     description?: string,
  *     rules?: list<array{
- *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
+ *         attribute?: 'APPIUM_VERSION'|'ARN'|'AVAILABILITY'|'DEVICE_TYPE'|'FLEET_TYPE'|'FORM_FACTOR'|'INSTANCE_ARN'|'INSTANCE_LABELS'|'MANUFACTURER'|'MODEL'|'OS_VERSION'|'PLATFORM'|'REMOTE_ACCESS_ENABLED'|'REMOTE_DEBUG_ENABLED',
  *         operator?: 'CONTAINS'|'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'IN'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_IN',
  *         value?: string,
  *         ...,

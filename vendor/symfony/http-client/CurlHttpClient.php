@@ -197,6 +197,10 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             }
 
             foreach ($options['resolve'] as $resolveHost => $ip) {
+                if (null !== $ip && str_starts_with((string) $resolveHost, '-')) {
+                    throw new InvalidArgumentException(\sprintf('Cannot resolve host "%s": curl would read it as the removal of an entry.', $resolveHost));
+                }
+
                 $resolve[] = null === $ip ? "-$resolveHost:$port" : "$resolveHost:$port:$ip";
                 $this->multi->dnsCache->hostnames[$resolveHost] = $ip;
                 $this->multi->dnsCache->removals["-$resolveHost:$port"] = "-$resolveHost:$port";
@@ -249,7 +253,13 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             }
 
             if (\is_resource($body)) {
-                $curlopts[\CURLOPT_READDATA] = $body;
+                // Not CURLOPT_READDATA: curl would then read streams such as php://temp through a FILE* that PHP creates once and that ignores later rewinds
+                $curlopts[\CURLOPT_READFUNCTION] = static fn ($ch, $fd, $length) => false !== ($data = fread($body, $length)) ? $data : '';
+
+                if (\defined('CURLOPT_SEEKFUNCTION') && stream_get_meta_data($body)['seekable']) {
+                    $start = ftell($body);
+                    $curlopts[\CURLOPT_SEEKFUNCTION] = static fn ($ch, $offset, $origin) => \SEEK_SET === $origin && 0 === fseek($body, $start + $offset) ? \CURL_SEEKFUNC_OK : \CURL_SEEKFUNC_CANTSEEK;
+                }
             } else {
                 $curlopts[\CURLOPT_READFUNCTION] = static function ($ch, $fd, $length) use ($body) {
                     static $eof = false;
@@ -326,9 +336,12 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
         }
 
         if (!$pushedResponse) {
+            // The share handle must be created before the handles that use it: PHP destroys newest first what is left
+            // at the end of the request, and libcurl cannot free a share that a handle still uses.
+            $share = ($options['extra']['use_persistent_connections'] ?? false) ? $this->multi->persistentShare : $this->multi->share;
             $ch = curl_init();
             $this->logger?->info(\sprintf('Request: "%s %s"', $method, $url));
-            $curlopts += [\CURLOPT_SHARE => ($options['extra']['use_persistent_connections'] ?? false) ? $this->multi->persistentShare : $this->multi->share];
+            $curlopts += [\CURLOPT_SHARE => $share];
         }
 
         foreach ($curlopts as $opt => $value) {
@@ -341,7 +354,7 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             }
         }
 
-        return $pushedResponse ?? new CurlResponse($this->multi, $ch, $options, $this->logger, $method, self::createRedirectResolver($options, $scheme, $authority, $noProxy), CurlClientState::$curlVersion['version_number'], $url, $ntlmOriginKey);
+        return $pushedResponse ?? new CurlResponse($this->multi, $ch, $options, $this->logger, $method, self::createRedirectResolver($options, $curlopts[\CURLOPT_HTTPHEADER], $scheme, $authority, $noProxy), CurlClientState::$curlVersion['version_number'], $url, $ntlmOriginKey);
     }
 
     public function stream(ResponseInterface|iterable $responses, ?float $timeout = null): ResponseStreamInterface
@@ -350,9 +363,16 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             $responses = [$responses];
         }
 
-        if ($this->multi->handle instanceof \CurlMultiHandle) {
+        if ($this->multi->handle instanceof \CurlMultiHandle && !$this->multi->performing) {
             $active = 0;
-            while (\CURLM_CALL_MULTI_PERFORM === curl_multi_exec($this->multi->handle, $active)) {
+            // curl forbids removing handles from its callbacks, which closing a response would do otherwise
+            $this->multi->performing = true;
+
+            try {
+                while (\CURLM_CALL_MULTI_PERFORM === curl_multi_exec($this->multi->handle, $active)) {
+                }
+            } finally {
+                $this->multi->performing = false;
             }
         }
 
@@ -373,7 +393,7 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             return false;
         }
 
-        foreach (['proxy', 'no_proxy', 'bindto', 'local_cert', 'local_pk'] as $k) {
+        foreach (['proxy', 'no_proxy', 'bindto', 'local_cert', 'local_pk', 'verify_peer', 'verify_host', 'cafile', 'capath', 'ciphers', 'peer_fingerprint', 'crypto_method', 'extra'] as $k) {
             if ($options[$k] !== $pushedResponse->parentOptions[$k]) {
                 return false;
             }
@@ -422,13 +442,13 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
      *
      * Work around CVE-2018-1000007: Authorization and Cookie headers should not follow redirects - fixed in Curl 7.64
      */
-    private static function createRedirectResolver(array $options, string $scheme, string $authority, string $noProxy): \Closure
+    private static function createRedirectResolver(array $options, array $headers, string $scheme, string $authority, string $noProxy): \Closure
     {
         $redirectHeaders = [];
         if (0 < $options['max_redirects']) {
             $redirectHeaders['scheme'] = $scheme;
             $redirectHeaders['authority'] = $authority;
-            $redirectHeaders['with_auth'] = $redirectHeaders['no_auth'] = array_filter($options['headers'], static fn ($h) => 0 !== stripos($h, 'Host:'));
+            $redirectHeaders['with_auth'] = $redirectHeaders['no_auth'] = array_filter($headers, static fn ($h) => 0 !== stripos($h, 'Host:'));
 
             if (isset($options['normalized_headers']['authorization'][0]) || isset($options['normalized_headers']['cookie'][0])) {
                 $redirectHeaders['no_auth'] = array_filter($redirectHeaders['no_auth'], static fn ($h) => 0 !== stripos($h, 'Authorization:') && 0 !== stripos($h, 'Cookie:'));
@@ -452,10 +472,11 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
 
             if ($redirectHeaders && isset($location['authority'])) {
                 // Authorization and Cookie headers MUST NOT follow except for the initial scheme and authority
-                $requestHeaders = $url['scheme'] === $redirectHeaders['scheme'] && $location['authority'] === $redirectHeaders['authority'] ? $redirectHeaders['with_auth'] : $redirectHeaders['no_auth'];
-                curl_setopt($ch, \CURLOPT_HTTPHEADER, $requestHeaders);
+                $redirectHeaders['current'] = $url['scheme'] === $redirectHeaders['scheme'] && $location['authority'] === $redirectHeaders['authority'] ? 'with_auth' : 'no_auth';
+                curl_setopt($ch, \CURLOPT_HTTPHEADER, $redirectHeaders[$redirectHeaders['current']]);
             } elseif ($noContent && $redirectHeaders) {
-                curl_setopt($ch, \CURLOPT_HTTPHEADER, $redirectHeaders['with_auth']);
+                // A relative redirect stays on the origin of the previous request
+                curl_setopt($ch, \CURLOPT_HTTPHEADER, $redirectHeaders[$redirectHeaders['current'] ?? 'with_auth']);
             }
 
             $proxy = self::getProxyUrl($options['proxy'], $url);
@@ -542,6 +563,7 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             \CURLOPT_CERTINFO => 'capture_peer_cert_chain',
             \CURLOPT_USERAGENT => 'normalized_headers',
             \CURLOPT_REFERER => 'headers',
+            \CURLOPT_COOKIE => 'headers',
             // options used in CurlResponse
             \CURLOPT_NOPROGRESS => 'on_progress',
             \CURLOPT_PROGRESSFUNCTION => 'on_progress',
@@ -571,6 +593,7 @@ final class CurlHttpClient implements HttpClientInterface, LoggerAwareInterface,
             \CURLOPT_PROTOCOLS,
             \CURLOPT_REDIR_PROTOCOLS,
             \CURLOPT_COOKIEFILE,
+            \CURLOPT_UNRESTRICTED_AUTH,
             \CURLINFO_REDIRECT_COUNT,
         ];
 

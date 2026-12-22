@@ -23,26 +23,27 @@ class PeriodAdvancer
 
     public function advance(Subscription $sub, Invoice $paid): void
     {
-        if ($paid->period_end === null || $paid->period_start === null) {
+        [$start, $end] = [$paid->period_start, $paid->period_end];
+        if ($end === null || $start === null) {
             return;
         }
 
-        DB::transaction(function () use ($sub, $paid): void {
+        DB::transaction(function () use ($sub, $paid, $start, $end): void {
             $sub = Subscription::whereKey($sub->id)->lockForUpdate()->firstOrFail();
             // A paid invoice for an older period (paid late, after a newer one) never moves the period back.
-            if ($sub->current_period_end !== null && ! $paid->period_end->gt($sub->current_period_end)) {
+            if ($sub->current_period_end !== null && ! $end->gt($sub->current_period_end)) {
                 return;
             }
             $wasOff = $this->wasSwitchedOff($sub);
             $sub->update([
-                'current_period_start' => $paid->period_start->toDateString(),
-                'current_period_end' => $paid->period_end->toDateString(),
+                'current_period_start' => $start->toDateString(),
+                'current_period_end' => $end->toDateString(),
                 'billing_status' => BillingStatus::Active,
                 'needs_attention_at' => null,
             ]);
             $this->events->record(BillingEventType::SubscriptionRenewed, $sub, [
-                'invoice_id' => $paid->id, 'period_start' => $paid->period_start->toDateString(),
-                'period_end' => $paid->period_end->toDateString(), 'plan_id' => (int) $sub->plan_id,
+                'invoice_id' => $paid->id, 'period_start' => $start->toDateString(),
+                'period_end' => $end->toDateString(), 'plan_id' => (int) $sub->plan_id,
             ]);
             if ($wasOff) {
                 $this->events->record(BillingEventType::SubscriptionResumed, $sub, ['invoice_id' => $paid->id]);

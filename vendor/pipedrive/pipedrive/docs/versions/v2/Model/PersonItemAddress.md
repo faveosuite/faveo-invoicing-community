@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**value** | **string** | The full address of the person | [optional]
+**value** | **string** | The full address of the person. Send &#x60;value&#x60; with the full address whenever you set an address; the components are optional, but they are rejected when &#x60;value&#x60; is missing or &#x60;null&#x60;. | [optional]
 **country** | **string** | Country of the person | [optional]
 **admin_area_level_1** | **string** | Admin area level 1 (e.g. state) of the person | [optional]
 **admin_area_level_2** | **string** | Admin area level 2 (e.g. county) of the person | [optional]

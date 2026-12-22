@@ -67,6 +67,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
       */
     protected static array $openAPITypes = [
         'title' => 'string',
+        'template_id' => 'float',
         'board_id' => 'float',
         'phase_id' => 'float',
         'description' => 'string',
@@ -78,8 +79,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
         'org_id' => 'float',
         'person_id' => 'float',
         'labels' => 'int[]',
-        'health_status' => 'int',
-        'template_id' => 'float'
+        'health_status' => 'int'
     ];
 
     /**
@@ -91,6 +91,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
       */
     protected static $openAPIFormats = [
         'title' => null,
+        'template_id' => null,
         'board_id' => null,
         'phase_id' => null,
         'description' => null,
@@ -102,8 +103,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
         'org_id' => null,
         'person_id' => null,
         'labels' => null,
-        'health_status' => null,
-        'template_id' => null
+        'health_status' => null
     ];
 
     /**
@@ -138,6 +138,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static $attributeMap = [
         'title' => 'title',
+        'template_id' => 'template_id',
         'board_id' => 'board_id',
         'phase_id' => 'phase_id',
         'description' => 'description',
@@ -149,8 +150,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
         'org_id' => 'org_id',
         'person_id' => 'person_id',
         'labels' => 'labels',
-        'health_status' => 'health_status',
-        'template_id' => 'template_id'
+        'health_status' => 'health_status'
     ];
 
     /**
@@ -160,6 +160,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static $setters = [
         'title' => 'setTitle',
+        'template_id' => 'setTemplateId',
         'board_id' => 'setBoardId',
         'phase_id' => 'setPhaseId',
         'description' => 'setDescription',
@@ -171,8 +172,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
         'org_id' => 'setOrgId',
         'person_id' => 'setPersonId',
         'labels' => 'setLabels',
-        'health_status' => 'setHealthStatus',
-        'template_id' => 'setTemplateId'
+        'health_status' => 'setHealthStatus'
     ];
 
     /**
@@ -182,6 +182,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
      */
     protected static $getters = [
         'title' => 'getTitle',
+        'template_id' => 'getTemplateId',
         'board_id' => 'getBoardId',
         'phase_id' => 'getPhaseId',
         'description' => 'getDescription',
@@ -193,8 +194,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
         'org_id' => 'getOrgId',
         'person_id' => 'getPersonId',
         'labels' => 'getLabels',
-        'health_status' => 'getHealthStatus',
-        'template_id' => 'getTemplateId'
+        'health_status' => 'getHealthStatus'
     ];
 
     /**
@@ -265,6 +265,7 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
     public function __construct(?array $data = null)
     {
         $this->container['title'] = $data['title'] ?? null;
+        $this->container['template_id'] = $data['template_id'] ?? null;
         $this->container['board_id'] = $data['board_id'] ?? null;
         $this->container['phase_id'] = $data['phase_id'] ?? null;
         $this->container['description'] = $data['description'] ?? null;
@@ -277,7 +278,6 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
         $this->container['person_id'] = $data['person_id'] ?? null;
         $this->container['labels'] = $data['labels'] ?? null;
         $this->container['health_status'] = $data['health_status'] ?? null;
-        $this->container['template_id'] = $data['template_id'] ?? null;
     }
 
     /**
@@ -329,6 +329,30 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
     public function setTitle($title): self
     {
         $this->container['title'] = $title;
+
+        return $this;
+    }
+
+    /**
+     * Gets template_id
+     *
+     * @return float|null
+     */
+    public function getTemplateId()
+    {
+        return $this->container['template_id'];
+    }
+
+    /**
+     * Sets template_id
+     *
+     * @param float|null $template_id The ID of the template the project will be based on
+     *
+     * @return self
+     */
+    public function setTemplateId($template_id): self
+    {
+        $this->container['template_id'] = $template_id;
 
         return $this;
     }
@@ -617,30 +641,6 @@ class ProjectPostObject implements ModelInterface, ArrayAccess, JsonSerializable
     public function setHealthStatus($health_status): self
     {
         $this->container['health_status'] = $health_status;
-
-        return $this;
-    }
-
-    /**
-     * Gets template_id
-     *
-     * @return float|null
-     */
-    public function getTemplateId()
-    {
-        return $this->container['template_id'];
-    }
-
-    /**
-     * Sets template_id
-     *
-     * @param float|null $template_id The ID of the template the project will be based on
-     *
-     * @return self
-     */
-    public function setTemplateId($template_id): self
-    {
-        $this->container['template_id'] = $template_id;
 
         return $this;
     }

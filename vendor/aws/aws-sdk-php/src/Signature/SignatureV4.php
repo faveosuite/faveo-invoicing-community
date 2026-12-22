@@ -89,6 +89,25 @@ class SignatureV4 implements SignatureInterface
         ];
     }
 
+    /**
+     * Headers that must stay request headers (signed via X-Amz-SignedHeaders)
+     * and must never be hoisted into a presigned URL's query string, because
+     * their values are secret (SSE-C customer keys) or derived from a secret.
+     *
+     * @return array
+     */
+    protected function getPresignHeaderQueryExemptList()
+    {
+        return [
+            'x-amz-server-side-encryption-customer-algorithm'             => true,
+            'x-amz-server-side-encryption-customer-key'                   => true,
+            'x-amz-server-side-encryption-customer-key-md5'               => true,
+            'x-amz-copy-source-server-side-encryption-customer-algorithm' => true,
+            'x-amz-copy-source-server-side-encryption-customer-key'       => true,
+            'x-amz-copy-source-server-side-encryption-customer-key-md5'   => true,
+        ];
+    }
+
 
     /**
      * @param string $service Service name to use when signing
@@ -387,14 +406,58 @@ class SignatureV4 implements SignatureInterface
         if ($dateValue instanceof \DateTimeInterface) {
             $timestamp = $dateValue->getTimestamp();
         } elseif (!is_numeric($dateValue)) {
-            $timestamp = strtotime($dateValue,
-                $relativeTimeBase === null ? time() : $relativeTimeBase
-            );
+            $relativeTimeBase = $relativeTimeBase === null ? time() : $relativeTimeBase;
+            $timestamp = $this->addElapsedTime($dateValue, $relativeTimeBase)
+                ?? strtotime($dateValue, $relativeTimeBase);
         } else {
             $timestamp = $dateValue;
         }
 
         return $timestamp;
+    }
+
+    /**
+     * Adds a relative time of only hours, minutes, seconds and smaller units
+     * (for example "+15 minutes") as elapsed time, in UTC.
+     *
+     * strtotime() adds these units as wall-clock time in the default
+     * timezone. When the result falls into the repeated hour of a daylight
+     * saving time change, it is one hour too late, so a "+15 minutes"
+     * presigned URL gets X-Amz-Expires=4500.
+     *
+     * Returns null for all other values, which keep the strtotime() result.
+     */
+    private function addElapsedTime(string $dateValue, int $relativeTimeBase): ?int
+    {
+        $parsed = date_parse($dateValue);
+        if ($parsed['error_count'] > 0
+            || $parsed['warning_count'] > 0
+            || !isset($parsed['relative'])
+            || isset($parsed['zone_type'])
+        ) {
+            return null;
+        }
+
+        foreach (['year', 'month', 'day', 'hour', 'minute', 'second'] as $field) {
+            if ($parsed[$field] !== false) {
+                return null;
+            }
+        }
+
+        $relative = $parsed['relative'];
+        $timeOnly = ['year', 'month', 'day', 'hour', 'minute', 'second', 'microsecond'];
+        if ($relative['year'] !== 0
+            || $relative['month'] !== 0
+            || $relative['day'] !== 0
+            || array_diff(array_keys($relative), $timeOnly) !== []
+        ) {
+            return null;
+        }
+
+        // A "@timestamp" date is in UTC, which has no daylight saving time.
+        return (new \DateTimeImmutable('@' . $relativeTimeBase))
+            ->modify($dateValue)
+            ->getTimestamp();
     }
 
     private function convertExpires($expiresTimestamp, $startTimestamp)
@@ -414,19 +477,32 @@ class SignatureV4 implements SignatureInterface
     private function moveHeadersToQuery(array $parsedRequest)
     {
         $presignDenyList = $this->getPresignHeaderDenyList();
+        $queryExempt = $this->getPresignHeaderQueryExemptList();
         $blacklist = $this->getHeaderBlacklist() + $presignDenyList;
 
         foreach ($parsedRequest['headers'] as $name => $header) {
             $lname = strtolower($name);
             // Move x-amz-* headers into the query string, but skip those that
-            // must not appear in presigned URLs (e.g. x-amz-user-agent).
-            if (substr($lname, 0, 5) == 'x-amz' && !isset($presignDenyList[$lname])) {
+            // must not appear in presigned URLs (e.g. x-amz-user-agent), and
+            // those that must stay signed request headers (e.g. SSE-C keys).
+            if (substr($lname, 0, 5) == 'x-amz'
+                && !isset($presignDenyList[$lname])
+                && !isset($queryExempt[$lname])
+            ) {
                 $parsedRequest['query'][$name] = $header;
             }
             if (isset($blacklist[$lname])
                 || $lname === strtolower(self::AMZ_CONTENT_SHA256_HEADER)
             ) {
                 unset($parsedRequest['headers'][$name]);
+            }
+        }
+
+        // Never carry query-exempt values in the query string, even when the
+        // incoming request URI already held them.
+        foreach (array_keys($parsedRequest['query']) as $qk) {
+            if (isset($queryExempt[strtolower((string) $qk)])) {
+                unset($parsedRequest['query'][$qk]);
             }
         }
 

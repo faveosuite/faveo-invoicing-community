@@ -9,7 +9,6 @@
  */
 namespace PHPUnit\Framework;
 
-use const PHP_EOL;
 use function array_all;
 use function array_merge;
 use function array_pop;
@@ -25,11 +24,13 @@ use function sprintf;
 use function str_ends_with;
 use function str_starts_with;
 use function trim;
+use AssertionError;
 use Iterator;
 use IteratorAggregate;
 use PHPUnit\Event;
 use PHPUnit\Event\Code\TestMethod;
 use PHPUnit\Event\NoPreviousThrowableException;
+use PHPUnit\Framework\TestRunner\ProcessIsolation;
 use PHPUnit\Metadata\Api\Dependencies;
 use PHPUnit\Metadata\Api\Groups;
 use PHPUnit\Metadata\Api\HookMethods;
@@ -40,8 +41,11 @@ use PHPUnit\Metadata\Parser\Registry as MetadataRegistry;
 use PHPUnit\Runner\Exception as RunnerException;
 use PHPUnit\Runner\Filter\Factory;
 use PHPUnit\Runner\Phpt\TestCase as PhptTestCase;
+use PHPUnit\Runner\RandomNumberGeneratorSeeder;
 use PHPUnit\Runner\TestSuiteLoader;
+use PHPUnit\Runner\TimeLimit\TimeLimitHandler;
 use PHPUnit\TestRunner\TestResult\Facade as TestResultFacade;
+use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
 use PHPUnit\Util\Filter;
 use PHPUnit\Util\Reflection;
 use PHPUnit\Util\Test as TestUtil;
@@ -191,9 +195,7 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
             $groups[] = 'default';
         }
 
-        if ($test instanceof TestCase) {
-            $test->setGroups($groups);
-        }
+        $test->setGroups($groups);
 
         foreach ($groups as $group) {
             if (!isset($this->groupedTests[$group])) {
@@ -260,16 +262,16 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
             if (str_ends_with($filename, '.phpt') && is_file($filename)) {
                 if ($numberOfRuns > 1) {
                     $this->addTest(
-                        PhptRepeatTestSuite::for($filename, $this->emitter, $numberOfRuns),
+                        PhptRepeatTestSuite::for($filename, $this->emitter, $numberOfRuns, $groups),
                         $groups,
                     );
                 } elseif ($maxAttempts > 1) {
                     $this->addTest(
-                        PhptRetryTestSuite::for($filename, $this->emitter, $maxAttempts),
+                        PhptRetryTestSuite::for($filename, $this->emitter, $maxAttempts, $groups),
                         $groups,
                     );
                 } else {
-                    $this->addTest(new PhptTestCase($filename));
+                    $this->addTest(new PhptTestCase($filename), $groups);
                 }
             } else {
                 $this->addTestSuite(
@@ -421,7 +423,16 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
 
         $emitter->testSuiteStarted($testSuiteValueObjectForEvents);
 
-        if (!$this->invokeMethodsBeforeFirstTest($emitter, $testSuiteValueObjectForEvents)) {
+        // When no test of a test class is run in this process, its
+        // before-first-test methods and after-last-test methods are only
+        // called in the child processes that run its tests
+        $hookMethodsAreCalled = !$this->isForTestClass() || $this->hasTestThatIsRunInThisProcess(new ProcessIsolation($emitter));
+
+        if ($hookMethodsAreCalled) {
+            if (!$this->invokeMethodsBeforeFirstTest($emitter, $testSuiteValueObjectForEvents)) {
+                return;
+            }
+        } elseif (!$this->requirementsOfMethodsBeforeFirstTestAreSatisfied($emitter, $testSuiteValueObjectForEvents)) {
             return;
         }
 
@@ -430,7 +441,9 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
         // object to be destructed as soon as it has run (see #5875)
         $this->runTests($this->takeTests(), $emitter);
 
-        $this->invokeMethodsAfterLastTest($emitter);
+        if ($hookMethodsAreCalled) {
+            $this->invokeMethodsAfterLastTest($emitter);
+        }
 
         $emitter->testSuiteFinished($testSuiteValueObjectForEvents);
     }
@@ -841,11 +854,12 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
             return true;
         }
 
-        $methods         = new HookMethods($emitter)->hookMethods($this->name)['beforeClass']->methodNamesSortedByPriority();
-        $reflector       = new ReflectionClass($this->name);
-        $calledMethods   = [];
-        $emitCalledEvent = true;
-        $result          = true;
+        $methods       = new HookMethods($emitter)->hookMethods($this->name)['beforeClass']->methodNamesSortedByPriority();
+        $reflector     = new ReflectionClass($this->name);
+        $calledMethods = [];
+        $result        = true;
+
+        new RandomNumberGeneratorSeeder(ConfigurationRegistry::get())->seedFor($this->name);
 
         foreach ($methods as $method) {
             if (Reflection::methodDoesNotExistOrIsDeclaredInTestCase($reflector, $method)) {
@@ -863,28 +877,30 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
                 $missingRequirements = new Requirements($emitter)->requirementsNotSatisfiedFor($this->name, $method);
 
                 if ($missingRequirements !== []) {
-                    $emitCalledEvent = false;
-
-                    $this->markTestSuiteSkipped(implode(PHP_EOL, $missingRequirements));
+                    $this->markTestSuiteSkipped(implode("\n", $missingRequirements));
                 }
 
-                /** @var callable $callback */
-                $callback = [$this->name, $method];
-
-                call_user_func($callback);
-            } catch (Throwable $t) {
-            }
-
-            if ($emitCalledEvent) {
                 $emitter->beforeFirstTestMethodCalled(
                     $this->name,
                     $calledMethod,
                 );
 
                 $calledMethods[] = $calledMethod;
+
+                /** @var callable $callback */
+                $callback = [$this->name, $method];
+
+                try {
+                    TimeLimitHandler::enterHookMethod();
+
+                    call_user_func($callback);
+                } finally {
+                    TimeLimitHandler::leave();
+                }
+            } catch (Throwable $t) {
             }
 
-            if (isset($t) && $t instanceof SkippedTest) {
+            if (isset($t) && ($t instanceof IncompleteTest || $t instanceof SkippedTest)) {
                 /** @var non-empty-string $skippedMessage */
                 $skippedMessage = $t->getMessage();
 
@@ -897,7 +913,7 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
             }
 
             if (isset($t)) {
-                if ($t instanceof AssertionFailedError) {
+                if ($t instanceof AssertionError || $t instanceof AssertionFailedError) {
                     $emitter->beforeFirstTestMethodFailed(
                         $this->name,
                         $calledMethod,
@@ -931,6 +947,60 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
         return $result;
     }
 
+    /**
+     * The requirements of the before-first-test methods of a test class whose
+     * tests are all run in child processes are checked even though they are not
+     * called in this process, so that the test class is skipped without starting
+     * a child process for each of its tests when they are not satisfied.
+     */
+    private function requirementsOfMethodsBeforeFirstTestAreSatisfied(Event\Emitter $emitter, Event\TestSuite\TestSuite $testSuiteValueObjectForEvents): bool
+    {
+        if (!$this->isForTestClass()) {
+            return true;
+        }
+
+        $methods   = new HookMethods($emitter)->hookMethods($this->name)['beforeClass']->methodNamesSortedByPriority();
+        $reflector = new ReflectionClass($this->name);
+
+        foreach ($methods as $method) {
+            if (Reflection::methodDoesNotExistOrIsDeclaredInTestCase($reflector, $method)) {
+                continue;
+            }
+
+            $missingRequirements = new Requirements($emitter)->requirementsNotSatisfiedFor($this->name, $method);
+
+            if ($missingRequirements !== []) {
+                $emitter->testSuiteSkipped(
+                    $testSuiteValueObjectForEvents,
+                    implode("\n", $missingRequirements),
+                );
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function hasTestThatIsRunInThisProcess(ProcessIsolation $processIsolation): bool
+    {
+        foreach ($this as $test) {
+            if ($test instanceof self) {
+                if ($test->hasTestThatIsRunInThisProcess($processIsolation)) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (!$test instanceof TestCase || !$processIsolation->isRequestedFor($test)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function invokeMethodsAfterLastTest(Event\Emitter $emitter): void
     {
         if (!$this->isForTestClass()) {
@@ -953,14 +1023,6 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
 
             $t = null;
 
-            try {
-                /** @var callable $callback */
-                $callback = [$this->name, $method];
-
-                call_user_func($callback);
-            } catch (Throwable $t) {
-            }
-
             $emitter->afterLastTestMethodCalled(
                 $this->name,
                 $calledMethod,
@@ -968,8 +1030,39 @@ class TestSuite implements IteratorAggregate, Reorderable, Test
 
             $calledMethods[] = $calledMethod;
 
+            try {
+                /** @var callable $callback */
+                $callback = [$this->name, $method];
+
+                try {
+                    TimeLimitHandler::enterHookMethod();
+
+                    call_user_func($callback);
+                } finally {
+                    TimeLimitHandler::leave();
+                }
+            } catch (IncompleteTest|SkippedTest $e) {
+                // the tests of the test class have already been run, so they
+                // can no longer be marked as incomplete or skipped
+                $markingMethod = 'markTestSkipped';
+
+                if ($e instanceof IncompleteTest) {
+                    $markingMethod = 'markTestIncomplete';
+                }
+
+                $emitter->testRunnerTriggeredPhpunitDeprecation(
+                    sprintf(
+                        'Calling %s() in after-last-test method %s::%s() is deprecated and will no longer be possible in PHPUnit 14.',
+                        $markingMethod,
+                        $this->name,
+                        $method,
+                    ),
+                );
+            } catch (Throwable $t) {
+            }
+
             if (isset($t)) {
-                if ($t instanceof AssertionFailedError) {
+                if ($t instanceof AssertionError || $t instanceof AssertionFailedError) {
                     $emitter->afterLastTestMethodFailed(
                         $this->name,
                         $calledMethod,

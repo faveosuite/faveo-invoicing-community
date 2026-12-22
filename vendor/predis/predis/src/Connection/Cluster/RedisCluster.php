@@ -77,6 +77,16 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
     private $retryInterval = 10;
 
     /**
+     * @var bool
+     */
+    private $followAsk = true;
+
+    /**
+     * @var int|string|null
+     */
+    private $database;
+
+    /**
      * @var int
      */
     private $readTimeout = 1000;
@@ -99,6 +109,7 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
     ) {
         $this->connections = $connections;
         $this->connectionParameters = $parameters;
+        $this->database = $parameters->database;
         $this->strategy = $strategy ?: new RedisClusterStrategy();
         $this->slotmap = new SlotMap();
 
@@ -180,6 +191,10 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
      */
     public function add(NodeConnectionInterface $connection)
     {
+        if (!$this->pool) {
+            $this->database = $connection->getParameters()->database;
+        }
+
         $this->pool[(string) $connection] = $connection;
         $this->slotmap->reset();
     }
@@ -357,6 +372,10 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
     /**
      * Creates a new connection instance from the given connection ID.
      *
+     * Parameters such as the scheme, credentials or TLS options are copied
+     * from a connection already in the pool, so nodes discovered later on
+     * (slot map, -MOVED and -ASK redirections) are set up the same way.
+     *
      * @param string $connectionID Identifier for the connection.
      *
      * @return NodeConnectionInterface
@@ -364,11 +383,26 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
     protected function createConnection($connectionID)
     {
         $separator = strrpos($connectionID, ':');
+        $parameters = [];
+
+        if ($connection = reset($this->pool)) {
+            $parameters = array_diff_key(
+                $connection->getParameters()->toArray(),
+                array_flip(['host', 'port', 'path', 'alias', 'slots', 'retry'])
+            );
+
+            // Other nodes are reached on the host and port of the slot map,
+            // so they cannot share the UNIX domain socket of a known node.
+            if (($parameters['scheme'] ?? null) === 'unix') {
+                unset($parameters['scheme']);
+            }
+        }
 
         return $this->connections->create([
             'host' => substr($connectionID, 0, $separator),
             'port' => substr($connectionID, $separator + 1),
-        ]);
+            'database' => $this->database,
+        ] + $parameters);
     }
 
     /**
@@ -475,6 +509,10 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
                 return $this->onMovedResponse($command, $details[1]);
 
             case 'ASK':
+                if (!$this->followAsk) {
+                    return $error;
+                }
+
                 return $this->onAskResponse($command, $details[1]);
 
             default:
@@ -616,7 +654,7 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
      * @return mixed
      * @throws Throwable
      */
-    private function retryCommandOnFailure(CommandInterface $command, $method)
+    private function retryCommandOnFailure(CommandInterface $command, string $method)
     {
         if ($this->connectionParameters->isDisabledRetry() || $this->connections instanceof RelayFactory) {
             // Override default parameters, for backward-compatibility
@@ -680,6 +718,27 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
         }
 
         return $response;
+    }
+
+    /**
+     * Executes a command like executeCommand(), but returns -ASK responses
+     * instead of executing the command again on the node importing the slot,
+     * so that it only runs on the node the slots map associates to its slot.
+     *
+     * @param CommandInterface $command Command instance.
+     *
+     * @return mixed
+     */
+    public function executeCommandOnSlotOwner(CommandInterface $command)
+    {
+        $followAsk = $this->followAsk;
+        $this->followAsk = false;
+
+        try {
+            return $this->executeCommand($command);
+        } finally {
+            $this->followAsk = $followAsk;
+        }
     }
 
     /**
@@ -804,10 +863,9 @@ class RedisCluster extends AbstractAggregateConnection implements ClusterInterfa
     /**
      * Handle exceptions.
      *
-     * @param  Throwable $exception
-     * @return void
+     * @param Throwable $exception
      */
-    private function onFailCallback(Throwable $exception)
+    private function onFailCallback(Throwable $exception): void
     {
         if ($exception instanceof ConnectionException) {
             $connection = $exception->getConnection();

@@ -15,14 +15,18 @@ use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 use const SORT_STRING;
 use function array_any;
+use function array_keys;
+use function array_map;
 use function count;
 use function fclose;
+use function file_get_contents;
 use function fopen;
 use function fwrite;
 use function is_dir;
 use function is_file;
 use function is_writable;
 use function ksort;
+use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
 use function strcmp;
@@ -61,6 +65,15 @@ final class Facade
      * relies on this version. Adding an optional key does not break one.
      */
     private const int SCHEMA_VERSION = 1;
+    private readonly bool $gapsOnly;
+
+    /**
+     * @param bool $gapsOnly Whether only what is not covered is reported: coverage.jsonl then has no record for a file that has nothing that is not covered, and no record for a symbol that is covered
+     */
+    public function __construct(bool $gapsOnly = false)
+    {
+        $this->gapsOnly = $gapsOnly;
+    }
 
     /**
      * @param non-empty-string $target
@@ -153,7 +166,16 @@ final class Facade
     private function coverageRecords(array $files): Generator
     {
         foreach ($files as $path => $file) {
-            yield $this->fileRecord($file, $path);
+            $record = $this->fileRecord($file, $path);
+
+            // Symbols that are covered are left out when only gaps are
+            // reported: a file without lines that are not covered and
+            // without symbols has nothing that is not covered
+            if ($this->gapsOnly && !isset($record['uncovered']) && !isset($record['symbols'])) {
+                continue;
+            }
+
+            yield $record;
         }
     }
 
@@ -197,6 +219,12 @@ final class Facade
                 }
             }
 
+            foreach ($file->lineCoverageDataInheritedFromStatements() as $line => $tests) {
+                foreach ($tests ?? [] as $testIndex) {
+                    $lines[$testIndex][] = $line;
+                }
+            }
+
             foreach ($lines as $testIndex => $linesOfTest) {
                 if (!isset($testData[$testIndex])) {
                     // @codeCoverageIgnoreStart
@@ -228,6 +256,7 @@ final class Facade
             'generatedAt'     => $generatedAt->format(DateTimeInterface::ATOM),
             'sourceRoot'      => $this->ensureUtf8(str_replace(DIRECTORY_SEPARATOR, '/', $sourceRoot)),
             'branchCoverage'  => $this->collectedBranchCoverage($files),
+            'gapsOnly'        => $this->gapsOnly,
             'files'           => count($files),
             'executableLines' => $report->numberOfExecutableLines(),
             'executedLines'   => $report->numberOfExecutedLines(),
@@ -241,7 +270,8 @@ final class Facade
      */
     private function fileRecord(FileNode $file, string $path): array
     {
-        $lineCoverage = $file->lineCoverageData();
+        $lineCoverage               = $file->lineCoverageData();
+        $linesOfUncoveredStatements = $this->linesOfUncoveredStatements($file);
 
         $record = [
             'file'       => $this->ensureUtf8($path),
@@ -249,13 +279,13 @@ final class Facade
             'executed'   => $file->numberOfExecutedLines(),
         ];
 
-        $uncovered = RangeEncoder::encode($this->uncoveredLines($lineCoverage));
+        $uncovered = RangeEncoder::encode([...$this->uncoveredLines($lineCoverage), ...array_keys($linesOfUncoveredStatements)]);
 
         if ($uncovered !== []) {
             $record['uncovered'] = $uncovered;
         }
 
-        $symbols = $this->symbols($file, $lineCoverage);
+        $symbols = $this->symbols($file, $lineCoverage, $linesOfUncoveredStatements);
 
         if ($symbols !== []) {
             $record['symbols'] = $symbols;
@@ -283,13 +313,40 @@ final class Facade
     }
 
     /**
+     * Returns the lines that are not executable, but that belong to a
+     * statement of which no executable line was executed.
+     *
+     * Which lines of a statement that spans multiple lines are executable
+     * depends on how the executable lines were determined when the code
+     * coverage data was collected. With these lines, the lines that are
+     * reported as not covered are the lines of the statements that are not
+     * covered either way. They are not counted as executable lines.
+     *
+     * @return array<positive-int, true>
+     */
+    private function linesOfUncoveredStatements(FileNode $file): array
+    {
+        $lines = [];
+
+        foreach ($file->lineCoverageDataInheritedFromStatements() as $line => $tests) {
+            if ($tests === []) {
+                $lines[$line] = true;
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
      * @param array<positive-int, ?array<TestIndexType, positive-int>> $lineCoverage
+     * @param array<positive-int, true>                                $linesOfUncoveredStatements
      *
      * @return list<array<string, mixed>>
      */
-    private function symbols(FileNode $file, array $lineCoverage): array
+    private function symbols(FileNode $file, array $lineCoverage, array $linesOfUncoveredStatements): array
     {
         $functionCoverage = $file->functionCoverageData();
+        $source           = $this->sourceOfFileWithDescribedBranches($file, $functionCoverage);
         $symbols          = [];
 
         foreach ($file->classesAndTraits() as $name => $classOrTrait) {
@@ -329,9 +386,13 @@ final class Facade
         $records = [];
 
         foreach ($symbols as $symbol) {
-            $record = $this->symbolRecord($symbol['name'], $symbol['startLine'], $symbol['endLine'], $lineCoverage, $symbol['branches']);
+            $record = $this->symbolRecord($symbol['name'], $symbol['startLine'], $symbol['endLine'], $lineCoverage, $linesOfUncoveredStatements, $symbol['branches'], $source);
 
             if ($record === null) {
+                continue;
+            }
+
+            if ($this->gapsOnly && $record['state'] === 'covered') {
                 continue;
             }
 
@@ -343,26 +404,34 @@ final class Facade
 
     /**
      * @param array<positive-int, ?array<TestIndexType, positive-int>> $lineCoverage
-     * @param ?array<int, ProcessedBranchCoverageData>                 $branches     null when the driver collected no branch coverage
+     * @param array<positive-int, true>                                $linesOfUncoveredStatements the lines that are reported as not covered without being counted as executable lines, see linesOfUncoveredStatements()
+     * @param ?array<int, ProcessedBranchCoverageData>                 $branches                   null when the driver collected no branch coverage
+     * @param ?string                                                  $source                     the source of the file when the driver described branches in terms of the source code, null otherwise
      *
-     * @return ?array<string, mixed>
+     * @return ?array{name: string, lines: non-empty-string, state: 'covered'|'partial'|'uncovered', uncovered?: list<non-empty-string>, branches?: array{executed: int, total: int, uncovered?: list<non-empty-string>, uncoveredOutcomes?: list<array{line: int, code: string, outcome: string}>}}
      */
-    private function symbolRecord(string $name, int $startLine, int $endLine, array $lineCoverage, ?array $branches): ?array
+    private function symbolRecord(string $name, int $startLine, int $endLine, array $lineCoverage, array $linesOfUncoveredStatements, ?array $branches, ?string $source = null): ?array
     {
-        $executableLines = 0;
-        $uncoveredLines  = [];
+        $executableLines      = 0;
+        $uncoveredLines       = [];
+        $reportedAsNotCovered = [];
 
         for ($line = $startLine; $line <= $endLine; $line++) {
             $tests = $lineCoverage[$line] ?? null;
 
             if ($tests === null) {
+                if (isset($linesOfUncoveredStatements[$line])) {
+                    $reportedAsNotCovered[] = $line;
+                }
+
                 continue;
             }
 
             $executableLines++;
 
             if ($tests === []) {
-                $uncoveredLines[] = $line;
+                $uncoveredLines[]       = $line;
+                $reportedAsNotCovered[] = $line;
             }
         }
 
@@ -373,7 +442,7 @@ final class Facade
         $branchCoverage = null;
 
         if ($branches !== null && count($branches) > 1) {
-            $branchCoverage = BranchCoverage::fromBranches($branches);
+            $branchCoverage = BranchCoverage::fromBranches($branches, $source);
         }
 
         if (count($uncoveredLines) === $executableLines) {
@@ -397,7 +466,7 @@ final class Facade
         ];
 
         if ($state === 'partial' && $uncoveredLines !== []) {
-            $record['uncovered'] = RangeEncoder::encode($uncoveredLines);
+            $record['uncovered'] = RangeEncoder::encode($reportedAsNotCovered);
         }
 
         if ($branchCoverage !== null) {
@@ -409,9 +478,48 @@ final class Facade
             if ($state !== 'uncovered' && $branchCoverage->uncoveredLines !== []) {
                 $record['branches']['uncovered'] = RangeEncoder::encode($branchCoverage->uncoveredLines);
             }
+
+            // What was not executed in terms of the source code: "the
+            // condition on line 63 was never false" instead of "line 63"
+            if ($state !== 'uncovered' && $branchCoverage->uncoveredOutcomes !== []) {
+                $record['branches']['uncoveredOutcomes'] = array_map(
+                    fn (array $outcome): array => [
+                        'line'    => $outcome['line'],
+                        'code'    => $this->ensureUtf8($outcome['code']),
+                        'outcome' => $this->ensureUtf8($outcome['outcome']),
+                    ],
+                    $branchCoverage->uncoveredOutcomes,
+                );
+            }
         }
 
         return $record;
+    }
+
+    /**
+     * @param array<non-empty-string, ProcessedFunctionCoverageData> $functionCoverage
+     *
+     * @return ?string the source of the file, when the driver described at least one of its branches in terms of the source code and the file can be read
+     */
+    private function sourceOfFileWithDescribedBranches(FileNode $file, array $functionCoverage): ?string
+    {
+        foreach ($functionCoverage as $function) {
+            foreach ($function->branches as $branch) {
+                if ($branch->source === null) {
+                    continue;
+                }
+
+                $source = @file_get_contents($file->pathAsString());
+
+                if ($source === false) {
+                    return null;
+                }
+
+                return $source;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -434,7 +542,12 @@ final class Facade
 
     private function relativePath(string $path, string $sourceRoot): string
     {
-        $prefix = $sourceRoot . DIRECTORY_SEPARATOR;
+        $prefix = $sourceRoot;
+
+        // The path of the root directory already ends with the directory separator
+        if (!str_ends_with($prefix, DIRECTORY_SEPARATOR)) {
+            $prefix .= DIRECTORY_SEPARATOR;
+        }
 
         if (str_starts_with($path, $prefix)) {
             $path = substr($path, strlen($prefix));

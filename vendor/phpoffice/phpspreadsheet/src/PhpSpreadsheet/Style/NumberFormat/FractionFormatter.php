@@ -2,13 +2,16 @@
 
 namespace PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-use PhpOffice\PhpSpreadsheet\Calculation\MathTrig;
-
 class FractionFormatter extends BaseFormatter
 {
     /** @param null|bool|float|int|string $value  value to be formatted */
     public static function format(mixed $value, string $format): string
     {
+        // A 0 placeholder for the last digit of the numerator shows a numerator of 0
+        $showZeroNumerator = str_contains($format, '0/');
+        // It's a dirty hack; but replace # and 0 digit placeholders with ?
+        $format = (string) preg_replace('/[#0]+\//', '?/', $format);
+        $format = (string) preg_replace('/\/[#0]+/', '/?', $format);
         $format = self::stripQuotes($format);
         $value = (float) $value;
         $absValue = abs($value);
@@ -17,25 +20,30 @@ class FractionFormatter extends BaseFormatter
 
         $integerPart = floor($absValue);
 
-        $decimalPart = self::getDecimal((string) $absValue);
-        if ($decimalPart === '0') {
-            return "{$sign}{$integerPart}";
-        }
-        $decimalLength = strlen($decimalPart);
-        $decimalDivisor = 10 ** $decimalLength;
-
         preg_match('/(#?.*\?)\/(\?+|\d+)/', $format, $matches);
         $formatIntegerPart = $matches[1] ?? '0';
+        $denominatorPart = $matches[2] ?? '?';
+        $fixedDivisor = is_numeric($denominatorPart) ? (int) $denominatorPart : null;
+        $isVulgar = !str_contains($formatIntegerPart, '0')
+            && !str_contains($formatIntegerPart, '#')
+            && !str_starts_with($formatIntegerPart, '? ?');
 
-        if (isset($matches[2]) && is_numeric($matches[2])) {
-            $fractionDivisor = 100 / (int) $matches[2];
+        $fraction = $absValue - $integerPart;
+        if ($fraction === 0.0) {
+            // An integer is written as a fraction when the format has no integer part,
+            // or when the numerator shows 0; otherwise the fraction is left out
+            if (!$isVulgar && !$showZeroNumerator) {
+                return "{$sign}{$integerPart}";
+            }
+            $adjustedDecimalPart = 0;
+            $adjustedDecimalDivisor = $fixedDivisor ?? 1;
+        } elseif ($fixedDivisor !== null) {
+            $adjustedDecimalPart = (int) round($fraction * $fixedDivisor, 0);
+            $adjustedDecimalDivisor = $fixedDivisor;
         } else {
-            /** @var float $fractionDivisor */
-            $fractionDivisor = MathTrig\Gcd::evaluate((int) $decimalPart, $decimalDivisor);
+            $maxDenominator = (int) min(PHP_INT_MAX, 10 ** strlen($denominatorPart) - 1);
+            [$adjustedDecimalPart, $adjustedDecimalDivisor] = self::closestFraction($fraction, $maxDenominator);
         }
-
-        $adjustedDecimalPart = (int) round((int) $decimalPart / $fractionDivisor, 0);
-        $adjustedDecimalDivisor = $decimalDivisor / $fractionDivisor;
 
         if ((str_contains($formatIntegerPart, '0'))) {
             return "{$sign}{$integerPart} {$adjustedDecimalPart}/{$adjustedDecimalDivisor}";
@@ -58,13 +66,40 @@ class FractionFormatter extends BaseFormatter
         return "{$sign}{$adjustedDecimalPart}/{$adjustedDecimalDivisor}";
     }
 
-    private static function getDecimal(string $value): string
+    /** @return array{int, int} */
+    private static function closestFraction(float $fraction, int $maxDenominator): array
     {
-        $decimalPart = '0';
-        if (preg_match('/^\d*[.](\d*[1-9])0*$/', $value, $matches) === 1) {
-            $decimalPart = $matches[1];
+        $p0 = 0;
+        $q0 = 1;
+        $p1 = 1;
+        $q1 = 0;
+        $numerator = $fraction;
+        $denominator = 1.0;
+
+        for ($i = 0; $i < 64; ++$i) {
+            $coefficient = (int) floor($numerator / $denominator);
+            $nextDenominator = $q0 + $coefficient * $q1;
+            if ($nextDenominator > $maxDenominator) {
+                break;
+            }
+
+            [$p0, $q0, $p1, $q1] = [$p1, $q1, $p0 + $coefficient * $p1, $nextDenominator];
+            [$numerator, $denominator] = [$denominator, $numerator - $coefficient * $denominator];
+            if (abs($denominator) < 1.0e-12) {
+                break;
+            }
         }
 
-        return $decimalPart;
+        $coefficient = (int) floor(($maxDenominator - $q0) / $q1);
+        $candidateNumerator = $p0 + $coefficient * $p1;
+        $candidateDenominator = $q0 + $coefficient * $q1;
+        $candidateError = abs($fraction - $candidateNumerator / $candidateDenominator);
+        $convergentError = abs($fraction - $p1 / $q1);
+
+        if ($candidateError <= $convergentError) {
+            return [$candidateNumerator, $candidateDenominator];
+        }
+
+        return [$p1, $q1];
     }
 }

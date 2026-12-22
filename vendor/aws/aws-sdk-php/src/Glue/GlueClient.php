@@ -242,7 +242,7 @@ use Aws\AwsClient;
  *     Name?: string,
  *     CatalogInput?: array{
  *         Description?: string,
- *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, ...},
+ *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, SyncConfiguration?: array, ...},
  *         Parameters?: array<string, string>,
  *         TargetRedshiftCatalog?: array{CatalogArn?: string, ...},
  *         CatalogProperties?: array{
@@ -265,7 +265,7 @@ use Aws\AwsClient;
  *     Name?: string,
  *     CatalogInput?: array{
  *         Description?: string,
- *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, ...},
+ *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, SyncConfiguration?: array, ...},
  *         Parameters?: array<string, string>,
  *         TargetRedshiftCatalog?: array{CatalogArn?: string, ...},
  *         CatalogProperties?: array{
@@ -367,6 +367,7 @@ use Aws\AwsClient;
  *             OAuth2Properties?: array,
  *             SecretArn?: string,
  *             KmsKeyArn?: string,
+ *             CredentialBrokerProperties?: array,
  *             BasicAuthenticationCredentials?: array,
  *             CustomAuthenticationCredentials?: array<string, string>,
  *             ...,
@@ -396,6 +397,7 @@ use Aws\AwsClient;
  *             OAuth2Properties?: array,
  *             SecretArn?: string,
  *             KmsKeyArn?: string,
+ *             CredentialBrokerProperties?: array,
  *             BasicAuthenticationCredentials?: array,
  *             CustomAuthenticationCredentials?: array<string, string>,
  *             ...,
@@ -422,6 +424,7 @@ use Aws\AwsClient;
  *         DeltaTargets?: list<array>,
  *         IcebergTargets?: list<array>,
  *         HudiTargets?: list<array>,
+ *         LineageTargets?: list<array>,
  *         ...,
  *     },
  *     Schedule?: string,
@@ -456,6 +459,7 @@ use Aws\AwsClient;
  *         DeltaTargets?: list<array>,
  *         IcebergTargets?: list<array>,
  *         HudiTargets?: list<array>,
+ *         LineageTargets?: list<array>,
  *         ...,
  *     },
  *     Schedule?: string,
@@ -479,6 +483,92 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result createCustomEntityType(array{Name?: string, RegexString?: string, ContextWords?: list<string>, Tags?: array<string, string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise createCustomEntityTypeAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise createCustomEntityTypeAsync(array{Name?: string, RegexString?: string, ContextWords?: list<string>, Tags?: array<string, string>, ...} $args = [])
+ * @method \Aws\Result createDataQualityEvaluationConfig(array $args = [])
+ * @phpstan-method \Aws\Result createDataQualityEvaluationConfig(array{
+ *     Name?: string,
+ *     Level?: 'CATALOG'|'DATABASE'|'TABLE',
+ *     DataSource?: array{
+ *         GlueTables?: array{
+ *             CatalogId?: string,
+ *             DatabaseName?: string,
+ *             TableNamePattern?: string,
+ *             PreProcessingQuery?: string,
+ *             ConnectionName?: string,
+ *             AdditionalOptions?: array<string, string>,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     RulesetName?: string,
+ *     ManagedRulesetName?: 'ADVANCED'|'SIMPLE',
+ *     Triggers?: list<'METADATA_CHANGE'|'ONCE'|'SCHEDULE'>,
+ *     ScheduleExpression?: string,
+ *     StartAt?: int|string|\DateTimeInterface,
+ *     EndAt?: int|string|\DateTimeInterface,
+ *     Role?: string,
+ *     NumberOfWorkers?: int,
+ *     Timeout?: int,
+ *     AdditionalRunOptions?: array{
+ *         CloudWatchMetricsEnabled?: bool,
+ *         ResultsS3Prefix?: string,
+ *         CompositeRuleEvaluationMethod?: 'COLUMN'|'ROW',
+ *         RowLevelResults?: array{MaxRowsToWrite?: int, ResultType?: 'ALL'|'FAILED_ONLY'|'PASSED_ONLY', CatalogTableConfig?: array, ...},
+ *         ProfilingResults?: array{WriteProfilingResultsEnabled?: bool, CatalogTableConfig?: array, DistributionResults?: array, ...},
+ *         ObservationScope?: 'ALL'|'NONE',
+ *         ObservationMode?: 'FIXED'|'SCHEDULED',
+ *         DataQualityRuleResults?: array{WriteDataQualityRuleResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         ObservationResults?: array{WriteObservationResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         CustomLogGroupPrefix?: string,
+ *         ...,
+ *     },
+ *     AdditionalDataSources?: array<string, array{GlueTable?: array, DataQualityGlueTable?: array, ...}>,
+ *     Tags?: array<string, string>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createDataQualityEvaluationConfigAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createDataQualityEvaluationConfigAsync(array{
+ *     Name?: string,
+ *     Level?: 'CATALOG'|'DATABASE'|'TABLE',
+ *     DataSource?: array{
+ *         GlueTables?: array{
+ *             CatalogId?: string,
+ *             DatabaseName?: string,
+ *             TableNamePattern?: string,
+ *             PreProcessingQuery?: string,
+ *             ConnectionName?: string,
+ *             AdditionalOptions?: array<string, string>,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     RulesetName?: string,
+ *     ManagedRulesetName?: 'ADVANCED'|'SIMPLE',
+ *     Triggers?: list<'METADATA_CHANGE'|'ONCE'|'SCHEDULE'>,
+ *     ScheduleExpression?: string,
+ *     StartAt?: int|string|\DateTimeInterface,
+ *     EndAt?: int|string|\DateTimeInterface,
+ *     Role?: string,
+ *     NumberOfWorkers?: int,
+ *     Timeout?: int,
+ *     AdditionalRunOptions?: array{
+ *         CloudWatchMetricsEnabled?: bool,
+ *         ResultsS3Prefix?: string,
+ *         CompositeRuleEvaluationMethod?: 'COLUMN'|'ROW',
+ *         RowLevelResults?: array{MaxRowsToWrite?: int, ResultType?: 'ALL'|'FAILED_ONLY'|'PASSED_ONLY', CatalogTableConfig?: array, ...},
+ *         ProfilingResults?: array{WriteProfilingResultsEnabled?: bool, CatalogTableConfig?: array, DistributionResults?: array, ...},
+ *         ObservationScope?: 'ALL'|'NONE',
+ *         ObservationMode?: 'FIXED'|'SCHEDULED',
+ *         DataQualityRuleResults?: array{WriteDataQualityRuleResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         ObservationResults?: array{WriteObservationResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         CustomLogGroupPrefix?: string,
+ *         ...,
+ *     },
+ *     AdditionalDataSources?: array<string, array{GlueTable?: array, DataQualityGlueTable?: array, ...}>,
+ *     Tags?: array<string, string>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result createDataQualityRuleset(array $args = [])
  * @phpstan-method \Aws\Result createDataQualityRuleset(array{
  *     Name?: string,
@@ -542,7 +632,7 @@ use Aws\AwsClient;
  *     PublicKey?: string,
  *     PublicKeys?: list<string>,
  *     NumberOfNodes?: int,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     GlueVersion?: string,
  *     NumberOfWorkers?: int,
  *     ExtraPythonLibsS3Path?: string,
@@ -561,7 +651,7 @@ use Aws\AwsClient;
  *     PublicKey?: string,
  *     PublicKeys?: list<string>,
  *     NumberOfNodes?: int,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     GlueVersion?: string,
  *     NumberOfWorkers?: int,
  *     ExtraPythonLibsS3Path?: string,
@@ -713,7 +803,7 @@ use Aws\AwsClient;
  *     NotificationProperty?: array{NotifyDelayAfter?: int, ...},
  *     GlueVersion?: string,
  *     NumberOfWorkers?: int,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     CodeGenConfigurationNodes?: array<string, array{
  *         AthenaConnectorSource?: array,
  *         JDBCConnectorSource?: array,
@@ -833,7 +923,7 @@ use Aws\AwsClient;
  *     NotificationProperty?: array{NotifyDelayAfter?: int, ...},
  *     GlueVersion?: string,
  *     NumberOfWorkers?: int,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     CodeGenConfigurationNodes?: array<string, array{
  *         AthenaConnectorSource?: array,
  *         JDBCConnectorSource?: array,
@@ -957,7 +1047,7 @@ use Aws\AwsClient;
  *     Role?: string,
  *     GlueVersion?: string,
  *     MaxCapacity?: float,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     NumberOfWorkers?: int,
  *     Timeout?: int,
  *     MaxRetries?: int,
@@ -995,7 +1085,7 @@ use Aws\AwsClient;
  *     Role?: string,
  *     GlueVersion?: string,
  *     MaxCapacity?: float,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     NumberOfWorkers?: int,
  *     Timeout?: int,
  *     MaxRetries?: int,
@@ -1161,7 +1251,7 @@ use Aws\AwsClient;
  *     Connections?: array{Connections?: list<string>, ...},
  *     MaxCapacity?: float,
  *     NumberOfWorkers?: int,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     SecurityConfiguration?: string,
  *     GlueVersion?: string,
  *     Tags?: array<string, string>,
@@ -1181,7 +1271,7 @@ use Aws\AwsClient;
  *     Connections?: array{Connections?: list<string>, ...},
  *     MaxCapacity?: float,
  *     NumberOfWorkers?: int,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     SecurityConfiguration?: string,
  *     GlueVersion?: string,
  *     Tags?: array<string, string>,
@@ -1416,6 +1506,8 @@ use Aws\AwsClient;
  *         FunctionType?: 'AGGREGATE_FUNCTION'|'REGULAR_FUNCTION'|'STORED_PROCEDURE',
  *         OwnerType?: 'GROUP'|'ROLE'|'USER',
  *         ResourceUris?: list<array>,
+ *         ArtifactLocation?: string,
+ *         GovernanceMode?: 'IAM_ONLY'|'LAKE_FORMATION',
  *         ...,
  *     },
  *     ...,
@@ -1431,6 +1523,8 @@ use Aws\AwsClient;
  *         FunctionType?: 'AGGREGATE_FUNCTION'|'REGULAR_FUNCTION'|'STORED_PROCEDURE',
  *         OwnerType?: 'GROUP'|'ROLE'|'USER',
  *         ResourceUris?: list<array>,
+ *         ArtifactLocation?: string,
+ *         GovernanceMode?: 'IAM_ONLY'|'LAKE_FORMATION',
  *         ...,
  *     },
  *     ...,
@@ -1457,10 +1551,6 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteAsset(array{Identifier?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteAssetAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteAssetAsync(array{Identifier?: string, ...} $args = [])
- * @method \Aws\Result deleteAssetType(array $args = [])
- * @phpstan-method \Aws\Result deleteAssetType(array{Identifier?: string, ...} $args = [])
- * @method \GuzzleHttp\Promise\Promise deleteAssetTypeAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise deleteAssetTypeAsync(array{Identifier?: string, ...} $args = [])
  * @method \Aws\Result deleteAttachment(array $args = [])
  * @phpstan-method \Aws\Result deleteAttachment(array{
  *     AssetIdentifier?: string,
@@ -1531,6 +1621,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteCustomEntityType(array{Name?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteCustomEntityTypeAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteCustomEntityTypeAsync(array{Name?: string, ...} $args = [])
+ * @method \Aws\Result deleteDataQualityEvaluationConfig(array $args = [])
+ * @phpstan-method \Aws\Result deleteDataQualityEvaluationConfig(array{Name?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteDataQualityEvaluationConfigAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteDataQualityEvaluationConfigAsync(array{Name?: string, ...} $args = [])
  * @method \Aws\Result deleteDataQualityRuleset(array $args = [])
  * @phpstan-method \Aws\Result deleteDataQualityRuleset(array{Name?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteDataQualityRulesetAsync(array $args = [])
@@ -1743,6 +1837,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getCatalog(array{CatalogId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getCatalogAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getCatalogAsync(array{CatalogId?: string, ...} $args = [])
+ * @method \Aws\Result getCatalogDiscovery(array $args = [])
+ * @phpstan-method \Aws\Result getCatalogDiscovery(array{...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getCatalogDiscoveryAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getCatalogDiscoveryAsync(array{...} $args = [])
  * @method \Aws\Result getCatalogImportStatus(array $args = [])
  * @phpstan-method \Aws\Result getCatalogImportStatus(array{CatalogId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getCatalogImportStatusAsync(array $args = [])
@@ -1895,6 +1993,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getDataCatalogExportConfiguration(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getDataCatalogExportConfigurationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getDataCatalogExportConfigurationAsync(array{...} $args = [])
+ * @method \Aws\Result getDataQualityEvaluationConfig(array $args = [])
+ * @phpstan-method \Aws\Result getDataQualityEvaluationConfig(array{Name?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getDataQualityEvaluationConfigAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getDataQualityEvaluationConfigAsync(array{Name?: string, ...} $args = [])
  * @method \Aws\Result getDataQualityModel(array $args = [])
  * @phpstan-method \Aws\Result getDataQualityModel(array{StatisticId?: string, ProfileId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getDataQualityModelAsync(array $args = [])
@@ -2025,10 +2127,18 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getJobRuns(array{JobName?: string, NextToken?: string, MaxResults?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getJobRunsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getJobRunsAsync(array{JobName?: string, NextToken?: string, MaxResults?: int, ...} $args = [])
+ * @method \Aws\Result getJobUpgradeAnalysis(array $args = [])
+ * @phpstan-method \Aws\Result getJobUpgradeAnalysis(array{analysisId?: string, jobName?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getJobUpgradeAnalysisAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getJobUpgradeAnalysisAsync(array{analysisId?: string, jobName?: string, ...} $args = [])
  * @method \Aws\Result getJobs(array $args = [])
  * @phpstan-method \Aws\Result getJobs(array{NextToken?: string, MaxResults?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getJobsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getJobsAsync(array{NextToken?: string, MaxResults?: int, ...} $args = [])
+ * @method \Aws\Result getLineageNode(array $args = [])
+ * @phpstan-method \Aws\Result getLineageNode(array{Identifier?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getLineageNodeAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getLineageNodeAsync(array{Identifier?: string, ...} $args = [])
  * @method \Aws\Result getMLTaskRun(array $args = [])
  * @phpstan-method \Aws\Result getMLTaskRun(array{TransformId?: string, TaskRunId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getMLTaskRunAsync(array $args = [])
@@ -2305,6 +2415,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getSystemLogsForSession(array{Id?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getSystemLogsForSessionAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getSystemLogsForSessionAsync(array{Id?: string, ...} $args = [])
+ * @method \Aws\Result getSystemTable(array $args = [])
+ * @phpstan-method \Aws\Result getSystemTable(array{SystemTableType?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSystemTableAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSystemTableAsync(array{SystemTableType?: string, ...} $args = [])
  * @method \Aws\Result getTable(array $args = [])
  * @phpstan-method \Aws\Result getTable(array{
  *     CatalogId?: string,
@@ -2649,6 +2763,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listCustomEntityTypes(array{NextToken?: string, MaxResults?: int, Tags?: array<string, string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listCustomEntityTypesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listCustomEntityTypesAsync(array{NextToken?: string, MaxResults?: int, Tags?: array<string, string>, ...} $args = [])
+ * @method \Aws\Result listDataQualityEvaluationConfigs(array $args = [])
+ * @phpstan-method \Aws\Result listDataQualityEvaluationConfigs(array{Level?: 'CATALOG'|'DATABASE'|'TABLE', MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listDataQualityEvaluationConfigsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listDataQualityEvaluationConfigsAsync(array{Level?: 'CATALOG'|'DATABASE'|'TABLE', MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \Aws\Result listDataQualityResults(array $args = [])
  * @phpstan-method \Aws\Result listDataQualityResults(array{
  *     Filter?: array{
@@ -2657,6 +2775,8 @@ use Aws\AwsClient;
  *         JobRunId?: string,
  *         StartedAfter?: int|string|\DateTimeInterface,
  *         StartedBefore?: int|string|\DateTimeInterface,
+ *         EvaluationRunMode?: 'EVALUATION_CONFIG'|'ON_DEMAND',
+ *         DataQualityEvaluationConfig?: string,
  *         ...,
  *     },
  *     NextToken?: string,
@@ -2671,6 +2791,8 @@ use Aws\AwsClient;
  *         JobRunId?: string,
  *         StartedAfter?: int|string|\DateTimeInterface,
  *         StartedBefore?: int|string|\DateTimeInterface,
+ *         EvaluationRunMode?: 'EVALUATION_CONFIG'|'ON_DEMAND',
+ *         DataQualityEvaluationConfig?: string,
  *         ...,
  *     },
  *     NextToken?: string,
@@ -2685,6 +2807,8 @@ use Aws\AwsClient;
  *         PublishedBefore?: int|string|\DateTimeInterface,
  *         Dimensions?: array<string, string>,
  *         EvaluationContext?: string,
+ *         EvaluationRunMode?: 'EVALUATION_CONFIG'|'ON_DEMAND',
+ *         DataQualityEvaluationConfig?: string,
  *         ...,
  *     },
  *     NextToken?: string,
@@ -2699,6 +2823,8 @@ use Aws\AwsClient;
  *         PublishedBefore?: int|string|\DateTimeInterface,
  *         Dimensions?: array<string, string>,
  *         EvaluationContext?: string,
+ *         EvaluationRunMode?: 'EVALUATION_CONFIG'|'ON_DEMAND',
+ *         DataQualityEvaluationConfig?: string,
  *         ...,
  *     },
  *     NextToken?: string,
@@ -3065,6 +3191,10 @@ use Aws\AwsClient;
  *     IntegrationName?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result postLineageEvent(array $args = [])
+ * @phpstan-method \Aws\Result postLineageEvent(array{Event?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise postLineageEventAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise postLineageEventAsync(array{Event?: string, ...} $args = [])
  * @method \Aws\Result publishDataQualityResultV2(array $args = [])
  * @phpstan-method \Aws\Result publishDataQualityResultV2(array{
  *     Dimensions?: array<string, string>,
@@ -3203,35 +3333,21 @@ use Aws\AwsClient;
  * } $args = [])
  * @method \Aws\Result putAsset(array $args = [])
  * @phpstan-method \Aws\Result putAsset(array{
- *     AssetTypeId?: string,
+ *     AssetTypeIdentifier?: string,
  *     Identifier?: string,
  *     Name?: string,
  *     Description?: string,
- *     Forms?: array<string, array{FormTypeId?: string, Content?: string, ...}>,
+ *     Forms?: array<string, array{FormTypeIdentifier?: string, Content?: string, ...}>,
  *     ClientToken?: string,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise putAssetAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise putAssetAsync(array{
- *     AssetTypeId?: string,
+ *     AssetTypeIdentifier?: string,
  *     Identifier?: string,
  *     Name?: string,
  *     Description?: string,
- *     Forms?: array<string, array{FormTypeId?: string, Content?: string, ...}>,
- *     ClientToken?: string,
- *     ...,
- * } $args = [])
- * @method \Aws\Result putAssetType(array $args = [])
- * @phpstan-method \Aws\Result putAssetType(array{
- *     Name?: string,
- *     Forms?: array<string, array{FormTypeIdentifier?: string, ...}>,
- *     ClientToken?: string,
- *     ...,
- * } $args = [])
- * @method \GuzzleHttp\Promise\Promise putAssetTypeAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise putAssetTypeAsync(array{
- *     Name?: string,
- *     Forms?: array<string, array{FormTypeIdentifier?: string, ...}>,
+ *     Forms?: array<string, array{FormTypeIdentifier?: string, Content?: string, ...}>,
  *     ClientToken?: string,
  *     ...,
  * } $args = [])
@@ -3242,7 +3358,7 @@ use Aws\AwsClient;
  *     ItemIdentifier?: string,
  *     AttachmentName?: string,
  *     Content?: string,
- *     FormTypeId?: string,
+ *     FormTypeIdentifier?: string,
  *     ClientToken?: string,
  *     ...,
  * } $args = [])
@@ -3253,10 +3369,14 @@ use Aws\AwsClient;
  *     ItemIdentifier?: string,
  *     AttachmentName?: string,
  *     Content?: string,
- *     FormTypeId?: string,
+ *     FormTypeIdentifier?: string,
  *     ClientToken?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result putCatalogDiscovery(array $args = [])
+ * @phpstan-method \Aws\Result putCatalogDiscovery(array{Mode?: 'OPTED_IN'|'OPTED_OUT', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise putCatalogDiscoveryAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise putCatalogDiscoveryAsync(array{Mode?: 'OPTED_IN'|'OPTED_OUT', ...} $args = [])
  * @method \Aws\Result putDataCatalogEncryptionSettings(array $args = [])
  * @phpstan-method \Aws\Result putDataCatalogEncryptionSettings(array{
  *     CatalogId?: string,
@@ -3289,16 +3409,20 @@ use Aws\AwsClient;
  * } $args = [])
  * @method \Aws\Result putDataCatalogExportConfiguration(array $args = [])
  * @phpstan-method \Aws\Result putDataCatalogExportConfiguration(array{
- *     ExportSetting?: 'DISABLED'|'ENABLED',
- *     EncryptionConfiguration?: array{SseAlgorithm?: string, KmsKeyArn?: string, ...},
  *     ClientToken?: string,
+ *     S3TablesConfiguration?: array{EncryptionConfiguration?: array{SseAlgorithm?: string, KmsKeyArn?: string, ...}, ...},
+ *     Assets?: array{S3TablesExport?: 'DISABLED'|'ENABLED', ...},
+ *     Lineage?: array{S3TablesExport?: 'DISABLED'|'ENABLED', ...},
+ *     DataQuality?: array{S3TablesExport?: 'DISABLED'|'ENABLED', ...},
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise putDataCatalogExportConfigurationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise putDataCatalogExportConfigurationAsync(array{
- *     ExportSetting?: 'DISABLED'|'ENABLED',
- *     EncryptionConfiguration?: array{SseAlgorithm?: string, KmsKeyArn?: string, ...},
  *     ClientToken?: string,
+ *     S3TablesConfiguration?: array{EncryptionConfiguration?: array{SseAlgorithm?: string, KmsKeyArn?: string, ...}, ...},
+ *     Assets?: array{S3TablesExport?: 'DISABLED'|'ENABLED', ...},
+ *     Lineage?: array{S3TablesExport?: 'DISABLED'|'ENABLED', ...},
+ *     DataQuality?: array{S3TablesExport?: 'DISABLED'|'ENABLED', ...},
  *     ...,
  * } $args = [])
  * @method \Aws\Result putDataQualityProfileAnnotation(array $args = [])
@@ -3534,7 +3658,7 @@ use Aws\AwsClient;
  *         OrAnyFilters?: list<array>,
  *         AttributeFilter?: array{
  *             Attribute?: string,
- *             Operator?: 'equals'|'greaterThan'|'greaterThanOrEquals'|'lessThan'|'lessThanOrEquals'|'notExists',
+ *             Comparator?: 'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_EXISTS',
  *             Value?: array,
  *             ...,
  *         },
@@ -3554,7 +3678,7 @@ use Aws\AwsClient;
  *         OrAnyFilters?: list<array>,
  *         AttributeFilter?: array{
  *             Attribute?: string,
- *             Operator?: 'equals'|'greaterThan'|'greaterThanOrEquals'|'lessThan'|'lessThanOrEquals'|'notExists',
+ *             Comparator?: 'EQUALS'|'GREATER_THAN'|'GREATER_THAN_OR_EQUALS'|'LESS_THAN'|'LESS_THAN_OR_EQUALS'|'NOT_EXISTS',
  *             Value?: array,
  *             ...,
  *         },
@@ -3804,7 +3928,7 @@ use Aws\AwsClient;
  *     MaxCapacity?: float,
  *     SecurityConfiguration?: string,
  *     NotificationProperty?: array{NotifyDelayAfter?: int, ...},
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     NumberOfWorkers?: int,
  *     ExecutionClass?: 'FLEX'|'STANDARD',
  *     ExecutionRoleSessionPolicy?: string,
@@ -3821,12 +3945,16 @@ use Aws\AwsClient;
  *     MaxCapacity?: float,
  *     SecurityConfiguration?: string,
  *     NotificationProperty?: array{NotifyDelayAfter?: int, ...},
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     NumberOfWorkers?: int,
  *     ExecutionClass?: 'FLEX'|'STANDARD',
  *     ExecutionRoleSessionPolicy?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result startJobUpgradeAnalysis(array $args = [])
+ * @phpstan-method \Aws\Result startJobUpgradeAnalysis(array{jobName?: string, analysisId?: string, upgradeConsent?: 'APPROVE'|'DECLINE', ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise startJobUpgradeAnalysisAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise startJobUpgradeAnalysisAsync(array{jobName?: string, analysisId?: string, upgradeConsent?: 'APPROVE'|'DECLINE', ...} $args = [])
  * @method \Aws\Result startMLEvaluationTaskRun(array $args = [])
  * @phpstan-method \Aws\Result startMLEvaluationTaskRun(array{TransformId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise startMLEvaluationTaskRunAsync(array $args = [])
@@ -3863,6 +3991,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result stopCrawlerSchedule(array{CrawlerName?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise stopCrawlerScheduleAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise stopCrawlerScheduleAsync(array{CrawlerName?: string, ...} $args = [])
+ * @method \Aws\Result stopJobUpgradeAnalysis(array $args = [])
+ * @phpstan-method \Aws\Result stopJobUpgradeAnalysis(array{jobName?: string, analysisId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise stopJobUpgradeAnalysisAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise stopJobUpgradeAnalysisAsync(array{jobName?: string, analysisId?: string, ...} $args = [])
  * @method \Aws\Result stopMaterializedViewRefreshTaskRun(array $args = [])
  * @phpstan-method \Aws\Result stopMaterializedViewRefreshTaskRun(array{CatalogId?: string, DatabaseName?: string, TableName?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise stopMaterializedViewRefreshTaskRunAsync(array $args = [])
@@ -3895,6 +4027,7 @@ use Aws\AwsClient;
  *             OAuth2Properties?: array,
  *             SecretArn?: string,
  *             KmsKeyArn?: string,
+ *             CredentialBrokerProperties?: array,
  *             BasicAuthenticationCredentials?: array,
  *             CustomAuthenticationCredentials?: array<string, string>,
  *             ...,
@@ -3915,6 +4048,7 @@ use Aws\AwsClient;
  *             OAuth2Properties?: array,
  *             SecretArn?: string,
  *             KmsKeyArn?: string,
+ *             CredentialBrokerProperties?: array,
  *             BasicAuthenticationCredentials?: array,
  *             CustomAuthenticationCredentials?: array<string, string>,
  *             ...,
@@ -3940,7 +4074,7 @@ use Aws\AwsClient;
  *     CatalogId?: string,
  *     CatalogInput?: array{
  *         Description?: string,
- *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, ...},
+ *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, SyncConfiguration?: array, ...},
  *         Parameters?: array<string, string>,
  *         TargetRedshiftCatalog?: array{CatalogArn?: string, ...},
  *         CatalogProperties?: array{
@@ -3962,7 +4096,7 @@ use Aws\AwsClient;
  *     CatalogId?: string,
  *     CatalogInput?: array{
  *         Description?: string,
- *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, ...},
+ *         FederatedCatalog?: array{Identifier?: string, ConnectionName?: string, ConnectionType?: string, SyncConfiguration?: array, ...},
  *         Parameters?: array<string, string>,
  *         TargetRedshiftCatalog?: array{CatalogArn?: string, ...},
  *         CatalogProperties?: array{
@@ -4120,6 +4254,7 @@ use Aws\AwsClient;
  *             OAuth2Properties?: array,
  *             SecretArn?: string,
  *             KmsKeyArn?: string,
+ *             CredentialBrokerProperties?: array,
  *             BasicAuthenticationCredentials?: array,
  *             CustomAuthenticationCredentials?: array<string, string>,
  *             ...,
@@ -4149,6 +4284,7 @@ use Aws\AwsClient;
  *             OAuth2Properties?: array,
  *             SecretArn?: string,
  *             KmsKeyArn?: string,
+ *             CredentialBrokerProperties?: array,
  *             BasicAuthenticationCredentials?: array,
  *             CustomAuthenticationCredentials?: array<string, string>,
  *             ...,
@@ -4174,6 +4310,7 @@ use Aws\AwsClient;
  *         DeltaTargets?: list<array>,
  *         IcebergTargets?: list<array>,
  *         HudiTargets?: list<array>,
+ *         LineageTargets?: list<array>,
  *         ...,
  *     },
  *     Schedule?: string,
@@ -4207,6 +4344,7 @@ use Aws\AwsClient;
  *         DeltaTargets?: list<array>,
  *         IcebergTargets?: list<array>,
  *         HudiTargets?: list<array>,
+ *         LineageTargets?: list<array>,
  *         ...,
  *     },
  *     Schedule?: string,
@@ -4229,6 +4367,88 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result updateCrawlerSchedule(array{CrawlerName?: string, Schedule?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateCrawlerScheduleAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateCrawlerScheduleAsync(array{CrawlerName?: string, Schedule?: string, ...} $args = [])
+ * @method \Aws\Result updateDataQualityEvaluationConfig(array $args = [])
+ * @phpstan-method \Aws\Result updateDataQualityEvaluationConfig(array{
+ *     Name?: string,
+ *     DataSource?: array{
+ *         GlueTables?: array{
+ *             CatalogId?: string,
+ *             DatabaseName?: string,
+ *             TableNamePattern?: string,
+ *             PreProcessingQuery?: string,
+ *             ConnectionName?: string,
+ *             AdditionalOptions?: array<string, string>,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     RulesetName?: string,
+ *     ManagedRulesetName?: 'ADVANCED'|'SIMPLE',
+ *     Triggers?: list<'METADATA_CHANGE'|'ONCE'|'SCHEDULE'>,
+ *     ScheduleExpression?: string,
+ *     StartAt?: int|string|\DateTimeInterface,
+ *     EndAt?: int|string|\DateTimeInterface,
+ *     PauseRuns?: bool,
+ *     Role?: string,
+ *     NumberOfWorkers?: int,
+ *     Timeout?: int,
+ *     AdditionalRunOptions?: array{
+ *         CloudWatchMetricsEnabled?: bool,
+ *         ResultsS3Prefix?: string,
+ *         CompositeRuleEvaluationMethod?: 'COLUMN'|'ROW',
+ *         RowLevelResults?: array{MaxRowsToWrite?: int, ResultType?: 'ALL'|'FAILED_ONLY'|'PASSED_ONLY', CatalogTableConfig?: array, ...},
+ *         ProfilingResults?: array{WriteProfilingResultsEnabled?: bool, CatalogTableConfig?: array, DistributionResults?: array, ...},
+ *         ObservationScope?: 'ALL'|'NONE',
+ *         ObservationMode?: 'FIXED'|'SCHEDULED',
+ *         DataQualityRuleResults?: array{WriteDataQualityRuleResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         ObservationResults?: array{WriteObservationResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         CustomLogGroupPrefix?: string,
+ *         ...,
+ *     },
+ *     AdditionalDataSources?: array<string, array{GlueTable?: array, DataQualityGlueTable?: array, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateDataQualityEvaluationConfigAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateDataQualityEvaluationConfigAsync(array{
+ *     Name?: string,
+ *     DataSource?: array{
+ *         GlueTables?: array{
+ *             CatalogId?: string,
+ *             DatabaseName?: string,
+ *             TableNamePattern?: string,
+ *             PreProcessingQuery?: string,
+ *             ConnectionName?: string,
+ *             AdditionalOptions?: array<string, string>,
+ *             ...,
+ *         },
+ *         ...,
+ *     },
+ *     RulesetName?: string,
+ *     ManagedRulesetName?: 'ADVANCED'|'SIMPLE',
+ *     Triggers?: list<'METADATA_CHANGE'|'ONCE'|'SCHEDULE'>,
+ *     ScheduleExpression?: string,
+ *     StartAt?: int|string|\DateTimeInterface,
+ *     EndAt?: int|string|\DateTimeInterface,
+ *     PauseRuns?: bool,
+ *     Role?: string,
+ *     NumberOfWorkers?: int,
+ *     Timeout?: int,
+ *     AdditionalRunOptions?: array{
+ *         CloudWatchMetricsEnabled?: bool,
+ *         ResultsS3Prefix?: string,
+ *         CompositeRuleEvaluationMethod?: 'COLUMN'|'ROW',
+ *         RowLevelResults?: array{MaxRowsToWrite?: int, ResultType?: 'ALL'|'FAILED_ONLY'|'PASSED_ONLY', CatalogTableConfig?: array, ...},
+ *         ProfilingResults?: array{WriteProfilingResultsEnabled?: bool, CatalogTableConfig?: array, DistributionResults?: array, ...},
+ *         ObservationScope?: 'ALL'|'NONE',
+ *         ObservationMode?: 'FIXED'|'SCHEDULED',
+ *         DataQualityRuleResults?: array{WriteDataQualityRuleResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         ObservationResults?: array{WriteObservationResultsEnabled?: bool, CatalogTableConfig?: array, ...},
+ *         CustomLogGroupPrefix?: string,
+ *         ...,
+ *     },
+ *     AdditionalDataSources?: array<string, array{GlueTable?: array, DataQualityGlueTable?: array, ...}>,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result updateDataQualityRuleset(array $args = [])
  * @phpstan-method \Aws\Result updateDataQualityRuleset(array{Name?: string, Description?: string, Ruleset?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateDataQualityRulesetAsync(array $args = [])
@@ -4387,7 +4607,7 @@ use Aws\AwsClient;
  *         AllocatedCapacity?: int,
  *         Timeout?: int,
  *         MaxCapacity?: float,
- *         WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *         WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *         NumberOfWorkers?: int,
  *         SecurityConfiguration?: string,
  *         NotificationProperty?: array{NotifyDelayAfter?: int, ...},
@@ -4428,7 +4648,7 @@ use Aws\AwsClient;
  *         AllocatedCapacity?: int,
  *         Timeout?: int,
  *         MaxCapacity?: float,
- *         WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *         WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *         NumberOfWorkers?: int,
  *         SecurityConfiguration?: string,
  *         NotificationProperty?: array{NotifyDelayAfter?: int, ...},
@@ -4496,7 +4716,7 @@ use Aws\AwsClient;
  *     Role?: string,
  *     GlueVersion?: string,
  *     MaxCapacity?: float,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     NumberOfWorkers?: int,
  *     Timeout?: int,
  *     MaxRetries?: int,
@@ -4521,7 +4741,7 @@ use Aws\AwsClient;
  *     Role?: string,
  *     GlueVersion?: string,
  *     MaxCapacity?: float,
- *     WorkerType?: 'G.025X'|'G.12X'|'G.16X'|'G.1X'|'G.2X'|'G.4X'|'G.8X'|'R.1X'|'R.2X'|'R.4X'|'R.8X'|'Standard'|'Z.2X',
+ *     WorkerType?: 'G.025X'|'G.12X'|'G.12X.GRAVITON'|'G.16X'|'G.16X.GRAVITON'|'G.1X'|'G.1X.GRAVITON'|'G.2X'|'G.2X.GRAVITON'|'G.4X'|'G.4X.GRAVITON'|'G.8X'|'G.8X.GRAVITON'|'R.1X'|'R.1X.GRAVITON'|'R.2X'|'R.2X.GRAVITON'|'R.4X'|'R.4X.GRAVITON'|'R.8X'|'R.8X.GRAVITON'|'Standard'|'Z.2X',
  *     NumberOfWorkers?: int,
  *     Timeout?: int,
  *     MaxRetries?: int,
@@ -4635,6 +4855,22 @@ use Aws\AwsClient;
  *     CommitId?: string,
  *     AuthStrategy?: 'AWS_SECRETS_MANAGER'|'PERSONAL_ACCESS_TOKEN',
  *     AuthToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result updateSystemTable(array $args = [])
+ * @phpstan-method \Aws\Result updateSystemTable(array{
+ *     SystemTableType?: string,
+ *     Action?: string,
+ *     EncryptionConfiguration?: array{EncryptionType?: string, KmsKeyArn?: string, ...},
+ *     AdditionalConfiguration?: array<string, string>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateSystemTableAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateSystemTableAsync(array{
+ *     SystemTableType?: string,
+ *     Action?: string,
+ *     EncryptionConfiguration?: array{EncryptionType?: string, KmsKeyArn?: string, ...},
+ *     AdditionalConfiguration?: array<string, string>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateTable(array $args = [])
@@ -4847,6 +5083,8 @@ use Aws\AwsClient;
  *         FunctionType?: 'AGGREGATE_FUNCTION'|'REGULAR_FUNCTION'|'STORED_PROCEDURE',
  *         OwnerType?: 'GROUP'|'ROLE'|'USER',
  *         ResourceUris?: list<array>,
+ *         ArtifactLocation?: string,
+ *         GovernanceMode?: 'IAM_ONLY'|'LAKE_FORMATION',
  *         ...,
  *     },
  *     ...,
@@ -4863,6 +5101,8 @@ use Aws\AwsClient;
  *         FunctionType?: 'AGGREGATE_FUNCTION'|'REGULAR_FUNCTION'|'STORED_PROCEDURE',
  *         OwnerType?: 'GROUP'|'ROLE'|'USER',
  *         ResourceUris?: list<array>,
+ *         ArtifactLocation?: string,
+ *         GovernanceMode?: 'IAM_ONLY'|'LAKE_FORMATION',
  *         ...,
  *     },
  *     ...,

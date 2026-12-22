@@ -12,7 +12,6 @@ namespace SebastianBergmann\CodeCoverage\Report\Html\ClassView\Renderer;
 use function array_key_exists;
 use function array_keys;
 use function array_pop;
-use function array_sum;
 use function count;
 use function htmlspecialchars;
 use function sprintf;
@@ -51,7 +50,7 @@ final class Class_ extends Renderer
                 'summary'  => $this->renderSummary($this->nodeData($node), 'Methods', 'Classes'),
                 'items'    => $this->renderItems($node),
                 'sections' => $sections,
-                'legend'   => $this->lineCoverageLegend(),
+                'legend'   => $this->lineCoverageLegend($node->fileNode()->collectsHitCounts()),
             ],
         );
 
@@ -158,7 +157,7 @@ final class Class_ extends Renderer
 
         // Trait methods
         foreach ($node->traitSections() as $i => $section) {
-            foreach ($section->trait->methods as $methodName => $method) {
+            foreach ($section->trait->methods as $method) {
                 $items .= $this->renderMethodItem(
                     $methodItemTemplate,
                     $method,
@@ -170,7 +169,7 @@ final class Class_ extends Renderer
 
         // Inherited methods
         foreach ($node->parentSections() as $i => $section) {
-            foreach ($section->methods as $methodName => $method) {
+            foreach ($section->methods as $method) {
                 $items .= $this->renderMethodItem(
                     $methodItemTemplate,
                     $method,
@@ -255,11 +254,11 @@ final class Class_ extends Renderer
 
         // Own source
         $sections .= $this->renderSourceSection(
-            $node->shortName(),
             $node->filePath(),
             $node->startLine(),
             $node->endLine(),
             $node->fileNode()->lineCoverageData(),
+            $node->fileNode()->lineCoverageDataInheritedFromStatements(),
             $node->fileNode()->testData(),
             $node->fileNode()->collectsHitCounts(),
         );
@@ -269,11 +268,11 @@ final class Class_ extends Renderer
             $sections .= $this->renderSectionHeader('From ' . $section->traitName);
 
             $sections .= $this->renderSourceSection(
-                $section->traitName,
                 $section->filePath,
                 $section->startLine,
                 $section->endLine,
                 $section->fileNode->lineCoverageData(),
+                $section->fileNode->lineCoverageDataInheritedFromStatements(),
                 $section->fileNode->testData(),
                 $section->fileNode->collectsHitCounts(),
                 'trait-' . $i . '-',
@@ -286,11 +285,11 @@ final class Class_ extends Renderer
 
             foreach ($section->methods as $method) {
                 $sections .= $this->renderSourceSection(
-                    $section->className . '::' . $method->methodName,
                     $section->filePath,
                     $method->startLine,
                     $method->endLine,
                     $section->fileNode->lineCoverageData(),
+                    $section->fileNode->lineCoverageDataInheritedFromStatements(),
                     $section->fileNode->testData(),
                     $section->fileNode->collectsHitCounts(),
                     'parent-' . $i . '-',
@@ -312,9 +311,10 @@ final class Class_ extends Renderer
     /**
      * @param non-empty-string                                $filePath
      * @param array<int, ?array<TestIndexType, positive-int>> $coverageData
+     * @param array<int, ?list<TestIndexType>>                $inheritedCoverageData
      * @param array<TestIndexType, TestDataType>              $testData
      */
-    private function renderSourceSection(string $label, string $filePath, int $startLine, int $endLine, array $coverageData, array $testData, bool $collectsHitCounts, string $anchorPrefix = ''): string
+    private function renderSourceSection(string $filePath, int $startLine, int $endLine, array $coverageData, array $inheritedCoverageData, array $testData, bool $collectsHitCounts, string $anchorPrefix = ''): string
     {
         $linesTemplate      = new Template($this->templatePath . 'lines.html.dist', '{{', '}}');
         $singleLineTemplate = $this->template($this->templatePath . 'line.html.dist');
@@ -348,8 +348,12 @@ final class Class_ extends Renderer
                         $popoverTitle = '1 test covers line ' . $i;
                     }
 
+                    $coverageCount = (string) $numTests;
+
                     if ($collectsHitCounts) {
-                        $coverageCount = (string) array_sum($coverageData[$i]);
+                        [$coverageCount, $executions] = $this->executionCountFor($coverageData[$i]);
+
+                        $popoverTitle .= $executions;
                     }
 
                     $lineCss        = 'covered-by-large-tests';
@@ -370,6 +374,8 @@ final class Class_ extends Renderer
                     $popoverContent .= '&lt;/ul&gt;';
                     $trClass = $lineCss . ' popin';
                 }
+            } elseif (array_key_exists($i, $inheritedCoverageData)) {
+                $trClass = $this->cssClassForLineOfStatement($inheritedCoverageData[$i], $testData);
             }
 
             $popover = '';
@@ -381,7 +387,7 @@ final class Class_ extends Renderer
             $lines .= $this->renderLine($singleLineTemplate, $i, $codeLines[$lineIndex], $trClass, $popover, $anchorPrefix, $coverageCount);
         }
 
-        $linesTemplate->setVar(['lines' => $lines, 'gutter' => $collectsHitCounts ? ' with-hit-counts' : '']);
+        $linesTemplate->setVar(['lines' => $lines, 'gutter' => ' with-hit-counts', 'view' => 'line']);
 
         return $linesTemplate->render();
     }

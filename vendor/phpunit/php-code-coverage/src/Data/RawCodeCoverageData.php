@@ -9,6 +9,7 @@
  */
 namespace SebastianBergmann\CodeCoverage\Data;
 
+use const T_START_HEREDOC;
 use function array_diff_key;
 use function array_intersect_key;
 use function array_is_list;
@@ -17,10 +18,13 @@ use function assert;
 use function explode;
 use function file_get_contents;
 use function in_array;
+use function is_array;
 use function is_file;
-use function preg_replace;
+use function str_contains;
 use function str_ends_with;
-use function str_starts_with;
+use function strpos;
+use function substr;
+use function token_get_all;
 use function trim;
 use SebastianBergmann\CodeCoverage\Driver\Driver;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\FileAnalyser;
@@ -46,9 +50,19 @@ use SebastianBergmann\CodeCoverage\StaticAnalysis\FileAnalyser;
  * drivers without it fill in 0 for both. Consumers must not assign meaning to these
  * values beyond identity and ordering.
  *
- * out and out_hit of a branch describe the edges to successor branches. They are optional
- * for drivers that do not model a branch graph: empty arrays are valid, reports that
- * render a control flow graph degrade gracefully.
+ * out and out_hit of a branch describe the edges to successor branches: out lists the
+ * successors, out_hit is keyed like out and tells for each edge whether it was taken (> 0)
+ * or not (0) during the run the data is from. The successor Driver::BRANCH_EXIT is the
+ * exit of the function, the edge that leads to it is not reported as taken. They are
+ * optional for drivers that do not model a branch graph: empty arrays are valid, reports
+ * that render a control flow graph degrade gracefully.
+ *
+ * source of a branch describes the branch in terms of the source code, for drivers that
+ * know it: start and end are the byte offsets into the file of the first byte of the code
+ * that the branch belongs to (the condition of an if statement, for instance) and of the
+ * first byte after it; outcome names what the branch stands for ("true" or "false", for
+ * instance). The key is optional: reports describe a branch without it by its lines.
+ * Branches of the same file with the same start and end are the outcomes of one decision.
  *
  * line_start <= line_end is an invariant of BranchCoverageType. Xdebug reports loop
  * back-edge branches with line_start > line_end; fromXdebugWithPathCoverage(),
@@ -65,6 +79,11 @@ use SebastianBergmann\CodeCoverage\StaticAnalysis\FileAnalyser;
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for phpunit/php-code-coverage
  *
  * @phpstan-type LinesCoverageType array<positive-int, int>
+ * @phpstan-type BranchSourceType array{
+ *     start: non-negative-int,
+ *     end: non-negative-int,
+ *     outcome: non-empty-string,
+ * }
  * @phpstan-type BranchCoverageType array{
  *     op_start: int,
  *     op_end: int,
@@ -72,7 +91,8 @@ use SebastianBergmann\CodeCoverage\StaticAnalysis\FileAnalyser;
  *     line_end: int,
  *     hit: int,
  *     out: array<int, int>,
- *     out_hit: array<int, int>,
+ *     out_hit: array<int, non-negative-int>,
+ *     source?: BranchSourceType,
  * }
  * @phpstan-type PathCoverageType array{
  *     path: array<int, int>,
@@ -291,12 +311,18 @@ final class RawCodeCoverageData
     }
 
     /**
+     * A line that is the only line of its branch is not changed: it may be
+     * left out of the map (see AnalysisResult::executableLinesOfMultiLineBranches()).
+     *
+     * A line that was reported as not executed has the status of its branch, too,
+     * unless $keepLinesReportedAsNotExecuted is true.
+     *
      * @param non-empty-string         $filename
      * @param array<positive-int, int> $linesToBranchMap
      */
-    public function markExecutableLineByBranch(string $filename, array $linesToBranchMap): void
+    public function markExecutableLineByBranch(string $filename, array $linesToBranchMap, bool $keepLinesReportedAsNotExecuted = false): void
     {
-        if (!isset($this->lineCoverage[$filename])) {
+        if ($linesToBranchMap === [] || !isset($this->lineCoverage[$filename])) {
             return;
         }
 
@@ -334,6 +360,10 @@ final class RawCodeCoverageData
             // another line's count would discard real data of drivers that
             // collect hit counts
             if ($status !== null && $status >= Driver::LINE_EXECUTED) {
+                continue;
+            }
+
+            if ($keepLinesReportedAsNotExecuted && $status === Driver::LINE_NOT_EXECUTED) {
                 continue;
             }
 
@@ -408,6 +438,10 @@ final class RawCodeCoverageData
      * implementation detail therefore needs to be masked which is done here by simply ensuring that all empty lines
      * are skipped over for coverage purposes.
      *
+     * The empty line that follows the opening line of a heredoc or nowdoc is not skipped: PHP attributes the heredoc
+     * or nowdoc to that line, and with it the code of the statement that is compiled after it (the return of
+     * return <<<'TEXT', for instance). That line may be the only line that a driver reports for the statement.
+     *
      * @see https://github.com/sebastianbergmann/php-code-coverage/issues/799
      */
     public function skipEmptyLines(): void
@@ -477,10 +511,11 @@ final class RawCodeCoverageData
             $sourceCode = is_file($filename) ? file_get_contents($filename) : false;
 
             if ($sourceCode !== false) {
-                $sourceLines = explode("\n", $sourceCode);
+                $sourceLines                                 = explode("\n", $sourceCode);
+                $linesThatFollowOpeningLineOfHeredocOrNowdoc = $this->linesThatFollowOpeningLineOfHeredocOrNowdoc($sourceCode);
 
                 foreach ($sourceLines as $line => $source) {
-                    if (trim($source) === '') {
+                    if (trim($source) === '' && !isset($linesThatFollowOpeningLineOfHeredocOrNowdoc[$line + 1])) {
                         self::$emptyLineCache[$filename][] = ($line + 1);
                     }
                 }
@@ -488,6 +523,28 @@ final class RawCodeCoverageData
         }
 
         return self::$emptyLineCache[$filename];
+    }
+
+    /**
+     * Only source code that contains the token that opens a heredoc or nowdoc is tokenized.
+     *
+     * @return array<int, true>
+     */
+    private function linesThatFollowOpeningLineOfHeredocOrNowdoc(string $sourceCode): array
+    {
+        if (!str_contains($sourceCode, '<<<')) {
+            return [];
+        }
+
+        $lines = [];
+
+        foreach (token_get_all($sourceCode) as $token) {
+            if (is_array($token) && $token[0] === T_START_HEREDOC) {
+                $lines[$token[2] + 1] = true;
+            }
+        }
+
+        return $lines;
     }
 
     /**
@@ -503,17 +560,15 @@ final class RawCodeCoverageData
         foreach ($rawCoverage as $file => $fileCoverageData) {
             // Xdebug annotates the function name of traits, strip that off
             foreach ($fileCoverageData['functions'] as $existingKey => $data) {
-                if (str_ends_with($existingKey, '}') && !str_starts_with($existingKey, '{')) { // don't want to catch {main}
-                    $newKey = preg_replace('/\{.*}$/', '', $existingKey);
+                $position = strpos($existingKey, '{trait-method:');
 
-                    if ($newKey === null || $newKey === '') {
-                        continue;
-                    }
-
-                    $fileCoverageData['functions'][$newKey] = $data;
-
-                    unset($fileCoverageData['functions'][$existingKey]);
+                if ($position === false || $position === 0 || !str_ends_with($existingKey, '}')) {
+                    continue;
                 }
+
+                $fileCoverageData['functions'][substr($existingKey, 0, $position)] = $data;
+
+                unset($fileCoverageData['functions'][$existingKey]);
             }
 
             // Xdebug reports loop back-edge branches with line_start > line_end

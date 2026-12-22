@@ -15,6 +15,9 @@ use Sentry\EventHint;
 use Sentry\EventId;
 use Sentry\Integration\IntegrationInterface;
 use Sentry\MonitorConfig;
+use Sentry\Profiling\ProfileChunk;
+use Sentry\Profiling\Profiles;
+use Sentry\SentrySdk;
 use Sentry\Severity;
 use Sentry\Tracing\SamplingContext;
 use Sentry\Tracing\Span;
@@ -45,6 +48,10 @@ class Hub implements HubInterface
     public function __construct(?ClientInterface $client = null, ?Scope $scope = null)
     {
         $this->stack[] = new Layer($client, $scope ?? new Scope());
+
+        if ($client !== null) {
+            Profiles::getInstance()->continuousProfiler()->onClientBound($client);
+        }
     }
 
     /**
@@ -116,6 +123,8 @@ class Hub implements HubInterface
     {
         $layer = $this->getStackTop();
         $layer->setClient($client);
+
+        Profiles::getInstance()->continuousProfiler()->onClientBound($client);
     }
 
     /**
@@ -226,6 +235,10 @@ class Hub implements HubInterface
         try {
             $breadcrumb = $beforeBreadcrumbCallback($breadcrumb);
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             $options->getLoggerOrNullLogger()->error(\sprintf('The "before_breadcrumb" callback failed with exception: "%s".', $exception->getMessage()));
 
             return false;
@@ -282,6 +295,10 @@ class Hub implements HubInterface
 
             $logger->warning(\sprintf('Transaction [%s] was started but tracing is not enabled.', (string) $transaction->getTraceId()), ['context' => $context]);
 
+            if ($options !== null && $options->getProfileLifecycle() === 'trace') {
+                $logger->warning('The "profile_lifecycle" option is set to "trace" but tracing is not enabled, so no profiles will be collected.');
+            }
+
             return $transaction;
         }
 
@@ -299,6 +316,10 @@ class Hub implements HubInterface
                     $sampleRate = $tracesSampler($samplingContext);
                     $sampleSource = 'config:traces_sampler';
                 } catch (\Throwable $exception) {
+                    if (SentrySdk::isCancellation($exception)) {
+                        throw $exception;
+                    }
+
                     $options->getLoggerOrNullLogger()->error(\sprintf('The "traces_sampler" callback failed with exception: "%s".', $exception->getMessage()));
                     $sampleRate = $options->getTracesSampleRate() ?? 0;
                     $sampleSource = 'config:traces_sampler_error_fallback';
@@ -354,40 +375,71 @@ class Hub implements HubInterface
 
         $transaction->initSpanRecorder();
 
-        $profilesSampleSource = 'config:profiles_sample_rate';
-        $profilesSampler = $options->getProfilesSampler();
+        if ($options->getProfileLifecycle() === 'trace') {
+            $continuousProfiler = Profiles::getInstance()->continuousProfiler();
+            $continuousProfiler->startForRootSpan((string) $transaction->getSpanId());
 
-        if ($profilesSampler !== null) {
-            try {
-                $profilesSampleRate = $profilesSampler($samplingContext);
-                $profilesSampleSource = 'config:profiles_sampler';
-            } catch (\Throwable $exception) {
-                $options->getLoggerOrNullLogger()->error(\sprintf('The "profiles_sampler" callback failed with exception: "%s".', $exception->getMessage()));
-                $profilesSampleRate = $options->getProfilesSampleRate() ?? 0;
-                $profilesSampleSource = 'config:profiles_sampler_error_fallback';
+            $profilerId = $continuousProfiler->getProfilerId();
+
+            // Backfill profiling data because the profiler was started after the transaction
+            if ($profilerId !== null) {
+                $transaction->setData([
+                    'thread.id' => ProfileChunk::THREAD_ID,
+                    'thread.name' => ProfileChunk::THREAD_NAME,
+                    'profiler_id' => $profilerId,
+                ]);
             }
-        } else {
-            $profilesSampleRate = $options->getProfilesSampleRate();
         }
 
-        if ($profilesSampleRate === null) {
-            $logger->info(\sprintf('Transaction [%s] is not profiling because neither `profiles_sample_rate` nor `profiles_sampler` option is set.', (string) $transaction->getTraceId()));
-        } elseif (!$this->isValidSampleRate($profilesSampleRate)) {
-            $logger->warning(\sprintf('Transaction [%s] is not profiling because profile sample rate (decided by %s) is invalid.', (string) $transaction->getTraceId(), $profilesSampleSource));
-        } elseif ($this->sample($profilesSampleRate)) {
-            $logger->info(\sprintf('Transaction [%s] started profiling because it was sampled.', (string) $transaction->getTraceId()));
+        try {
+            $profilesSampleSource = 'config:profiles_sample_rate';
+            $profilesSampler = $options->getProfilesSampler();
 
-            try {
-                $transaction->initProfiler()->start();
-            } catch (\Throwable $exception) {
-                $transaction->detachProfiler();
-                $logger->error(\sprintf('Failed to start the profiler. Reason: "%s".', $exception->getMessage()), ['exception' => $exception]);
+            if ($profilesSampler !== null) {
+                try {
+                    $profilesSampleRate = $profilesSampler($samplingContext);
+                    $profilesSampleSource = 'config:profiles_sampler';
+                } catch (\Throwable $exception) {
+                    if (SentrySdk::isCancellation($exception)) {
+                        throw $exception;
+                    }
+
+                    $options->getLoggerOrNullLogger()->error(\sprintf('The "profiles_sampler" callback failed with exception: "%s".', $exception->getMessage()));
+                    $profilesSampleRate = $options->getProfilesSampleRate() ?? 0;
+                    $profilesSampleSource = 'config:profiles_sampler_error_fallback';
+                }
+            } else {
+                $profilesSampleRate = $options->getProfilesSampleRate();
             }
-        } else {
-            $logger->info(\sprintf('Transaction [%s] is not profiling because it was not sampled.', (string) $transaction->getTraceId()));
-        }
 
-        return $transaction;
+            if ($profilesSampleRate === null) {
+                $logger->info(\sprintf('Transaction [%s] is not profiling because neither `profiles_sample_rate` nor `profiles_sampler` option is set.', (string) $transaction->getTraceId()));
+            } elseif (!$this->isValidSampleRate($profilesSampleRate)) {
+                $logger->warning(\sprintf('Transaction [%s] is not profiling because profile sample rate (decided by %s) is invalid.', (string) $transaction->getTraceId(), $profilesSampleSource));
+            } elseif ($this->sample($profilesSampleRate)) {
+                $logger->info(\sprintf('Transaction [%s] started profiling because it was sampled.', (string) $transaction->getTraceId()));
+
+                try {
+                    $transaction->initProfiler()->start();
+                } catch (\Throwable $exception) {
+                    $transaction->detachProfiler();
+                    if (SentrySdk::isCancellation($exception)) {
+                        throw $exception;
+                    }
+
+                    $logger->error(\sprintf('Failed to start the profiler. Reason: "%s".', $exception->getMessage()), ['exception' => $exception]);
+                }
+            } else {
+                $logger->info(\sprintf('Transaction [%s] is not profiling because it was not sampled.', (string) $transaction->getTraceId()));
+            }
+
+            return $transaction;
+        } catch (\Throwable $exception) {
+            // The transaction is not returned to be finished, so its root span must not keep the profiler running
+            Profiles::getInstance()->continuousProfiler()->stopForRootSpan((string) $transaction->getSpanId());
+
+            throw $exception;
+        }
     }
 
     /**
@@ -446,7 +498,7 @@ class Hub implements HubInterface
     }
 
     /**
-     * @param mixed $sampleRate
+     * @param float|int|null $sampleRate
      */
     private function sample($sampleRate): bool
     {

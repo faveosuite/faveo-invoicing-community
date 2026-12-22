@@ -717,12 +717,14 @@ class ActivitiesApi
      * @param  string|null $lead_id If supplied, only activities linked to the specified lead are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $person_id If supplied, only activities whose primary participant is the given person are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $org_id If supplied, only activities linked to the specified organization are returned. If filter_id is provided, this is ignored. (optional)
-     * @param  bool|null $done If supplied, only activities with specified &#39;done&#39; flag value are returned (optional)
-     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
-     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  bool|null $done If supplied, only activities with the specified &#x60;done&#x60; flag value are returned. Use &#x60;true&#x60; or &#x60;false&#x60;. (optional)
+     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;update_time&#x60;, &#x60;add_time&#x60;, &#x60;due_date&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|null $cursor For pagination, the marker (an opaque string value) representing the first item on the next page (optional)
      *
@@ -730,9 +732,9 @@ class ActivitiesApi
      * @throws InvalidArgumentException|GuzzleException
      * @return \Pipedrive\versions\v2\Model\GetActivities
      */
-    public function getActivities($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $limit = null, $cursor = null)
+    public function getActivities($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $custom_fields = null, $include_option_labels = null, $limit = null, $cursor = null)
     {
-        list($response) = $this->getActivitiesWithHttpInfo($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $limit, $cursor);
+        list($response) = $this->getActivitiesWithHttpInfo($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $custom_fields, $include_option_labels, $limit, $cursor);
         return $response;
     }
 
@@ -748,12 +750,14 @@ class ActivitiesApi
      * @param  string|null $lead_id If supplied, only activities linked to the specified lead are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $person_id If supplied, only activities whose primary participant is the given person are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $org_id If supplied, only activities linked to the specified organization are returned. If filter_id is provided, this is ignored. (optional)
-     * @param  bool|null $done If supplied, only activities with specified &#39;done&#39; flag value are returned (optional)
-     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
-     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  bool|null $done If supplied, only activities with the specified &#x60;done&#x60; flag value are returned. Use &#x60;true&#x60; or &#x60;false&#x60;. (optional)
+     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;update_time&#x60;, &#x60;add_time&#x60;, &#x60;due_date&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|null $cursor For pagination, the marker (an opaque string value) representing the first item on the next page (optional)
      *
@@ -761,9 +765,9 @@ class ActivitiesApi
      * @throws InvalidArgumentException|GuzzleException
      * @return array<mixed> of \Pipedrive\versions\v2\Model\GetActivities, HTTP status code, HTTP response headers (array of strings)
      */
-    public function getActivitiesWithHttpInfo($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $limit = null, $cursor = null)
+    public function getActivitiesWithHttpInfo($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $custom_fields = null, $include_option_labels = null, $limit = null, $cursor = null)
     {
-        $request = $this->getActivitiesRequest($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $limit, $cursor);
+        $request = $this->getActivitiesRequest($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $custom_fields, $include_option_labels, $limit, $cursor);
 
         try {
             $options = $this->createHttpClientOption();
@@ -772,7 +776,7 @@ class ActivitiesApi
             } catch (RequestException $e) {
                 if ($e->getCode() === 401 && $this->config->isRefreshPossible()) {
                     $this->config->refreshToken();
-                    $request = $this->getActivitiesRequest($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $limit, $cursor);
+                    $request = $this->getActivitiesRequest($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $custom_fields, $include_option_labels, $limit, $cursor);
                     $response = $this->client->send($request, $options);
                 } else {
                     throw new ApiException(
@@ -863,21 +867,23 @@ class ActivitiesApi
      * @param  string|null $lead_id If supplied, only activities linked to the specified lead are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $person_id If supplied, only activities whose primary participant is the given person are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $org_id If supplied, only activities linked to the specified organization are returned. If filter_id is provided, this is ignored. (optional)
-     * @param  bool|null $done If supplied, only activities with specified &#39;done&#39; flag value are returned (optional)
-     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
-     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  bool|null $done If supplied, only activities with the specified &#x60;done&#x60; flag value are returned. Use &#x60;true&#x60; or &#x60;false&#x60;. (optional)
+     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;update_time&#x60;, &#x60;add_time&#x60;, &#x60;due_date&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|null $cursor For pagination, the marker (an opaque string value) representing the first item on the next page (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getActivitiesAsync($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $limit = null, $cursor = null): PromiseInterface
+    public function getActivitiesAsync($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $custom_fields = null, $include_option_labels = null, $limit = null, $cursor = null): PromiseInterface
     {
-        return $this->getActivitiesAsyncWithHttpInfo($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $limit, $cursor)
+        return $this->getActivitiesAsyncWithHttpInfo($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $custom_fields, $include_option_labels, $limit, $cursor)
             ->then(
                 function ($response) {
                     return $response[0];
@@ -897,22 +903,24 @@ class ActivitiesApi
      * @param  string|null $lead_id If supplied, only activities linked to the specified lead are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $person_id If supplied, only activities whose primary participant is the given person are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $org_id If supplied, only activities linked to the specified organization are returned. If filter_id is provided, this is ignored. (optional)
-     * @param  bool|null $done If supplied, only activities with specified &#39;done&#39; flag value are returned (optional)
-     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
-     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  bool|null $done If supplied, only activities with the specified &#x60;done&#x60; flag value are returned. Use &#x60;true&#x60; or &#x60;false&#x60;. (optional)
+     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;update_time&#x60;, &#x60;add_time&#x60;, &#x60;due_date&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|null $cursor For pagination, the marker (an opaque string value) representing the first item on the next page (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getActivitiesAsyncWithHttpInfo($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $limit = null, $cursor = null): PromiseInterface
+    public function getActivitiesAsyncWithHttpInfo($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $custom_fields = null, $include_option_labels = null, $limit = null, $cursor = null): PromiseInterface
     {
         $returnType = '\Pipedrive\versions\v2\Model\GetActivities';
-        $request = $this->getActivitiesRequest($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $limit, $cursor);
+        $request = $this->getActivitiesRequest($filter_id, $ids, $owner_id, $deal_id, $lead_id, $person_id, $org_id, $done, $updated_since, $updated_until, $sort_by, $sort_direction, $include_fields, $custom_fields, $include_option_labels, $limit, $cursor);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
@@ -958,24 +966,34 @@ class ActivitiesApi
      * @param  string|null $lead_id If supplied, only activities linked to the specified lead are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $person_id If supplied, only activities whose primary participant is the given person are returned. If filter_id is provided, this is ignored. (optional)
      * @param  int|null $org_id If supplied, only activities linked to the specified organization are returned. If filter_id is provided, this is ignored. (optional)
-     * @param  bool|null $done If supplied, only activities with specified &#39;done&#39; flag value are returned (optional)
-     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
-     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  bool|null $done If supplied, only activities with the specified &#x60;done&#x60; flag value are returned. Use &#x60;true&#x60; or &#x60;false&#x60;. (optional)
+     * @param  string|null $updated_since If set, only activities with an &#x60;update_time&#x60; later than or equal to this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
+     * @param  string|null $updated_until If set, only activities with an &#x60;update_time&#x60; earlier than this time are returned. In RFC3339 format without fractional seconds, e.g. 2025-01-01T10:20:00Z. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;update_time&#x60;, &#x60;add_time&#x60;, &#x60;due_date&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|null $cursor For pagination, the marker (an opaque string value) representing the first item on the next page (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return Request
      */
-    public function getActivitiesRequest($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $limit = null, $cursor = null): Request
+    public function getActivitiesRequest($filter_id = null, $ids = null, $owner_id = null, $deal_id = null, $lead_id = null, $person_id = null, $org_id = null, $done = null, $updated_since = null, $updated_until = null, $sort_by = 'id', $sort_direction = 'asc', $include_fields = null, $custom_fields = null, $include_option_labels = null, $limit = null, $cursor = null): Request
     {
         if ($ids !== null && count($ids) > 100) {
             throw new \InvalidArgumentException('invalid value for "$ids" when calling ActivitiesApi.getActivities, number of items must be less than or equal to 100.');
         }
 
+        if ($owner_id !== null && $owner_id < 1) {
+            throw new \InvalidArgumentException('invalid value for "$owner_id" when calling ActivitiesApi.getActivities, must be bigger than or equal to 1.');
+        }
+
+
+        if ($custom_fields !== null && count($custom_fields) > 15) {
+            throw new \InvalidArgumentException('invalid value for "$custom_fields" when calling ActivitiesApi.getActivities, number of items must be less than or equal to 15.');
+        }
 
         if ($limit !== null && $limit > 500) {
             throw new \InvalidArgumentException('invalid value for "$limit" when calling ActivitiesApi.getActivities, must be smaller than or equal to 500.');
@@ -1098,6 +1116,22 @@ class ActivitiesApi
         }
         // query params
         /* @phpstan-ignore-next-line */
+        if (is_array($custom_fields)) {
+            $custom_fields = ObjectSerializer::serializeCollection($custom_fields, 'form', true);
+        }
+        if ($custom_fields !== null) {
+            $queryParams['custom_fields'] = $custom_fields;
+        }
+        // query params
+        /* @phpstan-ignore-next-line */
+        if (is_array($include_option_labels)) {
+            $include_option_labels = ObjectSerializer::serializeCollection($include_option_labels, '', true);
+        }
+        if ($include_option_labels !== null) {
+            $queryParams['include_option_labels'] = $include_option_labels;
+        }
+        // query params
+        /* @phpstan-ignore-next-line */
         if (is_array($limit)) {
             $limit = ObjectSerializer::serializeCollection($limit, '', true);
         }
@@ -1194,15 +1228,17 @@ class ActivitiesApi
      * Get details of an activity
      *
      * @param  int $id The ID of the activity (required)
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
      * @return \Pipedrive\versions\v2\Model\PostPatchGetActivity
      */
-    public function getActivity($id, $include_fields = null)
+    public function getActivity($id, $include_fields = null, $custom_fields = null, $include_option_labels = null)
     {
-        list($response) = $this->getActivityWithHttpInfo($id, $include_fields);
+        list($response) = $this->getActivityWithHttpInfo($id, $include_fields, $custom_fields, $include_option_labels);
         return $response;
     }
 
@@ -1212,15 +1248,17 @@ class ActivitiesApi
      * Get details of an activity
      *
      * @param  int $id The ID of the activity (required)
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
      * @return array<mixed> of \Pipedrive\versions\v2\Model\PostPatchGetActivity, HTTP status code, HTTP response headers (array of strings)
      */
-    public function getActivityWithHttpInfo($id, $include_fields = null)
+    public function getActivityWithHttpInfo($id, $include_fields = null, $custom_fields = null, $include_option_labels = null)
     {
-        $request = $this->getActivityRequest($id, $include_fields);
+        $request = $this->getActivityRequest($id, $include_fields, $custom_fields, $include_option_labels);
 
         try {
             $options = $this->createHttpClientOption();
@@ -1229,7 +1267,7 @@ class ActivitiesApi
             } catch (RequestException $e) {
                 if ($e->getCode() === 401 && $this->config->isRefreshPossible()) {
                     $this->config->refreshToken();
-                    $request = $this->getActivityRequest($id, $include_fields);
+                    $request = $this->getActivityRequest($id, $include_fields, $custom_fields, $include_option_labels);
                     $response = $this->client->send($request, $options);
                 } else {
                     throw new ApiException(
@@ -1314,14 +1352,16 @@ class ActivitiesApi
      * Get details of an activity
      *
      * @param  int $id The ID of the activity (required)
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getActivityAsync($id, $include_fields = null): PromiseInterface
+    public function getActivityAsync($id, $include_fields = null, $custom_fields = null, $include_option_labels = null): PromiseInterface
     {
-        return $this->getActivityAsyncWithHttpInfo($id, $include_fields)
+        return $this->getActivityAsyncWithHttpInfo($id, $include_fields, $custom_fields, $include_option_labels)
             ->then(
                 function ($response) {
                     return $response[0];
@@ -1335,15 +1375,17 @@ class ActivitiesApi
      * Get details of an activity
      *
      * @param  int $id The ID of the activity (required)
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getActivityAsyncWithHttpInfo($id, $include_fields = null): PromiseInterface
+    public function getActivityAsyncWithHttpInfo($id, $include_fields = null, $custom_fields = null, $include_option_labels = null): PromiseInterface
     {
         $returnType = '\Pipedrive\versions\v2\Model\PostPatchGetActivity';
-        $request = $this->getActivityRequest($id, $include_fields);
+        $request = $this->getActivityRequest($id, $include_fields, $custom_fields, $include_option_labels);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
@@ -1383,12 +1425,14 @@ class ActivitiesApi
      * Create request for operation 'getActivity'
      *
      * @param  int $id The ID of the activity (required)
-     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include (optional)
+     * @param  string[]|null $include_fields Optional comma separated string array of additional fields to include. Only the values listed here are accepted. Regular fields are always returned, so don&#39;t list them here. (optional)
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
+     * @param  bool|null $include_option_labels When provided with a &#39;true&#39; value, single option and multiple option custom fields values contain objects in the form of &#39;{ id: number, label: string }&#39; instead of plain id (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return Request
      */
-    public function getActivityRequest($id, $include_fields = null): Request
+    public function getActivityRequest($id, $include_fields = null, $custom_fields = null, $include_option_labels = null): Request
     {
         // verify the required parameter 'id' is set
         /* @phpstan-ignore-next-line */
@@ -1396,6 +1440,10 @@ class ActivitiesApi
             throw new \InvalidArgumentException(
                 'Missing the required parameter $id when calling getActivity'
             );
+        }
+
+        if ($custom_fields !== null && count($custom_fields) > 15) {
+            throw new \InvalidArgumentException('invalid value for "$custom_fields" when calling ActivitiesApi.getActivity, number of items must be less than or equal to 15.');
         }
 
 
@@ -1413,6 +1461,22 @@ class ActivitiesApi
         }
         if ($include_fields !== null) {
             $queryParams['include_fields'] = $include_fields;
+        }
+        // query params
+        /* @phpstan-ignore-next-line */
+        if (is_array($custom_fields)) {
+            $custom_fields = ObjectSerializer::serializeCollection($custom_fields, 'form', true);
+        }
+        if ($custom_fields !== null) {
+            $queryParams['custom_fields'] = $custom_fields;
+        }
+        // query params
+        /* @phpstan-ignore-next-line */
+        if (is_array($include_option_labels)) {
+            $include_option_labels = ObjectSerializer::serializeCollection($include_option_labels, '', true);
+        }
+        if ($include_option_labels !== null) {
+            $queryParams['include_option_labels'] = $include_option_labels;
         }
 
 

@@ -133,12 +133,6 @@ final class AmpHttpClient implements HttpClientInterface, LoggerAwareInterface, 
         $request->setTransferTimeout($options['max_duration']);
         $request->setInactivityTimeout(0);
 
-        if ('' !== $request->getUri()->getUserInfo() && !$request->hasHeader('authorization')) {
-            $auth = explode(':', $request->getUri()->getUserInfo(), 2);
-            $auth = array_map('rawurldecode', $auth) + [1 => ''];
-            $request->setHeader('Authorization', 'Basic '.base64_encode(implode(':', $auth)));
-        }
-
         return new AmpResponse($this->multi, $request, $options, $this->logger);
     }
 
@@ -157,7 +151,9 @@ final class AmpHttpClient implements HttpClientInterface, LoggerAwareInterface, 
 
         foreach ($this->multi->pushedResponses as $pushedResponses) {
             foreach ($pushedResponses as [$pushedUrl, $pushDeferred]) {
-                $pushDeferred->error(new CancelledException());
+                if (!$pushDeferred->isComplete()) {
+                    $pushDeferred->error(new CancelledException());
+                }
 
                 $this->logger?->debug(\sprintf('Unused pushed response: "%s"', $pushedUrl));
             }

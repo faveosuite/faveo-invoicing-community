@@ -331,7 +331,7 @@ class NoteParams implements ModelInterface, ArrayAccess, JsonSerializable
     /**
      * Sets pinned_to_lead_flag
      *
-     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_lead_flag If set, the results are filtered by note to lead pinning state (`lead_id` is also required)
+     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_lead_flag Whether the note is pinned to the lead. Send the number `1` to pin or `0` to unpin. The note must be linked to it via `lead_id`.
      *
      * @return self
      */
@@ -355,7 +355,7 @@ class NoteParams implements ModelInterface, ArrayAccess, JsonSerializable
     /**
      * Sets pinned_to_deal_flag
      *
-     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_deal_flag If set, the results are filtered by note to deal pinning state (`deal_id` is also required)
+     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_deal_flag Whether the note is pinned to the deal. Send the number `1` to pin or `0` to unpin. The note must be linked to it via `deal_id`.
      *
      * @return self
      */
@@ -379,7 +379,7 @@ class NoteParams implements ModelInterface, ArrayAccess, JsonSerializable
     /**
      * Sets pinned_to_organization_flag
      *
-     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_organization_flag If set, the results are filtered by note to organization pinning state (`org_id` is also required)
+     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_organization_flag Whether the note is pinned to the organization. Send the number `1` to pin or `0` to unpin. The note must be linked to it via `org_id`.
      *
      * @return self
      */
@@ -403,7 +403,7 @@ class NoteParams implements ModelInterface, ArrayAccess, JsonSerializable
     /**
      * Sets pinned_to_person_flag
      *
-     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_person_flag If set, the results are filtered by note to person pinning state (`person_id` is also required)
+     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_person_flag Whether the note is pinned to the person. Send the number `1` to pin or `0` to unpin. The note must be linked to it via `person_id`.
      *
      * @return self
      */
@@ -427,7 +427,7 @@ class NoteParams implements ModelInterface, ArrayAccess, JsonSerializable
     /**
      * Sets pinned_to_project_flag
      *
-     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_project_flag If set, the results are filtered by note to project pinning state (`project_id` is also required)
+     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_project_flag Whether the note is pinned to the project. Send the number `1` to pin or `0` to unpin. The note must be linked to it via `project_id`.
      *
      * @return self
      */
@@ -451,7 +451,7 @@ class NoteParams implements ModelInterface, ArrayAccess, JsonSerializable
     /**
      * Sets pinned_to_task_flag
      *
-     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_task_flag If set, the results are filtered by note to task pinning state (`task_id` is also required)
+     * @param \Pipedrive\versions\v1\Model\NumberBoolean|null $pinned_to_task_flag Whether the note is pinned to the task. Send the number `1` to pin or `0` to unpin. The note must be linked to it via `task_id`.
      *
      * @return self
      */

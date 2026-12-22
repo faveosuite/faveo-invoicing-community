@@ -24,12 +24,15 @@ use Symfony\Contracts\HttpClient\ChunkInterface;
  */
 trait FollowRedirectsTrait
 {
+    private array $noAuthOptions;
+
     /**
-     * @param string                                                     $url        An already prepared, absolute URL
-     * @param string                                                     $host       The host name found in $url
-     * @param \Closure(string $host, string $url, array &$options): void $onRedirect Called before each followed redirect
+     * @param string                                                     $url                      An already prepared, absolute URL
+     * @param string                                                     $host                     The host name found in $url
+     * @param \Closure(string $host, string $url, array &$options): void $onRedirect               Called before each followed redirect
+     * @param bool                                                       $useDecoratedMaxRedirects Whether the default "max_redirects" option of the decorated client sets the limit
      */
-    private function followRedirects(string $method, string $url, string $host, array $options, \Closure $onRedirect): AsyncResponse
+    private function followRedirects(string $method, string $url, string $host, array $options, \Closure $onRedirect, bool $useDecoratedMaxRedirects): AsyncResponse
     {
         if (0 >= $maxRedirects = $options['max_redirects']) {
             return new AsyncResponse($this->client, $method, $url, $options);
@@ -45,12 +48,34 @@ trait FollowRedirectsTrait
             'with_auth' => $options['headers'],
             'no_auth' => $options['headers'],
         ];
+        $bodyOffset = \is_resource($options['body']) && stream_get_meta_data($options['body'])['seekable'] ? ftell($options['body']) : false;
 
         if (isset($options['normalized_headers']['host']) || isset($options['normalized_headers']['authorization']) || isset($options['normalized_headers']['cookie'])) {
             $redirectHeaders['no_auth'] = array_filter($redirectHeaders['no_auth'], static fn ($h) => 0 !== stripos($h, 'Host:') && 0 !== stripos($h, 'Authorization:') && 0 !== stripos($h, 'Cookie:'));
         }
 
-        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$redirectHeaders, $onRedirect): \Generator {
+        if (!isset($this->noAuthOptions)) {
+            $this->noAuthOptions = ['auth_basic' => null, 'auth_bearer' => null];
+
+            try {
+                $this->client->withOptions(['auth_ntlm' => null]);
+                $this->noAuthOptions['auth_ntlm'] = null;
+            } catch (\InvalidArgumentException) {
+                // The decorated client doesn't support NTLM
+            }
+        }
+
+        $noAuthOptions = $this->noAuthOptions;
+        $defaultMaxRedirects = null;
+
+        if ($useDecoratedMaxRedirects) {
+            // The decorated client tells which limit it sets by default, since it must not follow redirects itself
+            $options['extra']['on_default_max_redirects'] = static function (int $maxRedirects) use (&$defaultMaxRedirects): void {
+                $defaultMaxRedirects ??= $maxRedirects;
+            };
+        }
+
+        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$defaultMaxRedirects, &$redirectHeaders, $noAuthOptions, $onRedirect, $bodyOffset): \Generator {
             if (null !== $chunk->getError() || $chunk->isTimeout() || !$chunk->isFirst()) {
                 yield $chunk;
 
@@ -58,8 +83,9 @@ trait FollowRedirectsTrait
             }
 
             $statusCode = $context->getStatusCode();
+            $maxRedirects = $defaultMaxRedirects ?? $maxRedirects;
 
-            if ($statusCode < 300 || 400 <= $statusCode || null === $url = $context->getInfo('redirect_url')) {
+            if ($statusCode < 300 || 400 <= $statusCode || 0 >= $maxRedirects || null === $url = $context->getInfo('redirect_url')) {
                 $context->passthru();
 
                 yield $chunk;
@@ -67,6 +93,8 @@ trait FollowRedirectsTrait
                 return;
             }
 
+            // Redirect targets are not URI templates
+            $url = strtr($url, ['{' => '%7B', '}' => '%7D']);
             $host = parse_url($url, \PHP_URL_HOST);
             $onRedirect($host, $url, $options);
 
@@ -81,16 +109,23 @@ trait FollowRedirectsTrait
                     $redirectHeaders['no_auth'] = array_filter($redirectHeaders['no_auth'], $filterContentHeaders);
                     $redirectHeaders['with_auth'] = array_filter($redirectHeaders['with_auth'], $filterContentHeaders);
                 }
+            } elseif (false !== $bodyOffset && isset($options['body'])) {
+                fseek($options['body'], $bodyOffset);
             }
 
             // Authorization and Cookie headers MUST NOT follow except for the initial scheme, host and port
             $port = parse_url($url, \PHP_URL_PORT);
-            $options['headers'] = parse_url($url, \PHP_URL_SCHEME) === $redirectHeaders['scheme'] && $redirectHeaders['host'] === $host && ($redirectHeaders['port'] ?? null) === $port ? $redirectHeaders['with_auth'] : $redirectHeaders['no_auth'];
+            $sameOrigin = parse_url($url, \PHP_URL_SCHEME) === $redirectHeaders['scheme'] && $redirectHeaders['host'] === $host && ($redirectHeaders['port'] ?? null) === $port;
+            $options['headers'] = $sameOrigin ? $redirectHeaders['with_auth'] : $redirectHeaders['no_auth'];
 
             static $redirectCount = 0;
             $context->setInfo('redirect_count', ++$redirectCount);
 
-            $context->replaceRequest($method, $url, $options);
+            // The decorated client must not add its default credentials either
+            $context->replaceRequest($method, $url, $sameOrigin ? $options : [
+                'headers' => $options['headers'] + ['Authorization' => [], 'Cookie' => []],
+                'extra' => ['skip_default_credentials' => true] + ($options['extra'] ?? []),
+            ] + $noAuthOptions + $options);
 
             if ($redirectCount >= $maxRedirects) {
                 $context->passthru();

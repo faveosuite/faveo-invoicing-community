@@ -24,7 +24,6 @@ namespace phpseclib4\File;
  * Pure-PHP ANSI Decoder
  *
  * @author  Jim Wigginton <terrafrost@php.net>
- * @psalm-api
  */
 class ANSI
 {
@@ -65,8 +64,6 @@ class ANSI
 
     /**
      * Old Column
-     *
-     * @psalm-suppress UnusedProperty
      */
     private int $old_x;
 
@@ -282,7 +279,7 @@ class ANSI
                                             //$back = $attr_cell->reverse ? &$attr_cell->foreground : &$attr_cell->background;
                                             $back = &$attr_cell->{ $attr_cell->reverse ? 'foreground' : 'background' };
                                             switch ($mod) {
-                                                // @codingStandardsIgnoreStart
+                                                // phpcs:disable
                                                 case '30': $front = 'black'; break;
                                                 case '31': $front = 'red'; break;
                                                 case '32': $front = 'green'; break;
@@ -300,7 +297,7 @@ class ANSI
                                                 case '45': $back = 'magenta'; break;
                                                 case '46': $back = 'cyan'; break;
                                                 case '47': $back = 'white'; break;
-                                                // @codingStandardsIgnoreEnd
+                                                // phpcs:enable
 
                                                 default:
                                                     //user_error('Unsupported attribute: ' . $mod);
@@ -381,10 +378,10 @@ class ANSI
         //}
 
         while ($this->y >= $this->max_y) {
-            $this->history = array_merge($this->history, [array_shift($this->screen)]);
+            $this->history[] = array_shift($this->screen);
             $this->screen[] = '';
 
-            $this->history_attrs = array_merge($this->history_attrs, [array_shift($this->attrs)]);
+            $this->history_attrs[] = array_shift($this->attrs);
             $this->attrs[] = $this->attr_row;
 
             if (count($this->history) >= $this->max_history) {

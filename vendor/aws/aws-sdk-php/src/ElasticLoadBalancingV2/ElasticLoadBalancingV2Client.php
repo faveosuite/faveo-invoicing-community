@@ -52,6 +52,7 @@ use Aws\AwsClient;
  *         IgnoreClientCertificateExpiry?: bool,
  *         TrustStoreAssociationStatus?: 'active'|'removed',
  *         AdvertiseTrustStoreCaNames?: 'off'|'on',
+ *         ClientCertificateIdentityFilters?: list<array>,
  *         ...,
  *     },
  *     ...,
@@ -83,6 +84,7 @@ use Aws\AwsClient;
  *         IgnoreClientCertificateExpiry?: bool,
  *         TrustStoreAssociationStatus?: 'active'|'removed',
  *         AdvertiseTrustStoreCaNames?: 'off'|'on',
+ *         ClientCertificateIdentityFilters?: list<array>,
  *         ...,
  *     },
  *     ...,
@@ -225,6 +227,7 @@ use Aws\AwsClient;
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     IpAddressType?: 'ipv4'|'ipv6',
  *     TargetControlPort?: int,
+ *     QuicCidEncryptionEnabled?: bool,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createTargetGroupAsync(array $args = [])
@@ -247,6 +250,7 @@ use Aws\AwsClient;
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     IpAddressType?: 'ipv4'|'ipv6',
  *     TargetControlPort?: int,
+ *     QuicCidEncryptionEnabled?: bool,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createTrustStore(array $args = [])
@@ -469,6 +473,7 @@ use Aws\AwsClient;
  *         IgnoreClientCertificateExpiry?: bool,
  *         TrustStoreAssociationStatus?: 'active'|'removed',
  *         AdvertiseTrustStoreCaNames?: 'off'|'on',
+ *         ClientCertificateIdentityFilters?: list<array>,
  *         ...,
  *     },
  *     ...,
@@ -499,6 +504,7 @@ use Aws\AwsClient;
  *         IgnoreClientCertificateExpiry?: bool,
  *         TrustStoreAssociationStatus?: 'active'|'removed',
  *         AdvertiseTrustStoreCaNames?: 'off'|'on',
+ *         ClientCertificateIdentityFilters?: list<array>,
  *         ...,
  *     },
  *     ...,

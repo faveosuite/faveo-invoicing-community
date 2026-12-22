@@ -28,7 +28,7 @@ class EventHandler
     /**
      * Map event handlers to events.
      *
-     * @var array
+     * @var array<class-string, string>
      */
     protected static $eventHandlerMap = [
         LogEvents\MessageLogged::class => 'messageLogged',
@@ -49,7 +49,7 @@ class EventHandler
     /**
      * Map Octane event handlers to events.
      *
-     * @var array
+     * @var array<class-string, string>
      */
     protected static $octaneEventHandlerMap = [
         Octane\RequestReceived::class => 'octaneRequestReceived',
@@ -137,6 +137,11 @@ class EventHandler
     public function subscribe(Dispatcher $dispatcher): void
     {
         foreach (static::$eventHandlerMap as $eventName => $handler) {
+            // Some database drivers only do extra work when there is a listener for this event
+            if ($eventName === DatabaseEvents\QueryExecuted::class && !$this->recordSqlQueries) {
+                continue;
+            }
+
             $dispatcher->listen($eventName, [$this, $handler]);
         }
     }
@@ -164,8 +169,10 @@ class EventHandler
     /**
      * Pass through the event and capture any errors.
      *
-     * @param string $method
-     * @param array  $arguments
+     * @param string       $method
+     * @param array<mixed> $arguments
+     *
+     * @return void
      */
     public function __call(string $method, array $arguments)
     {

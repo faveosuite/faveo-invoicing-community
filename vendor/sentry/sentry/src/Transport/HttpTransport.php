@@ -12,6 +12,7 @@ use Sentry\Event;
 use Sentry\HttpClient\HttpClientInterface;
 use Sentry\HttpClient\Request;
 use Sentry\Options;
+use Sentry\SentrySdk;
 use Sentry\Serializer\PayloadSerializerInterface;
 use Sentry\Spotlight\SpotlightClient;
 
@@ -112,6 +113,7 @@ class HttpTransport implements TransportInterface
                 if ($this->rateLimiter->isRateLimited(RateLimiter::DATA_CATEGORY_PROFILE)) {
                     // Just remove profiling data so the normal transaction can be sent.
                     $event->setSdkMetadata('profile', null);
+                    ClientReportAggregator::getInstance()->add(DataCategory::profile(), Reason::ratelimitBackoff(), 1);
                     $this->logger->warning(
                         'Rate limit exceeded for sending requests of type "profile". The profile has been dropped.',
                         ['event' => $event]
@@ -130,16 +132,40 @@ class HttpTransport implements TransportInterface
             }
         }
 
+        try {
+            $payload = $this->payloadSerializer->serialize($event);
+        } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
+            $this->logger->error(
+                \sprintf('Failed to serialize %s. Reason: "%s".', $eventDescription, $exception->getMessage()),
+                ['exception' => $exception, 'event' => $event]
+            );
+
+            ClientReportAggregator::getInstance()->addEvent($event, Reason::internalSdkError());
+
+            return new Result(ResultStatus::failed());
+        }
+
         $request = new Request();
-        $request->setStringBody($this->payloadSerializer->serialize($event));
+        $request->setStringBody($payload);
 
         try {
             $response = $this->httpClient->sendRequest($request, $this->options);
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->logger->error(
                 \sprintf('Failed to send %s to %s. Reason: "%s".', $eventDescription, $targetDescription, $exception->getMessage()),
                 ['exception' => $exception, 'event' => $event]
             );
+
+            // No response was received, so this is recorded like a failed connection
+            ClientReportAggregator::getInstance()->addEvent($event, Reason::networkError());
 
             return new Result(ResultStatus::failed());
         }
@@ -148,7 +174,17 @@ class HttpTransport implements TransportInterface
         // must be recorded before bailing out on error responses.
         $this->rateLimiter->handleResponse($response);
 
+        // Sentry already records the outcome of rate limited requests, so a 429 isn't counted again
+        if ($response->getStatusCode() >= 400 && $response->getStatusCode() !== 429) {
+            ClientReportAggregator::getInstance()->addEvent($event, Reason::sendError());
+        }
+
         if ($response->hasError()) {
+            // A status code of 0 means that no response was received, e.g. the connection failed
+            if ($response->getStatusCode() === 0) {
+                ClientReportAggregator::getInstance()->addEvent($event, Reason::networkError());
+            }
+
             $this->logger->error(
                 \sprintf('Failed to send %s to %s. Reason: "%s".', $eventDescription, $targetDescription, $response->getError()),
                 ['event' => $event]
@@ -214,6 +250,10 @@ class HttpTransport implements TransportInterface
                 );
             }
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->logger->info(
                 \sprintf('Failed to send the event to Spotlight. Reason: "%s".', $exception->getMessage()),
                 ['exception' => $exception, 'event' => $event]

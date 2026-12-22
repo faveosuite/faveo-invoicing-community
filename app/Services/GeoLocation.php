@@ -147,7 +147,9 @@ class GeoLocation
     /** When MaxMind built the file (Unix time), or null when it can't be opened. */
     public function built(string $file): ?int
     {
-        return $this->reader($file)?->metadata()->buildEpoch;
+        $built = $this->reader($file)?->metadata()->buildEpoch;
+
+        return $built === null ? null : (int) $built;
     }
 
     /**

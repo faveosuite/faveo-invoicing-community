@@ -11,8 +11,6 @@ use Laravel\Pennant\Events\FeatureRetrieved;
 
 class PennantPackageIntegration extends Feature
 {
-    private const FEATURE_KEY = 'pennant';
-
     public function isApplicable(): bool
     {
         return class_exists(Pennant::class);
@@ -23,6 +21,9 @@ class PennantPackageIntegration extends Feature
         $events->listen(FeatureRetrieved::class, [$this, 'handleFeatureRetrieved']);
     }
 
+    /**
+     * @param FeatureRetrieved $feature
+     */
     public function handleFeatureRetrieved($feature): void
     {
         SentrySdk::getCurrentHub()->configureScope(function (Scope $scope) use ($feature) {

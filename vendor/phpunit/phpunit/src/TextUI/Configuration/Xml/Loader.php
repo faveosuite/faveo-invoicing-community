@@ -10,7 +10,6 @@
 namespace PHPUnit\TextUI\XmlConfiguration;
 
 use const DIRECTORY_SEPARATOR;
-use const PHP_EOL;
 use const PHP_VERSION;
 use function assert;
 use function defined;
@@ -74,6 +73,7 @@ use PHPUnit\TextUI\XmlConfiguration\CodeCoverage\Report\OpenClover;
 use PHPUnit\TextUI\XmlConfiguration\CodeCoverage\Report\Php as CodeCoveragePhp;
 use PHPUnit\TextUI\XmlConfiguration\CodeCoverage\Report\Text as CodeCoverageText;
 use PHPUnit\TextUI\XmlConfiguration\CodeCoverage\Report\Xml as CodeCoverageXml;
+use PHPUnit\TextUI\XmlConfiguration\Logging\Json;
 use PHPUnit\TextUI\XmlConfiguration\Logging\Junit;
 use PHPUnit\TextUI\XmlConfiguration\Logging\Logging;
 use PHPUnit\TextUI\XmlConfiguration\Logging\Otr;
@@ -164,7 +164,7 @@ final readonly class Loader
             );
 
             if ($validationResult->hasValidationErrors()) {
-                $message .= ' because it has validation errors:' . PHP_EOL . $validationResult->asString();
+                $message .= " because it has validation errors:\n" . $validationResult->asString();
             }
 
             throw new Exception($message, previous: $t);
@@ -173,6 +173,20 @@ final readonly class Loader
 
     private function logging(string $filename, DOMXPath $xpath): Logging
     {
+        $json    = null;
+        $element = $this->element($xpath, 'logging/json');
+
+        if ($element !== null) {
+            $json = new Json(
+                new File(
+                    $this->toAbsolutePath(
+                        $filename,
+                        (string) $this->parseStringAttribute($element, 'outputFile'),
+                    ),
+                ),
+            );
+        }
+
         $junit   = null;
         $element = $this->element($xpath, 'logging/junit');
 
@@ -245,6 +259,7 @@ final readonly class Loader
         }
 
         return new Logging(
+            $json,
             $junit,
             $otr,
             $teamCity,
@@ -607,6 +622,7 @@ final readonly class Loader
                         (string) $this->parseStringAttribute($element, 'outputDirectory'),
                     ),
                 ),
+                $this->parseBooleanAttribute($element, 'gapsOnly', false),
             );
         }
 
@@ -1170,6 +1186,10 @@ final readonly class Loader
         $extensionsDirectory = $this->parseStringAttribute($documentElement, 'extensionsDirectory');
 
         if ($extensionsDirectory !== null) {
+            $this->emitter->testRunnerTriggeredPhpunitDeprecation(
+                'The "extensionsDirectory" attribute is deprecated and will be removed in PHPUnit 14. Install the extension using Composer or load it in your bootstrap script instead.',
+            );
+
             $extensionsDirectory = $this->toAbsolutePath($filename, $extensionsDirectory);
         }
 
@@ -1310,6 +1330,7 @@ final readonly class Loader
             $this->parsePositiveIntegerAttribute($documentElement, 'numberOfTestsBeforeGarbageCollection', 100),
             $shortenArraysForExportThreshold,
             $this->parsePositiveIntegerAttribute($documentElement, 'diffContext', 3),
+            $this->parseNonNegativeIntegerAttribute($documentElement, 'triggeringTestsLimit', 0),
             $this->parseBooleanAttribute($documentElement, 'warnWhenPhpIsNotConfiguredForDevelopment', false),
             $this->parseBooleanAttribute($documentElement, 'cacheTestIndex', false),
         );
@@ -1605,7 +1626,7 @@ final readonly class Loader
 
         throw new Exception(
             sprintf(
-                'XML configuration file %s does not validate against any supported PHPUnit schema:' . PHP_EOL . '%s',
+                "XML configuration file %s does not validate against any supported PHPUnit schema:\n%s",
                 $configurationFile,
                 $validationResult->asString(),
             ),

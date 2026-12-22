@@ -57,7 +57,7 @@ class StripeRecurringTest extends TestCase
         $status = $body['__status'] ?? 200;
         unset($body['__status']);
 
-        return [json_encode($body), $status, []];
+        return [json_encode($body), $status, ['request-id' => 'req_test1']];
     }
 
     private function stripe(): StripeGateway
@@ -139,6 +139,13 @@ class StripeRecurringTest extends TestCase
         $this->assertSame(ChargeOutcome::Declined, $result->outcome);
         $this->assertTrue($result->hardDecline);
         $this->assertSame('expired_card', $result->declineCode);
+    }
+
+    public function test_the_reason_leaves_out_stripes_request_id(): void
+    {
+        $this->api['POST /v1/payment_intents'] = ['__status' => 402, 'error' => ['type' => 'card_error', 'code' => 'card_declined', 'message' => 'Your card was declined.']];
+        $this->assertSame('Your card was declined.', $this->stripe()->charge($this->request())->reason);
+        $this->assertContains('Stripe-Version: '.StripeGateway::API_VERSION, $this->requests[0]['headers']);
     }
 
     public function test_do_not_try_again_advice_is_hard_decline(): void

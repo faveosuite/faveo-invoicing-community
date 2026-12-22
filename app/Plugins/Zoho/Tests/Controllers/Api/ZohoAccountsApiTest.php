@@ -108,7 +108,7 @@ class ZohoAccountsApiTest extends DBTestCase
 
         $result = $this->api->refreshAccessToken('refresh_token_123');
 
-        $this->assertEquals('new_access_token', $result['access_token']);
+        $this->assertEquals('new_access_token', $result['access_token'] ?? null);
         $this->assertEquals(3600, $result['expires_in']);
         $this->assertArrayNotHasKey('refresh_token', $result);
     }

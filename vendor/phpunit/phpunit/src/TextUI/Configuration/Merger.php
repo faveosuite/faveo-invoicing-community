@@ -101,17 +101,12 @@ final readonly class Merger
         $cacheDirectory         = null;
         $coverageCacheDirectory = null;
 
-        if ($cliConfiguration->hasCacheDirectory() && Filesystem::createDirectory($cliConfiguration->cacheDirectory())) {
-            $cacheDirectory = realpath($cliConfiguration->cacheDirectory());
-        } elseif ($xmlConfiguration->phpunit()->hasCacheDirectory() && Filesystem::createDirectory($xmlConfiguration->phpunit()->cacheDirectory())) {
-            $cacheDirectory = realpath($xmlConfiguration->phpunit()->cacheDirectory());
+        // an empty value does not configure a cache directory
+        if ($cliConfiguration->hasCacheDirectory() && $cliConfiguration->cacheDirectory() !== '') {
+            $cacheDirectory = $this->cacheDirectory($cliConfiguration->cacheDirectory());
+        } elseif ($xmlConfiguration->phpunit()->hasCacheDirectory() && $xmlConfiguration->phpunit()->cacheDirectory() !== '') {
+            $cacheDirectory = $this->cacheDirectory($xmlConfiguration->phpunit()->cacheDirectory());
         }
-
-        // @codeCoverageIgnoreStart
-        if ($cacheDirectory === false) {
-            $cacheDirectory = null;
-        }
-        // @codeCoverageIgnoreEnd
 
         if ($cacheDirectory !== null) {
             $coverageCacheDirectory = $cacheDirectory . DIRECTORY_SEPARATOR . 'code-coverage';
@@ -576,6 +571,7 @@ final readonly class Merger
         $coverageHtmlColorBreadcrumbsDark   = $defaultColors->breadcrumbsDark();
         $coverageHtmlCustomCssFile          = null;
         $coverageJsonl                      = null;
+        $coverageJsonlGapsOnly              = false;
         $coverageOpenClover                 = null;
         $coveragePhp                        = null;
         $coverageText                       = null;
@@ -677,6 +673,12 @@ final readonly class Merger
             $coverageJsonl = $xmlConfiguration->codeCoverage()->jsonl()->target()->path();
         }
 
+        if ($cliConfiguration->hasGapsOnly()) {
+            $coverageJsonlGapsOnly = $cliConfiguration->gapsOnly();
+        } elseif ($coverageFromXmlConfiguration && $xmlConfiguration->codeCoverage()->hasJsonl()) {
+            $coverageJsonlGapsOnly = $xmlConfiguration->codeCoverage()->jsonl()->gapsOnly();
+        }
+
         if ($cliConfiguration->hasCoverageOpenClover()) {
             $coverageOpenClover = $cliConfiguration->coverageOpenClover();
         } elseif ($coverageFromXmlConfiguration && $xmlConfiguration->codeCoverage()->hasOpenClover()) {
@@ -766,6 +768,12 @@ final readonly class Merger
             $diffContext = $cliConfiguration->diffContext();
         } else {
             $diffContext = $xmlConfiguration->phpunit()->diffContext();
+        }
+
+        if ($cliConfiguration->hasTriggeringTestsLimit()) {
+            $triggeringTestsLimit = $cliConfiguration->triggeringTestsLimit();
+        } else {
+            $triggeringTestsLimit = $xmlConfiguration->phpunit()->triggeringTestsLimit();
         }
 
         $timeoutForSmallTests  = $xmlConfiguration->phpunit()->timeoutForSmallTests();
@@ -862,18 +870,26 @@ final readonly class Merger
         $requireCoverageMetadataOnLargeTests  = $xmlConfiguration->phpunit()->requireCoverageMetadataOnLargeTests();
         $requireSealedMockObjects             = $xmlConfiguration->phpunit()->requireSealedMockObjects();
 
-        if ($cliConfiguration->hasExecutionOrder()) {
-            $executionOrder = $cliConfiguration->executionOrder();
-        } else {
-            $executionOrder = $xmlConfiguration->phpunit()->executionOrder();
-        }
-
+        // An order that is configured on the command line replaces the order
+        // that is configured in the XML configuration file as a whole, so that
+        // "defects" from one is not combined with the order from the other
+        $executionOrder        = TestSuiteSorter::ORDER_DEFAULT;
         $executionOrderDefects = TestSuiteSorter::ORDER_DEFAULT;
 
-        if ($cliConfiguration->hasExecutionOrderDefects()) {
-            $executionOrderDefects = $cliConfiguration->executionOrderDefects();
-        } elseif ($xmlConfiguration->phpunit()->defectsFirst()) {
-            $executionOrderDefects = TestSuiteSorter::ORDER_DEFECTS_FIRST;
+        if ($cliConfiguration->hasExecutionOrder() || $cliConfiguration->hasExecutionOrderDefects()) {
+            if ($cliConfiguration->hasExecutionOrder()) {
+                $executionOrder = $cliConfiguration->executionOrder();
+            }
+
+            if ($cliConfiguration->hasExecutionOrderDefects()) {
+                $executionOrderDefects = $cliConfiguration->executionOrderDefects();
+            }
+        } else {
+            $executionOrder = $xmlConfiguration->phpunit()->executionOrder();
+
+            if ($xmlConfiguration->phpunit()->defectsFirst()) {
+                $executionOrderDefects = TestSuiteSorter::ORDER_DEFECTS_FIRST;
+            }
         }
 
         if ($cliConfiguration->hasResolveDependencies()) {
@@ -898,6 +914,7 @@ final readonly class Merger
         }
 
         $logfileTeamcity             = null;
+        $logfileJson                 = null;
         $logfileJunit                = null;
         $logfileOtr                  = null;
         $logfileTestdoxHtml          = null;
@@ -912,6 +929,12 @@ final readonly class Merger
             $logfileTeamcity = $cliConfiguration->teamcityLogfile();
         } elseif ($loggingFromXmlConfiguration && $xmlConfiguration->logging()->hasTeamCity()) {
             $logfileTeamcity = $xmlConfiguration->logging()->teamCity()->target()->path();
+        }
+
+        if ($cliConfiguration->hasJsonLogfile()) {
+            $logfileJson = $cliConfiguration->jsonLogfile();
+        } elseif ($loggingFromXmlConfiguration && $xmlConfiguration->logging()->hasJson()) {
+            $logfileJson = $xmlConfiguration->logging()->json()->target()->path();
         }
 
         if ($cliConfiguration->hasJunitLogfile()) {
@@ -966,6 +989,12 @@ final readonly class Merger
             $compactOutput = true;
         } elseif (getenv('PHPUNIT_COMPACT_OUTPUT') === '1') {
             $compactOutput = true;
+        }
+
+        $jsonOutput = false;
+
+        if ($cliConfiguration->hasJsonPrinter() && $cliConfiguration->jsonPrinter()) {
+            $jsonOutput = true;
         }
 
         $teamCityOutput = false;
@@ -1070,10 +1099,15 @@ final readonly class Merger
 
         $excludeGroups = array_diff($excludeGroups, $groups);
 
-        if ($cliConfiguration->hasRandomOrderSeed()) {
-            $randomOrderSeed = $cliConfiguration->randomOrderSeed();
+        $seedRandomNumberGenerators = $executionOrder === TestSuiteSorter::ORDER_RANDOMIZED;
+
+        if ($cliConfiguration->hasRandomSeed()) {
+            $randomSeed                 = $cliConfiguration->randomSeed();
+            $seedRandomNumberGenerators = true;
+        } elseif ($cliConfiguration->hasRandomOrderSeed()) {
+            $randomSeed = $cliConfiguration->randomOrderSeed();
         } else {
-            $randomOrderSeed = time();
+            $randomSeed = time();
         }
 
         $repeat = 1;
@@ -1092,6 +1126,12 @@ final readonly class Merger
 
         if ($cliConfiguration->hasTimeout()) {
             $timeout = $cliConfiguration->timeout();
+        }
+
+        $detailsLimit = 0;
+
+        if ($cliConfiguration->hasDetailsLimit()) {
+            $detailsLimit = $cliConfiguration->detailsLimit();
         }
 
         if ($xmlConfiguration->wasLoadedFromFile() && $xmlConfiguration->hasValidationErrors()) {
@@ -1283,12 +1323,13 @@ final readonly class Merger
         $stopOnSkipped                      = $this->clampNonNegativeInt($stopOnSkipped);
         $stopOnWarning                      = $this->clampNonNegativeInt($stopOnWarning);
         $defaultTimeLimit                   = $this->clampNonNegativeInt($defaultTimeLimit);
+        $logfileJson                        = $this->nullableNonEmptyString($logfileJson);
         $logfileOtr                         = $this->nullableNonEmptyString($logfileOtr);
         $logEventsText                      = $this->nullableNonEmptyString($logEventsText);
         $logEventsVerboseText               = $this->nullableNonEmptyString($logEventsVerboseText);
         $testIdFilterFile                   = $this->nullableNonEmptyString($testIdFilterFile);
         $testIdFilter                       = $this->nullableNonEmptyString($testIdFilter);
-        $randomOrderSeed                    = $this->clampPositiveInt($randomOrderSeed);
+        $randomSeed                         = $this->clampPositiveInt($randomSeed);
 
         $normalizedGroups = [];
 
@@ -1381,6 +1422,7 @@ final readonly class Merger
             $coverageHtmlColorBreadcrumbsDark,
             $coverageHtmlCustomCssFile,
             $coverageJsonl,
+            $coverageJsonlGapsOnly,
             $coverageOpenClover,
             $coveragePhp,
             $coverageText,
@@ -1444,6 +1486,7 @@ final readonly class Merger
             $enforceTimeLimit,
             $defaultTimeLimit,
             $diffContext,
+            $triggeringTestsLimit,
             $timeoutForSmallTests,
             $timeoutForMediumTests,
             $timeoutForLargeTests,
@@ -1473,6 +1516,7 @@ final readonly class Merger
             $executionOrderDefects,
             $resolveDependencies,
             $logfileTeamcity,
+            $logfileJson,
             $logfileJunit,
             $logfileOtr,
             $includeGitInformation,
@@ -1482,6 +1526,7 @@ final readonly class Merger
             $logEventsText,
             $logEventsVerboseText,
             $compactOutput,
+            $jsonOutput,
             $teamCityOutput,
             $testDoxOutput,
             $testDoxOutputSummary,
@@ -1494,10 +1539,12 @@ final readonly class Merger
             $testIdFilter,
             $groups,
             $excludeGroups,
-            $randomOrderSeed,
+            $randomSeed,
+            $seedRandomNumberGenerators,
             $repeat,
             $retry,
             $timeout,
+            $detailsLimit,
             $includeUncoveredFiles,
             $xmlConfiguration->testSuite(),
             $includeTestSuite,
@@ -1608,6 +1655,34 @@ final readonly class Merger
         }
 
         return false;
+    }
+
+    /**
+     * The directory is created so that its canonical path is known.
+     *
+     * A directory that cannot be created is not treated as a directory that
+     * is not configured: it is kept as it is configured, and the test runner
+     * does not start a test run with a cache directory it cannot write to.
+     *
+     * @param non-empty-string $directory
+     *
+     * @return non-empty-string
+     */
+    private function cacheDirectory(string $directory): string
+    {
+        if (!Filesystem::createDirectory($directory)) {
+            return $directory;
+        }
+
+        $canonicalDirectory = realpath($directory);
+
+        // @codeCoverageIgnoreStart
+        if ($canonicalDirectory === false) {
+            return $directory;
+        }
+        // @codeCoverageIgnoreEnd
+
+        return $canonicalDirectory;
     }
 
     /**

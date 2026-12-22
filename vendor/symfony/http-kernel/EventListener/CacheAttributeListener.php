@@ -30,9 +30,25 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 class CacheAttributeListener implements EventSubscriberInterface
 {
+    /**
+     * Whether the public or private directive of a response was set by the controller or by a more specific attribute.
+     *
+     * @var \WeakMap<Response, bool>
+     */
+    private \WeakMap $hasPublicOrPrivateCacheControlDirective;
+
+    /**
+     * The attributes dispatched before the controller, mapped to whether they have been evaluated.
+     *
+     * @var \WeakMap<Cache, bool>
+     */
+    private \WeakMap $evaluatedAttributes;
+
     public function __construct(
         private ?ExpressionLanguage $expressionLanguage = null,
     ) {
+        $this->hasPublicOrPrivateCacheControlDirective = new \WeakMap();
+        $this->evaluatedAttributes = new \WeakMap();
     }
 
     public function onKernelControllerAttribute(ControllerAttributeEvent $event): void
@@ -42,15 +58,20 @@ class CacheAttributeListener implements EventSubscriberInterface
         $request = $event->kernelEvent->getRequest();
 
         if ($kernelEvent instanceof ControllerArgumentsEvent) {
-            if (null !== $variables = $this->getVariables($cache, $request, $kernelEvent)) {
-                $cache->variables = $variables;
-            }
-            $this->processAttributeBeforeController($cache, $request, $kernelEvent);
+            // Evaluated by evaluateAttributes() once all the attributes of the controller have been handled,
+            // so that the 304 response doesn't skip an attribute declared after this one, like #[IsGranted]
+            $this->evaluatedAttributes[$cache] ??= false;
 
             return;
         }
 
         if ($kernelEvent instanceof ResponseEvent) {
+            // An attribute that wasn't evaluated before the controller doesn't apply,
+            // e.g. when another attribute, like #[IsGranted], denied the request
+            if (!($this->evaluatedAttributes[$cache] ?? false)) {
+                return;
+            }
+
             $response = $kernelEvent->getResponse();
 
             // http://tools.ietf.org/html/draft-ietf-httpbis-p4-conditional-12#section-3.1
@@ -58,9 +79,37 @@ class CacheAttributeListener implements EventSubscriberInterface
                 return;
             }
 
-            $this->processAttributeAfterController($cache, $request, $response);
+            $this->processAttributeAfterController($cache, $response);
 
             return;
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function evaluateAttributes(ControllerArgumentsEvent $event): void
+    {
+        $request = $event->getRequest();
+        $variables = null;
+        $notModifiedResponse = null;
+
+        foreach ($event->getAttributes(Cache::class) as $cache) {
+            if (false !== ($this->evaluatedAttributes[$cache] ?? null)) {
+                continue;
+            }
+
+            if (null !== $variables ??= $this->getVariables($cache, $request, $event)) {
+                $cache->variables = $variables;
+            }
+            $response = $this->processAttributeBeforeController($cache, $request);
+            $notModifiedResponse ??= $response;
+            $this->evaluatedAttributes[$cache] = true;
+        }
+
+        if ($notModifiedResponse) {
+            $event->setController(static fn () => $notModifiedResponse, $event->getAttributes('*'));
+            $event->stopPropagation();
         }
     }
 
@@ -83,7 +132,11 @@ class CacheAttributeListener implements EventSubscriberInterface
             if (null !== $variables ??= $this->getVariables($cache, $request, $event)) {
                 $cache->variables = $variables;
             }
-            $this->processAttributeBeforeController($cache, $request, $event);
+
+            if ($response = $this->processAttributeBeforeController($cache, $request)) {
+                $event->setController(static fn () => $response, $event->getAttributes('*'));
+                $event->stopPropagation();
+            }
         }
     }
 
@@ -105,11 +158,10 @@ class CacheAttributeListener implements EventSubscriberInterface
             return;
         }
 
-        $hasVary = null;
         $hasCacheControlDirective = null;
 
         for ($i = \count($attributes) - 1; 0 <= $i; --$i) {
-            $this->processAttributeAfterController($attributes[$i], $request, $response, $hasVary, $hasCacheControlDirective);
+            $this->processAttributeAfterController($attributes[$i], $response, $hasCacheControlDirective);
         }
     }
 
@@ -124,6 +176,8 @@ class CacheAttributeListener implements EventSubscriberInterface
 
         return [
             KernelEvents::CONTROLLER_ARGUMENTS.'.'.Cache::class => 'onKernelControllerAttribute',
+            // after ControllerAttributesListener and before RequestPayloadValueResolver
+            KernelEvents::CONTROLLER_ARGUMENTS => ['evaluateAttributes', -10001],
             KernelEvents::RESPONSE.'.'.Cache::class => 'onKernelControllerAttribute',
         ];
     }
@@ -132,7 +186,7 @@ class CacheAttributeListener implements EventSubscriberInterface
     {
     }
 
-    private function processAttributeBeforeController(Cache $cache, Request $request, ControllerArgumentsEvent $event): void
+    private function processAttributeBeforeController(Cache $cache, Request $request): ?Response
     {
         if (!\is_bool($cache->if)) {
             if (!\is_bool($if = $this->evaluate($cache->if, $cache->variables))) {
@@ -143,7 +197,7 @@ class CacheAttributeListener implements EventSubscriberInterface
         }
 
         if (!$cache->if) {
-            return;
+            return null;
         }
 
         $response = null;
@@ -160,21 +214,15 @@ class CacheAttributeListener implements EventSubscriberInterface
             $cache->etag = $etag;
         }
 
-        if ($response?->isNotModified($request)) {
-            $event->setController(static fn () => $response, $event->getAttributes('*'));
-            $event->stopPropagation();
-        }
+        return $response?->isNotModified($request) ? $response : null;
     }
 
-    private function processAttributeAfterController(Cache $cache, Request $request, Response $response, ?bool &$hasVary = null, ?callable &$hasCacheControlDirective = null): void
+    private function processAttributeAfterController(Cache $cache, Response $response, ?callable &$hasCacheControlDirective = null): void
     {
         if (!$cache->if) {
             return;
         }
 
-        // Check if the response has a Vary header that should be considered, ignoring cases where
-        // it's only 'Accept-Language' and the request has the '_vary_by_language' attribute
-        $hasVary ??= ['Accept-Language'] === $response->getVary() ? !$request->attributes->get('_vary_by_language') : $response->hasVary();
         // Check if cache-control directive was set manually in cacheControl (not auto computed)
         $hasCacheControlDirective ??= new class($response->headers) extends HeaderBag {
             public function __construct(private parent $headerBag)
@@ -186,6 +234,8 @@ class CacheAttributeListener implements EventSubscriberInterface
                 return \array_key_exists($key, $this->headerBag->cacheControl);
             }
         };
+        // Checked before the attributes are applied, since setSharedMaxAge() makes the response public
+        $this->hasPublicOrPrivateCacheControlDirective[$response] ??= $hasCacheControlDirective('public') || $hasCacheControlDirective('private');
 
         if (null !== $cache->lastModified && !$response->headers->has('Last-Modified')) {
             $response->setLastModified($cache->lastModified);
@@ -196,7 +246,12 @@ class CacheAttributeListener implements EventSubscriberInterface
         }
 
         if (null !== $cache->smaxage && !$hasCacheControlDirective('s-maxage')) {
-            $response->setSharedMaxAge($this->toSeconds($cache->smaxage));
+            // setSharedMaxAge() would make public a response that the controller or a more specific attribute made private
+            if ($hasCacheControlDirective('private')) {
+                $response->headers->addCacheControlDirective('s-maxage', (string) $this->toSeconds($cache->smaxage));
+            } else {
+                $response->setSharedMaxAge($this->toSeconds($cache->smaxage));
+            }
         }
 
         if ($cache->mustRevalidate) {
@@ -220,21 +275,21 @@ class CacheAttributeListener implements EventSubscriberInterface
         }
 
         if (null !== $cache->expires && !$response->headers->has('Expires')) {
-            $response->setExpires(new \DateTimeImmutable('@'.strtotime($cache->expires, time())));
+            $response->setExpires($this->toDate($cache->expires));
         }
 
-        if (!$hasVary && $cache->vary) {
-            $response->setVary($cache->vary, false);
+        if ($cache->vary && !\in_array('*', $vary = $response->getVary(), true)) {
+            if (\in_array('*', $cache->vary, true)) {
+                $response->setVary('*');
+            } elseif ($vary = array_udiff($cache->vary, $vary, 'strcasecmp')) {
+                $response->setVary($vary, false);
+            }
         }
 
-        $hasPublicOrPrivateCacheControlDirective = \is_bool($cache->public) && ($hasCacheControlDirective('public') || $hasCacheControlDirective('private'));
-
-        if (true === $cache->public && !$hasPublicOrPrivateCacheControlDirective) {
-            $response->setPublic();
-        }
-
-        if (false === $cache->public && !$hasPublicOrPrivateCacheControlDirective) {
-            $response->setPrivate();
+        if (\is_bool($cache->public) && !$this->hasPublicOrPrivateCacheControlDirective[$response]) {
+            $cache->public ? $response->setPublic() : $response->setPrivate();
+            // The attributes are applied from the most specific one, which wins
+            $this->hasPublicOrPrivateCacheControlDirective[$response] = true;
         }
 
         if (true === $cache->noStore) {
@@ -289,9 +344,23 @@ class CacheAttributeListener implements EventSubscriberInterface
     {
         if (!is_numeric($time)) {
             $now = time();
-            $time = strtotime($time, $now) - $now;
+            $then = strtotime($time, $now);
+            // ignore daylight saving time changes, so that "1 day" is always 86400 seconds
+            $time = $then - $now + idate('Z', $then) - idate('Z', $now);
         }
 
         return $time;
+    }
+
+    private function toDate(string $date): \DateTimeImmutable
+    {
+        $parsed = date_parse($date);
+
+        if (!$parsed['error_count'] && !isset($parsed['zone_type']) && false === $parsed['year'] && false === $parsed['month'] && false === $parsed['day']) {
+            // unlike strtotime(), modify() keeps the DST offset of the current time during the repeated hour of a DST change
+            return (new \DateTimeImmutable('@'.time()))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify($date);
+        }
+
+        return new \DateTimeImmutable('@'.strtotime($date, time()));
     }
 }

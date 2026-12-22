@@ -9,6 +9,7 @@ Name | Type | Description | Notes
 **type** | **string** | The type of the activity | [optional]
 **owner_id** | **int** | The ID of the user who owns the activity | [optional]
 **creator_user_id** | **int** | The ID of the user who created the activity | [optional]
+**update_user_id** | **int** | The ID of the user who last updated the activity | [optional]
 **is_deleted** | **bool** | Whether the activity is deleted or not | [optional]
 **add_time** | **string** | The creation date and time of the activity | [optional]
 **update_time** | **string** | The last updated date and time of the activity | [optional]
@@ -33,5 +34,6 @@ Name | Type | Description | Notes
 **priority** | **int** | The priority of the activity. Mappable to a specific string using activityFields API. | [optional]
 **outcome** | **int** | The ID of the Outcome for the activity. The available Outcome values depend on the activity type and can be retrieved using the Activity Fields API. | [optional]
 **note** | **string** | The note of the activity | [optional]
+**custom_fields** | **array<string,object>** | An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to &#x60;null&#x60;. For multi-option fields (field type &#x60;set&#x60;), use &#x60;null&#x60; to clear the selection — sending an empty array &#x60;[]&#x60; is not supported and will result in a validation error. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

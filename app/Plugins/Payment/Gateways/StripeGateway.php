@@ -51,6 +51,12 @@ use Throwable;
  */
 final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGateway, PaymentGateway, RecurringPaymentGateway
 {
+    /**
+     * Set here, not taken from the package, so a package update can't change how payments behave. Versions from
+     * 2026-09-30 refuse `payment_method_types`: send `allowed_payment_method_types` before moving on, and test it in the sandbox.
+     */
+    public const string API_VERSION = '2026-08-26.dahlia';
+
     /** @var array<int, string> */
     private const array SUPPORTED = [
         'AED', 'AFN', 'ALL', 'AMD', 'ANG', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN', 'BAM', 'BBD',
@@ -126,7 +132,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
                 raw: $session->toArray(),
             );
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
@@ -212,7 +218,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
                 raw: $intent->toArray(),
             );
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
@@ -244,7 +250,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
 
             $session = $this->client()->checkout->sessions->retrieve($sessionId);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
 
         return new PaymentResult(
@@ -269,7 +275,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
 
             $refund = $this->client()->refunds->create($params);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
 
         return new PaymentResult(
@@ -382,7 +388,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         try {
             return $this->client()->invoices->retrieve($invoiceId)->toArray();
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
@@ -397,7 +403,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         try {
             return (string) $this->client()->paymentIntents->retrieve($reference)->status;
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
@@ -492,7 +498,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
 
             return new SetupSession($setup->id, ['client_secret' => $setup->client_secret, 'publishable_key' => $this->publishableKey, 'customer_ref' => $customerRef]);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
@@ -504,7 +510,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
                 ? $this->client()->paymentIntents->retrieve($reference, ['expand' => ['payment_method', 'latest_charge']])
                 : $this->client()->setupIntents->retrieve($reference, ['expand' => ['payment_method']]);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
         $method = $setup->payment_method;
         if ($setup->status !== 'succeeded' || ! $method instanceof \Stripe\PaymentMethod || $setup->customer === null) {
@@ -547,7 +553,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         try {
             return $this->client()->mandates->retrieve($id);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
@@ -577,7 +583,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         try {
             $this->client()->paymentMethods->detach($methodRef);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
     }
 
@@ -591,7 +597,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         try {
             $sub = $this->client()->subscriptions->retrieve($id);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
         $pm = $sub->default_payment_method;
         $item = $sub->items->data[0] ?? null;
@@ -611,7 +617,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         try {
             $method = $this->client()->paymentMethods->retrieve($methodRef);
         } catch (ApiErrorException $apiErrorException) {
-            throw new PaymentException($apiErrorException->getMessage(), (int) $apiErrorException->getCode(), $apiErrorException);
+            throw new PaymentException(self::message($apiErrorException), (int) $apiErrorException->getCode(), $apiErrorException);
         }
         $card = $method->card;
 
@@ -660,35 +666,35 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
             $code = (string) ($e->getDeclineCode() ?? $e->getStripeCode());
             if ($e->getStripeCode() === 'authentication_required' || $code === 'authentication_required') {
                 return new ChargeResult(ChargeOutcome::RequiresAction, $intent['id'] ?? null, $code,
-                    reason: $e->getMessage(), raw: ['client_secret' => $intent['client_secret'] ?? null]);
+                    reason: self::message($e), raw: ['client_secret' => $intent['client_secret'] ?? null]);
             }
             $advice = (string) ($e->getJsonBody()['error']['advice_code'] ?? '');
 
             return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, $code,
-                hardDecline: $advice === 'do_not_try_again' || in_array($code, self::HARD_DECLINES, true), reason: $e->getMessage());
+                hardDecline: $advice === 'do_not_try_again' || in_array($code, self::HARD_DECLINES, true), reason: self::message($e));
         } catch (PaymentException|\Stripe\Exception\AuthenticationException|\Stripe\Exception\PermissionException $e) {
-            return new ChargeResult(ChargeOutcome::TechnicalError, null, ChargeResult::GATEWAY_SETUP, reason: $e->getMessage());
+            return new ChargeResult(ChargeOutcome::TechnicalError, null, ChargeResult::GATEWAY_SETUP, reason: self::message($e));
         } catch (\Stripe\Exception\RateLimitException $e) {
             // Refused before anything was attempted: safe to try again later.
-            return new ChargeResult(ChargeOutcome::TechnicalError, null, (string) $e->getStripeCode(), reason: $e->getMessage());
+            return new ChargeResult(ChargeOutcome::TechnicalError, null, (string) $e->getStripeCode(), reason: self::message($e));
         } catch (\Stripe\Exception\InvalidRequestException $e) {
             // Stripe rejected the request: no money moved. Only an error about the card itself (removed, used up)
             // says the card is dead; anything else (an amount too small, a wrong account) is ours to fix.
             $error = $e->getJsonBody()['error'] ?? [];
             $intent = $error['payment_intent'] ?? [];
             if (! in_array($error['param'] ?? null, ['payment_method', 'mandate'], true) && ! str_starts_with((string) $e->getStripeCode(), 'payment_method_')) {
-                return new ChargeResult(ChargeOutcome::TechnicalError, $intent['id'] ?? null, ChargeResult::BAD_REQUEST, reason: $e->getMessage());
+                return new ChargeResult(ChargeOutcome::TechnicalError, $intent['id'] ?? null, ChargeResult::BAD_REQUEST, reason: self::message($e));
             }
 
-            return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, (string) ($e->getStripeCode() ?? 'invalid_request'), hardDecline: true, reason: $e->getMessage());
+            return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, (string) ($e->getStripeCode() ?? 'invalid_request'), hardDecline: true, reason: self::message($e));
         } catch (ApiConnectionException $e) {
             // Could not resolve or connect: the request never reached Stripe. Anything else (a timeout,
             // a dropped connection) may have charged, so it is looked up rather than retried.
             $neverSent = preg_match('/errno (6|7)\b/', $e->getMessage()) === 1;
 
-            return new ChargeResult($neverSent ? ChargeOutcome::TechnicalError : ChargeOutcome::Unknown, null, reason: $e->getMessage());
+            return new ChargeResult($neverSent ? ChargeOutcome::TechnicalError : ChargeOutcome::Unknown, null, reason: self::message($e));
         } catch (Throwable $e) {
-            return new ChargeResult(ChargeOutcome::Unknown, null, reason: $e->getMessage());
+            return new ChargeResult(ChargeOutcome::Unknown, null, reason: self::message($e));
         }
     }
 
@@ -703,7 +709,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         try {
             return $this->intentResult($this->client()->paymentIntents->retrieve($gatewayRef)->toArray());
         } catch (Throwable $e) {
-            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef, reason: $e->getMessage());
+            return new ChargeResult(ChargeOutcome::Unknown, $gatewayRef, reason: self::message($e));
         }
     }
 
@@ -726,7 +732,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
                 }
             }
         } catch (Throwable $e) {
-            return new ChargeResult(ChargeOutcome::Unknown, null, reason: $e->getMessage());
+            return new ChargeResult(ChargeOutcome::Unknown, null, reason: self::message($e));
         }
 
         return new ChargeResult(ChargeOutcome::Unknown, null, ChargeResult::NOT_FOUND);
@@ -790,13 +796,19 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
         return $prefix.'_'.$reference.'_'.md5(json_encode($params, JSON_THROW_ON_ERROR));
     }
 
+    /** The error in words, without the "[req_…]" Stripe's package puts in front: customers read it. */
+    private static function message(Throwable $e): string
+    {
+        return (string) preg_replace('/^\[req_\w+\] /', '', $e->getMessage());
+    }
+
     private function client(): StripeClient
     {
         if ($this->secretKey === '') {
             throw new PaymentException('Stripe secret key is not configured.');
         }
 
-        return new StripeClient(['api_key' => $this->secretKey, 'stripe_version' => \Stripe\Util\ApiVersion::CURRENT]);
+        return new StripeClient(['api_key' => $this->secretKey, 'stripe_version' => self::API_VERSION]);
     }
 
     /** A Checkout Session's payment_intent may be an id string or an expanded object. */

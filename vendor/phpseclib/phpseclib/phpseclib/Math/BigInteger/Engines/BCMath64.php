@@ -21,14 +21,10 @@ declare(strict_types=1);
 
 namespace phpseclib4\Math\BigInteger\Engines;
 
-use phpseclib4\Common\Functions\Strings;
-use phpseclib4\Exception\BadConfigurationException;
-
 /**
  * BCMath64 Engine.
  *
  * @author  Jim Wigginton <terrafrost@php.net>
- * @psalm-api
  */
 class BCMath64 extends BCMath
 {

@@ -339,26 +339,47 @@ trait Localization
         $fromTranslations = array_map(
             static fn (string $word): string => strtr($word, [
                 '\\.' => '\\.?',
+                '’' => "'",
             ]),
             $fromTranslations,
         );
         $monthNameCount = \count($monthTranslations);
-        $firstNumberOffset = preg_match('/^\D+\d/', $timeString, $match)
-            ? \strlen($match[0]) // -1 to remove the first digit, +1 to add the extra wrapping spaced added just below
-            : INF;
+        $dayNameCount = $mode & CarbonInterface::TRANSLATE_DAYS ? 2 * static::DAYS_PER_WEEK : 0;
+        // Try the longest names first, so a name is not read as a shorter one it starts with
+        $names = \array_slice($fromTranslations, 0, $monthNameCount + $dayNameCount);
+        $length = static fn (string $name): int => \strlen(str_replace('\\.?', '', $name));
+        usort($names, static fn (string $left, string $right): int => $length($right) <=> $length($left));
+        $words = array_merge($names, \array_slice($fromTranslations, \count($names)));
+        $subject = " $timeString ";
 
         return substr(preg_replace_callback(
-            '/(?<=[\d\s+.\/,_-])('.implode('|', $fromTranslations).')(?=[\d\s+.\/,_-])/iu',
-            function ($match) use ($fromTranslations, $toTranslations, $monthNameCount, $firstNumberOffset) {
-                /* @var list<list{int, string}> $match */
+            '/(?<=[\d\s+.\/,_-])('.implode('|', $words).')(?=[\d\s+.\/,_-])/iu',
+            function ($match) use ($fromTranslations, $toTranslations, $monthNameCount, $dayNameCount, $subject) {
+                /**
+                 * @var non-empty-string $chunk
+                 * @var int<0, max>      $offset
+                 */
                 [[$chunk, $offset]] = $match; // @phpstan-ignore offsetAccess.nonArray
 
                 $indexes = self::getMatchingWordIndexes($fromTranslations, $chunk);
 
+                // Right after a number, a word is not a day name: 15日 is the 15th in Japanese, and 日 is also Sunday
+                if ($indexes !== [] && ctype_digit($subject[$offset - 1])) {
+                    $indexes = array_values(array_filter(
+                        $indexes,
+                        static fn ($index) => $index < $monthNameCount || $index >= $monthNameCount + $dayNameCount,
+                    ));
+
+                    if ($indexes === []) {
+                        return $chunk;
+                    }
+                }
+
                 if ($indexes !== []) {
-                    // Before the first number in the string, prefer day names over month names
-                    $bestIndexes = \count($indexes) > 1 && $offset < $firstNumberOffset
-                        ? array_values(array_filter($indexes, static fn ($index) => $index > $monthNameCount))
+                    // A name is a month if it follows the day of the month, otherwise prefer day names over month names
+                    $isMonthName = preg_match('/(?<![\w:.\/-])\d{1,2}(?:[\s.,\/-]+|\s+(?:of|de)\s+)$/i', substr($subject, 0, $offset));
+                    $bestIndexes = \count($indexes) > 1 && !$isMonthName
+                        ? array_values(array_filter($indexes, static fn ($index) => $index >= $monthNameCount))
                         : [];
                     $index = $bestIndexes[0] ?? $indexes[0];
 
@@ -367,7 +388,7 @@ trait Localization
 
                 return $chunk; // @codeCoverageIgnore
             },
-            " $timeString ",
+            $subject,
             flags: PREG_OFFSET_CAPTURE,
         ), 1, -1);
     }
@@ -744,7 +765,7 @@ trait Localization
      */
     private static function cleanWordFromTranslationString($word)
     {
-        $word = str_replace([':count', '%count', ':time'], '', $word);
+        $word = str_replace([':count', '%count', ':time', ':optional-space'], '', $word);
         $word = strtr($word, ['’' => "'"]);
         $word = preg_replace(
             '/\{(?:-?\d+(?:\.\d+)?|-?Inf)(?:,(?:-?\d+|-?Inf))?}|[\[\]](?:-?\d+(?:\.\d+)?|-?Inf)(?:,(?:-?\d+|-?Inf))?[\[\]]/',
@@ -812,8 +833,10 @@ trait Localization
 
     private static function replaceOrdinalWords(string $timeString, array $ordinalWords): string
     {
-        return preg_replace_callback('/(?<![a-z])[a-z]+(?![a-z])/i', function (array $match) use ($ordinalWords) {
-            return $ordinalWords[mb_strtolower($match[0])] ?? $match[0];
-        }, $timeString);
+        return preg_replace_callback(
+            '/(?<![\p{L}]|[\p{L}]-)\p{L}+(?!-?[\p{L}])/u',
+            static fn (array $match) => $ordinalWords[mb_strtolower($match[0])] ?? $match[0],
+            $timeString,
+        );
     }
 }

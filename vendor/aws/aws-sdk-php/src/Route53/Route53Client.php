@@ -16,7 +16,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result associateVPCWithHostedZone(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -27,7 +27,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \GuzzleHttp\Promise\Promise associateVPCWithHostedZoneAsync(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -54,7 +54,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \GuzzleHttp\Promise\Promise changeResourceRecordSetsAsync(array{HostedZoneId?: string, ChangeBatch?: array{Comment?: string, Changes?: list<array>, ...}, ...} $args = [])
  * @method \Aws\Result changeTagsForResource(array $args = [])
  * @phpstan-method \Aws\Result changeTagsForResource(array{
- *     ResourceType?: 'healthcheck'|'hostedzone',
+ *     ResourceType?: 'healthcheck'|'healthchecksource'|'hostedzone',
  *     ResourceId?: string,
  *     AddTags?: list<array{Key?: string, Value?: string, ...}>,
  *     RemoveTagKeys?: list<string>,
@@ -62,7 +62,7 @@ use Psr\Http\Message\RequestInterface;
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise changeTagsForResourceAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise changeTagsForResourceAsync(array{
- *     ResourceType?: 'healthcheck'|'hostedzone',
+ *     ResourceType?: 'healthcheck'|'healthchecksource'|'hostedzone',
  *     ResourceId?: string,
  *     AddTags?: list<array{Key?: string, Value?: string, ...}>,
  *     RemoveTagKeys?: list<string>,
@@ -92,12 +92,14 @@ use Psr\Http\Message\RequestInterface;
  *         EnableSNI?: bool,
  *         Regions?: list<'ap-northeast-1'|'ap-southeast-1'|'ap-southeast-2'|'eu-west-1'|'sa-east-1'|'us-east-1'|'us-west-1'|'us-west-2'>,
  *         AlarmIdentifier?: array{
- *             Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *             Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *             Name?: string,
  *             ...,
  *         },
  *         InsufficientDataHealthStatus?: 'Healthy'|'LastKnownStatus'|'Unhealthy',
  *         RoutingControlArn?: string,
+ *         EndpointType?: 'PRIVATE'|'PUBLIC',
+ *         HealthCheckSourceId?: string,
  *         ...,
  *     },
  *     ...,
@@ -122,40 +124,68 @@ use Psr\Http\Message\RequestInterface;
  *         EnableSNI?: bool,
  *         Regions?: list<'ap-northeast-1'|'ap-southeast-1'|'ap-southeast-2'|'eu-west-1'|'sa-east-1'|'us-east-1'|'us-west-1'|'us-west-2'>,
  *         AlarmIdentifier?: array{
- *             Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *             Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *             Name?: string,
  *             ...,
  *         },
  *         InsufficientDataHealthStatus?: 'Healthy'|'LastKnownStatus'|'Unhealthy',
  *         RoutingControlArn?: string,
+ *         EndpointType?: 'PRIVATE'|'PUBLIC',
+ *         HealthCheckSourceId?: string,
  *         ...,
  *     },
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createHealthCheckSource(array $args = [])
+ * @phpstan-method \Aws\Result createHealthCheckSource(array{
+ *     CallerReference?: string,
+ *     HealthCheckSourceConfig?: array{VpcId?: string, SubnetConfigurationList?: list<array>, ...},
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createHealthCheckSourceAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createHealthCheckSourceAsync(array{
+ *     CallerReference?: string,
+ *     HealthCheckSourceConfig?: array{VpcId?: string, SubnetConfigurationList?: list<array>, ...},
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createHostedZone(array $args = [])
  * @phpstan-method \Aws\Result createHostedZone(array{
  *     Name?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
  *     CallerReference?: string,
- *     HostedZoneConfig?: array{Comment?: string, PrivateZone?: bool, ...},
+ *     HostedZoneConfig?: array{Comment?: string, PrivateZone?: bool, HostedZoneTier?: 'ADVANCED'|'STANDARD', ...},
  *     DelegationSetId?: string,
+ *     EnablePublicDNSFallback?: bool,
+ *     ChangeGuardrails?: list<array{
+ *         Name?: 'ACTIVE_DELEGATION_CHECK'|'ACTIVE_RECORD_CHECK'|'ALIAS_TARGET_CHECK'|'NS_DELEGATION_AUTHORITY_CHECK'|'NS_FORMAT_CHECK'|'NS_OCCLUSION_CHECK',
+ *         Status?: 'DISABLED'|'ENABLED',
+ *         ...,
+ *     }>,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createHostedZoneAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise createHostedZoneAsync(array{
  *     Name?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
  *     CallerReference?: string,
- *     HostedZoneConfig?: array{Comment?: string, PrivateZone?: bool, ...},
+ *     HostedZoneConfig?: array{Comment?: string, PrivateZone?: bool, HostedZoneTier?: 'ADVANCED'|'STANDARD', ...},
  *     DelegationSetId?: string,
+ *     EnablePublicDNSFallback?: bool,
+ *     ChangeGuardrails?: list<array{
+ *         Name?: 'ACTIVE_DELEGATION_CHECK'|'ACTIVE_RECORD_CHECK'|'ALIAS_TARGET_CHECK'|'NS_DELEGATION_AUTHORITY_CHECK'|'NS_FORMAT_CHECK'|'NS_OCCLUSION_CHECK',
+ *         Status?: 'DISABLED'|'ENABLED',
+ *         ...,
+ *     }>,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createKeySigningKey(array $args = [])
@@ -180,6 +210,28 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result createQueryLoggingConfig(array{HostedZoneId?: string, CloudWatchLogsLogGroupArn?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise createQueryLoggingConfigAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise createQueryLoggingConfigAsync(array{HostedZoneId?: string, CloudWatchLogsLogGroupArn?: string, ...} $args = [])
+ * @method \Aws\Result createResourceRecordSetProtections(array $args = [])
+ * @phpstan-method \Aws\Result createResourceRecordSetProtections(array{
+ *     HostedZoneId?: string,
+ *     Protections?: list<array{
+ *         RecordName?: string,
+ *         RecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *         Comment?: string,
+ *         ...,
+ *     }>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createResourceRecordSetProtectionsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createResourceRecordSetProtectionsAsync(array{
+ *     HostedZoneId?: string,
+ *     Protections?: list<array{
+ *         RecordName?: string,
+ *         RecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *         Comment?: string,
+ *         ...,
+ *     }>,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result createReusableDelegationSet(array $args = [])
  * @phpstan-method \Aws\Result createReusableDelegationSet(array{CallerReference?: string, HostedZoneId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise createReusableDelegationSetAsync(array $args = [])
@@ -214,7 +266,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result createVPCAssociationAuthorization(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -224,7 +276,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \GuzzleHttp\Promise\Promise createVPCAssociationAuthorizationAsync(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -242,6 +294,10 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result deleteHealthCheck(array{HealthCheckId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteHealthCheckAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteHealthCheckAsync(array{HealthCheckId?: string, ...} $args = [])
+ * @method \Aws\Result deleteHealthCheckSource(array $args = [])
+ * @phpstan-method \Aws\Result deleteHealthCheckSource(array{HealthCheckSourceId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteHealthCheckSourceAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteHealthCheckSourceAsync(array{HealthCheckSourceId?: string, ...} $args = [])
  * @method \Aws\Result deleteHostedZone(array $args = [])
  * @phpstan-method \Aws\Result deleteHostedZone(array{Id?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteHostedZoneAsync(array $args = [])
@@ -254,6 +310,26 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result deleteQueryLoggingConfig(array{Id?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteQueryLoggingConfigAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteQueryLoggingConfigAsync(array{Id?: string, ...} $args = [])
+ * @method \Aws\Result deleteResourceRecordSetProtections(array $args = [])
+ * @phpstan-method \Aws\Result deleteResourceRecordSetProtections(array{
+ *     HostedZoneId?: string,
+ *     Protections?: list<array{
+ *         RecordName?: string,
+ *         RecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *         ...,
+ *     }>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteResourceRecordSetProtectionsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteResourceRecordSetProtectionsAsync(array{
+ *     HostedZoneId?: string,
+ *     Protections?: list<array{
+ *         RecordName?: string,
+ *         RecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *         ...,
+ *     }>,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result deleteReusableDelegationSet(array $args = [])
  * @phpstan-method \Aws\Result deleteReusableDelegationSet(array{Id?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteReusableDelegationSetAsync(array $args = [])
@@ -270,7 +346,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result deleteVPCAssociationAuthorization(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -280,7 +356,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteVPCAssociationAuthorizationAsync(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -294,7 +370,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result disassociateVPCFromHostedZone(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -305,7 +381,7 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \GuzzleHttp\Promise\Promise disassociateVPCFromHostedZoneAsync(array{
  *     HostedZoneId?: string,
  *     VPC?: array{
- *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         VPCId?: string,
  *         ...,
  *     },
@@ -318,12 +394,12 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \GuzzleHttp\Promise\Promise enableHostedZoneDNSSECAsync(array{HostedZoneId?: string, ...} $args = [])
  * @method \Aws\Result getAccountLimit(array $args = [])
  * @phpstan-method \Aws\Result getAccountLimit(array{
- *     Type?: 'MAX_HEALTH_CHECKS_BY_OWNER'|'MAX_HOSTED_ZONES_BY_OWNER'|'MAX_REUSABLE_DELEGATION_SETS_BY_OWNER'|'MAX_TRAFFIC_POLICIES_BY_OWNER'|'MAX_TRAFFIC_POLICY_INSTANCES_BY_OWNER',
+ *     Type?: 'MAX_HEALTH_CHECKS_BY_OWNER'|'MAX_HEALTH_CHECK_SOURCES_BY_OWNER'|'MAX_HOSTED_ZONES_BY_OWNER'|'MAX_REUSABLE_DELEGATION_SETS_BY_OWNER'|'MAX_TRAFFIC_POLICIES_BY_OWNER'|'MAX_TRAFFIC_POLICY_INSTANCES_BY_OWNER',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise getAccountLimitAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getAccountLimitAsync(array{
- *     Type?: 'MAX_HEALTH_CHECKS_BY_OWNER'|'MAX_HOSTED_ZONES_BY_OWNER'|'MAX_REUSABLE_DELEGATION_SETS_BY_OWNER'|'MAX_TRAFFIC_POLICIES_BY_OWNER'|'MAX_TRAFFIC_POLICY_INSTANCES_BY_OWNER',
+ *     Type?: 'MAX_HEALTH_CHECKS_BY_OWNER'|'MAX_HEALTH_CHECK_SOURCES_BY_OWNER'|'MAX_HOSTED_ZONES_BY_OWNER'|'MAX_REUSABLE_DELEGATION_SETS_BY_OWNER'|'MAX_TRAFFIC_POLICIES_BY_OWNER'|'MAX_TRAFFIC_POLICY_INSTANCES_BY_OWNER',
  *     ...,
  * } $args = [])
  * @method \Aws\Result getChange(array $args = [])
@@ -354,6 +430,10 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result getHealthCheckLastFailureReason(array{HealthCheckId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getHealthCheckLastFailureReasonAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getHealthCheckLastFailureReasonAsync(array{HealthCheckId?: string, ...} $args = [])
+ * @method \Aws\Result getHealthCheckSource(array $args = [])
+ * @phpstan-method \Aws\Result getHealthCheckSource(array{HealthCheckSourceId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getHealthCheckSourceAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getHealthCheckSourceAsync(array{HealthCheckSourceId?: string, ...} $args = [])
  * @method \Aws\Result getHealthCheckStatus(array $args = [])
  * @phpstan-method \Aws\Result getHealthCheckStatus(array{HealthCheckId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getHealthCheckStatusAsync(array $args = [])
@@ -362,6 +442,10 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result getHostedZone(array{Id?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getHostedZoneAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getHostedZoneAsync(array{Id?: string, ...} $args = [])
+ * @method \Aws\Result getHostedZoneChangeBatch(array $args = [])
+ * @phpstan-method \Aws\Result getHostedZoneChangeBatch(array{HostedZoneId?: string, ChangeId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getHostedZoneChangeBatchAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getHostedZoneChangeBatchAsync(array{HostedZoneId?: string, ChangeId?: string, ...} $args = [])
  * @method \Aws\Result getHostedZoneCount(array $args = [])
  * @phpstan-method \Aws\Result getHostedZoneCount(array{...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getHostedZoneCountAsync(array $args = [])
@@ -422,10 +506,40 @@ use Psr\Http\Message\RequestInterface;
  *     MaxItems?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result listHealthCheckSources(array $args = [])
+ * @phpstan-method \Aws\Result listHealthCheckSources(array{NextToken?: string, MaxResults?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listHealthCheckSourcesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listHealthCheckSourcesAsync(array{NextToken?: string, MaxResults?: string, ...} $args = [])
  * @method \Aws\Result listHealthChecks(array $args = [])
  * @phpstan-method \Aws\Result listHealthChecks(array{Marker?: string, MaxItems?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listHealthChecksAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listHealthChecksAsync(array{Marker?: string, MaxItems?: string, ...} $args = [])
+ * @method \Aws\Result listHealthChecksBySource(array $args = [])
+ * @phpstan-method \Aws\Result listHealthChecksBySource(array{HealthCheckSourceId?: string, Marker?: string, MaxItems?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listHealthChecksBySourceAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listHealthChecksBySourceAsync(array{HealthCheckSourceId?: string, Marker?: string, MaxItems?: string, ...} $args = [])
+ * @method \Aws\Result listHostedZoneChangeBatches(array $args = [])
+ * @phpstan-method \Aws\Result listHostedZoneChangeBatches(array{
+ *     HostedZoneId?: string,
+ *     SubmittedAfter?: string,
+ *     SubmittedBefore?: string,
+ *     StartAfterChangeId?: string,
+ *     SortOrder?: 'ASCENDING'|'DESCENDING',
+ *     MaxResults?: string,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listHostedZoneChangeBatchesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listHostedZoneChangeBatchesAsync(array{
+ *     HostedZoneId?: string,
+ *     SubmittedAfter?: string,
+ *     SubmittedBefore?: string,
+ *     StartAfterChangeId?: string,
+ *     SortOrder?: 'ASCENDING'|'DESCENDING',
+ *     MaxResults?: string,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result listHostedZones(array $args = [])
  * @phpstan-method \Aws\Result listHostedZones(array{Marker?: string, MaxItems?: string, DelegationSetId?: string, HostedZoneType?: 'PrivateHostedZone', ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listHostedZonesAsync(array $args = [])
@@ -437,7 +551,7 @@ use Psr\Http\Message\RequestInterface;
  * @method \Aws\Result listHostedZonesByVPC(array $args = [])
  * @phpstan-method \Aws\Result listHostedZonesByVPC(array{
  *     VPCId?: string,
- *     VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *     VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *     MaxItems?: string,
  *     NextToken?: string,
  *     ...,
@@ -445,7 +559,7 @@ use Psr\Http\Message\RequestInterface;
  * @method \GuzzleHttp\Promise\Promise listHostedZonesByVPCAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listHostedZonesByVPCAsync(array{
  *     VPCId?: string,
- *     VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *     VPCRegion?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *     MaxItems?: string,
  *     NextToken?: string,
  *     ...,
@@ -454,6 +568,48 @@ use Psr\Http\Message\RequestInterface;
  * @phpstan-method \Aws\Result listQueryLoggingConfigs(array{HostedZoneId?: string, NextToken?: string, MaxResults?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listQueryLoggingConfigsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listQueryLoggingConfigsAsync(array{HostedZoneId?: string, NextToken?: string, MaxResults?: string, ...} $args = [])
+ * @method \Aws\Result listResourceRecordSetChanges(array $args = [])
+ * @phpstan-method \Aws\Result listResourceRecordSetChanges(array{
+ *     HostedZoneId?: string,
+ *     RecordName?: string,
+ *     RecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *     SubmittedAfter?: string,
+ *     SubmittedBefore?: string,
+ *     SortOrder?: 'ASCENDING'|'DESCENDING',
+ *     MaxResults?: string,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listResourceRecordSetChangesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listResourceRecordSetChangesAsync(array{
+ *     HostedZoneId?: string,
+ *     RecordName?: string,
+ *     RecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *     SubmittedAfter?: string,
+ *     SubmittedBefore?: string,
+ *     SortOrder?: 'ASCENDING'|'DESCENDING',
+ *     MaxResults?: string,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result listResourceRecordSetProtections(array $args = [])
+ * @phpstan-method \Aws\Result listResourceRecordSetProtections(array{
+ *     HostedZoneId?: string,
+ *     StartRecordName?: string,
+ *     StartRecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *     MaxResults?: string,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listResourceRecordSetProtectionsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listResourceRecordSetProtectionsAsync(array{
+ *     HostedZoneId?: string,
+ *     StartRecordName?: string,
+ *     StartRecordType?: 'A'|'AAAA'|'CAA'|'CNAME'|'DS'|'HTTPS'|'MX'|'NAPTR'|'NS'|'PTR'|'SOA'|'SPF'|'SRV'|'SSHFP'|'SVCB'|'TLSA'|'TXT',
+ *     MaxResults?: string,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result listResourceRecordSets(array $args = [])
  * @phpstan-method \Aws\Result listResourceRecordSets(array{
  *     HostedZoneId?: string,
@@ -477,13 +633,13 @@ use Psr\Http\Message\RequestInterface;
  * @method \GuzzleHttp\Promise\Promise listReusableDelegationSetsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listReusableDelegationSetsAsync(array{Marker?: string, MaxItems?: string, ...} $args = [])
  * @method \Aws\Result listTagsForResource(array $args = [])
- * @phpstan-method \Aws\Result listTagsForResource(array{ResourceType?: 'healthcheck'|'hostedzone', ResourceId?: string, ...} $args = [])
+ * @phpstan-method \Aws\Result listTagsForResource(array{ResourceType?: 'healthcheck'|'healthchecksource'|'hostedzone', ResourceId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listTagsForResourceAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise listTagsForResourceAsync(array{ResourceType?: 'healthcheck'|'hostedzone', ResourceId?: string, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listTagsForResourceAsync(array{ResourceType?: 'healthcheck'|'healthchecksource'|'hostedzone', ResourceId?: string, ...} $args = [])
  * @method \Aws\Result listTagsForResources(array $args = [])
- * @phpstan-method \Aws\Result listTagsForResources(array{ResourceType?: 'healthcheck'|'hostedzone', ResourceIds?: list<string>, ...} $args = [])
+ * @phpstan-method \Aws\Result listTagsForResources(array{ResourceType?: 'healthcheck'|'healthchecksource'|'hostedzone', ResourceIds?: list<string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listTagsForResourcesAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise listTagsForResourcesAsync(array{ResourceType?: 'healthcheck'|'hostedzone', ResourceIds?: list<string>, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listTagsForResourcesAsync(array{ResourceType?: 'healthcheck'|'healthchecksource'|'hostedzone', ResourceIds?: list<string>, ...} $args = [])
  * @method \Aws\Result listTrafficPolicies(array $args = [])
  * @phpstan-method \Aws\Result listTrafficPolicies(array{TrafficPolicyIdMarker?: string, MaxItems?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listTrafficPoliciesAsync(array $args = [])
@@ -585,12 +741,13 @@ use Psr\Http\Message\RequestInterface;
  *     EnableSNI?: bool,
  *     Regions?: list<'ap-northeast-1'|'ap-southeast-1'|'ap-southeast-2'|'eu-west-1'|'sa-east-1'|'us-east-1'|'us-west-1'|'us-west-2'>,
  *     AlarmIdentifier?: array{
- *         Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         Name?: string,
  *         ...,
  *     },
  *     InsufficientDataHealthStatus?: 'Healthy'|'LastKnownStatus'|'Unhealthy',
  *     ResetElements?: list<'ChildHealthChecks'|'FullyQualifiedDomainName'|'Regions'|'ResourcePath'>,
+ *     HealthCheckSourceId?: string,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateHealthCheckAsync(array $args = [])
@@ -610,12 +767,13 @@ use Psr\Http\Message\RequestInterface;
  *     EnableSNI?: bool,
  *     Regions?: list<'ap-northeast-1'|'ap-southeast-1'|'ap-southeast-2'|'eu-west-1'|'sa-east-1'|'us-east-1'|'us-west-1'|'us-west-2'>,
  *     AlarmIdentifier?: array{
- *         Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
+ *         Region?: 'af-south-1'|'ap-east-1'|'ap-east-2'|'ap-northeast-1'|'ap-northeast-2'|'ap-northeast-3'|'ap-south-1'|'ap-south-2'|'ap-southeast-1'|'ap-southeast-2'|'ap-southeast-3'|'ap-southeast-4'|'ap-southeast-5'|'ap-southeast-6'|'ap-southeast-7'|'ca-central-1'|'ca-west-1'|'cn-north-1'|'cn-northwest-1'|'eu-central-1'|'eu-central-2'|'eu-isoe-west-1'|'eu-north-1'|'eu-south-1'|'eu-south-2'|'eu-west-1'|'eu-west-2'|'eu-west-3'|'eusc-de-east-1'|'il-central-1'|'me-central-1'|'me-south-1'|'mx-central-1'|'sa-east-1'|'sa-west-1'|'us-east-1'|'us-east-2'|'us-gov-east-1'|'us-gov-west-1'|'us-iso-east-1'|'us-iso-west-1'|'us-isob-east-1'|'us-isob-west-1'|'us-isof-east-1'|'us-isof-south-1'|'us-west-1'|'us-west-2',
  *         Name?: string,
  *         ...,
  *     },
  *     InsufficientDataHealthStatus?: 'Healthy'|'LastKnownStatus'|'Unhealthy',
  *     ResetElements?: list<'ChildHealthChecks'|'FullyQualifiedDomainName'|'Regions'|'ResourcePath'>,
+ *     HealthCheckSourceId?: string,
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateHostedZoneComment(array $args = [])
@@ -623,9 +781,35 @@ use Psr\Http\Message\RequestInterface;
  * @method \GuzzleHttp\Promise\Promise updateHostedZoneCommentAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateHostedZoneCommentAsync(array{Id?: string, Comment?: string, ...} $args = [])
  * @method \Aws\Result updateHostedZoneFeatures(array $args = [])
- * @phpstan-method \Aws\Result updateHostedZoneFeatures(array{HostedZoneId?: string, EnableAcceleratedRecovery?: bool, ...} $args = [])
+ * @phpstan-method \Aws\Result updateHostedZoneFeatures(array{
+ *     HostedZoneId?: string,
+ *     EnableAcceleratedRecovery?: bool,
+ *     EnablePublicDNSFallback?: bool,
+ *     ChangeGuardrails?: list<array{
+ *         Name?: 'ACTIVE_DELEGATION_CHECK'|'ACTIVE_RECORD_CHECK'|'ALIAS_TARGET_CHECK'|'NS_DELEGATION_AUTHORITY_CHECK'|'NS_FORMAT_CHECK'|'NS_OCCLUSION_CHECK',
+ *         Status?: 'DISABLED'|'ENABLED',
+ *         ...,
+ *     }>,
+ *     DryRun?: bool,
+ *     ...,
+ * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateHostedZoneFeaturesAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise updateHostedZoneFeaturesAsync(array{HostedZoneId?: string, EnableAcceleratedRecovery?: bool, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateHostedZoneFeaturesAsync(array{
+ *     HostedZoneId?: string,
+ *     EnableAcceleratedRecovery?: bool,
+ *     EnablePublicDNSFallback?: bool,
+ *     ChangeGuardrails?: list<array{
+ *         Name?: 'ACTIVE_DELEGATION_CHECK'|'ACTIVE_RECORD_CHECK'|'ALIAS_TARGET_CHECK'|'NS_DELEGATION_AUTHORITY_CHECK'|'NS_FORMAT_CHECK'|'NS_OCCLUSION_CHECK',
+ *         Status?: 'DISABLED'|'ENABLED',
+ *         ...,
+ *     }>,
+ *     DryRun?: bool,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result updateHostedZoneTier(array $args = [])
+ * @phpstan-method \Aws\Result updateHostedZoneTier(array{HostedZoneId?: string, HostedZoneTier?: 'ADVANCED'|'STANDARD', DryRun?: bool, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateHostedZoneTierAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateHostedZoneTierAsync(array{HostedZoneId?: string, HostedZoneTier?: 'ADVANCED'|'STANDARD', DryRun?: bool, ...} $args = [])
  * @method \Aws\Result updateTrafficPolicyComment(array $args = [])
  * @phpstan-method \Aws\Result updateTrafficPolicyComment(array{Id?: string, Version?: int, Comment?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateTrafficPolicyCommentAsync(array $args = [])

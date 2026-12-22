@@ -125,16 +125,6 @@ class ConcreteExportHandleController extends ExportHandleController
 
             $users->latest();
 
-            // Ensure status columns are included
-            if ($selectedColumns == 'active') {
-                $statusColumns = ['mobile_verified', 'active', 'is_2fa_enabled'];
-                foreach ($statusColumns as $statusColumn) {
-                    if (! in_array($statusColumn, $selectedColumns)) {
-                        $selectedColumns[] = $statusColumn;
-                    }
-                }
-            }
-
             // Use LazyCollection for efficient memory usage
             $filteredUsers = $users->lazy()->map(function ($user) use ($selectedColumns): array {
                 $userData = [];

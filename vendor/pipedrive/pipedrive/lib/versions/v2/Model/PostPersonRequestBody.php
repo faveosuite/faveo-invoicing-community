@@ -67,6 +67,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
       */
     protected static array $openAPITypes = [
         'name' => 'string',
+        'first_name' => 'string',
+        'last_name' => 'string',
         'owner_id' => 'int',
         'org_id' => 'int',
         'add_time' => 'string',
@@ -80,6 +82,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
         'birthday' => 'string',
         'job_title' => 'string',
         'marketing_status' => 'string',
+        'track_open' => 'string',
+        'track_click' => 'string',
         'custom_fields' => 'array<string,object>'
     ];
 
@@ -92,6 +96,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
       */
     protected static $openAPIFormats = [
         'name' => null,
+        'first_name' => null,
+        'last_name' => null,
         'owner_id' => null,
         'org_id' => null,
         'add_time' => null,
@@ -105,6 +111,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
         'birthday' => null,
         'job_title' => null,
         'marketing_status' => null,
+        'track_open' => null,
+        'track_click' => null,
         'custom_fields' => null
     ];
 
@@ -140,6 +148,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
      */
     protected static $attributeMap = [
         'name' => 'name',
+        'first_name' => 'first_name',
+        'last_name' => 'last_name',
         'owner_id' => 'owner_id',
         'org_id' => 'org_id',
         'add_time' => 'add_time',
@@ -153,6 +163,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
         'birthday' => 'birthday',
         'job_title' => 'job_title',
         'marketing_status' => 'marketing_status',
+        'track_open' => 'track_open',
+        'track_click' => 'track_click',
         'custom_fields' => 'custom_fields'
     ];
 
@@ -163,6 +175,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
      */
     protected static $setters = [
         'name' => 'setName',
+        'first_name' => 'setFirstName',
+        'last_name' => 'setLastName',
         'owner_id' => 'setOwnerId',
         'org_id' => 'setOrgId',
         'add_time' => 'setAddTime',
@@ -176,6 +190,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
         'birthday' => 'setBirthday',
         'job_title' => 'setJobTitle',
         'marketing_status' => 'setMarketingStatus',
+        'track_open' => 'setTrackOpen',
+        'track_click' => 'setTrackClick',
         'custom_fields' => 'setCustomFields'
     ];
 
@@ -186,6 +202,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
      */
     protected static $getters = [
         'name' => 'getName',
+        'first_name' => 'getFirstName',
+        'last_name' => 'getLastName',
         'owner_id' => 'getOwnerId',
         'org_id' => 'getOrgId',
         'add_time' => 'getAddTime',
@@ -199,6 +217,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
         'birthday' => 'getBirthday',
         'job_title' => 'getJobTitle',
         'marketing_status' => 'getMarketingStatus',
+        'track_open' => 'getTrackOpen',
+        'track_click' => 'getTrackClick',
         'custom_fields' => 'getCustomFields'
     ];
 
@@ -253,6 +273,12 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
     const MARKETING_STATUS_UNSUBSCRIBED = 'unsubscribed';
     const MARKETING_STATUS_SUBSCRIBED = 'subscribed';
     const MARKETING_STATUS_ARCHIVED = 'archived';
+    const TRACK_OPEN_NO_PREFERENCE_SET = 'no_preference_set';
+    const TRACK_OPEN_CONSENT_GIVEN = 'consent_given';
+    const TRACK_OPEN_CONSENT_DECLINED = 'consent_declined';
+    const TRACK_CLICK_NO_PREFERENCE_SET = 'no_preference_set';
+    const TRACK_CLICK_CONSENT_GIVEN = 'consent_given';
+    const TRACK_CLICK_CONSENT_DECLINED = 'consent_declined';
 
     /**
      * Gets allowable values of the enum
@@ -268,6 +294,38 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
             self::MARKETING_STATUS_UNSUBSCRIBED,
             self::MARKETING_STATUS_SUBSCRIBED,
             self::MARKETING_STATUS_ARCHIVED,
+        ];
+    }
+
+    /**
+     * Gets allowable values of the enum
+     *
+     * @phpstan-return  array<string|int>
+     * @phpsalm-return  array<string|int>
+     * @return (string|int)[]
+     */
+    public function getTrackOpenAllowableValues(): array
+    {
+        return [
+            self::TRACK_OPEN_NO_PREFERENCE_SET,
+            self::TRACK_OPEN_CONSENT_GIVEN,
+            self::TRACK_OPEN_CONSENT_DECLINED,
+        ];
+    }
+
+    /**
+     * Gets allowable values of the enum
+     *
+     * @phpstan-return  array<string|int>
+     * @phpsalm-return  array<string|int>
+     * @return (string|int)[]
+     */
+    public function getTrackClickAllowableValues(): array
+    {
+        return [
+            self::TRACK_CLICK_NO_PREFERENCE_SET,
+            self::TRACK_CLICK_CONSENT_GIVEN,
+            self::TRACK_CLICK_CONSENT_DECLINED,
         ];
     }
 
@@ -291,6 +349,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
     public function __construct(?array $data = null)
     {
         $this->container['name'] = $data['name'] ?? null;
+        $this->container['first_name'] = $data['first_name'] ?? null;
+        $this->container['last_name'] = $data['last_name'] ?? null;
         $this->container['owner_id'] = $data['owner_id'] ?? null;
         $this->container['org_id'] = $data['org_id'] ?? null;
         $this->container['add_time'] = $data['add_time'] ?? null;
@@ -304,6 +364,8 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
         $this->container['birthday'] = $data['birthday'] ?? null;
         $this->container['job_title'] = $data['job_title'] ?? null;
         $this->container['marketing_status'] = $data['marketing_status'] ?? null;
+        $this->container['track_open'] = $data['track_open'] ?? null;
+        $this->container['track_click'] = $data['track_click'] ?? null;
         $this->container['custom_fields'] = $data['custom_fields'] ?? null;
     }
 
@@ -318,14 +380,33 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
     {
         $invalidProperties = [];
 
-        if ($this->container['name'] === null) {
-            $invalidProperties[] = "'name' can't be null";
+        if (!is_null($this->container['org_id']) && ($this->container['org_id'] < 1)) {
+            $invalidProperties[] = "invalid value for 'org_id', must be bigger than or equal to 1.";
         }
+
         $allowedValues = $this->getMarketingStatusAllowableValues();
         if (!is_null($this->container['marketing_status']) && !in_array($this->container['marketing_status'], $allowedValues, true)) {
             $invalidProperties[] = sprintf(
                 "invalid value '%s' for 'marketing_status', must be one of '%s'",
                 $this->container['marketing_status'],
+                implode("', '", $allowedValues)
+            );
+        }
+
+        $allowedValues = $this->getTrackOpenAllowableValues();
+        if (!is_null($this->container['track_open']) && !in_array($this->container['track_open'], $allowedValues, true)) {
+            $invalidProperties[] = sprintf(
+                "invalid value '%s' for 'track_open', must be one of '%s'",
+                $this->container['track_open'],
+                implode("', '", $allowedValues)
+            );
+        }
+
+        $allowedValues = $this->getTrackClickAllowableValues();
+        if (!is_null($this->container['track_click']) && !in_array($this->container['track_click'], $allowedValues, true)) {
+            $invalidProperties[] = sprintf(
+                "invalid value '%s' for 'track_click', must be one of '%s'",
+                $this->container['track_click'],
                 implode("', '", $allowedValues)
             );
         }
@@ -348,7 +429,7 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
     /**
      * Gets name
      *
-     * @return string
+     * @return string|null
      */
     public function getName()
     {
@@ -358,13 +439,61 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
     /**
      * Sets name
      *
-     * @param string $name The name of the person
+     * @param string|null $name The name of the person. Required unless both `first_name` and `last_name` are given; do not combine it with them.
      *
      * @return self
      */
     public function setName($name): self
     {
         $this->container['name'] = $name;
+
+        return $this;
+    }
+
+    /**
+     * Gets first_name
+     *
+     * @return string|null
+     */
+    public function getFirstName()
+    {
+        return $this->container['first_name'];
+    }
+
+    /**
+     * Sets first_name
+     *
+     * @param string|null $first_name The first name of the person. Must be sent together with `last_name` and cannot be combined with `name`. Can be an empty string if `last_name` is not empty. The value is saved as given, without automatic name splitting.
+     *
+     * @return self
+     */
+    public function setFirstName($first_name): self
+    {
+        $this->container['first_name'] = $first_name;
+
+        return $this;
+    }
+
+    /**
+     * Gets last_name
+     *
+     * @return string|null
+     */
+    public function getLastName()
+    {
+        return $this->container['last_name'];
+    }
+
+    /**
+     * Sets last_name
+     *
+     * @param string|null $last_name The last name of the person. Must be sent together with `first_name` and cannot be combined with `name`. Can be an empty string if `first_name` is not empty. The value is saved as given, without automatic name splitting.
+     *
+     * @return self
+     */
+    public function setLastName($last_name): self
+    {
+        $this->container['last_name'] = $last_name;
 
         return $this;
     }
@@ -412,6 +541,11 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
      */
     public function setOrgId($org_id): self
     {
+
+        if (!is_null($org_id) && ($org_id < 1)) {
+            throw new \InvalidArgumentException('invalid value for $org_id when calling PostPersonRequestBody., must be bigger than or equal to 1.');
+        }
+
         $this->container['org_id'] = $org_id;
 
         return $this;
@@ -692,6 +826,74 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
     }
 
     /**
+     * Gets track_open
+     *
+     * @return string|null
+     */
+    public function getTrackOpen()
+    {
+        return $this->container['track_open'];
+    }
+
+    /**
+     * Sets track_open
+     *
+     * @param string|null $track_open The email open tracking consent of the person. Only accepted if the company has the Email tracking consent setting enabled.<table><tr><th>Value</th><th>Description</th></tr><tr><td>`no_preference_set`</td><td>The person has not set a preference</td></tr><tr><td>`consent_given`</td><td>The person has given consent</td></tr><tr><td>`consent_declined`</td><td>The person has declined consent</td></tr></table>
+     *
+     * @return self
+     */
+    public function setTrackOpen($track_open): self
+    {
+        $allowedValues = $this->getTrackOpenAllowableValues();
+        if (!is_null($track_open) && !in_array($track_open, $allowedValues, true)) {
+            throw new \InvalidArgumentException(
+                sprintf(
+                    "Invalid value '%s' for 'track_open', must be one of '%s'",
+                    $track_open,
+                    implode("', '", $allowedValues)
+                )
+            );
+        }
+        $this->container['track_open'] = $track_open;
+
+        return $this;
+    }
+
+    /**
+     * Gets track_click
+     *
+     * @return string|null
+     */
+    public function getTrackClick()
+    {
+        return $this->container['track_click'];
+    }
+
+    /**
+     * Sets track_click
+     *
+     * @param string|null $track_click The email link click tracking consent of the person. Only accepted if the company has the Email tracking consent setting enabled.<table><tr><th>Value</th><th>Description</th></tr><tr><td>`no_preference_set`</td><td>The person has not set a preference</td></tr><tr><td>`consent_given`</td><td>The person has given consent</td></tr><tr><td>`consent_declined`</td><td>The person has declined consent</td></tr></table>
+     *
+     * @return self
+     */
+    public function setTrackClick($track_click): self
+    {
+        $allowedValues = $this->getTrackClickAllowableValues();
+        if (!is_null($track_click) && !in_array($track_click, $allowedValues, true)) {
+            throw new \InvalidArgumentException(
+                sprintf(
+                    "Invalid value '%s' for 'track_click', must be one of '%s'",
+                    $track_click,
+                    implode("', '", $allowedValues)
+                )
+            );
+        }
+        $this->container['track_click'] = $track_click;
+
+        return $this;
+    }
+
+    /**
      * Gets custom_fields
      *
      * @return array<string,object>|null
@@ -704,7 +906,7 @@ class PostPersonRequestBody implements ModelInterface, ArrayAccess, JsonSerializ
     /**
      * Sets custom_fields
      *
-     * @param array<string,object>|null $custom_fields An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to `null`. For multi-option fields (field type `set`), use `null` to clear the selection — sending an empty array `[]` is not supported and will result in a validation error.
+     * @param array<string,object>|null $custom_fields The custom field values to set, keyed by custom field key. The key is the 40-character hash returned by the entity's fields endpoint (for example `GET /api/v2/dealFields`). Unknown keys are rejected. To clear a value, set it to `null`.  The value format depends on the field type. Formats for the common types (`time` and `timerange` fields aren't covered here):  - `varchar`, `varchar_auto` and `phone`: a non-empty string of up to 255 characters. - `text`: a non-empty string of up to 65,535 characters. - `double`: a number, not a numeric string. - `monetary`: an object with a numeric `value` (required) and an optional `currency` code, for example `{ \"value\": 1500, \"currency\": \"USD\" }`. A plain number is rejected. - `enum`: one option ID (an integer), not the option label. - `set`: a non-empty array of option IDs (integers), not labels or a comma-separated string. To clear it, send `null`, not `[]`. - `address`: an object with `value`, the full address as a string. Optional components such as `country` or `postal_code` are rejected unless `value` is sent too. - `date`: a string in `YYYY-MM-DD` format. - `daterange`: an object `{ \"value\": \"YYYY-MM-DD\", \"until\": \"YYYY-MM-DD\" }`. - `user`, `people` and `org`: the integer ID of an existing user, person or organization.  Option IDs are the `id` values in the field's `options`, as returned by the fields endpoint.
      *
      * @return self
      */

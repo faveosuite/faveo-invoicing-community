@@ -45,6 +45,7 @@ use function sys_get_temp_dir;
 use function trim;
 use function unlink;
 use function unserialize;
+use Closure;
 use PHPUnit\Event\Code\Phpt;
 use PHPUnit\Event\Code\ThrowableBuilder;
 use PHPUnit\Event\Emitter;
@@ -60,8 +61,11 @@ use PHPUnit\Framework\PhptAssertionFailedError;
 use PHPUnit\Framework\Reorderable;
 use PHPUnit\Framework\SelfDescribing;
 use PHPUnit\Framework\Test;
+use PHPUnit\Framework\TestRunner\ChildProcessBootstrap;
 use PHPUnit\Runner\CodeCoverage;
 use PHPUnit\Runner\Exception;
+use PHPUnit\Runner\TimeLimit\TimeLimitExceededException;
+use PHPUnit\Runner\TimeLimit\TimeLimitHandler;
 use PHPUnit\TestRunner\TestResult\Facade as TestResultFacade;
 use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
 use PHPUnit\Util\PHP\Job;
@@ -73,6 +77,7 @@ use SebastianBergmann\CodeCoverage\Test\TestSize;
 use SebastianBergmann\CodeCoverage\Test\TestStatus;
 use SebastianBergmann\CodeCoverage\TestIdMissingException;
 use SebastianBergmann\CodeCoverage\UnintentionallyCoveredCodeException;
+use SebastianBergmann\Environment\Runtime;
 use staabm\SideEffectsDetector\SideEffect;
 use staabm\SideEffectsDetector\SideEffectsDetector;
 
@@ -85,32 +90,37 @@ use staabm\SideEffectsDetector\SideEffectsDetector;
  *
  * @phpstan-type CoverageFiles array{coverage: non-empty-string, job: non-empty-string}
  */
-final readonly class TestCase implements Reorderable, SelfDescribing, Test
+final class TestCase implements Reorderable, SelfDescribing, Test
 {
     /**
      * @var non-empty-string
      */
-    private string $filename;
+    private readonly string $filename;
+
+    /**
+     * @var list<string>
+     */
+    private array $groups = [];
 
     /**
      * @var positive-int
      */
-    private int $repetition;
+    private readonly int $repetition;
 
     /**
      * @var positive-int
      */
-    private int $totalRepetitions;
+    private readonly int $totalRepetitions;
 
     /**
      * @var positive-int
      */
-    private int $attempt;
+    private readonly int $attempt;
 
     /**
      * @var positive-int
      */
-    private int $maxAttempts;
+    private readonly int $maxAttempts;
 
     /**
      * The directory the temporary files that are used to collect code coverage
@@ -118,12 +128,12 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
      *
      * @var non-empty-string
      */
-    private string $coverageFilesDirectory;
+    private readonly string $coverageFilesDirectory;
 
     /**
      * @var CoverageFiles
      */
-    private array $coverageFiles;
+    private readonly array $coverageFiles;
 
     /**
      * @param non-empty-string $filename
@@ -321,6 +331,14 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
                 $bootstrap = ConfigurationRegistry::get()->bootstrap();
             }
 
+            $configurationFile = '';
+            $sourceMapFile     = '';
+
+            if (ConfigurationRegistry::get()->hasCoverageDriver()) {
+                $configurationFile = ChildProcessBootstrap::configurationFile();
+                $sourceMapFile     = ChildProcessBootstrap::sourceMapFile();
+            }
+
             if (!@mkdir($this->coverageFilesDirectory, 0o700)) {
                 $emitter->testErrored(
                     $this->valueObjectForEvents(),
@@ -340,6 +358,8 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
                 CodeCoverage::instance()->collectsPathCoverage(),
                 $codeCoverageCacheDirectory,
                 $bootstrap,
+                $configurationFile,
+                $sourceMapFile,
                 $this->coverageFiles,
             );
             // @codeCoverageIgnoreEnd
@@ -357,7 +377,26 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
             ),
         );
 
-        $emitter->childProcessFinished(ChildProcessReason::PhptTest, $jobResult->stdout(), $jobResult->stderr());
+        $emitter->childProcessFinished(ChildProcessReason::PhptTest, $jobResult->stdout(), $jobResult->stderr(), $jobResult->exitCode(), $jobResult->signal());
+
+        if ($jobResult->wasTerminatedAtDeadline()) {
+            if (CodeCoverage::instance()->isActive()) {
+                // @codeCoverageIgnoreStart
+                $this->cleanupForCoverage($emitter);
+                // @codeCoverageIgnoreEnd
+            }
+
+            $emitter->testErrored(
+                $this->valueObjectForEvents(),
+                ThrowableBuilder::from(TimeLimitHandler::exceptionForAbortedTest()),
+            );
+
+            $this->runClean($sections, CodeCoverage::instance()->isActive(), $emitter);
+
+            $emitter->testFinished($this->valueObjectForEvents(), 0);
+
+            return;
+        }
 
         if (TestResultFacade::wasInterrupted()) {
             $this->runClean($sections, CodeCoverage::instance()->isActive(), $emitter);
@@ -512,6 +551,26 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
     }
 
     /**
+     * @return list<string>
+     *
+     * @internal This method is not covered by the backward compatibility promise for PHPUnit
+     */
+    public function groups(): array
+    {
+        return $this->groups;
+    }
+
+    /**
+     * @param list<string> $groups
+     *
+     * @internal This method is not covered by the backward compatibility promise for PHPUnit
+     */
+    public function setGroups(array $groups): void
+    {
+        $this->groups = $groups;
+    }
+
+    /**
      * @return list<ExecutionOrderDependency>
      */
     public function provides(): array
@@ -615,9 +674,44 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
 
             $output = $jobResult->stdout();
 
-            $emitter->childProcessFinished(ChildProcessReason::PhptSkipIfSection, $output, $jobResult->stderr());
+            $emitter->childProcessFinished(ChildProcessReason::PhptSkipIfSection, $output, $jobResult->stderr(), $jobResult->exitCode(), $jobResult->signal());
+
+            if ($jobResult->wasTerminatedAtDeadline()) {
+                $emitter->testErrored(
+                    $this->valueObjectForEvents(),
+                    ThrowableBuilder::from(TimeLimitHandler::exceptionForAbortedTest()),
+                );
+
+                $emitter->testFinished($this->valueObjectForEvents(), 0);
+
+                return true;
+            }
         } else {
-            $output = $this->runCodeInLocalSandbox($skipIfCode);
+            try {
+                $output = $this->runCodeInLocalSandbox(
+                    $skipIfCode,
+                    function (TimeLimitExceededException $e) use ($emitter): void
+                    {
+                        // @codeCoverageIgnoreStart
+                        $emitter->testErrored(
+                            $this->valueObjectForEvents(),
+                            ThrowableBuilder::from($e),
+                        );
+
+                        $emitter->testFinished($this->valueObjectForEvents(), 0);
+                        // @codeCoverageIgnoreEnd
+                    },
+                );
+            } catch (TimeLimitExceededException $e) {
+                $emitter->testErrored(
+                    $this->valueObjectForEvents(),
+                    ThrowableBuilder::from($e),
+                );
+
+                $emitter->testFinished($this->valueObjectForEvents(), 0);
+
+                return true;
+            }
         }
 
         $this->triggerRunnerWarningOnPhpErrors('SKIPIF', $output, $emitter);
@@ -720,7 +814,10 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
         return false;
     }
 
-    private function runCodeInLocalSandbox(string $code): string
+    /**
+     * @param Closure(TimeLimitExceededException): void $reportWhenTestRunIsStopped
+     */
+    private function runCodeInLocalSandbox(string $code, Closure $reportWhenTestRunIsStopped): string
     {
         $code = preg_replace('/^<\?(?:php)?|\?>\s*+$/', '', $code);
 
@@ -733,9 +830,18 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
         // wrap in immediately invoked function to isolate local-side-effects of $code from our own process
         $code = '(function() {' . $code . '})();';
         ob_start();
-        @eval($code);
 
-        return (string) ob_get_clean();
+        try {
+            TimeLimitHandler::enterTest($reportWhenTestRunIsStopped);
+
+            @eval($code);
+        } finally {
+            TimeLimitHandler::leave();
+
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
     }
 
     /**
@@ -760,9 +866,22 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
 
             $output = $jobResult->stdout();
 
-            $emitter->childProcessFinished(ChildProcessReason::PhptCleanSection, $jobResult->stdout(), $jobResult->stderr());
+            $emitter->childProcessFinished(ChildProcessReason::PhptCleanSection, $jobResult->stdout(), $jobResult->stderr(), $jobResult->exitCode(), $jobResult->signal());
         } else {
-            $output = $this->runCodeInLocalSandbox($cleanCode);
+            try {
+                $output = $this->runCodeInLocalSandbox(
+                    $cleanCode,
+                    function () use ($emitter): void
+                    {
+                        // @codeCoverageIgnoreStart
+                        $emitter->testFinished($this->valueObjectForEvents(), 0);
+                        // @codeCoverageIgnoreEnd
+                    },
+                );
+            } catch (TimeLimitExceededException) {
+                // the test has already been run and the test run is stopped after it
+                return;
+            }
         }
 
         $this->triggerRunnerWarningOnPhpErrors('CLEAN', $output, $emitter);
@@ -1004,7 +1123,10 @@ final readonly class TestCase implements Reorderable, SelfDescribing, Test
 
         // @codeCoverageIgnoreStart
         if (extension_loaded('pcov')) {
-            if ($collectCoverage) {
+            // PCOV must only be enabled in the child process when it is the
+            // driver that is used in this process: it would otherwise be
+            // used there instead of Xdebug when it is loaded but disabled
+            if ($collectCoverage && (new Runtime)->hasPCOV()) {
                 $settings[] = 'pcov.enabled=1';
             } else {
                 $settings[] = 'pcov.enabled=0';

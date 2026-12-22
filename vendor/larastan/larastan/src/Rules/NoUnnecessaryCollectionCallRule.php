@@ -11,12 +11,16 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Larastan\Larastan\Properties\ModelPropertyExtension;
+use Larastan\Larastan\Support\CallArgumentsHelper;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
+use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\DependencyInjection\Conditional;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleError;
@@ -48,6 +52,7 @@ use function sprintf;
  *
  * @implements Rule<MethodCall>
  */
+#[Conditional(attribute: new AutowiredService(), if: '%noUnnecessaryCollectionCall%')]
 class NoUnnecessaryCollectionCallRule implements Rule
 {
     /**
@@ -96,8 +101,11 @@ class NoUnnecessaryCollectionCallRule implements Rule
     public function __construct(
         protected ReflectionProvider $reflectionProvider,
         protected ModelPropertyExtension $propertyExtension,
+        #[AutowiredParameter(ref: '%noUnnecessaryCollectionCallOnly%')]
         array $onlyMethods,
+        #[AutowiredParameter(ref: '%noUnnecessaryCollectionCallExcept%')]
         array $excludeMethods,
+        private CallArgumentsHelper $callArgumentsHelper,
     ) {
         $allMethods = array_merge(
             self::RISKY_METHODS,
@@ -206,8 +214,7 @@ class NoUnnecessaryCollectionCallRule implements Rule
      */
     protected function firstArgIsDatabaseColumn(Node\Expr\StaticCall|MethodCall $node, Scope $scope): bool
     {
-        /** @var Arg[] $args */
-        $args = $node->args;
+        $args = $this->callArgumentsHelper->ofMethodCall($node, $scope) ?? [];
 
         if (count($args) === 0 || ! ($args[0]->value instanceof Node\Scalar\String_)) {
             return false;

@@ -10,6 +10,12 @@ class Utility
     {
         $actualSignature = $attributes['razorpay_signature'];
 
+        if (isset($attributes['razorpay_payment_id']) === false)
+        {
+            throw new Errors\SignatureVerificationError(
+                'razorpay_payment_id must be present.');
+        }
+
         $paymentId = $attributes['razorpay_payment_id'];
 
         if (isset($attributes['razorpay_order_id']) === true)
@@ -52,9 +58,20 @@ class Utility
 
     public function verifySignature($payload, $actualSignature, $secret)
     {
+        if ((is_string($secret) === false) || ($secret === ''))
+        {
+            throw new Errors\SignatureVerificationError(
+                'Secret must be a non-empty string to verify a signature.');
+        }
+
+        if ((is_string($actualSignature) === false) || ($actualSignature === ''))
+        {
+            throw new Errors\SignatureVerificationError(
+                'Signature must be a non-empty string.');
+        }
+
         $expectedSignature = hash_hmac(self::SHA256, $payload, $secret);
 
-        // Use lang's built-in hash_equals if exists to mitigate timing attacks
         if (function_exists('hash_equals'))
         {
             $verified = hash_equals($expectedSignature, $actualSignature);

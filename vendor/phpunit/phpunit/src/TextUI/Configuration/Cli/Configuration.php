@@ -51,6 +51,7 @@ final readonly class Configuration
     private ?bool $withoutClassView;
     private ?bool $withoutFileView;
     private ?string $coverageJsonl;
+    private ?bool $gapsOnly;
     private ?string $coverageOpenClover;
     private ?string $coveragePhp;
     private ?string $coverageText;
@@ -67,6 +68,11 @@ final readonly class Configuration
      * @var ?positive-int
      */
     private ?int $diffContext;
+
+    /**
+     * @var ?non-negative-int
+     */
+    private ?int $triggeringTestsLimit;
     private ?bool $disableCodeCoverageIgnore;
     private ?bool $disableCoverageTargeting;
     private ?bool $disallowTestOutput;
@@ -123,6 +129,7 @@ final readonly class Configuration
     private bool $generateConfiguration;
     private bool $migrateConfiguration;
     private bool $validateConfiguration;
+    private bool $showEffectiveConfiguration;
 
     /**
      * @var ?non-empty-list<non-empty-string>
@@ -150,6 +157,7 @@ final readonly class Configuration
      * @var ?non-empty-array<non-empty-string, non-empty-string>
      */
     private ?array $iniSettings;
+    private ?string $jsonLogfile;
     private ?string $junitLogfile;
     private ?string $otrLogfile;
     private ?bool $includeGitInformation;
@@ -167,6 +175,7 @@ final readonly class Configuration
     private ?bool $noLogging;
     private ?bool $processIsolation;
     private ?int $randomOrderSeed;
+    private ?int $randomSeed;
 
     /**
      * @var ?positive-int
@@ -182,6 +191,11 @@ final readonly class Configuration
      * @var ?positive-int
      */
     private ?int $timeout;
+
+    /**
+     * @var ?positive-int
+     */
+    private ?int $detailsLimit;
     private ?bool $reportUselessTests;
     private ?bool $resolveDependencies;
     private ?bool $reverseList;
@@ -190,6 +204,7 @@ final readonly class Configuration
     private ?bool $requireCoverageContribution;
     private ?string $teamcityLogfile;
     private ?bool $compactPrinter;
+    private ?bool $jsonPrinter;
     private ?bool $teamCityPrinter;
     private ?string $testdoxHtmlFile;
     private ?string $testdoxTextFile;
@@ -227,6 +242,7 @@ final readonly class Configuration
     /**
      * @param list<non-empty-string>                               $arguments
      * @param ?positive-int                                        $diffContext
+     * @param ?non-negative-int                                    $triggeringTestsLimit
      * @param ?non-empty-list<non-empty-string>                    $excludeGroups
      * @param ?non-empty-list<non-empty-string>                    $groups
      * @param ?non-empty-list<non-empty-string>                    $testsCovering
@@ -236,11 +252,12 @@ final readonly class Configuration
      * @param ?positive-int                                        $repeat
      * @param ?positive-int                                        $retry
      * @param ?positive-int                                        $timeout
+     * @param ?positive-int                                        $detailsLimit
      * @param ?non-empty-list<non-empty-string>                    $testSuffixes
      * @param ?non-empty-list<non-empty-string>                    $coverageFilter
      * @param ?non-empty-list<non-empty-string>                    $extensions
      */
-    public function __construct(array $arguments, ?string $testFilesFile, ?string $testIdFile, ?string $testIdFilter, ?bool $all, ?string $atLeastVersion, ?bool $backupGlobals, ?bool $backupStaticProperties, ?bool $beStrictAboutChangesToGlobalState, ?string $bootstrap, ?string $cacheDirectory, ?bool $recordTestRunHistory, bool $checkPhpConfiguration, ?bool $warnWhenPhpIsNotConfiguredForDevelopment, bool $checkVersion, ?string $colors, null|int|string $columns, ?string $configurationFile, ?string $coverageClover, ?string $coverageCobertura, ?string $coverageCrap4J, ?string $coverageHtml, ?bool $withoutClassView, ?bool $withoutFileView, ?string $coverageJsonl, ?string $coverageOpenClover, ?string $coveragePhp, ?string $coverageText, ?bool $coverageTextShowUncoveredFiles, ?bool $coverageTextShowOnlySummary, ?string $coverageXml, ?bool $coverageXmlIncludeSource, ?bool $pathCoverage, ?bool $branchCoverage, bool $warmCoverageCache, ?int $defaultTimeLimit, ?int $diffContext, ?bool $disableCodeCoverageIgnore, ?bool $disableCoverageTargeting, ?bool $disallowTestOutput, ?bool $enforceTimeLimit, ?array $excludeGroups, ?int $executionOrder, ?int $executionOrderDefects, ?bool $failOnAllIssues, ?bool $failOnDeprecation, ?bool $failOnSelfDeprecation, ?bool $failOnDirectDeprecation, ?bool $failOnIndirectDeprecation, ?bool $failOnPhpunitDeprecation, ?bool $failOnPhpunitNotice, ?bool $failOnPhpunitWarning, ?bool $failOnEmptyTestSuite, ?bool $failOnIncomplete, ?bool $failOnNotice, ?bool $failOnRisky, ?bool $failOnSkipped, ?bool $failOnWarning, ?bool $doNotFailOnDeprecation, ?bool $doNotFailOnSelfDeprecation, ?bool $doNotFailOnDirectDeprecation, ?bool $doNotFailOnIndirectDeprecation, ?bool $doNotFailOnPhpunitDeprecation, ?bool $doNotFailOnPhpunitNotice, ?bool $doNotFailOnPhpunitWarning, ?bool $doNotFailOnEmptyTestSuite, ?bool $doNotFailOnIncomplete, ?bool $doNotFailOnNotice, ?bool $doNotFailOnRisky, ?bool $doNotFailOnSkipped, ?bool $doNotFailOnWarning, ?int $stopOnDefect, ?int $stopOnDeprecation, ?string $specificDeprecationToStopOn, ?int $stopOnError, ?int $stopOnFailure, ?int $stopOnIncomplete, ?int $stopOnNotice, ?int $stopOnRisky, ?int $stopOnSkipped, ?int $stopOnWarning, ?string $filter, ?string $excludeFilter, ?string $generateBaseline, ?string $useBaseline, bool $ignoreBaseline, bool $generateConfiguration, bool $migrateConfiguration, bool $validateConfiguration, ?array $groups, ?array $testsCovering, ?array $testsUsing, ?array $testsRequiringPhpExtension, bool $help, ?string $includePath, ?array $iniSettings, ?string $junitLogfile, ?string $otrLogfile, ?bool $includeGitInformation, bool $listGroups, bool $listSuites, bool $listTestFiles, bool $listTestIds, bool $listTests, ?string $listTestsXml, ?bool $noCoverage, ?bool $noExtensions, ?bool $noOutput, ?bool $noProgress, ?bool $noResults, ?bool $noLogging, ?bool $processIsolation, ?int $randomOrderSeed, ?int $repeat, ?int $retry, ?int $timeout, ?bool $reportUselessTests, ?bool $resolveDependencies, ?bool $reverseList, ?bool $stderr, ?bool $strictCoverage, ?bool $requireCoverageContribution, ?string $teamcityLogfile, ?string $testdoxHtmlFile, ?string $testdoxTextFile, ?array $testSuffixes, ?string $testSuite, ?string $excludeTestSuite, bool $useDefaultConfiguration, ?bool $displayDetailsOnAllIssues, ?bool $displayDetailsOnIncompleteTests, ?bool $displayDetailsOnSkippedTests, ?bool $displayDetailsOnTestsThatTriggerDeprecations, ?bool $displayDetailsOnPhpunitDeprecations, ?bool $displayDetailsOnPhpunitNotices, ?bool $displayDetailsOnTestsThatTriggerErrors, ?bool $displayDetailsOnTestsThatTriggerNotices, ?bool $displayDetailsOnTestsThatTriggerWarnings, bool $version, ?array $coverageFilter, ?string $logEventsText, ?string $logEventsVerboseText, ?bool $printerCompact, ?bool $printerTeamCity, ?bool $testdoxPrinter, ?bool $testdoxPrinterSummary, bool $debug, bool $withTelemetry, ?array $extensions, ?bool $cacheTestIndex)
+    public function __construct(array $arguments, ?string $testFilesFile, ?string $testIdFile, ?string $testIdFilter, ?bool $all, ?string $atLeastVersion, ?bool $backupGlobals, ?bool $backupStaticProperties, ?bool $beStrictAboutChangesToGlobalState, ?string $bootstrap, ?string $cacheDirectory, ?bool $recordTestRunHistory, bool $checkPhpConfiguration, ?bool $warnWhenPhpIsNotConfiguredForDevelopment, bool $checkVersion, ?string $colors, null|int|string $columns, ?string $configurationFile, ?string $coverageClover, ?string $coverageCobertura, ?string $coverageCrap4J, ?string $coverageHtml, ?bool $withoutClassView, ?bool $withoutFileView, ?string $coverageJsonl, ?bool $gapsOnly, ?string $coverageOpenClover, ?string $coveragePhp, ?string $coverageText, ?bool $coverageTextShowUncoveredFiles, ?bool $coverageTextShowOnlySummary, ?string $coverageXml, ?bool $coverageXmlIncludeSource, ?bool $pathCoverage, ?bool $branchCoverage, bool $warmCoverageCache, ?int $defaultTimeLimit, ?int $diffContext, ?int $triggeringTestsLimit, ?bool $disableCodeCoverageIgnore, ?bool $disableCoverageTargeting, ?bool $disallowTestOutput, ?bool $enforceTimeLimit, ?array $excludeGroups, ?int $executionOrder, ?int $executionOrderDefects, ?bool $failOnAllIssues, ?bool $failOnDeprecation, ?bool $failOnSelfDeprecation, ?bool $failOnDirectDeprecation, ?bool $failOnIndirectDeprecation, ?bool $failOnPhpunitDeprecation, ?bool $failOnPhpunitNotice, ?bool $failOnPhpunitWarning, ?bool $failOnEmptyTestSuite, ?bool $failOnIncomplete, ?bool $failOnNotice, ?bool $failOnRisky, ?bool $failOnSkipped, ?bool $failOnWarning, ?bool $doNotFailOnDeprecation, ?bool $doNotFailOnSelfDeprecation, ?bool $doNotFailOnDirectDeprecation, ?bool $doNotFailOnIndirectDeprecation, ?bool $doNotFailOnPhpunitDeprecation, ?bool $doNotFailOnPhpunitNotice, ?bool $doNotFailOnPhpunitWarning, ?bool $doNotFailOnEmptyTestSuite, ?bool $doNotFailOnIncomplete, ?bool $doNotFailOnNotice, ?bool $doNotFailOnRisky, ?bool $doNotFailOnSkipped, ?bool $doNotFailOnWarning, ?int $stopOnDefect, ?int $stopOnDeprecation, ?string $specificDeprecationToStopOn, ?int $stopOnError, ?int $stopOnFailure, ?int $stopOnIncomplete, ?int $stopOnNotice, ?int $stopOnRisky, ?int $stopOnSkipped, ?int $stopOnWarning, ?string $filter, ?string $excludeFilter, ?string $generateBaseline, ?string $useBaseline, bool $ignoreBaseline, bool $generateConfiguration, bool $migrateConfiguration, bool $validateConfiguration, bool $showEffectiveConfiguration, ?array $groups, ?array $testsCovering, ?array $testsUsing, ?array $testsRequiringPhpExtension, bool $help, ?string $includePath, ?array $iniSettings, ?string $jsonLogfile, ?string $junitLogfile, ?string $otrLogfile, ?bool $includeGitInformation, bool $listGroups, bool $listSuites, bool $listTestFiles, bool $listTestIds, bool $listTests, ?string $listTestsXml, ?bool $noCoverage, ?bool $noExtensions, ?bool $noOutput, ?bool $noProgress, ?bool $noResults, ?bool $noLogging, ?bool $processIsolation, ?int $randomOrderSeed, ?int $randomSeed, ?int $repeat, ?int $retry, ?int $timeout, ?int $detailsLimit, ?bool $reportUselessTests, ?bool $resolveDependencies, ?bool $reverseList, ?bool $stderr, ?bool $strictCoverage, ?bool $requireCoverageContribution, ?string $teamcityLogfile, ?string $testdoxHtmlFile, ?string $testdoxTextFile, ?array $testSuffixes, ?string $testSuite, ?string $excludeTestSuite, bool $useDefaultConfiguration, ?bool $displayDetailsOnAllIssues, ?bool $displayDetailsOnIncompleteTests, ?bool $displayDetailsOnSkippedTests, ?bool $displayDetailsOnTestsThatTriggerDeprecations, ?bool $displayDetailsOnPhpunitDeprecations, ?bool $displayDetailsOnPhpunitNotices, ?bool $displayDetailsOnTestsThatTriggerErrors, ?bool $displayDetailsOnTestsThatTriggerNotices, ?bool $displayDetailsOnTestsThatTriggerWarnings, bool $version, ?array $coverageFilter, ?string $logEventsText, ?string $logEventsVerboseText, ?bool $printerCompact, ?bool $printerJson, ?bool $printerTeamCity, ?bool $testdoxPrinter, ?bool $testdoxPrinterSummary, bool $debug, bool $withTelemetry, ?array $extensions, ?bool $cacheTestIndex)
     {
         $this->arguments                                    = $arguments;
         $this->testFilesFile                                = $testFilesFile;
@@ -268,6 +285,7 @@ final readonly class Configuration
         $this->withoutClassView                             = $withoutClassView;
         $this->withoutFileView                              = $withoutFileView;
         $this->coverageJsonl                                = $coverageJsonl;
+        $this->gapsOnly                                     = $gapsOnly;
         $this->coverageOpenClover                           = $coverageOpenClover;
         $this->coveragePhp                                  = $coveragePhp;
         $this->coverageText                                 = $coverageText;
@@ -280,6 +298,7 @@ final readonly class Configuration
         $this->warmCoverageCache                            = $warmCoverageCache;
         $this->defaultTimeLimit                             = $defaultTimeLimit;
         $this->diffContext                                  = $diffContext;
+        $this->triggeringTestsLimit                         = $triggeringTestsLimit;
         $this->disableCodeCoverageIgnore                    = $disableCodeCoverageIgnore;
         $this->disableCoverageTargeting                     = $disableCoverageTargeting;
         $this->disallowTestOutput                           = $disallowTestOutput;
@@ -332,6 +351,7 @@ final readonly class Configuration
         $this->generateConfiguration                        = $generateConfiguration;
         $this->migrateConfiguration                         = $migrateConfiguration;
         $this->validateConfiguration                        = $validateConfiguration;
+        $this->showEffectiveConfiguration                   = $showEffectiveConfiguration;
         $this->groups                                       = $groups;
         $this->testsCovering                                = $testsCovering;
         $this->testsUsing                                   = $testsUsing;
@@ -339,6 +359,7 @@ final readonly class Configuration
         $this->help                                         = $help;
         $this->includePath                                  = $includePath;
         $this->iniSettings                                  = $iniSettings;
+        $this->jsonLogfile                                  = $jsonLogfile;
         $this->junitLogfile                                 = $junitLogfile;
         $this->otrLogfile                                   = $otrLogfile;
         $this->includeGitInformation                        = $includeGitInformation;
@@ -356,9 +377,11 @@ final readonly class Configuration
         $this->noLogging                                    = $noLogging;
         $this->processIsolation                             = $processIsolation;
         $this->randomOrderSeed                              = $randomOrderSeed;
+        $this->randomSeed                                   = $randomSeed;
         $this->repeat                                       = $repeat;
         $this->retry                                        = $retry;
         $this->timeout                                      = $timeout;
+        $this->detailsLimit                                 = $detailsLimit;
         $this->reportUselessTests                           = $reportUselessTests;
         $this->resolveDependencies                          = $resolveDependencies;
         $this->reverseList                                  = $reverseList;
@@ -385,6 +408,7 @@ final readonly class Configuration
         $this->logEventsText                                = $logEventsText;
         $this->logEventsVerboseText                         = $logEventsVerboseText;
         $this->compactPrinter                               = $printerCompact;
+        $this->jsonPrinter                                  = $printerJson;
         $this->teamCityPrinter                              = $printerTeamCity;
         $this->testdoxPrinter                               = $testdoxPrinter;
         $this->testdoxPrinterSummary                        = $testdoxPrinterSummary;
@@ -895,6 +919,26 @@ final readonly class Configuration
     }
 
     /**
+     * @phpstan-assert-if-true !null $this->gapsOnly
+     */
+    public function hasGapsOnly(): bool
+    {
+        return $this->gapsOnly !== null;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function gapsOnly(): bool
+    {
+        if (!$this->hasGapsOnly()) {
+            throw new Exception;
+        }
+
+        return $this->gapsOnly;
+    }
+
+    /**
      * @phpstan-assert-if-true !null $this->coverageOpenClover
      */
     public function hasCoverageOpenClover(): bool
@@ -1119,6 +1163,28 @@ final readonly class Configuration
         }
 
         return $this->diffContext;
+    }
+
+    /**
+     * @phpstan-assert-if-true !null $this->triggeringTestsLimit
+     */
+    public function hasTriggeringTestsLimit(): bool
+    {
+        return $this->triggeringTestsLimit !== null;
+    }
+
+    /**
+     * @throws Exception
+     *
+     * @return non-negative-int
+     */
+    public function triggeringTestsLimit(): int
+    {
+        if (!$this->hasTriggeringTestsLimit()) {
+            throw new Exception;
+        }
+
+        return $this->triggeringTestsLimit;
     }
 
     /**
@@ -2103,6 +2169,11 @@ final readonly class Configuration
         return $this->validateConfiguration;
     }
 
+    public function showEffectiveConfiguration(): bool
+    {
+        return $this->showEffectiveConfiguration;
+    }
+
     /**
      * @phpstan-assert-if-true !null $this->groups
      */
@@ -2236,6 +2307,26 @@ final readonly class Configuration
         }
 
         return $this->iniSettings;
+    }
+
+    /**
+     * @phpstan-assert-if-true !null $this->jsonLogfile
+     */
+    public function hasJsonLogfile(): bool
+    {
+        return $this->jsonLogfile !== null;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function jsonLogfile(): string
+    {
+        if (!$this->hasJsonLogfile()) {
+            throw new Exception;
+        }
+
+        return $this->jsonLogfile;
     }
 
     /**
@@ -2504,6 +2595,26 @@ final readonly class Configuration
     }
 
     /**
+     * @phpstan-assert-if-true !null $this->randomSeed
+     */
+    public function hasRandomSeed(): bool
+    {
+        return $this->randomSeed !== null;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function randomSeed(): int
+    {
+        if (!$this->hasRandomSeed()) {
+            throw new Exception;
+        }
+
+        return $this->randomSeed;
+    }
+
+    /**
      * @phpstan-assert-if-true !null $this->repeat
      */
     public function hasRepeat(): bool
@@ -2567,6 +2678,28 @@ final readonly class Configuration
         }
 
         return $this->timeout;
+    }
+
+    /**
+     * @phpstan-assert-if-true !null $this->detailsLimit
+     */
+    public function hasDetailsLimit(): bool
+    {
+        return $this->detailsLimit !== null;
+    }
+
+    /**
+     * @throws Exception
+     *
+     * @return positive-int
+     */
+    public function detailsLimit(): int
+    {
+        if (!$this->hasDetailsLimit()) {
+            throw new Exception;
+        }
+
+        return $this->detailsLimit;
     }
 
     /**
@@ -2727,6 +2860,26 @@ final readonly class Configuration
         }
 
         return $this->compactPrinter;
+    }
+
+    /**
+     * @phpstan-assert-if-true !null $this->jsonPrinter
+     */
+    public function hasJsonPrinter(): bool
+    {
+        return $this->jsonPrinter !== null;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function jsonPrinter(): bool
+    {
+        if (!$this->hasJsonPrinter()) {
+            throw new Exception;
+        }
+
+        return $this->jsonPrinter;
     }
 
     /**

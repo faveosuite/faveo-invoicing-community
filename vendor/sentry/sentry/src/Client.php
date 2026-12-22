@@ -13,6 +13,7 @@ use Sentry\Integration\IntegrationRegistry;
 use Sentry\Serializer\RepresentationSerializer;
 use Sentry\Serializer\RepresentationSerializerInterface;
 use Sentry\State\Scope;
+use Sentry\Transport\DataCategory;
 use Sentry\Transport\Result;
 use Sentry\Transport\TransportInterface;
 
@@ -34,7 +35,7 @@ class Client implements ClientInterface
     /**
      * The version of the SDK.
      */
-    public const SDK_VERSION = '4.35.0';
+    public const SDK_VERSION = '4.40.0';
 
     /**
      * Regex pattern to detect if a string is a regex pattern (starts and ends with / optionally followed by flags).
@@ -163,6 +164,8 @@ class Client implements ClientInterface
                 ['className' => $className]
             );
 
+            ClientReportAggregator::getInstance()->add(DataCategory::error(), Reason::eventProcessor(), 1);
+
             return null; // short circuit to avoid unnecessary processing
         }
 
@@ -190,7 +193,6 @@ class Client implements ClientInterface
         }
 
         try {
-            /** @var Result $result */
             $result = $this->transport->send($event);
             $event = $result->getEvent();
 
@@ -198,6 +200,10 @@ class Client implements ClientInterface
                 return $event->getId();
             }
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->logger->error(
                 \sprintf('Failed to send the event to Sentry. Reason: "%s".', $exception->getMessage()),
                 ['exception' => $exception, 'event' => $event]
@@ -287,9 +293,7 @@ class Client implements ClientInterface
      */
     private function prepareEvent(Event $event, ?EventHint $hint = null, ?Scope $scope = null): ?Event
     {
-        $sampleRate = $this->options->getSampleRate();
-
-        if (EventType::event() === $event->getType() && $sampleRate < 1 && mt_rand(1, 100) / 100.0 > $sampleRate) {
+        if (EventType::event() === $event->getType() && !$this->isSampled($this->options->getSampleRate())) {
             $this->logger->info(\sprintf('The %s will be discarded because it has been sampled.', $this->getEventDescription($event)), ['event' => $event]);
 
             ClientReportAggregator::getInstance()->addEvent($event, Reason::sampleRate());
@@ -312,7 +316,7 @@ class Client implements ClientInterface
         $event->setSdkIdentifier($this->sdkIdentifier);
         $event->setSdkVersion($this->sdkVersion);
 
-        $event->setTags(array_merge($this->options->getTags(), $event->getTags()));
+        $event->setTags(array_replace($this->options->getTags(), $event->getTags()));
 
         if ($event->getServerName() === null) {
             $event->setServerName($this->options->getServerName());
@@ -336,6 +340,7 @@ class Client implements ClientInterface
 
         if ($scope !== null) {
             $beforeEventProcessors = $event;
+            $spanCountBeforeEventProcessors = \count($event->getSpans());
             $event = $scope->applyToEvent($event, $hint, $this->options);
 
             if ($event === null) {
@@ -348,9 +353,12 @@ class Client implements ClientInterface
 
                 return null;
             }
+
+            $this->recordRemovedSpans($spanCountBeforeEventProcessors, $event, Reason::eventProcessor());
         }
 
         $beforeSendCallback = $event;
+        $spanCountBeforeSendCallback = \count($event->getSpans());
         $event = $this->applyBeforeSendCallback($event, $hint);
 
         if ($event === null) {
@@ -364,9 +372,22 @@ class Client implements ClientInterface
             );
 
             ClientReportAggregator::getInstance()->addEvent($beforeSendCallback, Reason::beforeSend());
+
+            return null;
         }
 
+        $this->recordRemovedSpans($spanCountBeforeSendCallback, $event, Reason::beforeSend());
+
         return $event;
+    }
+
+    private function recordRemovedSpans(int $spanCountBefore, Event $event, Reason $reason): void
+    {
+        $removedSpans = $spanCountBefore - \count($event->getSpans());
+
+        if ($removedSpans > 0) {
+            ClientReportAggregator::getInstance()->add(DataCategory::span(), $reason, $removedSpans);
+        }
     }
 
     private function getEventDescription(Event $event): string
@@ -499,6 +520,8 @@ class Client implements ClientInterface
                         ['event' => $event]
                     );
 
+                    ClientReportAggregator::getInstance()->addEvent($event, Reason::eventProcessor());
+
                     return null;
                 }
             }
@@ -512,6 +535,8 @@ class Client implements ClientInterface
                     \sprintf('The %s will be discarded because it matches a entry in "ignore_transactions".', $eventDescription),
                     ['event' => $event]
                 );
+
+                ClientReportAggregator::getInstance()->addEvent($event, Reason::eventProcessor());
 
                 return null;
             }
@@ -538,6 +563,10 @@ class Client implements ClientInterface
                 try {
                     return ($this->options->getBeforeSendCallback())($event, $hint);
                 } catch (\Throwable $exception) {
+                    if (SentrySdk::isCancellation($exception)) {
+                        throw $exception;
+                    }
+
                     $this->logger->error(\sprintf('The "before_send" callback failed with exception: "%s".', $exception->getMessage()));
 
                     return null;
@@ -546,6 +575,10 @@ class Client implements ClientInterface
                 try {
                     return ($this->options->getBeforeSendTransactionCallback())($event, $hint);
                 } catch (\Throwable $exception) {
+                    if (SentrySdk::isCancellation($exception)) {
+                        throw $exception;
+                    }
+
                     $this->logger->error(\sprintf('The "before_send_transaction" callback failed with exception: "%s".', $exception->getMessage()));
 
                     return null;
@@ -554,6 +587,10 @@ class Client implements ClientInterface
                 try {
                     return ($this->options->getBeforeSendCheckInCallback())($event, $hint);
                 } catch (\Throwable $exception) {
+                    if (SentrySdk::isCancellation($exception)) {
+                        throw $exception;
+                    }
+
                     $this->logger->error(\sprintf('The "before_send_check_in" callback failed with exception: "%s".', $exception->getMessage()));
 
                     return null;
@@ -612,8 +649,8 @@ class Client implements ClientInterface
      */
     private function addThrowableToEvent(Event $event, \Throwable $exception, EventHint $hint): void
     {
-        if ($exception instanceof \ErrorException && $event->getLevel() === null) {
-            $event->setLevel(Severity::fromError($exception->getSeverity()));
+        if ($event->getLevel() === null) {
+            $event->setLevel($exception instanceof \ErrorException ? Severity::fromError($exception->getSeverity()) : Severity::error());
         }
 
         $exceptions = [];
@@ -627,5 +664,18 @@ class Client implements ClientInterface
         } while ($exception = $exception->getPrevious());
 
         $event->setExceptions($exceptions);
+    }
+
+    private function isSampled(float $sampleRate): bool
+    {
+        if ($sampleRate <= 0.0) {
+            return false;
+        }
+
+        if ($sampleRate >= 1.0) {
+            return true;
+        }
+
+        return mt_rand(0, mt_getrandmax() - 1) / mt_getrandmax() < $sampleRate;
     }
 }

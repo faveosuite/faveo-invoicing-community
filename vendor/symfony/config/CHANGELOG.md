@@ -1,6 +1,21 @@
 CHANGELOG
 =========
 
+8.2
+---
+
+ * Add `ArrayNodeDefinition::acceptElementsAtParentLevel()`
+ * Add support for the `array` type to `ArrayNodeDefinition::acceptAndWrap()`, to wrap the arrays that do not set the given child into it, or the keys of a map into the given child of the items of a list
+ * Add `NodeDefinition::resolvesAtCompileTime()` to resolve the env vars of a node while the container is compiled instead of passing them as placeholders
+ * Declare the `enabled` node of the sections created with `canBeEnabled()` or `canBeDisabled()` with `resolvesAtCompileTime()`
+ * Add `NodeDefinition::aliasOf()` to declare that the value of a node belongs to the configuration rooted at another name
+ * Add argument `$resolveAlias` to `ArrayShapeGenerator::generate()` to dump the nodes declared with `NodeDefinition::aliasOf()` as references
+ * Add `JsonSchemaDumper` to dump JSON Schema from configuration node definitions
+ * Add `BaseNode::isNullable()` to check if a node accepts null as input
+ * Add `BaseNode::hasNormalizationClosures()` to check if closures are used to normalize the value
+ * Add `NodeBuilder::appendFromCallback()` to reuse child node definitions
+ * Skip writing the meta files of `ResourceCheckerConfigCache` when it has no resource checkers
+
 8.0
 ---
 

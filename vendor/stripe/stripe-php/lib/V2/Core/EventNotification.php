@@ -22,6 +22,11 @@ use Stripe\Util\EventNotificationTypes;
  */
 abstract class EventNotification
 {
+    /**
+     * The class used to deserialize the `related_object` payload. EventNotifications whose related object is a singleton override this with `\Stripe\RelatedSingletonObject`.
+     */
+    const RELATED_OBJECT_CLASS = RelatedObject::class;
+
     public $id;
     public $object;
     public $type;
@@ -40,8 +45,6 @@ abstract class EventNotification
      */
     public function __construct($json, $client)
     {
-        $this->client = $client;
-
         if (\array_key_exists('id', $json)) {
             $this->id = $json['id'];
         }
@@ -60,12 +63,16 @@ abstract class EventNotification
         if (\array_key_exists('livemode', $json)) {
             $this->livemode = $json['livemode'];
         }
-        if (\array_key_exists('related_object', $json)) {
-            $this->related_object = new RelatedObject($json['related_object']);
+        if (\array_key_exists('related_object', $json) && null !== $json['related_object']) {
+            // late static binding, so a subclass' RELATED_OBJECT_CLASS wins
+            $relatedObjectClass = static::RELATED_OBJECT_CLASS;
+            $this->related_object = new $relatedObjectClass($json['related_object']);
         }
         if (\array_key_exists('reason', $json)) {
             $this->reason = new Reason($json['reason']);
         }
+
+        $this->client = $client->withStripeContext($this->context);
     }
 
     /**
@@ -114,6 +121,8 @@ abstract class EventNotification
      */
     public function fetchEvent()
     {
+        $this->assertHasClient();
+
         $response = $this->client->rawRequest(
             'get',
             // `id` comes from the notification body, so encode it the way
@@ -137,6 +146,7 @@ abstract class EventNotification
         if (null === $this->related_object) {
             return null;
         }
+        $this->assertHasClient();
 
         $options = [
             'headers' => ['Stripe-Request-Trigger' => 'event=' . $this->id],
@@ -155,5 +165,57 @@ abstract class EventNotification
         );
 
         return $this->client->deserialize($response->body, \Stripe\Util\Util::getApiMode($this->related_object->url));
+    }
+
+    /**
+     * Serializes the notification without its client, which holds the API key.
+     * Notifications are commonly handed to queued jobs, and job payloads aren't
+     * protected like secrets.
+     */
+    public function __serialize(): array
+    {
+        $data = \get_object_vars($this);
+        unset($data['client']);
+
+        return $data;
+    }
+
+    /**
+     * Restores the notification's fields without a client, discarding clients
+     * embedded by older SDK versions too. A restored notification can't make
+     * requests.
+     */
+    public function __unserialize(array $data): void
+    {
+        foreach (\Stripe\Util\Util::unmangleSerializedProperties($data) as $name => $value) {
+            if ('client' !== $name) {
+                $this->{$name} = $value;
+            }
+        }
+        $this->client = null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function __debugInfo()
+    {
+        $data = \get_object_vars($this);
+        unset($data['client']);
+
+        return $data;
+    }
+
+    /**
+     * @throws \Stripe\Exception\AuthenticationException
+     */
+    private function assertHasClient()
+    {
+        if (null === $this->client) {
+            throw new \Stripe\Exception\AuthenticationException(
+                'This EventNotification was restored from a serialized copy and has no client. '
+                . 'Parse the original payload with StripeClient::parseEventNotification() to make requests.'
+            );
+        }
     }
 }

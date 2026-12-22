@@ -13,6 +13,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result associateConnectPeer(array{GlobalNetworkId?: string, ConnectPeerId?: string, DeviceId?: string, LinkId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise associateConnectPeerAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise associateConnectPeerAsync(array{GlobalNetworkId?: string, ConnectPeerId?: string, DeviceId?: string, LinkId?: string, ...} $args = [])
+ * @method \Aws\Result associateContextStore(array $args = [])
+ * @phpstan-method \Aws\Result associateContextStore(array{ContextStoreId?: string, TransitGatewayArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateContextStoreAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateContextStoreAsync(array{ContextStoreId?: string, TransitGatewayArn?: string, ...} $args = [])
  * @method \Aws\Result associateCustomerGateway(array $args = [])
  * @phpstan-method \Aws\Result associateCustomerGateway(array{CustomerGatewayArn?: string, GlobalNetworkId?: string, DeviceId?: string, LinkId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise associateCustomerGatewayAsync(array $args = [])
@@ -21,6 +25,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result associateLink(array{GlobalNetworkId?: string, DeviceId?: string, LinkId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise associateLinkAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise associateLinkAsync(array{GlobalNetworkId?: string, DeviceId?: string, LinkId?: string, ...} $args = [])
+ * @method \Aws\Result associateNetworkScopePrincipal(array $args = [])
+ * @phpstan-method \Aws\Result associateNetworkScopePrincipal(array{NetworkScopeId?: string, Principal?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise associateNetworkScopePrincipalAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise associateNetworkScopePrincipalAsync(array{NetworkScopeId?: string, Principal?: string, ...} $args = [])
  * @method \Aws\Result associateTransitGatewayConnectPeer(array $args = [])
  * @phpstan-method \Aws\Result associateTransitGatewayConnectPeer(array{
  *     GlobalNetworkId?: string,
@@ -107,6 +115,22 @@ use Aws\AwsClient;
  *     ConnectedLinkId?: string,
  *     Description?: string,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createContextStore(array $args = [])
+ * @phpstan-method \Aws\Result createContextStore(array{
+ *     GlobalNetworkId?: string,
+ *     Description?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createContextStoreAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createContextStoreAsync(array{
+ *     GlobalNetworkId?: string,
+ *     Description?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createCoreNetwork(array $args = [])
@@ -211,6 +235,24 @@ use Aws\AwsClient;
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result createNetworkScope(array $args = [])
+ * @phpstan-method \Aws\Result createNetworkScope(array{
+ *     Name?: string,
+ *     AccessMode?: 'ACCOUNTS'|'ORGANIZATIONS',
+ *     NetworkScopeRegions?: list<string>,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createNetworkScopeAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createNetworkScopeAsync(array{
+ *     Name?: string,
+ *     AccessMode?: 'ACCOUNTS'|'ORGANIZATIONS',
+ *     NetworkScopeRegions?: list<string>,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result createSite(array $args = [])
  * @phpstan-method \Aws\Result createSite(array{
  *     GlobalNetworkId?: string,
@@ -247,6 +289,62 @@ use Aws\AwsClient;
  *     NatGatewaySupport?: 'DISABLE'|'ENABLE',
  *     NatSystemRouteSupport?: bool,
  *     NatGatewayRules?: list<array{RuleNumber?: int, MatchSourceCidr?: string, NatCidr?: string, ...}>,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createSseConnect(array $args = [])
+ * @phpstan-method \Aws\Result createSseConnect(array{
+ *     Description?: string,
+ *     SseRegions?: list<string>,
+ *     SseVendor?: string,
+ *     SseLicenseModel?: 'AWS_MARKETPLACE'|'BRING_YOUR_OWN_LICENSE',
+ *     DryRun?: bool,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createSseConnectAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createSseConnectAsync(array{
+ *     Description?: string,
+ *     SseRegions?: list<string>,
+ *     SseVendor?: string,
+ *     SseLicenseModel?: 'AWS_MARKETPLACE'|'BRING_YOUR_OWN_LICENSE',
+ *     DryRun?: bool,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createSseConnectAttachment(array $args = [])
+ * @phpstan-method \Aws\Result createSseConnectAttachment(array{
+ *     CoreNetworkId?: string,
+ *     SseConnectArn?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createSseConnectAttachmentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createSseConnectAttachmentAsync(array{
+ *     CoreNetworkId?: string,
+ *     SseConnectArn?: string,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result createSseConnectTransitGatewayAttachment(array $args = [])
+ * @phpstan-method \Aws\Result createSseConnectTransitGatewayAttachment(array{
+ *     SseConnectId?: string,
+ *     TransitGatewayArn?: string,
+ *     DryRun?: bool,
+ *     Tags?: list<array{Key?: string, Value?: string, ...}>,
+ *     ClientToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise createSseConnectTransitGatewayAttachmentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise createSseConnectTransitGatewayAttachmentAsync(array{
+ *     SseConnectId?: string,
+ *     TransitGatewayArn?: string,
+ *     DryRun?: bool,
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ClientToken?: string,
  *     ...,
@@ -335,6 +433,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteConnection(array{GlobalNetworkId?: string, ConnectionId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteConnectionAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteConnectionAsync(array{GlobalNetworkId?: string, ConnectionId?: string, ...} $args = [])
+ * @method \Aws\Result deleteContextStore(array $args = [])
+ * @phpstan-method \Aws\Result deleteContextStore(array{ContextStoreId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteContextStoreAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteContextStoreAsync(array{ContextStoreId?: string, ...} $args = [])
  * @method \Aws\Result deleteCoreNetwork(array $args = [])
  * @phpstan-method \Aws\Result deleteCoreNetwork(array{CoreNetworkId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteCoreNetworkAsync(array $args = [])
@@ -359,6 +461,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteLink(array{GlobalNetworkId?: string, LinkId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteLinkAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteLinkAsync(array{GlobalNetworkId?: string, LinkId?: string, ...} $args = [])
+ * @method \Aws\Result deleteNetworkScope(array $args = [])
+ * @phpstan-method \Aws\Result deleteNetworkScope(array{NetworkScopeId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteNetworkScopeAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteNetworkScopeAsync(array{NetworkScopeId?: string, ...} $args = [])
  * @method \Aws\Result deletePeering(array $args = [])
  * @phpstan-method \Aws\Result deletePeering(array{PeeringId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deletePeeringAsync(array $args = [])
@@ -371,6 +477,14 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result deleteSite(array{GlobalNetworkId?: string, SiteId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deleteSiteAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise deleteSiteAsync(array{GlobalNetworkId?: string, SiteId?: string, ...} $args = [])
+ * @method \Aws\Result deleteSseConnect(array $args = [])
+ * @phpstan-method \Aws\Result deleteSseConnect(array{SseConnectId?: string, DryRun?: bool, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteSseConnectAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteSseConnectAsync(array{SseConnectId?: string, DryRun?: bool, ...} $args = [])
+ * @method \Aws\Result deleteSseConnectTransitGatewayAttachment(array $args = [])
+ * @phpstan-method \Aws\Result deleteSseConnectTransitGatewayAttachment(array{SseConnectTransitGatewayAttachmentId?: string, DryRun?: bool, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise deleteSseConnectTransitGatewayAttachmentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise deleteSseConnectTransitGatewayAttachmentAsync(array{SseConnectTransitGatewayAttachmentId?: string, DryRun?: bool, ...} $args = [])
  * @method \Aws\Result deregisterTransitGateway(array $args = [])
  * @phpstan-method \Aws\Result deregisterTransitGateway(array{GlobalNetworkId?: string, TransitGatewayArn?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise deregisterTransitGatewayAsync(array $args = [])
@@ -383,6 +497,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result disassociateConnectPeer(array{GlobalNetworkId?: string, ConnectPeerId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disassociateConnectPeerAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise disassociateConnectPeerAsync(array{GlobalNetworkId?: string, ConnectPeerId?: string, ...} $args = [])
+ * @method \Aws\Result disassociateContextStore(array $args = [])
+ * @phpstan-method \Aws\Result disassociateContextStore(array{ContextStoreId?: string, TransitGatewayArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disassociateContextStoreAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disassociateContextStoreAsync(array{ContextStoreId?: string, TransitGatewayArn?: string, ...} $args = [])
  * @method \Aws\Result disassociateCustomerGateway(array $args = [])
  * @phpstan-method \Aws\Result disassociateCustomerGateway(array{GlobalNetworkId?: string, CustomerGatewayArn?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disassociateCustomerGatewayAsync(array $args = [])
@@ -391,6 +509,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result disassociateLink(array{GlobalNetworkId?: string, DeviceId?: string, LinkId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disassociateLinkAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise disassociateLinkAsync(array{GlobalNetworkId?: string, DeviceId?: string, LinkId?: string, ...} $args = [])
+ * @method \Aws\Result disassociateNetworkScopePrincipal(array $args = [])
+ * @phpstan-method \Aws\Result disassociateNetworkScopePrincipal(array{NetworkScopeId?: string, Principal?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise disassociateNetworkScopePrincipalAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise disassociateNetworkScopePrincipalAsync(array{NetworkScopeId?: string, Principal?: string, ...} $args = [])
  * @method \Aws\Result disassociateTransitGatewayConnectPeer(array $args = [])
  * @phpstan-method \Aws\Result disassociateTransitGatewayConnectPeer(array{GlobalNetworkId?: string, TransitGatewayConnectPeerArn?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise disassociateTransitGatewayConnectPeerAsync(array $args = [])
@@ -429,6 +551,18 @@ use Aws\AwsClient;
  *     NextToken?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result getContextStore(array $args = [])
+ * @phpstan-method \Aws\Result getContextStore(array{ContextStoreId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getContextStoreAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getContextStoreAsync(array{ContextStoreId?: string, ...} $args = [])
+ * @method \Aws\Result getContextStoreAssociation(array $args = [])
+ * @phpstan-method \Aws\Result getContextStoreAssociation(array{ContextStoreId?: string, TransitGatewayArn?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getContextStoreAssociationAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getContextStoreAssociationAsync(array{ContextStoreId?: string, TransitGatewayArn?: string, ...} $args = [])
+ * @method \Aws\Result getContextVersion(array $args = [])
+ * @phpstan-method \Aws\Result getContextVersion(array{ContextStoreId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getContextVersionAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getContextVersionAsync(array{ContextStoreId?: string, ...} $args = [])
  * @method \Aws\Result getCoreNetwork(array $args = [])
  * @phpstan-method \Aws\Result getCoreNetwork(array{CoreNetworkId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getCoreNetworkAsync(array $args = [])
@@ -567,7 +701,7 @@ use Aws\AwsClient;
  *     SubnetOfMatches?: list<string>,
  *     SupernetOfMatches?: list<string>,
  *     PrefixListIds?: list<string>,
- *     States?: list<'ACTIVE'|'BLACKHOLE'>,
+ *     States?: list<'ACTIVE'|'BLACKHOLE'|'PENDING_DEPLOYMENT'>,
  *     Types?: list<'PROPAGATED'|'STATIC'|'SYSTEM'>,
  *     DestinationFilters?: array<string, list<string>>,
  *     MaxResults?: int,
@@ -588,13 +722,17 @@ use Aws\AwsClient;
  *     SubnetOfMatches?: list<string>,
  *     SupernetOfMatches?: list<string>,
  *     PrefixListIds?: list<string>,
- *     States?: list<'ACTIVE'|'BLACKHOLE'>,
+ *     States?: list<'ACTIVE'|'BLACKHOLE'|'PENDING_DEPLOYMENT'>,
  *     Types?: list<'PROPAGATED'|'STATIC'|'SYSTEM'>,
  *     DestinationFilters?: array<string, list<string>>,
  *     MaxResults?: int,
  *     NextToken?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result getNetworkScope(array $args = [])
+ * @phpstan-method \Aws\Result getNetworkScope(array{NetworkScopeId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getNetworkScopeAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getNetworkScopeAsync(array{NetworkScopeId?: string, ...} $args = [])
  * @method \Aws\Result getNetworkTelemetry(array $args = [])
  * @phpstan-method \Aws\Result getNetworkTelemetry(array{
  *     GlobalNetworkId?: string,
@@ -637,6 +775,38 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result getSites(array{GlobalNetworkId?: string, SiteIds?: list<string>, MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise getSitesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise getSitesAsync(array{GlobalNetworkId?: string, SiteIds?: list<string>, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result getSseConnect(array $args = [])
+ * @phpstan-method \Aws\Result getSseConnect(array{SseConnectId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSseConnectAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSseConnectAsync(array{SseConnectId?: string, ...} $args = [])
+ * @method \Aws\Result getSseConnectAttachment(array $args = [])
+ * @phpstan-method \Aws\Result getSseConnectAttachment(array{AttachmentId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSseConnectAttachmentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSseConnectAttachmentAsync(array{AttachmentId?: string, ...} $args = [])
+ * @method \Aws\Result getSseConnectRoutes(array $args = [])
+ * @phpstan-method \Aws\Result getSseConnectRoutes(array{
+ *     SseConnectId?: string,
+ *     RegionName?: string,
+ *     MaxResults?: int,
+ *     NextToken?: string,
+ *     DestinationFilters?: array<string, list<string>>,
+ *     ExactCidrMatches?: list<string>,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSseConnectRoutesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSseConnectRoutesAsync(array{
+ *     SseConnectId?: string,
+ *     RegionName?: string,
+ *     MaxResults?: int,
+ *     NextToken?: string,
+ *     DestinationFilters?: array<string, list<string>>,
+ *     ExactCidrMatches?: list<string>,
+ *     ...,
+ * } $args = [])
+ * @method \Aws\Result getSseConnectTransitGatewayAttachment(array $args = [])
+ * @phpstan-method \Aws\Result getSseConnectTransitGatewayAttachment(array{SseConnectTransitGatewayAttachmentId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise getSseConnectTransitGatewayAttachmentAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise getSseConnectTransitGatewayAttachmentAsync(array{SseConnectTransitGatewayAttachmentId?: string, ...} $args = [])
  * @method \Aws\Result getTransitGatewayConnectPeerAssociations(array $args = [])
  * @phpstan-method \Aws\Result getTransitGatewayConnectPeerAssociations(array{
  *     GlobalNetworkId?: string,
@@ -715,6 +885,64 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listConnectPeers(array{CoreNetworkId?: string, ConnectAttachmentId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listConnectPeersAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listConnectPeersAsync(array{CoreNetworkId?: string, ConnectAttachmentId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listContextChanges(array $args = [])
+ * @phpstan-method \Aws\Result listContextChanges(array{ContextStoreId?: string, FromVersionId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listContextChangesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listContextChangesAsync(array{ContextStoreId?: string, FromVersionId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listContextStoreAssociations(array $args = [])
+ * @phpstan-method \Aws\Result listContextStoreAssociations(array{ContextStoreId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listContextStoreAssociationsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listContextStoreAssociationsAsync(array{ContextStoreId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listContextStores(array $args = [])
+ * @phpstan-method \Aws\Result listContextStores(array{GlobalNetworkId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listContextStoresAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listContextStoresAsync(array{GlobalNetworkId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listContexts(array $args = [])
+ * @phpstan-method \Aws\Result listContexts(array{ContextStoreId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listContextsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listContextsAsync(array{ContextStoreId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listCoreNetworkDryRunRoutes(array $args = [])
+ * @phpstan-method \Aws\Result listCoreNetworkDryRunRoutes(array{
+ *     CoreNetworkId?: string,
+ *     EdgeLocation?: string,
+ *     SegmentName?: string,
+ *     NetworkFunctionGroupName?: string,
+ *     PolicyVersionId?: int,
+ *     ExactCidrMatches?: list<string>,
+ *     LongestPrefixMatches?: list<string>,
+ *     SubnetOfMatches?: list<string>,
+ *     SupernetOfMatches?: list<string>,
+ *     PrefixListIds?: list<string>,
+ *     States?: list<'ACTIVE'|'BLACKHOLE'|'PENDING_DEPLOYMENT'>,
+ *     Types?: list<'PROPAGATED'|'STATIC'|'SYSTEM'>,
+ *     DestinationFilters?: array<string, list<string>>,
+ *     DryRunChangeStates?: list<'ADDED'|'NO_CHANGES'|'REMOVED'|'UPDATED'>,
+ *     IsOverlappingRoute?: bool,
+ *     MaxResults?: int,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
+ * @method \GuzzleHttp\Promise\Promise listCoreNetworkDryRunRoutesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listCoreNetworkDryRunRoutesAsync(array{
+ *     CoreNetworkId?: string,
+ *     EdgeLocation?: string,
+ *     SegmentName?: string,
+ *     NetworkFunctionGroupName?: string,
+ *     PolicyVersionId?: int,
+ *     ExactCidrMatches?: list<string>,
+ *     LongestPrefixMatches?: list<string>,
+ *     SubnetOfMatches?: list<string>,
+ *     SupernetOfMatches?: list<string>,
+ *     PrefixListIds?: list<string>,
+ *     States?: list<'ACTIVE'|'BLACKHOLE'|'PENDING_DEPLOYMENT'>,
+ *     Types?: list<'PROPAGATED'|'STATIC'|'SYSTEM'>,
+ *     DestinationFilters?: array<string, list<string>>,
+ *     DryRunChangeStates?: list<'ADDED'|'NO_CHANGES'|'REMOVED'|'UPDATED'>,
+ *     IsOverlappingRoute?: bool,
+ *     MaxResults?: int,
+ *     NextToken?: string,
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result listCoreNetworkPolicyVersions(array $args = [])
  * @phpstan-method \Aws\Result listCoreNetworkPolicyVersions(array{CoreNetworkId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listCoreNetworkPolicyVersionsAsync(array $args = [])
@@ -763,6 +991,14 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result listCoreNetworks(array{MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listCoreNetworksAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listCoreNetworksAsync(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listNetworkScopePrincipals(array $args = [])
+ * @phpstan-method \Aws\Result listNetworkScopePrincipals(array{NetworkScopeId?: string, Principals?: list<string>, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listNetworkScopePrincipalsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listNetworkScopePrincipalsAsync(array{NetworkScopeId?: string, Principals?: list<string>, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listNetworkScopes(array $args = [])
+ * @phpstan-method \Aws\Result listNetworkScopes(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listNetworkScopesAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listNetworkScopesAsync(array{MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \Aws\Result listOrganizationServiceAccessStatus(array $args = [])
  * @phpstan-method \Aws\Result listOrganizationServiceAccessStatus(array{MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listOrganizationServiceAccessStatusAsync(array $args = [])
@@ -787,6 +1023,18 @@ use Aws\AwsClient;
  *     NextToken?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result listSSERegions(array $args = [])
+ * @phpstan-method \Aws\Result listSSERegions(array{SseVendor?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listSSERegionsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listSSERegionsAsync(array{SseVendor?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listSseConnectTransitGatewayAttachments(array $args = [])
+ * @phpstan-method \Aws\Result listSseConnectTransitGatewayAttachments(array{SseConnectId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listSseConnectTransitGatewayAttachmentsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listSseConnectTransitGatewayAttachmentsAsync(array{SseConnectId?: string, MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \Aws\Result listSseConnects(array $args = [])
+ * @phpstan-method \Aws\Result listSseConnects(array{MaxResults?: int, NextToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise listSseConnectsAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise listSseConnectsAsync(array{MaxResults?: int, NextToken?: string, ...} $args = [])
  * @method \Aws\Result listTagsForResource(array $args = [])
  * @phpstan-method \Aws\Result listTagsForResource(array{ResourceArn?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise listTagsForResourceAsync(array $args = [])
@@ -833,6 +1081,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result restoreCoreNetworkPolicyVersion(array{CoreNetworkId?: string, PolicyVersionId?: int, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise restoreCoreNetworkPolicyVersionAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise restoreCoreNetworkPolicyVersionAsync(array{CoreNetworkId?: string, PolicyVersionId?: int, ...} $args = [])
+ * @method \Aws\Result startCoreNetworkPolicyDryRun(array $args = [])
+ * @phpstan-method \Aws\Result startCoreNetworkPolicyDryRun(array{CoreNetworkId?: string, PolicyVersionId?: int, ClientToken?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise startCoreNetworkPolicyDryRunAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise startCoreNetworkPolicyDryRunAsync(array{CoreNetworkId?: string, PolicyVersionId?: int, ClientToken?: string, ...} $args = [])
  * @method \Aws\Result startOrganizationServiceAccessUpdate(array $args = [])
  * @phpstan-method \Aws\Result startOrganizationServiceAccessUpdate(array{Action?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise startOrganizationServiceAccessUpdateAsync(array $args = [])
@@ -899,6 +1151,10 @@ use Aws\AwsClient;
  *     Description?: string,
  *     ...,
  * } $args = [])
+ * @method \Aws\Result updateContextStore(array $args = [])
+ * @phpstan-method \Aws\Result updateContextStore(array{ContextStoreId?: string, Description?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateContextStoreAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateContextStoreAsync(array{ContextStoreId?: string, Description?: string, ...} $args = [])
  * @method \Aws\Result updateCoreNetwork(array $args = [])
  * @phpstan-method \Aws\Result updateCoreNetwork(array{CoreNetworkId?: string, Description?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateCoreNetworkAsync(array $args = [])
@@ -963,6 +1219,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result updateNetworkResourceMetadata(array{GlobalNetworkId?: string, ResourceArn?: string, Metadata?: array<string, string>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise updateNetworkResourceMetadataAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise updateNetworkResourceMetadataAsync(array{GlobalNetworkId?: string, ResourceArn?: string, Metadata?: array<string, string>, ...} $args = [])
+ * @method \Aws\Result updateNetworkScope(array $args = [])
+ * @phpstan-method \Aws\Result updateNetworkScope(array{NetworkScopeId?: string, Name?: string, NetworkScopeRegions?: list<string>, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateNetworkScopeAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateNetworkScopeAsync(array{NetworkScopeId?: string, Name?: string, NetworkScopeRegions?: list<string>, ...} $args = [])
  * @method \Aws\Result updateSite(array $args = [])
  * @phpstan-method \Aws\Result updateSite(array{
  *     GlobalNetworkId?: string,
@@ -979,6 +1239,10 @@ use Aws\AwsClient;
  *     Location?: array{Address?: string, Latitude?: string, Longitude?: string, ...},
  *     ...,
  * } $args = [])
+ * @method \Aws\Result updateSseConnect(array $args = [])
+ * @phpstan-method \Aws\Result updateSseConnect(array{SseConnectId?: string, SseRegions?: list<string>, Description?: string, DryRun?: bool, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise updateSseConnectAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateSseConnectAsync(array{SseConnectId?: string, SseRegions?: list<string>, Description?: string, DryRun?: bool, ...} $args = [])
  * @method \Aws\Result updateVpcAttachment(array $args = [])
  * @phpstan-method \Aws\Result updateVpcAttachment(array{
  *     AttachmentId?: string,

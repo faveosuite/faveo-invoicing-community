@@ -54,6 +54,9 @@ class ClassificationMessageFormatter
         ]);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private static function formatQuestion(Question $question): array
     {
         if ($question instanceof Boolean) {
@@ -79,6 +82,9 @@ class ClassificationMessageFormatter
         return $question->toArray();
     }
 
+    /**
+     * @return array<mixed>
+     */
     private static function formatAnswer(Answer $answer): array
     {
         if ($answer instanceof BooleanAnswer) {
@@ -105,6 +111,11 @@ class ClassificationMessageFormatter
         return $answer->toArray();
     }
 
+    /**
+     * @param array<string, mixed> $formatted
+     *
+     * @return array<string, mixed>
+     */
     private static function withConfidence(array $formatted, ?float $confidence): array
     {
         if ($confidence !== null) {
@@ -114,6 +125,9 @@ class ClassificationMessageFormatter
         return $formatted;
     }
 
+    /**
+     * @param array<string, mixed> $message
+     */
     private static function encode(array $message): ?string
     {
         $encoded = json_encode([$message]);

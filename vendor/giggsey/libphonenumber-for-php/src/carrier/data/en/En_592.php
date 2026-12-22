@@ -30,8 +30,6 @@ class En_592
         59274 => 'Digicel Guyana',
         59275 => 'GTT',
         59276 => 'E-Networks',
-        592510 => 'Digicel Guyana',
-        592511 => 'Digicel Guyana',
         592600 => 'Digicel Guyana',
         592601 => 'Digicel Guyana',
         592602 => 'Digicel Guyana',
@@ -75,9 +73,13 @@ class En_592
         592742 => 'E-Networks',
         592750 => 'Digicel Guyana',
         592770 => 'E-Networks',
+        592778 => 'GTT',
+        592779 => 'GTT',
         592780 => 'GTT',
         592781 => 'E-Networks',
         592786 => 'Digicel Guyana',
         592787 => 'Digicel Guyana',
+        592788 => 'Digicel Guyana',
+        592789 => 'Digicel Guyana',
     ];
 }

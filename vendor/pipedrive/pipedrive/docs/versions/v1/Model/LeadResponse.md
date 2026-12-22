@@ -17,6 +17,7 @@ Name | Type | Description | Notes
 **channel** | **int** | The ID of your Marketing channel this Lead was created from. Recognized Marketing channels can be configured in your &lt;a href&#x3D;\&quot;https://app.pipedrive.com/settings/fields\&quot; target&#x3D;\&quot;_blank\&quot; rel&#x3D;\&quot;noopener noreferrer\&quot;&gt;Company settings&lt;/a&gt;. | [optional]
 **channel_id** | **string** | The optional ID to further distinguish the Marketing channel. | [optional]
 **source_deal_id** | **int** | The ID of the deal if the lead was converted from a deal. | [optional]
+**deal_id** | **int** | The ID of the deal the lead was converted to. &#x60;null&#x60; unless the lead was converted. | [optional]
 **is_archived** | **bool** | A flag indicating whether the lead is archived or not | [optional]
 **archive_reason** | **string** | The reason for archiving the lead. Automatically cleared when the lead is unarchived. | [optional]
 **was_seen** | **bool** | A flag indicating whether the lead was seen by someone in the Pipedrive UI | [optional]

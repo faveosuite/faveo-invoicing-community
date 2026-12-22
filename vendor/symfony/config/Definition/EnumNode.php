@@ -90,7 +90,7 @@ class EnumNode extends ScalarNode
 
         return implode($separator, array_unique(array_map(static function ($value) use ($trim) {
             if (!$value instanceof \UnitEnum) {
-                return json_encode($value, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION);
+                return self::formatValue($value);
             }
 
             return $trim ? ltrim(var_export($value, true), '\\') : var_export($value, true);
@@ -140,6 +140,10 @@ class EnumNode extends ScalarNode
             throw new InvalidConfigurationException(\sprintf('Only strings and integers can be cast to a case of the "%s" enum, got value of type "%s".', $this->enumFqcn, get_debug_type($value)));
         }
 
+        if (\is_string($value) && is_numeric($value) && 0.0 !== fmod((float) $value, 1) && 'int' === (new \ReflectionEnum($this->enumFqcn))->getBackingType()?->getName()) {
+            throw $this->createInvalidValueException($value);
+        }
+
         try {
             return $this->enumFqcn::from($value);
         } catch (\TypeError|\ValueError) {
@@ -164,5 +168,11 @@ class EnumNode extends ScalarNode
         $e->setPath($this->getPath());
 
         return $e;
+    }
+
+    private static function formatValue(mixed $value): string
+    {
+        // json_encode() fails on INF, NAN and enums without a backing value
+        return json_encode($value, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION) ?: ltrim(var_export($value, true), '\\');
     }
 }

@@ -2,6 +2,61 @@
 
 All notable changes to `laravel-csp` will be documented in this file
 
+## 3.32.0 - 2026-11-25
+
+### What's Changed
+
+- Add the opt-in `LaravelPulse` preset for Pulse routes, with a deny-by-default policy and path-scoped Bunny font and stylesheet sources.
+- Document the standalone route middleware setup and the inline script/style and `unsafe-eval` permissions required by Pulse's bundled assets.
+- Add preset snapshot coverage and a regression test confirming that other routes retain the application's stricter CSP.
+
+No existing presets, dependency requirements, or supported versions change.
+
+Thanks to @sgilberg for the contribution in https://github.com/spatie/laravel-csp/pull/233.
+
+**Full Changelog**: https://github.com/spatie/laravel-csp/compare/3.31.1...3.32.0
+
+## 3.31.1 - 2026-11-06
+
+### What's Changed
+
+- Fix the Maze preset by allowing `https://api.maze.co` in `connect-src` alongside the existing `https://prompts.maze.co`, and `https://t.maze.co` in `frame-src`, matching [Maze's granular CSP guidance](https://help.maze.co/articles/1170376655-installing-the-maze-snippet-on-your-website).
+- Preserve `script-src https://snippet.maze.co`; no wildcards or unrelated preset permissions are added. Update the exact-output preset snapshot.
+- Extend the CI matrix to test PHP 8.6 with Laravel 13 (#231).
+
+No API, dependency requirement, or supported-version changes in this patch. Applications with additional CSP headers should ensure those policies also permit the Maze endpoints where intended.
+
+Thanks to @chinmaypurav for the fix in https://github.com/spatie/laravel-csp/pull/232.
+
+**Full Changelog**: https://github.com/spatie/laravel-csp/compare/3.31.0...3.31.1
+
+## 3.31.0 - 2026-11-04
+
+### What's Changed
+
+* Add a Featurebase preset by @kachelle in https://github.com/spatie/laravel-csp/pull/230
+* Add a Cookiebot preset by @kachelle in https://github.com/spatie/laravel-csp/pull/229
+
+### New Contributors
+
+* @kachelle made their first contribution in https://github.com/spatie/laravel-csp/pull/230
+
+**Full Changelog**: https://github.com/spatie/laravel-csp/compare/3.30.1...3.31.0
+
+## 3.30.1 - 2026-10-26
+
+### What's Changed
+
+- Fix the HotJar preset for the Hotjar-to-Contentsquare migration by allowing https://*.hotjar.io for scripts and images. Existing connection, WebSocket and .com permissions are preserved; no new frame, font or style permissions are added.
+- Add regression coverage for standalone HotJar policies and policies combined with the Basic preset.
+- Use the Spatie-hosted README ad image.
+
+No API, dependency requirement or supported-version changes. Applications that explicitly define script-src-elem must also add https://*.hotjar.io there; otherwise script elements inherit script-src as before. See [Hotjar's migration FAQ](https://help.hotjar.com/hc/en-us/articles/46691014447761-Moving-from-Hotjar-to-Contentsquare-FAQs).
+
+Thanks to @jackbayliss for the contribution in https://github.com/spatie/laravel-csp/pull/228.
+
+**Full Changelog**: https://github.com/spatie/laravel-csp/compare/3.30.0...3.30.1
+
 ## 3.30.0 - 2026-10-19
 
 ### What's Changed

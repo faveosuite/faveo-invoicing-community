@@ -71,6 +71,7 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'type' => 'string',
         'owner_id' => 'int',
         'creator_user_id' => 'int',
+        'update_user_id' => 'int',
         'is_deleted' => 'bool',
         'add_time' => 'string',
         'update_time' => 'string',
@@ -94,7 +95,8 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'public_description' => 'string',
         'priority' => 'int',
         'outcome' => 'int',
-        'note' => 'string'
+        'note' => 'string',
+        'custom_fields' => 'array<string,object>'
     ];
 
     /**
@@ -110,6 +112,7 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'type' => null,
         'owner_id' => null,
         'creator_user_id' => null,
+        'update_user_id' => null,
         'is_deleted' => null,
         'add_time' => null,
         'update_time' => null,
@@ -133,7 +136,8 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'public_description' => null,
         'priority' => null,
         'outcome' => null,
-        'note' => null
+        'note' => null,
+        'custom_fields' => null
     ];
 
     /**
@@ -172,6 +176,7 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'type' => 'type',
         'owner_id' => 'owner_id',
         'creator_user_id' => 'creator_user_id',
+        'update_user_id' => 'update_user_id',
         'is_deleted' => 'is_deleted',
         'add_time' => 'add_time',
         'update_time' => 'update_time',
@@ -195,7 +200,8 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'public_description' => 'public_description',
         'priority' => 'priority',
         'outcome' => 'outcome',
-        'note' => 'note'
+        'note' => 'note',
+        'custom_fields' => 'custom_fields'
     ];
 
     /**
@@ -209,6 +215,7 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'type' => 'setType',
         'owner_id' => 'setOwnerId',
         'creator_user_id' => 'setCreatorUserId',
+        'update_user_id' => 'setUpdateUserId',
         'is_deleted' => 'setIsDeleted',
         'add_time' => 'setAddTime',
         'update_time' => 'setUpdateTime',
@@ -232,7 +239,8 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'public_description' => 'setPublicDescription',
         'priority' => 'setPriority',
         'outcome' => 'setOutcome',
-        'note' => 'setNote'
+        'note' => 'setNote',
+        'custom_fields' => 'setCustomFields'
     ];
 
     /**
@@ -246,6 +254,7 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'type' => 'getType',
         'owner_id' => 'getOwnerId',
         'creator_user_id' => 'getCreatorUserId',
+        'update_user_id' => 'getUpdateUserId',
         'is_deleted' => 'getIsDeleted',
         'add_time' => 'getAddTime',
         'update_time' => 'getUpdateTime',
@@ -269,7 +278,8 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         'public_description' => 'getPublicDescription',
         'priority' => 'getPriority',
         'outcome' => 'getOutcome',
-        'note' => 'getNote'
+        'note' => 'getNote',
+        'custom_fields' => 'getCustomFields'
     ];
 
     /**
@@ -344,6 +354,7 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         $this->container['type'] = $data['type'] ?? null;
         $this->container['owner_id'] = $data['owner_id'] ?? null;
         $this->container['creator_user_id'] = $data['creator_user_id'] ?? null;
+        $this->container['update_user_id'] = $data['update_user_id'] ?? null;
         $this->container['is_deleted'] = $data['is_deleted'] ?? null;
         $this->container['add_time'] = $data['add_time'] ?? null;
         $this->container['update_time'] = $data['update_time'] ?? null;
@@ -368,6 +379,7 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
         $this->container['priority'] = $data['priority'] ?? null;
         $this->container['outcome'] = $data['outcome'] ?? null;
         $this->container['note'] = $data['note'] ?? null;
+        $this->container['custom_fields'] = $data['custom_fields'] ?? null;
     }
 
     /**
@@ -512,6 +524,30 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
     public function setCreatorUserId($creator_user_id): self
     {
         $this->container['creator_user_id'] = $creator_user_id;
+
+        return $this;
+    }
+
+    /**
+     * Gets update_user_id
+     *
+     * @return int|null
+     */
+    public function getUpdateUserId()
+    {
+        return $this->container['update_user_id'];
+    }
+
+    /**
+     * Sets update_user_id
+     *
+     * @param int|null $update_user_id The ID of the user who last updated the activity
+     *
+     * @return self
+     */
+    public function setUpdateUserId($update_user_id): self
+    {
+        $this->container['update_user_id'] = $update_user_id;
 
         return $this;
     }
@@ -1088,6 +1124,30 @@ class ActivityItem implements ModelInterface, ArrayAccess, JsonSerializable
     public function setNote($note): self
     {
         $this->container['note'] = $note;
+
+        return $this;
+    }
+
+    /**
+     * Gets custom_fields
+     *
+     * @return array<string,object>|null
+     */
+    public function getCustomFields()
+    {
+        return $this->container['custom_fields'];
+    }
+
+    /**
+     * Sets custom_fields
+     *
+     * @param array<string,object>|null $custom_fields An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to `null`. For multi-option fields (field type `set`), use `null` to clear the selection — sending an empty array `[]` is not supported and will result in a validation error.
+     *
+     * @return self
+     */
+    public function setCustomFields($custom_fields): self
+    {
+        $this->container['custom_fields'] = $custom_fields;
 
         return $this;
     }

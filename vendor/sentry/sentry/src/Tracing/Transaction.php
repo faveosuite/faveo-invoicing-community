@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Sentry\Tracing;
 
+use Sentry\ClientReport\ClientReportAggregator;
+use Sentry\ClientReport\Reason;
 use Sentry\Event;
 use Sentry\EventId;
 use Sentry\Profiling\Profile;
 use Sentry\Profiling\Profiler;
 use Sentry\Profiling\ProfilerInterface;
+use Sentry\Profiling\Profiles;
 use Sentry\SentrySdk;
 use Sentry\State\HubInterface;
+use Sentry\Transport\DataCategory;
 
 /**
  * This class stores all the information about a Transaction.
@@ -26,11 +30,6 @@ final class Transaction extends Span
      * @var string Name of the transaction
      */
     private $name;
-
-    /**
-     * @var Transaction The transaction
-     */
-    protected $transaction;
 
     /**
      * @var TransactionMetadata
@@ -99,7 +98,7 @@ final class Transaction extends Span
             return $this->metadata->getDynamicSamplingContext();
         }
 
-        $samplingContext = DynamicSamplingContext::fromTransaction($this->transaction, $this->hub);
+        $samplingContext = DynamicSamplingContext::fromTransaction($this, $this->hub);
         $this->getMetadata()->setDynamicSamplingContext($samplingContext);
 
         return $samplingContext;
@@ -154,16 +153,30 @@ final class Transaction extends Span
      */
     public function finish(?float $endTimestamp = null): ?EventId
     {
-        if ($this->endTimestamp !== null) {
-            // Transaction was already finished once and we don't want to re-flush it
-            return null;
+        try {
+            Profiles::getInstance()->continuousProfiler()->stopForRootSpan((string) $this->getSpanId());
+
+            if ($this->endTimestamp !== null) {
+                // Transaction was already finished once and we don't want to re-flush it
+                return null;
+            }
+
+            $profile = $this->profiler !== null ? $this->finishProfiler($this->profiler) : null;
+        } finally {
+            if ($this->endTimestamp === null) {
+                parent::finish($endTimestamp);
+            }
         }
 
-        $profile = $this->profiler !== null ? $this->finishProfiler($this->profiler) : null;
-
-        parent::finish($endTimestamp);
-
         if ($this->sampled !== true) {
+            $client = $this->hub->getClient();
+
+            // Unsampled transactions have no span recorder, so only the span of the transaction itself is dropped
+            if ($client !== null && $client->getOptions()->isTracingEnabled()) {
+                ClientReportAggregator::getInstance()->add(DataCategory::transaction(), Reason::sampleRate(), 1);
+                ClientReportAggregator::getInstance()->add(DataCategory::span(), Reason::sampleRate(), 1);
+            }
+
             return null;
         }
 
@@ -187,6 +200,12 @@ final class Transaction extends Span
         $event->setSdkMetadata('dynamic_sampling_context', $this->getDynamicSamplingContext());
         $event->setSdkMetadata('transaction_metadata', $this->getMetadata());
 
+        $profilerId = $this->data['profiler_id'] ?? null;
+
+        if (\is_string($profilerId)) {
+            $event->setContext('profile', ['profiler_id' => $profilerId]);
+        }
+
         if ($profile !== null) {
             $event->setSdkMetadata('profile', $profile);
         }
@@ -201,6 +220,10 @@ final class Transaction extends Span
 
             return $this->sampled === true ? $profiler->getProfile() : null;
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             $client = $this->hub->getClient();
             if ($client !== null) {
                 $client->getOptions()->getLoggerOrNullLogger()->error(\sprintf('Failed to stop the profiler. Reason: "%s".', $exception->getMessage()), ['exception' => $exception]);

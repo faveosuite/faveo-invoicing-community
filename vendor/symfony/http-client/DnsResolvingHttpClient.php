@@ -37,6 +37,7 @@ final class DnsResolvingHttpClient implements HttpClientInterface, ResetInterfac
     use HttpClientTrait;
 
     private array $defaultOptions = self::OPTIONS_DEFAULTS;
+    private array $configuredOptions = [];
 
     /** @var callable(string): ?string */
     private $resolver;
@@ -54,7 +55,23 @@ final class DnsResolvingHttpClient implements HttpClientInterface, ResetInterfac
 
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
+        $givenOptions = $options;
         [$url, $options] = self::prepareRequest($method, $url, $options, $this->defaultOptions, true);
+
+        // Pass only the options given to this decorator and the ones it needs, so that the decorated client applies its default options to the others
+        $options = array_intersect_key($options, $givenOptions + $this->configuredOptions + ['headers' => true, 'normalized_headers' => true, 'body' => true, 'resolve' => true, 'max_redirects' => true]);
+
+        // Credentials removed by the request must not be added back by the decorated client
+        foreach (['auth_basic', 'auth_bearer'] as $name) {
+            if (\array_key_exists($name, $givenOptions) && !$givenOptions[$name]) {
+                $options[$name] = null;
+            }
+        }
+
+        if (!isset(self::normalizeHeaders($givenOptions['headers'] ?? [])['accept'])) {
+            unset($options['normalized_headers']['accept']);
+            $options['headers'] = array_merge([], ...array_values($options['normalized_headers']));
+        }
 
         $host = parse_url($url['authority'], \PHP_URL_HOST);
         $url = implode('', $url);
@@ -72,7 +89,7 @@ final class DnsResolvingHttpClient implements HttpClientInterface, ResetInterfac
 
         $resolve($host, $url, $options);
 
-        return $this->followRedirects($method, $url, $host, $options, $resolve);
+        return $this->followRedirects($method, $url, $host, $options, $resolve, !isset($givenOptions['max_redirects']) && !isset($this->configuredOptions['max_redirects']));
     }
 
     public function withOptions(array $options): static
@@ -80,6 +97,8 @@ final class DnsResolvingHttpClient implements HttpClientInterface, ResetInterfac
         $clone = clone $this;
         $clone->client = $this->client->withOptions($options);
         $clone->defaultOptions = self::mergeDefaultOptions($options, $this->defaultOptions);
+        $clone->defaultOptions['query'] = self::mergeDefaultQuery($clone->defaultOptions['query'], $this->defaultOptions['query'] ?? []);
+        $clone->configuredOptions = $options + $this->configuredOptions;
 
         return $clone;
     }

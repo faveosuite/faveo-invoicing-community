@@ -325,7 +325,12 @@ class Finder implements \IteratorAggregate, \Countable
      *
      * Directories passed as argument must be relative to the ones defined with the `in()` method. For example:
      *
-     *     $finder->in(__DIR__)->exclude('ruby');
+     *     $finder->in(__DIR__)->exclude('ruby'); // excludes every directory named "ruby" at any depth
+     *
+     * By prefixing a directory with `/`, the exclusion applies only at the root of the search path:
+     *
+     *     $finder->in(__DIR__)->exclude('/ruby');    // excludes only __DIR__/ruby
+     *     $finder->in(__DIR__)->exclude('/foo/bar'); // excludes only __DIR__/foo/bar
      *
      * @param string|array $dirs A directory path or an array of directories
      *
@@ -773,8 +778,16 @@ class Finder implements \IteratorAggregate, \Countable
             $notPaths[] = '#(^|/)\..+(/|$)#';
         }
 
+        $vcsIgnoredFilter = null;
+
+        if (static::IGNORE_VCS_IGNORED_FILES === (static::IGNORE_VCS_IGNORED_FILES & $this->ignore)) {
+            // Paths inside an ignored directory are ignored too, so ignored directories are not traversed
+            $exclude[] = $vcsIgnoredFilter = (new Iterator\VcsIgnoredFilterIterator(new \EmptyIterator(), $dir))->acceptFile(...);
+        }
+
         $minDepth = 0;
         $maxDepth = \PHP_INT_MAX;
+        $excludedDepths = [];
 
         foreach ($this->depths as $comparator) {
             switch ($comparator->getOperator()) {
@@ -789,6 +802,9 @@ class Finder implements \IteratorAggregate, \Countable
                     break;
                 case '<=':
                     $maxDepth = $comparator->getTarget();
+                    break;
+                case '!=':
+                    $excludedDepths[] = $comparator;
                     break;
                 default:
                     $minDepth = $maxDepth = $comparator->getTarget();
@@ -811,10 +827,15 @@ class Finder implements \IteratorAggregate, \Countable
             $iterator = new ExcludeDirectoryFilterIterator($iterator, $exclude);
         }
 
-        $iterator = new \RecursiveIteratorIterator($iterator, \RecursiveIteratorIterator::SELF_FIRST);
+        $depthIterator = new \RecursiveIteratorIterator($iterator, \RecursiveIteratorIterator::SELF_FIRST);
+        $iterator = $depthIterator;
 
         if ($minDepth > 0 || $maxDepth < \PHP_INT_MAX) {
-            $iterator = new DepthRangeFilterIterator($iterator, $minDepth, $maxDepth);
+            $iterator = new DepthRangeFilterIterator($depthIterator, $minDepth, $maxDepth);
+        }
+
+        foreach ($excludedDepths as $comparator) {
+            $iterator = new \CallbackFilterIterator($iterator, static fn () => $comparator->test($depthIterator->getDepth()));
         }
 
         if ($this->mode) {
@@ -845,8 +866,8 @@ class Finder implements \IteratorAggregate, \Countable
             $iterator = new Iterator\PathFilterIterator($iterator, $this->paths, $notPaths);
         }
 
-        if (static::IGNORE_VCS_IGNORED_FILES === (static::IGNORE_VCS_IGNORED_FILES & $this->ignore)) {
-            $iterator = new Iterator\VcsIgnoredFilterIterator($iterator, $dir);
+        if (null !== $vcsIgnoredFilter) {
+            $iterator = new CustomFilterIterator($iterator, [$vcsIgnoredFilter]);
         }
 
         return $iterator;

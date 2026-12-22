@@ -164,6 +164,7 @@ use Aws\AwsClient;
  *     certificateArn?: string,
  *     authType?: 'AWS_IAM'|'NONE',
  *     idleTimeoutSeconds?: int,
+ *     maxRequestDurationSeconds?: int,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise createServiceAsync(array $args = [])
@@ -175,6 +176,7 @@ use Aws\AwsClient;
  *     certificateArn?: string,
  *     authType?: 'AWS_IAM'|'NONE',
  *     idleTimeoutSeconds?: int,
+ *     maxRequestDurationSeconds?: int,
  *     ...,
  * } $args = [])
  * @method \Aws\Result createServiceNetwork(array $args = [])
@@ -654,9 +656,19 @@ use Aws\AwsClient;
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateResourceGateway(array $args = [])
- * @phpstan-method \Aws\Result updateResourceGateway(array{resourceGatewayIdentifier?: string, securityGroupIds?: list<string>, ...} $args = [])
+ * @phpstan-method \Aws\Result updateResourceGateway(array{
+ *     resourceGatewayIdentifier?: string,
+ *     securityGroupIds?: list<string>,
+ *     resourceConfigDnsResolution?: 'IN_VPC'|'PUBLIC',
+ *     ...,
+ * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateResourceGatewayAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise updateResourceGatewayAsync(array{resourceGatewayIdentifier?: string, securityGroupIds?: list<string>, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise updateResourceGatewayAsync(array{
+ *     resourceGatewayIdentifier?: string,
+ *     securityGroupIds?: list<string>,
+ *     resourceConfigDnsResolution?: 'IN_VPC'|'PUBLIC',
+ *     ...,
+ * } $args = [])
  * @method \Aws\Result updateRule(array $args = [])
  * @phpstan-method \Aws\Result updateRule(array{
  *     serviceIdentifier?: string,
@@ -683,6 +695,7 @@ use Aws\AwsClient;
  *     certificateArn?: string,
  *     authType?: 'AWS_IAM'|'NONE',
  *     idleTimeoutSeconds?: int,
+ *     maxRequestDurationSeconds?: int,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise updateServiceAsync(array $args = [])
@@ -691,6 +704,7 @@ use Aws\AwsClient;
  *     certificateArn?: string,
  *     authType?: 'AWS_IAM'|'NONE',
  *     idleTimeoutSeconds?: int,
+ *     maxRequestDurationSeconds?: int,
  *     ...,
  * } $args = [])
  * @method \Aws\Result updateServiceNetwork(array $args = [])

@@ -10,10 +10,10 @@
 namespace PHPUnit\Framework\TestRunner;
 
 use const DIRECTORY_SEPARATOR;
-use const PHP_EOL;
 use function array_diff_assoc;
 use function array_intersect;
 use function array_unique;
+use function assert;
 use function extension_loaded;
 use function realpath;
 use function rtrim;
@@ -21,6 +21,7 @@ use function sprintf;
 use function str_starts_with;
 use function xdebug_is_debugger_active;
 use AssertionError;
+use PHPUnit\Event\Code\ThrowableBuilder;
 use PHPUnit\Event\Emitter;
 use PHPUnit\Event\NoPreviousThrowableException;
 use PHPUnit\Framework\Assert;
@@ -29,12 +30,14 @@ use PHPUnit\Framework\IncompleteTestError;
 use PHPUnit\Framework\ProcessIsolationException;
 use PHPUnit\Framework\SkippedTest;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\TestStatus\TestStatus;
 use PHPUnit\Metadata\Api\CodeCoverage as CodeCoverageMetadataApi;
 use PHPUnit\Metadata\Parser\Registry as MetadataRegistry;
 use PHPUnit\Runner\CodeCoverage;
 use PHPUnit\Runner\ErrorHandler;
 use PHPUnit\Runner\Exception;
 use PHPUnit\Runner\ShutdownHandler;
+use PHPUnit\Runner\TimeLimit\TimeLimitExceededException;
 use PHPUnit\Runner\TimeLimit\TimeLimitHandler;
 use PHPUnit\TextUI\Configuration\Configuration;
 use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
@@ -151,8 +154,17 @@ final class TestRunner
             CodeCoverage::instance()->start($test);
         }
 
+        $reportWhenTestRunIsStopped = null;
+
+        if (TimeLimitHandler::isActive()) {
+            $reportWhenTestRunIsStopped = function (TimeLimitExceededException $e) use ($test): void
+            {
+                $this->reportTestThatWasRunningWhenTestRunWasStopped($test, $e);
+            };
+        }
+
         try {
-            TimeLimitHandler::armAlarm();
+            TimeLimitHandler::enterTest($reportWhenTestRunIsStopped);
 
             if ($this->canTimeLimitBeEnforced() &&
                 $this->shouldTimeLimitBeEnforced($test)) {
@@ -175,12 +187,18 @@ final class TestRunner
         } catch (Throwable) {
             $error = true;
         } finally {
-            TimeLimitHandler::disarmAlarm();
+            TimeLimitHandler::leave();
+        }
+
+        // TestCase::runLifecycle() does not pass on an exception of a registered failure type
+        if ($test->status()->isFailure()) {
+            $failure = true;
         }
 
         $test->addToAssertionCount(Assert::getCount());
 
-        if ($this->configuration->reportUselessTests() &&
+        if (!$failure &&
+            $this->configuration->reportUselessTests() &&
             !$test->doesNotPerformAssertions() &&
             $test->numberOfAssertionsPerformed() === 0) {
             $risky = true;
@@ -217,8 +235,7 @@ final class TestRunner
 
                 $this->emitter->testConsideredRisky(
                     $test->valueObjectForEvents(),
-                    'This test executed code that is not listed as code to be covered or used:' .
-                    PHP_EOL .
+                    "This test executed code that is not listed as code to be covered or used:\n" .
                     $cce->getMessage(),
                 );
             } catch (CodeCoverageException) {
@@ -238,6 +255,7 @@ final class TestRunner
         ErrorHandler::instance()->disable();
 
         if (!$error &&
+            !$failure &&
             !$incomplete &&
             !$skipped &&
             $this->configuration->reportUselessTests() &&
@@ -330,6 +348,13 @@ final class TestRunner
             return false;
         }
 
+        // The time limit for a test is enforced using the same alarm as the
+        // time limit for the test run: when the latter is exceeded first then
+        // it is the one that has to be enforced
+        if (TimeLimitHandler::isExceededWithin($this->timeLimitFor($test))) {
+            return false;
+        }
+
         if (extension_loaded('xdebug') && xdebug_is_debugger_active()) {
             // a debugging session cannot be active while the tests for PHPUnit
             // itself are run
@@ -346,20 +371,20 @@ final class TestRunner
      */
     private function runTestWithTimeout(TestCase $test): bool
     {
-        $_timeout = $this->configuration->defaultTimeLimit();
-        $testSize = $test->size();
-
-        if ($testSize->isSmall()) {
-            $_timeout = $this->configuration->timeoutForSmallTests();
-        } elseif ($testSize->isMedium()) {
-            $_timeout = $this->configuration->timeoutForMediumTests();
-        } elseif ($testSize->isLarge()) {
-            $_timeout = $this->configuration->timeoutForLargeTests();
-        }
+        $_timeout = $this->timeLimitFor($test);
 
         try {
             (new Invoker)->invoke($test->runLifecycle(...), [], $_timeout);
         } catch (TimeoutException) {
+            assert($_timeout > 0);
+
+            // tells consumers why the test is considered risky without them
+            // having to interpret the message of the event that follows
+            $this->emitter->testExceededTimeLimit(
+                $test->valueObjectForEvents(),
+                $_timeout,
+            );
+
             $this->emitter->testConsideredRisky(
                 $test->valueObjectForEvents(),
                 sprintf(
@@ -373,6 +398,60 @@ final class TestRunner
         }
 
         return false;
+    }
+
+    /**
+     * A test run that does not end after its time limit was exceeded is
+     * stopped while a test is running: the test did not let itself be aborted
+     * or the code that is run after it to clean up does not end.
+     *
+     * @codeCoverageIgnore
+     */
+    private function reportTestThatWasRunningWhenTestRunWasStopped(TestCase $test, TimeLimitExceededException $e): void
+    {
+        if ($test->status()->isUnknown()) {
+            $throwable = ThrowableBuilder::from($e);
+
+            $test->setStatus(TestStatus::error($e->getMessage()));
+
+            if (!$test->wasPrepared()) {
+                $this->emitter->testPreparationErrored(
+                    $test->valueObjectForEvents(),
+                    $throwable,
+                );
+            }
+
+            $this->emitter->testErrored(
+                $test->valueObjectForEvents(),
+                $throwable,
+            );
+        }
+
+        if ($test->wasPrepared()) {
+            $this->emitter->testFinished(
+                $test->valueObjectForEvents(),
+                $test->numberOfAssertionsPerformed(),
+            );
+        }
+    }
+
+    private function timeLimitFor(TestCase $test): int
+    {
+        $testSize = $test->size();
+
+        if ($testSize->isSmall()) {
+            return $this->configuration->timeoutForSmallTests();
+        }
+
+        if ($testSize->isMedium()) {
+            return $this->configuration->timeoutForMediumTests();
+        }
+
+        if ($testSize->isLarge()) {
+            return $this->configuration->timeoutForLargeTests();
+        }
+
+        return $this->configuration->defaultTimeLimit();
     }
 
     private function shouldErrorHandlerBeUsed(TestCase $test): bool

@@ -45,6 +45,11 @@ final readonly class AnalysisResult
     private array $executableLines;
 
     /**
+     * @var LinesType
+     */
+    private array $executableLinesOfMultiLineBranches;
+
+    /**
      * @var array<positive-int, true>
      */
     private array $branchOperatorLines;
@@ -65,6 +70,11 @@ final readonly class AnalysisResult
     private ?string $parseError;
 
     /**
+     * @var ?LinesType
+     */
+    private ?array $linesOfStatements;
+
+    /**
      * @param array<string, Interface_> $interfaces
      * @param array<string, Class_>     $classes
      * @param array<string, Trait_>     $traits
@@ -74,8 +84,9 @@ final readonly class AnalysisResult
      * @param array<positive-int, true> $deadLines
      * @param array<int, true>          $ignoredLines
      * @param ?non-empty-string         $parseError
+     * @param ?LinesType                $linesOfStatements   null when the executable lines were determined from the syntax (see linesOfStatements())
      */
-    public function __construct(array $interfaces, array $classes, array $traits, array $functions, LinesOfCode $linesOfCode, array $executableLines, array $branchOperatorLines, array $deadLines, array $ignoredLines, ?string $parseError = null)
+    public function __construct(array $interfaces, array $classes, array $traits, array $functions, LinesOfCode $linesOfCode, array $executableLines, array $branchOperatorLines, array $deadLines, array $ignoredLines, ?string $parseError = null, ?array $linesOfStatements = null)
     {
         $this->interfaces          = $interfaces;
         $this->classes             = $classes;
@@ -87,6 +98,28 @@ final readonly class AnalysisResult
         $this->deadLines           = $deadLines;
         $this->ignoredLines        = $ignoredLines;
         $this->parseError          = $parseError;
+        $this->linesOfStatements   = $linesOfStatements;
+
+        $branches          = [];
+        $multiLineBranches = [];
+
+        foreach ($executableLines as $branch) {
+            if (isset($branches[$branch])) {
+                $multiLineBranches[$branch] = true;
+            }
+
+            $branches[$branch] = true;
+        }
+
+        $executableLinesOfMultiLineBranches = [];
+
+        foreach ($executableLines as $line => $branch) {
+            if (isset($multiLineBranches[$branch])) {
+                $executableLinesOfMultiLineBranches[$line] = $branch;
+            }
+        }
+
+        $this->executableLinesOfMultiLineBranches = $executableLinesOfMultiLineBranches;
     }
 
     /**
@@ -132,6 +165,43 @@ final readonly class AnalysisResult
     public function executableLines(): array
     {
         return $this->executableLines;
+    }
+
+    /**
+     * The executable lines that share their branch with at least one other
+     * line.
+     *
+     * The status of a line that is the only line of its branch neither depends
+     * on nor affects the status of another line, so only these lines have to
+     * be considered when the status of a line is propagated to the other lines
+     * of its branch (see RawCodeCoverageData::markExecutableLineByBranch()).
+     * They are determined once, when a file is analysed, rather than for each
+     * test that executes code in that file.
+     *
+     * @return LinesType
+     */
+    public function executableLinesOfMultiLineBranches(): array
+    {
+        return $this->executableLinesOfMultiLineBranches;
+    }
+
+    /**
+     * The lines that belong to a statement according to the syntax of the
+     * file, each mapped to an identifier that the lines of the same statement
+     * share.
+     *
+     * These are the executable lines when the executable lines were determined
+     * from the syntax. When they were determined from the bytecode, a line of
+     * a statement that spans multiple lines is only executable when the
+     * bytecode has an opcode on that line, and no executable line shares its
+     * branch with another line. Which lines belong to the same statement is
+     * then only known from here.
+     *
+     * @return LinesType
+     */
+    public function linesOfStatements(): array
+    {
+        return $this->linesOfStatements ?? $this->executableLines;
     }
 
     /**

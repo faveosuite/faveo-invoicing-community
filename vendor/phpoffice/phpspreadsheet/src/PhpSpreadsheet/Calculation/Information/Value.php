@@ -54,7 +54,7 @@ class Value
             }
 
             try {
-                [$column, $row] = Coordinate::indexesFromString($cellValue ?? ''); //* @phpstan-ignore nullCoalesce.variable (Not sure whether Phpstan is correct)
+                Coordinate::indexesFromString($cellValue ?? '');
             } catch (SpreadsheetException) {
                 return false;
             }
@@ -316,7 +316,7 @@ class Value
             return 64;
         } elseif (is_string($value)) {
             //    Errors
-            if (($value !== '') && ($value[0] == '#')) {
+            if (ErrorValue::isError($value)) {
                 return 16;
             }
 

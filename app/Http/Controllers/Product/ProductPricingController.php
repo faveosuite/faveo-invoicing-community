@@ -254,6 +254,7 @@ class ProductPricingController extends Controller
     private function validated(Request $request, Product $product): array
     {
         $money = ['nullable', 'integer', 'min:0', 'max:10000000'];
+        /** @var array{currencies: list<string>, terms: list<array<string, mixed>>, features: list<array<string, mixed>>} $data */
         $data = $request->validate([
             'currencies' => ['required', 'array', 'min:1'],
             'currencies.*' => ['required', 'string', 'distinct', Rule::exists('currencies', 'code')],

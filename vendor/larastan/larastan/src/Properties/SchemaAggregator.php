@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Larastan\Larastan\Properties;
 
 use Exception;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Larastan\Larastan\Properties\Schema\MySqlDataTypeToPhpTypeConverter;
 use Larastan\Larastan\SQL\SqlParser;
@@ -27,7 +28,7 @@ use function ltrim;
 use function property_exists;
 use function strtolower;
 
-/** @see https://github.com/psalm/laravel-psalm-plugin/blob/master/src/SchemaAggregator.php */
+/** @see https://github.com/psalm/psalm-plugin-laravel/blob/master/src/Handlers/Eloquent/Schema/SchemaAggregator.php */
 final class SchemaAggregator
 {
     private readonly MySqlDataTypeToPhpTypeConverter $mySqlDataTypeToPhpTypeConverter;
@@ -136,7 +137,8 @@ final class SchemaAggregator
 
         if (
             ! isset($call->args[1])
-            || ! $call->getArgs()[1]->value instanceof PhpParser\Node\Expr\Closure
+            || ! ($call->getArgs()[1]->value instanceof PhpParser\Node\Expr\Closure
+                || $call->getArgs()[1]->value instanceof PhpParser\Node\Expr\ArrowFunction)
             || count($call->getArgs()[1]->value->params) < 1
             || ($call->getArgs()[1]->value->params[0]->type instanceof PhpParser\Node\Name
                 && ! (new ObjectType('Illuminate\Database\Schema\Blueprint'))->isSuperTypeOf(new ObjectType($call->getArgs()[1]->value->params[0]->type->toCodeString()))->yes()
@@ -215,7 +217,7 @@ final class SchemaAggregator
             $firstArg  = $firstMethodCall->getArgs()[0]->value ?? null;
             $secondArg = $firstMethodCall->getArgs()[1]->value ?? null;
 
-            if ($firstMethodCall->name->name === 'foreignIdFor') {
+            if (in_array($firstMethodCall->name->name, ['foreignIdFor', 'foreignUuidFor', 'foreignUlidFor'], true)) {
                 if (
                     $firstArg instanceof PhpParser\Node\Expr\ClassConstFetch
                     && $firstArg->class instanceof PhpParser\Node\Name
@@ -227,16 +229,21 @@ final class SchemaAggregator
                     continue;
                 }
 
-                $columnName = Str::snake(class_basename($modelClass)) . '_id';
+                $modelInstance = $this->getModelInstance($modelClass);
+                $columnName    = $modelInstance?->getForeignKey() ?? Str::snake(class_basename($modelClass)) . '_id';
 
                 if ($secondArg instanceof PhpParser\Node\Scalar\String_) {
                     $columnName = $secondArg->value;
                 }
 
-                $type = $this->getModelReferenceType($modelClass);
+                if ($firstMethodCall->name->name === 'foreignIdFor') {
+                    $type = $modelInstance === null ? null : $this->getModelReferenceType($modelInstance);
 
-                if ($unsigned && ($type === null || $type === 'int')) {
-                    $type = 'non-negative-int';
+                    if ($unsigned && ($type === null || $type === 'int')) {
+                        $type = 'non-negative-int';
+                    }
+                } else {
+                    $type = 'string';
                 }
 
                 $table->setColumn(new SchemaColumn($columnName, $type ?? 'int', $nullable));
@@ -268,6 +275,7 @@ final class SchemaAggregator
 
                     case 'timestamps':
                     case 'timestampstz':
+                    case 'datetimes':
                     case 'nullabletimestamps':
                     case 'nullabletimestampstz':
                         $table->setColumn(new SchemaColumn('created_at', 'string', true));
@@ -431,16 +439,27 @@ final class SchemaAggregator
         $this->tables[$newTableName] = $table;
     }
 
-    private function getModelReferenceType(string $modelClass): string|null
+    private function getModelInstance(string $modelClass): Model|null
     {
-        $classReflection = $this->reflectionProvider->getClass($modelClass);
-
-        try {
-            $modelInstance = ModelHelper::newInstanceWithoutConstructor($classReflection);
-        } catch (ReflectionException) {
+        if (! $this->reflectionProvider->hasClass($modelClass)) {
             return null;
         }
 
+        $classReflection = $this->reflectionProvider->getClass($modelClass);
+
+        if (! $classReflection->is(Model::class)) {
+            return null;
+        }
+
+        try {
+            return ModelHelper::newInstanceWithoutConstructor($classReflection);
+        } catch (ReflectionException) {
+            return null;
+        }
+    }
+
+    private function getModelReferenceType(Model $modelInstance): string|null
+    {
         $tableName = $modelInstance->getTable();
 
         if (! array_key_exists($tableName, $this->tables)) {
@@ -481,6 +500,10 @@ final class SchemaAggregator
     /** @return PhpParser\Node\Stmt\Expression[] */
     private function getUpdateStatements(PhpParser\Node\Expr $updateClosure): array
     {
+        if ($updateClosure instanceof PhpParser\Node\Expr\ArrowFunction) {
+            return [new PhpParser\Node\Stmt\Expression($updateClosure->expr)];
+        }
+
         if (! property_exists($updateClosure, 'stmts')) {
             return [];
         }
@@ -545,6 +568,7 @@ final class SchemaAggregator
             case 'smallinteger':
             case 'mediuminteger':
             case 'biginteger':
+            case 'year':
                 $columnType = $unsigned ? 'non-negative-int' : 'int';
                 $table->setColumn(new SchemaColumn($columnName, $columnType, $nullable));
 
@@ -585,6 +609,8 @@ final class SchemaAggregator
             case 'text':
             case 'time':
             case 'timestamp':
+            case 'timestamptz':
+            case 'timetz':
             case 'ulid':
             case 'uuid':
             case 'binary':
@@ -619,12 +645,16 @@ final class SchemaAggregator
 
             case 'after':
                 if (
-                    $secondArg instanceof PhpParser\Node\Expr\Closure
+                    ($secondArg instanceof PhpParser\Node\Expr\Closure || $secondArg instanceof PhpParser\Node\Expr\ArrowFunction)
+                    && count($secondArg->params) > 0
                     && $secondArg->params[0]->var instanceof PhpParser\Node\Expr\Variable
                     && ! ($secondArg->params[0]->var->name instanceof PhpParser\Node\Expr)
                 ) {
                     $argName = $secondArg->params[0]->var->name;
-                    $this->processColumnUpdates($tableName, $argName, $secondArg->stmts);
+                    $stmts   = $secondArg instanceof PhpParser\Node\Expr\ArrowFunction
+                        ? $this->getUpdateStatements($secondArg)
+                        : $secondArg->stmts;
+                    $this->processColumnUpdates($tableName, $argName, $stmts);
                 }
 
                 return;
@@ -718,9 +748,7 @@ final class SchemaAggregator
                 return;
 
             case 'softdeletestz':
-            case 'timestamptz':
-            case 'timetz':
-            case 'year':
+            case 'softdeletesdatetime':
             case 'softdeletes':
                 $table->setColumn(new SchemaColumn($columnName, 'string', true));
 

@@ -2,6 +2,11 @@
 
 namespace staabm\SideEffectsDetector;
 
+use function array_key_exists;
+use function count;
+use function in_array;
+use function is_array;
+
 final class SideEffectsDetector {
     /**
      * @var array<int>
@@ -21,10 +26,6 @@ final class SideEffectsDetector {
         T_THROW,
         T_UNSET,
         T_UNSET_CAST
-    ];
-
-    private const PROCESS_EXIT_TOKENS = [
-        T_EXIT
     ];
 
     private const OUTPUT_TOKENS = [
@@ -65,7 +66,7 @@ final class SideEffectsDetector {
         if (!is_array($functionMeta)) {
             throw new \RuntimeException('Invalid function metadata');
         }
-        $this->functionMetadata = $functionMeta;
+        $this->functionMetadata = $functionMeta; // @phpstan-ignore assign.propertyType
 
         if (defined('T_ENUM')) {
             $this->scopePollutingTokens[] = T_ENUM;
@@ -84,11 +85,11 @@ final class SideEffectsDetector {
         for ($i = 0; $i < count($tokens); $i++) {
             $token = $tokens[$i];
 
-            if (!is_array($token)) {
+            if (!is_array($token) || $token[0] === T_WHITESPACE) {
                 continue;
             }
 
-            if ($this->isAnonymousFunction($tokens, $i)) {
+            if ($token[0] === T_FUNCTION && $this->isAnonymousFunction($tokens, $i)) {
                 continue;
             }
 
@@ -96,7 +97,7 @@ final class SideEffectsDetector {
                 $sideEffects[] = SideEffect::STANDARD_OUTPUT;
                 continue;
             }
-            if (in_array($token[0], self::PROCESS_EXIT_TOKENS, true)) {
+            if ($token[0] === T_EXIT) {
                 $sideEffects[] = SideEffect::PROCESS_EXIT;
                 continue;
             }
@@ -121,30 +122,34 @@ final class SideEffectsDetector {
                 continue;
             }
 
-            $functionCall = $this->getFunctionCall($tokens, $i);
-            if ($functionCall !== null) {
-                $callSideEffect = $this->getFunctionCallSideEffect($functionCall);
+            if ($token[0] !== T_STRING && $token[0] !== T_VARIABLE) {
+                continue;
+            }
+
+            $next = $i + 1;
+            $this->consumeWhitespaces($tokens, $next);
+            if ($token[0] === T_STRING && ($tokens[$next] ?? null) === '(') {
+                $callSideEffect = $this->getFunctionCallSideEffect($token[1]);
                 if ($callSideEffect !== null) {
                     $sideEffects[] = $callSideEffect;
                 }
                 continue;
             }
 
-            $methodCall = $this->getMethodCall($tokens, $i);
-            if ($methodCall !== null) {
-                $sideEffects[] = SideEffect::MAYBE;
-                continue;
+            if (in_array($tokens[$next][0] ?? null, [T_OBJECT_OPERATOR, T_DOUBLE_COLON], true)) {
+                if ($this->isMethodCall($tokens, $next)) {
+                    $sideEffects[] = SideEffect::MAYBE;
+                    continue;
+                }
+
+                if ($this->isPropertyAccess($tokens, $next)) {
+                    $sideEffects[] = SideEffect::SCOPE_POLLUTION;
+                    continue;
+                }
             }
 
-            $propertyAccess = $this->getPropertyAccess($tokens, $i);
-            if ($propertyAccess !== null) {
+            if ($token[0] === T_VARIABLE && $this->isNonLocalVariable($tokens, $i)) {
                 $sideEffects[] = SideEffect::SCOPE_POLLUTION;
-                continue;
-            }
-
-            if ($this->isNonLocalVariable($tokens, $i)) {
-                $sideEffects[] = SideEffect::SCOPE_POLLUTION;
-                continue;
             }
         }
 
@@ -154,7 +159,7 @@ final class SideEffectsDetector {
     /**
      * @return SideEffect::*|null
      */
-    private function getFunctionCallSideEffect(string $functionName): ?string { // @phpstan-ignore return.unusedType
+    private function getFunctionCallSideEffect(string $functionName): ?string {
         if (in_array($functionName, self::STANDARD_OUTPUT_FUNCTIONS, true)) {
             return SideEffect::STANDARD_OUTPUT;
         }
@@ -192,117 +197,28 @@ final class SideEffectsDetector {
     /**
      * @param array<int, array{0:int,1:string,2:int}|string|int> $tokens
      */
-    private function getFunctionCall(array $tokens, int $index): ?string {
-        if (
-            !array_key_exists($index, $tokens)
-            || !is_array($tokens[$index])
-            || $tokens[$index][0] !== T_STRING
-        ) {
-            return null;
+    private function isMethodCall(array $tokens, int $index): bool {
+        $index++;
+        $this->consumeWhitespaces($tokens, $index);
+
+        if (($tokens[$index][0] ?? null) !== T_STRING) {
+            return false;
         }
-        $functionName = $tokens[$index][1];
 
         $index++;
         $this->consumeWhitespaces($tokens, $index);
 
-        if (
-            array_key_exists($index, $tokens)
-            && $tokens[$index] === '('
-        ) {
-            return $functionName;
-        }
-
-        return null;
+        return !array_key_exists($index, $tokens) || $tokens[$index] === '(';
     }
 
     /**
      * @param array<int, array{0:int,1:string,2:int}|string|int> $tokens
      */
-    private function getMethodCall(array $tokens, int $index): ?string {
-        if (
-            !array_key_exists($index, $tokens)
-            || !is_array($tokens[$index])
-            || !in_array($tokens[$index][0], [T_VARIABLE, T_STRING], true)
-        ) {
-            return null;
-        }
-        $callee = $tokens[$index][1];
-
+    private function isPropertyAccess(array $tokens, int $index): bool {
         $index++;
         $this->consumeWhitespaces($tokens, $index);
 
-        if (
-            !array_key_exists($index, $tokens)
-            || !is_array($tokens[$index])
-            || !in_array($tokens[$index][0], [T_OBJECT_OPERATOR , T_DOUBLE_COLON ], true)
-        ) {
-            return null;
-        }
-        $operator = $tokens[$index][1];
-
-        $index++;
-        $this->consumeWhitespaces($tokens, $index);
-
-        if (
-            !array_key_exists($index, $tokens)
-            || !is_array($tokens[$index])
-            || !in_array($tokens[$index][0], [T_STRING], true)
-        ) {
-            return null;
-        }
-        $method = $tokens[$index][1];
-
-        $index++;
-        $this->consumeWhitespaces($tokens, $index);
-
-        if (
-            array_key_exists($index, $tokens)
-            && $tokens[$index] !== '('
-        ) {
-            return null;
-        }
-
-        return $callee . $operator . $method;
-    }
-
-    /**
-     * @param array<int, array{0:int,1:string,2:int}|string|int> $tokens
-     */
-    private function getPropertyAccess(array $tokens, int $index): ?string {
-        if (
-            !array_key_exists($index, $tokens)
-            || !is_array($tokens[$index])
-            || !in_array($tokens[$index][0], [T_VARIABLE, T_STRING], true)
-        ) {
-            return null;
-        }
-        $objectOrClass = $tokens[$index][1];
-
-        $index++;
-        $this->consumeWhitespaces($tokens, $index);
-
-        if (
-            !array_key_exists($index, $tokens)
-            || !is_array($tokens[$index])
-            || !in_array($tokens[$index][0], [T_OBJECT_OPERATOR , T_DOUBLE_COLON ], true)
-        ) {
-            return null;
-        }
-        $operator = $tokens[$index][1];
-
-        $index++;
-        $this->consumeWhitespaces($tokens, $index);
-
-        if (
-            !array_key_exists($index, $tokens)
-            || !is_array($tokens[$index])
-            || !in_array($tokens[$index][0], [T_STRING, T_VARIABLE], true)
-        ) {
-            return null;
-        }
-        $propName = $tokens[$index][1];
-
-        return $objectOrClass . $operator . $propName;
+        return in_array($tokens[$index][0] ?? null, [T_STRING, T_VARIABLE], true);
     }
 
     /**

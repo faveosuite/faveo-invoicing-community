@@ -14,11 +14,13 @@ use Symfony\Component\Mime\Header\IdentificationHeader;
 use Symfony\Component\Mime\MessageConverter;
 use Symfony\Component\Mime\RawMessage;
 
+use function array_diff_key;
 use function array_filter;
 use function array_map;
 use function array_merge;
 use function implode;
 use function in_array;
+use function is_array;
 use function json_decode;
 
 use const JSON_OBJECT_AS_ARRAY;
@@ -34,6 +36,12 @@ class PostmarkTransport implements TransportInterface
         'content-type',
         'sender',
         'reply-to',
+    ];
+
+    protected const TEMPLATE_KEYS = [
+        'id' => true,
+        'alias' => true,
+        'model' => true,
     ];
 
     public function __construct(
@@ -191,7 +199,13 @@ class PostmarkTransport implements TransportInterface
 
     protected function getTemplatedContent(Email $email): ?array
     {
-        return json_decode($email->getHtmlBody() ?? '', flags: JSON_OBJECT_AS_ARRAY);
+        $content = json_decode($email->getHtmlBody() ?? '', flags: JSON_OBJECT_AS_ARRAY);
+
+        if (! is_array($content) || array_diff_key($content, self::TEMPLATE_KEYS) !== []) {
+            return null;
+        }
+
+        return $content;
     }
 
     protected function stringifyAddresses(array $addresses): string

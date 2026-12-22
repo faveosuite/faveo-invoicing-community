@@ -103,13 +103,25 @@ class NonSeekableStreamDecodingEventStreamIterator extends DecodingEventStreamIt
     #[\ReturnTypeWillChange]
     public function rewind()
     {
+        $byte = $this->stream->read(1);
+        if ($byte === '' && $this->stream->eof()) {
+            $this->currentEvent = null;
+            return;
+        }
+
+        if ($byte !== '') {
+            $this->tempBuffer[] = $byte;
+        }
+
         $this->currentEvent = $this->parseEvent();
     }
 
     public function next()
     {
         $this->tempBuffer[] = $this->stream->read(1);
-        if ($this->valid()) {
+        if ($this->stream->eof()) {
+            $this->currentEvent = null;
+        } else {
             $this->key++;
             $this->currentEvent = $this->parseEvent();
         }
@@ -121,6 +133,6 @@ class NonSeekableStreamDecodingEventStreamIterator extends DecodingEventStreamIt
     #[\ReturnTypeWillChange]
     public function valid()
     {
-        return !$this->stream->eof();
+        return $this->currentEvent !== null;
     }
 }

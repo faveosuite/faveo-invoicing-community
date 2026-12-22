@@ -12,6 +12,7 @@ namespace PHPUnit\Framework;
 use function function_exists;
 use ArrayAccess;
 use Countable;
+use EmptyIterator;
 use PHPUnit\Event\Facade as EventFacade;
 use PHPUnit\Framework\Constraint\ArrayHasKey;
 use PHPUnit\Framework\Constraint\Callback;
@@ -152,7 +153,7 @@ if (!function_exists('PHPUnit\Framework\assertArrayHasKey')) {
     /**
      * Asserts that an array has a specified key.
      *
-     * @param array<mixed>|ArrayAccess<array-key, covariant mixed> $array
+     * @param array<mixed>|ArrayAccess<*, *> $array
      *
      * @throws Exception
      * @throws ExpectationFailedException
@@ -171,7 +172,7 @@ if (!function_exists('PHPUnit\Framework\assertArrayNotHasKey')) {
     /**
      * Asserts that an array does not have a specified key.
      *
-     * @param array<mixed>|ArrayAccess<array-key, covariant mixed> $array
+     * @param array<mixed>|ArrayAccess<*, *> $array
      *
      * @throws Exception
      * @throws ExpectationFailedException
@@ -208,10 +209,14 @@ if (!function_exists('PHPUnit\Framework\assertArraysAreIdentical')) {
      *
      * The (key, value) relationship matters, the order of the (key, value) pairs in the array matters, and keys as well as values are compared strictly.
      *
-     * @param array<mixed> $expected
+     * @template ExpectedType of array<mixed>
+     *
+     * @param ExpectedType $expected
      * @param array<mixed> $actual
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =ExpectedType $actual
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -375,6 +380,8 @@ if (!function_exists('PHPUnit\Framework\assertContains')) {
      * @throws Exception
      * @throws ExpectationFailedException
      *
+     * @phpstan-assert !=array{} $haystack
+     *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
      * @see Assert::assertContains
@@ -390,6 +397,8 @@ if (!function_exists('PHPUnit\Framework\assertContainsEquals')) {
      * @param iterable<mixed> $haystack
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !=array{} $haystack
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -640,7 +649,7 @@ if (!function_exists('PHPUnit\Framework\assertContainsOnlyClosedResource')) {
     /**
      * Asserts that a haystack contains only values of type closed resource.
      *
-     * @phpstan-assert iterable<resource> $haystack
+     * @phpstan-assert =iterable<resource> $haystack
      *
      * @param iterable<mixed> $haystack
      *
@@ -1193,6 +1202,8 @@ if (!function_exists('PHPUnit\Framework\assertEmpty')) {
      * @throws ExpectationFailedException
      * @throws GeneratorNotSupportedException
      *
+     * @phpstan-assert =Countable|empty|EmptyIterator $actual
+     *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
      * @see Assert::assertEmpty
@@ -1209,6 +1220,8 @@ if (!function_exists('PHPUnit\Framework\assertNotEmpty')) {
      *
      * @throws ExpectationFailedException
      * @throws GeneratorNotSupportedException
+     *
+     * @phpstan-assert !=empty $actual
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -1926,6 +1939,8 @@ if (!function_exists('PHPUnit\Framework\assertFinite')) {
      *
      * @throws ExpectationFailedException
      *
+     * @phpstan-assert finite-float|int $actual
+     *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
      * @see Assert::assertFinite
@@ -1942,6 +1957,8 @@ if (!function_exists('PHPUnit\Framework\assertInfinite')) {
      *
      * @throws ExpectationFailedException
      *
+     * @phpstan-assert =float $actual
+     *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
      * @see Assert::assertInfinite
@@ -1957,6 +1974,8 @@ if (!function_exists('PHPUnit\Framework\assertNan')) {
      * Asserts that a variable is nan.
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =float $actual
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -2233,7 +2252,7 @@ if (!function_exists('PHPUnit\Framework\assertIsClosedResource')) {
      * @throws Exception
      * @throws ExpectationFailedException
      *
-     * @phpstan-assert resource $actual
+     * @phpstan-assert =resource $actual
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -2461,8 +2480,6 @@ if (!function_exists('PHPUnit\Framework\assertIsNotClosedResource')) {
      * @throws Exception
      * @throws ExpectationFailedException
      *
-     * @phpstan-assert !resource $actual
-     *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
      * @see Assert::assertIsNotClosedResource
@@ -2627,7 +2644,13 @@ if (!function_exists('PHPUnit\Framework\assertNotSameSize')) {
 
 if (!function_exists('PHPUnit\Framework\assertStringContainsStringIgnoringLineEndings')) {
     /**
+     * @template NeedleType of string
+     *
+     * @param NeedleType $needle
+     *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =(NeedleType is non-empty-string ? non-empty-string : string) $haystack
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -2760,6 +2783,8 @@ if (!function_exists('PHPUnit\Framework\assertStringStartsWith')) {
      * @throws ExpectationFailedException
      * @throws InvalidArgumentException
      *
+     * @phpstan-assert =non-empty-string $string
+     *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
      * @see Assert::assertStringStartsWith
@@ -2791,7 +2816,13 @@ if (!function_exists('PHPUnit\Framework\assertStringStartsNotWith')) {
 
 if (!function_exists('PHPUnit\Framework\assertStringContainsString')) {
     /**
+     * @template NeedleType of string
+     *
+     * @param NeedleType $needle
+     *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =(NeedleType is non-empty-string ? non-empty-string : string) $haystack
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -2805,7 +2836,13 @@ if (!function_exists('PHPUnit\Framework\assertStringContainsString')) {
 
 if (!function_exists('PHPUnit\Framework\assertStringContainsStringIgnoringCase')) {
     /**
+     * @template NeedleType of string
+     *
+     * @param NeedleType $needle
+     *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =(NeedleType is non-empty-string ? non-empty-string : string) $haystack
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -2853,6 +2890,8 @@ if (!function_exists('PHPUnit\Framework\assertStringEndsWith')) {
      *
      * @throws ExpectationFailedException
      * @throws InvalidArgumentException
+     *
+     * @phpstan-assert =non-empty-string $string
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *
@@ -3110,6 +3149,8 @@ if (!function_exists('PHPUnit\Framework\assertJson')) {
      * Asserts that a string is a valid JSON string.
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =non-empty-string $actual
      *
      * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
      *

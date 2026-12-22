@@ -15,6 +15,7 @@ use function implode;
 use function ksort;
 use function sprintf;
 use function trim;
+use function usort;
 use PHPUnit\Event\Test\PhpunitDeprecationTriggered;
 use PHPUnit\Event\Test\PhpunitErrorTriggered;
 use PHPUnit\Event\Test\PhpunitNoticeTriggered;
@@ -24,9 +25,12 @@ use PHPUnit\Event\TestRunner\Issue as TestRunnerIssue;
 use PHPUnit\Event\TestRunner\PhpDeprecationTriggered;
 use PHPUnit\Event\TestRunner\PhpNoticeTriggered;
 use PHPUnit\Event\TestRunner\PhpWarningTriggered;
+use PHPUnit\Runner\Receipt\Status;
 use PHPUnit\TestRunner\TestResult\Issues\Issue;
 use PHPUnit\TestRunner\TestResult\TestResult;
+use PHPUnit\TextUI\Output\DetailsLimit;
 use PHPUnit\TextUI\Output\Printer;
+use PHPUnit\TextUI\Output\TriggeringTestsSummary;
 
 /**
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
@@ -46,10 +50,18 @@ final readonly class ResultPrinter
     private bool $displayDetailsOnPhpunitDeprecations;
     private bool $displayDetailsOnPhpunitNotices;
 
-    public function __construct(Printer $printer, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $displayDetailsOnPhpunitDeprecations, bool $displayDetailsOnPhpunitNotices)
+    /**
+     * @var non-negative-int
+     */
+    private int $triggeringTestsLimit;
+
+    /**
+     * @param non-negative-int $triggeringTestsLimit
+     */
+    public function __construct(Printer $printer, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $displayDetailsOnPhpunitDeprecations, bool $displayDetailsOnPhpunitNotices, int $triggeringTestsLimit, ?DetailsLimit $detailsLimit, string $workingDirectory)
     {
         $this->printer                                      = $printer;
-        $this->renderer                                     = new Renderer($printer);
+        $this->renderer                                     = new Renderer($printer, $detailsLimit, $workingDirectory);
         $this->displayDetailsOnIncompleteTests              = $displayDetailsOnIncompleteTests;
         $this->displayDetailsOnSkippedTests                 = $displayDetailsOnSkippedTests;
         $this->displayDetailsOnTestsThatTriggerDeprecations = $displayDetailsOnTestsThatTriggerDeprecations;
@@ -58,17 +70,21 @@ final readonly class ResultPrinter
         $this->displayDetailsOnTestsThatTriggerWarnings     = $displayDetailsOnTestsThatTriggerWarnings;
         $this->displayDetailsOnPhpunitDeprecations          = $displayDetailsOnPhpunitDeprecations;
         $this->displayDetailsOnPhpunitNotices               = $displayDetailsOnPhpunitNotices;
+        $this->triggeringTestsLimit                         = $triggeringTestsLimit;
     }
 
-    public function print(TestResult $result): void
+    /**
+     * @param Status $status how the test run ended
+     */
+    public function print(TestResult $result, Status $status): void
     {
         if ($result->numberOfTestsRun() === 0) {
             $this->printer->print('No tests executed!' . PHP_EOL);
-
-            return;
+        } else {
+            $this->printSummaryLine($result, $status);
         }
 
-        $this->printSummaryLine($result);
+        $this->printInterruption($status);
         $this->printTimeLimitExceeded($result);
         $this->printPhpunitErrors($result);
         $this->printTestRunnerWarnings($result);
@@ -125,7 +141,7 @@ final readonly class ResultPrinter
         }
     }
 
-    private function printSummaryLine(TestResult $result): void
+    private function printSummaryLine(TestResult $result, Status $status): void
     {
         $counts = [];
 
@@ -190,12 +206,56 @@ final readonly class ResultPrinter
         $countString = implode(', ', $counts);
 
         if ($result->wasSuccessful()) {
-            $this->printer->print(sprintf('OK (%s)' . PHP_EOL, $countString));
+            $this->printer->print(sprintf('%s (%s)' . PHP_EOL, $this->summaryOfSuccessfulResult($status), $countString));
         } elseif ($result->hasTestErroredEvents() || $result->hasTestTriggeredPhpunitErrorEvents()) {
             $this->printer->print(sprintf('ERRORS (%s)' . PHP_EOL, $countString));
         } else {
             $this->printer->print(sprintf('FAILURES (%s)' . PHP_EOL, $countString));
         }
+    }
+
+    /**
+     * "OK" says that the tests that were selected were run and that none of
+     * them failed or errored. It is not what the summary line begins with
+     * when the test run was cut short: the tests that were run until then
+     * say nothing about the tests that were not run.
+     *
+     * @return non-empty-string
+     */
+    private function summaryOfSuccessfulResult(Status $status): string
+    {
+        if ($status === Status::Stopped) {
+            return 'STOPPED';
+        }
+
+        if ($status === Status::Interrupted) {
+            return 'INTERRUPTED';
+        }
+
+        if ($status === Status::TimeLimitExceeded) {
+            return 'TIME LIMIT EXCEEDED';
+        }
+
+        if ($status === Status::NotStarted) {
+            return 'NOT STARTED';
+        }
+
+        if ($status === Status::EndedPrematurely) {
+            return 'ENDED PREMATURELY';
+        }
+
+        return 'OK';
+    }
+
+    private function printInterruption(Status $status): void
+    {
+        if ($status !== Status::Interrupted) {
+            return;
+        }
+
+        $this->printer->print(PHP_EOL . '--- INTERRUPTED' . PHP_EOL);
+
+        $this->renderer->printBody('Test execution was interrupted by a signal.');
     }
 
     private function printDeprecations(TestResult $result): void
@@ -393,7 +453,7 @@ final readonly class ResultPrinter
 
             $seen[$key] = true;
 
-            $this->renderer->printHeader($type, $event->file() . ':' . $event->line());
+            $this->renderer->printHeader($type, $this->renderer->location($event->file(), $event->line()));
 
             $this->renderer->printBody(trim($event->message()));
         }
@@ -450,12 +510,24 @@ final readonly class ResultPrinter
      */
     private function printIssueList(string $type, array $issues): void
     {
+        if ($this->triggeringTestsLimit > 0) {
+            usort($issues, static fn (Issue $a, Issue $b): int => $b->numberOfTimesTriggered() <=> $a->numberOfTimesTriggered());
+        }
+
         foreach ($issues as $issue) {
-            $this->renderer->printHeader($type, $issue->file() . ':' . $issue->line());
+            $this->renderer->printHeader($type, $this->renderer->location($issue->file(), $issue->line()));
 
             $this->renderer->printBody(trim($issue->description()));
 
-            if (!$issue->triggeredInTest()) {
+            if (!$issue->triggeredInTest() && $this->triggeringTestsLimit > 0) {
+                $summary = TriggeringTestsSummary::from($issue, $this->triggeringTestsLimit);
+
+                $this->renderer->printBody($summary->description());
+
+                foreach ($summary->entries() as $entry) {
+                    $this->renderer->printBody('Triggered by: ' . $entry);
+                }
+            } elseif (!$issue->triggeredInTest()) {
                 $triggeringTests = $issue->triggeringTests();
 
                 ksort($triggeringTests);
@@ -464,7 +536,7 @@ final readonly class ResultPrinter
                     $location = $triggeringTest['test']->id();
 
                     if ($triggeringTest['test']->isTestMethod()) {
-                        $location .= ' (' . $triggeringTest['test']->file() . ':' . $triggeringTest['test']->line() . ')';
+                        $location .= ' (' . $this->renderer->location($triggeringTest['test']->file(), $triggeringTest['test']->line()) . ')';
                     }
 
                     $this->renderer->printBody('Triggered by: ' . $location);

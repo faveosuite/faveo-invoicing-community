@@ -6,6 +6,143 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [24.1.1](https://github.com/pipedrive/client-php/compare/24.1.0...24.1.1) (2026-12-17)
+### Fixed
+- Fixed a grammar typo ("a organization" → "an organization") in the summary and description of `DELETE /api/v2/organizations/{id}` and `PATCH /api/v2/organizations/{id}`, and in the summary of `GET /api/v2/organizations/{id}`
+
+## [24.1.0](https://github.com/pipedrive/client-php/compare/24.0.0...24.1.0) (2026-12-17)
+### Changed
+- The `custom_fields` description of the `POST` and `PATCH` request bodies of `/api/v2/deals`, `/api/v2/persons`, `/api/v2/organizations` and `/api/v2/activities` now lists the accepted value format per custom field type (for example an array of option IDs for `set`, an object with `value` and `currency` for `monetary`, an object with `value` for `address`, and 255 characters at most for `varchar`) and says unknown keys are rejected. Responses keep the previous description
+- The `type` description of the `POST /api/v2/activities` and `PATCH /api/v2/activities/{id}` request bodies now says it must be the case-sensitive `key_string` of an active activity type, and that deactivated types are rejected
+- The `value` description of the organization `address` and person `postal_address` objects now says to send `value` with the full address whenever you set an address, because the components are rejected without it. In the `PATCH /api/v2/organizations/{id}` and `PATCH /api/v2/persons/{id}` request bodies it also says that an empty object `{}` clears the address instead, and that the whole address is replaced, so components left out are cleared
+- The `probability` description of the `PATCH /api/v2/deals/{id}` request body now says it can only be sent when deal probability is enabled for the deal's pipeline
+
+## [24.0.0](https://github.com/pipedrive/client-php/compare/23.1.0...24.0.0) (2026-12-17)
+### Added
+- Added the `UpdateOrganizationItemAddress` and `UpdatePersonItemAddress` models for the `address` and `postal_address` fields of the update requests. Their descriptions say to send an empty object `{}` to clear the address.
+### Changed
+- BREAKING: `UpdateOrganizationRequestBody::address` is now typed `UpdateOrganizationItemAddress` (was `OrganizationItemAddress`), and `UpdatePersonRequestBody::postal_address` is now typed `UpdatePersonItemAddress` (was `PersonItemAddress`). This affects the property types and the `getAddress()`, `setAddress()`, `getPostalAddress()` and `setPostalAddress()` docblocks. The new classes have the same fields as the old ones. Setters have no native type hint, so passing the old classes still runs, but code that type-hints on the old classes or runs static analysis needs updating. Responses and `POST` request bodies are unchanged.
+
+## [23.1.0](https://github.com/pipedrive/client-php/compare/23.0.0...23.1.0) (2026-12-17)
+### Added
+- Added the `update_user_id` field to the activity object returned by `GET /api/v2/activities`, `GET /api/v2/activities/{id}`, `POST /api/v2/activities` and `PATCH /api/v2/activities/{id}`. It is the ID of the user who last updated the activity and can be `null`.
+
+## [23.0.0](https://github.com/pipedrive/client-php/compare/22.0.1...23.0.0) (2026-12-17)
+### Added
+- Added the optional `converted` parameter to `LeadsApi::getLeads()` and `LeadsApi::getArchivedLeads()` (and their `WithHttpInfo`, `Async` and `Request` variants), mapped to the `converted` query parameter of `GET /v1/leads` and `GET /v1/leads/archived`, to also return leads that were converted to a deal.
+- Added the `deal_id` field with `getDealId()` and `setDealId()` to `LeadResponse` (the deal the lead was converted to, `null` unless converted). It appears in the responses of `GET /v1/leads`, `GET /v1/leads/archived`, `POST /v1/leads`, `GET /v1/leads/{id}` and `PATCH /v1/leads/{id}`.
+### Changed
+- BREAKING: `converted` is placed before `sort` in the signatures of `LeadsApi::getLeads()` and `LeadsApi::getArchivedLeads()`. Code that passes `$sort` positionally must now pass `$converted` first or use a named argument (`sort: ...`).
+
+## [22.0.1](https://github.com/pipedrive/client-php/compare/22.0.0...22.0.1) (2026-12-17)
+### Fixed
+- Corrected the `custom_fields` query parameter description on the v2 deals, deal products, activities, persons, organizations and products endpoints. It no longer says that placeholder values such as `x`, `none` or `__none__` are rejected. It now says that only keys of existing custom fields are accepted, that they can be found in the entity's fields endpoint, and that omitting the parameter returns all custom fields. This changes documentation only, with no change to method signatures or behaviour.
+
+## [22.0.0](https://github.com/pipedrive/client-php/compare/21.0.0...22.0.0) (2026-12-17)
+### Added
+- Added the `STATUS_OPEN`, `STATUS_WON` and `STATUS_LOST` constants and `getStatusAllowableValues()` to `DealPostRequestBody` and `PatchDealRequestBody`.
+### Changed
+- BREAKING: request values that the API already rejected with a 400 now throw `\InvalidArgumentException` in the SDK, instead of an `ApiException` after the request:
+  - `status` of `DealPostRequestBody` and `PatchDealRequestBody` must be `open`, `won` or `lost`; `probability` must be 0-100, `title` 1-255 characters, `lost_reason` at most 255 characters
+  - `ActivityRequestBody`: `subject` 1-255 characters, `note` 1-100000, `public_description` at most 10000, `lead_id` exactly 36, `due_time` as `H:MM` or `HH:MM` (hour 0-23), `duration` as `H:MM`; `owner_id`, `deal_id`, `org_id`, `project_id`, `priority` and `outcome` at least 1
+  - `org_id` in `PostPersonRequestBody` and `UpdatePersonRequestBody`, and `owner_id` of `ActivitiesApi::getActivities`, at least 1
+  - `term` of the v2 search methods needs at least 1 character; `person_id` and `organization_id` of `searchDeals`, `searchLeads` and `searchProjects`, and `organization_id` of `searchPersons`, at least 1
+### Fixed
+- `ItemSearchApi::searchItemByField` no longer rejects a `term` longer than 100 characters.
+- Clarified parameter formats and limits in docblocks and docs (descriptions only):
+  - `updated_since` and `updated_until` of the deals, activities, persons, organizations and v1 notes list methods must be RFC3339 without fractional seconds, e.g. `2025-01-01T10:20:00Z`
+  - `archive_time`, `close_time`, `won_time` and `lost_time` of the deal request bodies use the same format
+  - `custom_fields` must be existing custom field keys; placeholders such as `none` are rejected; omitting it returns all
+  - `include_fields` accepts only the listed extra fields
+  - `status` of `getDeals` and `getArchivedDeals` lists its allowed values
+  - `type`, `due_time` and `duration` of `ActivityRequestBody` state their formats
+  - the `pinned_to_*_flag` fields of the v1 note request bodies take the number `1` or `0`
+
+## [21.0.0](https://github.com/pipedrive/client-php/compare/20.3.0...21.0.0) (2026-12-17)
+### Added
+- Added the Deal product fields v2 API (`DealProductFieldsApi`) to manage the schema of deal products:
+  - `GET /api/v2/dealProductFields` and `POST /api/v2/dealProductFields`
+  - `GET /api/v2/dealProductFields/{field_code}`, `PATCH /api/v2/dealProductFields/{field_code}` and `DELETE /api/v2/dealProductFields/{field_code}`
+  - `POST /api/v2/dealProductFields/{field_code}/options`, `PATCH /api/v2/dealProductFields/{field_code}/options` and `DELETE /api/v2/dealProductFields/{field_code}/options`
+- Added the `custom_fields` object to the v2 deal product request bodies (`NewDealProductRequestBody`, `DealProductRequestBody`, `UpdateDealProductRequestBody`) and to the `BaseDealProduct` response model.
+- Added the optional `custom_fields` query parameter (max 15 keys) to `DealProductsApi::getDealProducts` and `DealProductsApi::getDealsProducts`.
+### Changed
+- BREAKING: renamed the v2 model `ProductFieldItemUiVisibility` to `DealProductFieldItemUiVisibility`. `ProductFieldItem::getUiVisibility()` now returns the renamed class.
+
+## [20.3.0](https://github.com/pipedrive/client-php/compare/20.2.0...20.3.0) (2026-12-17)
+### Added
+- Added the `ProjectReturnedObjectFragment` model (v1) and the `ActivityRequestBodyAttendees` model (v2).
+### Changed
+- `ActivityRequestBody::attendees` is now typed `ActivityRequestBodyAttendees[]` instead of `ActivityItemAttendees[]` (v2). The properties are identical (`email`, `name`, `status`, `is_organizer`, `person_id`, `user_id`).
+- Moved `template_id` to the second position in `ProjectPostObject` (v1). The properties and types are unchanged, only the order in serialized JSON differs.
+
+## [20.2.0](https://github.com/pipedrive/client-php/compare/20.1.0...20.2.0) (2026-12-17)
+### Added
+- Added `first_name` and `last_name` properties (`getFirstName`, `setFirstName`, `getLastName`, `setLastName`) to `PostPersonRequestBody` and `UpdatePersonRequestBody` for `POST /api/v2/persons` and `PATCH /api/v2/persons/{id}`. They cannot be combined with `name`. On `POST`, send both; one of them can be an empty string. On `PATCH`, you can send just one; the other keeps its current value. Values are saved as given, without automatic name splitting.
+### Changed
+- `PostPersonRequestBody::name` is now optional because `first_name` and `last_name` can be sent instead. `valid()` and `listInvalidProperties()` no longer report a missing `name` as invalid, and `getName()` is documented as `string|null`.
+
+## [20.1.0](https://github.com/pipedrive/client-php/compare/20.0.0...20.1.0) (2026-12-17)
+### Changed
+- Changed the type of `probability` from `float` to `int` in the v2 models `Deal`, `DealItem`, `DealPostRequestBody` and `PatchDealRequestBody`. Responses now deserialize `probability` as an integer, and the setter docblocks document `int|null`.
+
+## [20.0.0](https://github.com/pipedrive/client-php/compare/19.4.0...20.0.0) (2026-12-17)
+### Added
+- Documented activity custom fields in the v2 Activities API:
+  - `custom_fields` object on `ActivityRequestBody` (`POST /api/v2/activities`, `PATCH /api/v2/activities/{id}`) and on `ActivityItem` (responses)
+  - `custom_fields` and `include_option_labels` query parameters on `getActivities` and `getActivity`
+- Added `show_in_activity_types` to `ActivityFieldItemUiVisibility`, with the new model `ActivityFieldItemUiVisibilityShowInActivityTypes` (`show_in_all`, `activity_type_ids`).
+- Added `required_on_creation` and `required_on_completion` to `ActivityFieldItem`, with the new models `ActivityFieldItemRequiredOnCreation` and `ActivityFieldItemRequiredOnCompletion` (`required_in_all`, `activity_type_ids`).
+### Changed
+- BREAKING: `ActivitiesApi::getActivities` (and its `WithHttpInfo`, `Async`, `AsyncWithHttpInfo` and `Request` variants) now takes `$custom_fields` and `$include_option_labels` before `$limit` and `$cursor`. Callers that pass `$limit` or `$cursor` positionally must switch to named arguments or update the argument order.
+- BREAKING: `ProductFieldItem::getUiVisibility()` and `setUiVisibility()` now use the new `ProductFieldItemUiVisibility` class instead of `ActivityFieldItemUiVisibility`. The fields are unchanged (`add_visible_flag`, `details_visible_flag`).
+
+## [19.4.0](https://github.com/pipedrive/client-php/compare/19.3.0...19.4.0) (2026-12-16)
+### Added
+- Added optional PKCE support to the OAuth helpers in `Configuration` (v1 and v2): `getAuthorizationPageUrl()` accepts optional `$state`, `$codeChallenge` and `$codeChallengeMethod` (default `S256`) arguments, and `authorize()` accepts an optional `$codeVerifier` argument that is sent as `code_verifier`.
+- Added static helpers `Configuration::generateCodeVerifier()` and `Configuration::generateCodeChallenge()`.
+- Added a "Using PKCE" section and `state` validation examples to the OAuth section of the README.
+### Changed
+- OAuth token requests (`authorize()`, `refreshToken()` and token revocation) now create their HTTP client through a new protected `createOAuthHttpClient()` method, so it can be overridden in subclasses.
+
+## [19.3.0](https://github.com/pipedrive/client-php/compare/19.2.1...19.3.0) (2026-12-16)
+### Added
+- Documented new `track_open` and `track_click` fields on the Person object (enum: `no_preference_set`, `consent_given`, `consent_declined`). They are returned and accepted only if the company has the "Email tracking consent" setting enabled.
+### Changed
+- Updated v2 Persons endpoints to include the new fields: `GET /api/v2/persons`, `GET /api/v2/persons/{id}`, `POST /api/v2/persons` and `PATCH /api/v2/persons/{id}`. The `include_fields` query parameter now also accepts `track_open` and `track_click`.
+- Added `email_tracking_preference_change` to the possible values of the `items` query parameter of `GET /v1/persons/{id}/flow` and `GET /v1/deals/{id}/flow`, and updated the description of `GET /v1/personFields` (`getPersonFields`) to mention the new fields.
+
+## [19.2.1](https://github.com/pipedrive/client-php/compare/19.2.0...19.2.1) (2026-11-06)
+### Fixed
+- Corrected the `is_deleted` field in the request body of `PATCH /api/v2/deals/{id}`: it is only used to restore a deleted deal and accepts only `false`
+- Removed the `is_deleted` field from the request body of `POST /api/v2/deals`, as it is not applicable when creating a deal
+- Documented the maximum length of 100 characters for the `term` query parameter in the search endpoints: `/api/v2/deals/search`, `/api/v2/persons/search`, `/api/v2/organizations/search`, `/api/v2/products/search`, `/api/v2/leads/search`, `/api/v2/projects/search`, `/api/v2/itemSearch`, `/api/v2/itemSearch/field`
+
+## [19.2.0](https://github.com/pipedrive/client-php/compare/19.1.0...19.2.0) (2026-11-06)
+### Added
+- Added optional `channel` and `channel_id` fields to the request bodies of `POST /api/v2/deals` and `PATCH /api/v2/deals/{id}`
+- Added optional `origin_id` field to the request body of `POST /api/v2/deals`
+
+## [19.1.0](https://github.com/pipedrive/client-php/compare/19.0.3...19.1.0) (2026-11-06)
+### Added
+- Added optional `timezone` parameter to `GET /v1/goals/{id}/results`. Accepts an IANA timezone name (e.g. `America/Sao_Paulo`). Defaults to the timezone of the requesting user. Period boundaries are now evaluated in the specified timezone instead of UTC, making results consistent with the Insights UI.
+
+## [19.0.3](https://github.com/pipedrive/client-php/compare/19.0.2...19.0.3) (2026-11-06)
+### Fixed
+- Defined the properties of the `prices` array items in product variations (`price`, `cost`, `currency`, `direct_cost`, `notes`, plus `product_variation_id` in responses), which were previously an untyped object:
+  - Responses: `GET /api/v2/products/{id}/variations`, `POST /api/v2/products/{id}/variations`, `PATCH /api/v2/products/{id}/variations/{product_variation_id}`
+  - Request bodies: `POST /api/v2/products/{id}/variations`, `PATCH /api/v2/products/{id}/variations/{product_variation_id}` (`price` and `currency` are required)
+- Changed the type of `archived_flag` from `number` to `integer` (still nullable, `0` or `1`) in `GET /v1/mailbox/mailThreads`, `GET /v1/mailbox/mailThreads/{id}` and `PUT /v1/mailbox/mailThreads/{id}` responses
+
+## [19.0.2](https://github.com/pipedrive/client-php/compare/19.0.1...19.0.2) (2026-11-06)
+### Fixed
+- Marked fields that can be `null` as `nullable: true` in Mailbox endpoints:
+  - `draft`, `from[].linked_person_id`, `from[].linked_person_name` (and the same for `to`, `cc`, `bcc`) in `GET /v1/mailbox/mailMessages/{id}`
+  - `template_id`, plus the same `draft` and participant `linked_person_id` / `linked_person_name` fields, in `GET /v1/deals/{id}/mailMessages`, `GET /v1/persons/{id}/mailMessages` and `GET /v1/organizations/{id}/mailMessages`
+  - `snippet_sent`, `last_message_received_timestamp`, `archived_flag`, `drafts_parties`, `parties.to[].linked_person_id` and `parties.to[].linked_person_name` (and the same for `parties.from`) in `GET /v1/mailbox/mailThreads`, `GET /v1/mailbox/mailThreads/{id}` and `PUT /v1/mailbox/mailThreads/{id}`
+  - `from[].linked_person_id` and `from[].linked_person_name` (and the same for `to`, `cc`, `bcc`) in `GET /v1/mailbox/mailThreads/{id}/mailMessages`
+  - `deal_id` and `lead_id` in the `PUT /v1/mailbox/mailThreads/{id}` request body, where `null` unlinks the deal or lead
+
 ## [19.0.1](https://github.com/pipedrive/client-php/compare/19.0.0...19.0.1) (2026-10-09)
 ### Fixed
 - Fixed `nullable: true` handling for `BaseNote.deal` (`BaseNoteDealTitle`, returned by `GET /v1/notes`, `POST /v1/notes`, `GET /v1/notes/{id}`, `PUT /v1/notes/{id}`, and `GET /v1/recents`) and for the `person_id` and `org_id` fields (`DealPersonDataWithId`, `DealOrganizationDataWithId`, returned by `GET /v1/deals/archived` and `GET /v1/products/{id}/deals`)

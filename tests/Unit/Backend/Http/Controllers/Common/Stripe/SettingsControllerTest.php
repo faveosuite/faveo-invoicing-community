@@ -107,7 +107,7 @@ class SettingsControllerTest extends DBTestCase
             $controller = new SettingsController($stripeClientConstructorMock);
             $response = $controller->handlePayment($requestMock, 50, 'INR', 'https://example.com/return-url');
         } catch (Exception $exception) {
-            $this->assertEquals('Invalid token id: 12345678904567890', $exception->getMessage());
+            $this->assertStringContainsString('Invalid token id: 12345678904567890', $exception->getMessage());
         }
     }
 

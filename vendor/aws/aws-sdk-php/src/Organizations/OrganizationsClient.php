@@ -6,9 +6,9 @@ use Aws\AwsClient;
 /**
  * This client is used to interact with the **AWS Organizations** service.
  * @method \Aws\Result acceptHandshake(array $args = [])
- * @phpstan-method \Aws\Result acceptHandshake(array{HandshakeId?: string, ...} $args = [])
+ * @phpstan-method \Aws\Result acceptHandshake(array{HandshakeId?: string, OneTimePasscode?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise acceptHandshakeAsync(array $args = [])
- * @phpstan-method \GuzzleHttp\Promise\Promise acceptHandshakeAsync(array{HandshakeId?: string, ...} $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise acceptHandshakeAsync(array{HandshakeId?: string, OneTimePasscode?: string, ...} $args = [])
  * @method \Aws\Result attachPolicy(array $args = [])
  * @phpstan-method \Aws\Result attachPolicy(array{PolicyId?: string, TargetId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise attachPolicyAsync(array $args = [])
@@ -70,7 +70,7 @@ use Aws\AwsClient;
  *     Content?: string,
  *     Description?: string,
  *     Name?: string,
- *     Type?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     Type?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ...,
  * } $args = [])
@@ -79,7 +79,7 @@ use Aws\AwsClient;
  *     Content?: string,
  *     Description?: string,
  *     Name?: string,
- *     Type?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     Type?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     Tags?: list<array{Key?: string, Value?: string, ...}>,
  *     ...,
  * } $args = [])
@@ -117,13 +117,13 @@ use Aws\AwsClient;
  * @phpstan-method \GuzzleHttp\Promise\Promise describeCreateAccountStatusAsync(array{CreateAccountRequestId?: string, ...} $args = [])
  * @method \Aws\Result describeEffectivePolicy(array $args = [])
  * @phpstan-method \Aws\Result describeEffectivePolicy(array{
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     TargetId?: string,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise describeEffectivePolicyAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise describeEffectivePolicyAsync(array{
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     TargetId?: string,
  *     ...,
  * } $args = [])
@@ -162,13 +162,13 @@ use Aws\AwsClient;
  * @method \Aws\Result disablePolicyType(array $args = [])
  * @phpstan-method \Aws\Result disablePolicyType(array{
  *     RootId?: string,
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise disablePolicyTypeAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise disablePolicyTypeAsync(array{
  *     RootId?: string,
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     ...,
  * } $args = [])
  * @method \Aws\Result enableAWSServiceAccess(array $args = [])
@@ -182,13 +182,13 @@ use Aws\AwsClient;
  * @method \Aws\Result enablePolicyType(array $args = [])
  * @phpstan-method \Aws\Result enablePolicyType(array{
  *     RootId?: string,
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise enablePolicyTypeAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise enablePolicyTypeAsync(array{
  *     RootId?: string,
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     ...,
  * } $args = [])
  * @method \Aws\Result inviteAccountToOrganization(array $args = [])
@@ -243,14 +243,14 @@ use Aws\AwsClient;
  * @phpstan-method \GuzzleHttp\Promise\Promise listAccountsForParentAsync(array{ParentId?: string, NextToken?: string, MaxResults?: int, ...} $args = [])
  * @method \Aws\Result listAccountsWithInvalidEffectivePolicy(array $args = [])
  * @phpstan-method \Aws\Result listAccountsWithInvalidEffectivePolicy(array{
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise listAccountsWithInvalidEffectivePolicyAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listAccountsWithInvalidEffectivePolicyAsync(array{
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
@@ -286,7 +286,7 @@ use Aws\AwsClient;
  * @method \Aws\Result listEffectivePolicyValidationErrors(array $args = [])
  * @phpstan-method \Aws\Result listEffectivePolicyValidationErrors(array{
  *     AccountId?: string,
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
@@ -294,7 +294,7 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise listEffectivePolicyValidationErrorsAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listEffectivePolicyValidationErrorsAsync(array{
  *     AccountId?: string,
- *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     PolicyType?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
@@ -361,14 +361,14 @@ use Aws\AwsClient;
  * @phpstan-method \GuzzleHttp\Promise\Promise listParentsAsync(array{ChildId?: string, NextToken?: string, MaxResults?: int, ...} $args = [])
  * @method \Aws\Result listPolicies(array $args = [])
  * @phpstan-method \Aws\Result listPolicies(array{
- *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
  * } $args = [])
  * @method \GuzzleHttp\Promise\Promise listPoliciesAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listPoliciesAsync(array{
- *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
@@ -376,7 +376,7 @@ use Aws\AwsClient;
  * @method \Aws\Result listPoliciesForTarget(array $args = [])
  * @phpstan-method \Aws\Result listPoliciesForTarget(array{
  *     TargetId?: string,
- *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
@@ -384,7 +384,7 @@ use Aws\AwsClient;
  * @method \GuzzleHttp\Promise\Promise listPoliciesForTargetAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise listPoliciesForTargetAsync(array{
  *     TargetId?: string,
- *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
+ *     Filter?: 'AISERVICES_OPT_OUT_POLICY'|'BACKUP_POLICY'|'BEDROCK_POLICY'|'CHATBOT_POLICY'|'DECLARATIVE_POLICY_EC2'|'GUARDDUTY_POLICY'|'INSPECTOR_POLICY'|'NETWORK_SECURITY_DIRECTOR_POLICY'|'RESOURCE_CONTROL_POLICY'|'S3_POLICY'|'SECURITYHUB_CSPM_POLICY'|'SECURITYHUB_POLICY'|'SERVICE_CONTROL_POLICY'|'TAG_POLICY'|'UPGRADE_ROLLOUT_POLICY',
  *     NextToken?: string,
  *     MaxResults?: int,
  *     ...,
@@ -417,6 +417,10 @@ use Aws\AwsClient;
  * @phpstan-method \Aws\Result removeAccountFromOrganization(array{AccountId?: string, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise removeAccountFromOrganizationAsync(array $args = [])
  * @phpstan-method \GuzzleHttp\Promise\Promise removeAccountFromOrganizationAsync(array{AccountId?: string, ...} $args = [])
+ * @method \Aws\Result resendOneTimePasscode(array $args = [])
+ * @phpstan-method \Aws\Result resendOneTimePasscode(array{ResourceId?: string, ...} $args = [])
+ * @method \GuzzleHttp\Promise\Promise resendOneTimePasscodeAsync(array $args = [])
+ * @phpstan-method \GuzzleHttp\Promise\Promise resendOneTimePasscodeAsync(array{ResourceId?: string, ...} $args = [])
  * @method \Aws\Result tagResource(array $args = [])
  * @phpstan-method \Aws\Result tagResource(array{ResourceId?: string, Tags?: list<array{Key?: string, Value?: string, ...}>, ...} $args = [])
  * @method \GuzzleHttp\Promise\Promise tagResourceAsync(array $args = [])

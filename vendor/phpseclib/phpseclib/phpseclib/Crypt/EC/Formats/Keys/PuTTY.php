@@ -20,14 +20,12 @@ use phpseclib4\Crypt\Common\Formats\Keys\PuTTY as Progenitor;
 use phpseclib4\Crypt\EC\BaseCurves\{Base as BaseCurve, TwistedEdwards as TwistedEdwardsCurve};
 use phpseclib4\Exception\UnexpectedValueException;
 use phpseclib4\Math\BigInteger;
-use phpseclib4\Math\Common\FiniteField;
 use phpseclib4\Math\Common\FiniteField\Integer;
 
 /**
  * PuTTY Formatted EC Key Handler
  *
  * @author  Jim Wigginton <terrafrost@php.net>
- * @psalm-api
  */
 abstract class PuTTY extends Progenitor
 {
@@ -68,10 +66,11 @@ abstract class PuTTY extends Progenitor
         $components = OpenSSH::load($components['type'] . ' ' . $temp . ' ' . $components['comment']);
 
         if ($components['curve'] instanceof TwistedEdwardsCurve) {
-            if (Strings::shift($private, 4) != "\0\0\0\x20") {
+            [$private] = Strings::unpackSSH2('s', $private);
+            if (strlen($private) != 32) {
                 throw new UnexpectedValueException('Length of ssh-ed25519 key should be 32');
             }
-            $arr = $components['curve']->extractSecret($private);
+            $arr = $components['curve']->extractSecret($private); // @phpstan-ignore method.notFound (Built-in Ed25519 and Ed448 curves provide extractSecret().)
             $components['dA'] = $arr['dA'];
             $components['secret'] = $arr['secret'];
         } else {
@@ -123,7 +122,6 @@ abstract class PuTTY extends Progenitor
      * Convert an EC public key to the appropriate format
      *
      * @param Integer[] $publicKey
-     * @psalm-suppress PossiblyUnusedParam
      */
     public static function savePublicKey(BaseCurve $curve, array $publicKey, array $options = []): string
     {

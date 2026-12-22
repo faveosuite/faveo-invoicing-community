@@ -89,7 +89,7 @@ class Worksheet extends BIFFwriter
     /**
      * Color cache.
      *
-     * @var mixed[]
+     * @var int[]
      */
     private array $colors;
 
@@ -142,7 +142,7 @@ class Worksheet extends BIFFwriter
      * @param int $str_total Total number of strings
      * @param int $str_unique Total number of unique strings
      * @param array<string, int> $str_table String Table
-     * @param mixed[] $colors Colour Table
+     * @param int[] $colors Colour Table
      * @param Parser $parser The formula parser created for the Workbook
      * @param bool $preCalculateFormulas Flag indicating whether formulas should be calculated or just written
      * @param \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $phpSheet The worksheet to write
@@ -605,9 +605,9 @@ class Worksheet extends BIFFwriter
     public function getData(): string
     {
         // Return data stored in memory
-        if (isset($this->_data)) {
-            $tmp = $this->_data;
-            $this->_data = null;
+        if (isset($this->biffData)) {
+            $tmp = $this->biffData;
+            $this->biffData = null;
 
             return $tmp;
         }
@@ -1460,7 +1460,7 @@ class Worksheet extends BIFFwriter
             0x00000000, // unused
             0x00000000, // unused
             0x00000014, // size of record data
-            $this->colors[$this->phpSheet->getTabColor()->getRGB()], // color index
+            $this->tabColorIndex(),
             0x0000        // unused
         );
 
@@ -1469,6 +1469,13 @@ class Worksheet extends BIFFwriter
         $record = 0x0862; // Record identifier
         $header = pack('vv', $record, $length);
         $this->append($header . $recordData);
+    }
+
+    private function tabColorIndex(): int
+    {
+        $tabColor = strtoupper($this->phpSheet->getTabColor()->getRGB());
+
+        return $this->colors[$tabColor];
     }
 
     private static function protectionBitsDefaultFalse(?bool $value, int $shift): int
@@ -1610,18 +1617,10 @@ class Worksheet extends BIFFwriter
 
         // Determine which pane should be active. There is also the undocumented
         // option to override this should it be necessary: may be removed later.
-        $pnnAct = 0;
-        if ($x != 0 && $y != 0) {
-            $pnnAct = 0; // Bottom right
-        }
-        if ($x != 0 && $y == 0) {
-            $pnnAct = 1; // Top right
-        }
-        if ($x == 0 && $y != 0) {
-            $pnnAct = 2; // Bottom left
-        }
-        if ($x == 0 && $y == 0) {
-            $pnnAct = 3; // Top left
+        if ($x == 0) {
+            $pnnAct = ($y == 0) ? 3 : 2; // top left, bottom left
+        } else {
+            $pnnAct = ($y == 0) ? 1 : 0; // top right, bottom right
         }
 
         $this->activePane = $pnnAct; // Used in writeSelection
