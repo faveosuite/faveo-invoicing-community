@@ -16,6 +16,7 @@ use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
+use App\Model\Organization\Organization;
 use App\Model\Product\Subscription;
 use App\Traits\SystemActivityLogsTrait;
 use DB;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -201,13 +203,14 @@ use Spatie\Activitylog\Models\Activity;
 class User extends Model implements AuthenticatableContract, CanResetPasswordContract // @phpstan-ignore class.missingImplements (NOSONAR - large existing class, kept as is: splitting it is a big change for little gain)
 {
     use Authenticatable;
-
     use CanResetPassword;
     use HasApiTokens;
+
     /**
      * @use HasFactory<Factory>
      */
     use HasFactory;
+
     use Notifiable;
     use SoftDeletes;
     use SystemActivityLogsTrait;
@@ -233,7 +236,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'state', 'town', 'mobile', 'mobile_country_iso',
         'email', 'role', 'active', 'profile_pic',
         'address', 'country', 'currency', 'timezone_id', 'mobile_code', 'bussiness',
-        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
+        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'google2fa_activation_date', 'code_usage_count', 'gstin', 'language'];
 
     /**
      * @var array<mixed>
@@ -242,7 +245,25 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'segments' => ['admin', 'users', ':id'],
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    /**
+     * Never serialised: credentials and second-factor secrets (API responses, activity logs, exports).
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['password', 'remember_token', 'google2fa_secret', 'backup_code'];
+
+    /**
+     * Staff-only grouping. Never appended or eager-loaded by default, so no client-facing
+     * serialisation carries it.
+     *
+     * @return BelongsToMany<Organization, $this>
+     */
+    public function organizations(): BelongsToMany
+    {
+        return $this->belongsToMany(Organization::class, 'organization_user', 'user_id', 'organization_id')
+            ->withPivot(['role', 'is_primary', 'added_by'])
+            ->withTimestamps();
+    }
 
     /**
      * @return HasMany<Order, $this>

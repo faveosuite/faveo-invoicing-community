@@ -1,10 +1,14 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
-jest.mock('vue-router', () => ({
-    useRouter: () => ({ push: jest.fn() }),
-    useRoute: () => ({ params: { id: '0' }, query: {} }),
-}))
+jest.mock('vue-router', () => {
+    const { h } = require('vue')
+    return {
+        useRouter: () => ({ push: jest.fn() }),
+        useRoute: () => ({ params: { id: '0' }, query: {} }),
+        RouterLink: { name: 'RouterLink', props: ['to'], render() { return h('a', { href: String(this.to) }, this.$slots.default?.()) } },
+    }
+})
 jest.mock('@/core/composables/useDateTime', () => ({
     useDateTime: () => ({ formatDate: (v) => v }),
 }))
@@ -169,6 +173,23 @@ describe('InvoiceShow.vue', () => {
         await flushPromises()
         expect(errorHandler).toHaveBeenCalled()
         expect(w.vm.loading).toBe(false)
+    })
+
+    it("shows the client's organisation next to the invoice address", async () => {
+        globalThis.mockHttp.onGet(/\/users\/5\/organizations$/).reply(200, { data: [{ id: 41, name: 'Acme Ltd', is_primary: true }] })
+        const w = mount(InvoiceShow, {
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { AppAlert: true, loader: true, 'inline-loader': true, 'action-button': true, 'router-link': false, RouterLink: false },
+            },
+        })
+        await flushPromises()
+
+        const row = w.find('[data-test="invoice-organization"]')
+        expect(row.text()).toContain('organizations.client_organization')
+        expect(row.text()).toContain('Acme Ltd')
+        expect(row.find('a').attributes('href')).toBe('/organizations/41')
+        expect(globalThis.mockHttp.history.get.some(r => /\/users\/5\/organizations$/.test(r.url))).toBe(true)
     })
 
     it('capitalize returns em-dash for falsy input', () => {

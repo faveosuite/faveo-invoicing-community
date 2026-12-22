@@ -101,7 +101,11 @@ class TaxRatesAndCodeExpiryController extends BaseInvoiceController
         return (string) $cur;
     }
 
-    public function sendInvoiceMail(int $userid, string $number, float|int $total, int $invoiceid): void
+    /**
+     * Queues the invoice e-mail. $to overrides the client's address and $invoiceUrl the link in the
+     * mail (e.g. a signed guest payment link). False when no invoice template is selected.
+     */
+    public function sendInvoiceMail(int $userid, string $number, float|int $total, int $invoiceid, ?string $to = null, ?string $invoiceUrl = null): bool
     {
         $contact = getContactData();
         // user
@@ -111,10 +115,10 @@ class TaxRatesAndCodeExpiryController extends BaseInvoiceController
         $settings = new Setting;
         /** @var Setting $setting */
         $setting = $settings::find(1);
-        $invoiceurl = $this->invoiceUrl($invoiceid);
+        $invoiceurl = $invoiceUrl ?? $this->invoiceUrl($invoiceid);
         $template = TemplateType::getSelectedTemplate('invoice_mail');
         if (! $template instanceof Template) {
-            return;
+            return false;
         }
 
         $replace = [
@@ -130,7 +134,9 @@ class TaxRatesAndCodeExpiryController extends BaseInvoiceController
         ];
         $type = $template->type()->value('name') ?? '';
         $mail = new PhpMailController;
-        $mail->SendEmail($setting->email, $user->email ?? '', $template->data, $template->name, $type, $replace, $type);
+        $mail->SendEmail($setting->email, $to ?? $user->email ?? '', $template->data, $template->name, $type, $replace, $type);
+
+        return true;
     }
 
     public function invoiceUrl(int $invoiceid): UrlGenerator|string

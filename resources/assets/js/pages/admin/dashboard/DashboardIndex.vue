@@ -458,6 +458,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import http from '@/plugins/axios'
+import { formatMoney } from '@/helpers/money.js'
 import { __ } from '@/plugins/i18n'
 import { useDateTime } from '@/core/composables/useDateTime'
 import { invoiceTypeBadge } from '@/helpers/tableUtils'
@@ -508,9 +509,7 @@ onMounted(async () => {
   }
 })
 
-const formatCurrency = (amount, currency) => {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency }).format(amount)
-}
+const formatCurrency = (amount, currency) => formatMoney(amount, currency, 'en-US')
 
 const formatRate = (rate) => {
   return Number(rate || 0).toFixed(2)

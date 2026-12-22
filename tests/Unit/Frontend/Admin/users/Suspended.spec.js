@@ -1,9 +1,11 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
+let mockRoute
+jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => mockRoute, RouterLink: { template: '<a><slot/></a>' } }))
 jest.mock('@/core/composables/useDateTime', () => ({ useDateTime: () => ({ formatDate: (v) => v }) }))
 
+import { reactive } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import Suspended from '@/pages/admin/users/Suspended.vue'
@@ -13,6 +15,7 @@ describe('Suspended.vue', () => {
     let wrapper
 
     beforeEach(() => {
+        mockRoute = reactive({ path: '/users/suspended', params: {}, query: {} })
         globalThis.mockHttp.onGet(/\/soft-delete/).reply(200, { data: [] })
         globalThis.mockHttp.onPost(/\/user\/restore\//).reply(200, { data: { message: 'Restored' } })
         wrapper = mount(Suspended, {
@@ -70,5 +73,49 @@ describe('Suspended.vue', () => {
         wrapper.vm.selected = []
         wrapper.vm.confirmBulkDelete()
         expect(wrapper.vm.pendingBulkDelete).toBeNull()
+    })
+
+    it('filters to the client named in ?search= (the global search links suspended clients here)', async () => {
+        wrapper.unmount()
+        const search = jest.fn()
+        mockRoute.query = { search: 'sam.roe@example.test' }
+        try {
+            mount(Suspended, {
+                global: {
+                    plugins: [createTestingPinia()],
+                    stubs: { DataTable: { template: '<div/>', methods: { search } }, AppAlert: true, DeleteModal: true, SuspendedTableActions: true },
+                },
+            })
+            await flushPromises()
+            expect(search).toHaveBeenCalledWith('sam.roe@example.test')
+        } finally {
+            mockRoute.query = {}
+        }
+    })
+
+    it('follows ?search= while already open, and ignores the change made by leaving the page', async () => {
+        wrapper.unmount()
+        const search = jest.fn()
+        mount(Suspended, {
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { DataTable: { template: '<div/>', methods: { search } }, AppAlert: true, DeleteModal: true, SuspendedTableActions: true },
+            },
+        })
+        await flushPromises()
+        expect(search).not.toHaveBeenCalled()
+
+        mockRoute.query = { search: 'sam.roe@example.test' }
+        await flushPromises()
+        expect(search).toHaveBeenLastCalledWith('sam.roe@example.test')
+
+        mockRoute.query = {}
+        await flushPromises()
+        expect(search).toHaveBeenLastCalledWith('')
+
+        search.mockClear()
+        Object.assign(mockRoute, { path: '/orders', query: { search: 'x' } })
+        await flushPromises()
+        expect(search).not.toHaveBeenCalled()
     })
 })

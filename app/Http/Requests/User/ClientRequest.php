@@ -4,6 +4,7 @@ namespace App\Http\Requests\User;
 
 use App\Http\Requests\Request;
 use App\Rules\PhoneNumber;
+use App\Services\Helpdesk\HelpdeskScopes;
 use App\Traits\RequestJsonValidation;
 use Override;
 
@@ -39,7 +40,8 @@ class ClientRequest extends Request
                     'timezone_id' => ['required'],
                     'user_name' => ['unique:users,user_name', 'unique:users,email', 'unique:settings,email', 'unique:settings,company_email'],
                     'zip' => ['regex:/^[a-zA-Z0-9]+$/'],
-                    'role' => ['required', 'in:user,admin'],
+                    // A Helpdesk connection (scoped token) creates clients only, never staff accounts.
+                    'role' => ['required', HelpdeskScopes::isRestricted($this) ? 'in:user' : 'in:user,admin'],
                     'position' => ['prohibited_if:role,user'],
                 ];
 
@@ -82,7 +84,7 @@ class ClientRequest extends Request
             'state.required_if' => __('validation.users.state.required_if'),
             'timezone_id.required' => __('validation.users.timezone_id.required'),
             'role.required' => __('validation.users.role.required'),
-            'role.in' => __('validation.users.role.required'),
+            'role.in' => HelpdeskScopes::isRestricted($this) ? __('helpdesk.connection_creates_clients_only') : __('validation.users.role.required'),
             'user_name.required' => __('validation.users.user_name.required'),
             'user_name.unique' => __('validation.users.user_name.unique'),
             'zip.regex' => __('validation.users.zip.regex'),

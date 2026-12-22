@@ -159,3 +159,6 @@ export const getCountry = () => {
             return result.substr(2, 2);
         });
 }
+
+/** Whether a value is an http(s) address, so safe to use as a link's href. */
+export const isHttpUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url)

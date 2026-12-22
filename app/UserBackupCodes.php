@@ -34,6 +34,11 @@ class UserBackupCodes extends Model
     protected $fillable = ['user_id', 'backup_codes'];
 
     /**
+     * @var list<string>
+     */
+    protected $hidden = ['backup_codes'];
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo

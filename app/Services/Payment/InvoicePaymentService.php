@@ -436,7 +436,7 @@ class InvoicePaymentService
             amount: $this->amountDue($invoice, $gateway, $creditApplied),
             currency: $invoice->currency,
             reference: (string) $invoice->number,
-            customer: $this->customer(),
+            customer: $this->customer($invoice),
             description: 'Payment for Invoice No - '.$invoice->number,
             metadata: [
                 'invoice_id' => (int) $invoice->id,
@@ -480,10 +480,14 @@ class InvoicePaymentService
         $invoice->save();
     }
 
-    /** Map the authenticated user onto the package's Customer value object. */
-    private function customer(): Customer
+    /**
+     * Map the invoice's client onto the package's Customer value object. The client, not the
+     * authenticated user: a guest paying through a signed payment link is not logged in (for the
+     * logged-in pay page both are the same person).
+     */
+    private function customer(Invoice $invoice): Customer
     {
-        $user = auth()->user();
+        $user = $invoice->user ?? auth()->user();
 
         return new Customer(
             name: trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: null,

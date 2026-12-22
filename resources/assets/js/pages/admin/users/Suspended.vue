@@ -38,7 +38,8 @@
 </template>
 
 <script setup>
-import { h, ref, reactive } from 'vue'
+import { h, nextTick, onMounted, ref, reactive, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
@@ -57,6 +58,23 @@ const baseUrl = useBaseUrl()
 const apiUrl  = `/soft-delete`
 
 const dtRef  = ref(null)
+const route  = useRoute()
+
+// The global search links a suspended client here as ?search=<e-mail>.
+function searchFromRoute() {
+    return typeof route.query.search === 'string' ? route.query.search.trim() : ''
+}
+
+onMounted(() => {
+    if (searchFromRoute()) nextTick(() => dtRef.value?.search(searchFromRoute()))
+})
+
+// Picking another suspended client while already here changes only the query, not the page.
+// Skip the change caused by navigating away (the route updates before this page unmounts).
+const ownPath = route.path
+watch(() => route.query.search, () => {
+    if (route.path === ownPath) dtRef.value?.search(searchFromRoute())
+})
 const { selected, allSelected, toggleRow, toggleAll } = useTableSelection(dtRef)
 const pendingBulkDelete = ref(null)
 

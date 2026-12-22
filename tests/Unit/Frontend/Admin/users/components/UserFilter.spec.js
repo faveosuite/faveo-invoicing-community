@@ -88,4 +88,23 @@ describe('UserFilter.vue', () => {
         expect(wrapper.vm.form.country).toEqual(country)
         expect(wrapper.vm.form.salesmanager).toEqual(manager)
     })
+
+    it('shows the organisation a list was opened with, and Apply keeps it', async () => {
+        globalThis.mockHttp.onGet(/\/organizations\/9$/).reply(200, { data: { id: 9, name: 'Acme QA Ltd' } })
+        wrapper = mountComponent({ initialValues: { organization_id: '9' } })
+        await flushPromises()
+
+        expect(wrapper.vm.form.organization_id).toEqual({ id: 9, name: 'Acme QA Ltd' })
+        wrapper.vm.form.country = { code: 'IN', name: 'India' }
+        wrapper.vm.apply()
+        expect(wrapper.emitted('apply')[0][0]).toEqual({ country: 'IN', organization_id: 9 })
+    })
+
+    it('leaves the organisation empty when it cannot be found', async () => {
+        globalThis.mockHttp.onGet(/\/organizations\/404$/).reply(404, { success: false, code: 'not_found' })
+        wrapper = mountComponent({ initialValues: { organization_id: '404' } })
+        await flushPromises()
+
+        expect(wrapper.vm.form.organization_id).toBeNull()
+    })
 })

@@ -293,6 +293,22 @@ class ClientControllerTest extends DBTestCase
         $response->assertJsonPath('data.description', 'Test comment for this user');
     }
 
+    public function test_store_and_update_user_comment_refuse_an_empty_note(): void
+    {
+        $this->getLoggedInUser('admin');
+        $client = User::factory()->create(['role' => 'user']);
+
+        $this->postJson("/user/{$client->id}/comments", ['comment' => 'x'])
+            ->assertStatus(412)->assertJson(['success' => false])->assertJsonStructure(['message' => ['description']]);
+        $this->postJson("/user/{$client->id}/comments", ['description' => '   '])->assertStatus(412);
+        $this->postJson("/user/{$client->id}/comments", ['description' => str_repeat('a', 2001)])->assertStatus(412);
+        $this->assertSame(0, \App\Comment::where('user_id', $client->id)->count());
+
+        $comment = \App\Comment::create(['user_id' => $client->id, 'updated_by_user_id' => $client->id, 'description' => 'Keep me']);
+        $this->putJson("/user/{$client->id}/comments/{$comment->id}", [])->assertStatus(412);
+        $this->assertSame('Keep me', $comment->fresh()?->description);
+    }
+
     // =========================================================================
     // PUT /users — user create
     // =========================================================================

@@ -14,6 +14,7 @@ use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Support\Money;
 use App\Services\Payment\AutoRenewalActivationService;
 use App\Services\Payment\PaymentService;
+use App\Services\Webhooks\HelpdeskWebhooks;
 use App\User;
 use Auth;
 use Exception;
@@ -188,6 +189,7 @@ class AutoRenewalController extends Controller
         try {
             $subscription = Subscription::where('order_id', $order->id)->firstOrFail();
             $this->activation->deactivate($subscription, cancelAtGateway: true);
+            resolve(HelpdeskWebhooks::class)->subscriptionCancelled($subscription, $request->user()?->role === 'admin' ? 'admin' : 'client', 'auto_renew_disabled');
 
             return successResponse(__('message.auto_subscription_disabled'));
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {

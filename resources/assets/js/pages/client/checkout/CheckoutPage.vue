@@ -182,18 +182,7 @@
                   {{ __('message.no_payment_gateway') }}
                 </p>
 
-                <div v-for="gateway in gateways" :key="gateway.name" class="mb-3">
-                  <label class="d-flex align-items-center mb-0 clickable" :for="`gw_${gateway.name}`">
-                    <input :id="`gw_${gateway.name}`" v-model="selectedGateway" type="radio"
-                           class="me-2" name="payment_gateway" :value="gateway.name" />
-                    <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" :alt="gateway.name" height="22"
-                         @error="onLogoError($event, gateway.name)" />
-                  </label>
-                  <p v-if="selectedGateway === gateway.name && gateway.processing_fee"
-                     class="text-color-grey text-2 mt-2 mb-0 ms-4">
-                    {{ __('message.processing_fee_note', { fee: gateway.processing_fee }) }}
-                  </p>
-                </div>
+                <GatewayPicker v-model="selectedGateway" :gateways="gateways" />
               </div>
 
               <button type="button"
@@ -236,6 +225,7 @@ import Modal from '@/themes/porto/components/common/Modal.vue'
 import http, { parseErrorMessage } from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import GatewayPicker from '@/pages/client/checkout/components/GatewayPicker.vue'
 
 const baseUrl = useBaseUrl()
 
@@ -410,14 +400,6 @@ async function removeCoupon() {
 async function remove(itemId) {
   await cartStore.removeItem(itemId)
   await cartStore.fetchCheckout()
-}
-
-function onLogoError(event, name) {
-  // Fall back to the gateway name text if its logo image is missing.
-  const span = document.createElement('span')
-  span.className = 'font-weight-bold text-color-dark'
-  span.textContent = name
-  event.target.replaceWith(span)
 }
 
 function closeAutoRenewModal() {

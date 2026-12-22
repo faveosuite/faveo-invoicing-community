@@ -133,18 +133,7 @@
 
                   <div class="mb-3" role="radiogroup" aria-labelledby="op-gateway-label">
                     <div id="op-gateway-label" class="form-label text-dark">{{ __('message.op_payment_gateway') }}</div>
-                    <div v-for="gw in enabledGateways" :key="gw.name" class="mb-3">
-                      <label class="d-flex align-items-center mb-0 clickable" :for="`gw_${gw.name}`">
-                        <input :id="`gw_${gw.name}`" v-model="form.gateway" type="radio"
-                               class="me-2" name="payment_gateway" :value="gw.name" />
-                        <img :src="`${baseUrl}/images/logo/${gw.name}.png`" :alt="gw.name" height="22"
-                             @error="onLogoError($event, gw.name)" />
-                      </label>
-                      <p v-if="form.gateway === gw.name && gw.processing_fee"
-                         class="text-muted small mt-2 mb-0 ms-4">
-                        {{ __('message.processing_fee_note', { fee: gw.processing_fee }) }}
-                      </p>
-                    </div>
+                    <GatewayPicker v-model="form.gateway" :gateways="enabledGateways" nameClass="fw-semibold text-dark" feeClass="text-muted small" />
                   </div>
 
                   <!-- push button to bottom -->
@@ -457,6 +446,7 @@ import { __ } from '@/plugins/i18n'
 import GlobalLoader from '@/components/Reusable/GlobalLoader.vue'
 import { useLoaderStore } from '@/core/stores/loader'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import GatewayPicker from '@/pages/client/checkout/components/GatewayPicker.vue'
 
 const baseUrl = useBaseUrl()
 const API     = `/pay`
@@ -523,13 +513,6 @@ const selectedCurrencySymbol = computed(() => selectedCurrency.value?.symbol ?? 
 // currency isn't in the active list for some reason, so it never renders blank.
 const resultCurrencySymbol = computed(() => currencyOptions.value.find(c => c.code === result.currency)?.symbol ?? result.currency)
 const onCurrencyChange = (val) => { form.currency = val?.code ?? '' }
-
-const onLogoError = (event, name) => {
-  const span = document.createElement('span')
-  span.className = 'fw-semibold text-dark'
-  span.textContent = name
-  event.target.replaceWith(span)
-}
 
 // ── Payment summary — server-calculated to avoid any rounding mismatch ──
 const calculation = reactive({ base_amount: '0.00', processing_fee: '0.00', processing_fee_rate: 0, total: '0.00' })

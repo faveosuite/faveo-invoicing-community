@@ -8,11 +8,13 @@ use App\Http\Middleware\AddJsonAcceptHeader;
 use App\Http\Middleware\Admin;
 use App\Http\Middleware\BlockFailedVerifications;
 use App\Http\Middleware\CheckPulseEnabled;
+use App\Http\Middleware\HelpdeskIdempotency;
 use App\Http\Middleware\Install;
 use App\Http\Middleware\IsInstalled;
 use App\Http\Middleware\LanguageMiddleware;
 use App\Http\Middleware\MarkAppResponse;
 use App\Http\Middleware\RedirectIfAuthenticated;
+use App\Http\Middleware\RequireTokenScope;
 use App\Http\Middleware\SecurityEnforcer;
 use App\Http\Middleware\SessionTimeout;
 use App\Http\Middleware\VerifyCsrfToken;
@@ -111,5 +113,7 @@ class Kernel extends HttpKernel
         'session.timeout' => SessionTimeout::class,
         'force.json' => AddJsonAcceptHeader::class,
         'password.confirm' => RequirePassword::class,
+        RequireTokenScope::ALIAS => RequireTokenScope::class,
+        HelpdeskIdempotency::ALIAS => HelpdeskIdempotency::class,
     ];
 }

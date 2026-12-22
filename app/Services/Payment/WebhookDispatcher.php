@@ -4,6 +4,7 @@ namespace App\Services\Payment;
 
 use App\Model\Order\Invoice;
 use App\Model\Payment\OpenPaymentOrder;
+use App\Services\Webhooks\HelpdeskWebhooks;
 
 class WebhookDispatcher
 {
@@ -115,6 +116,7 @@ class WebhookDispatcher
             $invoice = Invoice::find($invoiceId);
             if ($invoice) {
                 resolve(InvoicePaymentService::class)->notifyFailure($invoice, (string) ($object['last_payment_error']['message'] ?? 'Payment failed'));
+                resolve(HelpdeskWebhooks::class)->paymentFailed($invoice, null, 'stripe', (string) ($object['last_payment_error']['message'] ?? 'Payment failed'));
             }
 
             return;
@@ -151,6 +153,7 @@ class WebhookDispatcher
 
             if ($invoice2 && $type === 'payment.failed') {
                 resolve(InvoicePaymentService::class)->notifyFailure($invoice2, (string) ($payment['error_description'] ?? 'Payment failed'));
+                resolve(HelpdeskWebhooks::class)->paymentFailed($invoice2, null, 'razorpay', (string) ($payment['error_description'] ?? 'Payment failed'));
             }
 
             return;

@@ -104,6 +104,16 @@ describe('DataTable.vue', () => {
         expect(mockTable.setFilter).toHaveBeenCalledWith('hello')
     })
 
+    it('search() fills the search box and filters the table (for links with ?search=)', async () => {
+        wrapper = mountDataTable({ option: { filterable: true } })
+        const mockTable = { setFilter: jest.fn() }
+        wrapper.vm.tableRef = mockTable
+        wrapper.vm.search('sam.roe@example.test')
+        await wrapper.vm.$nextTick()
+        expect(mockTable.setFilter).toHaveBeenCalledWith('sam.roe@example.test')
+        expect(wrapper.find('input.globe-search').element.value).toBe('sam.roe@example.test')
+    })
+
     it('renders v-server-table stub', () => {
         expect(wrapper.find('.v-server-table').exists()).toBe(true)
     })
