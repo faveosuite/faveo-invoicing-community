@@ -3,19 +3,18 @@
 namespace App\License\Controllers\Admin\Views;
 
 use App\Http\Controllers\Controller;
+use App\License\Controllers\Traits\PagesLoadedRows;
 use App\License\Helpers\LicenseHelper;
 use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
-use App\License\Models\LicenseCallback;
-use App\Model\Product\Entitlement;
-use App\Services\EntitlementService;
-use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class LicenseViewController extends Controller
 {
+    use PagesLoadedRows;
+
     public function getLicenseDetails(mixed $license_id): JsonResponse
     {
         $license = License::with(['product:id,name', 'user:id,email', 'order:id,number'])
@@ -23,7 +22,7 @@ class LicenseViewController extends Controller
             ->find($license_id);
 
         if (! $license) {
-            return successResponse(__('license::lang.license_details'), data: null);
+            return errorResponse(__('license::lang.license_not_found'), 404);
         }
 
         /** @var License $license */
@@ -40,123 +39,49 @@ class LicenseViewController extends Controller
             'license_machine_id' => $license->license_machine_id,
             'license_date' => $license->license_date,
             'license_status' => $license->license_status,
+            'license_expired' => $license->isExpired(),
             'product_title' => $license->product->name,
             'client_email' => $license->user?->email,
             'license_order_id' => $license->order?->id,
-            'installation_counts' => $license->installation_counts, // @phpstan-ignore property.notFound
+            'installation_counts' => License::placesUsed(collect([$license->license_code]))->get($license->license_code, 0),
+            'inactive_days' => Installation::inactiveDays(),
             'latest_call_backs' => $license->latest_call_backs, // @phpstan-ignore property.notFound
             'call_backs_count' => $license->call_backs_count,
-            // Its date features (updates, support, or any the admin defined) and when each ends (null = never).
-            'dates' => $this->dateFeatures($license),
         ];
 
         return successResponse(__('license::lang.license_details'), (array) $formatted);
     }
 
-    /** @return list<array{label: string, ends_at: string|null}> */
-    private function dateFeatures(License $license): array
+    /** Where the license's own product is installed now, one row per place. */
+    public function getLicenseInstallations(Request $request, int $license_id): JsonResponse
     {
-        $ends = resolve(EntitlementService::class)->currentDates($license);
-        $dates = [];
-        foreach (Entitlement::where('type', 'date')->orderBy('sort')->orderBy('id')->get(['code', 'label']) as $feature) {
-            if (array_key_exists($feature->code, $ends)) {
-                $dates[] = ['label' => $feature->label, 'ends_at' => $ends[$feature->code]];
-            }
-        }
+        $license = License::findOrFail($license_id);
+        $sites = Installation::onePerPlace(Installation::with(['license:id,license_code,product_id', 'product:id,name,product_type'])
+            ->where('license_code', $license->license_code)->where('product_id', $license->product_id)->get());
 
-        return $dates;
+        $page = $this->page($request, $sites, ['installation_domain', 'installation_ip', 'version'], ['installation_domain', 'installation_date', 'last_check_in']);
+        $plugins = Installation::pluginsOf(collect($page->items()));
+
+        return successResponse('', $page->through(fn (Installation $site): array => [
+            ...$site->only(['id', 'installation_domain', 'installation_ip', 'installation_date', 'version', 'last_check_in']),
+            'activity' => $site->activity(),
+            'plugins_count' => $plugins[$site->id]->count(),
+            'deletes_plugins' => $plugins[$site->id]->contains('license_code', $site->license_code),
+        ]));
     }
 
-    public function getLicenseInstallations(Request $request, mixed $license_id): JsonResponse
+    /** Places the license was used at before, and isn't installed at now. */
+    public function getPastInstallations(Request $request, int $license_id): JsonResponse
     {
-        $perPage = $request->input('limit', $request->input('perPage', 10));
-        $page = $request->input('page', 1);
-        $searchQuery = $request->input('search-query', $request->input('search-query', $request->input('search_query', '')));
-        $sortOrder = $request->input('sort-order', $request->input('sort_order', 'desc'));
-        $sortField = $request->input('sort-field', $request->input('sort_field', 'id'));
+        $code = License::findOrFail($license_id)->license_code;
+        $place = fn (Installation|InstallationLog $row): string => LicenseHelper::installationPlace($row->installation_domain, $row->installation_ip);
+        $now = Installation::where('license_code', $code)->distinct()->get(['installation_domain', 'installation_ip'])->map($place)->flip();
 
-        $license = License::query()->select('id', 'user_id as client_id', 'license_code')->find($license_id); // NOSONAR - Laravel column/cast list, repeated by design
-        if (! $license) {
-            return successResponse(__('license::lang.license_installations'), collect([]));
-        }
+        $past = InstallationLog::where('license_code', $code)->orderByDesc('installation_last_active_date')->get()
+            ->reject(fn (InstallationLog $log): bool => $now->has($place($log)))
+            ->unique($place);
 
-        /** @var License $license */
-        $licenseInstallations = Installation::query()
-            ->select('id', 'user_id as client_id', 'installation_domain', 'installation_ip', 'installation_date', 'installation_status')
-            ->where('license_code', $license->license_code)
-            ->when($license->client_id, fn ($query) => $query->where('user_id', $license->client_id)) // @phpstan-ignore property.notFound, property.notFound
-            ->when($searchQuery, function ($query) use ($searchQuery): void {
-                $query->where(function (Builder $q) use ($searchQuery): void {
-                    $q->where('installation_domain', 'LIKE', '%'.$searchQuery.'%')
-                        ->orWhere('installation_status', 'LIKE', '%'.LicenseHelper::statusFormatter($searchQuery).'%')
-                        ->orWhere('installation_date', 'LIKE', '%'.$searchQuery.'%');
-                });
-            })
-            ->orderBy($sortField, $sortOrder)
-            ->paginate($perPage, ['*'], 'page', $page);
-
-        return successResponse(__('license::lang.license_installations'), $licenseInstallations);
-    }
-
-    public function getLicenseCallBacks(Request $request, mixed $license_id): JsonResponse
-    {
-        $perPage = $request->input('limit', $request->input('perPage', 10));
-        $page = $request->input('page', 1);
-        $searchQuery = $request->input('search-query', $request->input('search-query', $request->input('search_query', '')));
-        $sortOrder = $request->input('sort-order', $request->input('sort_order', 'desc'));
-        $sortField = $request->input('sort-field', $request->input('sort_field', 'id'));
-
-        $license = License::query()->select('id', 'user_id as client_id', 'license_code')->find($license_id);
-        if (! $license) {
-            return successResponse(__('license::lang.license_callback'), collect([]));
-        }
-
-        /** @var License $license */
-        $licenseCallBacks = LicenseCallback::where('user_id', $license->client_id) // @phpstan-ignore property.notFound
-            ->where('license_code', $license->license_code)
-            ->when($searchQuery, function ($query) use ($searchQuery): void {
-                $query->where(function ($q) use ($searchQuery): void {
-                    $q->where('callback_domain', 'LIKE', '%'.$searchQuery.'%')
-                        ->orWhere('callback_status', 'LIKE', '%'.LicenseHelper::successErrorFormatter($searchQuery).'%')
-                        ->orWhere('callback_date_time', 'LIKE', '%'.$searchQuery.'%');
-                });
-            })
-            ->orderBy($sortField, $sortOrder)
-            ->paginate($perPage, ['*'], 'page', $page);
-
-        $licenseCallBacks->getCollection()->transform(fn (LicenseCallback $cb): array => [
-            'id' => $cb->id,
-            'callback_domain' => $cb->callback_domain,
-            'callback_ip' => $cb->callback_ip,
-            'callback_date_time' => $cb->callback_date_time,
-            'callback_status' => $cb->callback_status,
-        ]);
-
-        return successResponse(__('license::lang.license_callback'), $licenseCallBacks);
-    }
-
-    public function getLicenseInstallationLogs(Request $request, mixed $license_id): JsonResponse
-    {
-        $perPage = $request->input('limit', $request->input('perPage', 10));
-        $page = $request->input('page', 1);
-        $searchQuery = $request->input('search-query', $request->input('search-query', $request->input('search_query', '')));
-        $sortOrder = $request->input('sort-order', $request->input('sort_order', 'desc'));
-        $sortField = $request->input('sort-field', $request->input('sort_field', 'installation_last_active_date'));
-
-        $license = License::query()->select('id', 'license_code')->find($license_id);
-        if (! $license) {
-            return successResponse('', collect([]));
-        }
-
-        /** @var License $license */
-        $installationLogs = InstallationLog::where('license_code', $license->license_code)
-            ->when($searchQuery, function ($query) use ($searchQuery): void {
-                $query->where('installation_domain', 'LIKE', '%'.$searchQuery.'%')
-                    ->orWhere('installation_ip', 'LIKE', '%'.$searchQuery.'%');
-            })
-            ->orderBy($sortField, $sortOrder)
-            ->paginate($perPage, ['*'], 'page', $page);
-
-        return successResponse('', $installationLogs);
+        return successResponse('', $this->page($request, $past, ['installation_domain', 'installation_ip', 'version_number'], ['installation_domain', 'installation_last_active_date'])
+            ->through(fn (InstallationLog $log): array => $log->only(['id', 'installation_domain', 'installation_ip', 'version_number', 'installation_last_active_date'])));
     }
 }

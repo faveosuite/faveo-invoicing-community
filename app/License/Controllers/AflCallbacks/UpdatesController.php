@@ -54,8 +54,6 @@ class UpdatesController extends Controller
         ['product' => $product, 'license' => $license, 'ip' => $ip, 'domain' => $domain] = $check;
 
         if (! $this->registeredInstallation($request, $license, $ip, $domain) instanceof Installation) {
-            $this->createReport($request->input('product_id'), $license->user_id, $license->license_code, 'Installation does not exist or is inactive');
-
             return $this->notificationResponse('notification_installation_not_found', [], $product, $license);
         }
 

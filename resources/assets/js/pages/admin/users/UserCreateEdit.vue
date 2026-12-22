@@ -148,7 +148,7 @@
                         </div>
                     </div>
 
-                    <!-- Row 5: Timezone / Mobile / Skype / Sales Manager -->
+                    <!-- Row 5: Timezone / Mobile / Skype / Microsoft Teams -->
                     <div class="row">
                         <div class="col-md-3">
                             <DynamicSelect
@@ -178,6 +178,13 @@
                             <TextField name="skype" :label="__('message.skype')" :value="form.skype" :onChange="onChange" :error="errors.skype" />
                         </div>
                         <div class="col-md-3">
+                            <TextField name="microsoft_teams_id" :label="__('message.microsoft_teams_id')" :value="form.microsoft_teams_id" :onChange="onChange" :error="errors.microsoft_teams_id" />
+                        </div>
+                    </div>
+
+                    <!-- Row 6: Sales Manager / Account Manager -->
+                    <div class="row">
+                        <div class="col-md-3">
                             <DynamicSelect
                                 name="manager"
                                 :label="__('message.sales_manager')"
@@ -194,10 +201,6 @@
                                 </template>
                             </DynamicSelect>
                         </div>
-                    </div>
-
-                    <!-- Row 6: Account Manager -->
-                    <div class="row">
                         <div class="col-md-3">
                             <DynamicSelect
                                 name="account_manager"
@@ -303,6 +306,7 @@ const form = reactive({
     mobile_country_iso: '',
     mobile_code:        '',
     skype:              '',
+    microsoft_teams_id: '',
     manager:            null,
     account_manager:    null,
 })
@@ -338,6 +342,7 @@ onMounted(async () => {
         form.mobile_code        = u.mobile_code        ?? ''
         form.mobile_country_iso = u.mobile_country_iso ?? ''
         form.skype              = u.skype              ?? ''
+        form.microsoft_teams_id = u.microsoft_teams_id ?? ''
         form.manager            = u.manager            ?? null
         form.account_manager    = u.account_manager    ?? null
     } catch (e) {
@@ -399,6 +404,7 @@ async function submit() {
             timezone_id:        extractId(form.timezone_id),
             mobile:             form.mobile,
             skype:              form.skype,
+            microsoft_teams_id: form.microsoft_teams_id,
             manager:            extractId(form.manager),
             account_manager:    extractId(form.account_manager),
         }

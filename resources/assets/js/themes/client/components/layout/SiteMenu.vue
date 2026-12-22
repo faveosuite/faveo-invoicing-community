@@ -21,6 +21,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { usePageReload } from '@/core/composables/usePageReload.js'
 import { NavLink, useNavigation } from '../../composables/useNavigation.js'
 
 const { siteLinks } = useNavigation()
@@ -31,9 +32,10 @@ const menu = computed(() => siteLinks.value.filter(i => !i.action))
 const open = ref(null)
 const wrap = ref(null)
 const route = useRoute()
+const { reloadKey } = usePageReload()
 const onDocClick = (e) => { if (wrap.value && !e.composedPath().includes(wrap.value)) open.value = null }
 const onKey = (e) => { if (e.key === 'Escape') open.value = null }
-watch(() => route.fullPath, () => { open.value = null })
+watch([() => route.fullPath, reloadKey], () => { open.value = null })
 onMounted(() => { document.addEventListener('click', onDocClick); document.addEventListener('keydown', onKey) })
 onUnmounted(() => { document.removeEventListener('click', onDocClick); document.removeEventListener('keydown', onKey) })
 </script>

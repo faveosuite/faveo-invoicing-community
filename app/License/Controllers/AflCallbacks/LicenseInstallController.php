@@ -33,8 +33,6 @@ class LicenseInstallController extends Controller
         ['product' => $product, 'license' => $license, 'ip' => $ip, 'domain' => $domain] = $check;
 
         if ($this->pluginForAnotherAccount($product, $license, $domain)) {
-            $this->createReport($product->id, $license->user_id, $license->license_code, sprintf('Plugin license used on another customer\'s helpdesk (%s)', $domain));
-
             return $this->notificationResponse('notification_plugin_other_account', [], $product, $license);
         }
 

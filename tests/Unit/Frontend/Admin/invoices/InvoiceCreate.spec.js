@@ -1,4 +1,4 @@
-jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
+jest.mock('@/helpers/extraLogics', () => ({ boolean: Boolean, lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({
     validateForm: jest.fn(() => Promise.resolve(true)),
@@ -149,6 +149,30 @@ describe('InvoiceCreate.vue', () => {
         wrapper.vm.onProductChange({ id: 4 })
         expect(wrapper.vm.dynamic.extras).toEqual([])
         expect(wrapper.vm.form.extras).toEqual({})
+    })
+
+    it('shows add-ons with their price: a number box kept within limits, a switch for on/off', async () => {
+        globalThis.mockHttp.reset()
+        globalThis.mockHttp.onPost(/\/get-price/).reply(200, { data: { price: 99, fields: {}, product_quantity: {}, extras: [
+            { entitlement_id: 1, label: 'Agents', type: 'number', price_formatted: '$3', quantity: 0, included: 10, min: 0, max: 50 },
+            { entitlement_id: 2, label: 'Chat', type: 'boolean', price_formatted: '$100', quantity: 0, included: null, min: 0, max: 1 },
+        ] } })
+        wrapper.vm.form.product = { id: 3 }
+        await wrapper.vm.onPlanChange({ id: 7 })
+        await flushPromises()
+
+        const rows = wrapper.findAll('tbody tr')
+        expect(rows[0].text()).toContain('$3')
+        const box = rows[0].find('input[type=number]')
+        await box.setValue('80')
+        expect(wrapper.vm.form.extras[1]).toBe(50)
+        expect(box.element.value).toBe('50')
+        await box.setValue('')
+        expect(wrapper.vm.form.extras[1]).toBe(0)
+
+        expect(rows[1].find('input[type=number]').exists()).toBe(false)
+        rows[1].findComponent({ name: 'Switch' }).props('onChange')(true)
+        expect(wrapper.vm.form.extras[2]).toBe(1)
     })
 
     it('resets price and plan when product changes via onProductChange', () => {

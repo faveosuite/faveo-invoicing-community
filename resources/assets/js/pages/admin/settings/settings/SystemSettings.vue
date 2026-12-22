@@ -81,6 +81,18 @@
                                 :error="errors.language"
                             />
                         </div>
+                        <div class="col-md-6">
+                            <TextField
+                                name="installation_inactive_days"
+                                type="number"
+                                :label="__('message.installation_inactive_days')"
+                                :hint="__('message.installation_inactive_days_tooltip')"
+                                :required="true"
+                                :value="form.installation_inactive_days"
+                                :onChange="onChange"
+                                :error="errors.installation_inactive_days"
+                            />
+                        </div>
                     </div>
                 </div>
 
@@ -100,6 +112,7 @@ import { phpToLuxon } from '@/helpers/luxonHelpers'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
+import TextField from '@/components/Reusable/FormField/TextField.vue'
 
 const COMPONENT = 'system-settings'
 
@@ -120,6 +133,7 @@ const form = reactive({
     time_format:  null,
     language:     null,
     default_currency: null,
+    installation_inactive_days: 7,
 })
 
 const datePreview = computed(() => {
@@ -155,6 +169,7 @@ onMounted(async () => {
         form.time_format = timeFormatOptions.value.find(f => f.id === s.time_format) ?? null
         form.language    = languageOptions.value.find(l => l.id === s.language)      ?? null
         form.default_currency = currencyOptions.value.find(c => c.id === s.default_currency) ?? null
+        form.installation_inactive_days = s.installation_inactive_days ?? 7
     } catch (e) {
         errorHandler(e, COMPONENT)
     } finally {
@@ -168,6 +183,11 @@ function onChange(val, name) {
 }
 
 async function save() {
+    const days = Number(form.installation_inactive_days)
+    if (!Number.isInteger(days) || days < 2 || days > 365) {
+        setFieldError('installation_inactive_days', __('message.installation_inactive_days_range'))
+        return
+    }
     if (!form.timezone_id || !form.date_format || !form.time_format || !form.language || !form.default_currency) {
         if (!form.timezone_id) setFieldError('timezone_id', __('message.timezone_required'))
         if (!form.date_format) setFieldError('date_format', __('message.date_format_required'))
@@ -185,6 +205,7 @@ async function save() {
         fd.append('time_format',  form.time_format?.id ?? '')
         fd.append('language',     form.language?.id    ?? '')
         fd.append('default_currency', form.default_currency?.id ?? '')
+        fd.append('installation_inactive_days', String(days))
         fd.append('_method', 'PATCH')
 
         const res = await http.post(`/settings/datetime-data`, fd, {

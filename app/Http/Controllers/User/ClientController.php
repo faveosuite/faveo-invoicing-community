@@ -359,7 +359,7 @@ class ClientController extends AdvanceSearchController
                 'user_name', 'first_name', 'last_name', 'email', 'company',
                 'bussiness', 'role', 'position', 'mobile_country_iso',
                 'company_type', 'company_size', 'address', 'town', 'state',
-                'zip', 'timezone_id', 'mobile', 'skype', 'manager', 'account_manager',
+                'zip', 'timezone_id', 'mobile', 'skype', 'microsoft_teams_id', 'manager', 'account_manager',
             ]);
 
             $userData = array_merge($userData, [
@@ -470,6 +470,7 @@ class ClientController extends AdvanceSearchController
             'mobile_code' => $user->mobile_code ?? '',
             'mobile_country_iso' => $user->mobile_country_iso ?? '',
             'skype' => $user->skype ?? '',
+            'microsoft_teams_id' => $user->microsoft_teams_id ?? '',
             'manager' => $managerObj,
             'account_manager' => $accountManagerObj,
         ]);
@@ -490,7 +491,7 @@ class ClientController extends AdvanceSearchController
                 'first_name', 'last_name', 'user_name', 'company', 'zip', 'state', 'town',
                 'mobile', 'mobile_country_iso', 'email', 'address', 'timezone_id',
                 'mobile_code', 'bussiness', 'company_type', 'company_size',
-                'mobile_verified', 'email_verified', 'skype',
+                'mobile_verified', 'email_verified', 'skype', 'microsoft_teams_id',
             ]));
 
             if ($request->filled('country')) {
@@ -572,9 +573,11 @@ class ClientController extends AdvanceSearchController
 
             $invoices = Invoice::where('user_id', $id)
                 ->withCount('orderRelation')
+                ->with(['orders' => fn ($q) => $q->select('orders.id', 'orders.number')])
                 ->when($searchQuery, function ($query, $search): void {
                     $query->where(function ($q) use ($search): void {
                         $q->where('number', 'like', likePattern($search))
+                            ->orWhereHas('orders', fn ($o) => $o->where('orders.number', 'like', likePattern($search)))
                             ->orWhere('status', 'like', likePattern($search))
                             ->orWhere('currency', 'like', likePattern($search));
                     });
@@ -586,6 +589,7 @@ class ClientController extends AdvanceSearchController
                 return [
                     'id' => $invoice->id,
                     'number' => $invoice->number,
+                    'orders' => $invoice->orders->map(fn ($order): array => ['id' => $order->id, 'number' => $order->number])->values(),
                     'date' => $invoice->date,
                     'grand_total' => $invoice->grand_total,
                     'paid' => $invoice->paidTotal(),

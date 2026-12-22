@@ -15,14 +15,11 @@
             <i class="fas fa-trash"></i>
         </button>
 
-        <DeleteModal
+        <VersionDeleteModal
             v-if="showModal"
-            :showModal="showModal"
+            :ids="[versionId]"
+            :url="baseUrl"
             :onClose="() => showModal = false"
-            :deleteUrl="`${baseUrl}/product/upload`"
-            :deleteData="{ select: [versionId] }"
-            :title="__('message.Delete')"
-            :message="__('message.are_you_sure')"
             componentName="products-edit"
             @deleted="emit('deleted')"
         />
@@ -31,7 +28,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import DeleteModal from '@/components/Reusable/DeleteModal.vue'
+import VersionDeleteModal from '@/components/Reusable/VersionDeleteModal.vue'
 
 defineProps({
     productId: { type: [Number, String], required: true },

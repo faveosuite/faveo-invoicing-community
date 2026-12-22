@@ -282,4 +282,21 @@ class ProductPricingControllerTest extends DBTestCase
             'terms' => [['id' => null, 'is_trial' => false, 'period_id' => null, 'status' => true, 'prices' => ['USD' => $this->price(60)]]],
         ])->assertStatus(412);
     }
+
+    public function test_the_list_filters_by_group_sale_and_currency(): void
+    {
+        $name = 'Zq'.uniqid();
+        DB::table('products')->where('id', $this->product->id)->update(['name' => $name]);
+        $found = fn (string $query): bool => $this->getJson("/pricing/products?search-query={$name}&{$query}")->assertOk()->json('data.total') === 1;
+
+        $this->assertTrue($found('sale=off'));
+        $this->putJson("/pricing/product/{$this->product->id}", $this->payload())->assertOk();
+
+        $this->assertTrue($found('sale=on'));
+        $this->assertFalse($found('sale=off'));
+        $this->assertTrue($found('currency=USD'));
+        $this->assertFalse($found('currency=INR'));
+        $this->assertTrue($found('group='.$this->product->group));
+        $this->assertFalse($found('group=999999'));
+    }
 }

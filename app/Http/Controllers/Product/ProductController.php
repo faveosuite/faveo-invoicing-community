@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Product;
 use App\Facades\Attach;
 use App\Http\Controllers\AutoUpdate\AutoUpdateController;
 use App\Http\Controllers\Github\GithubApiController;
+use App\License\Controllers\Admin\VersionsController;
 use App\License\Services\ProductBundleStampingService;
 use App\Model\Common\StatusSetting;
 use App\Model\Payment\Currency;
@@ -18,6 +19,7 @@ use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
+use App\Services\ReleaseFiles;
 use App\Traits\Product\AppliesBuildToProducts;
 use App\Traits\Upload\ChunkUpload;
 use DB;
@@ -170,18 +172,28 @@ class ProductController extends BaseProductController
         ];
         $sortField = $sortFieldMap[$request->input('sort-field')] ?? 'products.created_at';
 
-        $products = Product::select('products.id', 'products.name', 'products.image', 'products.group', 'products.downloadable', 'products.created_at')
+        $cloud = cloudPopupProducts();
+        $kind = $request->input('kind');
+
+        $products = Product::select('products.id', 'products.name', 'products.image', 'products.group', 'products.downloadable', 'products.hidden', 'products.issues_license', 'products.product_sku', 'products.created_at')
             ->with(['groupRelation'])
             ->when($searchQuery, function ($query, string $searchQuery): void {
-                $query->where('products.name', 'like', likePattern($searchQuery))
-                    ->orWhereHas('groupRelation', function ($q) use ($searchQuery): void {
-                        $q->where('name', 'like', likePattern($searchQuery));
-                    });
+                $query->where(function ($query) use ($searchQuery): void {
+                    $query->where('products.name', 'like', likePattern($searchQuery))
+                        ->orWhereHas('groupRelation', function ($q) use ($searchQuery): void {
+                            $q->where('name', 'like', likePattern($searchQuery));
+                        });
+                });
             })
+            ->when($request->filled('group'), fn ($q) => $q->where('products.group', $request->input('group')))
+            ->when($request->filled('store'), fn ($q) => $q->where('products.hidden', (int) ($request->input('store') === 'hidden')))
+            // The same rule as Order::kind()
+            ->when($kind === 'cloud', fn ($q) => $q->whereIn('products.id', $cloud))
+            ->when(in_array($kind, ['self_hosted', 'service'], true), fn ($q) => $q->whereNotIn('products.id', $cloud)->where('products.issues_license', $kind === 'self_hosted'))
             ->orderBy($sortField, $sortOrder)
             ->paginate($limit);
 
-        $products->getCollection()->transform(function ($product): array {
+        $products->getCollection()->transform(function ($product) use ($cloud): array {
             $download_url = $product->downloadable ? url('product/download/'.$product->id) : null;
 
             return [
@@ -189,6 +201,9 @@ class ProductController extends BaseProductController
                 'name' => $product->name,
                 'image' => $product->image,
                 'group' => $product->groupRelation?->name,
+                'kind' => in_array($product->id, $cloud) ? 'cloud' : ($product->issues_license ? 'self_hosted' : 'service'),
+                'hidden' => (bool) $product->hidden,
+                'product_sku' => $product->product_sku,
                 'action' => [
                     'edit_url' => url('products/'.$product->id.'/edit'),
                     'download_url' => $download_url,
@@ -208,6 +223,11 @@ class ProductController extends BaseProductController
             return errorResponse(__('message.select-a-row'));
         }
 
+        $inUse = $this->productsInUse($ids);
+        if ($inUse !== []) {
+            return errorResponse(__('message.product_in_use', ['names' => implode('; ', $inUse)]));
+        }
+
         try {
             DB::transaction(function () use ($ids): void {
                 $products = Product::whereIn('id', $ids)->get();
@@ -223,6 +243,42 @@ class ProductController extends BaseProductController
 
             return errorResponse(__('message.errors_occurs_delete_product'));
         }
+    }
+
+    /**
+     * The products that can't be deleted, each with what uses it: "Helpdesk Pro (2 orders, 3 invoices)".
+     * Orders have no foreign key to the product and licenses are deleted with it, so the database
+     * alone would let a sold product go and take its customers' licenses along.
+     *
+     * @param  array<mixed>  $ids
+     * @return list<string>
+     */
+    private function productsInUse(array $ids): array
+    {
+        $count = fn (string $table, string $column, string $counted = 'id') => DB::table($table)->whereIn($column, $ids)
+            ->distinct()->get([$column, $counted])->countBy($column);
+
+        $uses = [
+            'orders' => $count('orders', 'product'),
+            'invoices' => $count('invoice_items', 'product_id', 'invoice_id'),
+            'licenses' => $count('licenses', 'product_id'),
+            'bundles' => $count('product_bundle_relations', 'product_id'),
+        ];
+
+        $inUse = [];
+        foreach (Product::whereIn('id', $ids)->orderBy('name')->pluck('name', 'id') as $id => $name) {
+            $reasons = [];
+            foreach ($uses as $what => $totals) {
+                if ($total = (int) $totals->get($id)) {
+                    $reasons[] = trans_choice("message.product_in_use_{$what}", $total, ['count' => $total]);
+                }
+            }
+            if ($reasons !== []) {
+                $inUse[] = $name.' ('.implode(', ', $reasons).')';
+            }
+        }
+
+        return $inUse;
     }
 
     /** What the Add Product page needs before there is a product: whether files can come from GitHub. */
@@ -419,6 +475,25 @@ class ProductController extends BaseProductController
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
+    }
+
+    /**
+     * What deleting these versions means, for the confirm window: the sites still on them, how many zips
+     * go, and the products that keep using a shared one.
+     */
+    public function versionDeleteInfo(Request $request): JsonResponse
+    {
+        $versions = ProductUpload::whereIn('id', (array) $request->input('select', []))->get();
+        $files = $versions->pluck('file')->filter(ReleaseFiles::isFile(...))->unique();
+        $shared = ProductUpload::with('product:id,name')->whereIn('file', $files)->whereKeyNot($versions->modelKeys())->get();
+
+        return successResponse('', [
+            'versions' => $versions->count(),
+            'sites' => VersionsController::sitesOn($versions)
+                ->only($versions->map(fn (ProductUpload $version): string => $version->product_id.'|'.$version->version))->sum(),
+            'files_deleted' => $files->diff($shared->pluck('file'))->count(),
+            'shared_with' => $shared->pluck('product.name')->filter()->unique()->sort()->values(),
+        ]);
     }
 
     /**

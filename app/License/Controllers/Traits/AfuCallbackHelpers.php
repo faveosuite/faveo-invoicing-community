@@ -4,6 +4,7 @@ namespace App\License\Controllers\Traits;
 
 use App\License\Models\VersionCallback;
 use App\License\Models\VersionNotification;
+use App\License\Services\RefusalRecorder;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,10 @@ trait AfuCallbackHelpers
      */
     protected function notificationResponse(string $notificationCase, array $data = [], ?Product $product = null, ?ProductUpload $version = null): JsonResponse
     {
+        if ($notificationCase !== 'notification_operation_ok') {
+            resolve(RefusalRecorder::class)->record($notificationCase, $product, license: null, version: $version, updates: true);
+        }
+
         // Only returns notification_data when everything is OK
         $responseData = ($notificationCase === 'notification_operation_ok') ? $data : [];
 
@@ -83,7 +88,10 @@ trait AfuCallbackHelpers
      */
     protected function logCallback(int $productId, int $versionId, int $callbackType, string $ip, string $path, int $status = 1): void
     {
+        $licenseCode = request()->input('license_code'); // optional: older clients don't send it
+
         VersionCallback::create([
+            'license_code' => is_string($licenseCode) && $licenseCode !== '' ? mb_substr($licenseCode, 0, 250) : null,
             'product_id' => $productId,
             'version_id' => $versionId,
             'callback_type' => $callbackType,

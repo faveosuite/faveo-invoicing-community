@@ -5,6 +5,7 @@ namespace Tests\Unit\Backend\Http\Controllers\Auth;
 use App\DefaultPage;
 use App\Http\Middleware\Install;
 use App\Model\Common\StatusSetting;
+use App\Model\Front\FrontendPage;
 use App\SocialLogin;
 use App\User;
 use App\UserBackupCodes;
@@ -132,7 +133,8 @@ class LoginRedirectTest extends DBTestCase
 
     public function test_user_default_page_still_wins_over_a_home_page_visit(): void
     {
-        DefaultPage::create(['name' => 'Store', 'page_url' => url('/store')]);
+        $page = FrontendPage::factory()->create(['url' => url('/store'), 'type' => '']);
+        DefaultPage::create(['page_id' => $page->id, 'page_url' => $page->url]);
         $this->get('/');
 
         $this->login($this->user())->assertJsonPath('data.redirect', url('/store'));

@@ -225,7 +225,7 @@ class EntitlementController extends Controller
             'entitlements' => $items,
             'currencies' => $plan->planPrice()->pluck('currency')->unique()->values(),
             'period' => $plan->periods()->value('name') ?? __('message.entitlement_billing_period'),
-            'live_licenses' => $this->service->liveLicenses($plan)->count(),
+            'live_licenses' => $this->service->liveOrderCount($plan),
             // The product's other plans, to copy features from.
             'other_plans' => Plan::where('product', $plan->product)->whereKeyNot($plan->id)->orderBy('name')->get(['id', 'name']),
         ]);
@@ -252,10 +252,10 @@ class EntitlementController extends Controller
         return successResponse(__('message.updated-successfully'));
     }
 
-    /** Pushes the plan's current values to every live license already on it. */
+    /** Pushes the plan's current values to every live order already on it. */
     public function planApply(int $planId): JsonResponse
     {
-        $count = $this->service->applyPlanToLicenses(Plan::findOrFail($planId));
+        $count = $this->service->applyPlanToOrders(Plan::findOrFail($planId));
 
         return successResponse(__('message.entitlement_applied', ['count' => $count]));
     }

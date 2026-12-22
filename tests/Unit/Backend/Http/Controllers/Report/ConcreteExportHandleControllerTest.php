@@ -170,6 +170,44 @@ class ConcreteExportHandleControllerTest extends DBTestCase
         $this->assertContains($response->getStatusCode(), [200, 500]);
     }
 
+    public function test_order_export_has_the_same_values_as_the_list(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $product = \App\Model\Product\Product::factory()->create(['issues_license' => 1]);
+        $order = Order::factory()->create(['product' => $product->id, 'order_status' => 'executed']);
+        $subscription = \App\Model\Product\Subscription::factory()->create(['order_id' => $order->id, 'ends_at' => now()->subDay()]);
+        $code = 'EX'.strtoupper(uniqid());
+        \App\License\Models\License::create(['product_id' => $product->id, 'license_code' => $code, 'license_order_number' => $order->number, 'license_limit' => 2]);
+        \App\License\Models\Installation::create(['product_id' => $product->id, 'license_code' => $code, 'installation_domain' => 'one.test']);
+        $feature = \App\Model\Product\Entitlement::create(['code' => 'export_test_'.uniqid(), 'label' => 'Export test feature', 'type' => 'boolean', 'category' => 'Test']);
+        $seats = \App\Model\Product\Entitlement::create(['code' => 'export_seats_'.uniqid(), 'label' => 'Export seats', 'type' => 'number', 'category' => 'Test']);
+        $owner = \App\License\Models\License::where('license_code', $code)->firstOrFail();
+        resolve(\App\Services\EntitlementService::class)->setOverride($owner, $feature, '1', null);
+        resolve(\App\Services\EntitlementService::class)->setOverride($owner, $seats, '5', null);
+
+        $response = $this->controller->orderExports(
+            ['checkbox', 'number', 'kind', 'state', 'installs', 'renewal', 'features', 'action'],
+            ['order_no' => $order->number],
+            $this->user->email
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        Excel::matchByRegex();
+        Excel::assertStored('/orders_\d+_part1\.xlsx/', function (\App\Exports\OrderExport $export) use ($order): bool {
+            $this->assertSame(['Order No', 'Kind', 'State', 'Installs', 'Renewal', 'Features'], $export->headings());
+            $this->assertSame([[
+                'number' => $order->number,
+                'kind' => 'Self-Hosted',
+                'state' => 'Expired',
+                'installs' => '1 / 2',
+                'renewal' => 'Manual',
+                'features' => 'Export seats: 5; Export test feature', // limits first, then the ones switched on
+            ]], $export->collection()->values()->all());
+
+            return true;
+        });
+    }
+
     public function test_order_exports_returns_404_when_email_owner_not_found(): void
     {
         // If orders exist but email doesn't match any user
@@ -220,31 +258,6 @@ class ConcreteExportHandleControllerTest extends DBTestCase
     public function test_get_status_maps_unknown_to_partially_paid(): void
     {
         $this->assertEquals('partially paid', $this->controller->getStatus('anything_else'));
-    }
-
-    // -------------------------------------------------------------------------
-    // getAgents — pure string logic
-    // -------------------------------------------------------------------------
-
-    public function test_get_agents_returns_unlimited_when_license_is_zeros(): void
-    {
-        $order = \Mockery::mock(Order::class)->makePartial();
-        // substr(key, 12, 16) returns '0000' when key is exactly 16 chars
-        // and the last 4 characters are '0000'
-        $order->serial_key = '1234567890120000';
-
-        $result = $this->controller->getAgents($order);
-        $this->assertEquals('Unlimited', $result);
-    }
-
-    public function test_get_agents_returns_agent_count(): void
-    {
-        $order = \Mockery::mock(Order::class)->makePartial();
-        // 12 prefix chars + '0005' + more chars to make substr return 16 chars
-        $order->serial_key = '1234567890120005123456789012345';
-
-        $result = $this->controller->getAgents($order);
-        $this->assertIsInt($result);
     }
 
     // -------------------------------------------------------------------------

@@ -36,7 +36,7 @@ class ClientControllerTest extends LicenseTestCase
         $row = $json['data']['data'][0];
 
         $this->assertSame($user->id, $row['client_id']);
-        $this->assertSame('License SearchClient', $row['full_name']);
+        $this->assertSame("License SearchClient ({$email})", $row['full_name']);
         $this->assertSame($email, $row['email']);
     }
 

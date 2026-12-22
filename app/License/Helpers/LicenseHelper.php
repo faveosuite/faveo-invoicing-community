@@ -2,9 +2,7 @@
 
 namespace App\License\Helpers;
 
-use App\License\Models\LicenseReport;
 use DateTime;
-use Illuminate\Support\Facades\Auth;
 
 class LicenseHelper
 {
@@ -37,7 +35,7 @@ class LicenseHelper
             return false;
         }
 
-        return (bool) preg_match('/^[a-z0-9-.]+\.([a-z\.]{2,7}|localhost)$/', strtolower($url));
+        return (bool) preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/', strtolower($url));
     }
 
     public static function getRawDomain(?string $url): string
@@ -55,22 +53,53 @@ class LicenseHelper
     }
 
     /**
-     * Log an admin/system action to System Reports, attributed to the signed-in admin
-     * (none for automatic actions such as auto-bans, which then show as "System").
+     * The install address as it is stored everywhere: no scheme, www or trailing slash, path kept.
+     * "https://www.example.com/helpdesk/" → "example.com/helpdesk".
      */
-    public static function logAdminReport(string $reportText, int $reportStatus): void
+    public static function installationDomain(?string $url): string
     {
-        if ($reportText === '' || $reportText === '0') {
-            return;
+        if (in_array($url, [null, '', '0'], strict: true) || ! filter_var($url, FILTER_VALIDATE_URL)) {
+            return self::getRawDomain($url);
         }
 
-        LicenseReport::create([
-            'user_id' => Auth::id(),
-            'report_date_time' => now(),
-            'report_text' => $reportText,
-            'report_system' => 1,
-            'report_status' => $reportStatus,
-        ]);
+        $parsed = parse_url($url);
+
+        return str_ireplace('www.', '', $parsed['host'] ?? '').rtrim($parsed['path'] ?? '', '/');
+    }
+
+    /**
+     * A real internet domain is one place whatever IP its server has today. localhost, IP addresses
+     * and private names (.local, .test…) exist on many servers, so for those the IP tells them apart.
+     */
+    public static function isPublicDomain(?string $installationDomain): bool
+    {
+        $host = strtolower((string) parse_url('https://'.$installationDomain, PHP_URL_HOST));
+
+        return str_contains($host, '.') && ! filter_var($host, FILTER_VALIDATE_IP)
+            && ! preg_match('/\.(localhost|local|localdomain|test|example|invalid|internal|intranet|lan|home|corp|private|arpa)$/', $host);
+    }
+
+    /** The key that tells two places apart when counting installations against the limit. */
+    public static function installationPlace(?string $installationDomain, ?string $ip): string
+    {
+        return strtolower((string) $installationDomain).(self::isPublicDomain($installationDomain) ? '' : '|'.$ip);
+    }
+
+    /**
+     * Log an admin action on a license to the Activity Log, as the signed-in admin ("System" for
+     * automatic ones such as auto-bans). $message is plain text: the Activity Log shows HTML.
+     *
+     * @param  array<string, mixed>  $changes  ['old' => [...], 'attributes' => [...]]
+     */
+    public static function logAdminAction(string $event, string $message, array $changes = []): void
+    {
+        logActivity(e($message), $event, 'License', properties: $changes);
+    }
+
+    /** "license ABCD…, order 1234" — how a license is named in the Activity Log. */
+    public static function licenseName(?string $code, ?string $orderNumber): string
+    {
+        return 'license '.$code.($orderNumber ? ', order '.$orderNumber : '');
     }
 
     public static function formatClient(?string $licenseCode, ?string $clientEmail): string
@@ -93,19 +122,6 @@ class LicenseHelper
         }
 
         if (strtolower($status) === 'inactive') {
-            return 0;
-        }
-
-        return $status;
-    }
-
-    public static function successErrorFormatter(mixed $status): mixed
-    {
-        if (strtolower($status) === 'success') {
-            return 1;
-        }
-
-        if (strtolower($status) === 'error') {
             return 0;
         }
 

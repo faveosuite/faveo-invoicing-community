@@ -43,6 +43,7 @@ class LicenseModuleSeeder extends Seeder
             'notification_plugin_code' => 'This is a plugin license code. Please enter your %PRODUCT_TITLE% license code.',
             'notification_plugin_not_included' => 'Your license does not include the %PRODUCT_TITLE% plugin.',
             'notification_plugin_other_account' => 'This %PRODUCT_TITLE% license belongs to another account, so it can not be used on this helpdesk.',
+            'notification_installation_blocked' => 'This %PRODUCT_TITLE% installation on %ROOT_URL% has been blocked. Please contact support.',
         ]);
     }
 

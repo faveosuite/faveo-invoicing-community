@@ -5,6 +5,7 @@ namespace App\Model\Product;
 use App\License\Models\VersionCallback;
 use App\License\Models\VersionInstallation;
 use App\Model\Order\Order;
+use App\Services\ReleaseFiles;
 use App\Traits\SystemActivityLogsTrait;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Override;
 use Spatie\Activitylog\Models\Activity;
 
 /**
@@ -84,6 +86,26 @@ class ProductUpload extends Model
      * anything else (e.g. a stray 'rc' from the release API) would never be offered.
      */
     public const array RELEASE_TYPES = ['official', 'pre_release', 'beta'];
+
+    /** A version's zip goes with it, or when another zip replaces it, unless something else uses the zip. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::updated(function (self $upload): void {
+            if ($upload->wasChanged('file')) {
+                resolve(ReleaseFiles::class)->deleteUnused($upload->getPrevious()['file'] ?? null);
+            }
+        });
+        static::deleted(function (self $upload): void {
+            resolve(ReleaseFiles::class)->deleteUnused($upload->file);
+
+            // The product's current version was this one: back to the newest one left. GitHub products take theirs from GitHub.
+            $newest = self::where('product_id', $upload->product_id)->latest('id')->value('version');
+            Product::whereKey($upload->product_id)->where('version', $upload->version)
+                ->where(fn (Builder $query) => $query->whereNull('github_repository')->orWhere('github_repository', ''))
+                ->update(['version' => (string) $newest]);
+        });
+    }
 
     /**
      * Release types a customer on $channel may receive: beta also gets RC and

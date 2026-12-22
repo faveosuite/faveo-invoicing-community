@@ -26,7 +26,7 @@
 
             <div v-else class="client-container"
                  :class="{ 'flex flex-col gap-4 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start lg:gap-6': showAccountNav }">
-                <AccountNav v-if="showAccountNav" class="lg:sticky lg:top-0" />
+                <AccountNav v-if="showAccountNav" @click.capture="onMenuClick" class="lg:sticky lg:top-0" />
                 <div class="min-w-0">
                 <RouterLink v-if="route.meta?.back" :to="route.meta.back.to"
                             class="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-ink-3 no-underline hover:text-portal-header">
@@ -54,6 +54,7 @@ import { useNotification } from '@/core/composables/useNotification.js'
 import { useAlertStore } from '@/core/stores/alert.js'
 import { useCartStore } from '@/core/stores/cart.js'
 import { useAuthStore } from '@/core/stores/auth.js'
+import { usePageReload } from '@/core/composables/usePageReload.js'
 import { useBreadcrumb } from '@/core/composables/useBreadcrumb.js'
 import { useAnalyticsScripts } from '@/core/composables/useAnalyticsScripts.js'
 import DownloadTray from '../components/ui/DownloadTray.vue'
@@ -73,6 +74,7 @@ const alertStore = useAlertStore()
 const authStore = useAuthStore()
 const notification = reactive(useNotification())
 const { pageTitle } = useBreadcrumb()
+const { reloadKey, onMenuClick } = usePageReload()
 const { showTrial, showDemo, trialProductId, trialEnabled } = useOffers()
 
 const { isAccountPage } = useNavigation()
@@ -87,12 +89,12 @@ const toneClass = computed(() => ({
 // The routed page, with a loader while an async setup() resolves
 const PageView = defineComponent(() => () => h(RouterView, null, {
     default: ({ Component }) => h(Suspense, null, {
-        default: () => (Component ? h(Component) : null),
+        default: () => (Component ? h(Component, { key: reloadKey.value }) : null),
         fallback: () => h('div', { class: 'flex justify-center py-3' }, [h(ReuseLoader, { size: 40, color: 'var(--color-portal-header)' })]),
     }),
 }))
 
-watch(() => route.path, () => alertStore.unsetAlert())
+watch([() => route.path, reloadKey], () => alertStore.unsetAlert())
 
 // The server drops cart lines whose product/plan/price is gone; tell the customer.
 const cartStore = useCartStore()

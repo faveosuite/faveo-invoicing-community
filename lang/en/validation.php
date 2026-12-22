@@ -1034,6 +1034,9 @@ return [
         'client' => [
             'required' => 'The client field is required.',
         ],
+        'license_limit' => [
+            'required' => 'Enter how many installations are allowed (1 or more).',
+        ],
         'license_code' => [
             'required' => 'The license code field is required.',
         ],

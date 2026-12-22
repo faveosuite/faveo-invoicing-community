@@ -65,6 +65,14 @@
                 <action-button action="create" type="button" :loading="saving" :disabled="!!renewBlocked" :label="__('message.renew')" @click="submit" />
             </div>
         </div>
+
+        <AppModal :showModal="!!renewAgain" :onClose="() => (renewAgain = '')" classname="modal-md">
+            <template #title><h4>{{ __('message.renew_again_title') }}</h4></template>
+            <template #fields><p class="mb-0">{{ renewAgain }}</p></template>
+            <template #controls>
+                <action-button action="create" type="button" :loading="saving" :label="__('message.renew_again')" @click="submit(true)" />
+            </template>
+        </AppModal>
     </div>
 </template>
 
@@ -77,9 +85,11 @@ import { errorHandler, successHandler } from '@/helpers/responseHandler.js'
 import { extractId } from '@/helpers/formUtils.js'
 import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import { useFormKey } from '@/core/composables/useFormKey'
 
 const COMPONENT = 'orders-renew'
 const baseUrl = useBaseUrl()
+const once = useFormKey()
 
 const router = useRouter()
 const route  = useRoute()
@@ -91,6 +101,8 @@ const productId = ref(null)
 const currencySymbol = ref('')
 // Why this order can't be renewed now (OrderPolicy::adminRenew via /order/{id}); the server refuses too.
 const renewBlocked = ref('')
+// Renewed in the last 24 hours: the server's message, shown for the admin to confirm.
+const renewAgain = ref('')
 
 const form = reactive({
     plan:           null,
@@ -162,7 +174,7 @@ async function fetchCost(planId) {
     }
 }
 
-async function submit() {
+async function submit(again = false) {
     const planId = extractId(form.plan)
 
     const errs = {}
@@ -177,13 +189,16 @@ async function submit() {
             plan:           planId,
             payment_method: form.payment_method,
             cost:           form.cost,
-        })
+            ...(again === true && { renew_again: true }),
+        }, once)
+        renewAgain.value = ''
         successHandler(res, COMPONENT)
-        setTimeout(() => router.push('/orders'), 2000)
+        setTimeout(() => router.push('/orders'), 2000) // the button stays off until then: it is renewed
     } catch (e) {
-        errorHandler(e, COMPONENT, { setErrors })
-    } finally {
         saving.value = false
+        renewAgain.value = ''
+        if (e.response?.data?.data?.confirm_renew_again) renewAgain.value = e.response.data.message
+        else errorHandler(e, COMPONENT, { setErrors })
     }
 }
 </script>

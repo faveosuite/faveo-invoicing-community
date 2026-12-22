@@ -517,6 +517,26 @@ class ExtendedBaseInvoiceControllerTest extends DBTestCase
         $this->assertDatabaseHas('invoices', ['id' => $invoice->id, 'status' => 'success']);
     }
 
+    public function test_paying_an_invoice_from_credit_fulfils_it_like_any_other_payment(): void
+    {
+        $this->getLoggedInUser('admin');
+        $client = User::factory()->create(['role' => 'user', 'email' => 'credit-fulfil-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $client->id, 'grand_total' => 100.0, 'currency' => 'USD', 'status' => 'pending']);
+        (new CreditBalanceService)->grant($client->id, 'USD', 100.0, CreditTransaction::TYPE_OVERPAYMENT);
+        $this->mock(\App\Services\Payment\PostPaymentService::class)
+            ->shouldReceive('handle')->once()
+            ->withArgs(fn (Invoice $paid, string $method): bool => $paid->id === $invoice->id && $method === 'Credit Balance')
+            ->andReturn([]);
+
+        // Half, then the rest: only the payment that settles it fulfils it.
+        foreach ([40, 60] as $amount) {
+            $this->postJson("/newMultiplePayment/receive/{$client->id}", [
+                'payment_date' => '2025-06-01', 'payment_method' => 'Credit Balance', 'totalAmt' => $amount,
+                'invoiceChecked' => [$invoice->id], 'invoiceAmount' => [$amount], 'currency' => 'USD',
+            ])->assertOk();
+        }
+    }
+
     public function test_post_new_multiple_payment_with_credit_balance_method_fails_without_credit(): void
     {
         $this->getLoggedInUser('admin');

@@ -72,7 +72,7 @@ describe('ProductIndex.vue', () => {
         const dt = wrapper.find('data-table-stub')
         expect(dt.exists()).toBe(true)
         const columns = wrapper.vm.columns
-        expect(columns).toEqual(['select', 'name', 'image', 'group', 'action'])
+        expect(columns).toEqual(['select', 'name', 'image', 'group', 'kind', 'store', 'action'])
     })
 })
 

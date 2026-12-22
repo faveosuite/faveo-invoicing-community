@@ -118,26 +118,39 @@ class EntitlementSalesService
         $controller = new InvoiceController;
         $tax = $controller->calculateTax((int) $order->product, (string) $user->state, (string) $user->country);
 
-        return DB::transaction(function () use ($order, $item, $quantity, $quote, $user, $controller, $tax): Invoice {
+        $total = rounding($controller->calculateTotal((string) $tax['value'], $quote['amount']));
+        $metadata = [
+            'type' => self::INVOICE_TYPE,
+            'order_id' => $order->id,
+            'entitlement_id' => $item->id,
+            'quantity' => $quantity,
+            'unit_price' => $quote['unit_price'],
+            'renew_unit_price' => $quote['renew_unit_price'],
+            'period_id' => $quote['period_id'],
+            // The term the amount was prorated for: fulfil() checks it still holds.
+            'plan_id' => $quote['plan_id'],
+            'ends_at' => $quote['ends_at'],
+        ];
+
+        return DB::transaction(function () use ($order, $item, $quantity, $quote, $user, $controller, $tax, $total, $metadata): Invoice {
+            Order::whereKey($order->id)->lockForUpdate()->first();
+
+            // The same purchase already waiting to be paid, at the same price: pay that one.
+            $open = $order->invoices()->where('invoices.status', 'pending')->where('invoices.metadata->type', self::INVOICE_TYPE)
+                ->where('invoices.metadata->entitlement_id', $item->id)->latest('invoices.id')->get()
+                ->first(fn (Invoice $i): bool => $i->metadata == $metadata && (float) $i->grand_total === (float) $total && $i->currency === $quote['currency']); // == : key order and 10 / 10.0 differ after JSON
+            if ($open instanceof Invoice) {
+                return $open;
+            }
+
             $invoice = Invoice::create([
                 'user_id' => $user->id,
                 'number' => random_int(11111111, 99999999),
                 'date' => Date::now(),
-                'grand_total' => rounding($controller->calculateTotal((string) $tax['value'], $quote['amount'])),
+                'grand_total' => $total,
                 'currency' => $quote['currency'],
                 'status' => 'pending',
-                'metadata' => [
-                    'type' => self::INVOICE_TYPE,
-                    'order_id' => $order->id,
-                    'entitlement_id' => $item->id,
-                    'quantity' => $quantity,
-                    'unit_price' => $quote['unit_price'],
-                    'renew_unit_price' => $quote['renew_unit_price'],
-                    'period_id' => $quote['period_id'],
-                    // The term the amount was prorated for: fulfil() checks it still holds.
-                    'plan_id' => $quote['plan_id'],
-                    'ends_at' => $quote['ends_at'],
-                ],
+                'metadata' => $metadata,
             ]);
 
             $controller->createInvoiceItemsByAdmin(

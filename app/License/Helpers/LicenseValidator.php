@@ -287,7 +287,7 @@ class LicenseValidator
      * Verify script signature received from user's script.
      * Original: hash('sha256', gmdate('Y-m-d') . $root_url . $client_email . $license_code . $product_id . implode('', $root_ips_array)).
      */
-    public function verifyScriptSignature(?string $license_signature, string $product_id, ?string $root_url, ?string $client_email, ?string $license_code): bool
+    public function verifyScriptSignature(?string $license_signature, string $product_id, ?string $root_url, ?string $client_email, ?string $license_code, ?string $day = null): bool
     {
         if (in_array($license_signature, [null, '', '0'], strict: true)) {
             return false;
@@ -301,7 +301,7 @@ class LicenseValidator
             return false;
         }
 
-        $expected = hash('sha256', gmdate('Y-m-d').$root_url.$client_email.$license_code.$product_id.implode('', $rootIps));
+        $expected = hash('sha256', ($day ?? gmdate('Y-m-d')).$root_url.$client_email.$license_code.$product_id.implode('', $rootIps));
 
         return hash_equals($expected, $license_signature);
     }
@@ -375,7 +375,7 @@ class LicenseValidator
      * Verify AFU (Auto Faveo Updater) script signature.
      * Original: hash('sha256', gmdate('Y-m-d') . $product_id . $product_key . implode('', $root_ips_array)).
      */
-    public function verifyAfuScriptSignature(?string $script_signature, string $product_id, ?string $product_key): bool
+    public function verifyAfuScriptSignature(?string $script_signature, string $product_id, ?string $product_key, ?string $day = null): bool
     {
         if (in_array($script_signature, [null, '', '0'], strict: true)) {
             return false;
@@ -389,7 +389,7 @@ class LicenseValidator
             return false;
         }
 
-        $expected = hash('sha256', gmdate('Y-m-d').$product_id.$product_key.implode('', $rootIps));
+        $expected = hash('sha256', ($day ?? gmdate('Y-m-d')).$product_id.$product_key.implode('', $rootIps));
 
         return hash_equals($expected, $script_signature);
     }

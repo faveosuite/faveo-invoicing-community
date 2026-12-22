@@ -191,6 +191,9 @@ class CartItem extends Model
             if (! $item->canBeSoldOn($this->plan) || $price === null) {
                 continue;
             }
+            if ($item->type === 'boolean' && $planValues->has($item->id) && $item->cast($planValues[$item->id] ?? $item->default_value) === true) {
+                continue; // the plan already switches it on: paying would buy nothing
+            }
             $included = $item->type === 'number' && $planValues->has($item->id) ? (int) $planValues[$item->id] : null;
             $min = $item->code === EntitlementService::AGENTS && $included === 0 ? 1 : 0;
             $rows[] = [

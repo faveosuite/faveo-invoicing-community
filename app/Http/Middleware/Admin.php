@@ -33,7 +33,6 @@ class Admin
      */
     public function handle($request, Closure $next)
     {
-        $defaulturl = DefaultPage::value('page_url');
         /** @var User $authUser */
         $authUser = Auth::user();
         if ($authUser->role == 'admin') {
@@ -46,7 +45,7 @@ class Admin
                 return redirect($url);
             }
 
-            return redirect($defaulturl);
+            return redirect(DefaultPage::landingUrl());
         }
 
         Auth::logout();

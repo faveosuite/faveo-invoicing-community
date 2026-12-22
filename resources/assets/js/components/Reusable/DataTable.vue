@@ -24,7 +24,7 @@
 
       <div
           v-if="isFilterable || $slots['table-tools'] || $slots['bulk-actions'] || toolbarPager"
-          class="d-flex align-items-center gap-2 ms-auto"
+          class="d-flex flex-wrap align-items-center gap-2 ms-auto"
           :class="{ 'flex-grow-1': toolbarPager }"
       >
         <slot name="bulk-actions" />
@@ -53,11 +53,11 @@
             name="table_search"
             autocomplete="off"
             spellcheck="false"
-            :aria-label="__('message.search_placeholder')"
+            :aria-label="option.searchPlaceholder || __('message.search_placeholder')"
             class="form-control globe-search"
             v-model="searchStr"
             @keyup.enter="onSearch"
-            :placeholder="__('message.search_placeholder')"
+            :placeholder="option.searchPlaceholder || __('message.search_placeholder')"
         />
         <!-- option.toolbarPager: the page's tools, then "11 - 20 of 34" and ‹ ›, pushed to the far end -->
         <div v-if="toolbarPager" class="d-flex align-items-center gap-2 ms-auto">

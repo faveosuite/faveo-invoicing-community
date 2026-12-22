@@ -295,7 +295,7 @@ class OrderControllerTest extends DBTestCase
         $row = collect($this->getJson('/orders?order_no='.$order->number)->json('data.data'))->firstWhere('id', $order->id);
 
         $this->assertNotNull($row);
-        $this->assertSame('Terminated', $row['order_status']);
+        $this->assertSame('terminated', $row['state']);
         $this->assertFalse($row['can_renew']);
     }
 
@@ -401,20 +401,33 @@ class OrderControllerTest extends DBTestCase
         return [$order, $ids];
     }
 
-    public function test_get_order_lists_the_live_installs_with_last_seen_from_the_log(): void
+    public function test_get_order_lists_the_live_installs_with_their_own_version_and_last_check_in(): void
     {
         $this->getLoggedInUser('admin');
-        [$order] = $this->orderWithInstalls([['10.0.0.1', 'old.example.com', null], ['10.0.0.2', 'new.example.com', null]]);
-        InstallationLog::create(['license_code' => $order->serial_key, 'installation_ip' => '10.0.0.1', 'installation_last_active_date' => now()->subDays(30)]);
-        InstallationLog::create(['license_code' => $order->serial_key, 'installation_ip' => '10.0.0.2', 'version_number' => 'v9.2.1', 'installation_last_active_date' => now()->subDay()]);
+        // Two sites on one server: each keeps its own version and date
+        [$order, [$old, $new]] = $this->orderWithInstalls([['10.0.0.1', 'old.example.com', null], ['10.0.0.1', 'new.example.com', null]]);
+        Installation::whereKey($old)->update(['version' => 'v9.1.0', 'last_check_in' => now()->subDays(30)]);
+        Installation::whereKey($new)->update(['version' => 'v9.2.1', 'last_check_in' => now()->subDay()]);
         // Seen once but no longer installed: history only, not a current install
         InstallationLog::create(['license_code' => $order->serial_key, 'installation_ip' => '10.0.0.9', 'installation_last_active_date' => now()]);
 
-        $installs = $this->getJson('/order/'.$order->id)->assertOk()->json('data.installations');
+        $data = $this->getJson('/order/'.$order->id)->assertOk()->json('data');
 
-        $this->assertSame(['new.example.com', 'old.example.com'], array_column($installs, 'domain'));
-        $this->assertSame([true, false], array_column($installs, 'active'));
-        $this->assertSame('v9.2.1', $installs[0]['version']);
+        $this->assertSame(['new.example.com', 'old.example.com'], array_column($data['installations'], 'domain'));
+        $this->assertSame(['active', 'inactive'], array_column($data['installations'], 'status'));
+        $this->assertSame(['v9.2.1', 'v9.1.0'], array_column($data['installations'], 'version'));
+        $this->assertSame(7, $data['installation_inactive_days']);
+    }
+
+    public function test_a_customer_cannot_remove_an_installation_an_admin_blocked(): void
+    {
+        [$order, [$blocked]] = $this->orderWithInstalls([['10.0.0.1', 'a.example.com', null]]);
+        Installation::whereKey($blocked)->update(['installation_status' => 0]);
+
+        $this->assertNull($order->removeInstall($blocked, evenBlocked: false));
+        $this->assertTrue(Installation::whereKey($blocked)->exists());
+        $this->assertNotNull($order->removeInstall($blocked)); // the admin can
+        $this->assertFalse(Installation::whereKey($blocked)->exists());
     }
 
     public function test_admin_and_client_count_the_same_installs(): void
@@ -643,11 +656,11 @@ class OrderControllerTest extends DBTestCase
             ->assertJson(['success' => true]);
     }
 
-    public function test_get_orders_with_order_status_sort_returns_200(): void
+    public function test_get_orders_with_order_date_sort_returns_200(): void
     {
         $this->getLoggedInUser('admin');
 
-        $response = $this->getJson('/orders?sort-field=order_status&sort-order=asc');
+        $response = $this->getJson('/orders?sort-field=created_at&sort-order=asc');
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);

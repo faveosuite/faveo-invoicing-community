@@ -255,6 +255,53 @@ class Subscription extends Model
     }
 
     /**
+     * How the next renewal is collected, as the admin order list shows it: 'auto' (charged to the
+     * saved method), 'paused' (the customer chose auto, but an admin switch is off: pay links
+     * meanwhile), 'manual' (the customer pays a link), or null when there is nothing to renew.
+     *
+     * @return 'auto'|'paused'|'manual'|null
+     */
+    public function renewalMode(): ?string
+    {
+        return match (true) {
+            ! $this->canRenew() => null,
+            $this->collection !== 'auto' => 'manual',
+            $this->autoCollectionPaused() => 'paused',
+            default => 'auto',
+        };
+    }
+
+    /**
+     * Same rule as renewalMode(), as a query: the switches are read once, then matched on the
+     * gateway of each subscription's saved method (a missing method falls back to the main switch,
+     * as autoCollectionPaused() does).
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Subscription>  $query
+     */
+    public function scopeRenewalMode(\Illuminate\Database\Eloquent\Builder $query, string $mode): void
+    {
+        if ($mode === 'manual') {
+            $query->where(fn ($q) => $q->whereNull('subscriptions.collection')->orWhere('subscriptions.collection', '!=', 'auto'));
+
+            return;
+        }
+
+        $query->where('subscriptions.collection', 'auto');
+        $mainSwitchOn = (bool) Setting::find(1)?->autorenewal_status;
+        $offGateways = \App\Billing\Payments\PaymentMethod::query()->distinct()->pluck('gateway')
+            ->reject(fn ($gateway): bool => StatusSetting::autoRenewalEnabledFor((string) $gateway))->values()->all();
+        $offMethods = \App\Billing\Payments\PaymentMethod::whereIn('gateway', $offGateways)->select('id');
+
+        match (true) {
+            // With the main switch off, every gateway is off: all of them are paused.
+            $mode === 'paused' => $mainSwitchOn ? $query->whereIn('subscriptions.payment_method_id', $offMethods) : null,
+            $mode === 'auto' && $mainSwitchOn => $query->where(fn ($q) => $q->whereNull('subscriptions.payment_method_id')
+                ->orWhereNotIn('subscriptions.payment_method_id', $offMethods)),
+            default => $query->whereRaw('0 = 1'),
+        };
+    }
+
+    /**
      * The customer chose auto-renewal, but the admin has it off (everywhere, or for the gateway of the saved
      * method). Renewals go out as pay links meanwhile; the customer's choice stays and charging resumes when
      * the switch is back on.

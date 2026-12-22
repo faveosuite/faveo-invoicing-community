@@ -29,8 +29,8 @@ final class EmailCatalog
         'two_factor_changed' => ['group' => 'account', 'to' => 'customer', 'required' => true, 'subject' => 'Two-step verification was turned {{state}}', 'placeholders' => ['state', 'date']],
         'account_locked' => ['group' => 'account', 'to' => 'customer', 'required' => true, 'subject' => 'Sign-in to your account is paused', 'placeholders' => ['minutes', 'url']],
         'account_deleted' => ['group' => 'account', 'to' => 'customer', 'required' => false, 'subject' => 'Your {{app_name}} account was closed', 'placeholders' => []],
-        'sales_manager_email' => ['group' => 'account', 'to' => 'customer', 'required' => false, 'subject' => 'Meet your {{app_name}} sales manager', 'placeholders' => ['manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype']],
-        'account_manager_email' => ['group' => 'account', 'to' => 'customer', 'required' => false, 'subject' => 'Meet your {{app_name}} account manager', 'placeholders' => ['manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype']],
+        'sales_manager_email' => ['group' => 'account', 'to' => 'customer', 'required' => false, 'subject' => 'Meet your {{app_name}} sales manager', 'placeholders' => ['manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype', 'manager_teams']],
+        'account_manager_email' => ['group' => 'account', 'to' => 'customer', 'required' => false, 'subject' => 'Meet your {{app_name}} account manager', 'placeholders' => ['manager_first_name', 'manager_last_name', 'manager_email', 'manager_code', 'manager_mobile', 'manager_skype', 'manager_teams']],
         'new_signup' => ['group' => 'account', 'to' => 'admin', 'required' => false, 'subject' => 'New registration for {{app_name}}', 'placeholders' => ['email', 'details', 'url']],
 
         // Orders and licenses

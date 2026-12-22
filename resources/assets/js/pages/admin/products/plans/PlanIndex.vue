@@ -7,23 +7,58 @@
                     {{ __('message.plans') }}
                     <ToolTip :message="__('message.pricing_list_help')" size="small" />
                 </h4>
+                <div class="card-tools">
+                    <button type="button" class="btn btn-tool" v-tooltip="__('message.filter')" :aria-label="__('message.filter')" @click="showFilter = !showFilter">
+                        <i class="fas fa-filter"></i>
+                    </button>
+                </div>
             </div>
             <div class="card-body">
-                <DataTable :url="apiUrl" :dataColumns="columns" :option="tableOptions" />
+                <TableFilter v-if="showFilter" @apply="applyFilters" @reset="resetFilters">
+                    <div class="col-md-4">
+                        <DynamicSelect name="group" :label="__('message.group')" apiEndpoint="/dependency/product-groups" dataKey="product_groups" :value="form.group" :onChange="v => form.group = v" />
+                    </div>
+                    <div class="col-md-4">
+                        <DynamicSelect name="sale" :label="__('message.pricing_billing_options')" :elements="SALE" :searchable="false" :value="form.sale" :onChange="v => form.sale = v" />
+                    </div>
+                    <div class="col-md-4">
+                        <DynamicSelect name="currency" :label="__('message.currency')" apiEndpoint="/dependency/currencies" dataKey="currencies" :value="form.currency" :onChange="v => form.currency = v" />
+                    </div>
+                </TableFilter>
+
+                <DataTable ref="dtRef" :url="apiUrl" :dataColumns="columns" :option="tableOptions">
+                    <template #table-tools>
+                        <ColumnSelector entityType="plans" :pinStart="[]" :labels="tableOptions.headings" componentName="plans-index" @change="onColumnsChange" />
+                    </template>
+                </DataTable>
             </div>
         </div>
     </div>
 </template>
 
 <script setup>
-import { h, reactive } from 'vue'
+import { h, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import ToolTip from '@/components/Reusable/Tooltip.vue'
+import ColumnSelector from '@/components/Reusable/ColumnSelector.vue'
+import TableFilter from '@/components/Reusable/TableFilter.vue'
+import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
+import { useTableFilters } from '@/core/composables/useTableFilters'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
 
 // One row per product: what it sells (its billing options), in which currencies, and what needs fixing.
 const apiUrl = '/pricing/products'
-const columns = ['name', 'group', 'terms', 'currencies', 'warnings', 'action']
+const dtRef = ref(null)
+const SALE = [{ id: 'on', name: __('message.pricing_on_sale') }, { id: 'off', name: __('message.pricing_off_sale_state') }]
+const { showFilter, form, filters, applyFilters, resetFilters } = useTableFilters(dtRef, ['group', 'sale', 'currency'])
+
+// Same names as this list's report_columns, so the column picker's choice is used as is
+const DEFAULT_COLUMNS = ['name', 'group', 'terms', 'currencies', 'warnings', 'action']
+const columns = ref([...DEFAULT_COLUMNS])
+
+function onColumnsChange(keys) {
+    columns.value = keys.length ? keys : [...DEFAULT_COLUMNS]
+}
 
 const badge = t => h('span', {
     class: ['badge me-1', t.status ? (t.is_trial ? 'bg-info' : 'bg-success') : 'bg-light text-muted border'],
@@ -52,6 +87,6 @@ const tableOptions = reactive({
     },
     sortable: [],
     filterable: true,
-    requestAdapter: makeRequestAdapter('name'),
+    requestAdapter: makeRequestAdapter('name', filters),
 })
 </script>

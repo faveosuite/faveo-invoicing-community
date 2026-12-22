@@ -21,7 +21,10 @@ describe('LicensesIndex.vue', () => {
         wrapper = mount(LicensesIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['AppAlert', 'DataTable', 'ColumnSelector', 'table-actions', 'inline-loader', 'action-button', 'delete-modal'],
+                stubs: {
+                    AppAlert: true, ColumnSelector: true, 'table-actions': true, 'action-button': true,
+                    DataTable: { template: '<data-table-stub />', methods: { refresh() {} } },
+                },
                 directives: { tooltip: () => {} },
             },
         })
@@ -41,7 +44,7 @@ describe('LicensesIndex.vue', () => {
     })
 
     it('renders a link to the create license page', () => {
-        const link = wrapper.find('a')
+        const link = wrapper.find('.card-tools a')
         expect(link.exists()).toBeTruthy()
     })
 
@@ -59,10 +62,8 @@ describe('LicensesIndex.vue', () => {
 
     it('defines all expected default columns', () => {
         const expected = [
-            'license_code', 'client_email', 'product_title', 'license_order_number',
-            'license_domain', 'license_ip', 'license_date', 'installation_counts',
-            'call_backs_count', 'latest_call_backs', 'license_limit', 'license_expire_date',
-            'license_status', 'actions'
+            'license_code', 'client_email', 'product_title', 'license_order_number', 'installation_counts',
+            'latest_call_backs', 'license_expire_date', 'license_status', 'actions'
         ]
         expected.forEach(col => {
             expect(wrapper.vm.dataColumns).toContain(col)
@@ -91,10 +92,12 @@ describe('LicensesIndex.vue', () => {
         expect(wrapper.vm.options.filterable).toContain('product_title')
     })
 
-    it('columnLabels contains expected keys', () => {
-        expect(wrapper.vm.columnLabels).toHaveProperty('license_code')
-        expect(wrapper.vm.columnLabels).toHaveProperty('client_email')
-        expect(wrapper.vm.columnLabels).toHaveProperty('license_status')
+    it('sends only the chosen filters, and reset clears them', () => {
+        wrapper.vm.form.status = { id: 'expired', name: 'Expired' }
+        wrapper.vm.apply()
+        expect(wrapper.vm.filters).toEqual({ status: 'expired' })
+        wrapper.vm.reset()
+        expect(wrapper.vm.filters).toEqual({})
     })
 
     it('endPoint contains viewLicenses', () => {
@@ -151,8 +154,8 @@ describe('LicensesIndex.vue', () => {
         expect(wrapper.vm.options.templates.latest_call_backs(null, { latest_call_backs: null })).toBe('—')
     })
 
-    it('template license_expire_date returns em dash when null', () => {
-        expect(wrapper.vm.options.templates.license_expire_date(null, { license_expire_date: null })).toBe('—')
+    it('template license_expire_date says never when there is no end', () => {
+        expect(wrapper.vm.options.templates.license_expire_date(null, { license_expire_date: null })).toBe('never')
     })
 
     it('template license_expire_date returns value when present', () => {
@@ -196,7 +199,7 @@ describe('LicensesIndex.vue', () => {
     it('template license_domain returns anchor when present', () => {
         const result = wrapper.vm.options.templates.license_domain(null, { license_domain: 'example.com' })
         expect(result).toBeTruthy()
-        expect(result.props.href).toContain('example.com')
+        expect(result.children[0].children[0].props.href).toContain('example.com')
     })
 
     it('template license_status returns success badge for truthy status', () => {
@@ -226,5 +229,12 @@ describe('LicensesIndex.vue', () => {
         expect(wrapper.vm.options.headings.product_title).toBe('product')
         expect(wrapper.vm.options.headings.license_status).toBe('status')
         expect(wrapper.vm.options.headings.actions).toBe('actions')
+    })
+
+    it('shows an ended license as expired, no limit as unlimited, and one link per domain', () => {
+        const t = wrapper.vm.options.templates
+        expect(t.license_status(null, { license_status: 1, license_expired: true }).children).toBe('expired')
+        expect(t.installation_counts(null, { installation_counts: 1, license_limit: 0 })).toBe('installs_used')
+        expect(t.license_domain(null, { license_domain: 'a.com, b.com' }).children.map(d => d.children[0].props.href)).toEqual(['https://a.com', 'https://b.com'])
     })
 })

@@ -2,12 +2,12 @@
 
 namespace App\License\tests\Backend\Services;
 
-use App\License\Models\LicenseReport;
 use App\License\Models\LicenseSecuritySetting;
 use App\License\Services\BannedHostService;
 use App\License\tests\Backend\LicenseTestCase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use Spatie\Activitylog\Models\Activity;
 
 class BannedHostServiceTest extends LicenseTestCase
 {
@@ -51,10 +51,10 @@ class BannedHostServiceTest extends LicenseTestCase
         }
 
         $this->assertDatabaseHas('license_banned_hosts', ['banned_host_ip' => '203.0.113.6']);
-        // The ban shows in System Reports (once, not on every later failure).
+        // The ban shows in the Activity Log (once, not on every later failure).
         $service->recordFailedLicensing('203.0.113.6');
-        $this->assertSame(1, LicenseReport::where('report_system', 1)
-            ->where('report_text', 'like', 'Host 203.0.113.6 auto-banned%')->count());
+        $this->assertSame(1, Activity::where('log_name', 'License')
+            ->where('description', 'like', 'Host 203.0.113.6 auto-banned%')->count());
     }
 
     #[Test]

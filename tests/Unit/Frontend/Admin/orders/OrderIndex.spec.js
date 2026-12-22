@@ -23,12 +23,14 @@ describe('OrderIndex.vue', () => {
                 plugins: [createTestingPinia()],
                 stubs: [
                     'AppAlert', 'DataTable', 'DeleteModal', 'OrderFilter',
-                    'ColumnSelector', 'OrderTableActions', 'inline-loader', 'loader',
+                    'ColumnSelector', 'OrderFeaturesModal', 'OrderTableActions', 'inline-loader', 'loader',
                 ],
             },
         })
         wrapper.vm.dtRef = { refresh: jest.fn() }
     })
+
+    afterEach(() => localStorage.clear())
 
     it('is a vue instance', () => {
         expect(wrapper.exists()).toBeTruthy()
@@ -150,18 +152,16 @@ describe('OrderIndex.vue', () => {
     it('onColumnsChange falls back to DEFAULT_COLUMNS when all keys are unknown', () => {
         wrapper.vm.onColumnsChange(['unknown_key'])
         expect(wrapper.vm.columns).toEqual([
-            'select', 'client', 'email', 'mobile', 'country', 'number', 'order_status',
-            'product_name', 'group', 'plan', 'version', 'agents', 'status', 'order_date',
-            'update_ends_at', 'action',
+            'select', 'number', 'client', 'product_name', 'kind', 'state',
+            'update_ends_at', 'renewal', 'installs', 'features', 'action',
         ])
     })
 
     it('onColumnsChange falls back to DEFAULT_COLUMNS when called with empty array', () => {
         wrapper.vm.onColumnsChange([])
         expect(wrapper.vm.columns).toEqual([
-            'select', 'client', 'email', 'mobile', 'country', 'number', 'order_status',
-            'product_name', 'group', 'plan', 'version', 'agents', 'status', 'order_date',
-            'update_ends_at', 'action',
+            'select', 'number', 'client', 'product_name', 'kind', 'state',
+            'update_ends_at', 'renewal', 'installs', 'features', 'action',
         ])
     })
 
@@ -172,8 +172,9 @@ describe('OrderIndex.vue', () => {
             expect(tpl().client(null, {})).toBe('—')
         })
 
-        it('client returns — when user has no name or id', () => {
-            expect(tpl().client(null, { user: {} })).toBe('—')
+        it('client shows only the name (email has its own column)', () => {
+            const vnode = tpl().client(null, { user: { id: 5, first_name: 'John', last_name: 'Doe', email: 'j@d.test' } })
+            expect(JSON.stringify(vnode)).not.toContain('j@d.test')
         })
 
         it('client renders a RouterLink when user has name and id', () => {
@@ -222,8 +223,30 @@ describe('OrderIndex.vue', () => {
             expect(tpl().product_name(null, {})).toBe('—')
         })
 
-        it('product_name returns plain text when name exists but no id', () => {
-            expect(tpl().product_name(null, { product_name: 'MyProduct' })).toBe('MyProduct')
+        it('product_name shows only the product (plan has its own column)', () => {
+            expect(tpl().product_name(null, { product_name: 'MyProduct', plan: 'Yearly' })).toBe('MyProduct')
+        })
+
+        it('state shows the state, a trial badge and the cancel date', () => {
+            const vnode = tpl().state(null, { state: 'past_due', is_trial: true, cancel_at: '2027-01-31' })
+            expect(vnode.children[0].children).toBe('message.billing_status_past_due')
+            expect(vnode.children[1].children).toBe('message.order_trial')
+            expect(vnode.children[2].children).toBe('message.order_cancels_on')
+        })
+
+        it('renewal returns — when there is nothing to renew', () => {
+            expect(tpl().renewal(null, { renewal: null })).toBe('—')
+        })
+
+        it('installs shows used of limit, no limit, or the cloud domain', () => {
+            expect(tpl().installs(null, { installs: { used: 1, limit: 3 } }).children).toBe('1 / 3')
+            expect(tpl().installs(null, { installs: { used: 2, limit: 0 } })).toBe('message.order_installs_no_limit')
+            expect(tpl().installs(null, { installs: null, domain: 'acme.example.com' })).toBe('acme.example.com')
+            expect(tpl().installs(null, { installs: null, domain: null })).toBe('—')
+        })
+
+        it('installs marks an order whose slots are all used', () => {
+            expect(tpl().installs(null, { installs: { used: 2, limit: 2 } }).props.class).toContain('text-danger')
         })
 
         it('group returns — when no group', () => {
@@ -243,12 +266,20 @@ describe('OrderIndex.vue', () => {
             expect(vnode.children[0].children).toBe('3.0.0')
         })
 
-        it('agents returns — when agents is null', () => {
-            expect(tpl().agents(null, {})).toBe('—')
-        })
-
-        it('agents returns count when present', () => {
-            expect(tpl().agents(null, { agents: 10 })).toBe(10)
+        it('features shows the first few as chips (name bold, value normal), and "+N more" opens all of them', () => {
+            expect(tpl().features(null, { features: { top: [], count: 0 } })).toBe('—')
+            const top = [{ label: 'Agents', value: '10' }, { label: 'Chat', value: null }, { label: 'Updates', value: 'until 2027-01-01' }]
+            const row = { id: 7, number: 'ORD-7', features: { top, count: 5 } }
+            const vnode = tpl().features(null, row)
+            const agents = vnode.children[0]
+            expect(agents.children[0].props.class).toBe('fw-bold')
+            expect(agents.children[0].children).toBe('Agents')
+            expect(agents.children[1]).toBe(' 10')
+            expect(vnode.children[1].children[1]).toBe(null) // on: just the name
+            expect(vnode.children[3].children).toBe('message.order_features_more')
+            vnode.children[3].props.onClick()
+            expect(wrapper.vm.featuresOrder).toEqual(row)
+            expect(tpl().features(null, { features: { top: [{ label: 'Chat', value: null }], count: 1 } }).children[1]).toBe(null) // nothing more
         })
 
         it('order_date returns — when not set', () => {
@@ -263,8 +294,10 @@ describe('OrderIndex.vue', () => {
             expect(tpl().update_ends_at(null, {})).toBe('—')
         })
 
-        it('update_ends_at formats date when present', () => {
-            expect(tpl().update_ends_at(null, { update_ends_at: '2025-12-31' })).toBe('2025-12-31')
+        it('update_ends_at shows the date and that it ended', () => {
+            const vnode = tpl().update_ends_at(null, { update_ends_at: '2025-12-31' })
+            expect(vnode.children[0]).toBe('2025-12-31')
+            expect(vnode.children[1].children).toBe('message.order_date_ended')
         })
     })
 
@@ -306,5 +339,10 @@ describe('OrderIndex.vue', () => {
             const result = adapt({ orderBy: 'number', ascending: true, query: '', page: 1, limit: 10 })
             expect(result.status).toBe('active')
         })
+
+    })
+
+    it('shows the Features column by default, before Actions', () => {
+        expect(wrapper.vm.columns.slice(-2)).toEqual(['features', 'action'])
     })
 })

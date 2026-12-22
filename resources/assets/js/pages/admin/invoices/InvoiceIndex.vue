@@ -270,7 +270,7 @@ const tableOptions = reactive({
             return h('span', { class: badgeClass }, row.status)
         },
         type:         (f, row) => invoiceTypeBadge(row.type),
-        action:       (f, row) => h(InvoiceTableActions, { invoiceId: row.id, isExecuted: !!row.is_executed, isPaid: ['Paid', 'Success'].includes(row.status), showDelete: true }),
+        action:       (f, row) => h(InvoiceTableActions, { invoiceId: row.id, userId: row.user?.id, isExecuted: !!row.is_executed, isPaid: ['Paid', 'Success'].includes(row.status), showDelete: true }),
     },
 
     sortable: ['user', 'email', 'mobile', 'country', 'number', 'date', 'grand_total', 'status'],

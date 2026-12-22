@@ -63,4 +63,12 @@ describe('SystemSettings.vue', () => {
         await flushPromises()
         expect(successHandler).toHaveBeenCalled()
     })
+
+    it('refuses fewer than 2 inactive days: installations check in about once a day', async () => {
+        await flushPromises()
+        expect(wrapper.vm.form.installation_inactive_days).toBe(7)
+        wrapper.vm.form.installation_inactive_days = 1
+        await wrapper.vm.save()
+        expect(wrapper.vm.errors.installation_inactive_days).toBe('message.installation_inactive_days_range')
+    })
 })

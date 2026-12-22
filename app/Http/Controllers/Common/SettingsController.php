@@ -156,6 +156,7 @@ class SettingsController extends BaseSettingsController
                     'timezone' => $set->timezone,
                     'date_format' => $set->date_format ?? 'd/m/Y',
                     'time_format' => $set->time_format ?? 'H:i',
+                    'installation_inactive_days' => $set->installation_inactive_days ?? 7,
                 ],
                 'countries' => Country::orderBy('country_name')->get(['country_code_char2', 'country_name']),
                 'states' => State::where('country_code', $set->country)->orderBy('state_subdivision_name')->get(['iso2', 'state_subdivision_name']),
@@ -219,6 +220,8 @@ class SettingsController extends BaseSettingsController
             'time_format' => ['required', 'string', 'max:20'],
             'language' => ['required', 'string', 'max:20'],
             'default_currency' => ['required', 'string', Rule::exists('currencies', 'code')->where('status', 1)],
+            // Installations check in about once a day: 1 day would show working ones as inactive.
+            'installation_inactive_days' => ['sometimes', 'required', 'integer', 'between:2,365'],
         ], [
             'timezone_id.required' => __('message.timezone_required'),
             'date_format.required' => __('message.date_format_required'),
@@ -230,11 +233,12 @@ class SettingsController extends BaseSettingsController
             $setting = $settings->find(1) ?: $settings->create(['company' => '']);
             $setting->content = $request->input('language');
             $setting->default_symbol = Currency::where('code', $request->input('default_currency'))->value('symbol');
-            $setting->fill($request->only(['timezone_id', 'date_format', 'time_format', 'default_currency']))->save();
+            $setting->fill($request->only(['timezone_id', 'date_format', 'time_format', 'default_currency', 'installation_inactive_days']))->save();
 
             Cache::forget('system_datetime_format');
             Cache::forget('system_date_format');
             Cache::forget('system_timezone');
+            Cache::forget(\App\License\Models\Installation::INACTIVE_DAYS);
 
             return successResponse($this->langStr('message.updated-successfully'));
         } catch (Exception $exception) {

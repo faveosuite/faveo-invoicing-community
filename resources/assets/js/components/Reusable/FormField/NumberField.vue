@@ -12,6 +12,7 @@
                    min="0"
                    :placeholder="placeholder"
                    :required="required"
+                   :disabled="disabled"
             />
         </span>
     </FormFieldTemplate>
@@ -30,6 +31,7 @@ const props = defineProps({
     onChange:    { type: Function,         required: true },
     classname:   { type: String,           default: '' },
     required:    { type: Boolean,          default: false },
+    disabled:    { type: Boolean,          default: false },
     labelStyle:  { type: Object },
     formStyle:   { type: Object },
     max:         { type: [String, Number], default: '' },

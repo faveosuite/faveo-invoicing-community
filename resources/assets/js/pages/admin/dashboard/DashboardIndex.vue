@@ -187,7 +187,7 @@
               </table>
             </div>
             <div class="card-footer clearfix">
-              <router-link to="/orders?renewal=expired_subscription" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
+              <router-link :to="`/orders?ends_from=${thirtyDaysAgo}&ends_till=${yesterday}`" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
             </div>
           </div>
         </div>
@@ -230,7 +230,7 @@
               </table>
             </div>
             <div class="card-footer clearfix">
-              <router-link to="/orders?renewal=expiring_subscription" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
+              <router-link :to="`/orders?ends_from=${today}&ends_till=${thirtyDaysAhead}`" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
             </div>
           </div>
         </div>
@@ -425,6 +425,7 @@ const endMonthDate = ref(n.endOf('month').toFormat('yyyy-MM-dd'))
 const today = n.toFormat('yyyy-MM-dd')
 const thirtyDaysAgo = n.minus({ days: 30 }).toFormat('yyyy-MM-dd')
 const yesterday = n.minus({ days: 1 }).toFormat('yyyy-MM-dd')
+const thirtyDaysAhead = n.plus({ days: 30 }).toFormat('yyyy-MM-dd')
 
 // Built here rather than inline in the template: a literal "&reg_from"
 // inside a template attribute gets HTML-entity-decoded at compile time

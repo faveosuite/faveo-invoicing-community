@@ -257,7 +257,7 @@ class LoginController extends BaseAuthController
             // Admin pages would only 403 for a user; their default page instead.
             $userCanOpen = $intended !== null && ! preg_match('#^/admin(?:[/?]|\z)#', substr($intended, strlen(url('/'))));
 
-            $target = $userCanOpen ? $intended : (DefaultPage::value('page_url') ?? url('/'));
+            $target = $userCanOpen ? $intended : DefaultPage::landingUrl();
 
             // Billing details first; setup then continues to where they were going.
             if ($auth->needsAccountSetup()) {

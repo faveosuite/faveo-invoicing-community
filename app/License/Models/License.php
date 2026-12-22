@@ -2,6 +2,8 @@
 
 namespace App\License\Models;
 
+use App\License\Helpers\LicenseHelper;
+use App\License\Helpers\LicenseValidator;
 use App\Model\Order\Order;
 use App\Model\Product\Grant;
 use App\Model\Product\Product;
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection as BaseCollection;
 use Override;
 
 /**
@@ -189,7 +192,7 @@ class License extends Model
 
     public function isExpired(): bool
     {
-        return ! empty($this->license_expire_date) && $this->license_expire_date < now()->toDateTimeString();
+        return resolve(LicenseValidator::class)->isPastDate($this->license_expire_date); // valid through its last day, as the license check does
     }
 
     /**
@@ -211,7 +214,23 @@ class License extends Model
     }
 
     /**
-     * Installation/callback counts for the license's own product only. Add-ons covered by
+     * How many installations each license uses, as its limit counts them: own product, one per place.
+     *
+     * @param  BaseCollection<int, string>|null  $codes  null = every license
+     * @return BaseCollection<array-key, int<0, max>> by license code; a license without installations is left out
+     */
+    public static function placesUsed(?BaseCollection $codes = null): BaseCollection
+    {
+        return Installation::toBase()
+            ->join('licenses', fn ($join) => $join->on('licenses.license_code', '=', 'installations.license_code')->on('licenses.product_id', '=', 'installations.product_id'))
+            ->when($codes, fn ($query) => $query->whereIn('licenses.license_code', $codes))
+            ->get(['licenses.license_code', 'installation_domain', 'installation_ip'])
+            ->groupBy('license_code')
+            ->map(fn (BaseCollection $rows): int => $rows->unique(fn ($row): string => LicenseHelper::installationPlace($row->installation_domain, $row->installation_ip))->count());
+    }
+
+    /**
+     * License checks of the license's own product only; placesUsed() counts its installations. Add-ons covered by
      * this license (license_plugins) install under the same code with their own product_id,
      * and the install limit is per product — so counting them would overstate the usage.
      *
@@ -222,8 +241,10 @@ class License extends Model
     {
         $ownProduct = fn ($q) => $q->whereColumn($q->getModel()->getTable().'.product_id', 'licenses.product_id');
 
-        return $query->withCount(['installations as installation_counts' => $ownProduct, 'callbacks as call_backs_count' => $ownProduct])
-            ->withMax(['callbacks as latest_call_backs' => $ownProduct], 'callback_date_time');
+        $passed = fn ($q) => $ownProduct($q)->where('callback_status', '1'); // failed rows are from the old license server
+
+        return $query->withCount(['callbacks as call_backs_count' => $passed])
+            ->withMax(['callbacks as latest_call_backs' => $passed], 'callback_date_time');
     }
 
     #[Override]

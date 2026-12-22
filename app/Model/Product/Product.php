@@ -14,6 +14,7 @@ use App\Model\Payment\Plan;
 use App\Model\Payment\PromoProductRelation;
 use App\Model\Payment\TaxClass;
 use App\Model\Payment\TaxProductRelation;
+use App\Services\ReleaseFiles;
 use App\Traits\SystemActivityLogsTrait;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
@@ -341,7 +342,9 @@ class Product extends BaseModel
         CloudProducts::where('cloud_product', $this->id)->delete(); // first: it points at a plan
         // Plan::delete() takes prices and periods. Cart lines are left: the cart drops them itself and tells the client.
         $this->planRelation()->get()->each->delete();
-        $this->productUpload()->delete(); // records only; the release files stay in storage
+        $files = $this->productUpload()->pluck('file')->push($this->getRawOriginal('file'))->all();
+        $this->productUpload()->delete();
+        resolve(ReleaseFiles::class)->deleteUnused(...$files); // a shared build stays for the other products
 
         return parent::delete();
     }

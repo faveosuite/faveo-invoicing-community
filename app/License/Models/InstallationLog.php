@@ -88,9 +88,9 @@ class InstallationLog extends Model
         ];
     }
 
-    /** Active = checked in during the last 7 days. */
+    /** Seen lately, by the same rule as Installation::activity(). */
     public function isActive(): bool
     {
-        return $this->installation_last_active_date?->gte(now()->subDays(7)) ?? false;
+        return $this->installation_last_active_date?->gte(Installation::activeSince()) ?? false;
     }
 }

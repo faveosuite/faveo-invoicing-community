@@ -80,51 +80,53 @@ describe('ProductBuildApply.vue', () => {
     it('fetches grouped products on mount, clears loadingProducts, and defaults to the first group', () => {
         expect(wrapper.vm.loadingProducts).toBe(false)
         expect(wrapper.vm.rawGroups.map(g => g.groupName)).toEqual(['Group A', 'Group B'])
-        expect(wrapper.vm.activeGroup).toBe('Group A')
+        expect(wrapper.vm.activeView).toBe('Group A')
     })
 
     it('selectedProductIds starts empty', () => {
         expect(wrapper.vm.selectedProductIds).toEqual([])
     })
 
-    // ── Browsing: one group / selected-only / search ──────────────────────
-    it('visibleProducts defaults to only the active group', () => {
-        expect(wrapper.vm.viewMode).toBe('group')
-        expect(wrapper.vm.visibleProducts.map(p => p.id)).toEqual([1, 2])
+    // ── Browsing: one group / everything / selected / search ──────────────
+    const visibleIds = () => wrapper.vm.visibleProducts.map(p => p.id)
+
+    it('shows only the open group by default', () => {
+        expect(visibleIds()).toEqual([1, 2])
     })
 
-    it('selectGroup switches the active group and clears search/selected-only', () => {
+    it('selectView opens another group and clears the search', () => {
         wrapper.vm.productSearch = 'x'
-        wrapper.vm.onlySelected = true
-        wrapper.vm.selectGroup('Group B')
-        expect(wrapper.vm.activeGroup).toBe('Group B')
+        wrapper.vm.selectView('Group B')
         expect(wrapper.vm.productSearch).toBe('')
-        expect(wrapper.vm.onlySelected).toBe(false)
-        expect(wrapper.vm.visibleProducts.map(p => p.id)).toEqual([3])
+        expect(visibleIds()).toEqual([3])
     })
 
-    it('search matches by product name across every group, not just the active one', () => {
-        wrapper.vm.productSearch = 'product'
-        expect(wrapper.vm.viewMode).toBe('search')
-        expect(wrapper.vm.visibleProducts.map(p => p.id).sort()).toEqual([1, 2, 3])
+    it('"All products" lists every group, so one tick selects everything', () => {
+        wrapper.vm.selectView('__all__')
+        expect(visibleIds()).toEqual([1, 2, 3])
+        wrapper.vm.toggleAllVisible()
+        expect(wrapper.vm.selectedProductIds).toEqual([1, 2, 3])
     })
 
-    it('search narrows to a single match', () => {
-        wrapper.vm.productSearch = 'plain'
-        expect(wrapper.vm.visibleProducts).toHaveLength(1)
-        expect(wrapper.vm.visibleProducts[0].id).toBe(1)
-    })
-
-    it('search with no matches returns an empty list', () => {
-        wrapper.vm.productSearch = 'nonexistent'
-        expect(wrapper.vm.visibleProducts).toHaveLength(0)
-    })
-
-    it('toggleOnlySelected switches to the selected-only tray', () => {
+    it('"All selected" lists the picked products of every group', () => {
         wrapper.vm.toggleProduct(3)
-        wrapper.vm.toggleOnlySelected()
-        expect(wrapper.vm.viewMode).toBe('selected')
-        expect(wrapper.vm.visibleProducts.map(p => p.id)).toEqual([3])
+        wrapper.vm.selectView('__selected__')
+        expect(visibleIds()).toEqual([3])
+    })
+
+    it.each([['plain', [1]], ['product', [1, 2, 3]], ['group b', [3]], ['nonexistent', []]])('search %p looks through every group', (q, ids) => {
+        wrapper.vm.productSearch = q
+        expect(visibleIds()).toEqual(ids)
+    })
+
+    it('"With own version" keeps a row while its version is being retyped', () => {
+        wrapper.vm.toggleProduct(1)
+        wrapper.vm.productVersions[1] = '1'
+        wrapper.vm.selectView('__custom__')
+        wrapper.vm.productVersions[1] = ''
+        expect(visibleIds()).toEqual([1])
+        wrapper.vm.dropBlankVersion(1)
+        expect(visibleIds()).toEqual([])
     })
 
     // ── Selection ──────────────────────────────────────────────────────────
@@ -169,27 +171,42 @@ describe('ProductBuildApply.vue', () => {
         expect(wrapper.vm.selectedProductIds).toContain(3)
     })
 
-    // ── Version cascading ───────────────────────────────────────────────────
-    it('onMainVersionChange stamps every product across every group', () => {
-        wrapper.vm.onMainVersionChange('9.9.9')
-        expect(wrapper.vm.productVersions[1]).toBe('9.9.9')
-        expect(wrapper.vm.productVersions[2]).toBe('9.9.9')
-        expect(wrapper.vm.productVersions[3]).toBe('9.9.9')
-    })
-
-    it('onBulkVersionInput stamps only the products currently visible', () => {
-        wrapper.vm.onBulkVersionInput('2.0.0')
-        expect(wrapper.vm.productVersions[1]).toBe('2.0.0')
-        expect(wrapper.vm.productVersions[2]).toBe('2.0.0')
-        expect(wrapper.vm.productVersions[3]).toBeUndefined()
-    })
-
-    it('a bulk version set for one group does not leak into another group', () => {
+    // ── Versions: the main one, unless a product has its own ───────────────
+    it('changing the main version keeps a version typed for one product', () => {
         wrapper.vm.onMainVersionChange('1.0.0')
-        wrapper.vm.selectGroup('Group B')
-        wrapper.vm.onBulkVersionInput('3.0.0')
-        expect(wrapper.vm.productVersions[1]).toBe('1.0.0')
-        expect(wrapper.vm.productVersions[3]).toBe('3.0.0')
+        wrapper.vm.productVersions[1] = '5.0.0'
+        wrapper.vm.onMainVersionChange('2.0.0')
+        expect(wrapper.vm.versionOf(1)).toBe('5.0.0')
+        expect(wrapper.vm.versionOf(2)).toBe('2.0.0')
+        wrapper.vm.resetVersion(1)
+        expect(wrapper.vm.versionOf(1)).toBe('2.0.0')
+    })
+
+    it('the bulk version goes only to the selected products shown', () => {
+        wrapper.vm.toggleProduct(1)
+        wrapper.vm.toggleProduct(3)
+        wrapper.vm.bulkVersion = '3.0.0'
+        wrapper.vm.applyBulkVersion()
+        expect(wrapper.vm.productVersions).toEqual({ 1: '3.0.0' })
+    })
+
+    it('products picked after Clear all still get the main version', () => {
+        wrapper.vm.onMainVersionChange('1.0.0')
+        wrapper.vm.toggleProduct(1)
+        wrapper.vm.clearAll()
+        expect(wrapper.vm.selectedCount).toBe(0)
+        wrapper.vm.toggleProduct(2)
+        expect(wrapper.vm.missingCount).toBe(0)
+    })
+
+    it('submits the main version for products without their own', async () => {
+        await makeSubmitValid()
+        wrapper.vm.toggleProduct(3)
+        wrapper.vm.onMainVersionChange('2.0.0')
+        await wrapper.vm.submit()
+        await flushPromises()
+        const call = globalThis.mockHttp.history.post.find(r => /\/product\/upload-build\/apply/.test(r.url))
+        expect(JSON.parse(call.data).products).toEqual([{ id: 1, version: '1.0.0' }, { id: 3, version: '2.0.0' }])
     })
 
     // ── submit() validation ────────────────────────────────────────────────

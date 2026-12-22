@@ -172,12 +172,10 @@ const jobs = [
     { key: 'msg91Reports',                label: __('message.msg91_reports_deletion'),                   icon: 'fas fa-comments',      info: __('message.cron_trigger_deletion_msg91_reports') },
     { key: 'reoon',                       label: __('message.reoon_logs_deletion'),                      icon: 'fas fa-shield-alt',    info: __('message.cron_trigger_deletion_reoon_logs') },
     { key: 'systemLogs',                  label: __('message.system_logs_deletion'),                     icon: 'fas fa-cog',           info: __('message.cron_trigger_deletion_system_logs') },
-    { key: 'installationLogs',            label: __('message.installation_logs_cleanup'),                icon: 'fas fa-download',      info: __('message.cron_trigger_deletion_installation_logs') },
     { key: 'licenseReportsCleanup',       label: __('message.license_reports_cleanup'),                  icon: 'fas fa-key',           info: __('message.cron_trigger_deletion_license_reports') },
     { key: 'licenseCallbacksCleanup',     label: __('message.license_callbacks_cleanup'),                icon: 'fas fa-exchange-alt',  info: __('message.cron_trigger_deletion_license_callbacks') },
-    { key: 'licenseCrackReportsCleanup',  label: __('message.license_crack_reports_cleanup'),            icon: 'fas fa-bug',           info: __('message.cron_trigger_deletion_license_crack') },
-    { key: 'licenseSystemReportsCleanup', label: __('message.license_system_reports_cleanup'),           icon: 'fas fa-server',        info: __('message.cron_trigger_deletion_license_system') },
     { key: 'licenseVersionsCleanup',      label: __('message.license_versions_cleanup'),                 icon: 'fas fa-code-branch',   info: __('message.cron_trigger_deletion_license_versions') },
+    { key: 'releaseFilesCleanup',         label: __('message.release_files_cleanup'),                    icon: 'fas fa-file-archive',  info: __('message.release_files_cleanup_info') },
 ]
 
 const statuses       = reactive({})
@@ -185,16 +183,16 @@ const conditionForms = reactive({})
 // Each clean-up's days, keyed by job: one number (0 = delete all).
 const days = reactive({
     msg91Reports: 30, reoon: 30,
-    systemLogs: 30, installationLogs: 30, licenseReportsCleanup: 30,
-    licenseCallbacksCleanup: 30, licenseCrackReportsCleanup: 30, licenseSystemReportsCleanup: 30,
+    systemLogs: 30, licenseReportsCleanup: 30,
+    licenseCallbacksCleanup: 30,
     licenseVersionsCleanup: 30, deleteLogs: 30,
+    releaseFilesCleanup: 1,
 })
 
-// Each option says what it does: "Keep 180 days", or "Inactive after 30 days" for installations.
-function makeOptions(values, deleteLabel = '', wording = 'cron_keep_days') {
+function makeOptions(values, deleteLabel = '') {
     return values.map(v => ({
         id: v,
-        name: v === 0 && deleteLabel ? deleteLabel : __('message.' + wording, { days: v }),
+        name: v === 0 && deleteLabel ? deleteLabel : __('message.cron_keep_days', { days: v }),
     }))
 }
 
@@ -204,12 +202,10 @@ const dayFields = [
     { key: 'msg91Reports',                label: __('message.msg91_report_days'),      tooltip: __('message.msg91_report_days_tooltip'),      elements: makeOptions([720, 365, 180, 150, 60, 30, 15, 5, 2, 0], __('message.delete_all_reports')) },
     { key: 'reoon',                       label: __('message.reoon_log_days'),         tooltip: __('message.reoon_log_days_tooltip'),         elements: makeOptions([30, 15, 10, 5, 1]) },
     { key: 'systemLogs',                  label: __('message.system_log_days'),        tooltip: __('message.system_log_days_tooltip'),        elements: makeOptions([720, 365, 180, 150, 60, 30, 15, 5, 2, 0], __('message.delete_all_logs')) },
-    { key: 'installationLogs',            label: __('message.installation_log_days'),  tooltip: __('message.installation_log_days_tooltip'),  elements: makeOptions([720, 365, 180, 90, 30, 15, 7, 1], '', 'cron_inactive_after') },
     { key: 'licenseReportsCleanup',       label: __('message.license_reports_days'),   tooltip: __('message.license_reports_days_tooltip'),   elements: licenseElements },
     { key: 'licenseCallbacksCleanup',     label: __('message.license_callbacks_days'), tooltip: __('message.license_callbacks_days_tooltip'), elements: licenseElements },
-    { key: 'licenseCrackReportsCleanup',  label: __('message.license_crack_days'),     tooltip: __('message.license_crack_days_tooltip'),     elements: licenseElements },
-    { key: 'licenseSystemReportsCleanup', label: __('message.license_system_days'),    tooltip: __('message.license_system_days_tooltip'),    elements: licenseElements },
     { key: 'licenseVersionsCleanup',      label: __('message.license_versions_days'),  tooltip: __('message.license_versions_days_tooltip'),  elements: licenseElements },
+    { key: 'releaseFilesCleanup',         label: __('message.release_files_days'),     tooltip: __('message.release_files_cleanup_info'),     elements: licenseElements },
     { key: 'deleteLogs',                  label: __('message.activity_log_days'),      tooltip: __('message.activity_log_days_tooltip'),      elements: makeOptions([720, 365, 180, 150, 60, 30, 15, 5, 2, 0], __('message.delete_all_logs')) },
 ]
 

@@ -9,7 +9,7 @@ const InstallationsIndex = () => import('../../../../../app/License/Resources/js
 const InstallationCreateEdit = () => import('../../../../../app/License/Resources/js/Pages/Installations/InstallationCreateEdit.vue');
 const InstallationsView = () => import('../../../../../app/License/Resources/js/Pages/Installations/InstallationsView.vue');
 
-const CallbacksIndex = () => import('../../../../../app/License/Resources/js/Pages/Callbacks/CallbacksIndex.vue');
+const LicenseLogs = () => import('../../../../../app/License/Resources/js/Pages/Logs/LicenseLogs.vue');
 
 const BannedHostCreateEdit = () => import('../../../../../app/License/Resources/js/Pages/BannedHost/BannedHostCreateEdit.vue');
 const BannedHostsIndex = () => import('../../../../../app/License/Resources/js/Pages/BannedHost/BannedHostsIndex.vue');
@@ -17,11 +17,6 @@ const BannedHostSecuritySettings = () => import('../../../../../app/License/Reso
 
 const CustomizeNotifications = () => import('../../../../../app/License/Resources/js/Pages/ServerNotifications/CustomizeNotifications.vue');
 const CustomizeUpdateNotifications = () => import('../../../../../app/License/Resources/js/Pages/ServerNotifications/CustomizeUpdateNotifications.vue');
-
-const ViewCrackingReports = () => import('../../../../../app/License/Resources/js/Pages/Report/ViewCrackingReports.vue');
-const ViewLicenseReports = () => import('../../../../../app/License/Resources/js/Pages/Report/ViewLicenseReports.vue');
-const ViewUpdateReports = () => import('../../../../../app/License/Resources/js/Pages/Report/ViewUpdateReports.vue');
-const ViewSystemReports = () => import('../../../../../app/License/Resources/js/Pages/Report/ViewSystemReports.vue');
 
 export default [
     { path: '/versions', redirect: '/versions/list' },
@@ -39,8 +34,7 @@ export default [
     { path: '/installations/:id/edit', component: InstallationCreateEdit, meta: { title: 'Edit Installation', titleKey: 'message.edit_installation' } },
     { path: '/installations/:id/view', component: InstallationsView, meta: { title: 'Installation View', titleKey: 'message.installation_view' } },
 
-    { path: '/callbacks', redirect: '/callbacks/list' },
-    { path: '/callbacks/list', component: CallbacksIndex, meta: { title: 'All Callbacks', titleKey: 'message.callbacks' } },
+    { path: '/license-logs', component: LicenseLogs, meta: { title: 'License Logs', titleKey: 'message.license_logs' } },
 
     { path: '/banned-hosts', redirect: '/banned-hosts/list' },
     { path: '/banned-hosts/list', component: BannedHostsIndex, meta: { title: 'All Banned Hosts', titleKey: 'message.all_banned_hosts' } },
@@ -51,10 +45,4 @@ export default [
     { path: '/server', redirect: '/server/notifications' },
     { path: '/server/notifications', component: CustomizeNotifications, meta: { title: 'License Custom Notification', titleKey: 'message.license_custom_notification' } },
     { path: '/server/update-notifications', component: CustomizeUpdateNotifications, meta: { title: 'Update Custom Notification', titleKey: 'message.update_custom_notification' } },
-
-    { path: '/log-reports', redirect: '/log-reports/license' },
-    { path: '/log-reports/crack', component: ViewCrackingReports, meta: { title: 'Cracking Reports', titleKey: 'message.cracking_reports' } },
-    { path: '/log-reports/license', component: ViewLicenseReports, meta: { title: 'License Reports', titleKey: 'message.license_reports' } },
-    { path: '/log-reports/update', component: ViewUpdateReports, meta: { title: 'Update Reports', titleKey: 'message.update_reports' } },
-    { path: '/log-reports/system', component: ViewSystemReports, meta: { title: 'System Reports', titleKey: 'message.system_reports' } },
 ];

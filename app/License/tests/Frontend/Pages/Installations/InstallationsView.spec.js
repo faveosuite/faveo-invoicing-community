@@ -24,7 +24,7 @@ describe('InstallationsView.vue', () => {
         wrapper = mount(InstallationsView, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['AppAlert', 'DataTable', 'table-actions', 'inline-loader', 'action-button'],
+                stubs: ['AppAlert', 'DataTable', 'table-actions', 'inline-loader', 'action-button', 'AppModal'],
             },
         })
     })
@@ -77,7 +77,7 @@ describe('InstallationsView.vue', () => {
         wrapper = mount(InstallationsView, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['AppAlert', 'DataTable', 'table-actions', 'inline-loader', 'action-button'],
+                stubs: ['AppAlert', 'DataTable', 'table-actions', 'inline-loader', 'action-button', 'AppModal'],
             },
         })
         await flushPromises()
@@ -102,61 +102,22 @@ describe('InstallationsView.vue', () => {
         expect(() => wrapper.vm.onDeleted()).not.toThrow()
     })
 
-    // ── Callbacks tab (updateData) ────────────────────────────────────────────
+    // ── Plugins and links ─────────────────────────────────────────────────────
 
-    it('updateData sets endPoint for callbacks', async () => {
+    it('a plugin has only its license checks, and links to the product it runs with', async () => {
         await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
+        expect(wrapper.vm.tab).toBe('plugins')
+        expect(wrapper.findAll('.nav-link')).toHaveLength(2)
+        wrapper.vm.updateStatesWithData({ is_plugin: true, installed_with: { id: 9, name: 'Helpdesk' } })
         await wrapper.vm.$nextTick()
-        expect(wrapper.vm.endPoint).toContain('/api/admin/installationCallbacks/')
+        expect(wrapper.vm.tab).toBe('checks')
+        expect(wrapper.findAll('.nav-link')).toHaveLength(1)
+        expect(wrapper.find('a[href$="/admin/installations/9/view"]').text()).toBe('Helpdesk')
     })
 
-    it('updateData sets columns for callbacks', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.columns).toContain('callback_status')
-        expect(wrapper.vm.columns).toContain('callback_domain')
-    })
-
-    it('callback responseAdapter maps keyVal and idVal', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const rows = [{ id: 4, callback_ip: '1.2.3.4' }] // NOSONAR
-        const result = wrapper.vm.tableOptions.responseAdapter({ data: { data: { data: rows, total: 1 } } })
-        expect(result.data[0].keyVal).toBe('id')
-        expect(result.data[0].idVal).toBe(4)
-        expect(result.count).toBe(1)
-    })
-
-    it('callback template callback_ip returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.callback_ip(null, { callback_ip: null })).toBe('—')
-    })
-
-    it('callback template callback_status returns success badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.callback_status(null, { callback_status: 1 })
-        expect(result.props.class).toContain('bg-success')
-    })
-
-    it('callback template callback_domain returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.callback_domain(null, { callback_domain: null })).toBe('—')
-    })
-
-    it('callback template callback_domain returns anchor when present', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.callback_domain(null, { callback_domain: 'example.com' })
-        expect(result.props.href).toContain('example.com')
+    it('says which license a plugin uses, and dashes for what is unknown', () => {
+        const { license_used, version, last_check_in } = wrapper.vm.options.templates
+        expect(license_used(null, { own_license: { id: 4, code: 'ABCD1234' } }).props.to).toBe('/licenses/4/view')
+        expect([license_used, version, last_check_in].map(cell => cell(null, {}))).toEqual(['same_as_product', '—', '—'])
     })
 })

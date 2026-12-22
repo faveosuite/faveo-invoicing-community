@@ -118,255 +118,34 @@ describe('LicensesView.vue', () => {
         expect(wrapper.vm.activeTab).toBe('installations')
     })
 
-    it('updateData switches activeTab to callbacks', async () => {
+    it('shows its installations, checks and past sites, each from its own address', async () => {
         await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.activeTab).toBe('callbacks')
+        expect(wrapper.findAll('.nav-link')).toHaveLength(3)
+        expect(wrapper.find('data-table-stub').attributes('url')).toBe('/api/admin/licenseInstallation/1')
+        await wrapper.findAll('.nav-link')[2].trigger('click')
+        expect(wrapper.find('data-table-stub').attributes('url')).toBe('/api/admin/licensePastInstallations/1')
+        await wrapper.findAll('.nav-link')[1].trigger('click')
+        expect(wrapper.find('data-table-stub').attributes('url')).toBe('/api/admin/licenseChecks/1')
     })
 
-    it('updateData switches activeTab to logs', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.activeTab).toBe('logs')
+    it('installation rows link to the installation and warn when its plugins go too', () => {
+        const { data: [row], count } = wrapper.vm.installationOptions.responseAdapter({ data: { data: { data: [{ id: 3, deletes_plugins: true }], total: 1 } } })
+        expect(row).toMatchObject({ edit_url: '/installations/3/edit', view_url: '/installations/3/view', idVal: 3, modalMessage: 'installation_delete_confirm' })
+        expect(count).toBe(1)
     })
 
-    it('updateData switches activeTab back to installations', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        wrapper.vm.updateData('installations', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.activeTab).toBe('installations')
+    it('shows dashes for what an installation or a past site does not have', () => {
+        const now = wrapper.vm.installationOptions.templates
+        const past = wrapper.vm.pastOptions.templates
+        const cells = ['installation_domain', 'installation_ip', 'version', 'plugins_count', 'last_check_in'].map(name => now[name](null, {}))
+        expect([...cells, past.version_number(null, {}), past.installation_last_active_date(null, {})]).toEqual(Array(7).fill('—'))
+        expect(now.installation_domain(null, { installation_domain: 'site.com' }).props.href).toBe('https://site.com')
     })
 
-    // ── buildInstallationOptions ──────────────────────────────────────────────
-
-    it('buildInstallationOptions returns sortable with installation_domain', async () => {
+    it('shows the rarely used rules only when they are set', async () => {
         await flushPromises()
-        wrapper.vm.updateData('installations', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.sortable).toContain('installation_domain')
-    })
-
-    it('installation responseAdapter maps edit_url, view_url, keyVal', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('installations', 1)
-        await wrapper.vm.$nextTick()
-        const rows = [{ id: 3, installation_domain: 'site.com' }]
-        const result = wrapper.vm.tableOptions.responseAdapter({ data: { data: { data: rows, total: 1 } } })
-        expect(result.data[0].edit_url).toContain('/installations/3/edit')
-        expect(result.data[0].view_url).toContain('/installations/3/view')
-        expect(result.data[0].keyVal).toBe('id')
-    })
-
-    it('installation template installation_ip returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('installations', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.installation_ip(null, { installation_ip: null })).toBe('—')
-    })
-
-    it('installation template installation_status returns success badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('installations', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.installation_status(null, { installation_status: 1 })
-        expect(result.props.class).toContain('bg-success')
-    })
-
-    it('installation template installation_status returns danger badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('installations', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.installation_status(null, { installation_status: 0 })
-        expect(result.props.class).toContain('bg-danger')
-    })
-
-    // ── buildCallbackOptions ──────────────────────────────────────────────────
-
-    it('buildCallbackOptions returns sortable with callback_status', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.sortable).toContain('callback_status')
-    })
-
-    it('callback responseAdapter maps keyVal and idVal', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const rows = [{ id: 7, callback_type: 'update' }]
-        const result = wrapper.vm.tableOptions.responseAdapter({ data: { data: { data: rows, total: 1 } } })
-        expect(result.data[0].keyVal).toBe('id')
-        expect(result.data[0].idVal).toBe(7)
-        expect(result.count).toBe(1)
-    })
-
-    it('callback template callback_ip returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.callback_ip(null, { callback_ip: null })).toBe('—')
-    })
-
-    it('callback template callback_ip returns value when present', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.callback_ip(null, { callback_ip: '1.2.3.4' })).toBe('1.2.3.4') // NOSONAR
-    })
-
-    it('callback template callback_domain returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.callback_domain(null, { callback_domain: null })).toBe('—')
-    })
-
-    it('callback template callback_domain returns anchor when present', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.callback_domain(null, { callback_domain: 'example.com' })
-        expect(result.props.href).toContain('example.com')
-    })
-
-    it('callback template callback_status returns success badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.callback_status(null, { callback_status: 1 })
-        expect(result.props.class).toContain('bg-success')
-    })
-
-    it('callback template callback_status returns danger badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.callback_status(null, { callback_status: 0 })
-        expect(result.props.class).toContain('bg-danger')
-    })
-
-    it('callback requestAdapter falls back to id when orderBy empty', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('callbacks', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.requestAdapter({ orderBy: '', ascending: true, query: '', limit: 10 })
-        expect(result.sort_field).toBe('id')
-    })
-
-    // ── buildLogsOptions (logs tab) ───────────────────────────────────────────
-
-    it('updateData logs tab sets activeTab to logs', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.activeTab).toBe('logs')
-    })
-
-    it('logs tab endPoint contains installationLogs', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.endPoint).toContain('/api/admin/installationLogs/')
-    })
-
-    it('logs tab sortable contains installation_domain', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.sortable).toContain('installation_domain')
-        expect(wrapper.vm.tableOptions.sortable).toContain('installation_status')
-    })
-
-    it('logs requestAdapter maps with fallback to installation_last_active_date', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.requestAdapter({ orderBy: '', ascending: false, query: '  q  ', limit: 10 })
-        expect(result.sort_field).toBe('installation_last_active_date')
-        expect(result.sort_order).toBe('asc')
-        expect(result.search_query).toBe('q')
-    })
-
-    it('logs requestAdapter uses provided orderBy', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.requestAdapter({ orderBy: 'installation_domain', ascending: true, query: '', limit: 25 })
-        expect(result.sort_field).toBe('installation_domain')
-        expect(result.sort_order).toBe('desc')
-    })
-
-    it('logs responseAdapter maps keyVal and count', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        const rows = [{ id: 9, installation_domain: 'log.com' }]
-        const result = wrapper.vm.tableOptions.responseAdapter({ data: { data: { data: rows, total: 1 } } })
-        expect(result.data[0].keyVal).toBe('id')
-        expect(result.data[0].idVal).toBe(9)
-        expect(result.count).toBe(1)
-    })
-
-    it('logs template installation_ip returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.installation_ip(null, { installation_ip: null })).toBe('—')
-    })
-
-    it('logs template installation_ip returns value when present', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.installation_ip(null, { installation_ip: '5.5.5.5' })).toBe('5.5.5.5') // NOSONAR
-    })
-
-    it('logs template version_number returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.version_number(null, { version_number: null })).toBe('—')
-    })
-
-    it('logs template version_number returns value when present', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.version_number(null, { version_number: '2.0.0' })).toBe('2.0.0')
-    })
-
-    it('logs template installation_domain returns em dash when null', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.tableOptions.templates.installation_domain(null, { installation_domain: null })).toBe('—')
-    })
-
-    it('logs template installation_domain returns anchor when present', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.installation_domain(null, { installation_domain: 'log.com' })
-        expect(result.props.href).toContain('log.com')
-    })
-
-    it('logs template installation_status returns success badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.installation_status(null, { installation_status: 1 })
-        expect(result.props.class).toContain('bg-success')
-    })
-
-    it('logs template installation_status returns danger badge', async () => {
-        await flushPromises()
-        wrapper.vm.updateData('logs', 1)
-        await wrapper.vm.$nextTick()
-        const result = wrapper.vm.tableOptions.templates.installation_status(null, { installation_status: 0 })
-        expect(result.props.class).toContain('bg-danger')
+        expect(wrapper.text()).toContain('license_ip') // the fixture has one
+        expect(wrapper.text()).not.toContain('licensed_machine_id')
     })
 
     // ── copyCommand ───────────────────────────────────────────────────────────
@@ -382,32 +161,20 @@ describe('LicensesView.vue', () => {
         expect(wrapper.vm.copied).toBe(false)
     })
 
-    it('lists each date feature by its label, "never" when it has no end', async () => {
-        await flushPromises()
-        wrapper.vm.updateStatesWithData({ dates: [{ label: 'Updates', ends_at: '2025-02-01' }, { label: 'Priority care', ends_at: null }] })
-        await wrapper.vm.$nextTick()
-        const rows = wrapper.findAll('[data-date-feature]').map(r => r.text())
-        expect(rows).toHaveLength(2)
-        expect(rows[0]).toContain('Updates')
-        expect(rows[1]).toContain('Priority care')
-        expect(rows[1]).toContain('never')
-    })
-
     describe('updateStatesWithData()', () => {
         const FULL = {
             product_title: 'P', client_email: 'e@x.test', client_id: 9, latest_call_backs: [{ id: 1 }],
             license_date: '2024-01-01', license_limit: 4, license_expire_date: '2025-01-01',
-            dates: [{ label: 'Updates', ends_at: '2025-02-01' }, { label: 'Support', ends_at: null }],
             license_ip: '10.0.0.1', license_domain: 'd.test', license_machine_id: 'M1', // NOSONAR
-            license_code: 'C1', license_status: 2, installation_counts: 5, call_backs_count: 6, license_order_number: 777,
+            license_code: 'C1', license_status: 2, installation_counts: 5, license_order_number: 777,
             license_order_id: 88, product_id: 3, id: 42,
         }
         const state = vm => ({
             product_title: vm.product_title, client_email: vm.client_email, client_id: vm.client_id,
             latest_call_backs: vm.latest_call_backs, license_date: vm.license_date, installation_limit: vm.installation_limit,
-            license_expire_date: vm.license_expire_date, dates: vm.dates, license_ip: vm.license_ip, license_domain: vm.license_domain,
+            license_expire_date: vm.license_expire_date, license_ip: vm.license_ip, license_domain: vm.license_domain,
             license_machine_id: vm.license_machine_id, license_code: vm.license_code, license_status: vm.license_status,
-            installation_counts: vm.installation_counts, call_backs_count: vm.call_backs_count,
+            installation_counts: vm.installation_counts,
             license_order_number: vm.license_order_number, license_order_id: vm.license_order_id,
             product_id: vm.product_id, license_id: vm.license_id,
         })
@@ -419,9 +186,8 @@ describe('LicensesView.vue', () => {
             expect(state(wrapper.vm)).toEqual({
                 product_title: 'P', client_email: 'e@x.test', client_id: 9, latest_call_backs: [{ id: 1 }],
                 license_date: '2024-01-01', installation_limit: 4, license_expire_date: '2025-01-01',
-                dates: [{ label: 'Updates', ends_at: '2025-02-01' }, { label: 'Support', ends_at: null }],
                 license_ip: '10.0.0.1', license_domain: 'd.test', license_machine_id: 'M1', // NOSONAR
-                license_code: 'C1', license_status: 2, installation_counts: 5, call_backs_count: 6, license_order_number: 777,
+                license_code: 'C1', license_status: 2, installation_counts: 5, license_order_number: 777,
                 license_order_id: 88, product_id: 3, license_id: 42,
             })
         })

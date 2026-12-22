@@ -305,4 +305,18 @@ class GroupControllerTest extends DBTestCase
 
         $this->assertDatabaseHas('product_groups', ['id' => $group->id]);
     }
+
+    public function test_the_list_filters_by_store_and_products_and_counts_them(): void
+    {
+        $this->getLoggedInUser('admin');
+        $full = ProductGroup::factory()->create(['name' => 'Zqgroup full', 'hidden' => 0]);
+        ProductGroup::factory()->create(['name' => 'Zqgroup empty', 'hidden' => 1]);
+        Product::factory()->count(2)->create(['group' => $full->id]);
+        $rows = fn (string $query) => collect($this->getJson('/groups?search-query=Zqgroup&'.$query)->assertOk()->json('data.data'))->pluck('products_count', 'name')->all();
+
+        $this->assertSame(['Zqgroup full' => 2], $rows('products=with'));
+        $this->assertSame(['Zqgroup empty' => 0], $rows('products=without'));
+        $this->assertSame(['Zqgroup empty' => 0], $rows('store=hidden'));
+        $this->assertSame(['Zqgroup full' => 2, 'Zqgroup empty' => 0], $rows('sort-field=products_count&sort-order=desc'));
+    }
 }

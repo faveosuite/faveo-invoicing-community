@@ -11,6 +11,7 @@ use App\License\Models\LicensePlugin;
 use App\License\Services\LicenseService;
 use App\Model\Configure\PluginCompatibleWithProducts;
 use App\Model\Order\Order;
+use App\Model\Payment\Period;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
@@ -63,6 +64,18 @@ class HomeControllerTest extends DBTestCase
     {
         $response = $this->getJson('/new-version-available?title=NonexistentProduct&version=1.0.0');
         $this->assertTrue($response->status() >= 200);
+    }
+
+    public function test_is_new_version_available_lists_the_public_versions_newest_first(): void
+    {
+        $product = Product::factory()->create();
+        foreach (['v5.0.0' => 0, 'v6.0.0' => 0, 'v7.0.0' => 1] as $version => $private) {
+            ProductUpload::create(['product_id' => $product->id, 'version' => $version, 'title' => $product->name, 'release_type' => 'official', 'is_private' => $private]);
+        }
+        $call = fn (string $version) => $this->getJson("/new-version-available?title=x&id={$product->id}&version={$version}")->assertOk();
+
+        $call('v5.0.0')->assertExactJson(['status' => 'true', 'message' => 'new-version-available', 'versions' => ['v6.0.0', 'v5.0.0']]);
+        $call('v6.0.0')->assertExactJson(['status' => '', 'message' => 'no-new-version-available', 'versions' => ['v6.0.0', 'v5.0.0']]);
     }
 
     public function test_is_new_version_available_missing_title(): void
@@ -247,6 +260,61 @@ class HomeControllerTest extends DBTestCase
         // Should be empty array (no order found)
         $this->assertIsArray($data);
         $this->assertEmpty($data);
+    }
+
+    public function test_billing_info_for_a_license_has_everything_the_subscription_page_shows(): void
+    {
+        [$order, $license, $plan] = $this->licensedOrder();
+
+        // As the helpdesk does it: getOrder with its license code, then billingInfo with the answer.
+        $token = $this->getJson('/api/getOrder?license_code='.$license->license_code)->assertOk()->json('data');
+        $this->assertStringNotContainsString((string) $order->number, $token);
+        $info = fn () => $this->getJson('/api/billingInfo?'.http_build_query(['order' => $token]))->assertOk();
+
+        $info()->assertExactJson([
+            'billing_client_email' => User::find($order->client)->email,
+            'company' => 'Acme Corp',
+            'plan_name' => $plan->name,
+            'billing_cycle' => '1 Year',
+            'subscription_status' => 'active',
+            'start_date' => $order->fresh()->created_at->toDateTimeString(),
+            'next_billing_date' => '2030-05-01 00:00:00',
+            'order_url' => url('my-order/'.$order->id),
+        ]);
+
+        Subscription::where('order_id', $order->id)->update(['ends_at' => '2020-05-01 00:00:00']);
+        $info()->assertJson(['subscription_status' => 'expired', 'next_billing_date' => '2020-05-01 00:00:00']);
+
+        Order::whereKey($order->id)->update(['order_status' => 'Terminated']);
+        $info()->assertJson(['subscription_status' => 'inactive', 'next_billing_date' => '']);
+    }
+
+    public function test_billing_info_gives_only_the_email_without_a_valid_token(): void
+    {
+        [$order, $license] = $this->licensedOrder();
+        $email = ['billing_client_email' => User::find($order->client)->email];
+        $token = $this->getJson('/api/getOrder?license_code='.$license->license_code)->json('data');
+
+        $this->getJson('/api/billingInfo?order='.$order->number)->assertOk()->assertExactJson($email);
+
+        $this->travel(2)->hours();
+        $this->getJson('/api/billingInfo?'.http_build_query(['order' => $token]))->assertOk()->assertExactJson([]);
+        $this->getJson('/api/getOrder?license_code=unknown')->assertOk()->assertExactJson(['success' => true, 'data' => null]);
+    }
+
+    /** @return array{Order, License, Plan} */
+    private function licensedOrder(): array
+    {
+        $user = User::factory()->create(['company' => 'Acme Corp']);
+        $product = Product::factory()->create();
+        $plan = Plan::factory()->create(['product' => $product->id, 'days' => 365]);
+        $plan->periods()->sync([Period::firstOrCreate(['name' => '1 Year'], ['days' => 365])->id]);
+        $order = Order::create(['client' => $user->id, 'order_status' => 'executed', 'product' => $product->id, 'number' => mt_rand(10000000, 99999999)]);
+        Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'plan_id' => $plan->id, 'user_id' => $user->id, 'ends_at' => '2030-05-01 00:00:00']);
+        $license = new License;
+        $license->forceFill(['license_code' => strtoupper(bin2hex(random_bytes(8))), 'license_order_number' => $order->number, 'product_id' => $product->id, 'user_id' => $user->id, 'license_status' => 1])->save();
+
+        return [$order, $license, $plan];
     }
 
     public function test_get_detailed_billing_info_with_real_order_returns_email(): void

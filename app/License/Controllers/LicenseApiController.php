@@ -4,6 +4,7 @@ namespace App\License\Controllers;
 
 use App\License\Services\Ed25519SigningService;
 use App\License\Services\LicenseService;
+use App\Services\BillingInfoToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -41,15 +42,14 @@ class LicenseApiController extends Controller
     }
 
     /**
-     * GET /api/getOrder.
+     * GET /api/getOrder. Not the order number itself: a token for /api/billingInfo, see BillingInfoToken.
      */
     public function getOrder(Request $request): JsonResponse
     {
-        $licenseCode = $request->input('license_code');
-        $orderNumber = $this->licenseService->getOrderNumber($licenseCode);
+        $orderNumber = $this->licenseService->getOrderNumber((string) $request->input('license_code'));
 
         // Same as above: AcceptorBilling reads $response['data'] unguarded, so keep it when null.
-        return response()->json(['success' => true, 'data' => $orderNumber]);
+        return response()->json(['success' => true, 'data' => $orderNumber ? BillingInfoToken::for($orderNumber) : null]);
     }
 
     /**

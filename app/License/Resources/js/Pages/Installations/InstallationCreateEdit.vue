@@ -20,11 +20,11 @@
                                     :onChange="onChange" classname="col-sm-3" :error="errors.installation_ip">
                         </text-field>
 
-                        <radio-button :options="statusOptions" :label="lang('status')" name="installation_status"
+                        <radio-button :options="statusOptions" :label="lang('access')" hint="access_tip" name="installation_status"
                             :value="installation_status" :onChange="onChange" classname="form-group col-sm-3">
                         </radio-button>
 
-                        <radio-button :options="radioOptions" :label="lang('disable_ip')"
+                        <radio-button :options="radioOptions" :label="lang('check_ip')" hint="check_ip_tip"
                             name="installation_disable_ip_verification" :value="installation_disable_ip_verification"
                             :onChange="onChange" classname="form-group col-sm-3">
                         </radio-button>
@@ -58,8 +58,9 @@ const router = useRouter()
 
 const loading = ref(true)
 const saving = ref(false)
-const radioOptions = [{ name: 'yes', value: 1 }, { name: 'no', value: 0 }]
-const statusOptions = [{ name: lang('active'), value: 1 }, { name: lang('inactive'), value: 0 }]
+// Asked as "check the IP?", saved as "verification disabled"
+const radioOptions = [{ name: 'yes', value: 0 }, { name: 'no', value: 1 }]
+const statusOptions = [{ name: lang('allowed'), value: 1 }, { name: lang('blocked'), value: 0 }]
 const installation_id = ref('')
 const installation_domain = ref('')
 const installation_ip = ref('')
@@ -115,7 +116,7 @@ onBeforeMount(() => {
     installation_id.value = installationId
     axios.get('/api/admin/installation/' + installationId).then(res => {
         updateStatesWithData(res.data.data.installation)
-    }).catch(() => {}).finally(() => {
+    }).catch(err => errorHandler(err, 'installation')).finally(() => {
         loading.value = false
     })
 })

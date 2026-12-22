@@ -186,14 +186,11 @@
             </template>
         </div>
 
-        <DeleteModal
+        <VersionDeleteModal
             v-if="pendingDeleteVersions"
-            :showModal="true"
+            :ids="pendingDeleteVersions"
+            :url="baseUrl"
             :onClose="() => pendingDeleteVersions = null"
-            :deleteUrl="versionDeleteUrl"
-            :deleteData="pendingDeleteVersions"
-            :title="__('message.Delete')"
-            :message="__('message.delete_selected_versions_confirm', { count: pendingDeleteVersions.select.length })"
             componentName="products-edit"
             @deleted="() => { pendingDeleteVersions = null; selectedVersions = []; dtVersionRef?.refresh() }"
         />
@@ -213,7 +210,7 @@ import VersionTableActions from './components/VersionTableActions.vue'
 import ProductPluginMapping from './components/ProductPluginMapping.vue'
 import DeliveryCard from './components/DeliveryCard.vue'
 import StoreCard from './components/StoreCard.vue'
-import DeleteModal from '@/components/Reusable/DeleteModal.vue'
+import VersionDeleteModal from '@/components/Reusable/VersionDeleteModal.vue'
 import BulkActionIcons from '@/components/Reusable/BulkActionIcons.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
@@ -242,7 +239,6 @@ const versionsApiUrl = `/product/uploads/${route.params.id}`
 const dtVersionRef = ref(null)
 const selectedVersions = ref([])
 const pendingDeleteVersions = ref(null)
-const versionDeleteUrl = `/product/upload`
 
 const allVersionsSelected = computed(() => {
     const data = dtVersionRef.value?.tableData ?? []
@@ -268,7 +264,7 @@ function toggleAllVersions(e) {
 
 function confirmBulkDeleteVersions() {
     if (!selectedVersions.value.length) return
-    pendingDeleteVersions.value = { select: [...selectedVersions.value] }
+    pendingDeleteVersions.value = [...selectedVersions.value]
 }
 
 const releaseTypeBadges = {

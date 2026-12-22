@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Backend\Http\Controllers\Front;
 
+use App\DefaultPage;
 use App\Http\Controllers\Front\PageController;
 use App\Model\Common\CommonSettings;
 use App\Model\Common\Setting;
@@ -277,6 +278,70 @@ class PageControllerTest extends DBTestCase
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);
+    }
+
+    // =========================================================================
+    // Default page — where a client lands after login
+    // =========================================================================
+
+    private function pickDefaultPage(?int $pageId): void
+    {
+        $this->postJson('/page-settings', ['status' => 0, 'default_page_id' => $pageId])->assertOk();
+    }
+
+    public function test_default_content_page_lands_on_its_own_address(): void
+    {
+        $page = FrontendPage::factory()->create(['url' => '', 'type' => '', 'publish' => 1]);
+
+        $this->pickDefaultPage($page->id);
+
+        $this->assertSame(url('/pages/'.$page->slug), DefaultPage::landingUrl());
+        $this->assertSame($page->id, $this->getJson('/page-settings')->json('data.default_page_id'));
+    }
+
+    public function test_default_page_follows_a_later_url_change(): void
+    {
+        $page = FrontendPage::factory()->create(['url' => url('/store'), 'type' => '']);
+        $this->pickDefaultPage($page->id);
+
+        $page->update(['url' => url('/my-orders')]);
+
+        $this->assertSame(url('/my-orders'), DefaultPage::landingUrl());
+    }
+
+    public function test_hidden_or_deleted_default_page_falls_back_to_my_invoices(): void
+    {
+        $page = FrontendPage::factory()->create(['url' => '', 'type' => '', 'publish' => 1]);
+        $this->pickDefaultPage($page->id);
+
+        $page->update(['publish' => 0]);
+
+        $this->assertSame(url('my-invoices'), DefaultPage::landingUrl());
+        $this->assertNull($this->getJson('/page-settings')->json('data.default_page_id'));
+
+        $page->delete();
+        $this->assertSame(url('my-invoices'), DefaultPage::landingUrl());
+    }
+
+    public function test_page_settings_offer_every_page_a_client_can_open(): void
+    {
+        $open = FrontendPage::factory()->count(11)->create(['url' => '', 'type' => '', 'publish' => 1]);
+        $hidden = FrontendPage::factory()->create(['url' => '', 'type' => '', 'publish' => 0]);
+
+        $ids = array_column($this->getJson('/page-settings')->json('data.pages'), 'id');
+
+        $this->assertEmpty($open->pluck('id')->diff($ids));
+        $this->assertNotContains($hidden->id, $ids);
+        $this->postJson('/page-settings', ['status' => 0, 'default_page_id' => $hidden->id])->assertStatus(412);
+    }
+
+    public function test_page_settings_save_when_the_default_page_row_is_missing(): void
+    {
+        DefaultPage::query()->delete();
+
+        $this->pickDefaultPage(null);
+
+        $this->assertSame(url('my-invoices'), DefaultPage::landingUrl());
     }
 
     // =========================================================================

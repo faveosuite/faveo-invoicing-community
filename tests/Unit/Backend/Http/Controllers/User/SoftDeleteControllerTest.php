@@ -103,4 +103,16 @@ class SoftDeleteControllerTest extends DBTestCase
         $this->assertDatabaseMissing('credit_transactions', ['user_id' => $user->id]);
         $this->assertDatabaseMissing('user_credit_balances', ['user_id' => $user->id]);
     }
+
+    public function test_the_list_filters_by_country_and_suspension_date(): void
+    {
+        $this->getLoggedInUser('admin');
+        $user = User::factory()->create(['country' => 'IS']);
+        $user->forceFill(['deleted_at' => '2020-05-10 12:00:00'])->save();
+        $ids = fn (string $query) => collect($this->getJson('/soft-delete?limit=100&'.$query)->assertOk()->json('data.data'))->pluck('id')->all();
+
+        $this->assertSame([$user->id], $ids('country=IS&from=2020-05-09&till=2020-05-11'));
+        $this->assertSame([], $ids('country=NO&from=2020-05-09&till=2020-05-11'));
+        $this->assertNotContains($user->id, $ids('country=IS&from=2020-05-12'));
+    }
 }

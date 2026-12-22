@@ -235,11 +235,15 @@ class BaseHomeController extends Controller
             $order = $this->orderForLicenseCode($licenseCode);
             if ($order instanceof Order) {
                 if ($url) {
+                    // This site's own row: other sites on the server and the plugins run their own versions
                     Installation::where('license_code', $licenseCode)
+                        ->where('product_id', $order->getRawOriginal('product'))
+                        ->where('installation_domain', $url)
                         ->where('installation_ip', $ip)
                         ->update([
                             'installation_path' => $url,
                             'version' => $request->input('version'),
+                            'last_check_in' => now(),
                         ]);
 
                     $existingVersion = Subscription::where('order_id', $order->id)->value('version');
@@ -258,6 +262,7 @@ class BaseHomeController extends Controller
 
                 // Older clients that don't send URL: update version on all installations for this license
                 Installation::where('license_code', $licenseCode)
+                    ->where('product_id', $order->getRawOriginal('product'))
                     ->update(['version' => $request->input('version')]);
                 $existingVersion = Subscription::where('order_id', $order->id)->value('version');
                 if ($existingVersion && $request->input('version') > $existingVersion) {

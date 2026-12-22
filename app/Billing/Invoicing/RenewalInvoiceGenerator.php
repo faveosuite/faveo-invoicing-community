@@ -11,6 +11,7 @@ use App\Http\Controllers\Order\BaseRenewController;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
+use App\Model\Payment\PaymentAttempt;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Support\Money;
@@ -53,7 +54,7 @@ class RenewalInvoiceGenerator
                     return $existing;
                 }
 
-                return $this->issue($sub, $period);
+                return $this->useCustomersInvoice($sub, $period) ?? $this->issue($sub, $period);
             });
         } catch (UniqueConstraintViolationException) {
             $period = $this->nextPeriod($sub);
@@ -71,6 +72,68 @@ class RenewalInvoiceGenerator
         }
 
         return $invoice->fresh() ?? $invoice;
+    }
+
+    /**
+     * The customer already pressed Renew and hasn't paid: their invoice becomes this period's renewal
+     * invoice, so there is only one to pay. For another plan it is cancelled instead, unless money is
+     * already on it or on its way.
+     *
+     * @param array{start: \Carbon\CarbonImmutable, end: \Carbon\CarbonImmutable} $period
+     */
+    private function useCustomersInvoice(Subscription $sub, array $period): ?Invoice
+    {
+        $open = Order::find($sub->order_id)?->latestUnpaidInvoice();
+        if (! $open instanceof Invoice || ! $open->is_renewed || $open->subscription_id !== null || isset($open->metadata['type'])) {
+            return null;
+        }
+        // Skipped, not waited for: a payment holds the invoice and then needs this subscription (deadlock).
+        $number = $open->number;
+        $open = Invoice::whereKey($open->id)->where('status', '!=', 'success')->lock('for update skip locked')->first();
+        if (! $open instanceof Invoice) {
+            throw new NotRenewable("Renewal invoice {$number} is being paid right now."); // the next run sees the new period
+        }
+
+        $attempts = PaymentAttempt::where('payable_type', Invoice::class)->where('payable_id', $open->id);
+        if ((int) InvoiceItem::where('invoice_id', $open->id)->value('plan_id') !== (int) $sub->plan_id) {
+            $paying = (clone $attempts)->where(fn ($q) => $q->where('status', PaymentAttempt::COLLECTING)
+                ->orWhere(fn ($q) => $q->where('status', PaymentAttempt::STARTED)->where('created_at', '>=', now()->subHour())))->exists();
+            if ($paying || $open->paidTotal() > 0) {
+                throw new NotRenewable("Renewal invoice {$open->number} for another plan is being paid.");
+            }
+            $open->update(['status' => 'void']);
+
+            return null;
+        }
+
+        $changes = [
+            'subscription_id' => $sub->id,
+            'billing_reason' => 'renewal',
+            'period_start' => $period['start']->toDateString(),
+            'period_end' => $period['end']->toDateString(),
+            'due_date' => $period['start']->toDateString(),
+        ];
+        // Charged automatically it carries the gateway fee, like any other. Not once a payment was
+        // opened: that one is for the old total and would come up short.
+        $gateway = $this->gatewayOf($sub);
+        $fee = ProcessingFee::percent($gateway);
+        if ($fee > 0 && blank($open->processing_fee) && $open->paidTotal() <= 0 && ! $attempts->exists()) {
+            $changes += ['grand_total' => ProcessingFee::addTo((float) $open->grand_total, $gateway), 'processing_fee' => ProcessingFee::label($fee)];
+        }
+        $open->update($changes);
+        $this->recordIssued($sub, $open, $period, Money::toMinor((float) $open->grand_total, (string) $open->currency), (string) $open->currency);
+
+        return $open;
+    }
+
+    /** @param array{start: \Carbon\CarbonImmutable, end: \Carbon\CarbonImmutable} $period */
+    private function recordIssued(Subscription $sub, Invoice $invoice, array $period, int $totalMinor, string $currency): void
+    {
+        $this->events->record(BillingEventType::InvoiceIssued, $invoice, [
+            // A subscription still renewed by its old gateway subscription gets no "pay this invoice" email.
+            'subscription_id' => $sub->id, 'auto' => $sub->chargesAutomatically() || $sub->legacy_gateway_subscription_id !== null, 'total_minor' => $totalMinor, 'currency' => $currency,
+            'due_date' => $period['start']->toDateString(), 'period_start' => $period['start']->toDateString(), 'period_end' => $period['end']->toDateString(),
+        ]);
     }
 
     /** @param array{start: \Carbon\CarbonImmutable, end: \Carbon\CarbonImmutable} $period */
@@ -98,11 +161,7 @@ class RenewalInvoiceGenerator
         ]);
         $invoice->wasRecentlyCreated = true;
 
-        $this->events->record(BillingEventType::InvoiceIssued, $invoice, [
-            // A subscription still renewed by its old gateway subscription gets no "pay this invoice" email.
-            'subscription_id' => $sub->id, 'auto' => $sub->chargesAutomatically() || $sub->legacy_gateway_subscription_id !== null, 'total_minor' => $price->totalMinor, 'currency' => $price->currency,
-            'due_date' => $period['start']->toDateString(), 'period_start' => $period['start']->toDateString(), 'period_end' => $period['end']->toDateString(),
-        ]);
+        $this->recordIssued($sub, $invoice, $period, $price->totalMinor, $price->currency);
 
         return $invoice;
     }

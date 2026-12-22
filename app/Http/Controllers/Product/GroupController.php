@@ -60,12 +60,15 @@ class GroupController extends Controller
     {
         $searchQuery = $request->input('search-query', '');
         $sortOrder = $request->input('sort-order', 'asc');
-        $sortField = $request->input('sort-field', 'created_at');
+        $sortField = in_array($request->input('sort-field'), ['name', 'products_count'], true) ? $request->input('sort-field') : 'created_at';
         $limit = $request->input('limit', 10);
 
-        $groups = ProductGroup::when($searchQuery, function ($query) use ($searchQuery): void {
+        $groups = ProductGroup::withCount('product as products_count')->when($searchQuery, function ($query) use ($searchQuery): void {
             $query->where('name', 'like', likePattern($searchQuery));
         })
+            ->when($request->filled('store'), fn ($q) => $q->where('hidden', (int) ($request->input('store') === 'hidden')))
+            ->when($request->input('products') === 'with', fn ($q) => $q->has('product'))
+            ->when($request->input('products') === 'without', fn ($q) => $q->doesntHave('product'))
             ->orderBy($sortField, $sortOrder)
             ->paginate($limit);
 

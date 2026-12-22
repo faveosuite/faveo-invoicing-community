@@ -144,8 +144,7 @@ return [
     'installations/*/edit' => ['title' => 'message.edit_installation', 'description' => 'Edit an installation.'],
     'installations/*/view' => ['title' => 'message.installation_view', 'description' => 'View installation details.'],
 
-    'callbacks' => ['title' => 'message.callbacks', 'description' => 'View license server callback events.'],
-    'callbacks/list' => ['title' => 'message.callbacks', 'description' => 'View license server callback events.'],
+    'license-logs' => ['title' => 'message.license_logs', 'description' => 'See license checks, refusals and downloads made by customers\' installations.'],
 
     'banned-hosts' => ['title' => 'message.banned_hosts', 'description' => 'Manage banned hosts and IP restrictions.'],
     'banned-hosts/list' => ['title' => 'message.all_banned_hosts', 'description' => 'Manage banned hosts and IP restrictions.'],
@@ -156,12 +155,6 @@ return [
     'server' => ['title' => 'message.server_notifications', 'description' => 'Server notifications and update settings.'],
     'server/notifications' => ['title' => 'message.license_custom_notification', 'description' => 'Customize license server notifications.'],
     'server/update-notifications' => ['title' => 'message.update_custom_notification', 'description' => 'Customize update notifications.'],
-
-    'log-reports' => ['title' => 'Log Reports', 'description' => 'View license, update, and system log reports.'],
-    'log-reports/crack' => ['title' => 'Cracking Reports', 'description' => 'View license cracking reports.'],
-    'log-reports/license' => ['title' => 'License Reports', 'description' => 'View license usage reports.'],
-    'log-reports/update' => ['title' => 'Update Reports', 'description' => 'View update reports.'],
-    'log-reports/system' => ['title' => 'System Reports', 'description' => 'View system reports.'],
 
     // Client-only error routes — no server-rendered equivalent, but still
     // listed so the frontend never needs a hardcoded title/description either.

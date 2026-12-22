@@ -7,9 +7,11 @@ use Exception;
 use GuzzleHttp\Psr7\StreamWrapper;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\AwsS3V3Adapter;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use League\Flysystem\FileAttributes;
 use RuntimeException;
 use Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -92,6 +94,24 @@ class AttachmentHelper
         }
 
         return $stream;
+    }
+
+    /**
+     * The files directly in a folder. One listing call, also on S3.
+     *
+     * @return array<string, array{size: int|null, modified: int|null}> by file name
+     */
+    public function files(string $directory, ?string $disk = null): array
+    {
+        $adapter = $this->getStorageAdapter($disk);
+        $files = [];
+        foreach ($adapter instanceof FilesystemAdapter ? $adapter->getDriver()->listContents($directory, false) : [] as $item) {
+            if ($item instanceof FileAttributes) {
+                $files[basename($item->path())] = ['size' => $item->fileSize(), 'modified' => $item->lastModified()];
+            }
+        }
+
+        return $files;
     }
 
     public function size(string $path, ?string $disk = null): int

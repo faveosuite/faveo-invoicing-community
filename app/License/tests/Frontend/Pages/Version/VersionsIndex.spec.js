@@ -1,111 +1,63 @@
-import { mount } from '@vue/test-utils'
-import { createTestingPinia } from '@pinia/testing'
-import MockAdapter from 'axios-mock-adapter'
-import http from '@/plugins/axios.js'
-import VersionsIndex from '../../../../../Resources/js/Pages/Version/VersionsIndex.vue'
-
-jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
+jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 7) }))
+jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/core/composables/useDateTime', () => ({ useDateTime: () => ({ formatDateTime: (v) => v, formatDate: (v) => v }) }))
 
+import { mount } from '@vue/test-utils'
+import { createTestingPinia } from '@pinia/testing'
+import VersionsIndex from '../../../../../Resources/js/Pages/Version/VersionsIndex.vue'
+
 describe('VersionsIndex.vue', () => {
-    let wrapper
-    let axiosMock
-
-    beforeEach(() => {
-        axiosMock = new MockAdapter(http)
-        wrapper = mount(VersionsIndex, {
-            global: {
-                plugins: [createTestingPinia()],
-                stubs: ['custom-loader', 'alert', 'data-table', 'router-link', 'inline-loader', 'action-button', 'AppAlert', 'DataTable', 'table-actions'],
-            },
-        })
+    const refresh = jest.fn()
+    const render = () => mount(VersionsIndex, {
+        global: {
+            plugins: [createTestingPinia()],
+            stubs: { AppAlert: true, 'table-actions': true, 'action-button': true, DataTable: { template: '<data-table-stub />', methods: { refresh } } },
+            directives: { tooltip: () => {} },
+        },
     })
 
-    afterEach(() => {
-        axiosMock.restore()
+    it('sends only the chosen filters, and reset clears them', () => {
+        const { vm } = render()
+        vm.form.release_type = { id: 'beta', name: 'Beta' }
+        vm.apply()
+        expect(vm.options.requestAdapter({ orderBy: '', ascending: false, query: ' 2.0 ', limit: 10, page: 3 }))
+            .toMatchObject({ release_type: 'beta', 'sort-field': 'id', 'search-query': '2.0', page: 3 })
+        vm.reset()
+        expect(vm.filters).toEqual({})
+        expect(refresh).toHaveBeenCalledTimes(2)
     })
 
-    it('renders the component', () => {
-        expect(wrapper.exists()).toBeTruthy()
+    it('rows link to the version page and to its edit form', () => {
+        const { data: [row], count } = render().vm.options.responseAdapter({ data: { data: { data: [{ id: 10, product_id: 3 }], total: 1 } } })
+        expect(row).toMatchObject({ view_url: '/versions/10/view', edit_url: '/products/3/versions/10/edit', idVal: 10 })
+        expect(count).toBe(1)
     })
 
-    it('renders the card title with all_versions', () => {
-        expect(wrapper.find('.card-title').text()).toBe('all_versions')
+    it('marks only a version that is switched off or has no file', () => {
+        const badges = (row) => render().vm.options.templates.version_number(null, { id: 1, version_number: 'v1', ...row }).children.filter(c => c?.props?.class?.includes('badge')).map(c => c.children)
+        expect(badges({ active: true, has_file: true })).toEqual([])
+        expect(badges({ active: false, has_file: false })).toEqual(['inactive', 'no_file'])
     })
 
-    it('renders the DataTable stub', () => {
-        expect(wrapper.find('data-table-stub').exists()).toBe(true)
+    it('says what is known of a version, and a dash for the rest', () => {
+        const t = render().vm.options.templates
+        expect(t.installed_on(null, { installed_on: 1 })).toBe('installed_on_site')
+        expect([t.installed_on(null, { installed_on: 0 }), t.downloads(null, { downloads: 0 }), t.release_type(null, {}), t.product_title(null, {})]).toEqual(['—', '—', '—', '—'])
+        expect([t.private(null, { private: true }), t.private(null, { private: false })]).toEqual(['visibility_private', 'visibility_public'])
     })
 
-    it('sets the correct endpoint', () => {
-        const dataTableStub = wrapper.find('data-table-stub')
-        expect(dataTableStub.attributes('url')).toContain('/api/admin/viewVersions')
-    })
-
-    it('requestAdapter maps sort field and trims query', () => {
-        const result = wrapper.vm.options.requestAdapter({ orderBy: 'version_number', ascending: true, query: '  2.0  ', limit: 10, page: 1 })
-        expect(result['sort-field']).toBe('version_number')
-        expect(result['sort-order']).toBe('asc')
-        expect(result['search-query']).toBe('2.0')
-    })
-
-    it('requestAdapter falls back to id when orderBy empty', () => {
-        const result = wrapper.vm.options.requestAdapter({ orderBy: '', ascending: false, query: '', limit: 25, page: 1 })
-        expect(result['sort-field']).toBe('id')
-        expect(result['sort-order']).toBe('desc')
-    })
-
-    it('responseAdapter maps rows with view_url, keyVal, idVal', () => {
-        const rows = [{ id: 10, version_number: '3.0.0', product_title: 'Product A' }]
-        const result = wrapper.vm.options.responseAdapter({ data: { data: { data: rows, total: 1 } } })
-        expect(result.count).toBe(1)
-        expect(result.data[0].view_url).toContain('/versions/10/view')
-        expect(result.data[0].keyVal).toBe('id')
-        expect(result.data[0].idVal).toBe(10)
-    })
-
-    it('template product_title returns em dash when missing', () => {
-        expect(wrapper.vm.options.templates.product_title(null, { product_title: null, product_id: null })).toBe('—')
-    })
-
-    it('template product_title returns vnode when product exists', () => {
-        const result = wrapper.vm.options.templates.product_title(null, { product_title: 'Product A', product_id: 2 })
-        expect(result).toBeTruthy()
-        expect(result.props).toBeDefined()
-    })
-
-    it('template version_number returns em dash when missing', () => {
-        expect(wrapper.vm.options.templates.version_number(null, { version_number: null, id: null })).toBe('—')
-    })
-
-    it('columnsClasses defines correct classes', () => {
-        expect(wrapper.vm.options.columnsClasses.version_number).toBe('dt-code')
-        expect(wrapper.vm.options.columnsClasses.actions).toBe('dt-action')
-    })
-
-    it('template version_number returns vnode when both present', () => {
-        const result = wrapper.vm.options.templates.version_number(null, { version_number: '2.0.0', id: 5 })
-        expect(result).toBeTruthy()
-        expect(result.props).toBeDefined()
-    })
-
-    it('template version_status returns success badge for active', () => {
-        const result = wrapper.vm.options.templates.version_status(null, { version_status: 1 })
-        expect(result.props.class).toContain('bg-success')
-    })
-
-    it('template version_status returns danger badge for inactive', () => {
-        const result = wrapper.vm.options.templates.version_status(null, { version_status: 0 })
-        expect(result.props.class).toContain('bg-danger')
-    })
-
-    it('template version_date calls formatDateTime', () => {
-        const result = wrapper.vm.options.templates.version_date(null, { version_date: '2024-01-01 10:00:00' })
-        expect(result).toBe('2024-01-01 10:00:00')
-    })
-
-    it('headings defines expected labels', () => {
-        expect(wrapper.vm.options.headings.version_number).toBe('version')
-        expect(wrapper.vm.options.headings.version_status).toBe('status')
+    it('deletes one version or the ticked ones through the same window', async () => {
+        const wrapper = render()
+        const { vm } = wrapper
+        vm.options.templates.select(null, { id: 4, version_number: 'v4' }).props.onChange()
+        vm.options.templates.select(null, { id: 5, version_number: 'v5' }).props.onChange()
+        expect(vm.selected).toEqual([4, 5])
+        vm.deleting = [...vm.selected]
+        await wrapper.vm.$nextTick()
+        const popup = wrapper.findComponent({ name: 'VersionDeleteModal' })
+        expect(popup.props('ids')).toEqual([4, 5])
+        popup.vm.$emit('deleted')
+        expect(vm.selected).toEqual([])
+        expect(refresh).toHaveBeenCalled()
     })
 })

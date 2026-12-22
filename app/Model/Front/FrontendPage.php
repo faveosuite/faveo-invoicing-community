@@ -4,6 +4,7 @@ namespace App\Model\Front;
 
 use App\BaseModel;
 use App\Traits\SystemActivityLogsTrait;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -137,6 +138,22 @@ class FrontendPage extends BaseModel
     protected function url(): Attribute
     {
         return Attribute::get(fn ($value): string => $this->type === 'contactus' ? url('/contact-us') : (string) $value);
+    }
+
+    /** The address to send someone to: the page's own URL, or /pages/{slug} for a content page. */
+    public function link(): string
+    {
+        return $this->url ?: url('/pages/'.$this->slug);
+    }
+
+    /**
+     * Pages that open for a client: links always do, content pages only when published.
+     *
+     * @param  Builder<FrontendPage>  $query
+     */
+    public function scopeOpenable(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->where('publish', 1)->orWhere('type', 'contactus')->orWhere('url', '!=', ''));
     }
 
     /**

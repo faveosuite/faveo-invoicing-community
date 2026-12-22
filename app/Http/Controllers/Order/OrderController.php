@@ -22,6 +22,7 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\Policies\OrderPolicy;
 use App\Services\OrderEmails;
+use App\Services\OrderListPresenter;
 use App\User;
 use Auth;
 use Exception;
@@ -124,7 +125,7 @@ class OrderController extends BaseOrderController
             $limit = $request->input('limit', 10);
 
             $allowedSorts = [
-                'created_at', 'number', 'order_status', 'update_ends_at',
+                'created_at', 'number', 'update_ends_at',
                 'client', 'email', 'mobile', 'country', 'product_name', 'group', 'plan',
             ];
             if (! in_array($sortField, $allowedSorts, strict: true)) {
@@ -164,47 +165,18 @@ class OrderController extends BaseOrderController
 
             $paginated = $query->paginate($limit);
 
-            $paginated->getCollection()->transform(function (Order $order): array {
+            $presenter = new OrderListPresenter;
+            $presenter->prime($paginated->getCollection());
+
+            $paginated->getCollection()->transform(function (Order $order) use ($presenter): array {
                 $user = $order->user;
                 if ($user && $user->country) {
                     $name = getCountryByCode($user->country) ?? $user->country;
                     $user->setRawAttributes(array_merge($user->getAttributes(), ['country' => $name]), sync: true);
                 }
 
-                $threshold = now()->subDays(OrderSearchController::ACTIVE_INSTALL_DAYS);
-                // Installs that never reported a version (cloud license installs) still count —
-                // the installation filters do — so they show as "—" rather than vanishing.
-                $versions = $order->installationLogs
-                    ->sortByDesc('installation_last_active_date')
-                    ->unique(fn ($log): string => (string) $log->version_number)
-                    ->values()
-                    ->map(fn (InstallationLog $log): array => [
-                        'version' => $log->version_number ?: '—',
-                        'active' => $log->installation_last_active_date && $log->installation_last_active_date >= $threshold,
-                    ])
-                    ->all();
-
-                $licenseAgents = substr((string) $order->serial_key, 12, 16) === '0000'
-                    ? 'Unlimited'
-                    : intval(substr((string) $order->serial_key, 12, 16), 10);
-
                 return [
-                    'id' => $order->id,
-                    'number' => $order->number,
-                    'order_status' => ucfirst((string) $order->order_status),
-                    'product_name' => $order->productRelation?->name,
-                    'product_id' => $order->product,
-                    'group' => $order->productRelation?->groupRelation?->name,
-                    'group_id' => $order->productRelation?->group,
-                    'plan' => $order->subscription?->plan?->name,
-                    'plan_id' => $order->subscription?->plan?->id,
-                    'versions' => $versions,
-                    'agents' => $licenseAgents,
-                    'installed' => $order->installationLogs->isNotEmpty(),
-                    'order_date' => $order->created_at,
-                    'update_ends_at' => $order->subscription?->termEndsAt(), // the "Expiry" column (key kept: saved column choices use it)
-                    'subscription_updated_at' => $order->subscription?->updated_at,
-                    'subscription_id' => $order->subscription?->id,
+                    ...$presenter->row($order),
                     // ponytail: one invoice query per row — fine at page sizes; batch it if lists grow.
                     ...$this->renewFlags($order),
                     'user' => $user,
@@ -280,6 +252,7 @@ class OrderController extends BaseOrderController
             'is_cloud' => in_array($order->getRawOriginal('product'), cloudPopupProducts()),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),
             'installations' => $installs,
+            'installation_inactive_days' => (int) round(\App\License\Models\Installation::activeSince()->diffInDays(now())),
             'billing' => $this->billingSummary($order),
         ]);
     }
@@ -427,9 +400,9 @@ class OrderController extends BaseOrderController
             $selectedColumns = $request->input('selected_columns', []);
 
             $searchParams = $request->only([
-                'order_no', 'product_id', 'expiry', 'expiryTill', 'from', 'till',
-                'sub_from', 'sub_till', 'ins_not_ins', 'domain', 'p_un', 'act_ins',
-                'renewal', 'inact_ins', 'version', 'auto_renewal', 'auto_renewal_gateway',
+                'order_no', 'product_id', 'plan_id', 'from', 'till', 'domain', 'act_ins', 'version',
+                'auto_renewal', 'auto_renewal_gateway', 'state', 'kind', 'country', 'ends_from', 'ends_till',
+                'cancelling', 'trial', 'license_mode', 'feature_filter',
             ]);
 
             /** @var User $authUser */

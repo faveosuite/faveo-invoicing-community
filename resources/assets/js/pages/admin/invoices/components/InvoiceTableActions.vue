@@ -4,6 +4,10 @@
             <i class="fas fa-eye"></i>
         </router-link>
 
+        <router-link v-if="!isPaid && userId" :to="`/users/${userId}/payments/create?invoice=${invoiceId}`" class="btn btn-default table_btn" v-tooltip="__('message.create-payment')" :aria-label="__('message.create-payment')">
+            <i class="fas fa-credit-card"></i>
+        </router-link>
+
         <button
             v-if="!isExecuted"
             class="btn btn-light table_btn"
@@ -41,6 +45,7 @@ import { useBaseUrl } from '@/core/composables/useBaseUrl'
 
 const props = defineProps({
     invoiceId:     { type: [Number, String], required: true },
+    userId:        { type: [Number, String], default: null },
     isExecuted:    { type: Boolean, default: false },
     isPaid:        { type: Boolean, default: true },
     showDelete:    { type: Boolean, default: false },

@@ -374,6 +374,21 @@ class InvoiceControllerTest extends DBTestCase
         }
     }
 
+    public function test_invoice_lines_carry_their_plan_name(): void
+    {
+        $this->getLoggedInUser('admin');
+        $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'status' => 'pending']);
+        $plan = Plan::factory()->create(['name' => 'Yearly plan', 'product' => Product::factory()->create()->id]);
+        $line = ['product_name' => 'Helpdesk', 'regular_price' => 10, 'quantity' => 1, 'subtotal' => 10, 'tax_name' => 'null', 'tax_percentage' => 0];
+        $invoice->invoiceItem()->create([...$line, 'plan_id' => $plan->id]);
+        $invoice->invoiceItem()->create($line); // an add-on line has no plan
+
+        $items = $this->getJson('/invoice/'.$invoice->id)->assertOk()->json('data.items');
+
+        $this->assertSame(['id' => $plan->id, 'name' => 'Yearly plan'], $items[0]['plan']);
+        $this->assertNull($items[1]['plan']);
+    }
+
     /** A plan including $included agents ('5', '0'), selling Agents (3) and Storage (2) in INR and USD. */
     private function planWithExtras(Product $product, string $included): Plan
     {

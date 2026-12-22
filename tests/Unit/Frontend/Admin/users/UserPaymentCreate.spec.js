@@ -1,9 +1,11 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
+const mockPush = jest.fn()
+const mockQuery = {}
 jest.mock('vue-router', () => ({
-    useRouter: () => ({ push: jest.fn() }),
-    useRoute: () => ({ params: { id: '3' }, query: {} }),
+    useRouter: () => ({ push: mockPush }),
+    useRoute: () => ({ params: { id: '3' }, query: mockQuery }),
 }))
 jest.mock('@/plugins/i18n', () => ({ __: (key) => key }))
 
@@ -21,6 +23,50 @@ const paymentDataResponse = {
         ],
     },
 }
+
+describe('UserPaymentCreate.vue opened from an invoice', () => {
+    const open = async () => {
+        globalThis.mockHttp.onGet(/\/newPayment\/receive/).reply(200, { data: { ...paymentDataResponse.data, invoices: [
+            { id: 9, number: 'INV-000', grand_total: 70, pending: 70, currency: 'EUR' },
+            { id: 10, number: 'INV-001', grand_total: 100, pending: 60, currency: 'USD' },
+        ] } })
+        globalThis.mockHttp.onPost(/\/newMultiplePayment\/receive\/3/).reply(200, {})
+        const w = mount(UserPaymentCreate, { global: { plugins: [createTestingPinia()],
+            stubs: ['AppAlert', 'AppButton', 'DatePicker', 'DynamicSelect', 'TextField', 'loader'] } })
+        await flushPromises()
+        w.vm.form.payment_date = '2025-01-01'
+        return w
+    }
+    const posted = () => JSON.parse(globalThis.mockHttp.history.post.at(-1).data)
+
+    beforeEach(() => { mockQuery.invoice = '10'; mockPush.mockClear() })
+    afterEach(() => { delete mockQuery.invoice })
+
+    it('fills in what that invoice still owes and returns to it', async () => {
+        const w = await open()
+        w.vm.form.payment_method = 'cash'
+        await w.vm.submit()
+        expect(posted()).toMatchObject({ totalAmt: 60, currency: 'USD', invoiceChecked: [10], invoiceAmount: [60] })
+        expect(mockPush).toHaveBeenCalledWith('/invoices/10')
+    })
+
+    it('sends the amount put against invoices when paying from credit', async () => {
+        const w = await open()
+        w.vm.form.payment_method = 'Credit Balance'
+        w.vm.form.amount = ''
+        await w.vm.submit()
+        expect(posted().totalAmt).toBe(60)
+    })
+
+    it('does not submit credit with no invoice picked', async () => {
+        const w = await open()
+        w.vm.form.payment_method = 'Credit Balance'
+        w.vm.invoices[1].checked = false
+        const before = globalThis.mockHttp.history.post.length
+        await w.vm.submit()
+        expect(globalThis.mockHttp.history.post.length).toBe(before)
+    })
+})
 
 describe('UserPaymentCreate.vue', () => {
     let wrapper
@@ -142,7 +188,7 @@ describe('UserPaymentCreate.vue', () => {
     })
 
     it('submit handles API validation error', async () => {
-        globalThis.mockHttp.onPost(/\/newMultiplePayment\/receive/).reply(422, {
+        globalThis.mockHttp.onPost(/\/newMultiplePayment\/receive\/3/).reply(422, {
             errors: { currency: ['Required'] }
         })
         await flushPromises()
