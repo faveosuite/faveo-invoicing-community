@@ -51,7 +51,7 @@
     "@vee-validate/i18n": "^4.15.1",
     "@vee-validate/rules": "^4.15.1",
     "@vueform/toggle": "^2.1.4",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "epic-spinners": "^2.0.0",
     "flag-icons": "^7.5.0",
     "floating-vue": "^5.2.2",
