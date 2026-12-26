@@ -155,6 +155,11 @@ defineExpose({
   tableData,
   refresh: () => tableRef.value?.refresh(),
   onPerPageChange,
+  // Pre-fills the search box and filters the table (e.g. from a link's ?search=).
+  search: (text) => {
+    searchStr.value = String(text ?? '')
+    onSearch()
+  },
   setLimit: (limit) => {
     perPage.value = limit
     tableRef.value?.setLimit(limit)

@@ -3,6 +3,7 @@
 namespace App\Exceptions;
 
 use App\Enums\FaveoStatusCode;
+use App\Services\Helpdesk\HelpdeskScopes;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -65,11 +66,12 @@ class Handler extends ExceptionHandler
     }
 
     /**
-     * Determine whether the request expects an API response.
+     * Determine whether the request expects an API response. Everything under /v3 is the API,
+     * including a path it does not know (404 JSON, code not_found), whatever the Accept header says.
      */
     private function isApiRequest(Request $request): bool
     {
-        return $request->is('api/*')
+        return $request->is('api/*', 'v3', 'v3/*')
             || $request->ajax()
             || $request->wantsJson();
     }
@@ -131,13 +133,16 @@ class Handler extends ExceptionHandler
     }
 
     /**
-     * Response for an unauthenticated API request. Mirrors unauthenticated()'s JSON
-     * branch directly (rather than calling it) since that method can also return a
-     * RedirectResponse, which would violate this method's JsonResponse return type.
+     * Response for an unauthenticated API request (no token, or one that is invalid, expired or
+     * revoked). Same body as unauthenticated()'s JSON branch: the usual success/message/code error
+     * shape, so an integration can tell a revoked token by its `unauthenticated` code. `error` is
+     * kept for clients written against the older body.
      */
     private function unauthenticatedResponse(): JsonResponse
     {
-        return response()->json(['error' => __('message.unauthenticated')], 401);
+        $message = __('message.unauthenticated');
+
+        return response()->json(['success' => false, 'message' => $message, 'code' => 'unauthenticated', 'error' => $message], 401);
     }
 
     /**
@@ -158,19 +163,20 @@ class Handler extends ExceptionHandler
     }
 
     /**
-     * Response for a missing record.
+     * Response for a missing record. Carries the machine-readable code every 404 of the
+     * Helpdesk API documents, alongside the usual success/message pair.
      */
     private function notFoundResponse(): JsonResponse
     {
-        return errorResponse(__('message.record_not_found'), FaveoStatusCode::NotFound->value);
+        return response()->json(['success' => false, 'message' => __('message.record_not_found'), 'code' => 'not_found'], FaveoStatusCode::NotFound->value);
     }
 
     /**
-     * Response for an invalid API endpoint.
+     * Response for an invalid API endpoint (or abort(404)).
      */
     private function invalidEndpointResponse(): JsonResponse
     {
-        return errorResponse(__('message.invalid-api-endpoint'), FaveoStatusCode::NotFound->value);
+        return response()->json(['success' => false, 'message' => __('message.invalid-api-endpoint'), 'code' => 'not_found'], FaveoStatusCode::NotFound->value);
     }
 
     /**
@@ -221,8 +227,10 @@ class Handler extends ExceptionHandler
     #[Override]
     protected function unauthenticated($request, AuthenticationException $exception)
     {
-        if ($request->expectsJson()) {
-            return response()->json(['error' => __('message.unauthenticated')], 401);
+        // The Helpdesk integration endpoints are machine-to-machine: a missing or bad token is a
+        // 401, never a redirect to the login page, whatever the client's Accept header says.
+        if ($request->expectsJson() || HelpdeskScopes::isHelpdeskApiPath($request)) {
+            return $this->unauthenticatedResponse();
         }
 
         return redirect()->guest(route('login'));

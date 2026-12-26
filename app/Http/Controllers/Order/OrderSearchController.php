@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Controller;
 use App\Model\Order\Order;
+use App\Model\Organization\Organization;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use DB;
@@ -38,7 +39,7 @@ class OrderSearchController extends Controller
             },
         ]);
 
-        $this->filterOrderNum($query, $request->order_no);
+        $this->filterOrderNum($query, $request->filled('order_no_exact') ? $request->order_no_exact : $request->order_no);
         $this->filterProduct($query, $request->product_id);
         $this->filterDateRange($query, $request);
         $this->filterDomain($query, $request->domain);
@@ -47,6 +48,10 @@ class OrderSearchController extends Controller
         $this->filterVersion($query, $request->version);
         if ($request->filled('client')) {
             $query->where('client', $request->client);
+        }
+        // Orders of every client in a (staff-only) organisation.
+        if ($request->filled('organization_id')) {
+            $query->whereIn('client', Organization::liveMemberIdsQuery((int) $request->organization_id));
         }
 
         if (in_array($request->renewal, ['expiring_subscription', 'expired_subscription'])) {

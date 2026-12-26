@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import dashboardRoutes from './dashboard.js'
 import profileRoutes from './profile.js'
 import userRoutes from './users.js'
+import organizationRoutes from './organizations.js'
 import orderRoutes from './orders.js'
 import invoiceRoutes from './invoices.js'
 import pageRoutes from './pages.js'
@@ -21,6 +22,7 @@ const routes = [
     ...dashboardRoutes,
     ...profileRoutes,
     ...userRoutes,
+    ...organizationRoutes,
     ...orderRoutes,
     ...invoiceRoutes,
     ...pageRoutes,

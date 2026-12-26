@@ -38,7 +38,8 @@
 </template>
 
 <script setup>
-import { h, ref, reactive } from 'vue'
+import { h, nextTick, onMounted, ref, reactive } from 'vue'
+import { useRoute } from 'vue-router'
 import http from '@/plugins/axios'
 import { errorHandler } from '@/helpers/responseHandler.js'
 import { useDateTime } from '@/core/composables/useDateTime'
@@ -57,6 +58,13 @@ const baseUrl = useBaseUrl()
 const apiUrl  = `/soft-delete`
 
 const dtRef  = ref(null)
+const route  = useRoute()
+
+// The global search links a suspended client here as ?search=<e-mail>.
+onMounted(() => {
+    const search = typeof route.query.search === 'string' ? route.query.search.trim() : ''
+    if (search) nextTick(() => dtRef.value?.search(search))
+})
 const { selected, allSelected, toggleRow, toggleAll } = useTableSelection(dtRef)
 const pendingBulkDelete = ref(null)
 

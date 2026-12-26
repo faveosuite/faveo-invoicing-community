@@ -267,7 +267,7 @@ class RenewController extends BaseRenewController
      * invoices also carry is_renewed=1 (metadata.type = agent_alteration) — handing one back here
      * made paying "the renewal" change agents instead.
      */
-    private function checkExistingUnpaidInvoice(Subscription $subscription, int $planId): ?InvoiceItem
+    public function checkExistingUnpaidInvoice(Subscription $subscription, int $planId): ?InvoiceItem
     {
         $invoiceId = OrderInvoiceRelation::where('order_id', $subscription->order_id)->latest()->value('invoice_id');
 

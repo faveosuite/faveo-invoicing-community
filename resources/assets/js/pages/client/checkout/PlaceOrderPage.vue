@@ -10,10 +10,21 @@
         <p class="text-color-grey mb-0">{{ error || __('message.err_msg') }}</p>
       </div>
 
+      <!-- Guest payment link: invoice already paid (now or before) -->
+      <div v-else-if="guestPaid" class="text-center py-6" data-test="guest-paid">
+        <i class="fas fa-check-circle fa-3x text-success mb-3 d-block" aria-hidden="true"></i>
+        <p class="text-color-dark text-4 mb-1">{{ __('message.invoice_paid_thank_you') }}</p>
+        <p class="text-color-grey mb-0">{{ invoice.number }}</p>
+      </div>
+
       <div v-else class="row pb-4 mb-5">
 
         <!-- Items -->
         <div class="col-lg-7 mb-4 mb-lg-0">
+          <!-- Guest link: say which invoice is being paid -->
+          <p v-if="guest" class="text-color-dark text-4 font-weight-semi-bold mb-3" data-test="guest-invoice">
+            {{ invoice.date ? __('message.invoice_dated', { number: invoice.number, date: formatInvoiceDate(invoice.date) }) : invoice.number }}
+          </p>
           <div class="table-responsive">
             <table class="shop_table cart">
               <thead>
@@ -89,6 +100,23 @@
               <div class="d-flex justify-content-between py-3 border-bottom">
                 <strong class="text-color-dark text-4">{{ __('message.total') }}</strong>
                 <strong class="text-color-dark text-4">{{ symbol }}{{ payable }}</strong>
+              </div>
+
+              <!-- Guest link: there is no checkout step before this page, so the gateway is chosen here -->
+              <div v-if="guest && amountDueNumber > 0 && gateways.length > 1" class="pt-3 border-bottom" data-test="guest-gateways">
+                <strong class="d-block text-color-dark text-uppercase mb-3">{{ __('message.payment_methods') }}</strong>
+                <div v-for="gateway in gateways" :key="gateway.name" class="mb-3">
+                  <label class="d-flex align-items-center mb-0 clickable" :for="`gw_${gateway.name}`">
+                    <input :id="`gw_${gateway.name}`" v-model="selectedGateway" type="radio"
+                           class="me-2" name="payment_gateway" :value="gateway.name" />
+                    <img :src="`${baseUrl}/images/logo/${gateway.name}.png`" :alt="gateway.name" height="22"
+                         @error="onLogoError($event, gateway.name)" />
+                  </label>
+                  <p v-if="selectedGateway === gateway.name && gateway.processing_fee"
+                     class="text-color-grey text-2 mt-2 mb-0 ms-4">
+                    {{ __('message.processing_fee_note', { fee: gateway.processing_fee }) }}
+                  </p>
+                </div>
               </div>
 
               <div class="py-3">
@@ -179,13 +207,23 @@ import http, { parseErrorMessage } from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 
+// guest: { invoiceId, params: { link, expires, signature } } when the page is opened from a
+// signed guest payment link (GuestInvoicePayPage). The invoice is then paid through the
+// pay/invoice/{id}/* endpoints, without login and without the client's credit balance.
+const props = defineProps({
+  guest: { type: Object, default: null },
+})
+
 const route = useRoute()
 const baseUrl = useBaseUrl()
 const router = useRouter()
 // Reactive (not a one-time snapshot) because the SPA reuses this component
 // instance when navigating from one invoice's pay page straight to another's
 // — without that, the page would keep showing the first invoice forever.
-const invoiceId = computed(() => route.query.invoice)
+const invoiceId = computed(() => props.guest?.invoiceId ?? route.query.invoice)
+const apiBase = computed(() => props.guest ? `/pay/invoice/${invoiceId.value}` : `/invoice/${invoiceId.value}`)
+const guestParams = computed(() => props.guest?.params ?? {})
+const guestPaid = ref(false)
 
 const alertStore = useAlertStore()
 const loaderStore = useLoaderStore()
@@ -204,7 +242,7 @@ const amountDue = ref(0)
 const paidAmount = ref(0)
 // Whether to use credit was already decided on the checkout page — this page
 // only carries that choice through, it doesn't offer the toggle itself.
-const useCredit = ref(route.query.use_credit === '1')
+const useCredit = ref(!props.guest && route.query.use_credit === '1')
 // credit_applied is what the server actually used, for display only.
 const creditApplied = ref(0)
 const symbol = ref('')
@@ -212,6 +250,23 @@ const selectedGateway = ref(route.query.gateway ?? null)
 
 // Money fields from the backend are currency-formatted for display (e.g. "3,000.00")
 // — strip thousands separators before treating them as numbers.
+// Invoice date for the guest heading, in the visitor's locale ("1 Dec 2026"); raw text if unparsable.
+function formatInvoiceDate(value) {
+  const text = String(value ?? '')
+  const parsed = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+  return Number.isNaN(parsed.getTime())
+    ? text
+    : parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+// Gateway logo missing: show its name instead.
+function onLogoError(event, name) {
+  const span = document.createElement('span')
+  span.className = 'font-weight-bold text-color-dark'
+  span.textContent = name
+  event.target.replaceWith(span)
+}
+
 function toNumber(v) {
   return parseFloat(String(v).replace(/,/g, '')) || 0
 }
@@ -251,8 +306,8 @@ function loadScript(src) {
 }
 
 async function refreshPayInit() {
-  const { data } = await http.get(`/invoice/${invoiceId.value}/pay-init`, {
-    params: { use_credit: useCredit.value ? 1 : 0 },
+  const { data } = await http.get(`${apiBase.value}/pay-init`, {
+    params: { ...guestParams.value, use_credit: useCredit.value ? 1 : 0 },
   })
   invoice.value = data.data.invoice
   items.value = data.data.items
@@ -263,13 +318,15 @@ async function refreshPayInit() {
   symbol.value = data.data.currency_symbol
   gateways.value = data.data.gateways
   if (!selectedGateway.value && gateways.value.length) selectedGateway.value = gateways.value[0].name
+  if (props.guest && (String(invoice.value.status).toLowerCase() === 'success' || amountDueNumber.value <= 0)) guestPaid.value = true
 }
 
 // Re-run whenever the invoice id changes — including switching from one
 // invoice's pay page straight to another's without a full page reload.
 watch(invoiceId, async (id) => {
   selectedGateway.value = route.query.gateway ?? null
-  useCredit.value = route.query.use_credit === '1'
+  useCredit.value = !props.guest && route.query.use_credit === '1'
+  guestPaid.value = false
   clientSecret = null
   paymentIntentId = null
   if (!id) { loading.value = false; error.value = __('message.err_msg'); return }
@@ -291,8 +348,8 @@ async function continuePay() {
   try {
     // Credit alone covers it (server already reflects this in amountDue): pay
     // it off directly, no gateway involved at all.
-    if (amountDueNumber.value <= 0) {
-      const { data } = await http.post(`/invoice/${invoiceId.value}/apply-credit`)
+    if (amountDueNumber.value <= 0 && !props.guest) {
+      const { data } = await http.post(`${apiBase.value}/apply-credit`)
       if (data.data?.paid_in_full) { onPaid(); return }
       await refreshPayInit()
       return
@@ -300,7 +357,7 @@ async function continuePay() {
 
     if (!selectedGateway.value) return
     if (selectedGateway.value.toLowerCase() === 'razorpay') {
-      const { data } = await http.post(`/invoice/${invoiceId.value}/razorpay/order`, { use_credit: useCredit.value })
+      const { data } = await http.post(`${apiBase.value}/razorpay/order`, { ...guestParams.value, use_credit: useCredit.value })
       await payRazorpay(data.data.razorpay)
     } else {
       await openStripeModal()
@@ -322,7 +379,7 @@ function bindStripeField(element, key) {
 // Create a PaymentIntent for the invoice, then mount our own card fields. The
 // card data is confirmed straight to Stripe (confirmCardPayment) — never our server.
 async function openStripeModal() {
-  const { data } = await http.post(`/invoice/${invoiceId.value}/stripe/session`, { use_credit: useCredit.value })
+  const { data } = await http.post(`${apiBase.value}/stripe/session`, { ...guestParams.value, use_credit: useCredit.value })
   clientSecret = data.data.client_secret
   paymentIntentId = data.data.payment_intent_id
 
@@ -428,7 +485,7 @@ async function payStripe() {
 async function finalizeStripe() {
   loaderStore.startLoader('pay-verify')
   try {
-    const { data } = await http.post(`/invoice/${invoiceId.value}/stripe/confirm`, { payment_intent: paymentIntentId })
+    const { data } = await http.post(`${apiBase.value}/stripe/confirm`, { ...guestParams.value, payment_intent: paymentIntentId })
     if (data?.success) {
       showStripeModal.value = false
       onPaid()
@@ -450,7 +507,8 @@ async function payRazorpay(config) {
   options.handler = async (response) => {
     loaderStore.startLoader('pay-verify')
     try {
-      const { data } = await http.post(`/invoice/${invoiceId.value}/razorpay/confirm`, {
+      const { data } = await http.post(`${apiBase.value}/razorpay/confirm`, {
+        ...guestParams.value,
         razorpay_payment_id: response.razorpay_payment_id,
         razorpay_order_id: response.razorpay_order_id,
         razorpay_signature: response.razorpay_signature,
@@ -472,6 +530,10 @@ async function payRazorpay(config) {
 }
 
 function onPaid() {
+  if (props.guest) {
+    guestPaid.value = true
+    return
+  }
   // The server emptied the cart on payment, but this is an in-page navigation — reload it
   // so the navbar count doesn't keep showing what was just bought until a refresh.
   cartStore.fetchCart()

@@ -24,6 +24,11 @@
                             {{ user.full_name }}
                         </h3>
 
+                        <!-- Staff only: which organisation(s) this client belongs to -->
+                        <div v-if="userOrganizations.length" class="d-flex justify-content-center mb-2" data-test="profile-organizations">
+                            <OrganizationChips :organizations="userOrganizations" :max="3" />
+                        </div>
+
                         <p class="text-muted text-center">
                             <span
                                 class="fas fa-envelope"
@@ -229,6 +234,7 @@
 
                     </div>
                 </div>
+                <UserOrganizationsCard v-if="user.role !== 'admin'" :userId="userId" :company="user.company || ''" :componentName="COMPONENT" @loaded="(list) => userOrganizations = list" />
             </div>
 
             <!-- ── Right content ───────────────────────────────────────────── -->
@@ -390,6 +396,11 @@
                                                         </div>
                                                     </div>
                                                     <p v-else class="mb-0 mt-1 comment-text">{{ comment.description }}</p>
+                                                    <p v-if="comment.meta?.reference" class="mb-0 small text-muted" data-test="comment-reference">
+                                                        <i class="fas fa-link me-1"></i>
+                                                        <a v-if="/^https?:\/\//i.test(comment.meta.reference_url || '')" :href="comment.meta.reference_url" target="_blank" rel="noopener noreferrer">{{ comment.meta.reference }}</a>
+                                                        <span v-else>{{ comment.meta.reference }}</span>
+                                                    </p>
                                                 </div>
                                             </div>
                                         </div>
@@ -446,6 +457,8 @@ import BulkActionIcons              from '@/components/Reusable/BulkActionIcons.
 import PaymentTableActions          from './components/PaymentTableActions.vue'
 import InvoiceTableActions          from '../invoices/components/InvoiceTableActions.vue'
 import OrderTableActions            from '../orders/components/OrderTableActions.vue'
+import UserOrganizationsCard        from '../organizations/components/UserOrganizationsCard.vue'
+import OrganizationChips            from '../organizations/components/OrganizationChips.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter, invoiceTypeBadge } from '@/helpers/tableUtils'
 import { useTableSelection } from '@/core/composables/useTableSelection'
@@ -506,6 +519,7 @@ const loadingComments = ref(false)
 const copied          = ref('')
 
 const user    = ref(null)
+const userOrganizations = ref([])
 const summary = ref({ invoice_total: 0, amount_paid: 0, balance: 0, credit_balance: 0, credit_balances: [], unapplied_balance: 0, unapplied_balances: [], currency: '', invoice_count: null, payment_count: null, order_count: null, credit_count: null })
 
 const comments       = ref([])

@@ -1,7 +1,8 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
+const mockReplace = jest.fn()
+jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: mockReplace }), useRoute: () => ({ path: '/users', params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
 jest.mock('@/core/composables/useDateTime', () => ({ useDateTime: () => ({ formatDate: (v) => v }) }))
 
 import { mount } from '@vue/test-utils'
@@ -85,6 +86,19 @@ describe('UserIndex.vue', () => {
         wrapper.vm.onFilterApply({ company: 'Acme' })
         expect(wrapper.vm.activeFilters).toEqual({ company: 'Acme' })
         expect(wrapper.vm.showFilter).toBe(false)
+    })
+
+    it('puts applied filters in the address bar, which reloads the list', () => {
+        mockReplace.mockClear()
+        wrapper.vm.onFilterApply({ company: 'Acme', organization_id: 9 })
+        expect(mockReplace).toHaveBeenCalledWith({ query: { company: 'Acme', organization_id: '9' } })
+    })
+
+    it('reloads directly when the address bar already shows the filters', () => {
+        mockReplace.mockClear()
+        wrapper.vm.onFilterApply({})
+        expect(mockReplace).not.toHaveBeenCalled()
+        expect(wrapper.vm.dtRef.refresh).toHaveBeenCalled()
     })
 
     it('onFilterReset clears active filters', () => {
