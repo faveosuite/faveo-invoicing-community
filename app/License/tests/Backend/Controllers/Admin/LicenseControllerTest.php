@@ -267,19 +267,6 @@ class LicenseControllerTest extends LicenseTestCase
 
     #[Test]
     #[Group('license-admin')]
-    public function license_deactivate_sets_status_to_inactive(): void
-    {
-        $license = $this->createLicense(['license_status' => 1]);
-
-        $this->controller->licenseDeactivate($this->moduleRequest([
-            'license_code' => $license->license_code,
-        ], 'POST'));
-
-        $this->assertSame(0, $license->refresh()->license_status);
-    }
-
-    #[Test]
-    #[Group('license-admin')]
     public function update_the_license_code_changes_matching_code(): void
     {
         $license = $this->createLicense();
@@ -292,45 +279,6 @@ class LicenseControllerTest extends LicenseTestCase
 
         $this->assertSame(1, $updated);
         $this->assertSame($newCode, $license->refresh()->license_code);
-    }
-
-    #[Test]
-    #[Group('license-admin')]
-    public function sync_creation_adds_plugins_and_options(): void
-    {
-        $license = $this->createLicense();
-        $pluginOne = $this->createProduct(['product_type' => 'addon']);
-        $pluginTwo = $this->createProduct(['product_type' => 'addon']);
-
-        $response = $this->controller->syncTheCreationOfLicense($this->moduleRequest([
-            'license_code' => $license->license_code,
-            'ids' => $pluginOne->id.','.$pluginTwo->id,
-            'options' => json_encode([
-                ['key' => 'edition', 'value' => 'enterprise'],
-                ['key' => '', 'value' => 'ignored'],
-            ]),
-        ], 'POST'));
-
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertEqualsCanonicalizing([$pluginOne->id, $pluginTwo->id], resolve(EntitlementService::class)->pluginIds($license->fresh()));
-        $this->assertDatabaseHas('license_options', [
-            'option_key' => 'edition',
-            'option_group' => (string) $license->id,
-            'option_value' => 'enterprise',
-        ]);
-    }
-
-    #[Test]
-    #[Group('license-admin')]
-    public function sync_creation_returns_not_found_for_unknown_license(): void
-    {
-        $response = $this->controller->syncTheCreationOfLicense($this->moduleRequest([
-            'license_code' => 'missing-license',
-            'ids' => '1',
-        ], 'POST'));
-
-        $this->assertSame(404, $response->getStatusCode());
-        $this->assertSame('License not found', $this->jsonContent($response)['error']);
     }
 
     #[Test]
@@ -352,41 +300,6 @@ class LicenseControllerTest extends LicenseTestCase
         $this->assertSame($option->id, $json['data'][0]['id']);
         $this->assertSame('seat_count', $json['data'][0]['key']);
         $this->assertSame('25', $json['data'][0]['value']);
-    }
-
-    #[Test]
-    #[Group('license-admin')]
-    public function give_license_take_order_returns_order_number(): void
-    {
-        $license = $this->createLicense(['license_order_number' => 778899]);
-
-        $response = $this->controller->giveLicenseTakeOrder($this->moduleRequest([
-            'license_code' => $license->license_code,
-        ]));
-        $json = $this->assertSuccessfulJson($response);
-
-        $this->assertSame(778899, (int) $json['data']);
-    }
-
-    #[Test]
-    #[Group('license-admin')]
-    public function get_plugin_info_returns_uninstalled_plugin_version_data(): void
-    {
-        $license = $this->createLicense(['license_expire_date' => null]);
-        $plugin = $this->createProduct(['name' => 'Plugin Product']);
-        $version = $this->createVersion($plugin, ['version' => '9.9.9', 'file' => 'plugin.zip']);
-        $this->grantPlugin($license, $plugin);
-
-        $response = $this->controller->getPluginInfo($this->moduleRequest([
-            'license_code' => json_encode([$license->license_code]),
-        ]));
-        $json = $this->assertSuccessfulJson($response);
-        $pluginData = $json['data'][0][0];
-
-        $this->assertSame($plugin->id, $pluginData['id']);
-        $this->assertSame($plugin->name, $pluginData['product_name']);
-        $this->assertSame($version->version, $pluginData['version']);
-        $this->assertSame($license->license_code, $pluginData['license_code']);
     }
 
     #[Test]

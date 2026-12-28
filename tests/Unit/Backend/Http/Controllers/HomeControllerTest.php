@@ -231,20 +231,6 @@ class HomeControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // serial – POST /serial
-    // =========================================================================
-
-    public function test_serial_post_returns_valid_response(): void
-    {
-        $response = $this->postJson('/serial', [
-            'faveo_name' => 'Faveo Test',
-            'faveo_version' => '1.0.0',
-            'domain' => 'https://test.example.com',
-        ]);
-        $this->assertTrue($response->status() >= 200);
-    }
-
-    // =========================================================================
     // v1/checkUpdatesExpiry – POST
     // =========================================================================
 
@@ -253,20 +239,6 @@ class HomeControllerTest extends DBTestCase
         $response = $this->postJson('/v1/checkUpdatesExpiry', [
             'faveo_name' => 'Faveo Test',
             'faveo_version' => '1.0.0',
-        ]);
-        $this->assertTrue($response->status() >= 200);
-    }
-
-    // =========================================================================
-    // v2/serial – POST
-    // =========================================================================
-
-    public function test_serial_v2_post_returns_response(): void
-    {
-        $response = $this->postJson('/v2/serial', [
-            'faveo_name' => 'Faveo Test',
-            'faveo_version' => '1.0.0',
-            'domain' => 'test.example.com',
         ]);
         $this->assertTrue($response->status() >= 200);
     }
@@ -403,17 +375,6 @@ class HomeControllerTest extends DBTestCase
         $data = $response->json();
         $this->assertArrayHasKey('billing_client_email', $data);
         $this->assertSame($user->email, $data['billing_client_email']);
-    }
-
-    // =========================================================================
-    // BaseHomeController::getDomain – pure string parsing
-    // =========================================================================
-
-    public function test_get_domain_with_subdomain_strips_properly(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->getDomain('https://support.example.co.uk/help');
-        $this->assertSame('example.co.uk', $result);
     }
 
     // =========================================================================
@@ -921,100 +882,6 @@ class HomeControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // BaseHomeController::checkDomain — domain found and not found
-    // =========================================================================
-
-    public function test_check_domain_returns_null_when_not_found(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->checkDomain('nonexistent-domain-xyzzy-99999.test');
-        $this->assertNull($result);
-    }
-
-    public function test_check_domain_returns_domain_when_found(): void
-    {
-        $user = User::factory()->create();
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'DOM-'.uniqid(),
-            'domain' => 'checkabledomain-'.uniqid().'.test',
-        ]);
-
-        $controller = new BaseHomeController;
-        $result = $controller->checkDomain($order->domain);
-        $this->assertSame($order->domain, $result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::checkSerialKey — with order found (match + mismatch)
-    // =========================================================================
-
-    public function test_check_serial_key_returns_key_when_matches(): void
-    {
-        $user = User::factory()->create();
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'SER-'.uniqid(),
-            'serial_key' => 'MYKEY12345',
-        ]);
-
-        $controller = new BaseHomeController;
-        $result = $controller->checkSerialKey('MYKEY12345', $order->number);
-        $this->assertSame('MYKEY12345', $result);
-    }
-
-    public function test_check_serial_key_returns_null_when_mismatch(): void
-    {
-        $user = User::factory()->create();
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'SER2-'.uniqid(),
-            'serial_key' => 'REALKEY99',
-        ]);
-
-        $controller = new BaseHomeController;
-        $result = $controller->checkSerialKey('WRONGKEY', $order->number);
-        $this->assertNull($result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::verificationResult — with valid order
-    // =========================================================================
-
-    public function test_verification_result_returns_success_for_existing_order(): void
-    {
-        $user = User::factory()->create();
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'VER-'.uniqid(),
-        ]);
-
-        $controller = new BaseHomeController;
-        $result = $controller->verificationResult($order->number, 'any-key');
-        $this->assertArrayHasKey('status', $result);
-        $this->assertSame('success', $result['status']);
-        $this->assertSame($order->number, $result['order_number']);
-    }
-
-    public function test_verification_result_returns_fails_for_missing_order(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->verificationResult('NONEXISTENT-'.uniqid(), 'any-key');
-        $this->assertSame('fails', $result['status']);
-    }
-
-    public function test_verification_result_returns_fails_when_inputs_empty(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->verificationResult('', '');
-        $this->assertSame('fails', $result['status']);
-    }
-
-    // =========================================================================
     // HomeController::getProductRelease — with real product
     // =========================================================================
 
@@ -1030,45 +897,6 @@ class HomeControllerTest extends DBTestCase
         $this->assertArrayHasKey('product', $data);
         $this->assertSame($product->storeUrl(), $data['product']['shoping_cart_link']); // generated, never typed
         $this->assertSame(['name', 'description', 'product_description', 'shoping_cart_link'], array_keys($data['product']));
-    }
-
-    // =========================================================================
-    // HomeController::checkFaveoDetails — pure method call
-    // =========================================================================
-
-    public function test_check_faveo_details_returns_fails_when_order_not_found(): void
-    {
-        $controller = new HomeController;
-        $result = $controller->checkFaveoDetails('NONEXISTENT-'.uniqid(), 'Faveo', '1.0.0');
-        $this->assertSame('fails', $result['status']);
-    }
-
-    public function test_check_faveo_details_returns_success_when_order_has_product(): void
-    {
-        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
-        $user = User::factory()->create();
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'product' => $product->id,
-            'number' => 'CFD-'.uniqid(),
-        ]);
-
-        $controller = new HomeController;
-        $result = $controller->checkFaveoDetails($order->number, 'Faveo', '1.0.0');
-        $this->assertSame('success', $result['status']);
-        $this->assertArrayHasKey('version', $result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::getTotalSales
-    // =========================================================================
-
-    public function test_get_total_sales_returns_numeric(): void
-    {
-        $controller = new BaseHomeController;
-        $result = $controller->getTotalSales();
-        $this->assertTrue(is_numeric($result));
     }
 
     // =========================================================================
@@ -1128,25 +956,6 @@ class HomeControllerTest extends DBTestCase
         // Returns a JSON-encoded string or empty array JSON
         $content = $response->getContent();
         $this->assertNotFalse($content);
-    }
-
-    // =========================================================================
-    // BaseHomeController::checkUpdate — order not found
-    // =========================================================================
-
-    public function test_check_update_returns_fails_when_order_or_domain_null(): void
-    {
-        $controller = new HomeController;
-        $result = $controller->checkUpdate(order_number: null, serial_key: null, domain: null, faveo_name: 'Faveo', faveo_version: '1.0.0');
-        $this->assertSame('fails', $result['status']);
-    }
-
-    public function test_check_update_returns_fails_when_order_number_given_but_not_found(): void
-    {
-        $controller = new HomeController;
-        $result = $controller->checkUpdate('NONEXISTENT', 'BADKEY', 'example.com', 'Faveo', '1.0.0');
-        // verifyOrder returns null → returns fails
-        $this->assertArrayHasKey('status', $result);
     }
 
     // =========================================================================

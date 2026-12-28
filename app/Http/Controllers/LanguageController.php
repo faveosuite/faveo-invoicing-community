@@ -8,6 +8,7 @@ use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +22,7 @@ class LanguageController extends Controller
         // pages — so it must not require auth/admin.
     }
 
-    public function getLanguageFile(): void
+    public function getLanguageFile(Request $request): Response
     {
         $languages = array_unique([Lang::getFallback(), App::getLocale()]);
 
@@ -34,10 +35,16 @@ class LanguageController extends Controller
             $this->appendLicenseLanguage($lang, $languageArray);
         }
 
-        header('Content-Type: text/javascript');
-        header('Cache-Control: no-store');
-        echo 'translator = '.json_encode($languageArray).';';
-        exit;
+        // Every page loads this large file: the browser keeps its copy and asks each time whether it
+        // changed (another language, an edited text), so an unchanged one costs an empty 304.
+        $script = 'translator = '.json_encode($languageArray).';';
+        $response = response($script, 200, ['Content-Type' => 'text/javascript', 'Cache-Control' => 'private, no-cache'])
+            ->setEtag(md5($script));
+        // Apache's gzip adds "-gzip" to the tag it sends out, so the browser returns it that way.
+        $request->headers->set('If-None-Match', str_replace('-gzip"', '"', (string) $request->headers->get('If-None-Match')));
+        $response->isNotModified($request);
+
+        return $response;
     }
 
     /**

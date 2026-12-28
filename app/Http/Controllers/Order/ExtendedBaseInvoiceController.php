@@ -69,34 +69,6 @@ class ExtendedBaseInvoiceController extends Controller
         }
     }
 
-    public function postNewPayment(int $clientid, Request $request): JsonResponse
-    {
-        $this->validate($request, [
-            'payment_date' => 'required',
-            'payment_method' => 'required',
-            'amount' => 'required',
-        ],
-            [
-                'payment_date.required' => __('validation.payment.payment_date_required'),
-                'payment_method.required' => __('validation.payment.payment_method_required'),
-                'amount.required' => __('validation.payment.amount_required'),
-            ]);
-
-        try {
-            $payment = new Payment;
-            $payment->payment_status = 'success';
-            $payment->user_id = $clientid;
-            $payment->fill($request->all())->save();
-            PaymentReceipt::send($payment);
-
-            return successResponse(__('message.saved-successfully'));
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
     public function postNewMultiplePayment(int $clientid, Request $request): JsonResponse
     {
         $this->validate($request, [
@@ -330,42 +302,6 @@ class ExtendedBaseInvoiceController extends Controller
         }
 
         return $invoice;
-    }
-
-    /**
-     * Spend credit the client already holds against their open invoices — the
-     * admin-side counterpart to the client checkout's "use my credit balance".
-     */
-    public function updateNewMultiplePayment(int $clientid, Request $request): JsonResponse
-    {
-        $this->validate($request, [
-            'payment_date' => 'required',
-            'payment_method' => 'required',
-            'invoiceChecked' => 'required|array|min:1',
-        ], [
-            'payment_date.required' => __('validation.payment_date_required'),
-            'payment_method.required' => __('validation.payment_method_required'),
-            'invoiceChecked.required' => __('validation.invoice_link_required'),
-            'invoiceChecked.array' => __('validation.invoice_link_required'),
-            'invoiceChecked.min' => __('validation.invoice_link_required'),
-        ]);
-
-        try {
-            $this->updatePaymentByInvoice(
-                $clientid,
-                $request->input('invoiceChecked', []),
-                $request->input('payment_method'),
-                Date::parse($request->input('payment_date')),
-                $request->input('invoiceAmount', []),
-                'success'
-            );
-
-            return successResponse(__('message.payment_updated_succcessfully'));
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            return errorResponse($exception->getMessage(), 500);
-        }
     }
 
     /**

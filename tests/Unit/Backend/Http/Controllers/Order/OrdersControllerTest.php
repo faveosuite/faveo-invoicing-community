@@ -32,24 +32,6 @@ class OrdersControllerTest extends TestCase
         $this->assertNull($result);
     }
 
-    public function test_get_plan_returns_null_when_no_subscription(): void
-    {
-        $orders = \Mockery::mock(Orders::class, [null])->makePartial();
-        $orders->shouldReceive('getSubscription')->andReturn(null);
-
-        $result = $orders->getPlan();
-        $this->assertNull($result);
-    }
-
-    public function test_subscription_period_returns_empty_string_when_no_plan(): void
-    {
-        $orders = \Mockery::mock(Orders::class, [null])->makePartial();
-        $orders->shouldReceive('getPlan')->andReturn(null);
-
-        $result = $orders->subscriptionPeriod();
-        $this->assertSame('', $result);
-    }
-
     public function test_version_returns_null_when_no_subscription(): void
     {
         $orders = \Mockery::mock(Orders::class, [null])->makePartial();
@@ -120,29 +102,6 @@ class OrdersControllerTest extends TestCase
         $orders->shouldReceive('getOrder')->andReturn($orderMock);
 
         $this->assertSame($productMock, $orders->getProduct());
-    }
-
-    public function test_get_plan_returns_plan_from_subscription(): void
-    {
-        $planMock = new \stdClass;
-        $subMock = new \stdClass;
-        $subMock->plan = $planMock;
-
-        $orders = \Mockery::mock(Orders::class, [1])->makePartial();
-        $orders->shouldReceive('getSubscription')->andReturn($subMock);
-
-        $this->assertSame($planMock, $orders->getPlan());
-    }
-
-    public function test_subscription_period_returns_days_from_plan(): void
-    {
-        $planMock = new \stdClass;
-        $planMock->days = 30;
-
-        $orders = \Mockery::mock(Orders::class, [1])->makePartial();
-        $orders->shouldReceive('getPlan')->andReturn($planMock);
-
-        $this->assertSame(30, $orders->subscriptionPeriod());
     }
 
     public function test_version_returns_version_from_subscription(): void

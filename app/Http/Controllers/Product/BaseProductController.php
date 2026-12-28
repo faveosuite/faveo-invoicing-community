@@ -22,21 +22,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class BaseProductController extends ExtendedBaseProductController
 {
-    public function getMyUrl(): string
-    {
-        $url = \Illuminate\Support\Facades\Request::server('REQUEST_URI');
-        $server = parse_url(is_string($url) ? $url : '');
-        $server = is_array($server) ? $server : [];
-        $server['path'] = dirname($server['path'] ?? '');
-        $server = parse_url($server['path']);
-        $server = is_array($server) ? $server : [];
-        $server['path'] = dirname($server['path'] ?? '');
-
-        $host = \Illuminate\Support\Facades\Request::server('HTTP_HOST');
-
-        return 'http://'.(is_string($host) ? $host : '').$server['path'];
-    }
-
     /**
      * Whether the customer can change the product quantity; it always starts at 1.
      *

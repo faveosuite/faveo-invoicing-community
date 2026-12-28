@@ -20,7 +20,6 @@ use App\User;
 use Illuminate\Http\Request;
 use Mockery;
 use PHPUnit\Framework\Attributes\Group;
-use Spatie\Html\Html;
 use Tests\DBTestCase;
 
 class ClientOrderControllerTest extends DBTestCase
@@ -30,9 +29,6 @@ class ClientOrderControllerTest extends DBTestCase
     {
         parent::setUp();
         $this->request = resolve(Request::class);
-        $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();
-        $this->html->shouldReceive('token')->andReturn('mocked-token');
-        $this->app->instance(Html::class, $this->html);
     }
 
     #[Group('order')]

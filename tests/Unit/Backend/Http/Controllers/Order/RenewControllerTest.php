@@ -33,24 +33,6 @@ class RenewControllerTest extends DBTestCase
     }
 
     // -------------------------------------------------------------------------
-    // getProductById
-    // -------------------------------------------------------------------------
-
-    public function test_get_product_by_id_returns_product_when_found(): void
-    {
-        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
-
-        $result = $this->controller->getProductById($product->id);
-        $this->assertInstanceOf(Product::class, $result);
-    }
-
-    public function test_get_product_by_id_returns_null_when_not_found(): void
-    {
-        $result = $this->controller->getProductById(999999);
-        $this->assertNull($result);
-    }
-
-    // -------------------------------------------------------------------------
     // getUserById
     // -------------------------------------------------------------------------
 
@@ -87,18 +69,6 @@ class RenewControllerTest extends DBTestCase
         // Should not throw; wrapped in try-catch internally
         $this->controller->createOrderInvoiceRelation($order->id, $invoice->id);
         $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // setSession
-    // -------------------------------------------------------------------------
-
-    public function test_set_session_stores_values(): void
-    {
-        $this->controller->setSession(5, 10);
-
-        $this->assertEquals(5, session('subscription_id'));
-        $this->assertEquals(10, session('plan_id'));
     }
 
     // -------------------------------------------------------------------------

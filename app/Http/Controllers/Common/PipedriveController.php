@@ -550,21 +550,6 @@ class PipedriveController extends Controller
     }
 
     /**
-     * Get local fields for a group.
-     */
-    public function getLocalFields(int $group_id): JsonResponse
-    {
-        $pipedriveFields = PipedriveField::with('pipedriveOptions')
-            ->where('pipedrive_group_id', $group_id)
-            ->get();
-
-        return successResponse(__('message.local_fields_retrieved'), [
-            'local_fields' => PipedriveLocalFields::get(),
-            'pipedrive_fields' => $pipedriveFields,
-        ]);
-    }
-
-    /**
      * Map fields between Pipedrive and local system.
      */
     public function mappingFields(Request $request): JsonResponse

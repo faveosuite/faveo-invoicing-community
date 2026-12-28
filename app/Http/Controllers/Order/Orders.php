@@ -39,27 +39,6 @@ class Orders extends Controller
         return null;
     }
 
-    public function getPlan(): mixed
-    {
-        $subscription = $this->getSubscription();
-        if ($subscription) {
-            return $subscription->plan;
-        }
-
-        return null;
-    }
-
-    public function subscriptionPeriod(): mixed
-    {
-        $days = '';
-        $plan = $this->getPlan();
-        if ($plan) {
-            return $plan->days;
-        }
-
-        return $days;
-    }
-
     public function version(): mixed
     {
         $subscription = $this->getSubscription();

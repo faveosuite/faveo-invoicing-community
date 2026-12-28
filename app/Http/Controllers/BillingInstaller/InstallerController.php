@@ -74,11 +74,6 @@ class InstallerController extends Controller
             if (count($tableNames) === 1) {
                 $this->rollBackMigration();
                 new SyncBillingToLatestVersion()->sync();
-
-                if (Cache::get('dummy_data_installation')) {
-                    $path = base_path().DIRECTORY_SEPARATOR.'DB'.DIRECTORY_SEPARATOR.'dummy-data.sql';
-                    DB::unprepared((string) file_get_contents($path)); // @phpstan-ignore argument.type (bundled SQL file, not user input)
-                }
             }
         } catch (Exception $exception) {
             $result = ['error' => $exception->getMessage()];
@@ -358,27 +353,6 @@ class InstallerController extends Controller
             // Return error response in case of exception
             return errorResponse(__('message.sorry_something_wrong'), 400);
         }
-    }
-
-    /**
-     * @return array{id: mixed, name: non-falsy-string}[]
-     */
-    public function getTimeZoneDropDown(): array
-    {
-        $timezonesList = Timezone::get();
-        $display = [];
-        foreach ($timezonesList as $timezone) {
-            $location = $timezone->location;
-            if ($location) {
-                $start = strpos((string) $location, '(');
-                $end = strpos((string) $location, ')', $start + 1);
-                $length = $end - $start;
-                $result = substr((string) $location, $start + 1, $length - 1);
-                $display[] = ['id' => $timezone->id, 'name' => '('.$result.')'.' '.$timezone->name];
-            }
-        }
-
-        return $display;
     }
 
     public function getLang(): JsonResponse

@@ -23,19 +23,6 @@ class EmailSettingsController extends Controller
 
     protected mixed $error = null;
 
-    protected function checkSConnection(Setting $emailConfig): ?bool
-    {
-        try {
-            $this->emailConfig = $emailConfig;
-        } catch (Exception $exception) {
-            $this->error = $exception;
-
-            return false;
-        }
-
-        return null;
-    }
-
     public function settingsEmail(Setting $settings): JsonResponse
     {
         try {

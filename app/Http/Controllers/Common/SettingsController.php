@@ -33,7 +33,6 @@ use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -100,25 +99,6 @@ class SettingsController extends BaseSettingsController
             'is_recaptcha_enabled' => (int) $statusSetting?->recaptcha_status === 1,
             'is_email_validation_enabled' => (bool) $statusSetting?->email_validation_status,
         ]);
-    }
-
-    public function getErrorSettings(Setting $settings): JsonResponse
-    {
-        try {
-            $set = $settings->find(1);
-            if (! $set instanceof Setting) {
-                return errorResponse(trans('message.something_went_wrong'));
-            }
-
-            return successResponse('', [
-                'error_log' => (bool) $set->error_log,
-                'error_email' => $set->error_email ?? '',
-            ]);
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
     }
 
     public function getSystemSettingsData(Setting $settings): JsonResponse
@@ -684,22 +664,6 @@ class SettingsController extends BaseSettingsController
         }
     }
 
-    public function postSettingsError(Setting $settings, Request $request): JsonResponse
-    {
-        try {
-            $setting = $settings->find(1);
-            if (! $setting instanceof Setting) {
-                return errorResponse(trans('message.something_went_wrong'));
-            }
-
-            $setting->fill($request->only(['error_log', 'error_email']))->save();
-
-            return successResponse($this->langStr('message.updated-successfully'));
-        } catch (Exception) {
-            return errorResponse($this->langStr('message.err_msg'));
-        }
-    }
-
     public function debugSettings(): JsonResponse
     {
         return successResponse('', [
@@ -743,40 +707,6 @@ class SettingsController extends BaseSettingsController
         }
 
         return successResponse(__('message.debugging_settings_saved_message'));
-    }
-
-    /**
-     * @return \Illuminate\Database\Eloquent\Builder<Payment_log>
-     */
-    public function paymentSearch(string $from = '', string $till = ''): \Illuminate\Database\Eloquent\Builder
-    {
-        $join = Payment_log::query()->leftJoin('users', 'payment_logs.from', '=', 'users.email')
-            ->select('payment_logs.id', 'from', 'to', 'date', 'subject', 'status', 'payment_logs.created_at', 'payment_method', 'order', 'exception', 'email', DB::raw("CONCAT(first_name, ' ', last_name) as name"), 'users.id', 'payment_logs.id as count', 'amount', 'payment_type');
-
-        if ($from || $till) {
-            $fromDate = $from !== '' && $from !== '0'
-                ? userDayStart($this->DateFormat($from))
-                : Date::parse(Payment_log::oldest('date')->value('date'))->startOfDay();
-
-            $tillDate = $till !== '' && $till !== '0'
-                ? userDayEnd($this->DateFormat($till))
-                : Date::now()->endOfDay();
-
-            $join->whereBetween('date', [$fromDate, $tillDate]);
-        }
-
-        return $join;
-    }
-
-    private function DateFormat(?string $date = null): string
-    {
-        if ($date === null) {
-            return date('Y-m-d H:i:s');
-        }
-
-        $timestamp = strtotime($date);
-
-        return date('Y-m-d H:i:s', $timestamp !== false ? $timestamp : null);
     }
 
     public function destroyPayment(Request $request): JsonResponse

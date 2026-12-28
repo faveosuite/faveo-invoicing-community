@@ -126,39 +126,6 @@ class ProductController extends BaseProductController
         $this->product_upload = $product_upload;
     }
 
-    public function getProductDropdown(Request $request): JsonResponse
-    {
-        $searchQuery = $request->input('search-query', '');
-        $limit = $request->input('limit', 10);
-        $page = $request->input('page', 1);
-
-        $productsQuery = Product::where('invoice_hidden', 0)
-            ->when($searchQuery, function ($query, string $searchQuery): void {
-                $query->where('name', 'like', likePattern($searchQuery));
-            })
-            ->paginate($limit, ['*'], 'page', $page);
-
-        $productsQuery->getCollection()->transform(fn ($item): array => ['id' => $item->id, 'name' => $item->name]);
-
-        return successResponse('', $productsQuery);
-    }
-
-    public function getProductPlans(Request $request, int $productId): JsonResponse
-    {
-        $searchQuery = $request->input('search-query', '');
-        $limit = $request->input('limit', 10);
-        $request->input('page', 1);
-
-        $plans = Plan::select('id', 'name')
-            ->where('product', $productId)
-            ->when($searchQuery, function ($query, string $searchQuery): void {
-                $query->where('name', 'like', likePattern($searchQuery));
-            })
-            ->paginate($limit);
-
-        return successResponse('', $plans);
-    }
-
     public function getAllProducts(Request $request): JsonResponse
     {
         $searchQuery = $request->input('search-query', '');

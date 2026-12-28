@@ -17,7 +17,6 @@ use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Throwable;
 
 class GroupController extends Controller
@@ -47,12 +46,6 @@ class GroupController extends Controller
 
         $config = new ConfigurableOption;
         $this->config = $config;
-    }
-
-    protected function getGroupUrl(mixed $url): void
-    {
-        $slug = url('/').'/group/'.Str::slug($url, '-');
-        echo $slug;
     }
 
     //    This is for the client panel, change it to the client panel controllers, which does not have middleware admin.

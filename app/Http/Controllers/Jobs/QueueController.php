@@ -110,13 +110,6 @@ class QueueController extends Controller
         }
     }
 
-    public function getForm(Request $request): JsonResponse
-    {
-        $queueid = $request->input('queueid');
-
-        return $this->getFormById($queueid);
-    }
-
     public function activate(Request $request, int $queue): JsonResponse
     {
         try {

@@ -16,8 +16,6 @@ use App\Payment_log;
 use App\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Mockery;
-use Spatie\Html\Html;
 use Tests\DBTestCase;
 
 class SettingsControllerTest extends DBTestCase
@@ -27,9 +25,6 @@ class SettingsControllerTest extends DBTestCase
         parent::setUp();
         $this->classObject = new SettingsController;
         $this->request = resolve(Request::class);
-        $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();
-        $this->html->shouldReceive('token')->andReturn('mocked-token');
-        $this->app->instance(Html::class, $this->html);
     }
 
     public function test_validation_when_company_not_given(): void
@@ -178,16 +173,6 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
         $response = $this->getJson('/settings/index-data');
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-    }
-
-    public function test_get_error_settings_returns_200(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        Setting::create(['company' => 'Test', 'website' => 'http://test.com']);
-        $response = $this->getJson('/settings/error');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
     }
@@ -534,19 +519,6 @@ class SettingsControllerTest extends DBTestCase
         $this->assertContains($response->status(), [200, 400]);
         $this->assertIsArray($response->json());
         $this->assertArrayHasKey('success', $response->json());
-    }
-
-    public function test_post_settings_error_updates_setting(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $response = $this->patchJson('/settings/error', [
-            'error_log' => 1,
-        ]);
-        $this->assertContains($response->status(), [200, 422]);
-        if ($response->status() === 200) {
-            $response->assertJson(['success' => true]);
-        }
     }
 
     public function test_debug_settings_returns_boolean_fields(): void
@@ -1046,25 +1018,6 @@ class SettingsControllerTest extends DBTestCase
         // reoon provider exists in DB → should succeed or fail gracefully
         $this->assertContains($response->status(), [200, 400]);
         $this->assertArrayHasKey('success', $response->json());
-    }
-
-    // =========================================================================
-    // postSettingsError – successful update path
-    // =========================================================================
-
-    public function test_post_settings_error_with_valid_data_succeeds(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $response = $this->patchJson('/settings/error', [
-            'error_log' => 0,
-            'error_email' => 'errors@example.com',
-        ]);
-        $this->assertContains($response->status(), [200, 422]);
-        if ($response->status() === 200) {
-            $response->assertJson(['success' => true]);
-            $this->assertDatabaseHas('settings', ['error_log' => 0]);
-        }
     }
 
     // =========================================================================

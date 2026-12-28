@@ -52,36 +52,11 @@ class ConditionTest extends DBTestCase
         $this->assertSame([], Condition::dayList('postExpirymail'));
     }
 
-    // -------------------------------------------------------------------------
-    // getConditionValue — returns condition array for a job key
-    // -------------------------------------------------------------------------
-
-    public function test_get_condition_value_returns_array_with_condition_and_at(): void
-    {
-        $result = $this->condition->getConditionValue('expiryMail');
-
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('condition', $result);
-        $this->assertArrayHasKey('at', $result);
-    }
-
-    public function test_get_condition_value_for_cloud_job(): void
-    {
-        $result = $this->condition->getConditionValue('cloud');
-
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('condition', $result);
-    }
-
-    public function test_frequency_matches_per_job_lookup(): void
+    public function test_frequency_reads_the_stored_schedule(): void
     {
         Condition::where('job', 'expiryMail')->update(['value' => 'dailyAt,08:30']);
 
-        $task = Condition::where('job', 'expiryMail')->firstOrFail();
-
-        $this->assertSame(['condition' => 'dailyAt', 'at' => '08:30'], $task->frequency());
-        $this->assertSame($task->frequency(), $this->condition->getConditionValue('expiryMail'));
-        $this->assertSame(['condition' => '', 'at' => ''], $this->condition->getConditionValue('no_such_job'));
+        $this->assertSame(['condition' => 'dailyAt', 'at' => '08:30'], Condition::where('job', 'expiryMail')->firstOrFail()->frequency());
     }
 
     // -------------------------------------------------------------------------

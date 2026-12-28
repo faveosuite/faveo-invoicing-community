@@ -3,13 +3,9 @@
 namespace Tests\Unit\Backend\Http\Controllers\Front;
 
 use App\DefaultPage;
-use App\Http\Controllers\Front\PageController;
 use App\Model\Common\CommonSettings;
 use App\Model\Common\Setting;
 use App\Model\Front\FrontendPage;
-use App\Model\Payment\Plan;
-use App\Model\Payment\PlanPrice;
-use App\Model\Product\Product;
 use App\Services\Seo\SeoTemplateFormatter;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\DBTestCase;
@@ -342,77 +338,5 @@ class PageControllerTest extends DBTestCase
         $this->pickDefaultPage(null);
 
         $this->assertSame(url('my-invoices'), DefaultPage::landingUrl());
-    }
-
-    // =========================================================================
-    // getPriceDescription — direct call, unknown product → empty string
-    // =========================================================================
-
-    public function test_get_price_description_returns_empty_for_unknown_product(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-
-        $controller = new PageController;
-        $result = $controller->getPriceDescription(999999);
-
-        $this->assertSame('', $result);
-    }
-
-    public function test_get_price_description_for_known_product_returns_string(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-
-        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
-
-        $controller = new PageController;
-        $result = $controller->getPriceDescription($product->id);
-
-        $this->assertIsString($result);
-    }
-
-    /** Product with one active plan of $days days priced $price (null = no price row). */
-    private function pricedProduct(array $product, int $days, ?float $price, ?int $agents = null, ?string $description = 'One Time'): Product
-    {
-        $product = Product::create($product + ['name' => 'Price '.uniqid()]);
-        $plan = Plan::create(['name' => 'P'.uniqid(), 'product' => $product->id, 'days' => $days, 'status' => 1]);
-        if ($price !== null) {
-            PlanPrice::create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => $price, 'renew_price' => $price, 'price_description' => $description]);
-        }
-        if ($agents !== null) {
-            $plan->entitlements()->attach(\App\Services\EntitlementService::agents()->id, ['value' => (string) $agents]);
-        }
-
-        return $product;
-    }
-
-    private function priceDescription(Product $product, array $days = [365, 366]): string
-    {
-        return (new PageController)->getPriceDescription($product->id, $days);
-    }
-
-    public function test_get_price_description_for_an_active_product_uses_the_plans_own_text(): void
-    {
-        $this->assertSame('free', $this->priceDescription($this->pricedProduct(['status' => 1], 365, 0)));
-        $this->assertSame('One Time', $this->priceDescription($this->pricedProduct(['status' => 1], 366, 10)));
-        // Agents are a plan feature like any other: the price text doesn't mention them.
-        $this->assertSame('per year', $this->priceDescription($this->pricedProduct(['status' => 1], 365, 10, agents: 5, description: 'per year')));
-        $this->assertSame('per month', $this->priceDescription($this->pricedProduct(['status' => 1], 30, 10, description: 'per month'), [30, 31]));
-    }
-
-    public function test_get_price_description_for_an_inactive_product_uses_the_plans_own_text(): void
-    {
-        $this->assertSame('One Time', $this->priceDescription($this->pricedProduct(['status' => 0], 365, 10)));
-        // No plan of the asked length: falls back to the first plan's text.
-        $this->assertSame('Per Hour', $this->priceDescription($this->pricedProduct(['status' => 0], 30, 10, description: 'Per Hour')));
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 0], 30, price: null)));
-    }
-
-    public function test_get_price_description_is_empty_for_contact_sales_or_no_matching_plan(): void
-    {
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1, 'add_to_contact' => 1], 365, 10)));
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1], 30, 10)));
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1], 365, price: null)));
     }
 }

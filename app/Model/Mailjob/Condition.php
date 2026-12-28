@@ -79,14 +79,6 @@ class Condition extends Model
     }
 
     /**
-     * @return array{condition: string, at: string}
-     */
-    public function getConditionValue(mixed $job): array
-    {
-        return $this->parseValue($this->where('job', $job)->value('value'));
-    }
-
-    /**
      * This task's schedule.
      *
      * @return array{condition: string, at: string}

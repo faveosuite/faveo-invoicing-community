@@ -89,36 +89,6 @@ class InstallationServiceTest extends LicenseTestCase
 
     #[Test]
     #[Group('license-service')]
-    public function installation_getters_return_license_and_product_filtered_data(): void
-    {
-        $product = $this->createProduct();
-        $otherProduct = $this->createProduct();
-        $license = $this->createLicense(['product_id' => $product->id]);
-        $matching = $this->createInstallation([
-            'license' => $license,
-            'product_id' => $product->id,
-            'installation_domain' => 'matching-install.test',
-            'installation_ip' => '10.0.0.5',
-            'installation_date' => '2026-04-21',
-            'installation_status' => 1,
-        ]);
-        $this->createInstallation([
-            'license' => $license,
-            'product_id' => $otherProduct->id,
-            'installation_domain' => 'other-install.test',
-        ]);
-
-        $byLicense = $this->service->getByLicenseCode($license->license_code);
-        $details = $this->service->getInstallationsByProduct($license->license_code, $product->id);
-
-        $this->assertTrue($byLicense->contains('id', $matching->id));
-        $this->assertSame(['matching-install.test'], $details['installed_path']);
-        $this->assertSame(['10.0.0.5'], $details['installed_ip']);
-        $this->assertSame([1], array_map(intval(...), $details['installation_status']));
-    }
-
-    #[Test]
-    #[Group('license-service')]
     public function a_new_ip_keeps_a_real_domains_installation_but_not_a_private_ones(): void
     {
         $license = $this->createLicense();

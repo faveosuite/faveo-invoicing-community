@@ -18,6 +18,7 @@ use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Http\Middleware\SaveFormOnce;
 use App\Http\Middleware\SecurityEnforcer;
 use App\Http\Middleware\SessionTimeout;
+use App\Http\Middleware\TrustHosts;
 use App\Http\Middleware\TrustProxies;
 use App\Http\Middleware\VerifyCsrfToken;
 use App\Http\Middleware\VerifyThirdPartyApps;
@@ -45,6 +46,7 @@ class Kernel extends HttpKernel
      * These middleware are run during every request to your application.
      */
     protected $middleware = [
+        TrustHosts::class,
         TrustProxies::class,
         PreventRequestsDuringMaintenance::class,
         ValidatePostSize::class,

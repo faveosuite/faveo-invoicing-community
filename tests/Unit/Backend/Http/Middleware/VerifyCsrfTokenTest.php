@@ -20,7 +20,6 @@ class VerifyCsrfTokenTest extends TestCase
         $except = $prop->getValue($middleware);
 
         $this->assertContains('api/v3/*', $except);
-        $this->assertContains('serial', $except);
     }
 
     public function test_token_mismatch_regenerates_token_and_redirects(): void

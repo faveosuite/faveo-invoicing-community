@@ -33,8 +33,6 @@ class CronController extends BaseCronController
 
     protected Client $client;
 
-    protected mixed $PostSubscriptionHandle = null;
-
     public function __construct()
     {
         $subscription = new Subscription;

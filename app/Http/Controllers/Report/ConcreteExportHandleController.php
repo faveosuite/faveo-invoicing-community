@@ -14,7 +14,6 @@ use App\Model\Mailjob\Condition;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
 use App\Model\Payment\PlanPrice;
-use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\ReportSetting;
 use App\Services\Cloud\CloudApi;
@@ -22,12 +21,9 @@ use App\Services\OrderListPresenter;
 use App\Services\Notifier;
 use App\Traits\CoupCodeAndInvoiceSearch;
 use App\User;
-use Carbon\Carbon;
 use DB;
 use Exception;
 use GuzzleHttp\Client;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -650,57 +646,5 @@ class ConcreteExportHandleController extends ExportHandleController
             'Renewed' => 'renewed',
             default => 'partially paid',
         };
-    }
-
-    /**
-     * @param  Builder<Model>  $orders
-     * @return Builder<Model>
-     */
-    public function allInstallations(?string $allInstallation, Builder $orders): ?Builder
-    {
-        if ($allInstallation) {
-            $dayUtc = new Carbon('-30 days');
-            $minus30Day = $dayUtc->toDateTimeString();
-
-            return match ($allInstallation) {
-                'installed' => $orders->whereColumn('subscriptions.created_at', '!=', 'subscriptions.updated_at'),
-                'not_installed' => $orders->whereColumn('subscriptions.created_at', '=', 'subscriptions.updated_at'),
-                'paid_inactive_ins' => $orders->where('subscriptions.updated_at', '<', $minus30Day),
-                'paid_ins' => $orders->whereColumn('subscriptions.created_at', '!=', 'subscriptions.updated_at')
-                    ->where('subscriptions.updated_at', '>', $minus30Day),
-                default => $orders,
-            };
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  Builder<Model>  $baseQuery
-     * @return Builder<Model>
-     */
-    public function getSelectedVersionOrders(Builder $baseQuery, ?string $version, string|int $productId): Builder
-    {
-        if ($version) {
-            if ($productId == 'paid' || $productId == 'unpaid') {
-                $latestVersion = ProductUpload::orderBy('version', 'desc')->value('version');
-                if ($version === 'Latest') {
-                    $baseQuery->where('subscriptions.version', '=', $latestVersion);
-                } elseif ($version === 'Outdated') {
-                    $baseQuery->where('subscriptions.version', '<', $latestVersion);
-                }
-            } elseif ($version === 'Outdated') {
-                $latestVersion = Subscription::where('product_id', $productId)
-                    ->orderBy('version', 'desc')
-                    ->value('version');
-                $baseQuery->where('subscriptions.version', '!=', value: null)
-                    ->where('subscriptions.version', '!=', '')
-                    ->where('subscriptions.version', '<', $latestVersion);
-            } else {
-                $baseQuery->where('subscriptions.version', '=', $version);
-            }
-        }
-
-        return $baseQuery;
     }
 }

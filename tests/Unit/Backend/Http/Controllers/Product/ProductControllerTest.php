@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Tests\Unit\Backend\Http\Controllers\Product;
 
 use App\Facades\Attach;
-use App\Http\Controllers\Product\ProductController;
 use App\Http\Middleware\Install;
-use App\License\Services\ProductBundleStampingService;
 use App\Model\Payment\Plan;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\DBTestCase;
 
@@ -279,76 +276,6 @@ class ProductControllerTest extends DBTestCase
         $response = $this->getJson('/products?sort-field=name&sort-order=asc&limit=5');
 
         $response->assertStatus(200);
-    }
-
-    // =========================================================================
-    // getProductDropdown — direct call (no HTTP route)
-    // =========================================================================
-
-    public function test_get_product_dropdown_returns_paginated_products(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $controller = new ProductController($this->app->make(ProductBundleStampingService::class));
-        $request = new Request;
-        $request->merge(['limit' => 10, 'page' => 1]);
-
-        $response = $controller->getProductDropdown($request);
-        $body = json_decode($response->getContent(), associative: true);
-
-        $this->assertTrue($body['success']);
-        $this->assertArrayHasKey('data', $body['data']);
-    }
-
-    public function test_get_product_dropdown_filters_by_search(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $controller = new ProductController($this->app->make(ProductBundleStampingService::class));
-        $request = new Request;
-        $request->merge(['search-query' => '__no_match_xyzzy__', 'limit' => 10]);
-
-        $response = $controller->getProductDropdown($request);
-        $body = json_decode($response->getContent(), associative: true);
-
-        $this->assertTrue($body['success']);
-        $this->assertEmpty($body['data']['data']);
-    }
-
-    // =========================================================================
-    // getProductPlans — direct call
-    // =========================================================================
-
-    public function test_get_product_plans_returns_empty_for_unknown_product(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $controller = new ProductController($this->app->make(ProductBundleStampingService::class));
-        $request = new Request;
-        $request->merge(['limit' => 10]);
-
-        $response = $controller->getProductPlans($request, 999999);
-        $body = json_decode($response->getContent(), associative: true);
-
-        $this->assertTrue($body['success']);
-        $this->assertEmpty($body['data']['data']);
-    }
-
-    public function test_get_product_plans_with_search_query(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
-
-        $controller = new ProductController($this->app->make(ProductBundleStampingService::class));
-        $request = new Request;
-        $request->merge(['search-query' => '__no_plan_xyzzy__', 'limit' => 10]);
-
-        $response = $controller->getProductPlans($request, $product->id);
-        $body = json_decode($response->getContent(), associative: true);
-
-        $this->assertTrue($body['success']);
-        $this->assertEmpty($body['data']['data']);
     }
 
     // =========================================================================

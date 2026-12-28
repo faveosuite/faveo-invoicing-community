@@ -14,8 +14,6 @@ use App\Model\Common\Setting;
 use App\Model\Common\State;
 use App\Model\Common\StatusSetting;
 use App\Model\Front\FrontendPage;
-use App\Model\Payment\Plan;
-use App\Model\Product\Product;
 use App\Services\EmailLayout;
 use App\Services\Notifier;
 use App\Services\Seo\SeoFileGenerator;
@@ -134,58 +132,6 @@ class PageController extends Controller
             Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
-    /** "free", else the plan's own price description as the admin wrote it. */
-    private function describePlanPrice(mixed $price): string
-    {
-        if (is_null($price->add_price) || $price->add_price === '' || $price->add_price == 0) {
-            return 'free';
-        }
-
-        return (string) $price->price_description;
-    }
-
-    /**
-     * @param  array<int>  $days  Plan lengths to describe: yearly by default, [30, 31] for the monthly plan.
-     */
-    public function getPriceDescription(int $productId, array $days = [365, 366]): string
-    {
-        try {
-            $product = Product::find($productId);
-            if (! $product instanceof Product) {
-                return '';
-            }
-
-            if ($product->add_to_contact == 1) {
-                return '';
-            }
-
-            $plans = Plan::where('product', $productId)
-                ->where('status', 1)
-                ->with('planPrice')
-                ->cursor();
-
-            foreach ($plans as $plan) {
-                $price = in_array($plan->days, $days) ? $plan->planPrice->first() : null;
-                if ($price) {
-                    return $this->describePlanPrice($price);
-                }
-            }
-
-            if (! $product->status) {
-                $plan = $plans->first();
-                if ($plan && $plan->planPrice->isNotEmpty()) {
-                    return (string) $plan->planPrice->first()->price_description;
-                }
-            }
-
-            return '';
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            return '';
         }
     }
 
@@ -417,30 +363,6 @@ class PageController extends Controller
         } catch (Throwable $throwable) {
             report($throwable);
         }
-    }
-
-    public function currencyFormatWithSpan(float|int $amount, string $currency, ?int $id = null): string
-    {
-        // number only
-        $formatted = currencyFormat($amount, $currency, includeSymbol: false);
-
-        // formatted with symbol (actual placement)
-        $withSymbol = currencyFormat($amount, $currency);
-
-        // extract symbol by removing number part
-        $symbol = trim(str_replace($formatted, '', $withSymbol));
-
-        // prepare span
-        $span = '<span class="price-unit"'.($id ? ' id="'.$id.'"' : '').'>'.$symbol.'</span>';
-
-        // rebuild keeping correct placement
-        if (str_starts_with((string) $withSymbol, $symbol)) {
-            // symbol is in front
-            return $span.$formatted;
-        }
-
-        // symbol at the end
-        return $formatted.$span;
     }
 
     public function createPage(PageRequest $request): JsonResponse

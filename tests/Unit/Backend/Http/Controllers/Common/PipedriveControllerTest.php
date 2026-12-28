@@ -289,22 +289,6 @@ class PipedriveControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // getLocalFields — returns local fields + pipedrive fields
-    // =========================================================================
-
-    public function test_get_local_fields_returns_200_with_expected_keys(): void
-    {
-        $group = PipedriveGroups::first();
-
-        $response = $this->pipedriveController->getLocalFields($group->id);
-        $data = $response->getData(true);
-
-        $this->assertTrue($data['success']);
-        $this->assertArrayHasKey('local_fields', $data['data']);
-        $this->assertArrayHasKey('pipedrive_fields', $data['data']);
-    }
-
-    // =========================================================================
     // syncUser — one record per customer, Pipedrive's reason on failure
     // =========================================================================
 

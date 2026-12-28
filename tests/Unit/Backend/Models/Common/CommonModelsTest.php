@@ -22,8 +22,6 @@ use App\Model\Common\Setting;
 use App\Model\Common\SocialMedia;
 use App\Model\Common\StatusSetting;
 use App\Model\Common\TemplateType;
-use App\Model\Common\Website;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Tests\TestCase;
@@ -280,31 +278,6 @@ class CommonModelsTest extends TestCase
         $this->assertArrayHasKey('link', $mappings);
     }
 
-    // ───────────── Website ─────────────
-
-    public function test_website_is_base_model_subclass(): void
-    {
-        $this->assertInstanceOf(BaseModel::class, new Website);
-    }
-
-    public function test_website_customer_model_method_exists(): void
-    {
-        $this->assertTrue(method_exists(Website::class, 'customermodel'));
-    }
-
-    public function test_website_customer_model_invokes_belongs_to(): void
-    {
-        // Website::customermodel() passes the unqualified string 'User' to belongsTo().
-        // This covers the return statement; the exception is thrown inside Laravel's
-        // newRelatedInstance() when it tries to instantiate 'User' (no namespace).
-        try {
-            new Website()->customermodel();
-        } catch (\Throwable $throwable) {
-            // Class "User" not found is expected due to unqualified class name
-            $this->assertStringContainsString('User', $throwable->getMessage());
-        }
-    }
-
     // ───────────── CommonSettings ─────────────
 
     public function test_common_settings_table_name(): void
@@ -326,20 +299,6 @@ class CommonModelsTest extends TestCase
         $model = new CommonSettings;
         $result = $model->getStatus('nonexistent_option_name_xyz_12345');
         $this->assertSame('', $result);
-    }
-
-    public function test_common_settings_get_option_value_without_field_returns_collection(): void
-    {
-        $model = new CommonSettings;
-        $result = $model->getOptionValue('nonexistent_option_xyz_12345');
-        $this->assertInstanceOf(Collection::class, $result);
-    }
-
-    public function test_common_settings_get_option_value_with_field_returns_null_when_not_found(): void
-    {
-        $model = new CommonSettings;
-        $result = $model->getOptionValue('nonexistent_option_xyz_12345', 'some_field');
-        $this->assertNull($result);
     }
 
     // ───────────── StatusSetting ─────────────

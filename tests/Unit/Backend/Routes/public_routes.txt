@@ -20,7 +20,6 @@ GET|HEAD auth/reset-validate/{token}
 GET|HEAD auth/social-complete-config
 GET|HEAD auth/verify-config
 GET|HEAD contact-us-info
-GET|HEAD current-language
 GET|HEAD db-setup
 GET|HEAD dependency/{type}
 GET|HEAD detect-country
@@ -28,7 +27,6 @@ GET|HEAD download/faveo
 GET|HEAD final
 GET|HEAD get-start/{timezone?}
 GET|HEAD get-state/{state}
-GET|HEAD getTimeZone
 GET|HEAD honeypot
 GET|HEAD js/lang
 GET|HEAD language/settings
@@ -107,11 +105,9 @@ POST posting
 POST renewurl
 POST resend_otp
 POST send-email
-POST serial
 POST update-latest-version
 POST update/language
 POST update/lic-code
 POST v1/checkUpdatesExpiry
-POST v2/serial
 POST verify-recovery-code
 PUT my-cart/items/{item}

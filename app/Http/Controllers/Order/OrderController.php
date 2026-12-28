@@ -359,24 +359,6 @@ class OrderController extends BaseOrderController
         }
     }
 
-    public function checkInvoiceStatusByOrderId(int $orderid): string
-    {
-        try {
-            $status = 'pending';
-            $order = $this->order->find($orderid);
-            if ($order) {
-                $invoice = $order->planInvoices()->latest('invoices.id')->first();
-                if ($invoice && $invoice->status == 'Success') {
-                    $status = 'success';
-                }
-            }
-
-            return $status;
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
     public function subscription(int $orderid): ?Subscription
     {
         return $this->subscription->where('order_id', $orderid)->first();

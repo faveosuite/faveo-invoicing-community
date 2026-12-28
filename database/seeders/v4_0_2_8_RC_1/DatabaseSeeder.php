@@ -253,11 +253,36 @@ class DatabaseSeeder extends Seeder
             'rector/rector',             // pulled in by driftingly/rector-laravel
             'webmozart/assert',          // only Rector used it
             'torann/geoip',              // replaced by App\Services\GeoLocation
+            // never used by the app: no mail driver, Twig view or Html helper calls them
+            'coconutcraig/laravel-postmark',
+            'vemcogroup/laravel-sparkpost-driver',
+            'symfony/google-mailer',
+            'laravel/helpers',
+            'spatie/laravel-html',
+            'twig/cssinliner-extra',
+            'twig/extra-bundle',
+            'twig/twig',
+            'symfony/twig-bundle',
+            'symfony/twig-bridge',
+            'symfony/framework-bundle',  // the rest came in with the packages above
+            'symfony/dependency-injection',
+            'symfony/config',
+            'symfony/cache',
+            'symfony/cache-contracts',
+            'symfony/var-exporter',
+            'psr/cache',
         ];
 
         $configs = [
             'shopping_cart.php', // belonged to darryldecode/cart
             'geoip.php',         // belonged to torann/geoip
+            // left over from packages removed long ago; nothing reads them
+            'breadcrumbs.php',
+            'captcha.php',
+            'chumper.datatable.php',
+            'compile.php',
+            'tracker.php',
+            'visitortracker.php',
         ];
 
         foreach ($packages as $package) {
@@ -294,6 +319,9 @@ class DatabaseSeeder extends Seeder
         // torann/geoip's 2016 GeoLite2 database: stale, and nothing reads it now. A fresh one is
         // downloaded to storage/app/geoip/ by geo:update-database once a MaxMind key is saved.
         File::delete(storage_path('app/geoip.mmdb'));
+
+        // The key pair of the removed /serial endpoints: it was public in git, so it must not stay in use.
+        File::delete([storage_path('app/private.key'), storage_path('app/public.key')]);
     }
 
     /**

@@ -10,9 +10,7 @@ use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
 use App\User;
 use Illuminate\Http\Request;
-use Mockery;
 use PHPUnit\Framework\Attributes\Group;
-use Spatie\Html\Html;
 use Tests\DBTestCase;
 
 class StoreTest extends DBTestCase
@@ -25,9 +23,6 @@ class StoreTest extends DBTestCase
         $this->withoutMiddleware();
         $this->con1 = new PageController;
         $this->request = resolve(Request::class);
-        $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();
-        $this->html->shouldReceive('token')->andReturn('mocked-token');
-        $this->app->instance(Html::class, $this->html);
     }
 
     #[Group('store')]
@@ -40,19 +35,6 @@ class StoreTest extends DBTestCase
         $response = $this->call('GET', 'store/groups');
         $response->assertStatus(200);
         $response->assertJsonStructure(['success', 'data']);
-    }
-
-    #[Group('store')]
-    public function test_store_get_price_description(): void
-    {
-        $user = User::factory()->create();
-        $this->actingAs($user);
-        $group = ProductGroup::create(['name' => 'consumer-products', 'hidden' => 0, 'pricing_templates_id' => 1]);
-        $product = Product::factory()->create(['group' => $group->id]);
-        $plan = Plan::factory()->create(['product' => $product->id]);
-        $planPrice = PlanPrice::factory()->create(['plan_id' => $plan->id, 'add_price' => '500', 'price_description' => 'GoodProduct']);
-        $response = $this->getPrivateMethod($this->con1, 'getPriceDescription', [$product->id]);
-        $this->assertEquals($response, $planPrice->price_description);
     }
 
     public function test_store_products_for_guest_uses_ip_based_currency(): void

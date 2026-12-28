@@ -14,11 +14,9 @@ class VerifyCsrfToken extends PreventRequestForgery
      * The URIs that should be excluded from CSRF verification.
      */
     protected $except = [
-        'serial',
         'verification',
         'update-latest-version',
         'v1/checkUpdatesExpiry',
-        'v2/serial',
         'update/lic-code',
         'renewurl',
         'pricing/data',

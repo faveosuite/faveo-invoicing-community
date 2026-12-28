@@ -5,7 +5,6 @@ namespace App\License\Services;
 use App\License\Helpers\LicenseHelper;
 use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
-use Illuminate\Support\Collection;
 
 class InstallationService
 {
@@ -75,16 +74,6 @@ class InstallationService
     }
 
     /**
-     * @return Collection<int|string, mixed>
-     */
-    public function getByLicenseCode(string $licenseCode): Collection
-    {
-        return Installation::where('license_code', $licenseCode) // @phpstan-ignore return.type
-            ->with(['product', 'user'])
-            ->get();
-    }
-
-    /**
      * Remove every installation tied to a license.
      * Used on reissue so the install slots are freed and the user can
      * re-install on a new domain — the install limit check counts rows
@@ -98,36 +87,5 @@ class InstallationService
         return Installation::where('license_code', $licenseCode)
             ->when($keepBlocked, fn ($query) => $query->where('installation_status', 1))
             ->delete();
-    }
-
-    /**
-     * Get installation details for a license filtered by product, formatted as arrays.
-     *
-     * @return array<mixed>
-     */
-    public function getInstallationsByProduct(string $licenseCode, int $productId): array
-    {
-        $installations = $this->getByLicenseCode($licenseCode);
-
-        $domains = [];
-        $ips = [];
-        $dates = [];
-        $statuses = [];
-
-        foreach ($installations as $detail) {
-            if ($detail->product_id == $productId) {
-                $domains[] = $detail->installation_domain;
-                $ips[] = $detail->installation_ip;
-                $dates[] = $detail->installation_date;
-                $statuses[] = $detail->installation_status;
-            }
-        }
-
-        return [
-            'installed_path' => $domains,
-            'installed_ip' => $ips,
-            'installation_date' => $dates,
-            'installation_status' => $statuses,
-        ];
     }
 }

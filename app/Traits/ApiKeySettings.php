@@ -16,7 +16,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Lang;
 
 // ////////////////////////////////////////////////////////////
 // TRAIT FOR SAVING API STATUS AND API KEYS //
@@ -60,21 +59,6 @@ trait ApiKeySettings
         } catch (Exception) {
             return errorResponse(__('message.invalid_key'));
         }
-    }
-
-    // Save Auto Update status in Database
-    /**
-     * @return array<mixed>
-     */
-    public function updateDetails(Request $request): array
-    {
-        $status = $request->input('status');
-        $updateApiSecret = $request->input('update_api_secret');
-        $updateApiUrl = $request->input('update_api_url');
-        StatusSetting::where('id', 1)->update(['update_settings' => $status]);
-        ApiKey::where('id', 1)->update(['update_api_secret' => $updateApiSecret, 'update_api_url' => $updateApiUrl]);
-
-        return ['message' => 'success', 'update' => __('message.auto_update_settings_saved')];
     }
 
     /*
@@ -124,89 +108,6 @@ trait ApiKeySettings
         ]);
 
         return successResponse(__('message.mobile_setting'));
-    }
-
-    /*
-     * Update Zoho Details In Database
-     */
-    /**
-     * @return array<mixed>
-     */
-    public function updatezohoDetails(Request $request): array
-    {
-        $status = $request->input('status');
-        $key = $request->input('zoho_key');
-        StatusSetting::where('id', 1)->update(['zoho_status' => $status]);
-        ApiKey::where('id', 1)->update(['zoho_api_key' => $key]);
-
-        return ['message' => 'success', 'update' => Lang::get('message.zoho_status')];
-    }
-
-    /*
-     * Update Email Status In Database
-     */
-    /**
-     * @return array<mixed>
-     */
-    public function updateEmailDetails(Request $request): array
-    {
-        $status = $request->input('status');
-        StatusSetting::where('id', 1)->update(['emailverification_status' => $status]);
-
-        return ['message' => 'success', 'update' => Lang::get('message.email_setting')];
-    }
-
-    /*
-     * Update Domain Check status In Database
-     */
-    /**
-     * @return array<mixed>
-     */
-    public function updatedomainCheckDetails(Request $request): array
-    {
-        $status = $request->input('status');
-        StatusSetting::where('id', 1)->update(['domain_check' => $status]);
-
-        return ['message' => 'success', 'update' => __('message.domain_check_status_saved')];
-    }
-
-    /*
-    * Update Twitter Details In Database
-    */
-    /**
-     * @return array<mixed>
-     */
-    public function updatetwitterDetails(Request $request): array
-    {
-        $consumer_key = $request->input('consumer_key');
-        $consumer_secret = $request->input('consumer_secret');
-        $access_token = $request->input('access_token');
-        $token_secret = $request->input('token_secret');
-        $status = $request->input('status');
-        StatusSetting::where('id', 1)->update(['twitter_status' => $status]);
-        ApiKey::where('id', 1)->update(['twitter_consumer_key' => $consumer_key, 'twitter_consumer_secret' => $consumer_secret, 'twitter_access_token' => $access_token, 'access_tooken_secret' => $token_secret]);
-
-        return ['message' => 'success', 'update' => Lang::get('message.twitter_setting')];
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function updateMailchimpProductStatus(Request $request): array
-    {
-        StatusSetting::where('id', 1)->update(['mailchimp_product_status' => $request->input('status')]);
-
-        return ['message' => 'success', 'update' => __('message.mailchimp_products_group_status_saved')];
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function updateMailchimpIsPaidStatus(Request $request): array
-    {
-        StatusSetting::where('id', 1)->update(['mailchimp_ispaid_status' => $request->input('status')]);
-
-        return ['message' => 'success', 'update' => __('message.mailchimp_is_paid_status_saved')];
     }
 
     public function updateTermsDetails(Request $request): JsonResponse

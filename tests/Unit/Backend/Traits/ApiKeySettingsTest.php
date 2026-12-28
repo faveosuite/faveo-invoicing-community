@@ -3,10 +3,8 @@
 namespace Tests\Unit\Backend\Traits;
 
 use App\ApiKey;
-use App\Http\Controllers\Common\SettingsController;
 use App\Model\Common\StatusSetting;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Http\Request;
 use Tests\DBTestCase;
 
 class ApiKeySettingsTest extends DBTestCase
@@ -146,72 +144,6 @@ class ApiKeySettingsTest extends DBTestCase
     }
 
     // =========================================================================
-    // Direct method calls – methods without routes
-    // =========================================================================
-
-    public function test_update_details_persists_to_database(): void
-    {
-        // Call updateDetails directly through the SettingsController
-        $controller = new SettingsController;
-        $request = new Request;
-        $request->merge(['status' => 1, 'update_api_secret' => 'test_secret', 'update_api_url' => 'https://update.example.com']);
-
-        $result = $controller->updateDetails($request);
-
-        $this->assertIsArray($result);
-        $this->assertSame('success', $result['message']);
-        $this->assertArrayHasKey('update', $result);
-        // Verify DB was updated
-        $this->assertDatabaseHas('status_settings', ['update_settings' => 1]);
-    }
-
-    public function test_update_email_details_updates_status_setting(): void
-    {
-        $controller = new SettingsController;
-        $request = new Request;
-        $request->merge(['status' => 0]);
-
-        $result = $controller->updateEmailDetails($request);
-
-        $this->assertIsArray($result);
-        $this->assertSame('success', $result['message']);
-        $this->assertDatabaseHas('status_settings', ['emailverification_status' => 0]);
-    }
-
-    public function test_update_domain_check_details_updates_domain_check(): void
-    {
-        $controller = new SettingsController;
-        $request = new Request;
-        $request->merge(['status' => 1]);
-
-        $result = $controller->updatedomainCheckDetails($request);
-
-        $this->assertIsArray($result);
-        $this->assertSame('success', $result['message']);
-        $this->assertDatabaseHas('status_settings', ['domain_check' => 1]);
-    }
-
-    public function test_update_twitter_details_updates_api_key(): void
-    {
-        $controller = new SettingsController;
-        $request = new Request;
-        $request->merge([
-            'consumer_key' => 'test_consumer_key',
-            'consumer_secret' => 'test_consumer_secret',
-            'access_token' => 'test_access_token',
-            'token_secret' => 'test_token_secret',
-            'status' => 1,
-        ]);
-
-        $result = $controller->updatetwitterDetails($request);
-
-        $this->assertIsArray($result);
-        $this->assertSame('success', $result['message']);
-        // Verify Twitter keys updated in DB
-        $this->assertDatabaseHas('api_keys', ['twitter_consumer_key' => 'test_consumer_key']);
-    }
-
-    // =========================================================================
     // showPdfSettings – GET /pdf-settings
     // =========================================================================
 
@@ -241,26 +173,6 @@ class ApiKeySettingsTest extends DBTestCase
         if ($response->status() === 200) {
             $response->assertJson(['success' => true]);
         }
-    }
-
-    // =========================================================================
-    // updatezohoDetails – direct call
-    // =========================================================================
-
-    public function test_update_zoho_details_returns_array_with_message(): void
-    {
-        $controller = new SettingsController;
-        $request = new Request;
-        $request->merge([
-            'status' => 0,
-            'zoho_key' => 'test_zoho_key',
-        ]);
-
-        // updatezohoDetails updates StatusSetting with zoho_status
-        $result = $controller->updatezohoDetails($request);
-
-        $this->assertIsArray($result);
-        $this->assertArrayHasKey('message', $result);
     }
 
     // =========================================================================

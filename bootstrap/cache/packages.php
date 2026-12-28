@@ -17,13 +17,6 @@
       0 => 'BeyondCode\\QueryDetector\\QueryDetectorServiceProvider',
     ),
   ),
-  'coconutcraig/laravel-postmark' => 
-  array (
-    'providers' => 
-    array (
-      0 => 'CraigPaul\\Mail\\PostmarkServiceProvider',
-    ),
-  ),
   'creativeorange/gravatar' => 
   array (
     'aliases' => 
@@ -201,17 +194,6 @@
       0 => 'Spatie\\Csp\\CspServiceProvider',
     ),
   ),
-  'spatie/laravel-html' => 
-  array (
-    'aliases' => 
-    array (
-      'Html' => 'Spatie\\Html\\Facades\\Html',
-    ),
-    'providers' => 
-    array (
-      0 => 'Spatie\\Html\\HtmlServiceProvider',
-    ),
-  ),
   'spatie/laravel-ignition' => 
   array (
     'aliases' => 
@@ -232,13 +214,6 @@
     'providers' => 
     array (
       0 => 'Spatie\\LaravelPdf\\PdfServiceProvider',
-    ),
-  ),
-  'vemcogroup/laravel-sparkpost-driver' => 
-  array (
-    'providers' => 
-    array (
-      0 => 'Vemcogroup\\SparkPostDriver\\SparkPostDriverServiceProvider',
     ),
   ),
 );

@@ -6,7 +6,6 @@ namespace Tests\Unit\Backend\Models\Product;
 
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
-use App\Model\Product\ProductCategory;
 use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
@@ -17,49 +16,6 @@ use Tests\TestCase;
 
 class ProductModelsCoverageTest extends TestCase
 {
-    // =========================================================================
-    // ProductCategory
-    // =========================================================================
-
-    public function test_product_category_table_is_product_categories(): void
-    {
-        $this->assertSame('product_categories', new ProductCategory()->getTable());
-    }
-
-    public function test_product_category_fillable_contains_expected_fields(): void
-    {
-        $fillable = new ProductCategory()->getFillable();
-        $this->assertContains('category_name', $fillable);
-    }
-
-    public function test_product_category_get_description_for_event_created(): void
-    {
-        $cat = new ProductCategory;
-        $result = $cat->getDescriptionForEvent('created');
-        $this->assertStringContainsString('created', $result);
-    }
-
-    public function test_product_category_get_description_for_event_updated(): void
-    {
-        $cat = new ProductCategory;
-        $result = $cat->getDescriptionForEvent('updated');
-        $this->assertStringContainsString('updated', $result);
-    }
-
-    public function test_product_category_get_description_for_event_deleted(): void
-    {
-        $cat = new ProductCategory;
-        $result = $cat->getDescriptionForEvent('deleted');
-        $this->assertStringContainsString('deleted', $result);
-    }
-
-    public function test_product_category_get_description_for_event_other_returns_empty(): void
-    {
-        $cat = new ProductCategory;
-        $result = $cat->getDescriptionForEvent('some_other_event');
-        $this->assertSame('', $result);
-    }
-
     // =========================================================================
     // ProductUpload
     // =========================================================================
@@ -333,11 +289,6 @@ class ProductModelsCoverageTest extends TestCase
     public function test_product_plugin_comp_with_is_has_many(): void
     {
         $this->assertInstanceOf(HasMany::class, new Product()->pluginCompWith());
-    }
-
-    public function test_product_parent_relation_is_belongs_to(): void
-    {
-        $this->assertInstanceOf(BelongsTo::class, new Product()->parentRelation());
     }
 
     // =========================================================================

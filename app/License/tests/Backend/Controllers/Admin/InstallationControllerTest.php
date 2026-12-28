@@ -157,20 +157,6 @@ class InstallationControllerTest extends LicenseTestCase
 
     #[Test]
     #[Group('license-admin')]
-    public function remove_unwanted_installations_deletes_by_domain_path(): void
-    {
-        $installation = $this->createInstallation(['installation_domain' => 'remove-me.example.com']);
-
-        $deleted = $this->controller->removeUnwantedInstallations($this->moduleRequest([
-            'installation_path' => 'remove-me.example.com',
-        ], 'POST'));
-
-        $this->assertSame(1, $deleted);
-        $this->assertSame(0, Installation::where('id', $installation->id)->count());
-    }
-
-    #[Test]
-    #[Group('license-admin')]
     public function update_the_license_code_deletes_matching_installations(): void
     {
         $license = $this->createLicense();

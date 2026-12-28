@@ -21,7 +21,6 @@ use App\User;
 use Carbon\Carbon;
 use Crypt;
 use Exception;
-use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 
@@ -232,15 +231,5 @@ class BaseOrderController extends ExtendedOrderController
         } catch (Exception $exception) {
             throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
         }
-    }
-
-    public function downloadUrl(string $userid, int $orderid): UrlGenerator|string
-    {
-        $invoiceId = OrderInvoiceRelation::where('order_id', $orderid)->value('invoice_id');
-        /** @var Invoice|null $invoice */
-        $invoice = Invoice::find($invoiceId);
-        $number = $invoice?->number;
-
-        return url('download/'.$userid.'/'.$number);
     }
 }

@@ -498,16 +498,6 @@ class OrderControllerTest extends DBTestCase
         $this->assertEquals(0, $result);
     }
 
-    public function test_check_invoice_status_by_order_id_returns_string(): void
-    {
-        $this->getLoggedInUser('admin');
-        $controller = new OrderController;
-
-        $result = $controller->checkInvoiceStatusByOrderId(999999);
-
-        $this->assertIsString($result);
-    }
-
     public function test_subscription_returns_null_for_unknown_order(): void
     {
         $this->getLoggedInUser('admin');
@@ -616,30 +606,6 @@ class OrderControllerTest extends DBTestCase
         $result = $controller->renew(999999);
 
         $this->assertStringContainsString('my-orders', (string) $result);
-    }
-
-    // =========================================================================
-    // checkInvoiceStatusByOrderId — with real order that has success invoice
-    // =========================================================================
-
-    public function test_check_invoice_status_returns_success_for_paid_invoice(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        // Create order with associated paid invoice
-        $order = Order::factory()->withRelations()->create();
-        $invoice = $order->getRelation('invoice');
-        if ($invoice) {
-            $invoice->status = 'Success';
-            $invoice->save();
-        }
-
-        $controller = new OrderController;
-        $result = $controller->checkInvoiceStatusByOrderId($order->id);
-
-        $this->assertIsString($result);
-        // With a 'Success' invoice, the method returns 'success'
-        $this->assertSame('success', $result);
     }
 
     // =========================================================================

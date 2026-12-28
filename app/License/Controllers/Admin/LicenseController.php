@@ -14,11 +14,9 @@ use App\License\Models\LicenseOption;
 use App\License\Requests\LicenseRequest;
 use App\Model\Order\Order;
 use App\Model\Product\Product;
-use App\Model\Product\ProductUpload;
 use App\Services\EntitlementService;
 use App\Services\OrderEmails;
 use App\User;
-use Exception;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +24,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class LicenseController extends Controller
 {
@@ -432,53 +429,9 @@ class LicenseController extends Controller
         Installation::where('license_code', $request->input('license_code'))->where('installation_status', 1)->delete();
     }
 
-    public function licenseDeactivate(Request $request): void
-    {
-        License::where('license_code', $request->input('license_code'))->update(['license_status' => 0]);
-    }
-
     public function updateTheLicenseCode(Request $request): int
     {
         return License::where('license_code', $request->old_license_code)->update(['license_code' => $request->license_code]);
-    }
-
-    public function syncTheCreationOfLicense(Request $request): JsonResponse
-    {
-        try {
-            $license = License::where('license_code', $request->input('license_code'))->first();
-            if (! $license) {
-                return response()->json(['error' => 'License not found'], 404);
-            }
-
-            // Plugins given to this license: switch each plugin's feature on for it.
-            $ids = collect(explode(',', (string) $request->input('ids')))->filter()->map(fn ($id): int => (int) $id);
-            foreach (Product::where('product_type', 'addon')->whereIn('id', $ids)->get() as $plugin) {
-                resolve(EntitlementService::class)->setOverride($license, EntitlementService::pluginFeature($plugin), '1', null);
-            }
-
-            $inputOptions = json_decode((string) $request->input('options', '[]'), associative: true);
-            foreach ($inputOptions as $option) {
-                if (empty($option['key'])) {
-                    continue;
-                }
-
-                LicenseOption::updateOrCreate(
-                    [
-                        'option_key' => $option['key'],
-                        'option_group' => (string) $license->id,
-                    ],
-                    [
-                        'option_value' => (string) ($option['value'] ?? ''),
-                    ]
-                );
-            }
-
-            return response()->json(['message' => 'License synchronization and options insertion complete']);
-        } catch (Exception $exception) {
-            Log::error($exception->getMessage());
-
-            return response()->json(['error' => 'Unable to sync license'], 500);
-        }
     }
 
     public function individualLicenseInfo(Request $request): JsonResponse
@@ -497,59 +450,5 @@ class LicenseController extends Controller
         ])->toArray();
 
         return successResponse('', $licenseOptions);
-    }
-
-    public function giveLicenseTakeOrder(Request $request): JsonResponse
-    {
-        return successResponse('', License::where('license_code', $request->input('license_code'))->value('license_order_number'));
-    }
-
-    public function getPluginInfo(Request $request): JsonResponse
-    {
-        $licenseCodes = collect((array) json_decode((string) $request->input('license_code'), associative: true));
-        $licenses = License::whereIn('license_code', $licenseCodes)
-            ->where(function ($q): void {
-                $q->where('license_expire_date', '>', Date::now())
-                    ->orWhereNull('license_expire_date');
-            })
-            ->get()
-            ->keyBy('license_code');
-
-        $result = $licenseCodes->map(function (string $licenseCode) use ($licenses) {
-            $license = $licenses->get($licenseCode);
-            if (! $license) {
-                return null;
-            }
-
-            $ids = resolve(EntitlementService::class)->pluginIds($license) ?: [$license->product_id];
-
-            return collect($ids)->unique()->map(fn ($id): ?array => $this->generateLicenseData((int) $id, $licenseCode))->filter();
-        })->filter()->values();
-
-        return successResponse('', $result);
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function generateLicenseData(int $productId, string $licenseCode): ?array
-    {
-        $product = Product::find($productId);
-        $version = ProductUpload::where('product_id', $productId)->latest()->first();
-        $installed = Installation::where('product_id', $productId)->where('license_code', $licenseCode)->exists();
-
-        if (! $product || ! $version || $installed) {
-            return null;
-        }
-
-        return [
-            'id' => $productId,
-            'product_name' => $product->name,
-            'product_key' => $product->product_key,
-            'product_description' => $product->product_description,
-            'version' => $version->version,
-            'license_code' => $licenseCode,
-            'path' => $product->product_path,
-        ];
     }
 }

@@ -24,7 +24,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Session;
 
 class RenewController extends BaseRenewController
 {
@@ -179,22 +178,6 @@ class RenewController extends BaseRenewController
         }
     }
 
-    // Tuesday, June 13, 2017 08:06 AM
-
-    public function getProductById(int $id): ?Product
-    {
-        try {
-            $product = $this->product->where('id', $id)->first();
-            if ($product) {
-                return $product;
-            }
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-
-        return null;
-    }
-
     public function getUserById(int $id): ?User
     {
         try {
@@ -318,11 +301,5 @@ class RenewController extends BaseRenewController
                 ->whereNull('metadata->type'))
             ->latest('id')
             ->first();
-    }
-
-    public function setSession(int $sub_id, int $planid): void
-    {
-        Session::put('subscription_id', $sub_id);
-        Session::put('plan_id', $planid);
     }
 }

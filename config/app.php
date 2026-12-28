@@ -14,7 +14,6 @@ use App\Providers\ConfigServiceProvider;
 use App\Providers\CustomValidationProvider;
 use App\Providers\EventServiceProvider;
 use App\Providers\HorizonServiceProvider;
-use App\Providers\ImageUploadHelperServiceProvider;
 use App\Providers\LogServiceProvider;
 use App\Providers\RouteServiceProvider;
 use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
@@ -52,8 +51,6 @@ use Maatwebsite\Excel\ExcelServiceProvider;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Activitylog\ActivitylogServiceProvider;
 use Spatie\Activitylog\Facades\Activity;
-use Spatie\Html\Facades\Html;
-use Spatie\Html\HtmlServiceProvider;
 
 return [
 
@@ -258,11 +255,9 @@ return [
         // Voerro\Laravel\VisitorTracker\VisitorTrackerServiceProvider::class,
         GravatarServiceProvider::class,
         // Symfony\Component\Mailer\MailerInterface::class,
-        ImageUploadHelperServiceProvider::class,
         SocialiteServiceProvider::class,
         ExcelServiceProvider::class,
         AttachmentHelperServiceProvider::class,
-        HtmlServiceProvider::class,
         LaravelLogViewerServiceProvider::class,
         LogServiceProvider::class,
         RecaptchaServiceProvider::class,
@@ -287,7 +282,6 @@ return [
         'Activity' => Activity::class,
 
         'Google2FA' => PragmaRX\Google2FALaravel\Facade::class,
-        'Html' => Html::class,
         'Redis' => Redis::class,
         'Gravatar' => Gravatar::class,
         'Socialite' => Socialite::class,

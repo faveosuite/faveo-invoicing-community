@@ -96,7 +96,6 @@ Route::prefix('api/admin')->middleware(['web', 'auth', 'admin'])->group(function
     // ========================================================================
     Route::get('/viewClients', [ClientController::class, 'viewClients']);
     Route::get('/viewClients/{id}', [ClientController::class, 'viewClients']);
-    Route::get('/viewproducts', [ClientController::class, 'viewProducts']);
 
     // ========================================================================
     // VERSIONS

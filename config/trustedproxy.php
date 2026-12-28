@@ -26,4 +26,10 @@ return [
     |
     */
     'proxies' => env('TRUSTED_PROXIES'),
+
+    /*
+    | Other domains or IPs this site is opened by, comma-separated: a second domain, or the IP a load
+    | balancer's health check calls. APP_URL's domain and its subdomains always work; anything else gets a 400.
+    */
+    'hosts' => env('TRUSTED_HOSTS'),
 ];

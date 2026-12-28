@@ -21,28 +21,6 @@ class BaseHomeControllerTest extends TestCase
     }
 
     // =========================================================================
-    // getDomain() – pure string parsing
-    // =========================================================================
-
-    public function test_get_domain_with_full_url(): void
-    {
-        $result = $this->controller->getDomain('https://www.example.com/path');
-        $this->assertSame('example.com', $result);
-    }
-
-    public function test_get_domain_with_plain_domain(): void
-    {
-        $result = $this->controller->getDomain('http://example.com');
-        $this->assertSame('example.com', $result);
-    }
-
-    public function test_get_domain_with_empty_string(): void
-    {
-        $result = $this->controller->getDomain('');
-        $this->assertSame('', $result);
-    }
-
-    // =========================================================================
     // getUserIP() – reads from request server vars
     // =========================================================================
 
@@ -50,66 +28,6 @@ class BaseHomeControllerTest extends TestCase
     {
         $result = $this->controller->getUserIP();
         $this->assertTrue(is_string($result) || is_null($result));
-    }
-
-    // =========================================================================
-    // getTotalSales() – DB query, returns numeric
-    // =========================================================================
-
-    public function test_get_total_sales_returns_numeric(): void
-    {
-        $result = $this->controller->getTotalSales();
-        $this->assertIsNumeric($result);
-    }
-
-    // =========================================================================
-    // verificationResult() – returns error array when order/key missing
-    // =========================================================================
-
-    public function test_verification_result_returns_error_for_empty_inputs(): void
-    {
-        $result = $this->controller->verificationResult('', '');
-        $this->assertIsArray($result);
-        // Empty order_number and serial_key → returns ['error' => ...] or similar
-        $this->assertNotEmpty($result);
-    }
-
-    public function test_verification_result_returns_fails_for_invalid_order(): void
-    {
-        // Order '999999' doesn't exist → verifyOrder returns null → fails
-        $result = $this->controller->verificationResult('999999', 'INVALID-SERIAL-KEY');
-        $this->assertIsArray($result);
-        $this->assertEquals('fails', $result['status']);
-    }
-
-    // =========================================================================
-    // checkDomain() — null when domain not found
-    // =========================================================================
-
-    public function test_check_domain_returns_null_for_unknown_domain(): void
-    {
-        $result = $this->controller->checkDomain('https://nonexistent-domain-xyzzy.test/');
-        $this->assertNull($result);
-    }
-
-    // =========================================================================
-    // checkSerialKey() — null when order not found
-    // =========================================================================
-
-    public function test_check_serial_key_returns_null_for_invalid_order(): void
-    {
-        $result = $this->controller->checkSerialKey('FAKE-KEY', 'INVALID-ORDER-999');
-        $this->assertNull($result);
-    }
-
-    // =========================================================================
-    // verifyOrder() — null when not found
-    // =========================================================================
-
-    public function test_verify_order_returns_null_for_unknown_order(): void
-    {
-        $result = $this->controller->verifyOrder('INVALID-ORDER-999', 'INVALID-SERIAL');
-        $this->assertNull($result);
     }
 
     // =========================================================================
@@ -137,61 +55,5 @@ class BaseHomeControllerTest extends TestCase
 
         $result = $this->controller->getLicenseExpiryDate($order);
         $this->assertTrue($result === '' || $result instanceof Carbon);
-    }
-
-    // =========================================================================
-    // checkSerialKey — with matching order returns serial key
-    // =========================================================================
-
-    public function test_check_serial_key_returns_key_when_matches(): void
-    {
-        $order = Order::whereNotNull('serial_key')->whereNotNull('number')->first();
-        if (! $order) {
-            // Create an order with a known serial_key
-            $order = Order::create([
-                'client' => 1, 'order_status' => 'executed',
-                'number' => mt_rand(10000000, 99999999),
-                'serial_key' => 'TESTSERIAL1234',
-            ]);
-        }
-
-        $result = $this->controller->checkSerialKey($order->serial_key, (string) $order->number);
-        $this->assertEquals($order->serial_key, $result);
-    }
-
-    public function test_check_serial_key_returns_null_when_key_mismatch(): void
-    {
-        $order = Order::whereNotNull('number')->first() ?? Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
-
-        $result = $this->controller->checkSerialKey('WRONG_KEY_XYZ', (string) $order->number);
-        $this->assertNull($result);
-    }
-
-    // =========================================================================
-    // verifyOrder — with valid order number returns Order
-    // =========================================================================
-
-    public function test_verify_order_returns_order_when_found(): void
-    {
-        $order = Order::first() ?? Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
-
-        $result = $this->controller->verifyOrder((string) $order->number, 'any_serial');
-        $this->assertInstanceOf(Order::class, $result);
-        $this->assertEquals($order->id, $result->id);
-    }
-
-    // =========================================================================
-    // verificationResult — with valid order+serial returns success
-    // =========================================================================
-
-    public function test_verification_result_returns_success_when_order_found(): void
-    {
-        $order = Order::first() ?? Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
-
-        $result = $this->controller->verificationResult((string) $order->number, 'any_serial');
-
-        $this->assertIsArray($result);
-        $this->assertEquals('success', $result['status']);
-        $this->assertEquals('this-is-a-valid-request', $result['message']);
     }
 }

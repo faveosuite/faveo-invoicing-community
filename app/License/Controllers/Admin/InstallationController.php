@@ -244,11 +244,6 @@ class InstallationController extends Controller
         return successResponse('', ['installation' => $installation], 200);
     }
 
-    public function removeUnwantedInstallations(Request $request): mixed
-    {
-        return Installation::where('installation_domain', $request->installation_path)->delete();
-    }
-
     public function updateTheLicenseCode(Request $request): mixed
     {
         return Installation::where('license_code', $request->old_license_code)->delete();

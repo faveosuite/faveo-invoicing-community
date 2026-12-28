@@ -39,194 +39,6 @@ use Validator;
 
 class HomeController extends BaseHomeController
 {
-    /*
-     |--------------------------------------------------------------------------
-     | Home Controller
-     |--------------------------------------------------------------------------
-     |
-     | This controller renders your application's "dashboard" for users that
-     | are authenticated. Of course, you are free to change or remove the
-     | controller as you wish. It is just here to get your app started!
-     |
-    */
-
-    public function serialV2(Request $request, Order $order): string
-    {
-        try {
-            $faveo_encrypted_order_number = self::decryptByFaveoPrivateKey((string) $request->input('order_number'));
-            $faveo_encrypted_key = self::decryptByFaveoPrivateKey((string) $request->input('serial_key'));
-            $request_type = $request->input('request_type');
-            $faveo_name = (string) $request->input('name');
-            $faveo_version = (string) $request->input('version');
-            $order_number = $this->checkOrder((string) $faveo_encrypted_order_number);
-            $domain = (string) $request->input('domain');
-            $domain = $this->checkDomain($domain);
-            $serial_key = $this->checkSerialKey((string) $faveo_encrypted_key, $order_number);
-
-            $result = [];
-            if ($request_type == 'install') {
-                $result = $this->verificationResult($order_number, (string) $serial_key);
-            }
-
-            if ($request_type == 'check_update') {
-                $result = $this->checkUpdate($order_number, (string) $serial_key, $domain, $faveo_name, $faveo_version);
-            }
-
-            $jsonResult = json_encode($result);
-
-            return self::encryptByPublicKey($jsonResult !== false ? $jsonResult : '');
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-            $result = ['status' => 'error', 'message' => __('message.sorry_something_wrong')];
-
-            $jsonResult = json_encode($result);
-
-            return self::encryptByPublicKey($jsonResult !== false ? $jsonResult : '');
-        }
-    }
-
-    public function serial(Request $request, Order $order): void
-    {
-        try {
-            $faveo_encrypted_order_number = self::decryptByFaveoPrivateKey((string) $request->input('order_number'));
-            $domain = $this->getDomain((string) $request->input('domain'));
-            $faveo_encrypted_key = self::decryptByFaveoPrivateKey((string) $request->input('serial_key'));
-            $request_type = $request->input('request_type');
-            $faveo_name = (string) $request->input('name');
-            $faveo_version = (string) $request->input('version');
-            $order_number = $this->checkOrder((string) $faveo_encrypted_order_number);
-            $domain = $this->checkDomain($domain);
-            $serial_key = $this->checkSerialKey((string) $faveo_encrypted_key, $order_number);
-
-            if ($request_type == 'install') {
-                $this->verificationResult($order_number, (string) $serial_key);
-            }
-
-            if ($request_type == 'check_update') {
-                $this->checkUpdate($order_number, (string) $serial_key, $domain, $faveo_name, $faveo_version);
-            }
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-        }
-    }
-
-    public static function decryptByFaveoPrivateKeyold(mixed $encrypted): void
-    {
-        try {
-            // Get the private Key
-            $path = storage_path('app'.DIRECTORY_SEPARATOR.'private.key');
-            $key_content = file_get_contents($path);
-            if ($key_content === false) {
-                dd('Failed to read key file');
-            }
-
-            if (! $privateKey = openssl_pkey_get_private($key_content)) {
-                dd('Private Key failed');
-            }
-
-            $a_key = openssl_pkey_get_details($privateKey);
-            if ($a_key === false) {
-                dd('Failed to get key details');
-            }
-
-            // Decrypt the data in the small chunks
-            $chunkSize = ceil($a_key['bits'] / 8);
-            $output = '';
-
-            while ("¥ IM‰``ì  ‡ Á ›LVP›† >¯öóŽÌ3(  ¢z# ¿î1¾­:± Zï©PqÊ´  Â›7×:Fà¯¦   à•…Ä'öESW±ÉŸLÃvÈñÔs•Í U )ÍL 8¬š‰A©·Å $}Œ• lA9™¡”¸èÅØv‘ ÂOÈ6„_y 5¤ì§—ÿíà (ow‰È&’v&T/FLƒigjÒZ eæa a ” {©ªUBFÓ ’Ga* ÀŒ×?£ }-jÏùh¾Q/Ž“1  Y Fq[Í‰¬òÚ‚œ ½Éº5ah¶ v Z#,ó@‚rOÆ±íVåèÜÖš  U¦ ÚmSÎ“Mý„ùP") {
-                $chunk = substr((string) $encrypted, 0, (int) $chunkSize);
-                $encrypted = substr((string) $encrypted, (int) $chunkSize);
-                $decrypted = '';
-                if (! openssl_private_decrypt($chunk, $decrypted, $privateKey)) {
-                    dd('Failed to decrypt data');
-                }
-
-                $output .= $decrypted;
-            }
-
-            openssl_free_key($privateKey); // @phpstan-ignore deadCode.unreachable
-
-            // Uncompress the unencrypted data.
-            $output = gzuncompress($output);
-            dd($output);
-        } catch (Exception $exception) {
-            dd($exception);
-        }
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function checkUpdate(?string $order_number, ?string $serial_key, ?string $domain, string $faveo_name, string $faveo_version): array
-    {
-        try {
-            if ($order_number && $domain && $serial_key) {
-                $order = $this->verifyOrder($order_number, $serial_key);
-                if ($order instanceof Order) {
-                    return $this->checkFaveoDetails($order_number, $faveo_name, $faveo_version);
-                }
-
-                return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-            }
-
-            return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function checkFaveoDetails(?string $order_number, string $faveo_name, string $faveo_version): array
-    {
-        try {
-            $order = new Order;
-            $product = new Product;
-            $this_order = $order->where('number', $order_number)->first();
-            if ($this_order) {
-                $product_id = $this_order->product;
-                $this_product = $product->where('id', $product_id)->first();
-                if ($this_product) {
-                    $version = str_replace('v', '', $this_product->version);
-
-                    return ['status' => 'success', 'message' => 'this-is-a-valid-request', 'version' => $version];
-                }
-            }
-
-            return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
-    public static function encryptByPublicKey(string $data): string
-    {
-        $path = storage_path().DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR.'public.key';
-        $key_content = file_get_contents($path);
-        if ($key_content === false) {
-            throw new Exception('Failed to read public key file');
-        }
-
-        $public_key = openssl_get_publickey($key_content);
-        if ($public_key === false) {
-            throw new Exception('Invalid public key');
-        }
-
-        $encrypted = null;
-        $e = null;
-        openssl_seal($data, $encrypted, $e, [$public_key], 'RC4');
-
-        $sealed_data = base64_encode((string) $encrypted);
-        $envelope = base64_encode((string) $e[0]);
-
-        $result = ['seal' => $sealed_data, 'envelope' => $envelope];
-
-        $res = json_encode($result);
-
-        return $res !== false ? $res : '';
-    }
-
     public function downloadForFaveo(Request $request): Response|JsonResponse|RedirectResponse
     {
         // serial_key is stored encrypted, so compare the decrypted value rather than in SQL.
@@ -366,18 +178,6 @@ class HomeController extends BaseHomeController
     }
 
     /**
-     * removes "v", "_" and "v." from the version string and returns PHP compatible version strings
-     * so the version can be used by PHP's version_compare() method.
-     *
-     * "v_1_0_0" => "1.0.0"
-     * "v1.0.0"  => "1.0.0"
-     *
-     * @param  string  $version  Namespace(seeder folders) or Semantic(app version tag) version strings
-     * @return string PHP compatible converted version string
-     *
-     * @author  Manish Verma <manish.verma@ladybirdweb.com>
-     */
-    /**
      * PLEASE NOTE (documenting updates in the logic change).
      *
      * This API logic has been updated considering
@@ -422,6 +222,18 @@ class HomeController extends BaseHomeController
             : $releases;
     }
 
+    /**
+     * removes "v", "_" and "v." from the version string and returns PHP compatible version strings
+     * so the version can be used by PHP's version_compare() method.
+     *
+     * "v_1_0_0" => "1.0.0"
+     * "v1.0.0"  => "1.0.0"
+     *
+     * @param  string  $version  Namespace(seeder folders) or Semantic(app version tag) version strings
+     * @return string PHP compatible converted version string
+     *
+     * @author  Manish Verma <manish.verma@ladybirdweb.com>
+     */
     private function getPHPCompatibleVersionString(?string $version = null): string
     {
         $version = $version ?? '';

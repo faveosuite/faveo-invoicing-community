@@ -21,6 +21,18 @@ class LanguageControllerTest extends DBTestCase
         $this->withoutMiddleware();
     }
 
+    public function test_language_file_is_sent_once_then_answered_with_304(): void
+    {
+        $first = $this->get('js/lang')->assertOk();
+        $this->assertStringStartsWith('translator = {', (string) $first->getContent());
+
+        $etag = str_replace('"', '', (string) $first->headers->get('ETag'));
+        foreach ([$etag, $etag.'-gzip'] as $tag) { // Apache's gzip adds the suffix
+            $this->get('js/lang', ['If-None-Match' => '"'.$tag.'"'])->assertStatus(304);
+        }
+        $this->get('js/lang', ['If-None-Match' => '"old"'])->assertOk();
+    }
+
     public function test_get_languages_success(): void
     {
         $response = $this->getJson('languages');

@@ -137,23 +137,6 @@ class InstallerControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // getTimeZoneDropDown — pure DB query, returns array
-    // =========================================================================
-
-    public function test_get_time_zone_drop_down_returns_array(): void
-    {
-        $controller = new InstallerController;
-        $result = $controller->getTimeZoneDropDown();
-
-        $this->assertIsArray($result);
-        // May be empty if timezone table is empty, otherwise has id/name entries
-        if ($result !== []) {
-            $this->assertArrayHasKey('id', $result[0]);
-            $this->assertArrayHasKey('name', $result[0]);
-        }
-    }
-
-    // =========================================================================
     // getLang — returns lang translations for installer
     // =========================================================================
 
@@ -272,24 +255,6 @@ class InstallerControllerTest extends DBTestCase
         $this->assertEquals(400, $response->getStatusCode());
         $body = json_decode($response->getContent(), associative: true);
         $this->assertFalse($body['success']);
-    }
-
-    // =========================================================================
-    // getTimeZoneDropDown — structure check
-    // =========================================================================
-
-    public function test_get_time_zone_drop_down_has_id_and_name_keys(): void
-    {
-        $controller = new InstallerController;
-        $result = $controller->getTimeZoneDropDown();
-
-        $this->assertIsArray($result);
-        if ($result !== []) {
-            $this->assertArrayHasKey('id', $result[0]);
-            $this->assertArrayHasKey('name', $result[0]);
-            // name format is "(GMT+X:XX) City"
-            $this->assertStringStartsWith('(', $result[0]['name']);
-        }
     }
 
     // =========================================================================
@@ -560,24 +525,5 @@ class InstallerControllerTest extends DBTestCase
         $this->assertArrayHasKey('result', $body);
         $this->assertArrayHasKey('success', $body['result']);
         $this->assertArrayHasKey('api', $body['result']);
-    }
-
-    // =========================================================================
-    // getTimeZoneDropDown — handles timezones without location gracefully
-    // =========================================================================
-
-    public function test_get_time_zone_drop_down_skips_timezones_without_location(): void
-    {
-        $controller = new InstallerController;
-        $result = $controller->getTimeZoneDropDown();
-
-        // Only entries with location are included
-        foreach ($result as $tz) {
-            $this->assertArrayHasKey('id', $tz);
-            $this->assertArrayHasKey('name', $tz);
-            $this->assertStringContainsString('(', $tz['name']);
-        }
-
-        $this->assertTrue(true);
     }
 }

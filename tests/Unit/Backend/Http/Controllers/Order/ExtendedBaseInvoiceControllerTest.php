@@ -80,18 +80,6 @@ class ExtendedBaseInvoiceControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // POST /newMultiplePayment/update/{clientid} — updateNewMultiplePayment
-    // =========================================================================
-
-    public function test_update_new_multiple_payment_missing_fields_returns_422(): void
-    {
-        $this->getLoggedInUser('admin');
-        $client = User::factory()->create(['role' => 'user']);
-        $response = $this->postJson("/newMultiplePayment/update/{$client->id}", []);
-        $response->assertStatus(412);
-    }
-
-    // =========================================================================
     // newPayment — GET /newPayment/receive
     // =========================================================================
 
@@ -406,49 +394,6 @@ class ExtendedBaseInvoiceControllerTest extends DBTestCase
         $this->assertSame(30.0, $unapplied->unappliedOn($client->id, (int) $target->id));
     }
 
-    // =========================================================================
-    // updatePaymentByInvoice — called via updateNewMultiplePayment
-    // =========================================================================
-
-    public function test_update_new_multiple_payment_with_credit_applies_to_invoice(): void
-    {
-        $this->getLoggedInUser('admin');
-        $client = User::factory()->create(['role' => 'user', 'email' => 'upd-pay-'.uniqid().'@test.local']);
-        $invoice = Invoice::factory()->create([
-            'user_id' => $client->id,
-            'grand_total' => 100.0,
-            'currency' => 'USD',
-            'status' => 'pending',
-        ]);
-
-        // Seed a credit balance for the client
-        (new CreditBalanceService)->grant(
-            $client->id, 'USD', 200.0, CreditTransaction::TYPE_OVERPAYMENT
-        );
-
-        // invoiceChecked and invoiceAmount are parallel arrays: key = numeric index
-        $response = $this->postJson("/newMultiplePayment/update/{$client->id}", [
-            'payment_date' => '2025-06-01',
-            'payment_method' => 'cash',
-            'invoiceChecked' => [0 => $invoice->id],
-            'invoiceAmount' => [0 => 100],
-        ]);
-
-        $response->assertStatus(200)
-            ->assertJson(['success' => true]);
-
-        // 200 credit - 100 applied = 100 left; invoice is now fully paid.
-        $this->assertSame(100.0, (new CreditBalanceService)->balance($client->id, 'USD'));
-        $this->assertDatabaseHas('credit_transactions', [
-            'user_id' => $client->id,
-            'currency' => 'USD',
-            'amount' => '-100',
-            'type' => CreditTransaction::TYPE_APPLIED_TO_INVOICE,
-            'invoice_id' => $invoice->id,
-        ]);
-        $this->assertDatabaseHas('invoices', ['id' => $invoice->id, 'status' => 'success']);
-    }
-
     public function test_post_new_multiple_payment_rejects_amount_over_invoice_due(): void
     {
         $this->getLoggedInUser('admin');
@@ -575,45 +520,6 @@ class ExtendedBaseInvoiceControllerTest extends DBTestCase
         $this->assertFalse($response->json('success'));
         $this->assertDatabaseMissing('payment_invoice', ['invoice_id' => $invoice->id]);
         $this->assertDatabaseHas('invoices', ['id' => $invoice->id, 'status' => 'pending']);
-    }
-
-    public function test_update_new_multiple_payment_fails_when_no_credit(): void
-    {
-        $this->getLoggedInUser('admin');
-        $client = User::factory()->create(['role' => 'user', 'email' => 'nocredit-pay-'.uniqid().'@test.local']);
-        $invoice = Invoice::factory()->create([
-            'user_id' => $client->id,
-            'grand_total' => 100.0,
-            'currency' => 'USD',
-            'status' => 'pending',
-        ]);
-
-        // No credit balance seeded — should fail with insufficient credit
-        $response = $this->postJson("/newMultiplePayment/update/{$client->id}", [
-            'payment_date' => '2025-06-01',
-            'payment_method' => 'cash',
-            'invoiceChecked' => [0 => $invoice->id],
-            'invoiceAmount' => [0 => 100],
-        ]);
-
-        // Expect error because insufficient credit (applied > 0 but creditBefore = 0)
-        $this->assertContains($response->status(), [400, 500]);
-        $this->assertFalse($response->json('success'));
-    }
-
-    public function test_update_new_multiple_payment_missing_invoice_checked_returns_422(): void
-    {
-        $this->getLoggedInUser('admin');
-        $client = User::factory()->create(['role' => 'user', 'email' => 'upd-valid-'.uniqid().'@test.local']);
-
-        $response = $this->postJson("/newMultiplePayment/update/{$client->id}", [
-            'payment_date' => '2025-06-01',
-            'payment_method' => 'cash',
-            // invoiceChecked missing
-        ]);
-
-        $response->assertStatus(412);
-        $this->assertArrayHasKey('invoiceChecked', $response->json('message'));
     }
 
     // ── Admin payments fulfil an invoice once — only when the payment turns it paid ──

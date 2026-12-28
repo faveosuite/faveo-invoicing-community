@@ -115,17 +115,4 @@ class LicenseHelper
 
         return 'Unknown Client';
     }
-
-    public static function statusFormatter(mixed $status): mixed
-    {
-        if (strtolower($status) === 'active') {
-            return 1;
-        }
-
-        if (strtolower($status) === 'inactive') {
-            return 0;
-        }
-
-        return $status;
-    }
 }

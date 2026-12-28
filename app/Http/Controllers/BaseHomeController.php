@@ -6,7 +6,6 @@ use App\License\Models\Installation;
 use App\License\Models\License;
 use App\License\Services\InstallationService;
 use App\License\Services\LicenseService;
-use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
@@ -23,122 +22,6 @@ use Illuminate\Support\Facades\DB;
 
 class BaseHomeController extends Controller
 {
-    public static function decryptByFaveoPrivateKey(string $encrypted): ?string
-    {
-        $encrypted = json_decode($encrypted);
-        $sealed_data = $encrypted->seal;
-        $envelope = $encrypted->envelope;
-        $input = base64_decode((string) $sealed_data);
-        $einput = base64_decode((string) $envelope);
-        $path = storage_path('app'.DIRECTORY_SEPARATOR.'private.key');
-        $key_content = file_get_contents($path);
-        $private_key = openssl_get_privatekey((string) $key_content);
-        $plaintext = null;
-        if ($private_key !== false) {
-            openssl_open($input, $plaintext, $einput, $private_key, 'RC4');
-        }
-
-        return $plaintext;
-    }
-
-    public function getTotalSales(): float|int
-    {
-        $invoice = new Invoice;
-        $total = $invoice->pluck('grand_total')->all();
-
-        return array_sum($total);
-    }
-
-    public function checkDomain(string $request_url): ?string
-    {
-        try {
-            $order = new Order;
-            $this_order = $order->where('domain', $request_url)->first();
-            if (! $this_order) {
-                return null;
-            }
-
-            return $this_order->domain;
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
-    /**
-     * Returns the order number if it exists, '' otherwise (exact match — no LIKE wildcards from the client).
-     */
-    public function checkOrder(string $faveo_decrypted_order): string
-    {
-        return (string) Order::where('number', $faveo_decrypted_order)->value('number');
-    }
-
-    public function checkSerialKey(string $faveo_encrypted_key, string $order_number): ?string
-    {
-        try {
-            $order = new Order;
-            $this_order = $order->where('number', $order_number)->first();
-            if (! $this_order) {
-                return null;
-            }
-
-            if ($this_order->serial_key === License::currentCode($faveo_encrypted_key)) {
-                return $this_order->serial_key;
-            }
-
-            return null;
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
-    public function verifyOrder(string $order_number, string $serial_key): ?Order
-    {
-        try {
-            $order = new Order;
-
-            return $order
-                ->where('number', $order_number)
-                    // ->where('serial_key', $serial_key)
-                    // ->where('domain', $domain)
-                ->first();
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
-    public function getDomain(string $url): string
-    {
-        $pieces = parse_url($url);
-        $domain = $pieces['host'] ?? '';
-        if (preg_match('/(?P<domain>[a-z0-9][a-z0-9\-]{1,63}\.[a-z\.]{2,6})$/i', $domain, $regs)) {
-            return $regs['domain'];
-        }
-
-        return $domain;
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function verificationResult(string $order_number, string $serial_key): array
-    {
-        try {
-            if ($order_number && $serial_key) {
-                $order = $this->verifyOrder($order_number, $serial_key);
-                if ($order instanceof Order) {
-                    return ['status' => 'success', 'message' => 'this-is-a-valid-request',
-                        'order_number' => $order_number, 'serial' => $serial_key, ];
-                }
-
-                return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-            }
-
-            return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
     /**
      * @return array<mixed>
      */

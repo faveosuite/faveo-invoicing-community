@@ -8,12 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Github\GithubApiController;
 use App\License\Services\ProductBundleStampingService;
 use App\Model\Order\Order;
-use App\Model\Payment\TaxProductRelation;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
-use App\Services\EntitlementService;
-use App\User;
-use Auth;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,19 +52,6 @@ class ExtendedBaseProductController extends Controller
             Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
-    public function saveTax(mixed $taxes, mixed $product_id): void
-    {
-        TaxProductRelation::where('product_id', $product_id)->delete();
-        if ($taxes) {
-            foreach ($taxes as $tax) {
-                $newTax = new TaxProductRelation;
-                $newTax->product_id = $product_id;
-                $newTax->tax_class_id = $tax;
-                $newTax->save();
-            }
         }
     }
 
@@ -155,28 +138,5 @@ class ExtendedBaseProductController extends Controller
         }
 
         return $this->stampingService->downloadResponseFor($version, $product, $path, $order);
-    }
-
-    public function checkSubscriptionExpiry(mixed $invoice): void
-    {
-        $checkSubscription = false;
-        if ($invoice) {
-            /** @var User $authUser */
-            $authUser = Auth::user();
-            if ($invoice->user_id != $authUser->id) {
-                throw new Exception(__('message.invalid_modification_data_permission'));
-            }
-
-            $checkSubscription = $invoice->order()->first() ? $invoice->order()->first()->subscription : false;
-        }
-
-        if ($checkSubscription) {
-            $downloadsEnd = $checkSubscription->order ? resolve(EntitlementService::class)->downloadsEndAt($checkSubscription->order) : null;
-            if ($downloadsEnd && $downloadsEnd->isPast()) {
-                throw new Exception(__('message.renew_subscription_download'));
-            }
-        } else {
-            throw new Exception(__('message.no_order_exists_invoice'));
-        }
     }
 }

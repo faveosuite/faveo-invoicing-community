@@ -19,11 +19,6 @@ class MailchimpApiException extends RuntimeException
         return $this->httpStatus;
     }
 
-    public function isAuthError(): bool
-    {
-        return $this->httpStatus === 401;
-    }
-
     public function isMemberExists(): bool
     {
         return $this->httpStatus === 400 && str_contains($this->getMessage(), 'already a list member');

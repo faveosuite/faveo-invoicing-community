@@ -2,7 +2,6 @@
 
 namespace App\License\Controllers\Admin;
 
-use App\Model\Product\Product;
 use App\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,18 +39,5 @@ class ClientController extends Controller
     public static function label(User $user): string
     {
         return trim($user->first_name.' '.$user->last_name).' ('.$user->email.')';
-    }
-
-    public function viewProducts(): JsonResponse
-    {
-        $products = Product::select('id', 'name')
-            ->orderBy('name')
-            ->get()
-            ->map(fn ($p): array => [
-                'product_id' => $p->id,
-                'product_title' => $p->name,
-            ]);
-
-        return response()->json(['data' => ['data' => $products]]);
     }
 }

@@ -107,8 +107,6 @@ Route::middleware('installAgora')->group(function (): void {
     // 1. EXTERNAL APIs — Faveo installations, licensee servers, marketing site
     // ==========================================================
 
-    Route::post('serial', [HomeController::class, 'serial']);
-    Route::post('v2/serial', [HomeController::class, 'serialV2']);
     Route::get('download/faveo', [HomeController::class, 'downloadForFaveo']); // before download/{order_id} below
     Route::get('version/latest', [HomeController::class, 'latestVersion']);
     Route::post('update-latest-version', [HomeController::class, 'updateLatestVersion']);
@@ -347,7 +345,6 @@ Route::middleware('installAgora')->group(function (): void {
             Route::delete('auto-renew', [BillingSubscriptionController::class, 'disableAuto']);
         });
 
-
         // Downloads and licence files
         Route::get('download/{order_id}/{version_id?}', [ProductController::class, 'userDownload'])->middleware('downloadStarted');
         Route::get('downloadLicenseFile', [LocalizedLicenseController::class, 'downloadFile']);
@@ -488,9 +485,7 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('export-invoices', [InvoiceController::class, 'exportInvoices'])->name('export-invoices');
         Route::delete('payments', [InvoiceController::class, 'deleteBulkPayments']);
         Route::get('newPayment/receive', [InvoiceController::class, 'newPayment']);
-        Route::post('newPayment/receive/{clientid}', [InvoiceController::class, 'postNewPayment']);
         Route::post('newMultiplePayment/receive/{clientid}', [InvoiceController::class, 'postNewMultiplePayment'])->middleware('form.once');
-        Route::post('newMultiplePayment/update/{clientid}', [InvoiceController::class, 'updateNewMultiplePayment']);
         Route::get('payments/{id}/edit', [InvoiceController::class, 'paymentEditById']);
         Route::post('payments/{id}/apply', [InvoiceController::class, 'applyPaymentToInvoices']);
         Route::get('pay/list', [OpenPaymentController::class, 'listOrders'])->name('open-payment.list'); // open-payment orders
@@ -517,8 +512,6 @@ Route::middleware('installAgora')->group(function (): void {
             Route::post('dashboard-currency/{id}', [CurrencyController::class, 'setDashboardCurrency']);
             Route::post('default-currency/{id}', [CurrencyController::class, 'setDefaultCurrency']);
         });
-
-        // Licence types and permissions
 
         // CMS: pages, widgets, chat scripts, social media, editor uploads
         Route::get('pages', [PageController::class, 'getAllPages']);
@@ -586,8 +579,6 @@ Route::middleware('installAgora')->group(function (): void {
         Route::patch('settings/datetime-data', [SettingsController::class, 'updateDateTimeSettingsData']);
         Route::get('settings/renewals-data', [\App\Http\Controllers\Common\RenewalSettingsController::class, 'show']);
         Route::patch('settings/renewals-data', [\App\Http\Controllers\Common\RenewalSettingsController::class, 'update']);
-        Route::get('settings/error', [SettingsController::class, 'getErrorSettings']);
-        Route::patch('settings/error', [SettingsController::class, 'postSettingsError']);
         Route::get('settings/email', [EmailSettingsController::class, 'settingsEmail']);
         Route::patch('settings/email', [EmailSettingsController::class, 'postSettingsEmail']);
         Route::post('settings/email/test', [EmailSettingsController::class, 'sendTestEmail']);
@@ -607,7 +598,6 @@ Route::middleware('installAgora')->group(function (): void {
         Route::get('settings/pipedrive', [SettingsController::class, 'getPipedriveSettings']);
         Route::patch('settings/pipedrive', [SettingsController::class, 'updatePipedriveSettings']);
         Route::post('settings/pipedrive/disconnect', [SettingsController::class, 'disconnectPipedrive']);
-        Route::get('getPipedriveFields/{group_id}', [PipedriveController::class, 'getLocalFields']);
         Route::get('pipedrive/mapping/{group_id}', [PipedriveController::class, 'getMapFields']);
         Route::post('sync/pipedrive', [PipedriveController::class, 'mappingFields']);
         Route::post('syncing/pipedriveFields', [PipedriveController::class, 'syncFields']);

@@ -85,16 +85,4 @@ class BaseClientController extends Controller
             return errorResponse(__('message.failed_to_update_password'));
         }
     }
-
-    /**
-     *  This function returns individual invoice opening link.
-     */
-    public function getInvoiceLinkUrl(string $invoiceId, mixed $admin = null): string
-    {
-        if ($admin == 'admin') {
-            return '/invoices/show?invoiceid='.$invoiceId;
-        }
-
-        return 'my-invoice/'.$invoiceId;
-    }
 }
