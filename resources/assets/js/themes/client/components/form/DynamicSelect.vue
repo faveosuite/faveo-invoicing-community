@@ -84,11 +84,6 @@
 								</div>
 							</template>
 
-              <template v-else-if="hoverView">
-
-                <user-info :from="option" :autoHide="false" />
-              </template>
-
 							<template v-else>
 
 								<div class="flex min-w-0 items-center gap-0.5" :title="isSpecialCase ? (loadLabel(option[optionLabel])) : (option['hover'] ? option['hover'] : option[optionLabel])">
@@ -122,11 +117,6 @@
 									<span>{{ option[optionLabel] ? option[optionLabel] : option['name'] }}</span>
 								</div>
 							</template>
-
-              <template v-else-if="hoverView">
-
-                <user-info :from="option" :auto-hide="false" />
-              </template>
 
 							<template v-else>
                 <!-- Container for the selected option -->
@@ -183,7 +173,6 @@ import {getSubStringValue, boolean, renderLabelWithEmoji} from "../../helpers/co
 import { convertMapToSubmitableData } from '../../helpers/formUtils';
 
 import _ from 'lodash-core';
-import UserInfo from "./UserOption.vue";
 import Loader from "../ui/Spinner.vue";
 export default {
 	name: "dynamic-select",
@@ -518,8 +507,6 @@ export default {
     taggable_agent: { type: Boolean, default: false },
 
     panel: { type: String, default: 'agent' },
-
-    hoverView: { type: Boolean, default: false },
 
     showCreateBtn: { type: Boolean, default: false },
 	},
@@ -926,7 +913,6 @@ export default {
 	},
 
 	components: {
-    'user-info':  UserInfo,
 		'v-select': vSelect,
 		'form-field-template': FormFieldTemplate,
         Loader
