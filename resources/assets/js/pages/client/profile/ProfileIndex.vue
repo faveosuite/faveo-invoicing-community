@@ -135,7 +135,7 @@ const COMPONENT = 'client-page'
 
 const hasDataPopulated = ref(false)
 const savingProfile = ref(false)
-const { errors, setErrors, setFieldError } = useForm()
+const { setErrors, setFieldError } = useForm()
 
 const form = reactive({
   first_name: '', last_name: '', user_name: '', email: '',

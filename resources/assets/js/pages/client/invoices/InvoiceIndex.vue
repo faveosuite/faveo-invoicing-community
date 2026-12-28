@@ -89,8 +89,7 @@
 
 <script setup>
 import StatCard from '@/pages/client/components/StatCard.vue'
-import Skeleton from '@/pages/client/components/Skeleton.vue'
-import { h, ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { h, ref, computed, onMounted } from 'vue'
 import InvoiceTypeLabel from './components/InvoiceTypeLabel.vue'
 import RowActions from '@/themes/client/components/table/RowActions.vue'
 import { Dropdown as VDropdown } from 'floating-vue'
@@ -98,7 +97,6 @@ import { openRow, clickableRow } from '@/themes/client/components/table/rowClick
 import PageHeader from '@/pages/client/components/PageHeader.vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import { __ } from '@/plugins/i18n'
-import { lang } from '@/themes/client/helpers/common.js'
 import { useDateTime } from '@/core/composables/useDateTime'
 import ListTabs from '@/pages/client/components/ListTabs.vue'
 import FilterPanel from '@/pages/client/components/FilterPanel.vue'

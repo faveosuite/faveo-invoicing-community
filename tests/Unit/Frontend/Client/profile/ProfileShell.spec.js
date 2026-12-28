@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 
 const mockPush = jest.fn()
-let mockPath = '/my-profile/change-password'
+const mockPath = '/my-profile/change-password'
 jest.mock('vue-router', () => ({
     useRoute: () => ({ path: mockPath }),
     useRouter: () => ({ push: mockPush }),

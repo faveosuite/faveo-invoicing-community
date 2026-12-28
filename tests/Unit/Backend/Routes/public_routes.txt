@@ -68,6 +68,7 @@ POST api/licenseInstall
 POST api/licenseScheme
 POST api/licenseVerify
 POST api/licensedPlugins
+POST api/plugin/verifyLicense
 POST api/updates
 POST api/login
 POST api/msg91/reports/{app_key}/{app_secret}

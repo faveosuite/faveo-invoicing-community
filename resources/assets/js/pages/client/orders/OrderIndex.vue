@@ -79,7 +79,6 @@ import { openRow, clickableRow } from '@/themes/client/components/table/rowClick
 import PageHeader from '@/pages/client/components/PageHeader.vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { __ } from '@/plugins/i18n'
-import { lang } from '@/themes/client/helpers/common.js'
 import RenewModal from './components/RenewModal.vue'
 import DownloadModal from './components/DownloadModal.vue'
 import OrderThumb from './components/OrderThumb.vue'

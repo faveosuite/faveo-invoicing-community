@@ -41,7 +41,6 @@ import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
 import RadioButton from '@/components/Reusable/FormField/RadioButton.vue'
 import Tooltip from '@/components/Reusable/Tooltip.vue'
 
-defineProps({
-    form: { type: Object, required: true }, // the product form; this card edits hidden, add_to_contact, highlight and invoice_hidden
-})
+// The product form, shared with the page: this card edits hidden, add_to_contact, highlight and invoice_hidden
+const form = defineModel('form', { type: Object, required: true })
 </script>

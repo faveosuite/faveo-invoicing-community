@@ -400,7 +400,7 @@ watch(invoiceId, async (id) => {
   // Arrived from "Continue to payment" (or the old pay page's link): start paying at once,
   // and take ?pay off so a reload doesn't start it again
   if (route.query.pay === '1' && invoice.value.id && !invError.value) {
-    const { pay, ...query } = route.query
+    const { pay: _pay, ...query } = route.query
     router.replace({ query })
     if (pressed || !useCredit.value) continuePay()
   }

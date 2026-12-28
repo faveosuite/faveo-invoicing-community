@@ -277,10 +277,6 @@ class ProductModelsCoverageTest extends TestCase
         $this->assertInstanceOf(BelongsTo::class, new Product()->groupRelation());
     }
 
-    public function test_product_entitlements_is_has_many(): void
-    {
-    }
-
     public function test_product_product_comp_with_is_has_many(): void
     {
         $this->assertInstanceOf(HasMany::class, new Product()->productCompWith());

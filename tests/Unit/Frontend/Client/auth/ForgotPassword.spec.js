@@ -22,8 +22,7 @@ import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import { validateForm } from '@/helpers/formUtils.js'
-import { successHandler, errorHandler } from '@/helpers/responseHandler'
-import { useAlertStore } from '@/core/stores/alert.js'
+import { errorHandler } from '@/helpers/responseHandler'
 import ForgotPassword from '@/pages/client/auth/ForgotPassword.vue'
 
 describe('ForgotPassword.vue', () => {

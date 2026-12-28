@@ -245,7 +245,7 @@
 <script>
 
 	import {ServerTable} from 'v-tables-3';
-	app.use(ServerTable);
+	globalThis.app.use(ServerTable);
 
 	import { errorHandler } from '../../helpers/responseHandler';
 

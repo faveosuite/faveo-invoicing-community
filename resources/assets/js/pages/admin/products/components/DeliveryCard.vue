@@ -90,8 +90,9 @@ import RadioButton from '@/components/Reusable/FormField/RadioButton.vue'
 import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
 import Tooltip from '@/components/Reusable/Tooltip.vue'
 
+// The product form, shared with the page: this card edits its delivery fields
+const form = defineModel('form', { type: Object, required: true })
 const props = defineProps({
-    form:          { type: Object, required: true },   // the product form; this card edits its delivery fields
     errors:        { type: Object, default: () => ({}) },
     onChange:      { type: Function, required: true }, // the page's field setter (clears the field's error)
     githubEnabled: { type: Boolean, default: false },
@@ -105,20 +106,20 @@ const KINDS = [
     { id: 'service', label: __('message.delivery_service'), license: false, download: false },
 ]
 // No license is a service (as Order::kind() reads it); a license without files is hosted
-const kind = computed(() => (!props.form.issues_license ? 'service' : props.form.downloadable ? 'self_hosted' : 'cloud'))
+const kind = computed(() => (!form.value.issues_license ? 'service' : form.value.downloadable ? 'self_hosted' : 'cloud'))
 function setKind(id) {
     const k = KINDS.find(x => x.id === id)
     if (!k || id === kind.value) return
-    props.form.issues_license = k.license
-    props.form.downloadable = k.download
+    form.value.issues_license = k.license
+    form.value.downloadable = k.download
     // A service has no license to unlock a plugin on: it's always a main product.
     // A licensed product sells one per order.
     if (!k.license) {
-        props.form.product_type = 'independent'
-        props.form.whatsapp_integration = false // its setup lives on a licensed order
-    } else props.form.can_modify_quantity = false
+        form.value.product_type = 'independent'
+        form.value.whatsapp_integration = false // its setup lives on a licensed order
+    } else form.value.can_modify_quantity = false
     // A domain lock is for a copy customers install
-    if (!k.download) props.form.require_domain = false
+    if (!k.download) form.value.require_domain = false
 }
 
 const SOURCES = [
@@ -128,7 +129,7 @@ const SOURCES = [
 // The date features that can end downloads (Updates, Support…), after "Never"
 const dates = computed(() => props.dateFeatures.map(f => ({ id: f.code, name: f.label })))
 const limits = computed(() => [{ id: '', name: __('message.delivery_dl_never') }, ...dates.value])
-const dateName = computed(() => dates.value.find(o => o.id === props.form.downloads_limited_by)?.name ?? props.form.downloads_limited_by)
+const dateName = computed(() => dates.value.find(o => o.id === form.value.downloads_limited_by)?.name ?? form.value.downloads_limited_by)
 
 // What's left once that date ends
 const RULES = [

@@ -14,7 +14,7 @@ import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
-import { errorHandler, successHandler } from '@/helpers/responseHandler'
+import { errorHandler } from '@/helpers/responseHandler'
 import OrderShow from '@/pages/client/orders/OrderShow.vue'
 
 const orderFixture = {

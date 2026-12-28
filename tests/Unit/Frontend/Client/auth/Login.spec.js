@@ -27,8 +27,7 @@ import { createTestingPinia } from '@pinia/testing'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import { validateForm } from '@/helpers/formUtils.js'
-import { successHandler, errorHandler } from '@/helpers/responseHandler'
-import { registerSchema } from '@/validations/client/authSchemas.js'
+import { errorHandler } from '@/helpers/responseHandler'
 import Login from '@/pages/client/auth/Login.vue'
 
 const mountLogin = () => mount(Login, { global: { plugins: [createTestingPinia()], stubs: STUBS } })
