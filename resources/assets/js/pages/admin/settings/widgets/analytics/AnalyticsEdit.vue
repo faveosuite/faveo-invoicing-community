@@ -45,6 +45,18 @@
                         inputClass="font-monospace"
                         :error="errors.script"
                     />
+                    <TextField
+                        name="allowed_domains"
+                        :label="__('message.allowed_domains')"
+                        :hint="__('message.allowed_domains_hint')"
+                        type="textarea"
+                        :value="form.allowed_domains"
+                        :onChange="onChange"
+                        placehold="*.example.com"
+                        :rows="3"
+                        :spellcheck="false"
+                        :error="errors.allowed_domains"
+                    />
                 </div>
                 <div class="card-footer">
                     <action-button action="save" :loading="saving" @click="submit" />
@@ -82,6 +94,7 @@ const form = reactive({
     name:                 '',
     on_registration:      1,
     script:               '',
+    allowed_domains:      '',
 })
 
 function onChange(val, name) {
@@ -97,6 +110,7 @@ onMounted(async () => {
             name:                 d.name ?? '',
             on_registration:      d.on_registration ?? 1,
             script:               d.script ?? '',
+            allowed_domains:      (d.allowed_domains ?? []).join('\n'),
         })
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
@@ -114,6 +128,7 @@ async function submit() {
             name:                 form.name,
             on_registration:      form.on_registration,
             script:               form.script,
+            allowed_domains:      form.allowed_domains,
         })
         successHandler(res, COMPONENT)
         setTimeout(() => router.push('/settings/widgets/analytics'), 2000)

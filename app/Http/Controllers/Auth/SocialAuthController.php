@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\ApiKey;
 use App\Events\UserRegisteredEvent;
+use App\Http\Middleware\CaptureSignupSource;
 use App\Model\Common\ManagerSetting;
 use App\Model\Common\StatusSetting;
 use App\Rules\PhoneNumber;
@@ -11,7 +12,6 @@ use App\SocialAccount;
 use App\SocialLogin;
 use App\User;
 use Exception;
-use Facades\Spatie\Referer\Referer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -256,7 +256,7 @@ class SocialAuthController extends BaseAuthController
             'town' => $location['city'],
             'ip' => $location['ip'],
             'timezone_id' => (int) getTimezoneByName($location['timezone']),
-            'referrer' => Referer::get(),
+            ...CaptureSignupSource::forNewUser(),
             'profile_pic' => '',
             // No password: the user signs in through the provider, or uses "forgot password" to set one.
             'password' => Hash::make(Str::random(40)),

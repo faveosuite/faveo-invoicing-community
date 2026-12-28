@@ -250,6 +250,23 @@
 
                     </div>
                 </div>
+
+                <!-- Where the customer came from when they signed up -->
+                <div v-if="signupSource.length" class="card card-light card-outline">
+                    <div class="card-header">
+                        <h4 class="card-title">{{ __('message.signup_source') }}</h4>
+                    </div>
+                    <div class="card-body">
+                        <ul class="list-group list-group-unbordered">
+                            <li v-for="row in signupSource" :key="row.label" class="list-group-item">
+                                <div class="row">
+                                    <div class="col-sm-5 fw-semibold">{{ row.label }}</div>
+                                    <div class="col-sm-7 text-end text-truncate" v-tooltip="row.value">{{ row.value }}</div>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
             </div>
 
             <!-- ── Right content ───────────────────────────────────────────── -->
@@ -534,6 +551,18 @@ const newComment     = ref('')
 const savingComment  = ref(false)
 const editingComment = ref(null)
 const pendingDelete  = ref(null)
+const signupSource = computed(() => {
+    const source = user.value?.signup_source ?? {}
+
+    return [
+        { label: __('message.source'),                   value: source.name },
+        { label: __('message.signup_source_medium'),     value: source.utm_medium },
+        { label: __('message.signup_source_campaign'),   value: source.utm_campaign },
+        { label: __('message.signup_source_first_page'), value: source.first_entry_page },
+        { label: __('message.signup_source_first_site'), value: source.first_referrer },
+    ].filter(row => row.value)
+})
+
 const pendingDeleteUrl = computed(() =>
     pendingDelete.value ? `${baseUrl}/user/${userId}/comments/${pendingDelete.value.commentId}` : ''
 )

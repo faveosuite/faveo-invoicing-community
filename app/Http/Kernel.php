@@ -7,6 +7,7 @@ namespace App\Http;
 use App\Http\Middleware\AddJsonAcceptHeader;
 use App\Http\Middleware\Admin;
 use App\Http\Middleware\BlockFailedVerifications;
+use App\Http\Middleware\CaptureSignupSource;
 use App\Http\Middleware\CheckPulseEnabled;
 use App\Http\Middleware\DownloadStartedCookie;
 use App\Http\Middleware\Install;
@@ -35,7 +36,6 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use PragmaRX\Google2FALaravel\Middleware;
 use Spatie\Csp\AddCspHeaders;
-use Spatie\Referer\CaptureReferer;
 
 class Kernel extends HttpKernel
 {
@@ -70,7 +70,7 @@ class Kernel extends HttpKernel
             // \App\Http\Middleware\EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
 
-            CaptureReferer::class,
+            CaptureSignupSource::class,
             // \Illuminate\Session\Middleware\AuthenticateSession::class,
             // \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             VerifyCsrfToken::class,

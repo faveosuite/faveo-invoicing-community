@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Common;
 
 use App\Http\Controllers\Controller;
 use App\Model\Common\ChatScript;
+use Closure;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,6 +58,7 @@ class ChatScriptController extends Controller
         $request->validate([
             'name' => ['required', 'max:50'],
             'script' => ['required'],
+            'allowed_domains' => ['nullable', 'string', $this->domainRule(...)],
         ], [
             'name.required' => __('validation.widget.name_required'),
             'script.required' => __('message.script_required'),
@@ -64,7 +66,7 @@ class ChatScriptController extends Controller
         try {
             $request['on_every_page'] = $request->on_registration ? 0 : 1;
 
-            $this->script->fill($request->all())->save(); // @phpstan-ignore property.notFound
+            $this->script->fill($this->input($request))->save(); // @phpstan-ignore property.notFound
 
             return successResponse(__('message.saved-successfully'));
         } catch (Exception $exception) {
@@ -106,6 +108,7 @@ class ChatScriptController extends Controller
         $request->validate([
             'name' => ['required', 'max:50'],
             'script' => ['required'],
+            'allowed_domains' => ['nullable', 'string', $this->domainRule(...)],
         ], [
             'script.required' => __('message.script_required'),
         ]);
@@ -120,7 +123,7 @@ class ChatScriptController extends Controller
             // Set on_every_page value
             $script->on_every_page = $request->on_registration ? 0 : 1;
 
-            $script->fill($request->all());
+            $script->fill($this->input($request));
             $script->save();
 
             return successResponse(__('message.updated-successfully'), $script);
@@ -162,6 +165,36 @@ class ChatScriptController extends Controller
             Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'), 500);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function input(Request $request): array
+    {
+        $input = $request->all();
+
+        if ($request->has('allowed_domains')) {
+            $input['allowed_domains'] = ChatScript::splitDomains($request->input('allowed_domains'));
+        }
+
+        return $input;
+    }
+
+    private function domainRule(string $attribute, mixed $value, Closure $fail): void
+    {
+        $domains = ChatScript::splitDomains($value);
+
+        // Every domain is sent in a header with each page, and servers limit how big that may be.
+        if (count($domains) > 15) {
+            $fail(__('message.allowed_domains_too_many', ['max' => 15]));
+        }
+
+        foreach ($domains as $domain) {
+            if (! ChatScript::isDomain($domain)) {
+                $fail(__('message.allowed_domains_invalid', ['domain' => $domain]));
+
+                return;
+            }
         }
     }
 }

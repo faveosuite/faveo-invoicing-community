@@ -86,6 +86,7 @@ use Spatie\Activitylog\Models\Activity;
  * @property string|null $currency_symbol
  * @property string|null $account_manager
  * @property string|null $referrer
+ * @property array<string, string>|null $signup_source
  * @property string|null $google2fa_secret
  * @property string|null $google2fa_activation_date
  * @property int $is_2fa_enabled
@@ -222,7 +223,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'state', 'town', 'mobile', 'mobile_country_iso',
         'email', 'password', 'profile_pic',
         'address', 'country', 'currency', 'currency_symbol', 'timezone_id', 'mobile_code', 'bussiness',
-        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'skype', 'microsoft_teams_id', 'currency_symbol', 'referrer', 'google2fa_secret', 'is_2fa_enabled', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
+        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'skype', 'microsoft_teams_id', 'currency_symbol', 'referrer', 'signup_source', 'google2fa_secret', 'is_2fa_enabled', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
 
     protected string $logName = 'user';
 
@@ -245,6 +246,8 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
     ];
 
     protected $hidden = ['password', 'remember_token'];
+
+    protected $casts = ['signup_source' => 'array'];
 
     /**
      * @return HasMany<Order, $this>

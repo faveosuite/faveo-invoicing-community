@@ -15,6 +15,7 @@ use App\Services\EmailLayout;
 use App\Services\Notifier;
 use App\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
 
 /** Applies a normalized gateway payment event (webhook or reconciler) to invoices and open payments. */
 class PaymentProcessor
@@ -31,7 +32,9 @@ class PaymentProcessor
     {
         $gateway = strtolower($gateway);
         $invoice = isset($event->metadata['invoice_id']) ? Invoice::find((int) $event->metadata['invoice_id']) : null;
-        $order = ! $invoice && isset($event->metadata['order_id']) ? OpenPaymentOrder::find((int) $event->metadata['order_id']) : null;
+        // Found by the gateway session we opened for it, never by metadata: another payment can carry the same order_id.
+        $attempt = $invoice ? null : $this->attempt($gateway, $event->gatewayReference);
+        $order = $attempt?->payable_type === OpenPaymentOrder::class ? OpenPaymentOrder::find($attempt->payable_id) : null;
 
         match ($event->type) {
             PaymentEvent::SUCCEEDED => $this->succeeded($gateway, $event, $source, $invoice, $order),
@@ -51,15 +54,31 @@ class PaymentProcessor
                 $this->invoices->applyPayment($invoice, $this->name($gateway), $result, $source);
             }
         } elseif ($order) {
-            $this->openPayments->markPaid($order, $event->chargeId ?? $event->gatewayReference, $event->gatewayReference);
-        } elseif (isset($event->metadata['invoice_id']) || isset($event->metadata['order_id'])) {
-            // Ours, but its invoice was deleted meanwhile: the money must not go unnoticed. Webhook and reconciler both see it: told once.
-            $attempt = $this->attempt($gateway, $event->gatewayReference);
-            if ($attempt?->status !== PaymentAttempt::NEEDS_REVIEW) {
-                $attempt?->update(['status' => PaymentAttempt::NEEDS_REVIEW, 'status_reason' => 'payable_missing', 'gateway_charge_id' => $event->chargeId]);
-                $this->alertAdmin('Payment received for a deleted invoice', $gateway, $event, null);
+            $mismatch = $this->openPayments->mismatch($order, $event->amountMinor, $event->currency);
+            if ($mismatch !== null) {
+                $this->needsReview($gateway, $event, $mismatch, 'Open payment not settled: the amount or currency received does not match');
+
+                return;
             }
+            $this->openPayments->markPaid($order, $event->chargeId ?? $event->gatewayReference, $event->gatewayReference);
+        } elseif (isset($event->metadata['invoice_id']) || $this->attempt($gateway, $event->gatewayReference)) {
+            // Ours, but its invoice was deleted meanwhile: the money must not go unnoticed.
+            $this->needsReview($gateway, $event, 'payable_missing', 'Payment received for a deleted invoice');
+        } elseif (isset($event->metadata['order_id'])) {
+            // Not a session we opened. No alert: a Stripe Checkout payment also sends its PaymentIntent, which lands here.
+            Log::warning('Payment ignored: it matches no open payment session', ['gateway' => $gateway, 'reference' => $event->gatewayReference]);
         }
+    }
+
+    /** Money we can't apply. Webhook and reconciler both see it: the admin is told once. */
+    private function needsReview(string $gateway, PaymentEvent $event, string $reason, string $subject): void
+    {
+        $attempt = $this->attempt($gateway, $event->gatewayReference);
+        if ($attempt?->status === PaymentAttempt::NEEDS_REVIEW) {
+            return;
+        }
+        $attempt?->update(['status' => PaymentAttempt::NEEDS_REVIEW, 'status_reason' => $reason, 'gateway_charge_id' => $event->chargeId]);
+        $this->alertAdmin($subject, $gateway, $event, null);
     }
 
     private function failed(string $gateway, PaymentEvent $event, ?Invoice $invoice, ?OpenPaymentOrder $order): void

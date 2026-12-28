@@ -5907,4 +5907,13 @@ return [
     'confirm_current_email_first' => 'Please confirm your current email address first.',
     'billing_payment_method_failed' => 'We could not do this with your payment method. Please try again or contact us.',
     'payment_could_not_start' => 'The payment could not be completed. Please try again or contact us.',
+    'signup_source' => 'Signup source',
+    'signup_source_medium' => 'Medium',
+    'signup_source_campaign' => 'Campaign',
+    'signup_source_first_page' => 'First page visited',
+    'signup_source_first_site' => 'First came from',
+    'allowed_domains' => 'Extra allowed domains',
+    'allowed_domains_hint' => 'Domains written in the script are allowed automatically. Many tools also load files from other domains: add those here, one per line, as listed in the tool\'s help under "CSP". Use *.example.com for all subdomains.',
+    'allowed_domains_invalid' => '":domain" is not a valid domain. Use a domain such as static.example.com or *.example.com.',
+    'allowed_domains_too_many' => 'You can add up to :max domains. Use *.example.com to cover all subdomains.',
 ];

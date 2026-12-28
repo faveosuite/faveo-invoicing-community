@@ -166,7 +166,6 @@ class ComposerStaticInitc7879da1468168f9b48e7514397b4a6c
             'Symfony\\Bridge\\PsrHttpMessage\\' => 30,
             'Stripe\\' => 7,
             'Spatie\\TemporaryDirectory\\' => 26,
-            'Spatie\\Referer\\' => 15,
             'Spatie\\LaravelPdf\\' => 18,
             'Spatie\\LaravelPackageTools\\' => 27,
             'Spatie\\LaravelIgnition\\' => 23,
@@ -605,10 +604,6 @@ class ComposerStaticInitc7879da1468168f9b48e7514397b4a6c
         'Spatie\\TemporaryDirectory\\' =>
         array (
             0 => __DIR__ . '/..' . '/spatie/temporary-directory/src',
-        ),
-        'Spatie\\Referer\\' =>
-        array (
-            0 => __DIR__ . '/..' . '/spatie/laravel-referer/src',
         ),
         'Spatie\\LaravelPdf\\' =>
         array (
@@ -1372,6 +1367,7 @@ class ComposerStaticInitc7879da1468168f9b48e7514397b4a6c
         'App\\Http\\Middleware\\Admin' => __DIR__ . '/../..' . '/app/Http/Middleware/Admin.php',
         'App\\Http\\Middleware\\Authenticate' => __DIR__ . '/../..' . '/app/Http/Middleware/Authenticate.php',
         'App\\Http\\Middleware\\BlockFailedVerifications' => __DIR__ . '/../..' . '/app/Http/Middleware/BlockFailedVerifications.php',
+        'App\\Http\\Middleware\\CaptureSignupSource' => __DIR__ . '/../..' . '/app/Http/Middleware/CaptureSignupSource.php',
         'App\\Http\\Middleware\\CheckPulseEnabled' => __DIR__ . '/../..' . '/app/Http/Middleware/CheckPulseEnabled.php',
         'App\\Http\\Middleware\\DownloadStartedCookie' => __DIR__ . '/../..' . '/app/Http/Middleware/DownloadStartedCookie.php',
         'App\\Http\\Middleware\\EncryptCookies' => __DIR__ . '/../..' . '/app/Http/Middleware/EncryptCookies.php',
@@ -14734,14 +14730,6 @@ class ComposerStaticInitc7879da1468168f9b48e7514397b4a6c
         'Spatie\\LaravelPdf\\PostProcessing\\PdfPostProcessor' => __DIR__ . '/..' . '/spatie/laravel-pdf/src/PostProcessing/PdfPostProcessor.php',
         'Spatie\\LaravelPdf\\QueuedPdfResponse' => __DIR__ . '/..' . '/spatie/laravel-pdf/src/QueuedPdfResponse.php',
         'Spatie\\LaravelPdf\\Support\\DummyPdf' => __DIR__ . '/..' . '/spatie/laravel-pdf/src/Support/DummyPdf.php',
-        'Spatie\\Referer\\CaptureReferer' => __DIR__ . '/..' . '/spatie/laravel-referer/src/CaptureReferer.php',
-        'Spatie\\Referer\\Exceptions\\InvalidConfiguration' => __DIR__ . '/..' . '/spatie/laravel-referer/src/Exceptions/InvalidConfiguration.php',
-        'Spatie\\Referer\\Helpers\\Url' => __DIR__ . '/..' . '/spatie/laravel-referer/src/Helpers/Url.php',
-        'Spatie\\Referer\\Referer' => __DIR__ . '/..' . '/spatie/laravel-referer/src/Referer.php',
-        'Spatie\\Referer\\RefererServiceProvider' => __DIR__ . '/..' . '/spatie/laravel-referer/src/RefererServiceProvider.php',
-        'Spatie\\Referer\\Source' => __DIR__ . '/..' . '/spatie/laravel-referer/src/Source.php',
-        'Spatie\\Referer\\Sources\\RequestHeader' => __DIR__ . '/..' . '/spatie/laravel-referer/src/Sources/RequestHeader.php',
-        'Spatie\\Referer\\Sources\\UtmSource' => __DIR__ . '/..' . '/spatie/laravel-referer/src/Sources/UtmSource.php',
         'Spatie\\TemporaryDirectory\\Exceptions\\InvalidDirectoryName' => __DIR__ . '/..' . '/spatie/temporary-directory/src/Exceptions/InvalidDirectoryName.php',
         'Spatie\\TemporaryDirectory\\Exceptions\\PathAlreadyExists' => __DIR__ . '/..' . '/spatie/temporary-directory/src/Exceptions/PathAlreadyExists.php',
         'Spatie\\TemporaryDirectory\\TemporaryDirectory' => __DIR__ . '/..' . '/spatie/temporary-directory/src/TemporaryDirectory.php',
@@ -18209,6 +18197,7 @@ class ComposerStaticInitc7879da1468168f9b48e7514397b4a6c
         'Tests\\Unit\\Backend\\Http\\Middleware\\AdminTest' => __DIR__ . '/../..' . '/tests/Unit/Backend/Http/Middleware/AdminTest.php',
         'Tests\\Unit\\Backend\\Http\\Middleware\\AuthenticateTest' => __DIR__ . '/../..' . '/tests/Unit/Backend/Http/Middleware/AuthenticateTest.php',
         'Tests\\Unit\\Backend\\Http\\Middleware\\BlockFailedVerificationsTest' => __DIR__ . '/../..' . '/tests/Unit/Backend/Http/Middleware/BlockFailedVerificationsTest.php',
+        'Tests\\Unit\\Backend\\Http\\Middleware\\CaptureSignupSourceTest' => __DIR__ . '/../..' . '/tests/Unit/Backend/Http/Middleware/CaptureSignupSourceTest.php',
         'Tests\\Unit\\Backend\\Http\\Middleware\\CheckPulseEnabledTest' => __DIR__ . '/../..' . '/tests/Unit/Backend/Http/Middleware/CheckPulseEnabledTest.php',
         'Tests\\Unit\\Backend\\Http\\Middleware\\DownloadStartedCookieTest' => __DIR__ . '/../..' . '/tests/Unit/Backend/Http/Middleware/DownloadStartedCookieTest.php',
         'Tests\\Unit\\Backend\\Http\\Middleware\\InstallTest' => __DIR__ . '/../..' . '/tests/Unit/Backend/Http/Middleware/InstallTest.php',

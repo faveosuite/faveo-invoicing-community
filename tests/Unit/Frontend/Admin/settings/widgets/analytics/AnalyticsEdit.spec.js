@@ -20,6 +20,7 @@ describe('AnalyticsEdit.vue', () => {
                 google_analytics: 0,
                 google_analytics_tag: '',
                 script: 'console.log("test")',
+                allowed_domains: ['*.a.com', 'b.io'],
             },
         })
         globalThis.mockHttp.onPut(/\/chat\/update\/5/).reply(200, { message: 'Updated' })
@@ -46,6 +47,7 @@ describe('AnalyticsEdit.vue', () => {
         await flushPromises()
         expect(wrapper.vm.form.name).toBe('My Script')
         expect(wrapper.vm.form.script).toBe('console.log("test")')
+        expect(wrapper.vm.form.allowed_domains).toBe('*.a.com\nb.io')
     })
 
     it('calls errorHandler when fetch fails', async () => {

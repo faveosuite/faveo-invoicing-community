@@ -194,12 +194,59 @@ class PaymentProcessorTest extends DBTestCase
         Queue::assertPushed(SendEmail::class, 1);
     }
 
+    private function openOrder(): OpenPaymentOrder
+    {
+        return OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
+    }
+
     public function test_open_pay_succeeded_marks_the_order_paid(): void
     {
-        $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
+        $order = $this->openOrder();
+        $attempt = $this->makeAttempt($order, 'stripe', 'pi_o', 5000);
 
         $this->processor->handle('stripe', $this->event('succeeded', 'pi_o', ['order_id' => (string) $order->id], 'pi_o', 5000), 'webhook');
 
         $this->assertTrue($order->fresh()->isPaid());
+        $this->assertSame(PaymentAttempt::SUCCEEDED, $attempt->fresh()->status);
+    }
+
+    public function test_payment_we_did_not_open_never_touches_an_open_payment_with_the_same_order_id(): void
+    {
+        $order = $this->openOrder();
+        $this->makeAttempt($order, 'stripe', 'pi_ours', 5000);
+
+        foreach (['succeeded', 'failed'] as $type) {
+            $this->processor->handle('stripe', $this->event($type, 'pi_other', ['order_id' => (string) $order->id], 'pi_other', 5000), 'webhook');
+        }
+
+        $this->assertSame('pending', $order->fresh()->payment_status);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_open_pay_with_a_short_amount_or_wrong_currency_goes_to_review_and_alerts_once(): void
+    {
+        foreach (['amount_short' => [100, 'USD'], 'currency_mismatch' => [5000, 'INR']] as $reason => [$minor, $currency]) {
+            Queue::fake();
+            $order = $this->openOrder();
+            $attempt = $this->makeAttempt($order, 'stripe', 'pi_'.$reason, 5000);
+            $event = new PaymentEvent('succeeded', 'pi_'.$reason, 'pi_'.$reason, $minor, $currency, ['order_id' => (string) $order->id], null);
+
+            $this->processor->handle('stripe', $event, 'webhook');
+            $this->processor->handle('stripe', $event, 'reconciler');
+
+            $this->assertSame('pending', $order->fresh()->payment_status);
+            $this->assertSame([PaymentAttempt::NEEDS_REVIEW, $reason], [$attempt->fresh()->status, $attempt->fresh()->status_reason]);
+            Queue::assertPushed(SendEmail::class, 1); // the admin alert only, no receipt
+        }
+    }
+
+    public function test_open_pay_failed_event_marks_our_order_failed(): void
+    {
+        $order = $this->openOrder();
+        $this->makeAttempt($order, 'stripe', 'pi_f', 5000);
+
+        $this->processor->handle('stripe', $this->event('failed', 'pi_f', ['order_id' => (string) $order->id], reason: 'Card declined'), 'webhook');
+
+        $this->assertSame('failed', $order->fresh()->payment_status);
     }
 }

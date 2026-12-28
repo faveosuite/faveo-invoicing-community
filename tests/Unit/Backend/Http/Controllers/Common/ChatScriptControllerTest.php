@@ -4,6 +4,7 @@ namespace Tests\Unit\Backend\Http\Controllers\Common;
 
 use App\Model\Common\ChatScript;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 
 class ChatScriptControllerTest extends DBTestCase
@@ -185,5 +186,43 @@ class ChatScriptControllerTest extends DBTestCase
             ->assertJsonFragment([
                 'message' => __('message.select-a-row'),
             ]);
+    }
+
+    public function test_extra_domains_are_saved_as_a_clean_list(): void
+    {
+        $data = ['name' => 'Hotjar', 'script' => 'x', 'on_registration' => 0];
+        $this->postJson('/chat/create', $data + ['allowed_domains' => "*.Hotjar.com, https://ws.hotjar.io/path?x\n*.hotjar.com"])->assertOk();
+
+        $script = ChatScript::where('name', 'Hotjar')->firstOrFail();
+        $this->assertSame(['*.hotjar.com', 'ws.hotjar.io'], $script->allowed_domains);
+
+        $this->putJson('/chat/update/'.$script->id, $data + ['allowed_domains' => ''])->assertOk();
+        $this->assertSame([], $script->refresh()->allowed_domains);
+    }
+
+    #[DataProvider('refusedDomains')]
+    public function test_anything_but_a_domain_is_refused(string $domains): void
+    {
+        $this->postJson('/chat/create', ['name' => 'Bad', 'script' => 'x', 'allowed_domains' => $domains])
+            ->assertStatus(412)->assertJsonStructure(['message' => ['allowed_domains']]);
+        $this->assertDatabaseMissing('chat_scripts', ['name' => 'Bad']);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function refusedDomains(): array
+    {
+        return [
+            'everything' => ['*'], 'a whole ending' => ['*.com'], 'a scheme' => ['https:'], 'a keyword' => ["'unsafe-eval'"],
+            'another rule' => ['example.com;script-src'], 'one bad among good' => ["example.com\nnope"],
+            'too many' => [implode(',', array_map(fn (int $i): string => "a{$i}.example.com", range(1, 16)))],
+        ];
+    }
+
+    public function test_domains_written_in_the_script_are_found(): void
+    {
+        $script = new ChatScript(['script' => '<script src="https://cdn.one.com/a.js"></script><script>// note
+            s.src="//two.io/x";u="https:\\/\\/three.net\\/y";w="wss://live.four.com:8443/z";</script>', 'allowed_domains' => ['*.five.com', '*']]);
+
+        $this->assertSame(['cdn.one.com', 'two.io', 'three.net', 'live.four.com:8443', '*.five.com'], $script->cspDomains());
     }
 }

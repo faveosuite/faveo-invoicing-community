@@ -173,9 +173,9 @@ Route::middleware('installAgora')->group(function (): void {
         Route::post('create', [OpenPaymentController::class, 'createOrder'])
             ->name('open-payment.create')
             ->middleware(['throttle:10,1', 'recaptcha:open_payment']);
-        Route::get('order/{id}', [OpenPaymentController::class, 'getOrderDetails'])->name('open-payment.details')
-            ->middleware('throttle:30,1'); // public, sequential ids
-        Route::post('prepare', [OpenPaymentController::class, 'preparePayment'])->name('open-payment.prepare');
+        // These four need the order's transaction_id as well as its id (OpenPaymentController::payersOrder).
+        Route::post('prepare', [OpenPaymentController::class, 'preparePayment'])->name('open-payment.prepare')
+            ->middleware('throttle:20,1');
         Route::post('stripe/card-session', [OpenPaymentController::class, 'stripeCardSession'])
             ->name('open-payment.stripe.card-session')
             ->middleware('throttle:20,1');

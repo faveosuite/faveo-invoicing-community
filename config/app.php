@@ -54,7 +54,6 @@ use Spatie\Activitylog\ActivitylogServiceProvider;
 use Spatie\Activitylog\Facades\Activity;
 use Spatie\Html\Facades\Html;
 use Spatie\Html\HtmlServiceProvider;
-use Spatie\Referer\RefererServiceProvider;
 
 return [
 
@@ -255,7 +254,6 @@ return [
         LicenseServiceProvider::class,
         // Illuminate\Support\Facades\Input::class,
         ActivitylogServiceProvider::class,
-        RefererServiceProvider::class,
         PragmaRX\Google2FALaravel\ServiceProvider::class,
         // Voerro\Laravel\VisitorTracker\VisitorTrackerServiceProvider::class,
         GravatarServiceProvider::class,

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Payment;
 
-use App\ApiKey;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Payment\OpenPaymentRequest;
 use App\Model\Common\Setting;
@@ -17,7 +16,7 @@ use App\Services\Payment\ProcessingFee;
 use DB;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -105,39 +104,33 @@ class OpenPaymentController extends Controller
     }
 
     /**
-     * Get Order Details (with gateway publishable keys for the client).
+     * The order this payer created. Ids are sequential and these endpoints are public, so the id alone is
+     * never enough: the caller must also send the order's random transaction_id, given only to its creator.
      */
-    public function getOrderDetails(mixed $id): JsonResponse
+    private function payersOrder(Request $request): OpenPaymentOrder
     {
-        try {
-            // Public and keyed by a sequential id: only a paid order, and only what the receipt
-            // shows — never the payer's name, email, phone or address.
-            /** @var OpenPaymentOrder $order */
-            $order = OpenPaymentOrder::where('payment_status', 'completed')->findOrFail($id);
-            $apiKeys = ApiKey::first();
+        // 'string' matters: MySQL would match any transaction_id against a JSON 0.
+        $request->validate(['order_id' => ['required', 'integer'], 'transaction_id' => ['required', 'string']]);
 
-            if (! $apiKeys) {
-                return errorResponse(__('message.payment_gateway_not_found'), 500);
-            }
+        return OpenPaymentOrder::whereKey($request->input('order_id'))->where('transaction_id', $request->input('transaction_id'))->first()
+            ?? throw new HttpResponseException(errorResponse(__('message.order_not_found'), 404));
+    }
 
-            return successResponse('', [
-                'order' => [
-                    'id' => $order->id,
-                    'transaction_id' => $order->transaction_id,
-                    'currency' => $order->currency,
-                    'amount' => currencyFormat($order->amount, $order->currency, includeSymbol: false),
-                    'gateway' => $order->gateway,
-                ],
-                'rzp_key' => $apiKeys->rzp_key,
-                'stripe_key' => $this->payments->publishableKey(),
-            ]);
-        } catch (ModelNotFoundException) {
-            return errorResponse(__('message.order_not_found'), 404);
-        } catch (Exception $e) {
-            \Logger::exception($e);
-
-            return errorResponse(__('message.open_payment_order_details_failed').__('message.sorry_something_wrong'));
-        }
+    /**
+     * What the success page shows, never the payer's own details.
+     *
+     * @return array<string, mixed>
+     */
+    private function receipt(OpenPaymentOrder $order): array
+    {
+        return [
+            'id' => $order->id,
+            'transaction_id' => $order->transaction_id,
+            'currency' => $order->currency,
+            'amount' => currencyFormat($order->amount, $order->currency, includeSymbol: false),
+            'gateway' => $order->gateway,
+            'description' => $order->description,
+        ];
     }
 
     /**
@@ -148,21 +141,14 @@ class OpenPaymentController extends Controller
      */
     public function preparePayment(Request $request): JsonResponse
     {
-        $request->validate([
-            'order_id' => ['required', 'integer'],
-        ]);
+        $order = $this->payersOrder($request);
 
         try {
-            /** @var OpenPaymentOrder $order */
-            $order = OpenPaymentOrder::findOrFail($request->order_id);
-
             if ($order->isPaid()) {
                 return errorResponse(__('message.order_already_paid'));
             }
 
             return successResponse('', $this->payments->start($order)->clientConfig);
-        } catch (ModelNotFoundException) {
-            return errorResponse(__('message.order_not_found'), 404);
         } catch (Throwable $e) {
             return errorResponse(__('message.payment_prepare_failed').$e->getMessage());
         }
@@ -175,12 +161,9 @@ class OpenPaymentController extends Controller
      */
     public function stripeCardSession(Request $request): JsonResponse
     {
-        $request->validate(['order_id' => ['required', 'exists:open_payment_orders,id']]); // NOSONAR - Laravel validation rule, repeated by design
+        $order = $this->payersOrder($request);
 
         try {
-            /** @var OpenPaymentOrder $order */
-            $order = OpenPaymentOrder::findOrFail($request->order_id);
-
             if ($order->isPaid()) {
                 return errorResponse(__('message.order_already_paid'));
             }
@@ -201,22 +184,20 @@ class OpenPaymentController extends Controller
     public function verifyRazorpayPayment(Request $request): JsonResponse
     {
         $request->validate([
-            'order_id' => ['required', 'exists:open_payment_orders,id'],
             'razorpay_payment_id' => ['required', 'string'],
             'razorpay_order_id' => ['required', 'string'],
             'razorpay_signature' => ['required', 'string'],
         ]);
 
-        try {
-            /** @var OpenPaymentOrder $order */
-            $order = OpenPaymentOrder::findOrFail($request->order_id);
+        $order = $this->payersOrder($request);
 
+        try {
             $paid = $this->payments->confirm($order, $request->only([
                 'razorpay_payment_id', 'razorpay_order_id', 'razorpay_signature',
             ]));
 
             return $paid
-                ? successResponse(__('message.op_payment_successful'), ['order' => $this->formatOrder($order->fresh() ?? $order)])
+                ? successResponse(__('message.op_payment_successful'), ['order' => $this->receipt($order)])
                 : errorResponse(__('message.payment_verification_failed'), 400);
         } catch (SignatureVerificationException) {
             return errorResponse(__('message.payment_verification_failed').' '.__('message.invalid_signature'), 400);
@@ -231,18 +212,16 @@ class OpenPaymentController extends Controller
     public function verifyStripePayment(Request $request): JsonResponse
     {
         $request->validate([
-            'order_id' => ['required', 'exists:open_payment_orders,id'],
             'payment_intent_id' => ['required', 'string'],
         ]);
 
-        try {
-            /** @var OpenPaymentOrder $order */
-            $order = OpenPaymentOrder::findOrFail($request->order_id);
+        $order = $this->payersOrder($request);
 
+        try {
             $paid = $this->payments->confirm($order, ['payment_intent' => $request->payment_intent_id]);
 
             return $paid
-                ? successResponse(__('message.op_payment_successful'), ['order' => $this->formatOrder($order->fresh() ?? $order)])
+                ? successResponse(__('message.op_payment_successful'), ['order' => $this->receipt($order)])
                 : errorResponse(__('message.payment_not_completed'), 400);
         } catch (Exception $exception) {
             return errorResponse(__('message.payment_verification_failed').' '.$exception->getMessage(), 500);

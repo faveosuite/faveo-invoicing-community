@@ -234,13 +234,6 @@
       0 => 'Spatie\\LaravelPdf\\PdfServiceProvider',
     ),
   ),
-  'spatie/laravel-referer' => 
-  array (
-    'providers' => 
-    array (
-      0 => 'Spatie\\Referer\\RefererServiceProvider',
-    ),
-  ),
   'vemcogroup/laravel-sparkpost-driver' => 
   array (
     'providers' => 

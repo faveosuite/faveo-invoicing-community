@@ -83,6 +83,16 @@ describe('UserShow.vue', () => {
         expect(writeText.mock.calls).toEqual([['jane.skype'], ['jane@teams.test']])
     })
 
+    it('shows the signup source only when one was saved', async () => {
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('signup_source')
+        wrapper.vm.user = { ...userFixture, signup_source: { name: 'google.com', first_entry_page: '/contact-us/' } }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('google.com')
+        expect(wrapper.text()).toContain('/contact-us/')
+        expect(wrapper.text()).not.toContain('signup_source_campaign')
+    })
+
     it('sets loading to false after fetch', async () => {
         await flushPromises()
         expect(wrapper.vm.loading).toBe(false)

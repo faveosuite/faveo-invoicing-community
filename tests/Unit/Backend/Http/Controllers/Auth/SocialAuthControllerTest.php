@@ -188,7 +188,7 @@ class SocialAuthControllerTest extends TestCase
         $email = 'social-'.uniqid().'@example.com';
         StatusSetting::query()->update(['terms' => 0, 'emailverification_status' => 0, 'msg91_status' => 0]);
 
-        $this->withSession(['social_signup' => [
+        $this->withSession(['signup_source' => ['traffic_source' => 'chatgpt.com', 'utm_source' => 'chatgpt.com'], 'social_signup' => [
             'provider' => 'google', 'provider_id' => 'pid-new', 'first_name' => 'Jane', 'last_name' => 'Doe',
             'email' => $email, 'email_verified' => true,
         ]])->postJson('/auth/social-complete', [
@@ -199,6 +199,8 @@ class SocialAuthControllerTest extends TestCase
         $user = User::where('email', $email)->firstOrFail();
         $this->assertSame(1, (int) $user->email_verified);
         $this->assertSame('user', $user->role);
+        $this->assertSame('chatgpt.com', $user->referrer);
+        $this->assertSame('chatgpt.com', $user->signup_source['utm_source']);
         $this->assertSame(1, SocialAccount::where(['user_id' => $user->id, 'provider_id' => 'pid-new'])->count());
         $this->assertAuthenticatedAs($user);
         $this->assertNull(session('social_signup'));

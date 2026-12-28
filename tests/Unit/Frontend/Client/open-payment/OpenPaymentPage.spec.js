@@ -414,11 +414,12 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
     // ── payNow ───────────────────────────────────────────────────────
     it('payNow with existing order and non-Stripe gateway calls POST /pay/prepare', async () => {
         axiosMock.onPost('/pay/prepare').reply(500)
-        wrapper.vm.order = { id: 1 }
+        wrapper.vm.order = { id: 1, transaction_id: 'txn_a' }
         wrapper.vm.form.gateway = 'Razorpay'
         await wrapper.vm.payNow()
         await flushPromises()
-        expect(axiosMock.history.post.some(r => r.url.includes('/pay/prepare'))).toBe(true)
+        const sent = axiosMock.history.post.find(r => r.url.includes('/pay/prepare'))
+        expect(JSON.parse(sent.data)).toEqual({ order_id: 1, transaction_id: 'txn_a' })
         expect(wrapper.vm.paying).toBe(false)
     })
 

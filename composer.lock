@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "50822395ed803f9352ec1a54c69125ff",
+    "content-hash": "6de65cfc52d217f2b66f39e7fdcb8449",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -8076,77 +8076,6 @@
                 "source": "https://github.com/spatie/laravel-pdf/tree/2.14.0"
             },
             "time": "2026-10-05T08:48:41+00:00"
-        },
-        {
-            "name": "spatie/laravel-referer",
-            "version": "1.9.3",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/laravel-referer.git",
-                "reference": "7c2bfdd4e7a8cbacbd28cdbb15d1daa8b2ae3840"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/laravel-referer/zipball/7c2bfdd4e7a8cbacbd28cdbb15d1daa8b2ae3840",
-                "reference": "7c2bfdd4e7a8cbacbd28cdbb15d1daa8b2ae3840",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/contracts": "^8.73|^9.0|^10.0|^11.0|^12.0|^13.0",
-                "illuminate/http": "^8.73|^9.0|^10.0|^11.0|^12.0|^13.0",
-                "illuminate/support": "^8.73|^9.0|^10.0|^11.0|^12.0|^13.0",
-                "php": "^7.4|^8.0"
-            },
-            "require-dev": {
-                "orchestra/testbench": "^6.23|^7.0|^8.0|^9.0|^10.0|^11.0",
-                "phpunit/phpunit": "^9.5|^10.5|^11.5.3|^12.0"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Spatie\\Referer\\RefererServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Referer\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Sebastian De Deyne",
-                    "email": "sebastian@spatie.be",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Keep a visitor's original referer in session",
-            "homepage": "https://github.com/spatie/laravel-referer",
-            "keywords": [
-                "laravel-referer",
-                "spatie"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/laravel-referer/issues",
-                "source": "https://github.com/spatie/laravel-referer/tree/1.9.3"
-            },
-            "funding": [
-                {
-                    "url": "https://spatie.be/open-source/support-us",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/spatie",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-02-21T21:26:49+00:00"
         },
         {
             "name": "spatie/temporary-directory",

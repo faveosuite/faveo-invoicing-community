@@ -219,7 +219,7 @@ class RegistrationTest extends DBTestCase
         $user = User::factory()->create(['bussiness' => 'Accounting', 'mobile_code' => 91]);
         StatusSetting::where('id', 1)->update(['email_validation_status' => 0, 'mobile_validation_status' => 0]);
 
-        $response = $this->call('POST', 'auth/register', [
+        $response = $this->withSession(['signup_source' => ['traffic_source' => 'referral', 'ref_domain' => 'google.com', 'first_entry_page' => '/contact-us/']])->call('POST', 'auth/register', [
             'first_name' => $user->first_name,
             'last_name' => $user->last_name,
             'email' => 'santhanuchakrapani@gmail.com',
@@ -249,6 +249,10 @@ class RegistrationTest extends DBTestCase
 
         $content = $response->original;
         $this->assertEquals(expected: true, actual: $content['success']);
+
+        $saved = User::where('email', 'santhanuchakrapani@gmail.com')->firstOrFail();
+        $this->assertSame('google.com', $saved->referrer);
+        $this->assertSame('/contact-us/', $saved->signup_source['first_entry_page']);
     }
 
     #[Group('postRegister')]

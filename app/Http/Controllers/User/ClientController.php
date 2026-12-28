@@ -473,6 +473,7 @@ class ClientController extends AdvanceSearchController
             'microsoft_teams_id' => $user->microsoft_teams_id ?? '',
             'manager' => $managerObj,
             'account_manager' => $accountManagerObj,
+            'signup_source' => $user->signup_source ? ['name' => $user->referrer] + $user->signup_source : null,
         ]);
     }
 

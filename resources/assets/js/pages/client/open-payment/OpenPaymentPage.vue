@@ -347,6 +347,9 @@ const submitForm = async () => {
   fetchCalculation()
 }
 
+// The order's id plus the random transaction_id only its payer was given: the server needs both
+const orderRef = () => ({ order_id: order.value.id, transaction_id: order.value.transaction_id })
+
 const createOrder = async () => {
   const captchaPayload = await captchaRef.value?.getPayload() ?? {}
   // If reCAPTCHA is active but token is null, RecaptchaField already shows the
@@ -430,7 +433,7 @@ const payNow = async () => { // NOSONAR - client payment flow (money), kept as i
 
   paying.value = true
   try {
-    const { data } = await http.post(`${API}/prepare`, { order_id: order.value.id })
+    const { data } = await http.post(`${API}/prepare`, orderRef())
     await initRazorpay(data.data)
   } catch (err) {
     alertStore.setAlert({ message: err.response?.data?.message || __('message.op_init_payment_failed'), type: 'danger', component_name: 'open-payment-review' })
@@ -452,7 +455,7 @@ const initStripe = async () => {
   paying.value = true
   alertStore.unsetAlert()
   try {
-    const { data } = await http.post(`${API}/stripe/card-session`, { order_id: order.value.id })
+    const { data } = await http.post(`${API}/stripe/card-session`, orderRef())
     const cfg = data.data
 
     if (cfg.status === 'succeeded') {
@@ -528,7 +531,7 @@ const verifyRazorpay = async (response) => {
   loaderStore.startLoader('op-verify')
   try {
     const { data } = await http.post(`${API}/verify/razorpay`, {
-      order_id: order.value.id,
+      ...orderRef(),
       razorpay_payment_id: response.razorpay_payment_id,
       razorpay_order_id: response.razorpay_order_id,
       razorpay_signature: response.razorpay_signature,
@@ -546,7 +549,7 @@ const verifyStripe = async (paymentIntentId) => {
   loaderStore.startLoader('op-verify')
   try {
     const { data } = await http.post(`${API}/verify/stripe`, {
-      order_id: order.value.id,
+      ...orderRef(),
       payment_intent_id: paymentIntentId,
     })
     if (data.success && data.data?.order) showResult(true, data.data.order)
@@ -587,25 +590,6 @@ onMounted(async () => {
     form.gateway  = 'Razorpay'
   } finally {
     loading.value = false
-  }
-
-  const params  = new URLSearchParams(globalThis.location.search)
-  const status  = params.get('status')
-  const orderId = params.get('order_id')
-  const message = params.get('message')
-
-  if (status === 'success' && orderId) {
-    try {
-      const { data } = await http.get(`${API}/order/${orderId}`)
-      showResult(true, data.data?.order ?? { id: orderId })
-    } catch { showResult(true, { id: orderId }) }
-    globalThis.history.replaceState({}, document.title, globalThis.location.pathname)
-  } else if (status === 'failed' || status === 'error') {
-    showResult(false, null, message || __('message.op_payment_failed_generic'))
-    globalThis.history.replaceState({}, document.title, globalThis.location.pathname)
-  } else if (status === 'pending') {
-    showResult(false, null, message || __('message.op_payment_still_processing'))
-    globalThis.history.replaceState({}, document.title, globalThis.location.pathname)
   }
 })
 </script>

@@ -39,4 +39,16 @@ class EditUserTest extends TestCase
 
         $this->patchJson('/user/'.$user->id, [...$details, 'microsoft_teams_id' => str_repeat('x', 256)])->assertStatus(412)->assertJsonStructure(['message' => ['microsoft_teams_id']]);
     }
+
+    public function test_the_admin_sees_where_the_user_came_from(): void
+    {
+        $this->withoutMiddleware();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $user = User::factory()->create(['referrer' => 'google.com', 'signup_source' => ['utm_campaign' => 'diwali']]);
+        $older = User::factory()->create(['referrer' => 'www.example.com']);
+
+        $this->getJson('/user/'.$user->id)->assertOk()
+            ->assertJsonPath('data.signup_source', ['name' => 'google.com', 'utm_campaign' => 'diwali']);
+        $this->getJson('/user/'.$older->id)->assertOk()->assertJsonPath('data.signup_source', null);
+    }
 }

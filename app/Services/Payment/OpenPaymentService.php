@@ -25,8 +25,9 @@ use Logger;
  * package {@see PaymentRequest}, opens / verifies the payment through the same
  * gateways the rest of the app uses, and updates the order's status.
  *
- * The order id is threaded through the gateway metadata so an asynchronous
- * webhook can later locate and settle the same order.
+ * Each gateway session is recorded as a {@see PaymentAttempt}, which is how an
+ * asynchronous webhook finds the order; the order id in the gateway metadata lets
+ * the browser callback check that a payment is for this order.
  */
 class OpenPaymentService
 {
@@ -144,9 +145,17 @@ class OpenPaymentService
         $raw = $result->raw;
         $captured = $raw['amount_received'] ?? $raw['amount_paid'] ?? $raw['amount_total'] ?? null;
 
-        return $captured !== null
-            && strtoupper((string) ($raw['currency'] ?? '')) === strtoupper((string) $order->currency)
-            && (int) $captured >= Money::toMinor((float) $order->amount, (string) $order->currency);
+        return $captured !== null && $this->mismatch($order, (int) $captured, (string) ($raw['currency'] ?? '')) === null;
+    }
+
+    /** Why this much money does not pay the order, or null when it does. The browser and webhook paths share this check. */
+    public function mismatch(OpenPaymentOrder $order, int $receivedMinor, string $currency): ?string
+    {
+        return match (true) {
+            strtoupper($currency) !== strtoupper((string) $order->currency) => 'currency_mismatch',
+            $receivedMinor < Money::toMinor((float) $order->amount, (string) $order->currency) => 'amount_short',
+            default => null,
+        };
     }
 
     /**

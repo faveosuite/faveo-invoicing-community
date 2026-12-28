@@ -6,6 +6,9 @@ namespace Tests\Unit\Backend\Http\Controllers\Payment;
 
 use App\Http\Middleware\Install;
 use App\Model\Payment\OpenPaymentOrder;
+use App\Plugins\Payment\Dto\PaymentSession;
+use App\Services\Payment\PaymentService;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\DBTestCase;
 
 class OpenPaymentControllerTest extends DBTestCase
@@ -126,32 +129,60 @@ class OpenPaymentControllerTest extends DBTestCase
         $this->assertSame('Name cannot exceed 100 characters.', $response->json('message.name'));
     }
 
-    // --- GET /pay/order/{id} ---
+    // --- An order id alone (sequential) opens nothing ---
 
-    public function test_nonexistent_order_returns_404(): void
+    private function order(string $status, string $gateway = 'Stripe'): OpenPaymentOrder
     {
-        $this->getJson('/pay/order/999999999')->assertStatus(404);
-    }
-
-    public function test_order_details_show_only_the_receipt_of_a_paid_order(): void
-    {
-        // Public endpoint keyed by sequential ids: counting through them must not leak payers.
-        $order = fn (string $status) => OpenPaymentOrder::create([
-            'payment_status' => $status, 'gateway' => 'Stripe', 'amount' => 100, 'currency' => 'USD',
-            'reference' => 'test-ref-'.uniqid(), 'name' => 'Jane Payer', 'email' => 'jane@example.test', 'mobile' => '5550001',
+        return OpenPaymentOrder::create([
+            'payment_status' => $status, 'gateway' => $gateway, 'amount' => 100, 'currency' => 'USD',
+            'name' => 'Jane Payer', 'email' => 'jane@example.test', 'mobile' => '5550001', 'address' => '1 Secret St',
         ]);
-
-        $paid = $this->getJson('/pay/order/'.$order('completed')->id)->assertOk();
-        $this->assertSame(['id', 'transaction_id', 'currency', 'amount', 'gateway'], array_keys($paid->json('data.order')));
-        $this->assertStringNotContainsString('jane@example.test', (string) $paid->getContent());
-
-        $this->getJson('/pay/order/'.$order('pending')->id)->assertStatus(404);
     }
 
-    public function test_sql_injection_in_id_does_not_expose_data(): void
+    private const GATEWAY_FIELDS = ['payment_intent_id' => 'x', 'razorpay_payment_id' => 'x', 'razorpay_order_id' => 'x', 'razorpay_signature' => 'x'];
+
+    public function test_order_id_without_its_transaction_id_gives_nothing(): void
     {
-        $response = $this->getJson("/pay/order/' OR 1=1 --");
-        $this->assertStringNotContainsString('OR 1=1', (string) $response->getContent());
+        $this->mock(PaymentService::class)->shouldNotReceive('start', 'startCardPayment', 'capture');
+        $this->withoutMiddleware(ThrottleRequests::class);
+
+        foreach (['pending', 'completed'] as $status) {
+            $order = $this->order($status);
+            $other = $this->order($status);
+            foreach (['prepare', 'stripe/card-session', 'verify/stripe', 'verify/razorpay'] as $url) {
+                $body = ['order_id' => $order->id, ...self::GATEWAY_FIELDS];
+
+                $this->postJson('/pay/'.$url, $body)->assertStatus(412);
+                $this->postJson('/pay/'.$url, [...$body, 'transaction_id' => 0])->assertStatus(412);
+                $wrong = $this->postJson('/pay/'.$url, [...$body, 'transaction_id' => $other->transaction_id])->assertStatus(404);
+                $this->assertStringNotContainsString('jane@example.test', (string) $wrong->getContent());
+            }
+        }
+
+        // Removed endpoint: the address now only loads the app's page
+        $this->assertStringNotContainsString((string) $order->transaction_id, (string) $this->getJson('/pay/order/'.$order->id)->getContent());
+    }
+
+    public function test_payer_gets_only_the_receipt_after_paying(): void
+    {
+        $order = $this->order('completed');
+
+        foreach (['stripe', 'razorpay'] as $gateway) {
+            $response = $this->postJson('/pay/verify/'.$gateway, ['order_id' => $order->id, 'transaction_id' => $order->transaction_id, ...self::GATEWAY_FIELDS])->assertOk();
+            $this->assertSame(['id', 'transaction_id', 'currency', 'amount', 'gateway', 'description'], array_keys($response->json('data.order')));
+        }
+    }
+
+    public function test_payer_can_open_the_payment_with_the_transaction_id(): void
+    {
+        $session = new PaymentSession('Stripe', 'pi_'.uniqid(), ['client_secret' => 'secret']);
+        $this->mock(PaymentService::class)->shouldReceive('start', 'startCardPayment')->andReturn($session);
+
+        foreach (['prepare', 'stripe/card-session'] as $url) {
+            $order = $this->order('pending');
+            $this->postJson('/pay/'.$url, ['order_id' => $order->id, 'transaction_id' => $order->transaction_id])
+                ->assertOk()->assertJsonPath('data.client_secret', 'secret');
+        }
     }
 
     // =========================================================================
