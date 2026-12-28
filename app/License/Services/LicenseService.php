@@ -179,7 +179,7 @@ class LicenseService
                 'path' => $product->product_path,
                 'latest_version' => $latestVersion->version,
                 'type' => 'compatible',
-                'shoping_cart_link' => $product->shoping_cart_link,
+                'shoping_cart_link' => $product->storeUrl(),
             ];
         }
 
@@ -197,7 +197,7 @@ class LicenseService
      */
     public function verifyCompatiblePluginLicense(string $mainLicenseCode, int $productId, int $pluginId, string $pluginLicenseCode): array
     {
-        $isClientLicensed = License::where('license_code', $mainLicenseCode)
+        $isClientLicensed = License::where('license_code', License::currentCode($mainLicenseCode))
             ->where('product_id', $productId)
             ->where('license_status', 1)
             ->exists();
@@ -214,7 +214,7 @@ class LicenseService
             return ['error' => __('message.plugin_not_compatible_with_product')];
         }
 
-        $pluginLicense = License::where('license_code', $pluginLicenseCode)
+        $pluginLicense = License::where('license_code', License::currentCode($pluginLicenseCode))
             ->where('product_id', $plugin->id)
             ->where('license_status', 1)
             ->first();

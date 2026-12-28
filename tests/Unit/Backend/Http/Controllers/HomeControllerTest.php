@@ -156,7 +156,7 @@ class HomeControllerTest extends DBTestCase
     {
         $coreProduct = Product::factory()->create();
         $bundledAddon = Product::factory()->create(['product_type' => 'addon', 'product_key' => 'BUNDLEDKEY']);
-        $compatibleAddon = Product::factory()->create(['product_type' => 'addon', 'product_key' => 'SECRETKEY', 'shoping_cart_link' => 'https://store.test/cart/compatible']);
+        $compatibleAddon = Product::factory()->create(['product_type' => 'addon', 'product_key' => 'SECRETKEY']);
         $unrelatedAddon = Product::factory()->create(['product_type' => 'addon']);
 
         foreach ([$bundledAddon, $compatibleAddon, $unrelatedAddon] as $addon) {
@@ -168,7 +168,7 @@ class HomeControllerTest extends DBTestCase
         PluginCompatibleWithProducts::create(['product_id' => $coreProduct->id, 'plugin_id' => $compatibleAddon->id]);
 
         $mainLicense = License::create(['product_id' => $coreProduct->id, 'license_code' => 'MAINLIC'.uniqid(), 'license_status' => 1]);
-        LicensePlugin::create(['license_id' => $mainLicense->id, 'product_id' => $bundledAddon->id]);
+        $this->grantPlugin($mainLicense, $bundledAddon);
 
         $response = $this->get('/api/pluginInfo?with_compatible=1&license='.$mainLicense->license_code.'&product_id='.$coreProduct->id);
         $rows = collect(json_decode((string) $response->getContent(), true))->keyBy('product_id');
@@ -182,7 +182,7 @@ class HomeControllerTest extends DBTestCase
         $this->assertSame('compatible', $rows[$compatibleAddon->id]['type']);
         $this->assertNull($rows[$compatibleAddon->id]['license_code']);
         $this->assertNull($rows[$compatibleAddon->id]['product_key']);
-        $this->assertSame('https://store.test/cart/compatible', $rows[$compatibleAddon->id]['shoping_cart_link']);
+        $this->assertSame($compatibleAddon->storeUrl(), $rows[$compatibleAddon->id]['shoping_cart_link']);
         $this->assertSame('1.0.0', $rows[$compatibleAddon->id]['version']);
     }
 
@@ -200,8 +200,8 @@ class HomeControllerTest extends DBTestCase
 
         $user = User::factory()->create(['email' => 'old-faveo@test.invalid']);
 
-        $mainLicense = License::create(['product_id' => $coreProduct->id, 'license_code' => 'MAINLIC'.uniqid(), 'license_status' => 1]);
-        LicensePlugin::create(['license_id' => $mainLicense->id, 'product_id' => $bundledAddon->id]);
+        $mainLicense = License::create(['product_id' => $coreProduct->id, 'user_id' => $user->id, 'license_code' => 'MAINLIC'.uniqid(), 'license_status' => 1]);
+        $this->grantPlugin($mainLicense, $bundledAddon);
 
         // bought separately by the same customer: older Faveo installs it with its own code
         $boughtOrder = Order::factory()->create(['client' => $user->id, 'product' => $boughtAddon->id, 'serial_key' => 'BOUGHT'.uniqid()]);

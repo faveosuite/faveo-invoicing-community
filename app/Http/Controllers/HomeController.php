@@ -515,11 +515,11 @@ class HomeController extends BaseHomeController
      */
     private function bundledAndCompatiblePlugins(Request $request, LicenseService $licenseService, int $product_id): array
     {
-        // Bundled: the add-ons on the client's own licence (license_plugins, written at order time),
+        // Bundled: the add-ons the client's own licence unlocks through its features,
         // with their licence code, so the client installs them directly.
         $bundled = array_map(
             fn (array $plugin) => [...$plugin, 'type' => 'bundled'],
-            $licenseService->getPluginLicenses([(string) $request->input('license')])
+            $licenseService->getPluginLicenses([License::currentCode((string) $request->input('license'))])
         );
 
         // Compatible: every other add-on that works with the product, so customers can see and buy
