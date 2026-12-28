@@ -446,7 +446,7 @@ class EntitlementControllerTest extends DBTestCase
     {
         \Illuminate\Support\Carbon::setTestNow('2026-11-20 10:00:00');
         $service = Product::factory()->create(['issues_license' => false]);
-        $support = Entitlement::create([...$this->row(['code' => 'support', 'type' => 'date', 'default_value' => null])]);
+        $support = Entitlement::updateOrCreate(['code' => 'support'], $this->row(['code' => 'support', 'type' => 'date', 'default_value' => null]));
         $chat = Entitlement::create([...$this->row(['code' => 'chat'])]);
         $plan = Plan::factory()->create(['product' => $service->id, 'days' => 365]);
         $plan->entitlements()->attach($support->id, ['value' => '{"ends":"custom","every":30,"unit":"day"}']);
@@ -479,7 +479,7 @@ class EntitlementControllerTest extends DBTestCase
             'product_id' => $this->product->id, 'license_code' => 'DATE'.uniqid().'X', 'license_order_number' => (string) $order->number,
             'license_limit' => 1, 'license_status' => 1,
         ]);
-        Entitlement::create([...$this->row(['code' => 'support', 'type' => 'date', 'default_value' => null])]);
+        Entitlement::updateOrCreate(['code' => 'support'], $this->row(['code' => 'support', 'type' => 'date', 'default_value' => null]));
 
         $this->putJson("/order/{$order->id}/dates/support", ['date' => '2027-08-15'])->assertOk();
         $this->assertSame('2027-08-15', resolve(EntitlementService::class)->currentDates($license->fresh())['support']);

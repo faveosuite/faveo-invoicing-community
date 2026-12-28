@@ -86,6 +86,7 @@ class LicenseFileServiceTest extends LicenseTestCase
         $this->planGrants($this->createLicense([
             'product_id' => $product->id,
             'license_order_number' => $orderNumber,
+            'license_code' => 'LIC'.uniqid().'X', // ends in a letter: no agent count in the code
         ]), ['storage' => '25']);
 
         $payload = json_decode(json_decode($this->service->buildForOrder($order, $product), associative: true)['license'], associative: true);

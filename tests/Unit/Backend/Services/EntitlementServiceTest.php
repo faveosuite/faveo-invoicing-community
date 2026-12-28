@@ -27,8 +27,8 @@ class EntitlementServiceTest extends DBTestCase
 
     private function item(string $code, string $type, ?string $default, array $extra = []): Entitlement
     {
-        return Entitlement::create([
-            'code' => $code,
+        // A fresh install already has agents, updates and support.
+        return Entitlement::updateOrCreate(['code' => $code], [
             'label' => ucfirst($code), 'type' => $type, 'default_value' => $default, ...$extra,
         ]);
     }
@@ -134,8 +134,8 @@ class EntitlementServiceTest extends DBTestCase
         $this->service->setOverride($license, $storage, '50', now()->subDay()->toDateString()); // already ended
 
         $this->assertSame(
-            ['chat' => true, 'agents' => 40],
-            $this->service->resolve($license->fresh()),
+            ['agents' => 40, 'chat' => true],
+            $this->sorted($this->service->resolve($license->fresh())),
         );
 
         $this->service->removeOverride($license, $chat);
@@ -256,7 +256,7 @@ class EntitlementServiceTest extends DBTestCase
 
         $this->assertSame(1, $payload['v']);
         $this->assertEqualsCanonicalizing(['sla', 'chat'], $payload['features']); // reports is off: not listed
-        $this->assertSame(['storage' => null, 'agents' => 25], $payload['limits']); // empty number = unlimited
+        $this->assertSame(['agents' => 25, 'storage' => null], $this->sorted($payload['limits'])); // empty number = unlimited
         $this->assertSame(['region' => 'eu'], $payload['values']);
         $this->assertSame(['chat' => $until], $payload['ends']); // sla comes from the plan: no end
         $this->assertSame(['license' => '2027-01-31', 'support' => null, 'updates' => null], $this->sorted($payload['expires']));
@@ -304,7 +304,7 @@ class EntitlementServiceTest extends DBTestCase
         $plan->entitlements()->attach($priority->id, ['value' => '{"ends":"fixed","date":"2027-03-31"}']);
 
         $ends = $this->service->dateEnds($plan->id, 'purchase', '2027-11-19 10:00:00');
-        $this->assertSame(['support' => '2027-02-17', 'priority_sla' => '2027-03-31'], $ends);
+        $this->assertSame(['priority_sla' => '2027-03-31', 'support' => '2027-02-17'], $this->sorted($ends));
         $this->assertArrayNotHasKey('support', $this->service->forPlan($plan->id)); // dates aren't plan values
 
         $license = $this->license(999006);
@@ -315,7 +315,7 @@ class EntitlementServiceTest extends DBTestCase
 
         // A renewal keeps a custom length as given (it's given once) and a fixed date as it is.
         $renewed = $this->service->dateEnds($plan->id, 'renewal', null, $this->service->currentDates($license));
-        $this->assertSame(['support' => '2027-02-17', 'priority_sla' => '2027-03-31'], $renewed);
+        $this->assertSame(['priority_sla' => '2027-03-31', 'support' => '2027-02-17'], $this->sorted($renewed));
         \Illuminate\Support\Carbon::setTestNow();
     }
 

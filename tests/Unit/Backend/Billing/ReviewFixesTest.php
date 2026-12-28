@@ -7,8 +7,6 @@ namespace Tests\Unit\Backend\Billing;
 use App\Billing\Events\BillingEvent;
 use App\Billing\Events\BillingEventType;
 use App\Billing\Invoicing\RenewalInvoiceGenerator;
-use App\Billing\Migration\LegacyGateways;
-use App\Billing\Migration\LegacyMover;
 use App\Billing\Payments\Collector;
 use App\Billing\Payments\OutcomeApplier;
 use App\Billing\Payments\PaymentMethod;
@@ -31,7 +29,6 @@ use App\Services\Payment\ProcessingFee;
 use App\Services\Payment\CreditBalanceService;
 use App\Services\Tax\TaxService;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Mockery;
 use Tests\Concerns\BuildsBillingSubscriptions;
 use Tests\DBTestCase;
@@ -139,22 +136,6 @@ class ReviewFixesTest extends DBTestCase
         $due = (new \ReflectionMethod($service, 'amountDue'))->invoke($service, $invoice->fresh(), 'Stripe', 0.0);
 
         $this->assertSame((float) $invoice->fresh()->grand_total, (float) $due);
-    }
-
-    // 5. A failure before the Stripe cancel keeps the old subscription tracked and alerts.
-    public function test_legacy_failure_before_cancel_keeps_the_old_subscription_tracked(): void
-    {
-        $sub = $this->billingSubscription('2027-02-20');
-        DB::table('subscriptions')->where('id', $sub->id)->update(['is_subscribed' => 1, 'autoRenew_status' => '3', 'subscribe_id' => 'sub_x']);
-        $legacy = Mockery::mock(LegacyGateways::class);
-        $legacy->shouldReceive('stripeSubscription')->andThrow(new PaymentException('network'));
-        $this->app->instance(LegacyGateways::class, $legacy);
-
-        resolve(LegacyMover::class)->run();
-
-        $this->assertSame('stripe:sub_x', $sub->fresh()->legacy_gateway_subscription_id);
-        $this->assertSame(1, (int) DB::table('subscriptions')->where('id', $sub->id)->value('is_subscribed'));
-        $this->assertSame(1, $this->events(BillingEventType::NeedsAttention));
     }
 
     // 6. A manual renewal re-anchors the period; an off-anchor start never yields a 1-day period.

@@ -11,16 +11,19 @@ use App\Billing\Migration\LegacyMover;
 use App\Billing\Payments\PaymentMethod;
 use App\Model\Product\Subscription;
 use App\Plugins\Payment\Dto\SavedMethod;
+use App\Plugins\Payment\Exceptions\PaymentException;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use Mockery\MockInterface;
 use Tests\Concerns\BuildsBillingSubscriptions;
+use Tests\Concerns\HasLegacyAutoRenewalColumns;
 use Tests\DBTestCase;
 
 class LegacyMoverTest extends DBTestCase
 {
     use BuildsBillingSubscriptions;
+    use HasLegacyAutoRenewalColumns;
 
     private LegacyGateways&MockInterface $legacy;
 
@@ -123,6 +126,19 @@ class LegacyMoverTest extends DBTestCase
         resolve(LegacyMover::class)->run();
 
         $this->assertSame('auto', $sub->fresh()->collection);
+    }
+
+    /** Failing before the old subscription is cancelled keeps it tracked, so it can be moved again. */
+    public function test_failure_before_cancel_keeps_the_old_subscription_tracked(): void
+    {
+        $sub = $this->legacySub('autoRenew_status', '3', 'sub_x');
+        $this->legacy->shouldReceive('stripeSubscription')->andThrow(new PaymentException('network'));
+
+        resolve(LegacyMover::class)->run();
+
+        $this->assertSame('stripe:sub_x', $sub->fresh()->legacy_gateway_subscription_id);
+        $this->assertSame(1, (int) DB::table('subscriptions')->where('id', $sub->id)->value('is_subscribed'));
+        $this->assertSame(1, BillingEvent::where('type', BillingEventType::NeedsAttention)->where('subject_id', $sub->id)->count());
     }
 
     public function test_rerun_skips_moved(): void
