@@ -1,0 +1,1 @@
+export{t as default}from"./DataTable-cX4igZ_g.js";
