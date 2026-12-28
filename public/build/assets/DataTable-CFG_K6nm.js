@@ -1,1 +1,0 @@
-export{t as default}from"./DataTable-B82lFVf7.js";
