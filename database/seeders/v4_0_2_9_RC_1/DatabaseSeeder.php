@@ -116,7 +116,8 @@ class DatabaseSeeder extends Seeder
     /** The order list's feature filter searches a saved copy of each order's features: build it once. */
     private function fillOrderFeatures(): void
     {
-        $count = resolve(\App\Services\OrderFeatures::class)->refreshAll();
+        // One transaction: a commit per order takes most of the time.
+        $count = DB::transaction(fn (): int => resolve(\App\Services\OrderFeatures::class)->refreshAll());
         $this->command?->info("Saved the features of {$count} order(s) for the order list filter");
     }
 
@@ -230,7 +231,7 @@ class DatabaseSeeder extends Seeder
                     || resolve(AgentCountService::class)->hasOverride($order)) {
                     continue;
                 }
-                $owner = License::where('license_order_number', $order->number)->first() ?? $order->subscription;
+                $owner = License::where('license_order_number', (string) $order->number)->first() ?? $order->subscription;
                 if ($owner !== null) {
                     $service->setOverride($owner, $agents, null, null);
                     $this->command?->warn("Order {$order->id}: license runs unlimited agents on a counted plan; recorded as an unlimited override");
@@ -422,15 +423,16 @@ class DatabaseSeeder extends Seeder
         $agents = EntitlementService::agents()->load('prices');
         $service = resolve(EntitlementService::class);
         $included = DB::table('plan_entitlements')->where('entitlement_id', $agents->id)->whereNotNull('value')->pluck('value', 'plan_id');
+        $plans = Plan::whereIn('id', $included->keys())->get()->keyBy('id');
 
         Order::join('subscriptions', 'subscriptions.order_id', '=', 'orders.id')
             ->whereIn('subscriptions.plan_id', $included->keys())
             ->where('orders.order_status', '!=', 'Terminated')
             ->select('orders.*', 'subscriptions.plan_id as agents_plan_id')
-            ->chunkById(200, function ($orders) use ($agents, $service, $included): void {
+            ->chunkById(200, fn ($orders) => DB::transaction(function () use ($orders, $agents, $service, $included, $plans): void {
                 foreach ($orders as $order) {
                     $planId = (int) $order->getAttribute('agents_plan_id');
-                    $plan = Plan::find($planId);
+                    $plan = $plans->get($planId);
                     $planIncluded = (int) $included[$planId];
                     $total = DB::table('order_invoice_relations as r')
                         ->join('invoice_items as i', 'i.invoice_id', '=', 'r.invoice_id')
@@ -447,7 +449,7 @@ class DatabaseSeeder extends Seeder
                     }
 
                     if ($digits === '0000') {
-                        $owner = License::where('license_order_number', $order->number)->first() ?? Subscription::where('order_id', $order->id)->first();
+                        $owner = License::where('license_order_number', (string) $order->number)->first() ?? Subscription::where('order_id', $order->id)->first();
                         $hasOverride = $owner !== null && Grant::where('code', EntitlementService::AGENTS)->where('source', Grant::ADMIN)
                             ->where($owner instanceof License ? 'license_id' : 'subscription_id', $owner->id)->exists();
                         if ($owner !== null && ! $hasOverride) {
@@ -476,7 +478,7 @@ class DatabaseSeeder extends Seeder
                         'unit_price' => $unitPrice, 'currency' => $currency, 'period_id' => $plan->periodId(),
                     ]);
                 }
-            }, 'orders.id', 'id');
+            }), 'orders.id', 'id');
     }
 
     /** Cart lines with more agents than their plan includes keep the rest as an Agents extra. */
@@ -928,7 +930,7 @@ class DatabaseSeeder extends Seeder
             ->whereRaw(Subscription::termEndSql().' is not null')
             ->select('subscriptions.id', 'subscriptions.plan_id', DB::raw(Subscription::termEndSql().' as term_end'))
             // By id, not by page: the rows done so far no longer match, so pages would skip every second batch
-            ->chunkById(500, function ($rows) use ($grace, $today, &$plans): void {
+            ->chunkById(500, fn ($rows) => DB::transaction(function () use ($rows, $grace, $today, &$plans): void {
                 foreach ($rows as $row) {
                     // Only plans that renew: a one-time plan's end date is its updates window, not a renewal.
                     $plans[$row->plan_id] ??= Plan::with('periods')->find((int) $row->plan_id);
@@ -943,7 +945,7 @@ class DatabaseSeeder extends Seeder
                         'collection' => 'manual',
                     ]);
                 }
-            }, 'subscriptions.id', 'id');
+            }), 'subscriptions.id', 'id');
     }
 
     /**

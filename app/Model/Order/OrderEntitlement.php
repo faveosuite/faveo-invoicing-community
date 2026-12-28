@@ -42,7 +42,7 @@ class OrderEntitlement extends Model
         // The order's grants follow what was bought: on its license, or on the subscription for a service.
         $sync = function (OrderEntitlement $extra): void {
             $number = Order::whereKey($extra->order_id)->value('number');
-            $licenses = $number !== null ? License::where('license_order_number', $number)->get() : collect();
+            $licenses = $number !== null ? License::where('license_order_number', (string) $number)->get() : collect();
             $owners = $licenses->isNotEmpty() ? $licenses : Subscription::where('order_id', $extra->order_id)->get();
             $owners->each(fn (License|Subscription $owner) => resolve(EntitlementService::class)->syncExtras($owner));
         };

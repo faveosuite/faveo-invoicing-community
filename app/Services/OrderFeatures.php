@@ -26,7 +26,8 @@ class OrderFeatures
     /** Whose features an order has: its license, or its subscription when it has none. */
     public static function ownerOf(Order $order): License|Subscription|null
     {
-        return License::where('license_order_number', $order->number)->orderBy('id')->first() ?? $order->subscription;
+        // As text, like the column: MySQL can't use its index for a number.
+        return License::where('license_order_number', (string) $order->number)->orderBy('id')->first() ?? $order->subscription;
     }
 
     /**

@@ -271,8 +271,9 @@ class OrderSearchController extends Controller
      * $scope on last_seen, allowed, version, product_id). A cloud order also counts by its history:
      * changing its agents removes the installation, while its site keeps running.
      * Fetched as a list: as a subquery, MySQL runs NOT IN / whereDoesntHave() once per order
-     * here (licenses.license_order_number has no index) — minutes instead of milliseconds.
-     * ponytail: one id per installed order in memory; index licenses.license_order_number if that grows large.
+     * here (orders.number is a number and licenses.license_order_number text, so the join can't use
+     * its index) — minutes instead of milliseconds.
+     * ponytail: one id per installed order in memory; give both columns one type if that grows large.
      *
      * @return list<string>
      */

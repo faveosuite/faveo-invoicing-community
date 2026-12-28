@@ -193,7 +193,8 @@ class OrderListPresenter
     /**
      * Numbers of the orders whose every install slot is taken, by the same count as the Installs
      * column: installs on the order's own product, against its license's limit (0 = no limit).
-     * Two grouped queries rather than a per-order subquery: licenses.license_order_number has no index.
+     * Two grouped queries rather than a per-order subquery: orders.number is a number and
+     * licenses.license_order_number text, so the join can't use its index.
      *
      * @return list<string>
      */

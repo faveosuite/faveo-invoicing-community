@@ -133,7 +133,7 @@ class AgentCountService
     private function overrideGrant(Order $order): ?Grant
     {
         $subscriptionId = Subscription::where('order_id', $order->id)->value('id');
-        $licenseIds = License::where('license_order_number', $order->number)->pluck('id');
+        $licenseIds = License::where('license_order_number', (string) $order->number)->pluck('id');
         if ($subscriptionId === null && $licenseIds->isEmpty()) {
             return null;
         }

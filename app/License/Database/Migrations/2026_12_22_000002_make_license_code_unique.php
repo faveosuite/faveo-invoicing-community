@@ -22,12 +22,14 @@ return new class extends Migration
         Schema::table('licenses', function (Blueprint $table): void {
             $table->unique('license_code');
             $table->dropIndex(['license_code']);
+            $table->index('license_order_number'); // an order's license is looked up by it everywhere
         });
     }
 
     public function down(): void
     {
         Schema::table('licenses', function (Blueprint $table): void {
+            $table->dropIndex(['license_order_number']);
             $table->index('license_code');
             $table->dropUnique(['license_code']);
         });
