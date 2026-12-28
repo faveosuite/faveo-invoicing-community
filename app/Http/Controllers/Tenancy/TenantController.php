@@ -48,6 +48,8 @@ class TenantController extends Controller
 
     private const REASON_SEPARATOR = '. Reason: ';
 
+    private const TENANTS_API = '/tenants';
+
     public const TENANTS_CACHE_KEY = 'cloud_tenants';
 
     /** Tenants table column => where getTenants() keeps its value. */
@@ -95,7 +97,7 @@ class TenantController extends Controller
 
             // Short cache: paging/searching the table shouldn't re-hit the cloud each time.
             // Cleared whenever a tenant is created or deleted.
-            $data = Cache::remember(self::TENANTS_CACHE_KEY, 30, fn (): array => $this->cloudApi()->get('/tenants'));
+            $data = Cache::remember(self::TENANTS_CACHE_KEY, 30, fn (): array => $this->cloudApi()->get(self::TENANTS_API));
 
             $tenants = collect((array) ($data['message'] ?? []))->reject(fn ($t): bool => $t === null);
 
@@ -250,7 +252,7 @@ class TenantController extends Controller
             // The cloud calls verifyThirdPartyToken back with this token.
             $token = Str::random(32);
             DB::table('third_party_tokens')->insert(['user_id' => $userId, 'token' => $token]);
-            $result = $api->send('POST', '/tenants', ['domain' => $faveoCloud, 'token' => $token, 'lic_code' => $licCode, 'username' => $userEmail, 'userId' => $userId, 'product' => $product, 'product_id' => $order->product]);
+            $result = $api->send('POST', self::TENANTS_API, ['domain' => $faveoCloud, 'token' => $token, 'lic_code' => $licCode, 'username' => $userEmail, 'userId' => $userId, 'product' => $product, 'product_id' => $order->product]);
             if (($result['status'] ?? null) == 'fails') {
                 // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
                 if (($result['message'] ?? null) == 'Domain already taken. Please select a different domain') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
@@ -353,24 +355,13 @@ class TenantController extends Controller
         Cache::forget(self::TENANTS_CACHE_KEY);
 
         try {
-            $responseArray = $this->cloudApi()->send('DELETE', '/tenants', ['id' => $request->input('id'), 'deleteTenant' => true]);
+            $responseArray = $this->cloudApi()->send('DELETE', self::TENANTS_API, ['id' => $request->input('id'), 'deleteTenant' => true]);
             $user = Auth::user()->email ?? self::AUTO_DELETION; // also runs from the expiry cron, with no logged-in user
 
             if (($responseArray['status'] ?? null) == 'success') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
                 DB::table('free_trial_allowed')->where('domain', $request->input('id'))->delete();
                 if (! empty($request->orderId)) {
-                    $this->statusChange($request->orderId);
-                    if ($request->boolean('notify', true)) {
-                        $this->deletedEmail((int) $request->orderId, (string) $request->input('id'), (string) $request->input('reason', ''));
-                    }
-                }
-
-                if (! empty($request->orderId)) {
-                    // The Order serial_key accessor already decrypts, so value() returns the plain key.
-                    $serialKey = Order::where('id', $request->input('orderId'))->value('serial_key');
-                    if ($serialKey) {
-                        resolve(LicenseService::class)->reissueLicenseCloud($serialKey);
-                    }
+                    $this->closeDeletedOrder($request);
                 }
 
                 $loggingUser = Auth::check()
@@ -409,6 +400,21 @@ class TenantController extends Controller
             $this->googleChat($message);
 
             return errorResponse(__('message.sorry_something_wrong'));
+        }
+    }
+
+    /** The order of a cloud instance just deleted: marked, its customer told (unless asked not to), its license freed. */
+    private function closeDeletedOrder(Request $request): void
+    {
+        $this->statusChange($request->orderId);
+        if ($request->boolean('notify', true)) {
+            $this->deletedEmail((int) $request->orderId, (string) $request->input('id'), (string) $request->input('reason', ''));
+        }
+
+        // The Order serial_key accessor already decrypts, so value() returns the plain key.
+        $serialKey = Order::where('id', $request->input('orderId'))->value('serial_key');
+        if ($serialKey) {
+            resolve(LicenseService::class)->reissueLicenseCloud($serialKey);
         }
     }
 
@@ -518,13 +524,13 @@ class TenantController extends Controller
             $installation_path = $order->installedDomains()->first();
             try {
                 $api = $this->cloudApi();
-                $tenant = collect((array) ($api->get('/tenants')['message'] ?? []))
+                $tenant = collect((array) ($api->get(self::TENANTS_API)['message'] ?? []))
                     ->first(fn ($t): bool => is_array($t) && ($t['domain'] ?? null) == $installation_path);
                 if (! $tenant) {
                     return errorResponse(__('message.something_wrong_cloud_instance'));
                 }
 
-                $response = $api->send('DELETE', '/tenants', ['id' => $tenant['id'], 'deleteTenant' => true]);
+                $response = $api->send('DELETE', self::TENANTS_API, ['id' => $tenant['id'], 'deleteTenant' => true]);
             } catch (Exception $exception) {
                 Logger::exception($exception);
 

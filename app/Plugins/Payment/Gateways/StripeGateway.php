@@ -810,7 +810,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
      */
     private function idempotencyKey(string $prefix, string $reference, array $params): string
     {
-        return $prefix.'_'.$reference.'_'.md5(json_encode($params, JSON_THROW_ON_ERROR));
+        return $prefix.'_'.$reference.'_'.md5(json_encode($params, JSON_THROW_ON_ERROR)); // NOSONAR - names a request at Stripe, protects nothing
     }
 
     /** The error in words, without the "[req_…]" Stripe's package puts in front: customers read it. */

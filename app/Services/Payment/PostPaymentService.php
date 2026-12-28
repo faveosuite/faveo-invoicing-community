@@ -51,7 +51,7 @@ class PostPaymentService
             'upgrade_downgrade' => $this->handleUpgradeDowngrade($invoice, $metadata),
             'renewal' => $this->handleRenewal($invoice),
             EntitlementSalesService::INVOICE_TYPE => $this->handleEntitlementPurchase($invoice),
-            default => $this->handlePurchase($invoice, $gateway),
+            default => $this->handlePurchase($invoice),
         };
 
         // After fulfilment, so the receipt shows the new end dates.
@@ -79,7 +79,7 @@ class PostPaymentService
     /**
      * @return array<mixed>
      */
-    private function handlePurchase(Invoice $invoice, string $gateway): array
+    private function handlePurchase(Invoice $invoice): array
     {
         $this->executeOrders($invoice);
 

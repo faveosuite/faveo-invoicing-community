@@ -51,8 +51,8 @@ function revealAlert() {
     const el = alertEl.value
     if (!el || getComputedStyle(el).position === 'fixed') return // a floating toast is always in view
     const { top, bottom } = el.getBoundingClientRect()
-    if (top >= 70 && bottom <= window.innerHeight) return // 70 = scroll-margin-top (fixed header)
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (top >= 70 && bottom <= globalThis.innerHeight) return // 70 = scroll-margin-top (fixed header)
+    const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
 }
 

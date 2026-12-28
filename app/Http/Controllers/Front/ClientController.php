@@ -101,6 +101,27 @@ class ClientController extends BaseClientController
         });
     }
 
+    /**
+     * Searches what the table shows: invoice no, order no, and the Paid/Unpaid label.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Invoice>  $query
+     */
+    private function searchInvoices(\Illuminate\Database\Eloquent\Builder $query, string $search): void
+    {
+        if ($search === '' || $search === '0') {
+            return;
+        }
+
+        $label = strtolower($search);
+        $query->where(function (Builder $q) use ($search, $label): void {
+            $q->where('number', 'like', likePattern($search))
+                ->orWhereHas('orders', fn (Builder $o) => $o->where('number', 'like', likePattern($search)))
+                ->when(str_starts_with('paid', $label), fn (Builder $q) => $q->orWhere('status', 'success'))
+                ->when(str_starts_with('unpaid', $label), fn (Builder $q) => $q->orWhereNotIn('status', ['success', 'void']))
+                ->when(str_starts_with('cancelled', $label), fn (Builder $q) => $q->orWhere('status', 'void'));
+        });
+    }
+
     public function getInvoices(Request $request): JsonResponse
     {
         // type and product take one value or several (multi-select filters)
@@ -132,19 +153,7 @@ class ClientController extends BaseClientController
                 }
             }));
 
-        $search = trim((string) $request->input('search-query', ''));
-
-        if ($search !== '' && $search !== '0') {
-            // Search what the table shows: invoice no, order no, and the Paid/Unpaid label.
-            $label = strtolower($search);
-            $query->where(function (Builder $q) use ($search, $label): void {
-                $q->where('number', 'like', likePattern($search))
-                    ->orWhereHas('orders', fn (Builder $o) => $o->where('number', 'like', likePattern($search)))
-                    ->when(str_starts_with('paid', $label), fn (Builder $q) => $q->orWhere('status', 'success'))
-                    ->when(str_starts_with('unpaid', $label), fn (Builder $q) => $q->orWhereNotIn('status', ['success', 'void']))
-                    ->when(str_starts_with('cancelled', $label), fn (Builder $q) => $q->orWhere('status', 'void'));
-            });
-        }
+        $this->searchInvoices($query, trim((string) $request->input('search-query', '')));
 
         // The filter panel
         $query->when($request->date('date_from'), fn (Builder $q, $from) => $q->where('date', '>=', $from->startOfDay()))

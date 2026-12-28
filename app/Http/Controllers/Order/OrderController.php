@@ -223,8 +223,6 @@ class OrderController extends BaseOrderController
             return errorResponse(__('message.user_suspended_restore_to_view'), 403);
         }
 
-        $subscription = $order->subscription;
-
         $license = $licenseService->findByCode($order->serial_key);
 
         $installs = $order->currentInstalls();

@@ -46,7 +46,7 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\User;
 use Illuminate\Support\Facades\Hash;
 
-function env_required(string $key): string
+function envRequired(string $key): string
 {
     $value = getenv($key);
     if ($value === false || $value === '') {
@@ -71,7 +71,7 @@ function env_required(string $key): string
  * having them already satisfied. is_2fa_enabled=0 so login never stops at the
  * verify-2fa screen the executor has no code for.
  */
-function ensure_user(string $email, string $password, string $role, string $userName): int
+function ensureUser(string $email, string $password, string $role, string $userName): int
 {
     $user = User::updateOrCreate(
         ['email' => $email],
@@ -103,13 +103,13 @@ function ensure_user(string $email, string $password, string $role, string $user
 }
 
 $cast = [
-    'admin' => ['email' => env_required('QA_ADMIN_EMAIL'),  'password' => env_required('QA_ADMIN_PASSWORD'),  'role' => 'admin', 'user_name' => 'qa_admin'],
-    'client' => ['email' => env_required('QA_CLIENT_EMAIL'), 'password' => env_required('QA_CLIENT_PASSWORD'), 'role' => 'user',  'user_name' => 'qa_client'],
+    'admin' => ['email' => envRequired('QA_ADMIN_EMAIL'),  'password' => envRequired('QA_ADMIN_PASSWORD'),  'role' => 'admin', 'user_name' => 'qa_admin'],
+    'client' => ['email' => envRequired('QA_CLIENT_EMAIL'), 'password' => envRequired('QA_CLIENT_PASSWORD'), 'role' => 'user',  'user_name' => 'qa_client'],
 ];
 
 $ids = [];
 foreach ($cast as $name => $member) {
-    $ids[$name] = ensure_user($member['email'], $member['password'], $member['role'], $member['user_name']);
+    $ids[$name] = ensureUser($member['email'], $member['password'], $member['role'], $member['user_name']);
 }
 
 /*

@@ -95,7 +95,7 @@ use Spatie\Activitylog\Models\Activity;
  *
  * @mixin \Eloquent
  */
-class Invoice extends BaseModel
+class Invoice extends BaseModel // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
     /**
      * @use HasFactory<Factory>

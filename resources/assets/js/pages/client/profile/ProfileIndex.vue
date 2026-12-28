@@ -274,9 +274,9 @@ async function submitProfile() {
   try {
     const data = new FormData()
     // Email & mobile are changed via the OTP modals, not this save.
-    const skip = ['email', 'mobile', 'mobile_code', 'mobile_country_iso']
+    const skip = new Set(['email', 'mobile', 'mobile_code', 'mobile_country_iso'])
     Object.entries(form).forEach(([k, v]) => {
-      if (v != null && !skip.includes(k)) data.append(k, v)
+      if (v != null && !skip.has(k)) data.append(k, v)
     })
     if (selectedImage.value) {
       data.append('profile_pic', selectedImage.value, 'profile_pic.jpg')

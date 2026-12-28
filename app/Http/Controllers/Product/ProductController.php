@@ -500,7 +500,7 @@ class ProductController extends BaseProductController
      */
     private function githubRepositoryRule(Request $request): \Closure
     {
-        return function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($request): void { // NOSONAR - Laravel passes the attribute first to every rule
             if (! $request->filled('github_owner') || blank($value)) {
                 return;
             }

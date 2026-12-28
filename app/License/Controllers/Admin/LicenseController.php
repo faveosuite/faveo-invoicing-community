@@ -14,6 +14,7 @@ use App\License\Models\LicenseOption;
 use App\License\Requests\LicenseRequest;
 use App\Model\Order\Order;
 use App\Model\Product\Product;
+use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
 use App\Services\OrderEmails;
 use App\User;
@@ -62,21 +63,28 @@ class LicenseController extends Controller
                 'license_status' => $request->input('license_status'),
             ]);
 
-            // The order's plan gives the license its features and dates, as when the order was placed.
-            if ($subscription) {
-                $entitlements = resolve(EntitlementService::class);
-                $dates = $entitlements->currentDates($subscription)
-                    ?: $entitlements->dateEnds($subscription->plan_id, 'purchase', EntitlementService::day($license->license_expire_date));
-                $entitlements->grant($license, $subscription->plan_id);
-                $entitlements->writeDates($license, $dates);
-                $this->syncSubscriptionDates($license);
-            }
+            $this->grantFromPlan($license, $subscription);
 
             return $license;
         });
         LicenseHelper::logAdminAction('created', 'Created '.LicenseHelper::licenseName($license->license_code, $license->license_order_number));
 
         return successResponse(__('license::lang.adddd'), $license->license_code, 201);
+    }
+
+    /** The order's plan gives the license its features and dates, as when the order was placed. */
+    private function grantFromPlan(License $license, ?Subscription $subscription): void
+    {
+        if (! $subscription) {
+            return;
+        }
+
+        $entitlements = resolve(EntitlementService::class);
+        $dates = $entitlements->currentDates($subscription)
+            ?: $entitlements->dateEnds($subscription->plan_id, 'purchase', EntitlementService::day($license->license_expire_date));
+        $entitlements->grant($license, $subscription->plan_id);
+        $entitlements->writeDates($license, $dates);
+        $this->syncSubscriptionDates($license);
     }
 
     /** A code nobody has: 12 random characters, then the agents in 4 digits (0000 = unlimited). */

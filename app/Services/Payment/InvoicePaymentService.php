@@ -48,7 +48,7 @@ use Throwable;
  * The flow is invoice-id driven and stateless — the amount payable is always
  * recomputed from the invoice, never trusted from the client or session.
  */
-class InvoicePaymentService
+class InvoicePaymentService // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
     public function __construct(
         private readonly PaymentService $payments,

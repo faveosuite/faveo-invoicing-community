@@ -309,7 +309,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             }
 
             $baseCost = $userCurrency['plan']?->add_price;
-            $offer = $userCurrency['plan'] ? ($userCurrency['plan']['offer_price'] ?? 0) : 0;
+            $offer = $userCurrency['plan']['offer_price'] ?? 0;
             $cost = $offer > 0 ? $baseCost * (1 - $offer / 100) : $baseCost;
             Session::put('plan', $plan);
             $couponTotal = $this->getGrandTotal($code, $total, $cost, $productid, $currency, $user_id);
