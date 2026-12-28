@@ -8,7 +8,7 @@ use App\Model\Notify\NotifyTemplateCategory;
 use App\Model\Notify\NotifyTemplateDraft;
 use App\Model\Notify\NotifyTemplateSet;
 
-/** Builds notify rows for tests; relies on the email channel and default set the v4.0.2.8 seeder creates. */
+/** Builds notify rows for tests; relies on the email channel and default set the v4.0.2.9 seeder creates. */
 trait NotifyTestData
 {
     protected function defaultSet(): NotifyTemplateSet

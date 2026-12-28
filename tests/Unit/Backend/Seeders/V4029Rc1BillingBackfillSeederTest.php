@@ -8,12 +8,12 @@ use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
-use Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder;
+use Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
 
 /** Existing subscriptions get the billing engine's period columns from their current dates. */
-class V4028Rc1BillingBackfillSeederTest extends DBTestCase
+class V4029Rc1BillingBackfillSeederTest extends DBTestCase
 {
     use \Tests\Concerns\GrantsFeatureDates;
     private function subscription(int $planDays, ?string $endsAt, ?string $updateEndsAt = null, string $status = 'executed'): Subscription

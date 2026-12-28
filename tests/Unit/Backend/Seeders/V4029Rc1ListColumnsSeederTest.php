@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Seeders;
 
-use Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder;
+use Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
 
 /** The column choices of the products, plans, coupons, product groups and suspended users lists. */
-class V4028Rc1ListColumnsSeederTest extends DBTestCase
+class V4029Rc1ListColumnsSeederTest extends DBTestCase
 {
     public function test_a_saved_column_choice_is_what_the_list_gets_back(): void
     {

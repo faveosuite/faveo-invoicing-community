@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * What a period is (recurring / one_time / trial) and how often it renews, stored instead of read
- * from its name or guessed from its days. Existing periods are classified by the v4.0.2.8 seeder.
+ * from its name or guessed from its days. Existing periods are classified by the v4.0.2.9 seeder.
  */
 return new class extends Migration
 {

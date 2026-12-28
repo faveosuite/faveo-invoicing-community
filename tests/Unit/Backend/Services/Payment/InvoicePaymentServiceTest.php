@@ -724,7 +724,7 @@ class InvoicePaymentServiceTest extends DBTestCase
         Queue::fake();
         Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         \App\Model\Notify\NotifyTemplate::for('payment_under_review')
-            || (new \Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder)->paymentUnderReviewEmailTemplate();
+            || (new \Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder)->paymentUnderReviewEmailTemplate();
     }
 
     public function test_second_charge_for_paid_invoice_goes_to_review_not_fulfilment(): void

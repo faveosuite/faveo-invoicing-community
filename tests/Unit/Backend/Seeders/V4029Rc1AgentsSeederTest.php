@@ -17,18 +17,18 @@ use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
 use App\User;
-use Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder;
+use Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\DBTestCase;
 
 /**
- * The v4.0.2.8 seeder moves agent counts off the old columns (products.show_agent,
+ * The v4.0.2.9 seeder moves agent counts off the old columns (products.show_agent,
  * plan_prices.no_of_agents, cart_items.agents) onto the Agents feature. Needs a testing DB
  * that still has those columns; skipped once they are dropped.
  */
-class V4028Rc1AgentsSeederTest extends DBTestCase
+class V4029Rc1AgentsSeederTest extends DBTestCase
 {
     private Entitlement $agents;
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Database\Seeders\v4_0_2_8_RC_1;
+namespace Database\Seeders\v4_0_2_9_RC_1;
 
 use App\Http\Controllers\Common\PhpMailController;
 use App\License\Helpers\LicenseHelper;

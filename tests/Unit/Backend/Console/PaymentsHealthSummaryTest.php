@@ -31,7 +31,7 @@ class PaymentsHealthSummaryTest extends DBTestCase
         Queue::fake();
         Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         \App\Model\Notify\NotifyTemplate::for('payments_health_summary')
-            || (new \Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder)->paymentsHealthSummaryEmailTemplate();
+            || (new \Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder)->paymentsHealthSummaryEmailTemplate();
     }
 
     private function makeAttempt(string $status): PaymentAttempt

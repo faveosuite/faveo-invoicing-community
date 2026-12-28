@@ -21,7 +21,7 @@ use Throwable;
 
 /**
  * Moves auto-renewals from before the billing engine (Stripe/Razorpay subscriptions, as released)
- * onto the engine, once, during the v4.0.2.8 update:
+ * onto the engine, once, during the v4.0.2.9 update:
  * - Stripe subscription: its card is kept, its paid-through date is taken, and the subscription is
  *   cancelled and confirmed cancelled at Stripe; only then does the engine collect. If Stripe will
  *   not cancel it, the order stays on manual payment and an admin is alerted.

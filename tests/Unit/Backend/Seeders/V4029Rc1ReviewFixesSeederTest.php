@@ -11,7 +11,7 @@ use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
-use Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder;
+use Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
 
@@ -19,7 +19,7 @@ use Tests\DBTestCase;
  * Upgrade steps that move data. The steps that also drop tables or columns can't run here (MySQL ends
  * the test's transaction on DDL): they are checked by rehearsing the upgrade on a copy of production.
  */
-class V4028Rc1ReviewFixesSeederTest extends DBTestCase
+class V4029Rc1ReviewFixesSeederTest extends DBTestCase
 {
     public function test_every_subscription_gets_a_billing_period_when_there_are_more_than_one_batch(): void
     {

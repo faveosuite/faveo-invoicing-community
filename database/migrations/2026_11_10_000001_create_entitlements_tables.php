@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\Schema;
  *  - products.keep_old_downloads: after that date ends, releases from before it stay
  *    downloadable; off = every download stops.
  *    These replace the license-type permissions (license_permissions tables, dropped by the
- *    v4.0.2.8.RC.1 seeder after copying them here).
+ *    v4.0.2.9.RC.1 seeder after copying them here).
  *  - licenses.version:    goes up on every grant change, so a product can tell a newer record.
  *  - cart_items.extras / invoice_items.extras: extras picked at checkout.
  *  - products.unlocks_entitlement_id: on a plugin product, the feature that unlocks it. A license

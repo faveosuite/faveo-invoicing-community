@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * is_trial: the product's free trial. Before this a trial was guessed from its days (14) or a
- * name with "free" in it. The v4.0.2.8.RC.1 seeder marks the existing ones.
+ * name with "free" in it. The v4.0.2.9.RC.1 seeder marks the existing ones.
  */
 return new class extends Migration
 {

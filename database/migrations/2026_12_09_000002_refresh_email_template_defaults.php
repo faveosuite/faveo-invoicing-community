@@ -1,7 +1,7 @@
 <?php
 
 use App\Services\EmailCatalog;
-use Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder;
+use Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 

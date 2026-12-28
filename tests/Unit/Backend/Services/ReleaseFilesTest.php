@@ -115,7 +115,7 @@ class ReleaseFilesTest extends DBTestCase
     public function test_the_cleanup_task_starts_switched_off(): void
     {
         Condition::where('job', 'releaseFilesCleanup')->delete();
-        (new \Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder)->seedReleaseFilesTask();
+        (new \Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder)->seedReleaseFilesTask();
 
         $this->assertFalse(Condition::isActive('releaseFilesCleanup'));
         $this->assertSame(1, Condition::dayCount('releaseFilesCleanup'));

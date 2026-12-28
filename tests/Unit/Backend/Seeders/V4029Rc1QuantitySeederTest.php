@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Tests\Unit\Backend\Seeders;
 
 use App\Model\Product\Product;
-use Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder;
+use Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
 
 /** Buying more than 1 is only for services: the seeder turns it off on licensed products. */
-class V4028Rc1QuantitySeederTest extends DBTestCase
+class V4029Rc1QuantitySeederTest extends DBTestCase
 {
     public function test_licensed_products_stop_offering_a_quantity_services_keep_it(): void
     {

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
  * channel → template sets (one language each) → templates, each template made from a draft
  * (the shipped default text plus its shortcodes), drafts grouped by category.
  *
- * Tables only: the v4.0.2.8 seeder fills them from the old templates/template_types tables
+ * Tables only: the v4.0.2.9 seeder fills them from the old templates/template_types tables
  * and then drops those, since older seeders still write them on fresh installs.
  */
 return new class extends Migration

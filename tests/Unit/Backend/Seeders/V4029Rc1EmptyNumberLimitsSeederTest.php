@@ -8,7 +8,7 @@ use App\Model\Product\Entitlement;
 use App\Model\Product\Grant;
 use App\Model\Product\Product;
 use App\Services\EntitlementService;
-use Database\Seeders\v4_0_2_8_RC_1\DatabaseSeeder;
+use Database\Seeders\v4_0_2_9_RC_1\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
 
@@ -16,7 +16,7 @@ use Tests\DBTestCase;
  * An empty number on a plan now means unlimited. Plans saved before that meant the feature's
  * default, so the seeder writes the default into those rows.
  */
-class V4028Rc1EmptyNumberLimitsSeederTest extends DBTestCase
+class V4029Rc1EmptyNumberLimitsSeederTest extends DBTestCase
 {
     public function test_empty_number_limits_get_the_features_default_and_nothing_else_changes(): void
     {
