@@ -6,7 +6,7 @@
             <h2 id="addons-heading" class="pp-row"><i class="fas fa-puzzle-piece text-primary" aria-hidden="true"></i>{{ __('message.pricing_addon_title') }}<span class="pp-note">{{ groups.length }}</span></h2>
             <p>{{ __('message.pricing_addon_help') }}</p>
         </div>
-        <div v-if="groups.length" class="pp-scroll" tabindex="0" role="region" aria-labelledby="addons-heading">
+        <section v-if="groups.length" class="pp-scroll" tabindex="0" aria-labelledby="addons-heading">
             <table class="pp-table pp-prices" :style="{ '--cols': p.currencies.value.length }">
                 <thead>
                     <tr>
@@ -32,7 +32,7 @@
                     </tr>
                 </tbody>
             </table>
-        </div>
+        </section>
         <div v-else class="pp-empty border-0"><i class="fas fa-puzzle-piece" aria-hidden="true"></i><b>{{ __('message.pricing_no_addons') }}</b></div>
     </section>
 </template>
@@ -59,7 +59,8 @@ const boxId = (g, r, cur) => `${g.key}-${r.key}-${cur}`
 
 function setPrice({ f, kind }, r, cur, v) {
     const byCur = (f.prices[r.term.key] ??= {})
-    ;(byCur[cur] ??= { unit_price: '', renew_price: '', offer_percent: '' }).unit_price = v
+    byCur[cur] ??= { unit_price: '', renew_price: '', offer_percent: '' }
+    byCur[cur].unit_price = v
     if (kind === 'extra') f.buyMore = true
 }
 </script>

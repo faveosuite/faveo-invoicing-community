@@ -33,7 +33,7 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
   let clientSecret = null
   let paymentIntentId = null
 
-  const toNumber = v => parseFloat(String(v).replace(/,/g, '')) || 0
+  const toNumber = v => Number.parseFloat(String(v).replaceAll(',', '')) || 0
   // Shown in the Payment card, above the button; stays until the next try (a failed payment shouldn't vanish)
   const fail = message => alertStore.setAlert({ message, type: 'danger', component_name: 'payment', duration: 600000 })
 
@@ -139,7 +139,7 @@ export function useInvoicePayment({ invoiceId, useCredit, gateway, amountDue, re
         return
       }
 
-      if (paymentIntent && paymentIntent.status === 'succeeded') {
+      if (paymentIntent?.status === 'succeeded') {
         await finalizeStripe()
       } else {
         fail(__('message.err_msg'))

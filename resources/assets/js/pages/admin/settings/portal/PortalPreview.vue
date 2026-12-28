@@ -83,7 +83,7 @@ import { __ } from '@/plugins/i18n'
 const props = defineProps({
     view:   { type: String, required: true },   // 'login' | 'home'
     mobile: { type: Boolean, default: false },
-    brand:  { type: Object, required: true },   // { title, client_brand_color }
+    brand:  { type: Object, required: true },   // the portal's title and brand colour
     login:  { type: Object, required: true },
     home:   { type: Object, required: true },
     images: { type: Object, required: true },   // { favicon, clientLogo, banner, homeBg } urls
@@ -103,7 +103,7 @@ const shownCards = computed(() => CARDS.filter(c => props.home[c.key + '_show'] 
 const colour = computed(() => (/^#[0-9a-fA-F]{6}$/.test(props.brand.client_brand_color) ? props.brand.client_brand_color : DEFAULT_COLOUR))
 // Dark text on light brand colours, white on dark ones (perceived brightness)
 const onColour = computed(() => {
-    const [r, g, b] = colour.value.slice(1).match(/../g).map(x => parseInt(x, 16))
+    const [r, g, b] = colour.value.slice(1).match(/../g).map(x => Number.parseInt(x, 16))
     return 0.21 * r + 0.72 * g + 0.07 * b > 160 ? INK : '#fff'
 })
 const tint = computed(() => `color-mix(in srgb, ${colour.value} 9%, #fff)`)

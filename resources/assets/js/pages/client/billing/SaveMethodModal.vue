@@ -60,7 +60,7 @@ const alertStore = useAlertStore()
 const card = useStripeCard()
 const errors = card.errors
 const busy = ref(false)
-const session = ref(null) // { gateway, reference, client, flow }
+const session = ref(null) // the setup started with the gateway: its gateway, reference, client and flow
 
 function close() {
     alertStore.unsetAlert()
@@ -90,12 +90,14 @@ async function start(gateway) {
     }
 }
 
+const succeededId = intent => (intent?.status === 'succeeded' ? intent.id : null)
+
 async function saveCard() {
     if (card.validate()) return
     busy.value = true
     try {
         const { setupIntent, error } = await card.confirmSetup(session.value.client.client_secret, {})
-        const id = setupIntent?.status === 'succeeded' ? setupIntent.id : (error?.setup_intent?.status === 'succeeded' ? error.setup_intent.id : null)
+        const id = succeededId(setupIntent) ?? succeededId(error?.setup_intent)
         if (!id) {
             alertStore.setAlert({ message: error?.message ?? __('message.err_msg'), type: 'danger', component_name: 'save-method-modal' })
             return

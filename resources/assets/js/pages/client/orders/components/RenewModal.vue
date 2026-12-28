@@ -14,9 +14,9 @@
 
                 <!-- Period: a choice when there is one, else the one plan in a read-only box (as in the cart) -->
                 <!-- Nothing to offer (no plan priced to renew in this currency): say so, not a blank window -->
-                <p v-if="!plans.length" class="m-0 text-[14px] text-ink-2" role="status">
+                <output v-if="!plans.length" class="m-0 block text-[14px] text-ink-2">
                     {{ __('message.renew_no_plans') }} <RouterLink to="/contact-us" class="font-medium text-portal-header no-underline hover:underline">{{ __('message.contact_us') }}</RouterLink>
-                </p>
+                </output>
 
                 <div v-else>
                     <dynamic-select v-if="plans.length > 1" name="renew-plan" :label="__('message.cart_period')" panel="client"

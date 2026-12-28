@@ -37,7 +37,7 @@ use Illuminate\Validation\ValidationException;
  * A number with an empty value (null) means no limit, everywhere: plan, override, payload
  * (agents: 0000 in the license code).
  */
-class EntitlementService
+class EntitlementService // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
     public const string AGENTS = 'agents';
 
@@ -56,7 +56,7 @@ class EntitlementService
      *
      * @return array<string, bool|int|string|null>
      */
-    public function forPlan(int $productId, ?int $planId): array
+    public function forPlan(?int $planId): array
     {
         $plan = $planId ? Plan::find($planId) : null;
         if (! $plan) {
@@ -128,7 +128,7 @@ class EntitlementService
      */
     public function grant(License|Subscription $owner, ?int $planId): void
     {
-        $changed = $this->writePlan($owner, $this->forPlan((int) $owner->product_id, $planId));
+        $changed = $this->writePlan($owner, $this->forPlan($planId));
         $this->bumpIf($owner, $this->writeExtras($owner) || $changed);
     }
 
@@ -296,19 +296,7 @@ class EntitlementService
             // A license's agents are its code's digits; an Agents override is shown, and already written there.
             $locked = $code === self::AGENTS && $agents !== null;
             $override = $overrides[$code] ?? null;
-            $unlimited = $item->type === 'number' && $inBase && $plan === null;
             $extra = (int) ($extras[$code] ?? 0);
-
-            // Bought units add to the plan's number; a bought on/off feature is on.
-            $withExtra = match (true) {
-                $extra === 0, $unlimited => $plan, // bought units don't limit an unlimited plan
-                $item->type === 'number' => (int) $plan + $extra,
-                $item->type === 'boolean' => true,
-                default => $plan,
-            };
-            if ($fromPlugin && $item->type === 'boolean') {
-                $withExtra = true; // its own plugin order pays for it
-            }
 
             $rows[] = [
                 'item' => $item,
@@ -321,7 +309,7 @@ class EntitlementService
                 'value' => match (true) {
                     $locked => (int) $agents > 0 ? (int) $agents : null, // 0000: unlimited
                     $override !== null => $item->cast($override['value']),
-                    default => $withExtra,
+                    default => $this->withExtra($item, $plan, $inBase, $extra, $fromPlugin),
                 },
                 'locked' => $locked,
                 'plugin' => $fromPlugin,
@@ -330,6 +318,22 @@ class EntitlementService
         }
 
         return $rows;
+    }
+
+    /** What the plan and the bought units give together: units add to the plan's number, a bought on/off feature is on. */
+    private function withExtra(Entitlement $item, bool|int|string|null $plan, bool $inPlan, int $extra, bool $fromPlugin): bool|int|string|null
+    {
+        if ($fromPlugin && $item->type === 'boolean') {
+            return true; // its own plugin order pays for it
+        }
+        $unlimited = $item->type === 'number' && $inPlan && $plan === null;
+
+        return match (true) {
+            $extra === 0, $unlimited => $plan, // bought units don't limit an unlimited plan
+            $item->type === 'number' => (int) $plan + $extra,
+            $item->type === 'boolean' => true,
+            default => $plan,
+        };
     }
 
     private function offlineValidUntil(License $license): ?string
@@ -408,9 +412,8 @@ class EntitlementService
                 $values[$code] = (string) $value;
             }
 
-            // On only until a date (a dated override, or a separately bought plugin): tell the product when it ends.
-            $until = $row['overridden'] ? $row['until'] : $row['plugin_until'];
-            if ($value === true && $until !== null && $row['plan'] !== true && $row['extra'] === 0) {
+            $until = $this->onOnlyUntil($row);
+            if ($until !== null) {
                 $ends[$code] = $until;
             }
         }
@@ -432,6 +435,21 @@ class EntitlementService
             'kid' => resolve(Ed25519SigningService::class)->keyId(),
             'issued_at' => now()->toAtomString(),
         ];
+    }
+
+    /**
+     * The day a feature goes off when it is on only until a date (a dated override, or a separately
+     * bought plugin), so the product can be told; null when it is off or has no such end.
+     *
+     * @param  array{plan: bool|int|string|null, extra: int, overridden: bool, until: string|null, value: bool|int|string|null, plugin_until: string|null}  $row  one of rows()
+     */
+    private function onOnlyUntil(array $row): ?string
+    {
+        if ($row['value'] !== true || $row['plan'] === true || $row['extra'] !== 0) {
+            return null;
+        }
+
+        return $row['overridden'] ? $row['until'] : $row['plugin_until'];
     }
 
     /**
@@ -571,44 +589,72 @@ class EntitlementService
         DB::transaction(function () use ($rows, $items, $plan, $currencies): void {
             foreach ($rows as $i => $row) {
                 $item = $items->get($row['id']);
-                if (! $item) {
-                    continue;
-                }
-                $key = $item->code;
-                $fail = fn (string $message) => throw ValidationException::withMessages(["entitlements.$i.value" => $message]);
-                $prices = self::pricesFrom((array) ($row['prices'] ?? []));
-                $sellable = in_array($item->type, ['boolean', 'number'], strict: true);
-                $agents = self::isAgents($item);
-                // Agents can't be optional: a plan sold by agents needs a count on the license.
-                $mode = $agents && $row['mode'] === 'optional' ? 'included' : $row['mode'];
-
-                if ($mode === 'optional' && (! $sellable || $prices === [])) {
-                    $fail(__('message.entitlement_optional_needs_price', ['key' => $item->label]));
-                }
-
-                $plan->entitlements()->detach($item->id);
-                $value = null;
-                if ($mode === 'included') {
-                    $value = $item->normalize($row['value'] ?? null);
-                    // The license code carries agents in four digits.
-                    if ($value === false || ($agents && (int) $value > 9999)) {
-                        $fail(__('message.entitlement_invalid_value', ['key' => $key]));
-                    }
-                    // 0 included: every agent is paid, so every currency needs an agent price (else 0000 = unlimited).
-                    if ($agents && $value === '0' && array_diff($currencies, array_keys($prices)) !== []) {
-                        $fail(__('message.entitlement_agents_price_required'));
-                    }
-                    $plan->entitlements()->attach($item->id, ['value' => $value]);
-                }
-
-                // Prices: none → not sold; included on/off or unlimited → nothing more to buy.
-                $keep = $sellable && ($mode === 'optional' || ($mode === 'included' && $item->type === 'number' && $value !== null));
-                $item->prices()->where('plan_id', $plan->id)->delete();
-                foreach ($keep ? $prices : [] as $currency => $price) {
-                    $item->prices()->create(['plan_id' => $plan->id, 'currency' => $currency, ...$price]);
+                if ($item) {
+                    $this->savePlanFeature($plan, $item, $i, $row, $currencies);
                 }
             }
         });
+    }
+
+    /**
+     * Saves one row of savePlanFeatures(): the feature on the plan, then its prices.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<int, string>  $currencies
+     */
+    private function savePlanFeature(Plan $plan, Entitlement $item, int|string $index, array $row, array $currencies): void
+    {
+        $prices = self::pricesFrom((array) ($row['prices'] ?? []));
+        $sellable = in_array($item->type, ['boolean', 'number'], strict: true);
+        // Agents can't be optional: a plan sold by agents needs a count on the license.
+        $mode = self::isAgents($item) && $row['mode'] === 'optional' ? 'included' : $row['mode'];
+
+        if ($mode === 'optional' && (! $sellable || $prices === [])) {
+            $this->refuseFeature($index, __('message.entitlement_optional_needs_price', ['key' => $item->label]));
+        }
+
+        $plan->entitlements()->detach($item->id);
+        $value = null;
+        if ($mode === 'included') {
+            $value = $this->includedValue($item, $index, $row, $prices, $currencies);
+            $plan->entitlements()->attach($item->id, ['value' => $value]);
+        }
+
+        // Prices: none → not sold; included on/off or unlimited → nothing more to buy.
+        $keep = $sellable && ($mode === 'optional' || ($mode === 'included' && $item->type === 'number' && $value !== null));
+        $item->prices()->where('plan_id', $plan->id)->delete();
+        foreach ($keep ? $prices : [] as $currency => $price) {
+            $item->prices()->create(['plan_id' => $plan->id, 'currency' => $currency, ...$price]);
+        }
+    }
+
+    /**
+     * The value an included feature is stored with, or a refusal when the plan can't have it.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<string, array<string, float|null>>  $prices
+     * @param  array<int, string>  $currencies
+     */
+    private function includedValue(Entitlement $item, int|string $index, array $row, array $prices, array $currencies): ?string
+    {
+        $agents = self::isAgents($item);
+        $value = $item->normalize($row['value'] ?? null);
+        // The license code carries agents in four digits.
+        if ($value === false || ($agents && (int) $value > 9999)) {
+            $this->refuseFeature($index, __('message.entitlement_invalid_value', ['key' => $item->code]));
+        }
+        // 0 included: every agent is paid, so every currency needs an agent price (else 0000 = unlimited).
+        if ($agents && $value === '0' && array_diff($currencies, array_keys($prices)) !== []) {
+            $this->refuseFeature($index, __('message.entitlement_agents_price_required'));
+        }
+
+        return $value;
+    }
+
+    /** @throws ValidationException always, on the row it is about */
+    private function refuseFeature(int|string $index, string $message): never
+    {
+        throw ValidationException::withMessages(["entitlements.$index.value" => $message]);
     }
 
     /**
@@ -641,7 +687,7 @@ class EntitlementService
      */
     public function applyPlanToOrders(Plan $plan): int
     {
-        $values = $this->forPlan((int) $plan->product, $plan->id);
+        $values = $this->forPlan($plan->id);
         $count = 0;
 
         // ponytail: one write per order; batch per chunk if plans grow to tens of thousands of orders.
@@ -782,9 +828,11 @@ class EntitlementService
 
     private function writeExtras(License|Subscription $owner): bool
     {
-        $orderId = $owner instanceof Subscription
-            ? $owner->order_id
-            : ($owner->license_order_number !== null ? Order::where('number', $owner->license_order_number)->value('id') : null);
+        $orderId = match (true) {
+            $owner instanceof Subscription => $owner->order_id,
+            $owner->license_order_number !== null => Order::where('number', $owner->license_order_number)->value('id'),
+            default => null,
+        };
         $rows = [];
         if ($orderId !== null) {
             foreach (OrderEntitlement::with('entitlement:id,code')->where('order_id', $orderId)->where('quantity', '>', 0)->get() as $extra) {

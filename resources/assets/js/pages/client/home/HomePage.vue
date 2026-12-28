@@ -41,7 +41,8 @@ const GRID = { 1: 'lg:max-w-[440px]', 2: 'lg:max-w-[880px] lg:grid-cols-2', 3: '
 // A link set in Portal branding replaces the card's default page (the store, the contact page, login)
 function card(key, rest, defaults) {
     const url = home[key + '_url']
-    const action = !url ? rest : /^https?:\/\//i.test(url) ? { href: url } : { to: url }
+    let action = rest
+    if (url) action = /^https?:\/\//i.test(url) ? { href: url } : { to: url }
     return { ...rest, to: undefined, ...action, key, icon: home[key + '_icon'] || rest.icon,
              title: home[key + '_title'] || defaults.title, text: home[key + '_text'] || defaults.text }
 }

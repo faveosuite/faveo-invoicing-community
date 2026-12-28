@@ -1,5 +1,5 @@
 <template>
-    <!-- role="status" + hidden text: screen readers hear "Loading…" instead of nothing -->
+    <!-- The status role and the hidden text let screen readers say "Loading…" instead of nothing -->
     <div class="p-0 d-flex justify-content-center" role="status">
         <FulfillingBouncingCircleSpinner :animationDuration="duration" :size="size" :color="color" aria-hidden="true" />
         <span class="visually-hidden">{{ __('message.loading') }}</span>

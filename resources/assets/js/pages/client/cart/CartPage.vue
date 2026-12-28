@@ -26,12 +26,12 @@
         <section class="min-w-0 lg:col-span-2" aria-labelledby="cart-h">
           <h2 id="cart-h" class="sr-only">{{ __('message.cart_your_cart') }}</h2>
           <!-- Said once, after a change that did more than asked (a new plan dropping add-ons) -->
-          <p v-if="cartStore.notice" class="m-0 mb-3 flex items-start gap-2 rounded-md border border-solid border-brand-soft-rule bg-brand-soft px-3 py-2 text-[13px] text-ink-1" role="status">
+          <output v-if="cartStore.notice" class="m-0 mb-3 flex items-start gap-2 rounded-md border border-solid border-brand-soft-rule bg-brand-soft px-3 py-2 text-[13px] text-ink-1">
             <mat-icon icon="fas fa-circle-info" class="mt-0.5 shrink-0 text-portal-header" />
             <span class="flex-1">{{ cartStore.notice }}</span>
             <button type="button" class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ink-3 hover:text-ink-1"
                     :aria-label="__('message.close')" @click="cartStore.notice = null"><mat-icon icon="fas fa-xmark" /></button>
-          </p>
+          </output>
           <ul class="m-0 flex flex-col gap-4 p-0">
             <CartItemRow
               v-for="item in cartStore.items"
@@ -113,7 +113,7 @@ const authStore  = useAuthStore()
 const symbol = computed(() => cartStore.currencySymbol)
 
 // Money comes formatted ("1,000.00"): strip separators before comparing.
-const hasDiscount = computed(() => (parseFloat(String(cartStore.couponDiscount).replace(/,/g, '')) || 0) > 0)
+const hasDiscount = computed(() => (Number.parseFloat(String(cartStore.couponDiscount).replaceAll(',', '')) || 0) > 0)
 
 onMounted(async () => {
     // /pricing?id=… (redirected here) adds a product: the marketing site's pricing cards link here,

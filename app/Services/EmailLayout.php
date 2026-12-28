@@ -22,13 +22,15 @@ final class EmailLayout
 {
     public const STYLES = ['light', 'dark', 'plain', 'custom'];
 
+    private const WHITE = '#ffffff';
+
     /** Colours for each built-in style. */
     private const THEMES = [
-        'light' => ['scheme' => 'light', 'page' => '#f2f5f9', 'card' => '#ffffff', 'border' => '#e2e9f2', 'text' => '#283c54', 'heading' => '#172a41',
+        'light' => ['scheme' => 'light', 'page' => '#f2f5f9', 'card' => self::WHITE, 'border' => '#e2e9f2', 'text' => '#283c54', 'heading' => '#172a41',
             'muted' => '#43546c', 'link' => '#1756a4', 'soft' => '#f3f7fb', 'line' => '#dde6f0', 'head' => '#eaf0f7'],
-        'dark' => ['scheme' => 'dark', 'page' => '#0f1720', 'card' => '#1b2633', 'border' => '#2b3a4b', 'text' => '#d5dde7', 'heading' => '#ffffff',
+        'dark' => ['scheme' => 'dark', 'page' => '#0f1720', 'card' => '#1b2633', 'border' => '#2b3a4b', 'text' => '#d5dde7', 'heading' => self::WHITE,
             'muted' => '#a3b3c5', 'link' => '#8ab8ff', 'soft' => '#233142', 'line' => '#34465a', 'head' => '#2a3a4d'],
-        'plain' => ['scheme' => 'light', 'page' => '#ffffff', 'card' => '#ffffff', 'border' => '#ffffff', 'text' => '#222222', 'heading' => '#111111',
+        'plain' => ['scheme' => 'light', 'page' => self::WHITE, 'card' => self::WHITE, 'border' => self::WHITE, 'text' => '#222222', 'heading' => '#111111',
             'muted' => '#555555', 'link' => '#1756a4', 'soft' => '#f6f6f6', 'line' => '#e5e5e5', 'head' => '#eeeeee'],
     ];
 
@@ -147,7 +149,7 @@ final class EmailLayout
         $luminance = 0.2126 * $red + 0.7152 * $green + 0.0722 * $blue;
 
         // White text like the client panel's buttons; dark text only on a very light brand colour.
-        return $luminance > 0.5 ? '#172a41' : '#ffffff';
+        return $luminance > 0.5 ? '#172a41' : self::WHITE;
     }
 
     private static function phone(Setting $setting): string

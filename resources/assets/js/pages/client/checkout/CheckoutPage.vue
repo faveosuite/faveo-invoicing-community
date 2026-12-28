@@ -36,9 +36,9 @@
                 <dd class="m-0 min-w-0 break-words text-ink-1">{{ row.value }}</dd>
               </template>
             </dl>
-            <p v-if="!cartStore.billing.address.length" class="m-0 mt-3 flex items-start gap-2 text-xs text-ink-3" role="status">
+            <output v-if="!cartStore.billing.address.length" class="m-0 mt-3 flex items-start gap-2 text-xs text-ink-3">
               <mat-icon icon="fas fa-info-circle" class="mt-0.5 shrink-0" />{{ __('message.co_billing_missing') }}
-            </p>
+            </output>
           </section>
 
           <!-- 2. Payment -->
@@ -78,9 +78,9 @@
                   </div></template>
                 </RadioCard>
               </div>
-              <p v-if="selectedFee" class="m-0 mt-3 flex items-start gap-2 text-xs text-ink-3" role="status">
+              <output v-if="selectedFee" class="m-0 mt-3 flex items-start gap-2 text-xs text-ink-3">
                 <mat-icon icon="fas fa-info-circle" class="mt-0.5 shrink-0" />{{ mode === 'invoice' ? __('message.co_fee_included', { fee: selectedFee }) : __('message.co_fee_note', { fee: selectedFee }) }}
-              </p>
+              </output>
             </fieldset>
 
             <div class="mt-4"><alert componentName="payment" /></div>
@@ -400,7 +400,8 @@ watch(invoiceId, async (id) => {
   // Arrived from "Continue to payment" (or the old pay page's link): start paying at once,
   // and take ?pay off so a reload doesn't start it again
   if (route.query.pay === '1' && invoice.value.id && !invError.value) {
-    const { pay: _pay, ...query } = route.query
+    const query = { ...route.query }
+    delete query.pay
     router.replace({ query })
     if (pressed || !useCredit.value) continuePay()
   }

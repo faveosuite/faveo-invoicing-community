@@ -202,7 +202,10 @@ class AgentCountService
                 'product_id' => (int) $order->product,
                 'old_lic_code' => $oldLicense,
             ]);
-            $failure = ($result['status'] ?? null) === 'success' ? null : (json_encode($result) ?: 'unreadable reply');
+            $failure = null;
+            if (($result['status'] ?? null) !== 'success') {
+                $failure = json_encode($result) ?: 'unreadable reply';
+            }
         } catch (Exception $exception) {
             $failure = $exception->getMessage(); // cloud down, 5xx, unreadable reply
         }

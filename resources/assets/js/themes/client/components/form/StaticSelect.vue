@@ -175,7 +175,7 @@ export default {
 
     subString(value){
 
-        return getSubStringValue(value,parseInt(this.strlength))
+        return getSubStringValue(value,Number.parseInt(this.strlength))
     },
   },
 
@@ -184,6 +184,3 @@ export default {
   }
 };
 </script>
-
-<style type="text/css">
-</style>

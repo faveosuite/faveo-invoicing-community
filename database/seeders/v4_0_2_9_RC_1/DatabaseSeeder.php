@@ -643,10 +643,9 @@ class DatabaseSeeder extends Seeder
                 $linked = $this->linkedCodes($rows->pluck('id')->all());
                 $grants = [];
                 foreach ($rows as $row) {
-                    $key = $row->product_id.'|'.$row->plan_id;
-                    $planValues[$key] ??= $service->forPlan((int) $row->product_id, (int) $row->plan_id);
+                    $planValues[$row->plan_id] ??= $service->forPlan((int) $row->plan_id);
                     $notLinked = array_diff($codes->all(), $linked[$row->id] ?? []);
-                    foreach (array_diff_key($planValues[$key], array_flip($notLinked)) as $code => $value) {
+                    foreach (array_diff_key($planValues[$row->plan_id], array_flip($notLinked)) as $code => $value) {
                         $grants[] = $this->grantRow((int) $row->id, (string) $code, Grant::PLAN, match (true) {
                             $value === null => null,
                             is_bool($value) => $value ? '1' : '0',

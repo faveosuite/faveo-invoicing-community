@@ -94,7 +94,10 @@ async function loadIcons() {
     const list = (await import('./fontawesome-icons.json')).default
     words = Object.fromEntries(list)
     // Common icons first (in their own order), then the rest A–Z, with the plain digits and letters last
-    const rank = icon => (COMMON.has(icon) ? 0 : /^fa[srb] fa-[a-z0-9]$/.test(icon) ? 2 : 1)
+    const rank = icon => {
+        if (COMMON.has(icon)) return 0
+        return /^fa[srb] fa-[a-z0-9]$/.test(icon) ? 2 : 1
+    }
     icons.value = list.map(([icon]) => icon).sort((a, b) => rank(a) - rank(b) || (COMMON.has(a) ? COMMON_ORDER.indexOf(a) - COMMON_ORDER.indexOf(b) : 0))
 }
 

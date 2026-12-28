@@ -26,7 +26,8 @@ export function useCartLine(source) {
 // How many add-ons a plan holds, in words: "Plan only" / "Plan + 1 add-on" / "Plan + 3 add-ons".
 export function addonText(item) {
   const n = (item.extras ?? []).filter(e => e.quantity > 0).length
-  return n === 0 ? __('message.cart_plan_only') : n === 1 ? __('message.cart_plan_with_addon') : __('message.cart_plan_with_addons', { count: n })
+  if (n === 0) return __('message.cart_plan_only')
+  return n === 1 ? __('message.cart_plan_with_addon') : __('message.cart_plan_with_addons', { count: n })
 }
 
 // A cart line as the order summary shows it (cart and checkout): name, period line with

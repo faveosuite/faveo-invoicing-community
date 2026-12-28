@@ -120,7 +120,7 @@
                     </div>
 
                     <div class="p-3 overflow-auto" :style="{ height: BODY_HEIGHT }">
-                        <label class="form-label fw-bold small">{{ __('message.order_filter_feature_how') }}</label>
+                        <span class="form-label fw-bold small d-inline-block">{{ __('message.order_filter_feature_how') }}</span>
                         <div class="btn-group btn-group-sm d-flex mb-3" role="group" :aria-label="openItem.label">
                             <button
                                 v-for="o in ops"
@@ -302,11 +302,15 @@ const ops = computed(() => (OPS[openItem.value?.type] ?? OPS.other).map(op => ({
 
 /** A picked row as the editor's choice ("min", "between", "ended"…). */
 function opOf(r, type) {
-    if (type === 'date') return r.has === 'no' ? 'ended' : (r.from || r.till ? 'between' : 'active')
+    if (type === 'date') {
+        if (r.has === 'no') return 'ended'
+        return r.from || r.till ? 'between' : 'active'
+    }
     if (r.has === 'no') return 'no'
     if (type !== 'number') return 'yes'
     if (r.min !== '' && r.max !== '') return 'between'
-    return r.min !== '' ? 'min' : (r.max !== '' ? 'max' : 'yes')
+    if (r.min !== '') return 'min'
+    return r.max === '' ? 'yes' : 'max'
 }
 
 /** Opens a feature's options on a copy of its row; the list stays as it is until Apply. */
@@ -323,16 +327,36 @@ function back() {
     error.value = ''
 }
 
+/** What is wrong with a number draft, or null. */
+function numberProblem(d) {
+    const num = v => v !== '' && v !== null && Number(v) >= 0
+    if (['min', 'between'].includes(d.op) && !num(d.min)) return __('message.order_filter_feature_need_number')
+    if (['max', 'between'].includes(d.op) && !num(d.max)) return __('message.order_filter_feature_need_number')
+    if (d.op === 'between' && Number(d.min) > Number(d.max)) return __('message.order_filter_feature_min_over_max')
+    return null
+}
+
+/** What is wrong with a draft's two days, or null; either may be left open. */
+function daysProblem(d) {
+    if (!d.from && !d.till) return __('message.order_filter_feature_need_date')
+    if (d.from && d.till && d.from > d.till) return __('message.order_filter_feature_dates_order')
+    return null
+}
+
+function draftProblem(d, type) {
+    if (type === 'number') return numberProblem(d)
+    return type === 'date' && d.op === 'between' ? daysProblem(d) : null
+}
+
 /** Checks the draft and saves it as the row: only the values its choice uses. */
 function apply() {
     const d = draft.value
     const type = openItem.value.type
-    const num = v => v !== '' && v !== null && Number(v) >= 0
-    if (type === 'number' && ['min', 'between'].includes(d.op) && !num(d.min)) return (error.value = __('message.order_filter_feature_need_number'))
-    if (type === 'number' && ['max', 'between'].includes(d.op) && !num(d.max)) return (error.value = __('message.order_filter_feature_need_number'))
-    if (type === 'number' && d.op === 'between' && Number(d.min) > Number(d.max)) return (error.value = __('message.order_filter_feature_min_over_max'))
-    if (type === 'date' && d.op === 'between' && !d.from && !d.till) return (error.value = __('message.order_filter_feature_need_date'))
-    if (type === 'date' && d.op === 'between' && d.from && d.till && d.from > d.till) return (error.value = __('message.order_filter_feature_dates_order'))
+    const problem = draftProblem(d, type)
+    if (problem !== null) {
+        error.value = problem
+        return
+    }
 
     const saved = { ...blank(d.code), has: ['no', 'ended'].includes(d.op) ? 'no' : 'yes' }
     if (type === 'number' && ['min', 'between'].includes(d.op)) saved.min = String(d.min)
@@ -366,15 +390,18 @@ function close() {
     toggleButton.value?.click()
 }
 
+/** A number row's bounds, or nothing when it has none. */
+function numberText(r) {
+    if (r.min !== '' && r.max !== '') return `${r.min} – ${r.max}`
+    if (r.min !== '') return `≥ ${r.min}`
+    return r.max === '' ? '' : `≤ ${r.max}`
+}
+
 /** Short text for a row, by type: "Don't have it", "6 – 20", "pro / basic", "“west”", "ends …"; nothing for plain "have it". */
 function matchText(r) {
     const type = props.items.find(i => i.code === r.code)?.type
     if (r.has === 'no') return __(type === 'date' ? 'message.order_filter_feature_ended' : 'message.order_filter_feature_no')
-    if (type === 'number') {
-        if (r.min !== '' && r.max !== '') return `${r.min} – ${r.max}`
-        if (r.min !== '') return `≥ ${r.min}`
-        return r.max !== '' ? `≤ ${r.max}` : ''
-    }
+    if (type === 'number') return numberText(r)
     if (type === 'select') return (r.in ?? []).join(' / ')
     if (type === 'text') return r.contains ? `“${r.contains}”` : ''
     if (type === 'date' && (r.from || r.till)) return `${__('message.order_filter_feature_ends_short')} ${r.from || '…'} – ${r.till || '…'}`

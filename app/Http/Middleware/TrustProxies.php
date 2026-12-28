@@ -13,7 +13,7 @@ class TrustProxies extends Middleware
      * Loopback + private ranges: trusted when TRUSTED_PROXIES is unset. Nobody on the
      * internet connects from these, so the forwarded headers can't be faked through them.
      */
-    private const array DEFAULT_PROXIES = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'];
+    private const array DEFAULT_PROXIES = ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']; // NOSONAR - the standard private network ranges
 
     /**
      * The headers that should be used to detect proxies. Not X-Forwarded-Host: a proxy that passes a

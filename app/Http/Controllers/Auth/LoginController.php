@@ -320,7 +320,7 @@ class LoginController extends BaseAuthController
 
     private static function accountLimitKey(string $login): string
     {
-        return 'login-account:'.md5(strtolower(trim($login)));
+        return 'login-account:'.md5(strtolower(trim($login))); // NOSONAR - names a rate-limit key, protects nothing
     }
 
     private function clearRateLimit(string $context, User $user): void

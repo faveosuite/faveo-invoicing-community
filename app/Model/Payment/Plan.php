@@ -212,6 +212,7 @@ class Plan extends BaseModel
         // A plan with no period and no days (a service sold per issue) is a one-time buy too
         $oneTime = $this->isOneTime();
         $free = $price == 0;
+        $onOffer = $offerPct > 0 && ! $free;
         $months = intdiv((int) ($this->periods->first()->days ?? $this->days), 30);
         $money = fn (float $v): string => currencyFormat($v, $currency, includeSymbol: false);
 
@@ -222,13 +223,10 @@ class Plan extends BaseModel
             'term_order' => $oneTime ? PHP_INT_MAX : (int) ($this->periods->first()->days ?? $this->days),
             'price_raw' => $price,
             'price' => $free ? null : $money($price),
-            'original' => $offerPct > 0 && ! $free ? $money($list) : null,
-            'original_raw' => $offerPct > 0 && ! $free ? $list : null,
+            'original' => $onOffer ? $money($list) : null,
+            'original_raw' => $onOffer ? $list : null,
             'offer_pct' => $free ? 0 : $offerPct,
-            // Only when it renews at a different price: a one-time or free plan doesn't renew, and
-            // "renews at" the price just paid says nothing. ponytail: within 1 unit counts as the
-            // same, as admins round renewal prices (8,324 against 8,323.20 after a 10% offer).
-            'renew' => $oneTime || $free || $renew == 0 || abs($renew - $price) < 1 ? null : $money($renew),
+            'renew' => $this->renewsAtAnotherPrice($price, $renew) ? $money($renew) : null,
             // Longer terms also show what that comes to a month
             'per_month' => $perMonth = ! $oneTime && ! $free && $months > 1 ? $money($price / $months) : null,
             'original_per_month' => $perMonth !== null && $offerPct > 0 ? $money($list / $months) : null,
@@ -238,6 +236,16 @@ class Plan extends BaseModel
             // The admin's note on this price ("Billed yearly"), shown under it on the store card
             'note' => $row->price_description ?: null,
         ];
+    }
+
+    /**
+     * Whether to tell the buyer what it renews at: a one-time or free plan doesn't renew, and
+     * "renews at" the price just paid says nothing. ponytail: within 1 unit counts as the
+     * same, as admins round renewal prices (8,324 against 8,323.20 after a 10% offer).
+     */
+    private function renewsAtAnotherPrice(float $price, float $renew): bool
+    {
+        return ! $this->isOneTime() && $price != 0 && $renew != 0 && abs($renew - $price) >= 1;
     }
 
     /**

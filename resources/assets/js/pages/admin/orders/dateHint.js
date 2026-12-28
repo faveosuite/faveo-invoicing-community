@@ -6,7 +6,7 @@ const DAY = 24 * 60 * 60 * 1000
  */
 export function dateHint(d) {
     if (!d.ends_at) return null
-    const days = Math.ceil((new Date(`${d.ends_at}T23:59:59`) - new Date()) / DAY)
+    const days = Math.ceil((new Date(`${d.ends_at}T23:59:59`) - Date.now()) / DAY)
     if (days < 0) return { text: __('message.order_date_ended'), class: 'text-danger fw-semibold' }
     const text = days === 1 ? __('message.order_date_in_one_day') : __('message.order_date_in_days', { days })
     if (days <= 30) return { text, class: 'text-warning-emphasis' }

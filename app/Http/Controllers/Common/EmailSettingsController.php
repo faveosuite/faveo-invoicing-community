@@ -119,7 +119,7 @@ class EmailSettingsController extends Controller
             'email_brand_color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'email_footer_text' => ['nullable', 'string', 'max:500'],
             // the custom style needs {{body}}, or every customer email would lose its message
-            'email_custom_layout' => ['nullable', 'string', 'required_if:email_style,custom', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+            'email_custom_layout' => ['nullable', 'string', 'required_if:email_style,custom', function (string $attribute, mixed $value, \Closure $fail) use ($request): void { // NOSONAR - Laravel passes the attribute first to every rule
                 if ($request->input('email_style') === 'custom' && ! str_contains((string) $value, '{{body}}')) {
                     $fail(__('message.email_custom_layout_needs_body'));
                 }

@@ -27,7 +27,7 @@ class DownloadStartedCookie
             $disposition = HeaderUtils::combine(HeaderUtils::split((string) $response->headers->get('Content-Disposition'), ';='));
             $name = is_string($disposition['filename'] ?? null) ? $disposition['filename'] : '';
 
-            $response->headers->setCookie(Cookie::create('download_'.$id, $name, now()->addMinutes(2), '/', null, $request->isSecure(), false, false, Cookie::SAMESITE_LAX));
+            $response->headers->setCookie(Cookie::create('download_'.$id, $name, now()->addMinutes(2), '/', null, $request->isSecure(), false, false, Cookie::SAMESITE_LAX)); // NOSONAR - the download tray's script has to read this cookie; it holds only a file name
         }
 
         return $response;

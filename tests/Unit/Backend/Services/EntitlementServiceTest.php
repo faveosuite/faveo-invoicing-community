@@ -58,7 +58,7 @@ class EntitlementServiceTest extends DBTestCase
 
         $this->assertSame(
             ['sla' => true, 'region' => 'EU', 'storage' => null, 'agents' => 5], // an empty number is unlimited
-            $this->service->forPlan($this->product->id, $plan->id),
+            $this->service->forPlan($plan->id),
         );
     }
 
@@ -305,7 +305,7 @@ class EntitlementServiceTest extends DBTestCase
 
         $ends = $this->service->dateEnds($plan->id, 'purchase', '2027-11-19 10:00:00');
         $this->assertSame(['support' => '2027-02-17', 'priority_sla' => '2027-03-31'], $ends);
-        $this->assertArrayNotHasKey('support', $this->service->forPlan($this->product->id, $plan->id)); // dates aren't plan values
+        $this->assertArrayNotHasKey('support', $this->service->forPlan($plan->id)); // dates aren't plan values
 
         $license = $this->license(999006);
         $this->service->writeDates($license, $ends);
@@ -396,9 +396,9 @@ class EntitlementServiceTest extends DBTestCase
 
     public function test_for_plan_gives_agents_only_to_per_agent_plans(): void
     {
-        $this->assertSame(['agents' => 5], $this->service->forPlan($this->product->id, $this->agentsPlan('5')->id));
-        $this->assertSame(['agents' => null], $this->service->forPlan($this->product->id, $this->agentsPlan(null)->id));
-        $this->assertArrayNotHasKey('agents', $this->service->forPlan($this->product->id, $this->agentsPlan(false)->id));
+        $this->assertSame(['agents' => 5], $this->service->forPlan($this->agentsPlan('5')->id));
+        $this->assertSame(['agents' => null], $this->service->forPlan($this->agentsPlan(null)->id));
+        $this->assertArrayNotHasKey('agents', $this->service->forPlan($this->agentsPlan(false)->id));
     }
 
     public function test_the_customer_list_says_what_each_feature_is_and_where_it_comes_from(): void

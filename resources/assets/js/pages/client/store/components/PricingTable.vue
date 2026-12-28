@@ -82,7 +82,7 @@ function slide(dir) {
     const el = track.value
     const card = el?.firstElementChild
     if (!card) return
-    const gap = parseFloat(getComputedStyle(el).columnGap) || 0
+    const gap = Number.parseFloat(getComputedStyle(el).columnGap) || 0
     el.scrollBy({ left: (isRtl() ? -dir : dir) * (card.offsetWidth + gap) }) // smooth via CSS, off under reduced motion
 }
 watch(() => props.products, () => nextTick(() => { track.value?.scrollTo({ left: 0 }); updateNav() }))

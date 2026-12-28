@@ -168,7 +168,11 @@ class ProductController extends BaseProductController
                 'name' => $product->name,
                 'image' => $product->image,
                 'group' => $product->groupRelation?->name,
-                'kind' => in_array($product->id, $cloud) ? 'cloud' : ($product->issues_license ? 'self_hosted' : 'service'),
+                'kind' => match (true) {
+                    in_array($product->id, $cloud) => 'cloud',
+                    (bool) $product->issues_license => 'self_hosted',
+                    default => 'service',
+                },
                 'hidden' => (bool) $product->hidden,
                 'product_sku' => $product->product_sku,
                 'action' => [

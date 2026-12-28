@@ -83,6 +83,8 @@ class BillingSubscriptionController extends Controller
         $open = Invoice::where('subscription_id', $sub->id)->where('billing_reason', 'renewal')->whereIn('status', ['pending', 'partially paid'])->oldest('due_date')->first();
         $attempt = $open !== null ? PaymentAttempt::where('payable_type', Invoice::class)->where('payable_id', $open->id)->whereNotNull('trigger')->latest('id')->first() : null;
         $live = in_array($sub->billing_status, [BillingStatus::Active, BillingStatus::PastDue, BillingStatus::Suspended], true);
+        $lastAttempt = $attempt !== null ? ['outcome' => $attempt->outcome, 'next_retry_at' => $attempt->next_retry_at?->toDateTimeString(),
+            'needs_approval' => $attempt->outcome === 'requires_action'] : null;
 
         return [
             'status' => $sub->billing_status->value,
@@ -102,8 +104,7 @@ class BillingSubscriptionController extends Controller
                 // While a charge on the saved method may still take the money, paying again would charge twice.
                 // One that waits for approval is stopped first when the customer pays here (InvoicePaymentService).
                 'can_pay' => $attempt?->outcome === 'requires_action' || ! ($attempt?->blocksNewCharge() ?? false),
-                'last_attempt' => $attempt !== null ? ['outcome' => $attempt->outcome, 'next_retry_at' => $attempt->next_retry_at?->toDateTimeString(),
-                    'needs_approval' => $attempt->outcome === 'requires_action'] : null,
+                'last_attempt' => $lastAttempt,
             ] : null,
             'can' => [
                 // One switch: off = we stop charging and it expires unless paid; on again = renews (and undoes an earlier cancel).

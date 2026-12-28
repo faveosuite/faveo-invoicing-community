@@ -107,4 +107,49 @@ class PluginFeaturesTest extends LicenseTestCase
         $feature->prices()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'unit_price' => 5]);
         $this->assertContains($plugin->id, EntitlementService::productPluginIds($product->id));
     }
+
+    #[Test]
+    public function the_check_says_what_each_license_lost_and_gained(): void
+    {
+        $license = $this->createLicense();
+        $granted = $this->createProduct(['product_type' => 'addon', 'product_sku' => 'GAIN-'.uniqid()]);
+        $missing = $this->createProduct(['product_type' => 'addon', 'product_sku' => 'LOST-'.uniqid()]);
+        $noFeature = $this->createProduct();
+        DB::table('products')->where('id', $noFeature->id)->update(['unlocks_entitlement_id' => null]);
+        $this->grantPlugin($license, $granted);
+        LicensePlugin::where('license_id', $license->id)->delete();
+        foreach ([$missing, $noFeature] as $plugin) {
+            LicensePlugin::create(['license_id' => $license->id, 'product_id' => $plugin->id]);
+        }
+
+        $name = "license {$license->id} ({$license->license_code})";
+        $this->artisan('license:check-grants', ['--show' => 1000])
+            ->expectsOutputToContain("{$name}: plugin {$missing->id} feature {$missing->fresh()->unlocksEntitlement->code} not granted")
+            ->expectsOutputToContain("{$name}: plugin {$noFeature->id} has no feature")
+            ->expectsOutputToContain("{$name}: {$granted->fresh()->unlocksEntitlement->code} granted, no link")
+            ->assertFailed();
+    }
+
+    #[Test]
+    public function a_plugin_with_its_own_license_on_the_same_website_is_on(): void
+    {
+        $license = $this->createLicense();
+        $plugin = $this->createProduct(['product_type' => 'addon', 'product_sku' => 'OWN-'.uniqid()]);
+        $end = now()->addMonth()->toDateString();
+        $own = $this->createLicense(['product_id' => $plugin->id, 'user_id' => $license->user_id, 'license_expire_date' => $end]);
+        $this->createInstallation(['license' => $license]);
+        $this->createInstallation(['license' => $own]);
+
+        $feature = $plugin->fresh()->unlocksEntitlement;
+        $feature->update(['is_active' => false]); // archived, but still on for who has it
+        $service = new EntitlementService;
+        $row = collect($service->rows($license))->first(fn (array $row): bool => $row['item']->is($feature));
+        unset($row['item']);
+
+        $this->assertSame([
+            'plan' => false, 'in_plan' => false, 'extra' => 0, 'overridden' => false, 'override' => null, 'until' => null,
+            'value' => true, 'locked' => false, 'plugin' => true, 'plugin_until' => $end,
+        ], $row);
+        $this->assertSame([$feature->code => $end], $service->payload($license)['ends']);
+    }
 }

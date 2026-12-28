@@ -22,7 +22,7 @@
                 <p class="pp-view-help mb-0 ms-auto"><i class="fas fa-circle-info me-1" aria-hidden="true"></i>{{ now.help }}</p>
             </div>
 
-            <div class="pp-scroll" tabindex="0" role="region" aria-labelledby="prices-heading">
+            <section class="pp-scroll" tabindex="0" aria-labelledby="prices-heading">
                 <table class="pp-table pp-prices" :style="{ '--cols': currencies.length }">
                     <thead>
                         <tr>
@@ -53,7 +53,7 @@
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </section>
         </template>
 
         <!-- Nothing on sale yet -->

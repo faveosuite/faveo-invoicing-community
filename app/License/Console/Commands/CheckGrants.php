@@ -8,6 +8,7 @@ use App\License\Models\License;
 use App\Model\Product\Grant;
 use App\Services\EntitlementService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -46,17 +47,8 @@ class CheckGrants extends Command
                     continue;
                 }
                 $granted = array_keys(array_filter($service->resolve($license), fn ($value): bool => $value === true));
-                foreach ($linked as $pluginId) {
-                    $code = $features[$pluginId] ?? null;
-                    if ($code === null || ! in_array($code, $granted, true)) {
-                        $lost[] = "license {$license->id} ({$license->license_code}): plugin {$pluginId} ".($code === null ? 'has no feature' : "feature {$code} not granted");
-                    }
-                }
-                foreach (array_intersect($granted, $features->all()) as $code) {
-                    if (! in_array($pluginOf[$code], $linked)) {
-                        $gained[] = "license {$license->id} ({$license->license_code}): {$code} granted, no link";
-                    }
-                }
+                array_push($lost, ...$this->lost($license, $linked, $granted, $features));
+                array_push($gained, ...$this->gained($license, $linked, $granted, $pluginOf));
             }
         });
 
@@ -65,6 +57,47 @@ class CheckGrants extends Command
         $this->report('Gained (review)', $gained, $show, 'warn');
 
         return $lost === [] ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * The linked plugins whose feature the license doesn't have.
+     *
+     * @param  array<int, mixed>  $linked  plugin product ids
+     * @param  list<string>  $granted  feature codes that are on
+     * @param  Collection<int, string>  $features  plugin product id => its feature code
+     * @return list<string>
+     */
+    private function lost(License $license, array $linked, array $granted, Collection $features): array
+    {
+        $lines = [];
+        foreach ($linked as $pluginId) {
+            $code = $features[$pluginId] ?? null;
+            if ($code === null || ! in_array($code, $granted, true)) {
+                $lines[] = "license {$license->id} ({$license->license_code}): plugin {$pluginId} ".($code === null ? 'has no feature' : "feature {$code} not granted");
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The plugin features the license has without a link.
+     *
+     * @param  array<int, mixed>  $linked  plugin product ids
+     * @param  list<string>  $granted  feature codes that are on
+     * @param  Collection<string, int>  $pluginOf  feature code => its plugin product id
+     * @return list<string>
+     */
+    private function gained(License $license, array $linked, array $granted, Collection $pluginOf): array
+    {
+        $lines = [];
+        foreach (array_intersect($granted, $pluginOf->keys()->all()) as $code) {
+            if (! in_array($pluginOf[$code], $linked)) {
+                $lines[] = "license {$license->id} ({$license->license_code}): {$code} granted, no link";
+            }
+        }
+
+        return $lines;
     }
 
     /** @param list<string> $lines */

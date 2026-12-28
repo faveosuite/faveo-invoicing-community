@@ -12,6 +12,7 @@ use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\DateRules;
 use App\Services\EntitlementService;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,8 +28,10 @@ use Illuminate\Validation\ValidationException;
  * still saved as its own plan: the same features on every one, each with its own add-on prices
  * and date rules. The free trial gets the included features only, with its own agent count.
  */
-class ProductPricingController extends Controller
+class ProductPricingController extends Controller // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
+    private const string NOT_NEGATIVE = 'min:0';
+
     public function __construct(private readonly EntitlementService $service)
     {
     }
@@ -145,30 +148,16 @@ class ProductPricingController extends Controller
             ->orWhereIn('id', DB::table('plan_entitlements')->whereIn('plan_id', $plans->modelKeys())->select('entitlement_id')))
             ->inCategoryOrder()->get();
 
+        $amount = fn (mixed $value): ?float => $value === null ? null : (float) $value;
         $termPrices = fn (Plan $plan, int $entitlementId): array => ($prices[$plan->id][$entitlementId] ?? collect())
             ->mapWithKeys(fn ($p): array => [$p->currency => [
                 'unit_price' => (float) $p->unit_price,
-                'renew_price' => $p->renew_price === null ? null : (float) $p->renew_price,
-                'offer_percent' => $p->offer_percent === null ? null : (float) $p->offer_percent,
+                'renew_price' => $amount($p->renew_price),
+                'offer_percent' => $amount($p->offer_percent),
             ]])->all();
 
-        $features = $catalog->where('type', '!=', 'date')->map(function (Entitlement $item) use ($plans, $paid, $included, $onTrial, $termPrices, $on): array {
-            $sold = $paid->contains(fn (Plan $p): bool => $termPrices($p, $item->id) !== []);
-
-            return [
-                ...$item->only(['id', 'code', 'category', 'label', 'description', 'type', 'options', 'default_value', 'is_active']),
-                'mode' => $included->has($item->id) ? 'included' : ($sold ? 'optional' : ($onTrial->has($item->id) ? 'included' : 'none')),
-                'value' => $included->has($item->id) ? $included->get($item->id) : $onTrial->get($item->id),
-                'sellable' => in_array($item->type, ['boolean', 'number'], strict: true),
-                // One entry per billing option, in the order of `terms`
-                'prices' => $plans->map(fn (Plan $p): array => $p->is_trial ? [] : $termPrices($p, $item->id))->values(),
-                // What each option does with it, in the order of `terms`, the trial too (it sells nothing: included or none)
-                'terms' => $plans->map(fn (Plan $p): array => [
-                    'mode' => $on($p)->has($item->id) ? 'included' : ($termPrices($p, $item->id) !== [] ? 'optional' : 'none'),
-                    'value' => $on($p)->get($item->id),
-                ])->values(),
-            ];
-        })->values();
+        $features = $catalog->where('type', '!=', 'date')
+            ->map(fn (Entitlement $item): array => $this->featureData($item, $plans, $included, $onTrial, $termPrices, $on))->values();
 
         $dateFeatures = $catalog->where('type', 'date')->values();
         $dateIds = $dateFeatures->modelKeys();
@@ -213,6 +202,44 @@ class ProductPricingController extends Controller
     }
 
     /**
+     * One feature as the editor shows it: how the product offers it, and what each billing option does with it.
+     *
+     * @param  Collection<int, Plan>  $plans
+     * @param  \Illuminate\Support\Collection<int, mixed>  $included  what the paid options include: feature id => value
+     * @param  \Illuminate\Support\Collection<int, mixed>  $onTrial  what the trial includes: feature id => value
+     * @param  Closure(Plan, int): array<string, array<string, float|null>>  $termPrices  an option's prices for a feature id
+     * @param  Closure(Plan): \Illuminate\Support\Collection<int, mixed>  $on  what an option includes
+     * @return array<string, mixed>
+     */
+    private function featureData(Entitlement $item, Collection $plans, \Illuminate\Support\Collection $included, \Illuminate\Support\Collection $onTrial, Closure $termPrices, Closure $on): array
+    {
+        $sold = $plans->where('is_trial', false)->contains(fn (Plan $p): bool => $termPrices($p, $item->id) !== []);
+
+        return [
+            ...$item->only(['id', 'code', 'category', 'label', 'description', 'type', 'options', 'default_value', 'is_active']),
+            'mode' => match (true) {
+                $included->has($item->id) => 'included',
+                $sold => 'optional',
+                $onTrial->has($item->id) => 'included',
+                default => 'none',
+            },
+            'value' => $included->has($item->id) ? $included->get($item->id) : $onTrial->get($item->id),
+            'sellable' => in_array($item->type, ['boolean', 'number'], strict: true),
+            // One entry per billing option, in the order of `terms`
+            'prices' => $plans->map(fn (Plan $p): array => $p->is_trial ? [] : $termPrices($p, $item->id))->values(),
+            // What each option does with it, in the order of `terms`, the trial too (it sells nothing: included or none)
+            'terms' => $plans->map(fn (Plan $p): array => [
+                'mode' => match (true) {
+                    $on($p)->has($item->id) => 'included',
+                    $termPrices($p, $item->id) !== [] => 'optional',
+                    default => 'none',
+                },
+                'value' => $on($p)->get($item->id),
+            ])->values(),
+        ];
+    }
+
+    /**
      * What would trip a customer up: nothing for sale, an option without a price in one of the
      * product's currencies, an add-on with no price on an option it's sold with.
      *
@@ -253,7 +280,7 @@ class ProductPricingController extends Controller
      */
     private function validated(Request $request, Product $product): array
     {
-        $money = ['nullable', 'integer', 'min:0', 'max:10000000'];
+        $money = ['nullable', 'integer', self::NOT_NEGATIVE, 'max:10000000'];
         /** @var array{currencies: list<string>, terms: list<array<string, mixed>>, features: list<array<string, mixed>>} $data */
         $data = $request->validate([
             'currencies' => ['required', 'array', 'min:1'],
@@ -262,7 +289,7 @@ class ProductPricingController extends Controller
             'terms.*.id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('product', $product->id)],
             'terms.*.is_trial' => ['required', 'boolean'],
             'terms.*.period_id' => ['nullable', 'integer', Rule::exists('periods', 'id')],
-            'terms.*.days' => ['nullable', 'integer', 'min:0', 'max:365'], // a trial that is on needs at least 1, checked below
+            'terms.*.days' => ['nullable', 'integer', self::NOT_NEGATIVE, 'max:365'], // a trial that is on needs at least 1, checked below
             'terms.*.status' => ['required', 'boolean'],
             'terms.*.price_description' => ['nullable', 'string', 'max:255'],
             'terms.*.prices' => ['sometimes', 'array'],
@@ -276,7 +303,7 @@ class ProductPricingController extends Controller
             'features.*.value' => ['nullable'],
             'features.*.prices' => ['sometimes', 'array'],
             // Per billing option, per currency: an add-on's price or an extra unit's
-            'features.*.prices.*.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+            'features.*.prices.*.*.unit_price' => ['nullable', 'numeric', self::NOT_NEGATIVE, 'max:10000000'],
             // Per billing option, in the order of `terms`: { mode, value }; absent = the feature's own mode and value
             'features.*.terms' => ['sometimes', 'array'],
             'features.*.terms.*.mode' => ['nullable', Rule::in(['none', 'included', 'optional'])],
@@ -306,8 +333,21 @@ class ProductPricingController extends Controller
         if ($terms->contains(fn ($t): bool => ! $t['is_trial'] && empty($t['period_id']) && empty($t['id']))) {
             throw ValidationException::withMessages(['terms' => __('message.pricing_term_required')]);
         }
-        // An option on sale needs a price in every currency (its renewal price defaults to it); a trial is free.
-        // Every gap is said, each on its own price box.
+        $this->checkFeatures($data, $this->missingPrices($terms, $data['currencies']));
+
+        return $data;
+    }
+
+    /**
+     * An option on sale needs a price in every currency (its renewal price defaults to it); a trial is free.
+     * Every gap is said, each on its own price box.
+     *
+     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $terms
+     * @param  list<string>  $currencies
+     * @return array<string, string>
+     */
+    private function missingPrices(\Illuminate\Support\Collection $terms, array $currencies): array
+    {
         $errors = [];
         foreach ($terms as $i => $term) {
             if (! $term['status']) {
@@ -320,16 +360,14 @@ class ProductPricingController extends Controller
 
                 continue;
             }
-            foreach ($data['currencies'] as $currency) {
+            foreach ($currencies as $currency) {
                 if (($term['prices'][$currency]['add_price'] ?? null) === null) {
                     $errors["terms.$i.prices.$currency.add_price"] = __('message.pricing_price_required', ['term' => $this->termNameOf($term), 'currency' => $currency]);
                 }
             }
         }
 
-        $this->checkFeatures($data, $errors);
-
-        return $data;
+        return $errors;
     }
 
     /**
@@ -351,24 +389,7 @@ class ProductPricingController extends Controller
                 continue;
             }
             foreach ($data['terms'] as $j => $term) {
-                $own = $feature['terms'][$j] ?? null;
-                $mode = $own['mode'] ?? $feature['mode'];
-                $value = $own !== null ? ($own['value'] ?? null) : ($feature['value'] ?? null);
-                $name = $term['is_trial'] ? __('message.pricing_free_trial') : $this->termNameOf($term);
-                if ($mode === 'included') {
-                    $clean = $item->normalize($value);
-                    if ($clean === false || ($item->id === $agentsId && $clean !== null && (int) $clean > 9999)) {
-                        $errors["features.$i.terms.$j.value"] = __('message.pricing_bad_value', ['feature' => $item->label, 'term' => $name]);
-                    }
-                }
-                // An add-on on sale is bought in every currency, so each needs its price (the trial sells nothing)
-                if ($mode === 'optional' && ! $term['is_trial'] && $term['status'] && $item->id !== $agentsId) {
-                    $priced = EntitlementService::pricesFrom((array) ($feature['prices'][$j] ?? []));
-                    $gap = array_values(array_diff($data['currencies'], array_keys($priced)));
-                    if ($gap !== []) {
-                        $errors["features.$i.prices.$j.{$gap[0]}.unit_price"] = __('message.pricing_addon_price_required', ['feature' => $item->label, 'term' => $name, 'currencies' => implode(', ', $gap)]);
-                    }
-                }
+                $errors = [...$errors, ...$this->featureErrors($item, $i, $feature, $j, $term, $data['currencies'], $item->id === $agentsId)];
             }
         }
         foreach ($data['terms'] as $j => $term) {
@@ -381,6 +402,39 @@ class ProductPricingController extends Controller
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * What is wrong with feature $i on billing option $j: a value that doesn't fit, or an add-on without a price.
+     *
+     * @param  array<string, mixed>  $feature
+     * @param  array<string, mixed>  $term
+     * @param  list<string>  $currencies
+     * @return array<string, string>
+     */
+    private function featureErrors(Entitlement $item, int|string $i, array $feature, int|string $j, array $term, array $currencies, bool $isAgents): array
+    {
+        $errors = [];
+        $own = $feature['terms'][$j] ?? null;
+        $mode = $own['mode'] ?? $feature['mode'];
+        $value = $own !== null ? ($own['value'] ?? null) : ($feature['value'] ?? null);
+        $name = $term['is_trial'] ? __('message.pricing_free_trial') : $this->termNameOf($term);
+        if ($mode === 'included') {
+            $clean = $item->normalize($value);
+            if ($clean === false || ($isAgents && $clean !== null && (int) $clean > 9999)) {
+                $errors["features.$i.terms.$j.value"] = __('message.pricing_bad_value', ['feature' => $item->label, 'term' => $name]);
+            }
+        }
+        // An add-on on sale is bought in every currency, so each needs its price (the trial sells nothing)
+        if ($mode === 'optional' && ! $term['is_trial'] && $term['status'] && ! $isAgents) {
+            $priced = EntitlementService::pricesFrom((array) ($feature['prices'][$j] ?? []));
+            $gap = array_values(array_diff($currencies, array_keys($priced)));
+            if ($gap !== []) {
+                $errors["features.$i.prices.$j.{$gap[0]}.unit_price"] = __('message.pricing_addon_price_required', ['feature' => $item->label, 'term' => $name, 'currencies' => implode(', ', $gap)]);
+            }
+        }
+
+        return $errors;
     }
 
     /**
@@ -484,16 +538,7 @@ class ProductPricingController extends Controller
             if (! $item || $item->type === 'date') {
                 continue;
             }
-            $trial = (bool) $term['is_trial'];
-            // Each option, the trial too, may set the feature its own way; a feature taken off the product is off everywhere
-            $own = $feature['mode'] !== 'none' ? ($feature['terms'][$index] ?? null) : null;
-            $mode = $own['mode'] ?? $feature['mode'];
-            // The trial sells nothing: an add-on isn't on it
-            if ($trial && $mode === 'optional') {
-                $mode = 'none';
-            }
-            $value = $own !== null ? ($own['value'] ?? null) : ($feature['value'] ?? null);
-            $rows[] = ['id' => $item->id, 'mode' => $mode, 'value' => $value, 'prices' => $trial ? [] : (array) ($feature['prices'][$index] ?? [])];
+            $rows[] = $this->featureRow($item, $feature, $index, (bool) $term['is_trial']);
         }
         foreach ((array) ($term['dates'] ?? []) as $id => $rule) {
             $rows[] = ['id' => (int) $id, 'mode' => $rule ? 'included' : 'none', 'value' => $rule, 'prices' => []];
@@ -505,6 +550,26 @@ class ProductPricingController extends Controller
         }
 
         return $rows;
+    }
+
+    /**
+     * One feature's row for one billing option ({@see featureRows()}).
+     *
+     * @param  array<string, mixed>  $feature
+     * @return array<string, mixed>
+     */
+    private function featureRow(Entitlement $item, array $feature, int $index, bool $trial): array
+    {
+        // Each option, the trial too, may set the feature its own way; a feature taken off the product is off everywhere
+        $own = $feature['mode'] !== 'none' ? ($feature['terms'][$index] ?? null) : null;
+        $mode = $own['mode'] ?? $feature['mode'];
+        // The trial sells nothing: an add-on isn't on it
+        if ($trial && $mode === 'optional') {
+            $mode = 'none';
+        }
+        $value = $own !== null ? ($own['value'] ?? null) : ($feature['value'] ?? null);
+
+        return ['id' => $item->id, 'mode' => $mode, 'value' => $value, 'prices' => $trial ? [] : (array) ($feature['prices'][$index] ?? [])];
     }
 
     /**

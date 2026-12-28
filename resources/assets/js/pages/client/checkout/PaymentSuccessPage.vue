@@ -14,11 +14,11 @@
           <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         </span>
         <h1 class="m-0 mt-6 mb-2 text-[26px] leading-8 font-bold text-balance text-ink-1">{{ __('message.co_paid_title') }}</h1>
-        <p class="m-0 text-[16px] text-pretty text-ink-2" role="status">
+        <output class="m-0 block text-[16px] text-pretty text-ink-2">
           {{ paymentMethod
             ? __('message.co_paid_line', { amount: symbol + invoice.grand_total, method: paymentMethod, date: formatDate(invoice.date) })
             : __('message.co_paid_line_plain', { amount: symbol + invoice.grand_total, date: formatDate(invoice.date) }) }}
-        </p>
+        </output>
       </header>
 
       <alert componentName="payment-success-download" />
@@ -125,7 +125,7 @@ const symbol = ref('')
 const summary = ref({})
 
 // Money comes formatted ("1,000.00"): strip separators before comparing.
-const toNumber = v => parseFloat(String(v).replace(/,/g, '')) || 0
+const toNumber = v => Number.parseFloat(String(v).replaceAll(',', '')) || 0
 
 const h2 = 'client-card-title'
 const LINKS = [

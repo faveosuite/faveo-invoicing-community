@@ -240,6 +240,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
     {
         $country = (string) ($user->country ?? '');
         $state = (string) ($user->state ?? '');
+        $stateName = null;
+        if ($state !== '' && $country !== '') {
+            $stateName = getStateByCode($country, $state)['name'] ?: $state;
+        }
 
         return [
             'name' => trim(($user->first_name ?? '').' '.($user->last_name ?? '')),
@@ -247,7 +251,7 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             'email' => $user->email ?? null,
             'address' => array_values(array_filter([
                 $user->address ?? null,
-                implode(', ', array_filter([$user->town ?? null, $state !== '' && $country !== '' ? (getStateByCode($country, $state)['name'] ?: $state) : null, $user->zip ?? null])),
+                implode(', ', array_filter([$user->town ?? null, $stateName, $user->zip ?? null])),
                 $country !== '' ? (getCountryByCode($country) ?? $country) : null,
             ])),
             'gstin' => $user->gstin ?: null,

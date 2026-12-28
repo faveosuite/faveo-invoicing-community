@@ -10,7 +10,7 @@
 </template>
 
 <script>
-import { reactive } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 
 // Shared by every <AppAlert> (plain <script> runs once, <script setup> runs per instance).
 // Several with the same name can be mounted at once (a page and a modal on it): only the
@@ -22,7 +22,6 @@ const nextUid = () => ++uidCounter
 </script>
 
 <script setup>
-import { computed, ref, watch, nextTick, onUnmounted } from 'vue'
 import { useAlertStore } from '@/core/stores/alert.js'
 import { __ } from '@/plugins/i18n'
 import { sanitizeAlertHtml } from '@/themes/client/helpers/sanitizeAlertHtml'

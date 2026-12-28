@@ -17,12 +17,12 @@
 
       <div class="grid items-start gap-6 lg:grid-cols-12">
         <!-- Message form, or the "sent" note in its place -->
-        <section class="client-panel-card lg:col-span-7" aria-labelledby="contact-form-h">
+        <section class="client-panel-card lg:col-span-7" :aria-labelledby="sent ? 'contact-sent-h' : 'contact-form-h'">
           <div v-if="sent" class="contact-sent py-6 text-center" role="status">
             <span class="mb-4 inline-flex size-16 items-center justify-center rounded-full bg-state-ok text-2xl text-white ring-8 ring-state-ok-bg" aria-hidden="true">
               <mat-icon icon="fa-solid fa-check" />
             </span>
-            <h2 id="contact-form-h" class="client-card-title">{{ __('message.contact_sent_title') }}</h2>
+            <h2 id="contact-sent-h" class="client-card-title">{{ __('message.contact_sent_title') }}</h2>
             <p class="m-0 mx-auto mb-5 max-w-[44ch] text-ink-2">{{ sent }}</p>
             <button type="button" class="client-btn-alt" @click="sent = ''">{{ __('message.contact_send_another') }}</button>
           </div>

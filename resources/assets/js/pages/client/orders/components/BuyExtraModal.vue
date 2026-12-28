@@ -59,7 +59,8 @@ function fetchQuote() {
     const mine = ++seq
     quote.value = null
     clearTimeout(timer)
-    if (!props.item || !(qty.value >= 1)) {
+    const enough = qty.value >= 1 // false for an empty box too
+    if (!props.item || !enough) {
         quoting.value = false
         return
     }

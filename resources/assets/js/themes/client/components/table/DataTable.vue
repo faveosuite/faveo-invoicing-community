@@ -244,14 +244,12 @@
 
 <script>
 
-	import {ServerTable} from 'v-tables-3';
+	import {ServerTable, EventBus} from 'v-tables-3';
 	globalThis.app.use(ServerTable);
 
 	import { errorHandler } from '../../helpers/responseHandler';
 
 	import { CLIENT_PAGER_OPTIONS } from '../../helpers/clientPager';
-
-    import {EventBus} from 'v-tables-3';
 
     import SortByDropdown from './SortByDropdown.vue';
 
@@ -451,9 +449,10 @@
 				//
 				// The split stays for everything else: tables whose sortable list names a
 				// relation the column list does not carry still need the first segment.
-				const column = val.field
-					? (this.columnArray.includes(val.field) ? val.field : val.field.split('.')[0])
-					: (this.optionsObj?.orderBy?.column || 'id');
+				let column = this.optionsObj?.orderBy?.column || 'id';
+				if (val.field) {
+					column = this.columnArray.includes(val.field) ? val.field : val.field.split('.')[0];
+				}
 				this.optionsObj.orderBy = { column, ascending: this.flagFor(val.direction) };
 				this.onUpdate();
 			},
@@ -575,14 +574,12 @@
 
 			optionsObject() {
 
-                const self = this;
-
-                const result = Object.assign({}, self.optionsObj);
+                const result = { ...this.optionsObj };
 
                 result.texts = {
                   // A table may name its own empty row (the Live chat traffic
                   // list says "No visitors"); everything else keeps the shared copy.
-                  noResults: self.optionsObj?.texts?.noResults || self.trans('no_matching_records'),
+                  noResults: this.optionsObj?.texts?.noResults || this.trans('no_matching_records'),
                   // blank: the spinner above is the only loading affordance, and
                   // the library's in-table row otherwise renders "Loading" text
                   // underneath it. Blanking loadingError too keeps its "Error
@@ -591,28 +588,28 @@
                   // failures surface through the error callout, not this row.
                   loading: '',
                   loadingError: '',
-                  count: `${self.lang('showing')} {from} ${self.lang('page_to')} {to} ${self.lang('of')} {count} ${self.lang('records')} |{count} ${self.lang('records')}|${self.lang('one_record')}`,
+                  count: `${this.lang('showing')} {from} ${this.lang('page_to')} {to} ${this.lang('of')} {count} ${this.lang('records')} |{count} ${this.lang('records')}|${this.lang('one_record')}`,
                 };
 
-                if(result.headings && Object.prototype.hasOwnProperty.call(result.headings, 'id')){
+                if(result.headings && Object.hasOwn(result.headings, 'id')){
 
-                    result.headings = Object.assign({}, result.headings);
+                    result.headings = { ...result.headings };
 
-                    result.headings.id = function(){
+                    result.headings.id = () => {
 
-                        return self.h('input',{
+                        return this.h('input',{
 
                             type : 'checkbox',
 
-                            modelValue : self.allMarked,
+                            modelValue : this.allMarked,
 
-                            disabled: self.disableBox,
+                            disabled: this.disableBox,
 
-                            onChange(event) {
+                            onChange: (event) => {
 
-                                self.allMarked = event.target.checked;
+                                this.allMarked = event.target.checked;
 
-                                self.toggleAll()
+                                this.toggleAll()
                             }
                         })
                     }
@@ -643,11 +640,32 @@
                  * arrives, before any of those exits. Also coerce `count` so the
                  * throw can't happen, and swallow adapter errors into an empty
                  * page rather than a dead table. */
-                const baseResponseAdapter = self.optionsObj.responseAdapter || function (response) {
+                const baseResponseAdapter = this.optionsObj.responseAdapter || function (response) {
 
                     const payload = this.getResponseData(response);
 
                     return { data: payload.data, count: payload.count };
+                };
+
+                const finishLoading = () => {
+
+                    this.isLoading = false;
+
+                    /* 🔴 `loading` and the table's own display were cleared ONLY in
+                       onLoaded, which is the library's `loaded` event — and the comment
+                       above lists three ways the library bails BEFORE emitting it
+                       (draw-counter mismatch, a throwing adapter, a non-numeric count).
+                       When that happened the table stayed `display:none` with the
+                       spinner up and NOTHING in the console: the projects list, whose
+                       endpoint renames the paginator's `data` key, sat like that
+                       forever. They are cleared here for the same reason isLoading is —
+                       this runs for every response that actually arrives, before any of
+                       those exits. onLoaded still does its own work when it fires. */
+                    this.loading = false;
+
+                    this.styleObj.display = 'block';
+
+                    this.$emit('loaderState', false);
                 };
 
                 result.responseAdapter = function (response) {
@@ -668,31 +686,13 @@
                     const total = Number(adapted.count);
 
                     // after set-data has assigned the rows, so they paint together
-                    setTimeout(() => {
+                    setTimeout(finishLoading, 0);
 
-                        self.isLoading = false;
-
-                        /* 🔴 `loading` and the table's own display were cleared ONLY in
-                           onLoaded, which is the library's `loaded` event — and the comment
-                           above lists three ways the library bails BEFORE emitting it
-                           (draw-counter mismatch, a throwing adapter, a non-numeric count).
-                           When that happened the table stayed `display:none` with the
-                           spinner up and NOTHING in the console: the projects list, whose
-                           endpoint renames the paginator's `data` key, sat like that
-                           forever. They are cleared here for the same reason isLoading is —
-                           this runs for every response that actually arrives, before any of
-                           those exits. onLoaded still does its own work when it fires. */
-                        self.loading = false;
-
-                        self.styleObj.display = 'block';
-
-                        self.$emit('loaderState', false);
-                    }, 0);
-
-                    return Object.assign({}, adapted, {
+                    return {
+                        ...adapted,
                         data: rows,
                         count: Number.isFinite(total) ? total : rows.length,
-                    });
+                    };
                 };
 
                 if(this.show_pagination || !this.showBottomPager) {
@@ -742,24 +742,24 @@
           EventBus.off('vue-tables.limit', this.onTableLimitCheckbox);
           EventBus.off('vue-tables.pagination', this.onTablePagination);
           EventBus.off('vue-tables.limit', this.onTableLimitBroadcast);
-          window.emitter.off('datatable-paginate', this.onExternalPaginate);
+          globalThis.emitter.off('datatable-paginate', this.onExternalPaginate);
           EventBus.off('vue-tables.'+this.scroll_to+'.loading', this.onTableLoading);
           EventBus.off('vue-tables.'+this.scroll_to+'.loaded', this.onTableLoaded);
           EventBus.off('vue-tables.'+this.scroll_to+'.error', this.onTableError);
 
-          window.emitter.off('tableDensity', this.onTableDensity);
-          window.emitter.off(this.componentTitle+'refreshData', this.onUpdate);
-          window.emitter.off(this.componentTitle+'uncheckCheckbox', this.unselectAll);
-          window.emitter.off('disableCheckbox', this.disableAll);
+          globalThis.emitter.off('tableDensity', this.onTableDensity);
+          globalThis.emitter.off(this.componentTitle+'refreshData', this.onUpdate);
+          globalThis.emitter.off(this.componentTitle+'uncheckCheckbox', this.unselectAll);
+          globalThis.emitter.off('disableCheckbox', this.disableAll);
         },
 
 		created(){
 
-			window.emitter.on(this.componentTitle+'refreshData',this.onUpdate)
+			globalThis.emitter.on(this.componentTitle+'refreshData',this.onUpdate)
 
-			window.emitter.on(this.componentTitle+'uncheckCheckbox',this.unselectAll);
+			globalThis.emitter.on(this.componentTitle+'uncheckCheckbox',this.unselectAll);
 
-			window.emitter.on('disableCheckbox', this.disableAll);
+			globalThis.emitter.on('disableCheckbox', this.disableAll);
 
 			/* REGISTERED IN created(), NOT mounted(): v-server-table is a CHILD, so
 			 * its first getData() — and the `loading` dispatch that goes with it —
@@ -780,7 +780,7 @@
 
 			this.syncSortByFromOptions();
 
-			window.emitter.on('tableDensity', this.onTableDensity);
+			globalThis.emitter.on('tableDensity', this.onTableDensity);
 
 			EventBus.on('vue-tables.limit', this.onTableLimitCheckbox);
 
@@ -793,7 +793,7 @@
 
 			// external toolbar pager (contacts-list recipe): a page component can
 			// render its own from-to/prev/next and drive this table by name
-			window.emitter.on('datatable-paginate', this.onExternalPaginate);
+			globalThis.emitter.on('datatable-paginate', this.onExternalPaginate);
 
 			EventBus.on('vue-tables.'+this.scroll_to+'.loading', this.onTableLoading);
 
@@ -975,7 +975,7 @@
 			},
 
 			onTableLimitBroadcast(value) {
-				window.emitter.emit('updatedLimit', value);
+				globalThis.emitter.emit('updatedLimit', value);
 			},
 
 			onTableLoading() {
@@ -1010,45 +1010,39 @@
 
 			onError(data){
 
-				if(data && data.response && data.response.status) {
+				if(!data?.response?.status) return;
 
-					if(data?.status === 404){
+				if(data.status === 404){
 
-						window.location.href = window.axios.defaults.baseURL + '/404';
+					globalThis.location.href = globalThis.axios.defaults.baseURL + '/404';
 
-						return
-					}
-
-
-					if(this.alertComponentName && data && data.response && data.response.status) {
-
-						errorHandler(data, this.alertComponentName)
-
-					} else {
-
-						if(data && data.response) {
-
-							this.error_message = data.response.data.message;
-
-							this.onUpdate();
-						}
-					}
-
-					if(data && data.response && data.response.data.message === 'Invalid API end-point'){
-
-						this.$refs.table.refresh();
-
-						this.showTable = true;
-
-						this.loading = true;
-					} else {
-
-						this.showTable = true
-
-						this.loading = false
-					}
+					return
 				}
 
+				if(this.alertComponentName) {
+
+					errorHandler(data, this.alertComponentName)
+
+				} else {
+
+					this.error_message = data.response.data.message;
+
+					this.onUpdate();
+				}
+
+				if(data.response.data.message === 'Invalid API end-point'){
+
+					this.$refs.table.refresh();
+
+					this.showTable = true;
+
+					this.loading = true;
+				} else {
+
+					this.showTable = true
+
+					this.loading = false
+				}
 			},
 
             /** `{ total }` taken from the table library's own row count, or null when it has none (see onLoaded) */
@@ -1130,7 +1124,7 @@
 
                     this.topPagerMeta = pageMeta;
 
-                    window.emitter.emit('datatable-page-meta', pageMeta);
+                    globalThis.emitter.emit('datatable-page-meta', pageMeta);
                 }
 
 
@@ -1281,13 +1275,13 @@
 
         const index = this.searchFilter.indexOf(key);
 
-        if (index !== -1) {
+        if (index === -1) {
 
-          this.searchFilter.splice(index, 1); // Remove from array if already selected
+          this.searchFilter.push(key); // Add to array if not yet selected
 
         } else {
 
-          this.searchFilter.push(key); // Add to array if not yet selected
+          this.searchFilter.splice(index, 1); // Remove from array if already selected
         }
 
         let removeFilterRegex = /is:[^ ]+\s/g;
@@ -1549,8 +1543,8 @@
 }
 .datatable .pagination li.active a,
 .datatable .pagination li.active button {
-  background: #3da6d7;
-  border-color: #3da6d7;
+  background: #2e7ea4;
+  border-color: #2e7ea4;
   color: #fff;
 }
 .datatable .pagination li.disabled a,
@@ -1621,9 +1615,6 @@ table{
 		text-align: left !important;
 		width: inherit;
 	}
-	/*.undefined{*/
-	/*	margin-left: 10px !important;*/
-	/*}*/
 	.VueTables__columns-dropdown button {
 		background: none !important;
 		border: 1px solid #d4d3d3 !important;
@@ -1684,9 +1675,6 @@ table{
 		font-size: 13px !important;
 	}
 
-	/*.VueTables__table th{
-		font-weight: 500 !important;
-	}*/
   .pagination-container {
     display: flex;
     justify-content: space-between;

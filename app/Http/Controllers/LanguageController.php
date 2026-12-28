@@ -39,7 +39,7 @@ class LanguageController extends Controller
         // changed (another language, an edited text), so an unchanged one costs an empty 304.
         $script = 'translator = '.json_encode($languageArray).';';
         $response = response($script, 200, ['Content-Type' => 'text/javascript', 'Cache-Control' => 'private, no-cache'])
-            ->setEtag(md5($script));
+            ->setEtag(hash('sha256', $script));
         // Apache's gzip adds "-gzip" to the tag it sends out, so the browser returns it that way.
         $request->headers->set('If-None-Match', str_replace('-gzip"', '"', (string) $request->headers->get('If-None-Match')));
         $response->isNotModified($request);

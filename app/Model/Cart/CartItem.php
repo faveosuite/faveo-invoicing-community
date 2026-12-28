@@ -95,7 +95,7 @@ class CartItem extends Model
         return $this->product !== null
             && $this->plan !== null
             && (int) $this->plan->product === (int) $this->product_id
-            && ($row = $this->plan->planPrice->firstWhere('currency', $currency)) !== null
+            && $this->plan->planPrice->firstWhere('currency', $currency) !== null
             && (EntitlementService::includedAgents($this->plan) !== 0
                 || EntitlementService::agents()->priceIn($currency, $this->plan) !== null);
     }

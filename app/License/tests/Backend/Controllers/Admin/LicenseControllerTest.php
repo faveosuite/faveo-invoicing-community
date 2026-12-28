@@ -448,4 +448,56 @@ class LicenseControllerTest extends LicenseTestCase
         ], 'POST')));
         $this->assertSame(4, $license->refresh()->license_limit);
     }
+
+    #[Test]
+    #[Group('license-admin')]
+    public function every_wrong_field_is_named_in_one_answer(): void
+    {
+        $long = str_repeat('A', 192);
+        $this->assertSame([
+            'product' => __('license::lang.invalid_product'),
+            'agents' => __('license::lang.invalid_agents'),
+            'client' => __('license::lang.invalid_client'),
+            'license_require_domain' => __('license::lang.invalid_license_require_domain'),
+            'license_status' => __('license::lang.invalid_license_status'),
+            'license_limit' => __('license::lang.invalid_license_limit'),
+            'license_expire_date' => __('license::lang.invalid_license_expiry'),
+            'license_ip' => __('license::lang.invalid_ip_named', ['value' => '10.0.0.998']), // the last wrong one
+            'license_domain' => __('license::lang.invalid_domain_named', ['value' => 'not a domain']),
+            'license_code' => __('license::lang.too_long'),
+            'license_machine_id' => __('license::lang.too_long'),
+            'license_order_number' => __('license::lang.order_missing'),
+        ], $this->add([
+            'product_id' => 99999999, 'license_code' => $long, 'agents' => 'many', 'client_id' => 99999999, 'license_require_domain' => 7,
+            'license_status' => 9, 'license_limit' => 'lots', 'license_expire_date' => 'someday', 'license_ip' => '10.0.0.999,10.0.0.998',
+            'license_domain' => 'acme.com,not a domain', 'license_machine_id' => $long, 'license_order_number' => 'none',
+        ], 412));
+
+        $license = $this->createLicense();
+        $taken = ['product_id' => $license->product_id, 'license_code' => $license->license_code];
+        $this->assertSame(['license_code' => __('license::lang.license_code_taken')], $this->add($taken, 412));
+
+        // An existing license: its limit can't be empty, its end may be past, and its product and code aren't checked.
+        $response = $this->controller->licenseUpdate($this->moduleRequest([
+            'id' => $license->id, 'product_id' => 99999999, 'license_code' => 'AB*D', 'license_limit' => '', 'license_status' => 9,
+            'license_expire_date' => '2020-01-01', 'license_order_number' => $license->license_order_number,
+        ], 'POST'));
+        $this->assertSame([
+            'license_limit' => __('license::lang.license_limit_required'),
+            'license_status' => __('license::lang.invalid_license_status'),
+        ], $this->assertErrorJson($response, 412)['message']);
+    }
+
+    #[Test]
+    #[Group('license-admin')]
+    public function an_order_whose_code_another_license_has_is_refused(): void
+    {
+        $license = $this->createLicense();
+        $order = Order::factory()->create(['product' => $license->product_id, 'client' => $license->user_id, 'serial_key' => $license->license_code]);
+
+        $this->assertSame(
+            ['license_order_number' => __('license::lang.order_code_taken')],
+            $this->add(['product_id' => $license->product_id, 'license_order_number' => $order->number], 412),
+        );
+    }
 }

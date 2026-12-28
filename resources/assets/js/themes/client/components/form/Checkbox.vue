@@ -105,7 +105,7 @@
                  * value of the checkbox field
                  * @type {Boolean}
                  */
-                checked: (this.value == "" || this.value == null || this.value == "0") ? false : true
+                checked: !(this.value == "" || this.value == null || this.value == "0")
             }
         },
 
@@ -113,7 +113,7 @@
 
           value(newVal) {
 
-            this.checked = (newVal == "" || newVal == null || newVal == "0") ? false : true
+            this.checked = !(newVal == "" || newVal == null || newVal == "0")
 
             return newVal
           },

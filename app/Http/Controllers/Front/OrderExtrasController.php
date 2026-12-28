@@ -14,7 +14,6 @@ use App\Services\EmailLayout;
 use App\Services\EntitlementSalesService;
 use App\Services\EntitlementService;
 use App\Services\OrderEmails;
-use App\Services\Payment\PostPaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -88,9 +87,6 @@ class OrderExtrasController extends Controller
                 ]),
             ]);
         }
-
-        // An active auto-renewal charges a stored amount; bring it in line with the new total.
-        resolve(PostPaymentService::class)->updateSubscriptionPriceIfNeeded((int) $order->id);
 
         return successResponse(__('message.extra_renewal_updated'));
     }

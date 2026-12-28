@@ -32,8 +32,14 @@ use Logger;
  * Admin: the shared feature list, the features each plan includes with their extra prices, and
  * per-order overrides.
  */
-class EntitlementController extends Controller
+class EntitlementController extends Controller // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
+    /** The longest a category name may be. */
+    private const string CATEGORY_LENGTH = 'max:50';
+
+    /** The longest a feature's label, or one of its options, may be. */
+    private const string LABEL_LENGTH = 'max:100';
+
     public function __construct(private readonly EntitlementService $service)
     {
     }
@@ -144,7 +150,7 @@ class EntitlementController extends Controller
     /** A category name, trimmed, not used by another category in any case. */
     private function categoryName(Request $request, ?int $except = null): string
     {
-        $name = trim((string) $request->validate(['name' => ['required', 'string', 'max:50']])['name']);
+        $name = trim((string) $request->validate(['name' => ['required', 'string', self::CATEGORY_LENGTH]])['name']);
         $taken = EntitlementCategory::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->when($except, fn ($q) => $q->whereKeyNot($except))->exists();
         if ($name === '' || $taken) {
             throw ValidationException::withMessages(['name' => $name === '' ? __('message.entitlement_category_required') : __('message.entitlement_category_duplicate', ['name' => $name])]);
@@ -287,7 +293,11 @@ class EntitlementController extends Controller
             ->orderBy('sort')->orderBy('id')->get(['id', 'code', 'category', 'label', 'type', 'options']);
 
         $current = $this->service->currentDates($owner);
-        $licenseEnd = $subscription !== null ? $subscription->ends_at : ($owner instanceof License ? $owner->license_expire_date : null);
+        $licenseEnd = match (true) {
+            $subscription !== null => $subscription->ends_at,
+            $owner instanceof License => $owner->license_expire_date,
+            default => null,
+        };
         $dates = [['code' => 'license', 'label' => __('message.order_subscription'), 'ends_at' => EntitlementService::day($licenseEnd)]];
         foreach (Entitlement::where('type', 'date')->where('is_active', true)->orderBy('sort')->orderBy('id')->get(['code', 'label']) as $item) {
             if (array_key_exists($item->code, $current)) {
@@ -339,31 +349,19 @@ class EntitlementController extends Controller
             'until' => ['nullable', 'date', 'after_or_equal:today'],
         ]);
         $unlimited = $request->boolean('unlimited');
-        $invalid = fn (): ValidationException => ValidationException::withMessages(['value' => __('message.entitlement_invalid_value', ['key' => $item->code])]);
         if ($item->type === 'date' || ($unlimited && $item->type !== 'number')) {
-            throw $invalid();
+            throw $this->invalidValue($item);
         }
 
         if (EntitlementService::isAgents($item)) {
-            // The count goes into the license code's last four digits, which can't change back on a date.
-            if (isset($data['until'])) {
-                throw ValidationException::withMessages(['until' => __('message.entitlement_agents_no_until')]);
-            }
-            // 0 would read as 0000 (unlimited): unlimited is asked for on its own.
-            $count = $unlimited ? null : filter_var($data['value'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 9999]]);
-            if ($count === false) {
-                throw $invalid();
-            }
-            $value = $count === null ? null : (string) $count;
-
-            return $this->applyAgentsOverride($order, $owner, fn () => $this->service->setOverride($owner, $item, $value, null), __('message.updated-successfully'));
+            return $this->overrideAgents($order, $owner, $item, $data, $unlimited);
         }
 
         $value = null; // unlimited
         if (! $unlimited) {
             $value = $item->normalize($data['value']);
             if (! is_string($value)) {
-                throw $invalid();
+                throw $this->invalidValue($item);
             }
         }
 
@@ -371,6 +369,32 @@ class EntitlementController extends Controller
         $this->service->setOverride($owner, $item, $value, $until);
 
         return successResponse(__('message.updated-successfully'));
+    }
+
+    /**
+     * Overrides an order's agent count.
+     *
+     * @param  array<string, mixed>  $data  the checked request
+     */
+    private function overrideAgents(Order $order, License|Subscription $owner, Entitlement $item, array $data, bool $unlimited): JsonResponse
+    {
+        // The count goes into the license code's last four digits, which can't change back on a date.
+        if (isset($data['until'])) {
+            throw ValidationException::withMessages(['until' => __('message.entitlement_agents_no_until')]);
+        }
+        // 0 would read as 0000 (unlimited): unlimited is asked for on its own.
+        $count = $unlimited ? null : filter_var($data['value'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 9999]]);
+        if ($count === false) {
+            throw $this->invalidValue($item);
+        }
+        $value = $count === null ? null : (string) $count;
+
+        return $this->applyAgentsOverride($order, $owner, fn () => $this->service->setOverride($owner, $item, $value, null), __('message.updated-successfully'));
+    }
+
+    private function invalidValue(Entitlement $item): ValidationException
+    {
+        return ValidationException::withMessages(['value' => __('message.entitlement_invalid_value', ['key' => $item->code])]);
     }
 
     /** Removes an order's override, so the plan value applies again. */
@@ -422,7 +446,11 @@ class EntitlementController extends Controller
 
         if ($failure !== null) {
             $agents = EntitlementService::agents();
-            $had ? $this->service->setOverride($owner, $agents, $before === null ? null : (string) $before, null) : $this->service->removeOverride($owner, $agents);
+            if ($had) {
+                $this->service->setOverride($owner, $agents, $before === null ? null : (string) $before, null);
+            } else {
+                $this->service->removeOverride($owner, $agents);
+            }
 
             return errorResponse($failure);
         }
@@ -473,12 +501,12 @@ class EntitlementController extends Controller
     {
         $row = $request->validate([
             'code' => ['required', 'string', 'max:50', 'regex:/^[a-z][a-z0-9_]*$/', Rule::notIn(['license'])], // expires.license is the subscription end
-            'category' => ['nullable', 'string', 'max:50'],
-            'label' => ['required', 'string', 'max:100'],
+            'category' => ['nullable', 'string', self::CATEGORY_LENGTH],
+            'label' => ['required', 'string', self::LABEL_LENGTH],
             'description' => ['nullable', 'string', 'max:150'],
             'type' => ['required', Rule::in(Entitlement::TYPES)],
             'options' => ['nullable', 'array', 'required_if:type,select'],
-            'options.*' => ['string', 'max:100'],
+            'options.*' => ['string', self::LABEL_LENGTH],
             'default_value' => ['nullable'],
             'is_active' => ['boolean'],
         ]);

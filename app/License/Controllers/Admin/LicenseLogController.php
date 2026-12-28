@@ -26,6 +26,8 @@ class LicenseLogController extends Controller
 {
     private const array WITH = ['product:id,name', 'license:id,license_code,user_id,license_order_number', 'license.user:id,email', 'license.order:id,number'];
 
+    private const array WITH_USER = [...self::WITH, 'user:id,email'];
+
     public function __construct(private readonly RefusalExplainer $explainer)
     {
     }
@@ -39,7 +41,7 @@ class LicenseLogController extends Controller
     /** License checks that passed. Failed rows are from the old license server and have no reason; refusals are in refused(). */
     public function checkIns(Request $request): JsonResponse
     {
-        $query = LicenseCallback::where('callback_status', '1')->with([...self::WITH, 'user:id,email']);
+        $query = LicenseCallback::where('callback_status', '1')->with(self::WITH_USER);
 
         return $this->respond($request, $query, 'callback_date_time', ['callback_domain', 'callback_ip'], fn (LicenseCallback $row): array => [
             'date' => $row->callback_date_time,
@@ -51,7 +53,7 @@ class LicenseLogController extends Controller
     /** Refused license checks, version checks and downloads, with the reason. */
     public function refused(Request $request): JsonResponse
     {
-        $query = LicenseReport::query()->with([...self::WITH, 'user:id,email'])
+        $query = LicenseReport::query()->with(self::WITH_USER)
             ->where(fn (Builder $q) => $q->whereNotNull('reason')->orWhereNotNull('license_code'))
             ->when($request->filled('reason'), fn (Builder $q) => $q->where('reason', $request->input('reason')));
 
@@ -121,7 +123,7 @@ class LicenseLogController extends Controller
             ->orderByDesc('id')
             ->paginate(min(100, max(1, (int) $request->input('limit', 10))));
 
-        $reports = LicenseReport::with([...self::WITH, 'user:id,email'])->whereIn('id', $rows->getCollection()->where('approved', 0)->pluck('id'))->get()->keyBy('id');
+        $reports = LicenseReport::with(self::WITH_USER)->whereIn('id', $rows->getCollection()->where('approved', 0)->pluck('id'))->get()->keyBy('id');
         $existing = $this->explainer->existingInstallations($reports->values());
 
         return successResponse('', $rows->through(function (\stdClass $row) use ($reports, $existing): array {

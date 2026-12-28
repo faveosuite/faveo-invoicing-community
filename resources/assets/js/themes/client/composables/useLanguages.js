@@ -14,12 +14,12 @@ const localeMap = {
 // Switching language reloads the page; this keeps what the user typed (text fields only —
 // never passwords, hidden or honeypot-empty fields) for the same page, once.
 const STASH_KEY = 'lang-switch-form'
-const SKIP_TYPES = ['password', 'hidden', 'checkbox', 'radio', 'file', 'submit', 'button']
+const SKIP_TYPES = new Set(['password', 'hidden', 'checkbox', 'radio', 'file', 'submit', 'button'])
 
 function stashForm() {
   try {
     const fields = [...document.querySelectorAll('#main-content input[name], #main-content textarea[name]')]
-      .filter(f => !SKIP_TYPES.includes(f.type) && f.value)
+      .filter(f => !SKIP_TYPES.has(f.type) && f.value)
     if (fields.length) {
       sessionStorage.setItem(STASH_KEY, JSON.stringify({
         path: location.pathname,
@@ -34,10 +34,10 @@ export function restoreStashedForm() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STASH_KEY) || 'null')
     sessionStorage.removeItem(STASH_KEY)
-    if (!saved || saved.path !== location.pathname) return
+    if (saved?.path !== location.pathname) return
     const fields = [...document.querySelectorAll('#main-content input[name], #main-content textarea[name]')]
     for (const [name, value] of Object.entries(saved.values)) {
-      const el = fields.find(f => f.name === name && !SKIP_TYPES.includes(f.type))
+      const el = fields.find(f => f.name === name && !SKIP_TYPES.has(f.type))
       if (el && !el.value) {
         el.value = value
         el.dispatchEvent(new Event('input', { bubbles: true }))

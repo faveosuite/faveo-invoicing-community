@@ -91,7 +91,11 @@ final class Notifier
             $values,
             [],
             $options['from_name'] ?? '',
-            $options['to_name'] ?? ($isUser ? html_entity_decode((string) $values['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8') : ($toAdmin ? 'Admin' : '')),
+            $options['to_name'] ?? match (true) {
+                $isUser => html_entity_decode((string) $values['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                $toAdmin => 'Admin',
+                default => '',
+            },
             [],
             $options['attach'] ?? [],
             $toAdmin,

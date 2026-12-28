@@ -70,7 +70,7 @@
               </template>
 
               <!-- .error-block is a JS hook: the errors watcher scrollIntoView-targets it -->
-              <!-- role="alert": a live region, so a screen reader reads the message out as soon as it appears -->
+              <!-- the alert role makes this a live region, so a screen reader reads the message out as soon as it appears -->
               <!-- #b91c1c is 6.5:1 on white (red-500 was 3.76:1), and the icon says "error" to someone who cannot tell the colour -->
               <div v-if="name in errors && !hideLabel" role="alert" class="error-block mt-1 flex items-start gap-1 text-xs text-[#b91c1c]"><i class="fas fa-exclamation-circle mt-0.5 shrink-0" aria-hidden="true"></i><span>{{errors[name]}}</span></div>
             </div>
@@ -207,7 +207,6 @@ export default {
   },
   watch: {
     errors() {
-      // console.log(" array got changed accordingly ");
       /**
        * watcher is set on the errors array we are adding a scroll function to it when the validation fails
        */
@@ -230,7 +229,7 @@ export default {
 
     getHint(value) {
 
-      return value ? value.replace(/\n/g,'<br>') : value;
+      return value ? value.replaceAll('\n','<br>') : value;
     }
   },
 

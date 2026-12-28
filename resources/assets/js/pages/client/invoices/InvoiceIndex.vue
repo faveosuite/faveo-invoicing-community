@@ -138,7 +138,7 @@ const router = useRouter()
 const route = useRoute()
 const filters = useListFilters(['type', 'product', 'order', 'date_from', 'date_to', 'amount_min', 'amount_max'])
 // Multi-select filters: comma-joined in the address (?type=purchase,renewal), sent to the API as type[]=…
-const MULTI = ['type', 'product']
+const MULTI = new Set(['type', 'product'])
 const pickMany = (options, ids) => (ids ? ids.split(',') : []).map(id => options.find(o => String(o.id) === id)).filter(Boolean)
 const joinIds = selected => (selected ?? []).map(o => o.id).join(',')
 // The panel's product and order lists come back with each page (only the client's own)
@@ -163,7 +163,7 @@ const apiUrl = computed(() => {
   if (statusFilter.value) q.set('status', statusFilter.value)
   for (const [k, v] of Object.entries(filters.applied.value)) {
     if (!v) continue
-    if (MULTI.includes(k)) v.split(',').forEach(id => q.append(`${k}[]`, id))
+    if (MULTI.has(k)) v.split(',').forEach(id => q.append(`${k}[]`, id))
     else q.set(k, v)
   }
   const qs = q.toString()
@@ -182,6 +182,11 @@ const STATUS = {
   cancelled: ['bg-page text-ink-2', 'invoice_cancelled'],
   refunded: ['bg-page text-ink-2', 'invoice_refunded'],
   'partially refunded': ['bg-page text-ink-2', 'invoice_partly_refunded'],
+}
+function paymentState(row) {
+  if (row.status === 'Paid') return 'paid'
+  if (row.status === 'Cancelled') return 'cancelled'
+  return row.is_partly_paid ? 'partly' : 'unpaid'
 }
 
 // The order page for a product on the hover card (matched by order number)
@@ -251,7 +256,7 @@ const tableOptions = {
       : '—',
     date: (_, row) => formatDate(row.date),
     status: (_, row) => {
-      const [cls, key] = STATUS[row.refund_status ?? (row.status === 'Paid' ? 'paid' : row.status === 'Cancelled' ? 'cancelled' : (row.is_partly_paid ? 'partly' : 'unpaid'))]
+      const [cls, key] = STATUS[row.refund_status ?? paymentState(row)]
       return h('span', { class: 'inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-semibold ' + cls }, __('message.' + key))
     },
     action: (_, row) => actions(row),

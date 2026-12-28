@@ -4,7 +4,7 @@
 export function openRow(open) {
     return ({ row, event }) => {
         if (event?.target?.closest?.('a, button, input, select, textarea, label, .v-popper')) return
-        if (window.getSelection?.()?.toString()) return
+        if (globalThis.getSelection?.()?.toString()) return
         open(row)
     }
 }

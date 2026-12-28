@@ -116,7 +116,10 @@ class SendBillingEmail
     private function common(?Subscription $sub, ?Invoice $invoice, ?PaymentMethod $method): array
     {
         $order = $sub !== null ? Order::find($sub->order_id) : null;
-        $total = $invoice !== null ? currencyFormat($invoice->outstanding() ?: (float) $invoice->grand_total, (string) $invoice->currency) : '';
+        $total = '';
+        if ($invoice !== null) {
+            $total = currencyFormat($invoice->outstanding() ?: (float) $invoice->grand_total, (string) $invoice->currency);
+        }
         $url = match (true) {
             $invoice !== null && in_array(strtolower((string) $invoice->getRawOriginal('status')), ['pending', 'partially paid'], true) => url('my-invoice/'.$invoice->id),
             $order !== null => url('my-order/'.$order->id),

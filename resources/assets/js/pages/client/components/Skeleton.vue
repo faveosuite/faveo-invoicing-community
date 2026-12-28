@@ -3,7 +3,7 @@
          the slot; without one it gets a heading bar and `lines` text lines. `card` draws the
          standard card around it. Screen readers hear only "Loading…". -->
     <div class="skeleton" :class="{ 'client-panel-card': card }" aria-busy="true">
-        <span class="sr-only" role="status">{{ __('message.loading') }}</span>
+        <output class="sr-only">{{ __('message.loading') }}</output>
         <slot>
             <span v-if="title" class="skel skel-lg mb-5" style="width: 35%"></span>
             <span v-for="n in lines" :key="n" class="skel" :class="{ 'mb-3': n < lines }" :style="{ width: WIDTHS[n % WIDTHS.length] }"></span>

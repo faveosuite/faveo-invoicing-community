@@ -9,7 +9,7 @@ export const featureSchema = yup.object({
     code:        yup.string().matches(/^[a-z][a-z0-9_]*$/, () => __('message.entitlement_code_invalid')),
     optionsText: yup.string().nullable().test('options', () => __('message.entitlement_options_required'),
         function (v) { return this.parent.type !== 'select' || splitOptions(v).length > 0 }),
-    default_value: yup.mixed().nullable().test('default', '', function (v) {
+    default_value: yup.mixed().nullable().test('default', '', function (v) { // NOSONAR - a yup test returns true or its error
         const { type, system, unlimited } = this.parent
         const empty = v === '' || v === null || v === undefined
         const needed = ['select', 'text'].includes(type) || (type === 'number' && !system && !unlimited)

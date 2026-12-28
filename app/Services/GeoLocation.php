@@ -219,7 +219,7 @@ class GeoLocation
     /** The country from the public services (remembered per IP for 30 days), or '' when none answers. */
     private function serviceCountry(string $ip): string
     {
-        $key = 'geo_ip_'.md5($ip);
+        $key = 'geo_ip_'.md5($ip); // NOSONAR - names a cache key, protects nothing
         $cached = Cache::get($key);
         if (is_string($cached)) {
             return $cached;

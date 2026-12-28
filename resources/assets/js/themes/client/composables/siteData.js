@@ -15,7 +15,7 @@ export const siteData = {
     social: parse(data.social, []),
     widgets: parse(data.widgets, []),
     // Store groups and published CMS pages
-    productGroups: Object.entries(parse(data.productGroups, {})).map(([id, g]) => ({ id: parseInt(id, 10), ...g })),
+    productGroups: Object.entries(parse(data.productGroups, {})).map(([id, g]) => ({ id: Number.parseInt(id, 10), ...g })),
     pages: parse(data.publishedPages, []),
     trialEnabled: data.trial === 'true', // some product offers a free trial
     demoEnabled: data.demo === 'true',

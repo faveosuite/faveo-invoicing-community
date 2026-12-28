@@ -34,6 +34,8 @@ use Throwable;
  */
 class BillingRunner
 {
+    private const string PAY_PAGE = 'my-invoice/';
+
     private RunReport $report;
 
     public function __construct(
@@ -132,40 +134,45 @@ class BillingRunner
             if (! $sub instanceof Subscription || $sub->collection !== 'auto' || $dueDate === null) {
                 continue;
             }
-            $this->safely($sub, function () use ($sub, $invoice, $dueDate): void {
-                $method = $this->chargeableMethod($sub);
-                if ($sub->autoCollectionPaused() || ($method !== null && ! StatusSetting::autoRenewalEnabledFor($method->gateway))) {
-                    $this->payLinkWhilePaused($sub, $invoice);
+            $this->safely($sub, fn () => $this->chargeInvoice($sub, $invoice, $dueDate));
+        }
+    }
 
-                    return;
-                }
-                $leadHours = $method !== null ? $this->leadHours($method->gateway) : 0;
-                if ($dueDate->subHours($leadHours)->isFuture()) {
-                    return;
-                }
-                $total = Money::toMinor($invoice->outstanding(), (string) $invoice->currency);
-                if ($method instanceof PaymentMethod && ($reason = $this->needsCustomer($method, $total, (string) $invoice->currency)) !== null) {
-                    if (! $this->recorded(BillingEventType::PaymentActionRequired, $invoice, 'reason', $reason)) {
-                        $this->events->record(BillingEventType::PaymentActionRequired, $invoice, ['reason' => $reason, 'subscription_id' => $sub->id,
-                            'action_url' => url('my-invoice/'.$invoice->id), 'payment_method' => $method->label()]);
-                    }
+    /** The first charge of one renewal invoice, or why it can't be taken automatically. */
+    private function chargeInvoice(Subscription $sub, Invoice $invoice, CarbonImmutable $dueDate): void
+    {
+        $method = $this->chargeableMethod($sub);
+        if ($sub->autoCollectionPaused() || ($method !== null && ! StatusSetting::autoRenewalEnabledFor($method->gateway))) {
+            $this->payLinkWhilePaused($sub, $invoice);
 
-                    return;
-                }
-                if (! $method instanceof PaymentMethod || ! $method->isUsableFor((string) $invoice->currency, $total)) {
-                    if (! $this->recorded(BillingEventType::PaymentFailed, $invoice, 'reason', 'no_usable_method')) {
-                        $this->events->record(BillingEventType::PaymentFailed, $invoice, ['reason' => 'no_usable_method', 'subscription_id' => $sub->id,
-                            'pay_url' => url('my-invoice/'.$invoice->id)]);
-                    }
+            return;
+        }
+        $leadHours = $method !== null ? $this->leadHours($method->gateway) : 0;
+        if ($dueDate->subHours($leadHours)->isFuture()) {
+            return;
+        }
+        $total = Money::toMinor($invoice->outstanding(), (string) $invoice->currency);
+        if ($method instanceof PaymentMethod && ($reason = $this->needsCustomer($method, $total, (string) $invoice->currency)) !== null) {
+            if (! $this->recorded(BillingEventType::PaymentActionRequired, $invoice, 'reason', $reason)) {
+                $this->events->record(BillingEventType::PaymentActionRequired, $invoice, ['reason' => $reason, 'subscription_id' => $sub->id,
+                    'action_url' => url(self::PAY_PAGE.$invoice->id), 'payment_method' => $method->label()]);
+            }
 
-                    return;
-                }
-                try {
-                    $this->collector->collect($invoice, $method, 'auto');
-                    $this->report->add('charges');
-                } catch (NothingToCollect) {
-                }
-            });
+            return;
+        }
+        if (! $method instanceof PaymentMethod || ! $method->isUsableFor((string) $invoice->currency, $total)) {
+            if (! $this->recorded(BillingEventType::PaymentFailed, $invoice, 'reason', 'no_usable_method')) {
+                $this->events->record(BillingEventType::PaymentFailed, $invoice, ['reason' => 'no_usable_method', 'subscription_id' => $sub->id,
+                    'pay_url' => url(self::PAY_PAGE.$invoice->id)]);
+            }
+
+            return;
+        }
+        try {
+            $this->collector->collect($invoice, $method, 'auto');
+            $this->report->add('charges');
+        } catch (NothingToCollect) {
+            // paid or cancelled since it was picked: nothing is owed any more
         }
     }
 
@@ -181,23 +188,27 @@ class BillingRunner
 
                 continue;
             }
-            $this->safely($sub, function () use ($sub, $invoice, $attempt): void {
-                $method = $this->chargeableMethod($sub);
-                if ($sub->autoCollectionPaused() || ($method !== null && ! StatusSetting::autoRenewalEnabledFor($method->gateway))) {
-                    $this->payLinkWhilePaused($sub, $invoice); // the retry waits until an admin switches charging on again
+            $this->safely($sub, fn () => $this->retryInvoice($sub, $invoice, $attempt));
+        }
+    }
 
-                    return;
-                }
-                $attempt->update(['next_retry_at' => null]); // this retry is being used now
-                if ($method instanceof PaymentMethod && $this->needsCustomer($method, Money::toMinor($invoice->outstanding(), (string) $invoice->currency), (string) $invoice->currency) === null
-                    && $method->isUsableFor((string) $invoice->currency, Money::toMinor($invoice->outstanding(), (string) $invoice->currency))) {
-                    try {
-                        $this->collector->collect($invoice, $method, 'retry');
-                        $this->report->add('retries');
-                    } catch (NothingToCollect) {
-                    }
-                }
-            });
+    private function retryInvoice(Subscription $sub, Invoice $invoice, PaymentAttempt $attempt): void
+    {
+        $method = $this->chargeableMethod($sub);
+        if ($sub->autoCollectionPaused() || ($method !== null && ! StatusSetting::autoRenewalEnabledFor($method->gateway))) {
+            $this->payLinkWhilePaused($sub, $invoice); // the retry waits until an admin switches charging on again
+
+            return;
+        }
+        $attempt->update(['next_retry_at' => null]); // this retry is being used now
+        if ($method instanceof PaymentMethod && $this->needsCustomer($method, Money::toMinor($invoice->outstanding(), (string) $invoice->currency), (string) $invoice->currency) === null
+            && $method->isUsableFor((string) $invoice->currency, Money::toMinor($invoice->outstanding(), (string) $invoice->currency))) {
+            try {
+                $this->collector->collect($invoice, $method, 'retry');
+                $this->report->add('retries');
+            } catch (NothingToCollect) {
+                // paid or cancelled since it was picked: nothing is owed any more
+            }
         }
     }
 
@@ -279,7 +290,7 @@ class BillingRunner
             ->where('subject_id', $invoice->id)->where('payload->auto', true)->exists();
         if ($issuedAsAuto && ! $this->recorded(BillingEventType::PaymentActionRequired, $invoice, 'reason', 'auto_paused')) {
             $this->events->record(BillingEventType::PaymentActionRequired, $invoice, ['reason' => 'auto_paused', 'subscription_id' => $sub->id,
-                'action_url' => url('my-invoice/'.$invoice->id)]);
+                'action_url' => url(self::PAY_PAGE.$invoice->id)]);
         }
     }
 

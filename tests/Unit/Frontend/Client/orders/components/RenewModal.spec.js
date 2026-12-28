@@ -165,7 +165,7 @@ describe('RenewModal.vue', () => {
         })
         await wrapper.setProps({ show: true })
         await flushPromises()
-        expect(wrapper.find('[role="status"]').text()).toContain('message.renew_no_plans')
+        expect(wrapper.find('output').text()).toContain('message.renew_no_plans')
     })
 
     it('shows what the total is made of, line by line, with the one plan in a read-only box', async () => {

@@ -156,7 +156,7 @@ onMounted(async () => {
         const { tasks: saved = {}, billing_retry_days: retry = '', ...settings } = data.data ?? {}
         Object.assign(form, settings)
         form.autorenewal_status = !!form.autorenewal_status
-        form.billing_retry_days = String(retry).split(',').map(d => parseInt(d, 10)).filter(d => !Number.isNaN(d))
+        form.billing_retry_days = String(retry).split(',').map(d => Number.parseInt(d, 10)).filter(d => !Number.isNaN(d))
         Object.entries(saved).forEach(([job, t]) => { if (tasks[job]) tasks[job] = { active: !!t.active, days: t.days ?? tasks[job].days } })
     } catch (e) {
         errorHandler(e, COMPONENT)

@@ -7,9 +7,9 @@
                 <div class="card card-light">
                     <div class="card-header">
                         <h4 class="card-title">{{ __('message.portal_branding') }}</h4>
-                        <div class="card-tools small text-warning" role="status" aria-live="polite">
+                        <output class="card-tools small text-warning" aria-live="polite">
                             <span v-if="dirty">{{ __('message.unsaved_changes') }}</span>
-                        </div>
+                        </output>
                     </div>
 
                     <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
@@ -258,11 +258,19 @@ function openTab(key) {
 function assetProps(a) {
     return {
         name: a.key, label: a.label, size: a.size, types: a.types, url: imageUrl(a.key), custom: !!state.images[a.key]?.custom, componentName: COMPONENT,
-        onPick: ({ file, url, name }) => { state.images[a.key] = { url, custom: true, file, name }; if (a.view) view.value = a.view; markDirty() },
+        onPick: ({ file, url, name }) => {
+            state.images[a.key] = { url, custom: true, file, name }
+            if (a.view) { view.value = a.view }
+            markDirty()
+        },
         canRestore: !!state.images[a.key]?.previous,
         // Back to the default, keeping the own image so unticking "Use default" can bring it back
         onReset: () => { const img = state.images[a.key]; state.images[a.key] = { url: '', custom: false, file: null, previous: img?.custom ? img : img?.previous }; markDirty() },
-        onRestore: () => { const prev = state.images[a.key]?.previous; if (prev) state.images[a.key] = { ...prev, previous: null }; markDirty() },
+        onRestore: () => {
+            const prev = state.images[a.key]?.previous
+            if (prev) { state.images[a.key] = { ...prev, previous: null } }
+            markDirty()
+        },
     }
 }
 
@@ -291,10 +299,16 @@ onMounted(async () => {
     }
 })
 
+// A form sends text only: on/off as 1 or 0, nothing as ''
+function formValue(v) {
+    if (typeof v === 'boolean') return v ? 1 : 0
+    return v ?? ''
+}
+
 // The form data for one part: its texts, its images (new file, or "use default" when none is set)
 function formData(part) {
     const fd = new FormData()
-    Object.entries(state[part]).forEach(([k, v]) => fd.append(k, typeof v === 'boolean' ? (v ? 1 : 0) : (v ?? '')))
+    Object.entries(state[part]).forEach(([k, v]) => fd.append(k, formValue(v)))
     const assets = part === 'brand' ? BRAND_ASSETS : [SECTIONS.find(s => s.key === part).asset]
     assets.forEach(a => {
         const img = state.images[a.key]
@@ -304,17 +318,22 @@ function formData(part) {
     return fd
 }
 
+// Shows what the server refused in one part, each on its field
+function showFieldErrors(part, fields) {
+    Object.entries(fields).forEach(([f, m]) => {
+        setFieldError(part + '.' + f, m)
+        const card = part === 'home' && CARDS.find(c => f.startsWith(c.key + '_'))
+        if (card) openCard.value = card.key // open the card that has the problem
+    })
+}
+
 // One Save for all three parts; a refused part shows its field errors and the page keeps the changes.
 async function save() {
     saving.value = true
     const results = await Promise.allSettled(['brand', 'login', 'home'].map(part =>
         http.post('/portal-branding/' + part, formData(part), { headers: { 'Content-Type': 'multipart/form-data' } })
             .catch(e => {
-                errorHandler(e, COMPONENT, { setErrors: fields => Object.entries(fields).forEach(([f, m]) => {
-                    setFieldError(part + '.' + f, m)
-                    const card = part === 'home' && CARDS.find(c => f.startsWith(c.key + '_'))
-                    if (card) openCard.value = card.key // open the card that has the problem
-                }) })
+                errorHandler(e, COMPONENT, { setErrors: fields => showFieldErrors(part, fields) })
                 throw e
             })))
     if (results.every(r => r.status === 'fulfilled')) {

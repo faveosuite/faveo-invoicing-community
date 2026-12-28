@@ -404,7 +404,7 @@ class EntitlementControllerTest extends DBTestCase
 
         $this->assertDatabaseHas('plan_entitlements', ['plan_id' => $plan->id, 'entitlement_id' => $storage->id, 'value' => null]);
         $this->assertNull(collect($this->getJson("/plan/{$plan->id}/entitlements")->json('data.entitlements'))->firstWhere('id', $storage->id)['value']);
-        $this->assertNull((new EntitlementService)->forPlan($this->product->id, $plan->id)['storage']); // the license gets no limit
+        $this->assertNull((new EntitlementService)->forPlan($plan->id)['storage']); // the license gets no limit
     }
 
     public function test_optional_feature_needs_a_price_and_is_sold_but_not_included(): void

@@ -50,7 +50,7 @@ class PostPaymentService
             'agent_alteration' => $this->creditOldAgentChange($invoice, $metadata),
             'upgrade_downgrade' => $this->handleUpgradeDowngrade($invoice, $metadata),
             'renewal' => $this->handleRenewal($invoice),
-            EntitlementSalesService::INVOICE_TYPE => $this->handleEntitlementPurchase($invoice, $metadata),
+            EntitlementSalesService::INVOICE_TYPE => $this->handleEntitlementPurchase($invoice),
             default => $this->handlePurchase($invoice, $gateway),
         };
 
@@ -156,22 +156,14 @@ class PostPaymentService
     }
 
     /**
-     * Extras bought for an existing order: add them, then update an active auto-renewal's amount.
+     * Extras bought for an existing order. The renewal price is worked out when each renewal is
+     * invoiced, so an active auto-renewal needs nothing here.
      *
-     * @param  array<mixed>  $metadata
      * @return array<mixed>
      */
-    private function handleEntitlementPurchase(Invoice $invoice, array $metadata): array
+    private function handleEntitlementPurchase(Invoice $invoice): array
     {
         resolve(EntitlementSalesService::class)->fulfil($invoice);
-        // A gateway price change can't be rolled back: only once the payment is committed.
-        DB::afterCommit(function () use ($metadata): void {
-            try {
-                $this->updateSubscriptionPriceIfNeeded((int) $metadata['order_id']);
-            } catch (Throwable $throwable) {
-                Logger::exception($throwable); // the extra is paid and applied; the next renewal charge is the one to check
-            }
-        });
 
         return ['status' => 'success'];
     }
@@ -320,10 +312,5 @@ class PostPaymentService
         }
         $order = Order::find($termOrderId);
         $order instanceof Order && resolve(SubscriptionActions::class)->closeForOrder($order);
-    }
-
-    /** The renewal price is worked out when each renewal is invoiced, so an agent change needs nothing here. */
-    public function updateSubscriptionPriceIfNeeded(int $orderId): void
-    {
     }
 }

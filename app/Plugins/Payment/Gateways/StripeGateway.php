@@ -49,7 +49,7 @@ use Throwable;
  *   $result  = $stripe->capturePayment(['session_id' => $session->id]);
  *   if ($result->paid) { ... }
  */
-final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGateway, PaymentGateway, RecurringPaymentGateway
+final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGateway, PaymentGateway, RecurringPaymentGateway // NOSONAR - one method per gateway feature, kept whole
 {
     /**
      * Set here, not taken from the package, so a package update can't change how payments behave. Versions from
@@ -482,7 +482,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
     public function startMethodSetup(Customer $customer, ?string $customerRef, SetupOptions $options): SetupSession
     {
         try {
-            $customerRef ??= $this->createCustomer($customer, 'pm'.md5((string) $customer->email));
+            $customerRef ??= $this->createCustomer($customer, 'pm'.md5((string) $customer->email)); // NOSONAR - names a request or mandate at Stripe, protects nothing
             $mandate = [];
             if ($options->maxAmountMinor !== null) {
                 $mandate = $this->mandateOptions($options->maxAmountMinor, 'pm'.$customerRef);
@@ -532,7 +532,11 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
             mandateRef: $mandate?->id,
             mandateMaxMinor: isset($details->amount) ? (int) $details->amount : null,
             mandateCurrency: isset($details->currency) ? strtoupper((string) $details->currency) : null,
-            mandateStatus: $mandate !== null ? ($mandate->status === 'inactive' ? 'revoked' : (string) $mandate->status) : null,
+            mandateStatus: match (true) {
+                $mandate === null => null,
+                $mandate->status === 'inactive' => 'revoked',
+                default => (string) $mandate->status,
+            },
             // An India-issued card is charged later only under its bank mandate (RBI e-mandate rules).
             offSessionCapable: strtoupper((string) $card?->country) !== 'IN' || $mandate !== null,
             fingerprint: $card !== null ? ($card->toArray()['fingerprint'] ?? null) : null,
@@ -543,9 +547,11 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
     private function mandateOf(\Stripe\SetupIntent|\Stripe\PaymentIntent $setup): ?\Stripe\Mandate
     {
         $charge = $setup instanceof \Stripe\PaymentIntent && isset($setup->latest_charge) ? $setup->latest_charge : null;
-        $id = $setup instanceof \Stripe\SetupIntent
-            ? ($setup->mandate ?? null)
-            : ($charge instanceof \Stripe\Charge ? ($charge->payment_method_details->card->mandate ?? null) : null);
+        $id = match (true) {
+            $setup instanceof \Stripe\SetupIntent => $setup->mandate ?? null,
+            $charge instanceof \Stripe\Charge => $charge->payment_method_details->card->mandate ?? null,
+            default => null,
+        };
         $id = $id instanceof \Stripe\Mandate ? $id->id : $id;
         if (! is_string($id) || $id === '') {
             return null;
@@ -572,7 +578,7 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
             'amount' => $maxMinor,
             'amount_type' => 'maximum',
             'interval' => 'sporadic',
-            'reference' => substr(md5($reference), 0, 20),
+            'reference' => substr(md5($reference), 0, 20), // NOSONAR - names a request or mandate at Stripe, protects nothing
             'start_date' => now()->startOfDay()->getTimestamp(),
             'supported_types' => ['india'],
         ]]]];
@@ -678,24 +684,31 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
             // Refused before anything was attempted: safe to try again later.
             return new ChargeResult(ChargeOutcome::TechnicalError, null, (string) $e->getStripeCode(), reason: self::message($e));
         } catch (\Stripe\Exception\InvalidRequestException $e) {
-            // Stripe rejected the request: no money moved. Only an error about the card itself (removed, used up)
-            // says the card is dead; anything else (an amount too small, a wrong account) is ours to fix.
-            $error = $e->getJsonBody()['error'] ?? [];
-            $intent = $error['payment_intent'] ?? [];
-            if (! in_array($error['param'] ?? null, ['payment_method', 'mandate'], true) && ! str_starts_with((string) $e->getStripeCode(), 'payment_method_')) {
-                return new ChargeResult(ChargeOutcome::TechnicalError, $intent['id'] ?? null, ChargeResult::BAD_REQUEST, reason: self::message($e));
-            }
-
-            return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, (string) ($e->getStripeCode() ?? 'invalid_request'), hardDecline: true, reason: self::message($e));
+            return $this->rejectedRequest($e);
         } catch (ApiConnectionException $e) {
             // Could not resolve or connect: the request never reached Stripe. Anything else (a timeout,
             // a dropped connection) may have charged, so it is looked up rather than retried.
-            $neverSent = preg_match('/errno (6|7)\b/', $e->getMessage()) === 1;
+            $neverSent = preg_match('/errno [67]\b/', $e->getMessage()) === 1;
 
             return new ChargeResult($neverSent ? ChargeOutcome::TechnicalError : ChargeOutcome::Unknown, null, reason: self::message($e));
         } catch (Throwable $e) {
             return new ChargeResult(ChargeOutcome::Unknown, null, reason: self::message($e));
         }
+    }
+
+    /**
+     * Stripe rejected the request: no money moved. Only an error about the card itself (removed, used up)
+     * says the card is dead; anything else (an amount too small, a wrong account) is ours to fix.
+     */
+    private function rejectedRequest(\Stripe\Exception\InvalidRequestException $e): ChargeResult
+    {
+        $error = $e->getJsonBody()['error'] ?? [];
+        $intent = $error['payment_intent'] ?? [];
+        if (! in_array($error['param'] ?? null, ['payment_method', 'mandate'], true) && ! str_starts_with((string) $e->getStripeCode(), 'payment_method_')) {
+            return new ChargeResult(ChargeOutcome::TechnicalError, $intent['id'] ?? null, ChargeResult::BAD_REQUEST, reason: self::message($e));
+        }
+
+        return new ChargeResult(ChargeOutcome::Declined, $intent['id'] ?? null, (string) ($e->getStripeCode() ?? 'invalid_request'), hardDecline: true, reason: self::message($e));
     }
 
     public function fetchCharge(string $idempotencyKey, ?string $gatewayRef): ChargeResult
@@ -766,7 +779,11 @@ final readonly class StripeGateway implements GatewayDescriptor, CardPaymentGate
             default => ChargeOutcome::Unknown,
         };
         $error = is_array($intent['last_payment_error'] ?? null) ? $intent['last_payment_error'] : [];
-        $code = isset($error['decline_code']) ? (string) $error['decline_code'] : (isset($error['code']) ? (string) $error['code'] : null);
+        $code = match (true) {
+            isset($error['decline_code']) => (string) $error['decline_code'],
+            isset($error['code']) => (string) $error['code'],
+            default => null,
+        };
         // An off-session charge the bank wants the customer to authenticate is not a decline: the customer can still approve it.
         if ($outcome === ChargeOutcome::Declined && ($code === 'authentication_required' || ($error['code'] ?? null) === 'authentication_required')) {
             $outcome = ChargeOutcome::RequiresAction;

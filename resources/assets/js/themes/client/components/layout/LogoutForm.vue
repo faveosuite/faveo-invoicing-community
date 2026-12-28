@@ -1,6 +1,6 @@
 <template>
     <!-- Logging out changes state, so it is a POST form (a link could be prefetched or crawled).
-         The caller writes its own <button type="submit"> in the slot, so the caller's scoped
+         The caller writes its own submit button in the slot, so the caller's scoped
          styles reach it (they would not reach a button written here). -->
     <form method="post" :action="`${baseUrl}/auth/logout`" class="m-0">
         <input type="hidden" name="_token" :value="csrf">

@@ -63,13 +63,7 @@ class FreeTrialService
         $this->checkEligibility($user, $product);
 
         $cloud = in_array($product->id, cloudPopupProducts());
-        $domain = $cloud ? strtolower(trim((string) $domain)) : '';
-        if ($cloud && $domain === '') {
-            throw new RuntimeException(__('message.domain_required'));
-        }
-        if ($cloud && ! new CloudExtraActivities(new Client, new FaveoCloud)->checkDomain($domain.'.'.cloudSubDomain())) {
-            throw new RuntimeException(__('message.domain_taken'));
-        }
+        $domain = $cloud ? $this->freeDomain((string) $domain) : '';
 
         // Committed before the site is made: the new tenant calls back to check its license from
         // another connection and can't see uncommitted rows. The trial is claimed in the same
@@ -118,6 +112,24 @@ class FreeTrialService
         }
 
         return ['order_id' => $order->id, 'cloud' => $result];
+    }
+
+    /**
+     * The name the customer chose for the cloud site, tidied; refused when empty or taken.
+     *
+     * @throws RuntimeException
+     */
+    private function freeDomain(string $domain): string
+    {
+        $domain = strtolower(trim($domain));
+        if ($domain === '') {
+            throw new RuntimeException(__('message.domain_required'));
+        }
+        if (! new CloudExtraActivities(new Client, new FaveoCloud)->checkDomain($domain.'.'.cloudSubDomain())) {
+            throw new RuntimeException(__('message.domain_taken'));
+        }
+
+        return $domain;
     }
 
     /** Its site failed a moment ago: the customer tries again on that order, instead of adding one more each time. */

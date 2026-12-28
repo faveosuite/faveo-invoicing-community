@@ -60,8 +60,13 @@ function onColumnsChange(keys) {
     columns.value = keys.length ? keys : [...DEFAULT_COLUMNS]
 }
 
+function badgeColour(t) {
+    if (!t.status) return 'bg-light text-muted border'
+    return t.is_trial ? 'bg-info' : 'bg-success'
+}
+
 const badge = t => h('span', {
-    class: ['badge me-1', t.status ? (t.is_trial ? 'bg-info' : 'bg-success') : 'bg-light text-muted border'],
+    class: ['badge me-1', badgeColour(t)],
     title: t.status ? __('message.pricing_on_sale') : __('message.pricing_off'),
 }, t.name)
 

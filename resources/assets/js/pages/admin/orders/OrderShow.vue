@@ -125,7 +125,7 @@
                                     <table class="table table-bordered mb-0">
                                         <tbody>
                                             <tr v-if="term">
-                                                <th class="w-25 text-nowrap">{{ __('message.order_subscription_ends') }}</th>
+                                                <th scope="row" class="w-25 text-nowrap">{{ __('message.order_subscription_ends') }}</th>
                                                 <td>
                                                     <span class="d-flex align-items-center justify-content-between gap-2">
                                                         <span>
@@ -152,7 +152,7 @@
                                             </tr>
                                             <template v-if="autoRenewal">
                                                 <tr v-for="[label, value, bad] in autoRenewalFacts" :key="label" :class="{ 'table-danger': bad }">
-                                                    <th class="text-nowrap">{{ label }}</th>
+                                                    <th scope="row" class="text-nowrap">{{ label }}</th>
                                                     <td class="text-break">{{ value || '—' }}</td>
                                                 </tr>
                                                 <tr>
@@ -705,7 +705,7 @@ function onTabKeys(e, keys, current, select, idPrefix) {
 }
 
 // ── Switches that change billing or the license at once ask first ─────────
-const confirming = ref(null) // { title, body, label, run }
+const confirming = ref(null) // the open question: its title, body, button label and what it runs
 const switchKey  = ref(0)    // bumped on cancel so the switch flips back
 
 function askRenewalOff(on) {
@@ -922,10 +922,13 @@ async function loadRights() {
 // ── Dates (license end, updates, support, …) ──────────────────────────────
 
 // Each end date with its hint and tone: ended is bad, within 30 days warn.
+const toneOf = hint => {
+    if (hint?.class.includes('danger')) return 'bad'
+    return hint?.class.includes('warning') ? 'warn' : 'good'
+}
 const toned = d => {
     const hint = dateHint(d)
-    const tone = !hint ? 'good' : hint.class.includes('danger') ? 'bad' : hint.class.includes('warning') ? 'warn' : 'good'
-    return { ...d, hint: hint?.text ?? null, tone }
+    return { ...d, hint: hint?.text ?? null, tone: toneOf(hint) }
 }
 
 // Updates, support, …: date features, listed and changed with the other features.

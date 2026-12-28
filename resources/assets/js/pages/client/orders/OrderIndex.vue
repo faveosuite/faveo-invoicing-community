@@ -106,8 +106,8 @@ const filters = useListFilters(['kind', 'product', 'ends_within', 'ends_from', '
 
 // Several products are kept comma-joined in the address (?product=3,7)
 const pickMany = (options, ids) => {
-    const wanted = String(ids ?? '').split(',').filter(Boolean)
-    return options.filter(o => wanted.includes(String(o.id)))
+    const wanted = new Set(String(ids ?? '').split(',').filter(Boolean))
+    return options.filter(o => wanted.has(String(o.id)))
 }
 
 // ?state= from the tabs (and the dashboard cards). Active is the default; "all" shows everything;

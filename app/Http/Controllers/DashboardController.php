@@ -11,6 +11,7 @@ use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\User;
 use DB;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 
@@ -88,12 +89,18 @@ class DashboardController extends Controller
             ->get();
     }
 
+    /** When the subscription's term ends, as the cards read it. */
+    private function termEndColumn(): Expression
+    {
+        return DB::raw(Subscription::termEndSql().' as term_ends_at');
+    }
+
     private function getExpiredOrders(int $days): mixed
     {
         return Subscription::select(
             'id',
             'order_id',
-            DB::raw(Subscription::termEndSql().' as term_ends_at'),
+            $this->termEndColumn(),
             'user_id',
             'product_id',
             DB::raw('DATEDIFF(NOW(), '.Subscription::termEndSql().') as days_expired')
@@ -118,7 +125,7 @@ class DashboardController extends Controller
         return Subscription::select(
             'id',
             'order_id',
-            DB::raw(Subscription::termEndSql().' as term_ends_at'),
+            $this->termEndColumn(),
             'user_id',
             'product_id',
             DB::raw('DATEDIFF('.Subscription::termEndSql().', NOW()) as days_to_expire')
@@ -147,7 +154,7 @@ class DashboardController extends Controller
         return Subscription::select(
             'id',
             'order_id',
-            DB::raw(Subscription::termEndSql().' as term_ends_at'),
+            $this->termEndColumn(),
             'user_id',
             'product_id',
             'version'

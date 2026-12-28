@@ -311,4 +311,52 @@ class ProductPricingControllerTest extends DBTestCase
         $terms['terms'][2]['days'] = 0; // the one on offer
         $this->putJson($url, $terms)->assertStatus(412)->assertJsonFragment([__('message.pricing_trial_days_range')]);
     }
+
+    public function test_the_editor_says_how_each_option_offers_a_feature(): void
+    {
+        $agents = EntitlementService::agents()->id;
+        $extra = Entitlement::create(['code' => 'extra_'.uniqid(), 'label' => 'Extra', 'type' => 'boolean', 'default_value' => '0', 'is_active' => true]);
+        $payload = $this->payload();
+        // Chat only in the trial, Extra sold on both paid options; a yearly offer and a monthly price description.
+        $payload['features'][1]['mode'] = 'included';
+        $payload['features'][1]['terms'] = [['mode' => 'none', 'value' => null], ['mode' => 'none', 'value' => null], ['mode' => 'included', 'value' => '1']];
+        $payload['features'][] = ['id' => $extra->id, 'mode' => 'optional', 'value' => null, 'prices' => [['USD' => ['unit_price' => 4]], ['USD' => ['unit_price' => 40]], []]];
+        $payload['terms'][1]['prices']['USD']['offer_price'] = 10;
+
+        $data = $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertOk()->json('data');
+        $feature = fn (array $data, int $id): array => collect($data['features'])->firstWhere('id', $id);
+        $modes = fn (array $f): array => [$f['mode'], ...array_column($f['terms'], 'mode')];
+        $this->assertSame(['included', 'included', 'included', 'included'], $modes($feature($data, $agents)));
+        $this->assertSame(['included', 'none', 'none', 'included'], $modes($feature($data, $this->chat->id))); // the trial alone gives it
+        $this->assertSame('1', $feature($data, $this->chat->id)['value']);
+        $this->assertSame(['optional', 'optional', 'optional', 'none'], $modes($feature($data, $extra->id)));
+        $this->assertSame([true, false], [$data['terms'][2]['is_trial'], $data['mixed']]);
+        $this->assertSame('Per month', $data['terms'][0]['price_description']);
+        $this->assertEquals(10, $data['terms'][1]['prices']['USD']['offer_price']);
+        $this->assertNull($data['terms'][0]['prices']['USD']['offer_price']);
+
+        // Extra taken off yearly, Chat taken off the form: neither stays there
+        $payload['features'][2]['terms'] = [null, ['mode' => 'none', 'value' => null], null];
+        unset($payload['features'][1]);
+        $payload['features'] = array_values($payload['features']);
+        foreach ($payload['terms'] as $i => $term) {
+            $payload['terms'][$i]['id'] = $data['terms'][$i]['id'];
+        }
+        $data = $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertOk()->json('data');
+        $this->assertSame(['none', 'none', 'none', 'none'], $modes($feature($data, $this->chat->id)));
+        $this->assertSame(['optional', 'optional', 'none', 'none'], $modes($feature($data, $extra->id)));
+    }
+
+    public function test_agents_must_fit_four_digits_and_a_trial_is_named_in_its_errors(): void
+    {
+        $agents = ['mode' => 'included', 'value' => '10000'];
+        $payload = $this->payload();
+        $payload['features'][0]['terms'] = [null, $agents, $agents];
+        $message = fn (string $term): string => __('message.pricing_bad_value', ['feature' => EntitlementService::agents()->label, 'term' => $term]);
+
+        $this->putJson("/pricing/product/{$this->product->id}", $payload)->assertStatus(412)->assertJsonPath('message', [
+            'features.0.terms.1.value' => $message('1 Year'),
+            'features.0.terms.2.value' => $message(__('message.pricing_free_trial')),
+        ]);
+    }
 }

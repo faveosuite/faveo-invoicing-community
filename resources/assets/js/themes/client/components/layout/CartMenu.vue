@@ -58,7 +58,7 @@ const authStore = useAuthStore()
 const alertStore = useAlertStore()
 const { open, wrap } = useMenu()
 
-const pageCount = parseInt(document.getElementById('app-client')?.dataset?.cartCount ?? '0', 10)
+const pageCount = Number.parseInt(document.getElementById('app-client')?.dataset?.cartCount ?? '0', 10)
 const items = computed(() => (Array.isArray(cartStore.items) ? cartStore.items : []))
 // Live count once the cart has loaded (0 included); until then the server-rendered one
 const badgeCount = computed(() => (cartStore.cart ? cartStore.itemCount : pageCount))

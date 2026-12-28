@@ -8,7 +8,10 @@ export const categoryOf = item => (item.type === 'date' ? __('message.order_date
 // A date feature's value is how the plan ends it: { ends, every?, unit?, date? }.
 export function endsText(value) {
     const rule = value ?? { ends: 'subscription' }
-    if (rule.ends === 'custom') return `${rule.every ?? '?'} ${__(`message.plan_date_unit_${rule.unit ?? 'day'}`)}`
+    if (rule.ends === 'custom') {
+        const unit = __(`message.plan_date_unit_${rule.unit ?? 'day'}`)
+        return `${rule.every ?? '?'} ${unit}`
+    }
     if (rule.ends === 'fixed') return rule.date ?? '—'
     return __(`message.plan_date_ends_${rule.ends}`)
 }

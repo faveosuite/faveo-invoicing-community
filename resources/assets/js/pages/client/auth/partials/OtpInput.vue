@@ -38,14 +38,14 @@ const errorId = `otp-error-${uid}`
 const boxes = []
 const digits = computed(() => props.modelValue.padEnd(LENGTH, ' ').slice(0, LENGTH).split('').map(d => d.trim()))
 
-const focusBox = (i) => boxes[Math.max(0, Math.min(LENGTH - 1, i))]?.focus()
+const focusBox = (i) => boxes[Math.max(0, Math.min(LENGTH - 1, i))]?.focus() // NOSONAR - the template fills boxes
 
 // Writes `text`'s digits from box `start` onward; returns how many were placed.
 function fill(start, text) {
     const add = String(text).replace(/\D/g, '').slice(0, LENGTH - start)
     const next = digits.value.map(d => d || ' ')
     add.split('').forEach((d, k) => { next[start + k] = d })
-    emit('update:modelValue', next.join('').replace(/\s+$/, '').replace(/\s/g, ''))
+    emit('update:modelValue', next.join('').replace(/\s/g, ''))
     return add.length
 }
 

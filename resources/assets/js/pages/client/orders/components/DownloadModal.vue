@@ -18,13 +18,13 @@
             <template v-else>
                 <!-- A notice, not an error: older versions still download. One line on wider screens,
                      with the single main Renew action at the end. -->
-                <div v-if="versionsMeta.updates_ended_on" class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-solid border-state-warn-rule bg-state-warn-bg px-3 py-2 text-[14px] text-state-warn-ink sm:flex-nowrap" role="status">
+                <output v-if="versionsMeta.updates_ended_on" class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-solid border-state-warn-rule bg-state-warn-bg px-3 py-2 text-[14px] text-state-warn-ink sm:flex-nowrap">
                     <i class="fa-solid fa-circle-exclamation shrink-0" aria-hidden="true"></i>
                     <span class="flex-1">
                         {{ __('message.updates_ended_download_older', { date: formatDate(versionsMeta.updates_ended_on) }) }}
                     </span>
                     <button type="button" class="client-btn client-btn-sm shrink-0 whitespace-nowrap sm:ms-auto" @click="renewFromVersions">{{ __('message.renew_now') }}</button>
-                </div>
+                </output>
 
                 <!-- Latest release; when that's an RC/Beta, the latest official one follows it. -->
                 <!-- With two cards, make the safe pick obvious: Official = recommended badge + solid button,

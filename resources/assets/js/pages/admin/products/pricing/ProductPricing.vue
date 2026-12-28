@@ -56,14 +56,14 @@
 
             <!-- Always in reach: what's open, and Save -->
             <footer class="pp-savebar card-footer"><div class="pp-row">
-                <span class="pp-save-status" :class="{ 'pp-has-issues': toFix.length, 'pp-dirty': !toFix.length && p.dirty.value, 'pp-clean': !toFix.length && !p.dirty.value }" role="status" aria-live="polite">
+                <output class="pp-save-status" :class="{ 'pp-has-issues': toFix.length, 'pp-dirty': !toFix.length && p.dirty.value, 'pp-clean': !toFix.length && !p.dirty.value }" aria-live="polite">
                     <i class="pp-status-dot" aria-hidden="true"></i>
                     <button v-if="toFix.length" type="button" class="btn btn-link btn-sm p-0" :class="refused ? 'text-danger' : 'pp-amber-text'" @click="modal = { kind: 'review' }">
                         {{ __('message.pricing_blocking', { count: toFix.length }) }}
                     </button>
                     <small v-else-if="p.dirty.value">{{ __('message.pricing_unsaved') }}</small>
                     <small v-else>{{ __('message.pricing_all_saved') }}</small>
-                </span>
+                </output>
                 <small class="pp-shortcut d-none d-md-inline">{{ __('message.pricing_save_shortcut') }}</small>
                 <div class="pp-row ms-auto">
                     <button v-if="p.dirty.value" type="button" class="btn btn-link btn-sm text-secondary" @click="discard">{{ __('message.pricing_discard') }}</button>
@@ -186,7 +186,10 @@ const trialText = computed(() => (p.trial.value?.status ? __('message.pricing_tr
 
 // What can be added: each unused term. "14 days" is left out: it reads as the free trial.
 // By kind, each saying how it renews, for the picker
-const kindOf = r => (isOnce(r) ? 'once' : Number(r.period?.days) >= 365 ? 'years' : 'months')
+function kindOf(r) {
+    if (isOnce(r)) return 'once'
+    return Number(r.period?.days) >= 365 ? 'years' : 'months'
+}
 const addableOptions = computed(() => p.optionRows.value.filter(r => !r.term && r.kind !== 'trial').map(r => ({
     id: r.key, name: r.label, group: __(`message.pricing_group_${kindOf(r)}`),
     meta: kindOf(r) === 'once' ? __('message.pricing_meta_once') : __('message.pricing_meta_renews', { term: r.label.toLowerCase() }),
@@ -194,7 +197,7 @@ const addableOptions = computed(() => p.optionRows.value.filter(r => !r.term && 
 const addOption = key => p.setOption(p.optionRows.value.find(r => r.key === key), true)
 
 const canApply = computed(() => p.liveLicenses.value > 0 && !p.dirty.value)
-const applyBlocked = computed(() => (!p.liveLicenses.value ? __('message.pricing_no_live') : __('message.plan_save_before_apply')))
+const applyBlocked = computed(() => (p.liveLicenses.value ? __('message.plan_save_before_apply') : __('message.pricing_no_live')))
 
 // Missing prices are marked once a save was tried, not while the admin is still typing.
 const tried = ref(false)
@@ -292,7 +295,9 @@ function fillFromBase(to, rate) {
         p.listed.value.forEach(f => {
             const fs = f.prices[r.term.key]?.[from]
             if (!fs || isEmpty(fs.unit_price)) return
-            put(((f.prices[r.term.key] ??= {})[to] ??= { unit_price: '', renew_price: '', offer_percent: '' }), 'unit_price', fs.unit_price)
+            const byCur = f.prices[r.term.key]
+            byCur[to] ??= { unit_price: '', renew_price: '', offer_percent: '' }
+            put(byCur[to], 'unit_price', fs.unit_price)
         })
     })
     say(count ? __('message.pricing_filled', { count, currency: to }) : __('message.pricing_filled_none', { currency: to }))
@@ -325,8 +330,8 @@ const saveKey = e => {
         if (!saving.value) save()
     }
 }
-window.addEventListener('keydown', saveKey)
-onBeforeUnmount(() => window.removeEventListener('keydown', saveKey))
+globalThis.addEventListener('keydown', saveKey)
+onBeforeUnmount(() => globalThis.removeEventListener('keydown', saveKey))
 
 const warnOnUnload = e => { if (p.dirty.value) e.preventDefault() }
 onBeforeRouteLeave(() => !p.dirty.value || confirm(__('message.unsaved_changes_confirm')))
@@ -466,9 +471,8 @@ defineExpose({ p, save })
 .pp .pp-table thead th:first-child { z-index: 3; }
 .pp .pp-table tbody tr:not(.pp-group):hover > :is(td, th) { background: #f8fbfd; }
 .pp .pp-table tbody tr:not(.pp-group) > th { font-weight: 400; }
-.pp .pp-table .pp-group th { padding-block: 14px 6px; color: var(--pp-accent-dark); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+.pp .pp-table .pp-group th { padding-block: 14px 6px; color: var(--pp-accent-dark); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; position: static; }
 /* Its name stays in view when the table scrolls sideways */
-.pp .pp-table .pp-group th { position: static; }
 .pp .pp-group span { position: sticky; inset-inline-start: 12px; }
 /* An add-on's name as it's written, and what its price is for */
 .pp .pp-table .pp-addon th { padding-block: 12px 8px; background: var(--pp-accent-soft); font-size: 14px; text-transform: none; letter-spacing: 0; white-space: normal; }

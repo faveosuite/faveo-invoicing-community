@@ -155,15 +155,11 @@ export default {
 
       if (this.message) {
 
-        let self = this;
+        this.dismissTimer = setTimeout(() => {
 
-        const duration = this.getAlertDuration ? this.getAlertDuration : this.type === "success" ? 7000 : 7000;
+          this.dismiss();
 
-        this.dismissTimer = setTimeout(function() {
-
-          self.dismiss();
-
-        }, duration);
+        }, this.getAlertDuration || 7000);
 
 
         setTimeout(()=>{
@@ -188,9 +184,6 @@ export default {
 <style type="text/css">
 .alertHide {
   display: none;
-}
-#alert {
-  /*margin: 10px 20px 20px 20px;*/
 }
 #ban {
   float: left !important;

@@ -309,56 +309,64 @@ class InvoicePaymentService
      */
     public function applyPayment(Invoice $invoice, string $gateway, PaymentResult $result, string $source): string
     {
-        [$outcome, $reason] = DB::transaction(function () use ($invoice, $gateway, $result): array {
-            // Serialises the browser return and the webhook for the same invoice.
-            $invoice->newQuery()->whereKey($invoice->id)->lockForUpdate()->first();
-            $invoice->refresh();
-
-            if ($result->reference && Payment::where('gateway_reference', $result->reference)->exists()) {
-                return ['already_applied', null];
-            }
-            if ($invoice->isVoid()) {
-                return ['needs_review', 'invoice_cancelled'];
-            }
-            if ($this->outstanding($invoice) <= 0) {
-                // Paid before charge ids were stored: a reload or redelivery of that same charge, not a second one.
-                // ponytail: can't tell an old charge from a new one on these legacy rows; they age out.
-                $legacy = $invoice->payments()->whereNull('payments.gateway_reference')->where('payments.payment_method', $gateway)->exists();
-
-                return $legacy ? ['already_applied', null] : ['needs_review', 'duplicate_payment'];
-            }
-            if (! $this->referenceBelongsToInvoice($result, $invoice)) {
-                return ['needs_review', 'reference_mismatch'];
-            }
-            if (strtoupper((string) ($result->raw['currency'] ?? '')) !== strtoupper((string) $invoice->currency)) {
-                return ['needs_review', 'currency_mismatch'];
-            }
-
-            // The credit this payment was opened with comes from what WE stamped on the gateway
-            // payment at start() (Stripe `metadata`, Razorpay `notes`), never the browser's payload.
-            // Re-clamped to the current balance in case it was spent elsewhere meanwhile.
-            $stamped = $result->raw['metadata'] ?? $result->raw['notes'] ?? [];
-            $creditApplied = min((float) ($stamped['credit_applied'] ?? 0), $this->availableCredit((int) $invoice->user_id, $invoice->currency));
-
-            // The invoice may have been rebuilt bigger after the payment was opened, or the
-            // previewed credit spent elsewhere: fulfil only if the capture covers what is due now.
-            if (! $this->capturedCovers($result, $invoice, $gateway, $creditApplied)) {
-                return ['needs_review', 'amount_short'];
-            }
-
-            // Another caller without a reference (or a legacy path) may already have claimed it.
-            if (! $this->fulfil($invoice, $gateway, $result, $creditApplied)) {
-                return ['already_applied', null];
-            }
-
-            return ['fulfilled', null];
-        });
+        [$outcome, $reason] = DB::transaction(fn (): array => $this->fulfilOrRefuse($invoice, $gateway, $result));
 
         if ($outcome === 'needs_review') {
             $this->reviews->flag(PaymentAttempt::matching($gateway, $result), $invoice, $result, (string) $reason, $source);
         }
 
         return $outcome;
+    }
+
+    /**
+     * Fulfils the invoice from this charge, or says why not. Runs inside applyPayment()'s transaction.
+     *
+     * @return array{string, string|null} the outcome, and the reason when it needs review
+     */
+    private function fulfilOrRefuse(Invoice $invoice, string $gateway, PaymentResult $result): array
+    {
+        // Serialises the browser return and the webhook for the same invoice.
+        $invoice->newQuery()->whereKey($invoice->id)->lockForUpdate()->first();
+        $invoice->refresh();
+
+        if ($result->reference && Payment::where('gateway_reference', $result->reference)->exists()) {
+            return ['already_applied', null];
+        }
+        if ($invoice->isVoid()) {
+            return ['needs_review', 'invoice_cancelled'];
+        }
+        if ($this->outstanding($invoice) <= 0) {
+            // Paid before charge ids were stored: a reload or redelivery of that same charge, not a second one.
+            // ponytail: can't tell an old charge from a new one on these legacy rows; they age out.
+            $legacy = $invoice->payments()->whereNull('payments.gateway_reference')->where('payments.payment_method', $gateway)->exists();
+
+            return $legacy ? ['already_applied', null] : ['needs_review', 'duplicate_payment'];
+        }
+        if (! $this->referenceBelongsToInvoice($result, $invoice)) {
+            return ['needs_review', 'reference_mismatch'];
+        }
+        if (strtoupper((string) ($result->raw['currency'] ?? '')) !== strtoupper((string) $invoice->currency)) {
+            return ['needs_review', 'currency_mismatch'];
+        }
+
+        // The credit this payment was opened with comes from what WE stamped on the gateway
+        // payment at start() (Stripe `metadata`, Razorpay `notes`), never the browser's payload.
+        // Re-clamped to the current balance in case it was spent elsewhere meanwhile.
+        $stamped = $result->raw['metadata'] ?? $result->raw['notes'] ?? [];
+        $creditApplied = min((float) ($stamped['credit_applied'] ?? 0), $this->availableCredit((int) $invoice->user_id, $invoice->currency));
+
+        // The invoice may have been rebuilt bigger after the payment was opened, or the
+        // previewed credit spent elsewhere: fulfil only if the capture covers what is due now.
+        if (! $this->capturedCovers($result, $invoice, $gateway, $creditApplied)) {
+            return ['needs_review', 'amount_short'];
+        }
+
+        // Another caller without a reference (or a legacy path) may already have claimed it.
+        if (! $this->fulfil($invoice, $gateway, $result, $creditApplied)) {
+            return ['already_applied', null];
+        }
+
+        return ['fulfilled', null];
     }
 
     /** Claim, spend credit, record fee and payment, provision. False when another caller already claimed it. Runs inside a transaction. */

@@ -7,6 +7,56 @@ import { describeRule } from './dateRules'
 // What a term is comes from its period's kind (or the plan itself for an old term with no period), never its name
 export const isOnce = row => (row.kind ? row.kind === 'one_time' : !!row.term?.one_time)
 
+const orNull = v => (isEmpty(v) ? null : v)
+
+// Copies { key: row }, so editing the copy leaves the original as it was
+const copyRows = rows => Object.fromEntries(Object.entries(rows ?? {}).map(([k, row]) => [k, row ? { ...row } : row]))
+
+// A term's price in a currency, made empty when it has none yet
+function priceOf(term, cur) {
+    term.prices[cur] ??= { add_price: '', renew_price: '', offer_price: '' }
+    return term.prices[cur]
+}
+
+function setEnds(term, id, ends) {
+    const rule = term.dates[id] ?? {}
+    term.dates[id] = ends ? { ...rule, ends, ...(ends === 'custom' ? { every: rule.every ?? 365, unit: rule.unit ?? 'day' } : {}) } : null
+}
+
+// A date feature taken off the product is given on no option; the trial's ends with the trial
+function sentDate(d, term) {
+    if (!d.on) return null
+    return term.is_trial ? { ends: 'subscription' } : (term.dates[d.id] ?? null)
+}
+
+// The value sent for one option's setting: only what it includes has one
+function sentValue(f, cell) {
+    if (cell.mode !== 'included') return null
+    if (f.type === 'boolean') return '1'
+    return orNull(cell.value === null ? null : String(cell.value ?? ''))
+}
+
+// One option's setting for a feature, in words
+function cellText(f, cell) {
+    if (cell.mode === 'optional') return __('message.pricing_paid_addon')
+    if (cell.mode !== 'included') return __('message.pricing_excluded')
+    if (f.type === 'number') return isEmpty(cell.value) ? __('message.unlimited') : String(cell.value)
+    return f.type === 'boolean' || isEmpty(cell.value) ? __('message.pricing_mode_included') : String(cell.value)
+}
+
+// Takes a feature off the product
+function remove(f) {
+    if (f.type === 'date') f.on = false
+    else f.mode = 'none'
+}
+
+// An option's price boxes: the box id's start, the field and its name
+const PRICE_BOXES = [
+    ['price', 'add_price', 'message.price'],
+    ['offer', 'offer_price', 'message.pricing_offer_pct'],
+    ['renew', 'renew_price', 'message.pricing_renewal_price'],
+]
+
 /**
  * A product's pricing as one plan: its billing options (plans rows) with prices per currency, the
  * free trial, the features (set once) with add-on prices per option, and each option's dates.
@@ -76,6 +126,27 @@ export function usePricing(productId) {
     const whole = v => /^\d+$/.test(String(v).trim())
     const number = v => String(v).trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0
     const MAX = 10000000
+    // One feature on one option (or the trial): its amount, then its prices
+    function checkCell(f, t, add) {
+        const key = keyOf(t)
+        const name = t.is_trial ? __('message.pricing_free_trial') : optionRows.value.find(r => r.key === key)?.label
+        const cell = cellOf(f, t)
+        if (cell.mode === 'included' && f.type === 'number' && cell.value !== null && cell.value !== '' && !(whole(cell.value) && (f.code !== 'agents' || Number(cell.value) <= 9999))) {
+            add(`amount-${f.id}-${key}`, __('message.pricing_bad_value', { feature: f.label, term: name }), __('message.pricing_err_whole'))
+        }
+        if (t.is_trial) return
+        const prices = f.prices[t.key] ?? {}
+        // An add-on on sale is bought in every currency; an extra unit's price, when typed, is a number
+        if (cell.mode === 'optional') currencies.value.forEach(cur => {
+            const v = prices[cur]?.unit_price
+            if (isEmpty(v)) add(`addon-${f.id}-${key}-${cur}`, __('message.pricing_addon_price_required', { feature: f.label, term: name, currencies: cur }), __('message.pricing_required'), true)
+            else if (!number(v) || Number(v) > MAX) add(`addon-${f.id}-${key}-${cur}`, `${f.label}, ${name} ${cur}: ${__('message.pricing_unit_price_range')}`, __('message.pricing_err_number'))
+        })
+        if (cell.mode === 'included' && f.type === 'number' && cell.value !== null) currencies.value.forEach(cur => {
+            const v = prices[cur]?.unit_price
+            if (!isEmpty(v) && (!number(v) || Number(v) > MAX)) add(`extra-${f.id}-${key}-${cur}`, `${f.label}, ${name} ${cur}: ${__('message.pricing_unit_price_range')}`, __('message.pricing_err_number'))
+        })
+    }
     const problems = computed(() => {
         const out = []
         const add = (id, text, short, missing = false, extra = {}) => out.push({ id, text, short, missing, ...extra })
@@ -88,26 +159,7 @@ export function usePricing(productId) {
             if (!isEmpty(pr.offer_price) && !(number(pr.offer_price) && Number(pr.offer_price) <= 100)) add(`offer-${r.key}-${cur}`, `${r.label} ${cur}: ${__('message.pricing_offer_range')}`, __('message.pricing_err_offer'))
         }))
         const cols = [...pricedRows.value.map(r => r.term), ...(trial.value?.status ? [trial.value] : [])]
-        listed.value.forEach(f => cols.forEach(t => {
-            const key = keyOf(t)
-            const name = t.is_trial ? __('message.pricing_free_trial') : optionRows.value.find(r => r.key === key)?.label
-            const cell = cellOf(f, t)
-            if (cell.mode === 'included' && f.type === 'number' && cell.value !== null && cell.value !== '' && !(whole(cell.value) && (f.code !== 'agents' || Number(cell.value) <= 9999))) {
-                add(`amount-${f.id}-${key}`, __('message.pricing_bad_value', { feature: f.label, term: name }), __('message.pricing_err_whole'))
-            }
-            if (t.is_trial) return
-            const prices = f.prices[t.key] ?? {}
-            // An add-on on sale is bought in every currency; an extra unit's price, when typed, is a number
-            if (cell.mode === 'optional') currencies.value.forEach(cur => {
-                const v = prices[cur]?.unit_price
-                if (isEmpty(v)) add(`addon-${f.id}-${key}-${cur}`, __('message.pricing_addon_price_required', { feature: f.label, term: name, currencies: cur }), __('message.pricing_required'), true)
-                else if (!number(v) || Number(v) > MAX) add(`addon-${f.id}-${key}-${cur}`, `${f.label}, ${name} ${cur}: ${__('message.pricing_unit_price_range')}`, __('message.pricing_err_number'))
-            })
-            if (cell.mode === 'included' && f.type === 'number' && cell.value !== null) currencies.value.forEach(cur => {
-                const v = prices[cur]?.unit_price
-                if (!isEmpty(v) && (!number(v) || Number(v) > MAX)) add(`extra-${f.id}-${key}-${cur}`, `${f.label}, ${name} ${cur}: ${__('message.pricing_unit_price_range')}`, __('message.pricing_err_number'))
-            })
-        }))
+        listed.value.forEach(f => cols.forEach(t => checkCell(f, t, add)))
         listedDates.value.forEach(d => pricedRows.value.forEach(r => {
             const rule = r.term.dates[d.id]
             if (rule?.ends === 'custom' && !(whole(rule.every ?? '') && Number(rule.every) >= 1 && Number(rule.every) <= 3650)) {
@@ -127,24 +179,24 @@ export function usePricing(productId) {
     // The server's field (terms.0.prices.USD.add_price, features.2.terms.1.value, …) as the page's box id
     function boxOf(field) {
         const [kind, i, part, a, b] = field.split('.')
-        if (kind === 'terms') {
-            const t = terms.value[Number(i)]
-            const key = t && keyOf(t)
-            if (!t) return null
-            if (part === 'days') return 'trial-days'
-            if (part === 'price_description') return `note-${key}`
-            if (part === 'prices' && a) return `${{ add_price: 'price', renew_price: 'renew', offer_price: 'offer' }[b] ?? 'price'}-${key}-${a}`
-            if (part === 'dates' && a) return t.dates[a]?.ends === 'fixed' ? `fixed_${a}_${key}` : `every-${a}-${key}`
-            return null
-        }
-        if (kind === 'features') {
-            const f = features.value[Number(i)]
-            const t = terms.value[Number(a)]
-            if (!f || !t) return null
-            const key = keyOf(t)
-            if (part === 'terms') return `amount-${f.id}-${key}`
-            if (part === 'prices' && b) return `${cellOf(f, t).mode === 'optional' ? 'addon' : 'extra'}-${f.id}-${key}-${b}`
-        }
+        if (kind === 'terms') return termBox(terms.value[Number(i)], part, a, b)
+        if (kind === 'features') return featureBox(features.value[Number(i)], terms.value[Number(a)], part, b)
+        return null
+    }
+    function termBox(t, part, a, b) {
+        if (!t) return null
+        const key = keyOf(t)
+        if (part === 'days') return 'trial-days'
+        if (part === 'price_description') return `note-${key}`
+        if (part === 'prices' && a) return `${{ add_price: 'price', renew_price: 'renew', offer_price: 'offer' }[b] ?? 'price'}-${key}-${a}`
+        if (part === 'dates' && a) return t.dates[a]?.ends === 'fixed' ? `fixed_${a}_${key}` : `every-${a}-${key}`
+        return null
+    }
+    function featureBox(f, t, part, cur) {
+        if (!f || !t) return null
+        const key = keyOf(t)
+        if (part === 'terms') return `amount-${f.id}-${key}`
+        if (part === 'prices' && cur) return `${cellOf(f, t).mode === 'optional' ? 'addon' : 'extra'}-${f.id}-${key}-${cur}`
         return null
     }
     function setServerErrors(map) {
@@ -163,11 +215,6 @@ export function usePricing(productId) {
     function termLabel(term) {
         if (term.is_trial) return __('message.pricing_free_trial')
         return periods.value.find(p => p.id === term.period_id)?.name ?? term.name ?? '—'
-    }
-
-    function priceOf(term, cur) {
-        term.prices[cur] ??= { add_price: '', renew_price: '', offer_price: '' }
-        return term.prices[cur]
     }
 
     // An empty renewal price means "same as the price". Prices are turned into that once, when loaded, and
@@ -192,7 +239,7 @@ export function usePricing(productId) {
     function addTerm(periodId) {
         if (!periodId) return
         // Starts with the first option's dates (updates, support), so none is forgotten.
-        const dates = JSON.parse(JSON.stringify(paidTerms.value[0]?.dates ?? {}))
+        const dates = copyRows(paidTerms.value[0]?.dates)
         const term = newTerm({ is_trial: false, period_id: periodId, dates })
         const first = paidTerms.value[0]
         features.value.forEach(f => { f.cells[term.key] = first ? { ...cellOf(f, first) } : { mode: f.mode, value: f.value } })
@@ -242,7 +289,6 @@ export function usePricing(productId) {
         f.mode = 'optional'
         setAll(f, 'optional')
     }
-    const remove = f => (f.type === 'date' ? (f.on = false) : (f.mode = 'none'))
 
     // Fills the trial with one option's features, once: what's included and the values. The trial
     // sells nothing, so an add-on there is off on it. Afterwards the trial is its own again.
@@ -263,13 +309,7 @@ export function usePricing(productId) {
         })
     }
 
-    function setEnds(term, id, ends) {
-        const rule = term.dates[id] ?? {}
-        term.dates[id] = ends ? { ...rule, ends, ...(ends === 'custom' ? { every: rule.every ?? 365, unit: rule.unit ?? 'day' } : {}) } : null
-    }
-
     // ── What is sent, and whether it changed ──
-    const orNull = v => (isEmpty(v) ? null : v)
     // A currency whose boxes were only shown, never typed in, isn't a price.
     const filled = (byCur = {}) => Object.fromEntries(Object.entries(byCur).filter(([, p]) => Object.values(p ?? {}).some(v => !isEmpty(v))))
 
@@ -286,8 +326,7 @@ export function usePricing(productId) {
                 const p = priceOf(t, cur)
                 return [cur, { add_price: orNull(p.add_price), renew_price: orNull(p.renew_price), offer_price: orNull(p.offer_price) }]
             })),
-            // A date feature taken off the product is given on no option; the trial's ends with the trial
-            dates:             Object.fromEntries(dateFeatures.value.map(d => [d.id, !d.on ? null : t.is_trial ? { ends: 'subscription' } : (t.dates[d.id] ?? null)])),
+            dates:             Object.fromEntries(dateFeatures.value.map(d => [d.id, sentDate(d, t)])),
         })),
         features: features.value.map(f => {
             const on = f.mode !== 'none'
@@ -295,16 +334,17 @@ export function usePricing(productId) {
             // The product's value: the first paid option's that includes it, else the trial's
             const firstIn = paid.find(c => c.mode === 'included') ?? (trial.value && cellOf(f, trial.value).mode === 'included' ? cellOf(f, trial.value) : null)
             // On the product: included if any option includes it, else an add-on if any sells it
-            const mode = !on ? 'none' : firstIn ? 'included' : paid.some(c => c.mode === 'optional') ? 'optional' : 'none'
-            const valueOf = cell => (cell.mode !== 'included' ? null : f.type === 'boolean' ? '1' : orNull(cell.value === null ? null : String(cell.value ?? '')))
+            let mode = 'none'
+            if (on && firstIn) mode = 'included'
+            else if (on && paid.some(c => c.mode === 'optional')) mode = 'optional'
             // Priced on an option: an add-on there, or an included number that sells extra units
             const priced = cell => cell.mode === 'optional' || (cell.mode === 'included' && f.type === 'number' && cell.value !== null && f.buyMore)
             return {
                 id:     f.id,
                 mode,
-                value:  firstIn ? valueOf(firstIn) : null,
+                value:  firstIn ? sentValue(f, firstIn) : null,
                 prices: terms.value.map(t => (!t.is_trial && on && priced(cellOf(f, t)) ? filled(f.prices[t.key]) : {})),
-                terms:  terms.value.map(t => (on ? { mode: cellOf(f, t).mode, value: valueOf(cellOf(f, t)) } : { mode: 'none', value: null })),
+                terms:  terms.value.map(t => (on ? { mode: cellOf(f, t).mode, value: sentValue(f, cellOf(f, t)) } : { mode: 'none', value: null })),
             }
         }),
     })
@@ -312,14 +352,22 @@ export function usePricing(productId) {
     const dirty = computed(() => saved.value !== '' && JSON.stringify(payload()) !== saved.value)
 
     // ── What changed, box by box ──
-    function cellText(f, cell) {
-        if (cell.mode === 'optional') return __('message.pricing_paid_addon')
-        if (cell.mode !== 'included') return __('message.pricing_excluded')
-        if (f.type === 'number') return isEmpty(cell.value) ? __('message.unlimited') : String(cell.value)
-        return f.type === 'boolean' || isEmpty(cell.value) ? __('message.pricing_mode_included') : String(cell.value)
-    }
     // Sells extra units on an option: a number it includes, with a limit
     const sellsExtra = (f, term) => f.type === 'number' && cellOf(f, term).mode === 'included' && !isEmpty(cellOf(f, term).value)
+
+    // One option's price boxes, in every currency
+    function putPrices(put, { key, label, term }, of) {
+        currencies.value.forEach(cur => PRICE_BOXES.forEach(([id, field, name]) =>
+            put(`${id}-${key}-${cur}`, `${label} ${cur} · ${__(name)}`, boxValue(term, cur, field), [...of, `cur-${cur}`])))
+    }
+    // The prices a feature has on a paid option: as an add-on, or for extra units of its limit
+    function putFeaturePrices(put, f, { key, label, term }, of) {
+        const isAddon = cellOf(f, term).mode === 'optional'
+        if (!isAddon && !(f.buyMore && sellsExtra(f, term))) return
+        const kind = isAddon ? 'addon' : 'extra'
+        const name = isAddon ? f.label : __('message.pricing_extra_of', { feature: f.label })
+        currencies.value.forEach(cur => put(`${kind}-${f.id}-${key}-${cur}`, `${label} ${cur} · ${name}`, f.prices[term.key]?.[cur]?.unit_price, [...of, `cur-${cur}`]))
+    }
 
     // Everything on the page as { box: { label, value, of } }, `of` being what the box belongs to
     function boxes() {
@@ -327,12 +375,12 @@ export function usePricing(productId) {
         const put = (id, label, value, of = []) => { out[id] = { label, value: isEmpty(value) ? '' : String(value), of } }
         currencies.value.forEach(cur => put(`cur-${cur}`, cur, __('message.pricing_on_sale')))
         const cols = optionRows.value.filter(r => r.term).map(r => ({ key: r.key, label: r.label, term: r.term }))
-        cols.forEach(({ key, label, term }) => {
+        cols.forEach(col => {
+            const { key, label, term } = col
             const of = [`opt-${key}`]
             put(`opt-${key}`, label, __(term.status ? 'message.pricing_on_sale' : 'message.pricing_off_sale_state'))
             put(`note-${key}`, `${label} · ${__('message.pricing_description')}`, term.price_description, of)
-            currencies.value.forEach(cur => [['price', 'add_price', 'price'], ['offer', 'offer_price', 'pricing_offer_pct'], ['renew', 'renew_price', 'pricing_renewal_price']].forEach(([id, field, text]) =>
-                put(`${id}-${key}-${cur}`, `${label} ${cur} · ${__(`message.${text}`)}`, boxValue(term, cur, field), [...of, `cur-${cur}`])))
+            putPrices(put, col, of)
             listedDates.value.forEach(d => put(`date-${d.id}-${key}`, `${label} · ${d.label}`, describeRule(term.dates[d.id]), [...of, `feat-${d.id}`]))
         })
         if (trial.value?.status) {
@@ -342,12 +390,11 @@ export function usePricing(productId) {
         listedDates.value.forEach(d => put(`feat-${d.id}`, d.label, __('message.pricing_on_product')))
         listed.value.forEach(f => {
             put(`feat-${f.id}`, f.label, __('message.pricing_on_product'))
-            cols.forEach(({ key, label, term }) => {
+            cols.forEach(col => {
+                const { key, label, term } = col
                 const of = [`feat-${f.id}`, key === 'trial' ? 'trial-days' : `opt-${key}`]
                 put(`cell-${f.id}-${key}`, `${label} · ${f.label}`, cellText(f, cellOf(f, term)), of)
-                if (term.is_trial) return
-                const kind = cellOf(f, term).mode === 'optional' ? 'addon' : f.buyMore && sellsExtra(f, term) ? 'extra' : null
-                if (kind) currencies.value.forEach(cur => put(`${kind}-${f.id}-${key}-${cur}`, `${label} ${cur} · ${kind === 'extra' ? __('message.pricing_extra_of', { feature: f.label }) : f.label}`, f.prices[term.key]?.[cur]?.unit_price, [...of, `cur-${cur}`]))
+                if (!term.is_trial) putFeaturePrices(put, f, col, of)
             })
         })
         return out
@@ -376,7 +423,8 @@ export function usePricing(productId) {
         last = [d, fallbackCurrency]
         product.value = d.product
         periods.value = d.periods ?? []
-        currencies.value = d.currencies?.length ? [...d.currencies] : (fallbackCurrency ? [fallbackCurrency] : [])
+        const fallback = fallbackCurrency ? [fallbackCurrency] : []
+        currencies.value = d.currencies?.length ? [...d.currencies] : fallback
         terms.value = (d.terms ?? []).map(t => ({
             ...t,
             key: ++nextKey,
@@ -384,8 +432,11 @@ export function usePricing(productId) {
             dates: Object.fromEntries(Object.entries(map(t.dates)).map(([id, rule]) => [id, rule ? { ...rule } : null])),
         }))
         features.value = (d.features ?? []).map(f => {
-            const prices = Object.fromEntries(terms.value.map((t, i) => [t.key, JSON.parse(JSON.stringify(map(f.prices?.[i])))]))
-            const norm = (mode, v) => (mode === 'included' && f.type !== 'number' && isEmpty(v) ? (f.default_value ?? '') : (v ?? (f.type === 'number' ? null : '')))
+            const prices = Object.fromEntries(terms.value.map((t, i) => [t.key, copyRows(map(f.prices?.[i]))]))
+            const norm = (mode, v) => {
+                if (mode === 'included' && f.type !== 'number' && isEmpty(v)) return f.default_value ?? ''
+                return v ?? (f.type === 'number' ? null : '')
+            }
             const value = norm(f.mode, f.value)
             const cells = Object.fromEntries(terms.value.map(t => {
                 const own = f.terms?.[terms.value.indexOf(t)]

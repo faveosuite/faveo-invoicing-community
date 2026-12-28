@@ -464,7 +464,7 @@ export default {
 
       handelTooltip(value){
           if(this.for === 'client-requester'){
-            window.emitter.emit('client-requester-tooltip', value);
+            globalThis.emitter.emit('client-requester-tooltip', value);
           }
       },
     },

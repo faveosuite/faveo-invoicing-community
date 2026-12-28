@@ -12,6 +12,10 @@ use Throwable;
 
 class CspPolicy implements Preset
 {
+    private const string RAZORPAY = '*.razorpay.com';
+
+    private const string TAWK = '*.tawk.to';
+
     public function configure(Policy $policy): void
     {
         if (Vite::isRunningHot()) {
@@ -29,10 +33,10 @@ class CspPolicy implements Preset
                 'cdnjs.cloudflare.com',     // installer: timezone detection
                 'unpkg.com',                // Leaflet map (cloud settings)
                 'connect.facebook.net',     // WhatsApp sign-up
-                '*.razorpay.com',
+                self::RAZORPAY,
                 'js.stripe.com',
                 '*.js.stripe.com',
-                '*.tawk.to',
+                self::TAWK,
                 'www.google.com',           // reCAPTCHA
                 'www.gstatic.com',          // reCAPTCHA
                 'www.googletagmanager.com',
@@ -45,7 +49,7 @@ class CspPolicy implements Preset
                 Keyword::SELF,
                 'cdn.jsdelivr.net',         // tawk.to
                 'fonts.googleapis.com',     // tawk.to
-                '*.tawk.to',
+                self::TAWK,
                 'fonts.bunny.net',          // Pulse dashboard
                 'unpkg.com',                // Leaflet map
             ])
@@ -54,9 +58,9 @@ class CspPolicy implements Preset
             ->add(Directive::CONNECT, [
                 Keyword::SELF,
                 ...$this->sentryHost(),
-                '*.razorpay.com',
+                self::RAZORPAY,
                 'api.stripe.com',
-                '*.tawk.to',
+                self::TAWK,
                 'wss://*.tawk.to',
                 'connect.facebook.net',
                 'www.facebook.com',
@@ -73,17 +77,17 @@ class CspPolicy implements Preset
             ])
             ->add(Directive::FONT, [
                 Keyword::SELF,
-                '*.tawk.to',
+                self::TAWK,
                 'fonts.gstatic.com',        // tawk.to
                 'fonts.bunny.net',          // Pulse dashboard
             ])
             ->add(Directive::FRAME, [
                 Keyword::SELF,
-                '*.razorpay.com',
+                self::RAZORPAY,
                 'js.stripe.com',
                 '*.js.stripe.com',
                 'hooks.stripe.com',         // bank card checks (3D Secure)
-                '*.tawk.to',
+                self::TAWK,
                 'www.facebook.com',
                 'web.facebook.com',
                 'www.google.com',           // reCAPTCHA
@@ -94,8 +98,8 @@ class CspPolicy implements Preset
             ->add(Directive::IMG, [
                 Keyword::SELF,
                 'data:',
-                '*.razorpay.com',
-                '*.tawk.to',
+                self::RAZORPAY,
+                self::TAWK,
                 'cdn.jsdelivr.net',         // tawk.to emoji
                 'tawk.link',                // files shared in chat
                 'www.facebook.com',
@@ -116,7 +120,7 @@ class CspPolicy implements Preset
             ->add(Directive::MANIFEST, [Keyword::SELF])
             ->add(Directive::MEDIA, [
                 Keyword::SELF,
-                '*.tawk.to',
+                self::TAWK,
             ])
             ->add(Directive::WORKER, [Keyword::SELF])
             ->setReportUri((string) url(config('csp.report_uri'))); // @phpstan-ignore cast.string

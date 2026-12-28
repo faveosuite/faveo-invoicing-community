@@ -225,14 +225,7 @@ class StoreController extends Controller
     {
         $saved = []; // term => each product's saving, in %
         foreach ($products as $product) {
-            $monthly = []; // term => price a month
-            foreach ($product->planRelation as $plan) {
-                $offer = $plan->offer($currency, withFirstAgent: true);
-                $months = $offer === null || $offer['one_time'] || $offer['free'] ? 0 : intdiv($offer['term_order'], 30);
-                if ($months > 0 && in_array($offer['term'], $terms, true)) {
-                    $monthly[$offer['term']] = $offer['price_raw'] / $months;
-                }
-            }
+            $monthly = $this->monthlyPrices($product, $currency, $terms);
             $base = $monthly[$terms[0] ?? ''] ?? null;
             foreach ($monthly as $term => $perMonth) {
                 if ($base > 0 && $term !== $terms[0]) {
@@ -249,6 +242,26 @@ class StoreController extends Controller
         }
 
         return $savings;
+    }
+
+    /**
+     * What the product costs a month on each of $terms: term => price. One-time and free plans have none.
+     *
+     * @param  list<string>  $terms
+     * @return array<string, float>
+     */
+    private function monthlyPrices(Product $product, string $currency, array $terms): array
+    {
+        $monthly = [];
+        foreach ($product->planRelation as $plan) {
+            $offer = $plan->offer($currency, withFirstAgent: true);
+            $months = $offer === null || $offer['one_time'] || $offer['free'] ? 0 : intdiv($offer['term_order'], 30);
+            if ($months > 0 && in_array($offer['term'], $terms, true)) {
+                $monthly[$offer['term']] = $offer['price_raw'] / $months;
+            }
+        }
+
+        return $monthly;
     }
 
     /**

@@ -139,11 +139,7 @@ class SubscriptionRenewalService
         $sub->save();
 
         $moved = $oldEnd !== $periodEnd->toDateString() ? ['ends_at' => [$oldEnd, $periodEnd->toDateString()]] : [];
-        foreach ($dates as $code => $end) {
-            if (EntitlementService::day($end) !== ($current[$code] ?? null)) {
-                $moved[$code] = [$current[$code] ?? null, EntitlementService::day($end)];
-            }
-        }
+        $moved = array_replace($moved, $this->movedDates($current, $dates));
 
         // Dates that end with the subscription get the same grace on the license server.
         $graced = $licenseGraceDays !== null ? $periodEnd->copy()->addDays($licenseGraceDays)->toDateTimeString() : $new;
@@ -163,15 +159,37 @@ class SubscriptionRenewalService
             }
             // Last, as in extendDates(): a changed agent count rewrites the license code the sync above looks up.
             if ($newPeriod) {
-                try {
-                    resolve(EntitlementSalesService::class)->applyPendingReductions($orderId);
-                } catch (Throwable $throwable) {
-                    Logger::exception($throwable); // the renewal is paid and recorded; reductions can be applied by hand
-                }
+                $this->applyPendingReductions($orderId);
             }
         });
 
         return $moved;
+    }
+
+    /**
+     * @param  array<string, string|null>  $current
+     * @param  array<string, string|null>  $dates
+     * @return array<string, array{0: ?string, 1: ?string}> code => [old, new], for the dates that change
+     */
+    private function movedDates(array $current, array $dates): array
+    {
+        $moved = [];
+        foreach ($dates as $code => $end) {
+            if (EntitlementService::day($end) !== ($current[$code] ?? null)) {
+                $moved[$code] = [$current[$code] ?? null, EntitlementService::day($end)];
+            }
+        }
+
+        return $moved;
+    }
+
+    private function applyPendingReductions(int $orderId): void
+    {
+        try {
+            resolve(EntitlementSalesService::class)->applyPendingReductions($orderId);
+        } catch (Throwable $throwable) {
+            Logger::exception($throwable); // the renewal is paid and recorded; reductions can be applied by hand
+        }
     }
 
     public function updateInstallationLimit(Subscription $sub, int $limit): void

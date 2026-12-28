@@ -36,9 +36,11 @@ class OrderFeatures
     public function refreshFor(License|Subscription $owner): void
     {
         try {
-            $order = $owner instanceof Subscription
-                ? Order::find($owner->order_id)
-                : ($owner->license_order_number !== null ? Order::where('number', $owner->license_order_number)->first() : null);
+            $order = match (true) {
+                $owner instanceof Subscription => Order::find($owner->order_id),
+                $owner->license_order_number !== null => Order::where('number', $owner->license_order_number)->first(),
+                default => null,
+            };
             if ($order !== null) {
                 $this->refresh($order);
             }

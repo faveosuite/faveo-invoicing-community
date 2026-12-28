@@ -143,7 +143,7 @@ function featureRows(filter) {
         return {
             code,
             has: match === 'no' ? 'no' : 'yes',
-            min: c.min ?? '', max: c.max ?? '', in: [].concat(c.in ?? []), contains: c.contains ?? '', from: c.from ?? '', till: c.till ?? '',
+            min: c.min ?? '', max: c.max ?? '', in: [c.in ?? []].flat(), contains: c.contains ?? '', from: c.from ?? '', till: c.till ?? '',
         }
     })
 }

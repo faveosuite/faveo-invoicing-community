@@ -52,9 +52,9 @@
                 <div class="card card-light">
                     <div class="card-header">
                         <h4 class="card-title">{{ __('message.email_layout_preview') }}</h4>
-                        <div class="card-tools small text-muted" role="status" aria-live="polite">
+                        <output class="card-tools small text-muted" aria-live="polite">
                             <span v-if="previewing">{{ __('message.email_layout_updating') }}</span>
-                        </div>
+                        </output>
                     </div>
                     <div class="card-body p-0">
                         <p class="small text-muted px-3 pt-3 mb-2">{{ __('message.email_layout_preview_help') }}</p>

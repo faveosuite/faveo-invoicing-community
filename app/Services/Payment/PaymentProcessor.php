@@ -91,16 +91,15 @@ class PaymentProcessor
         if ($invoice) {
             // A declined card is counted in the daily payments summary, not alerted one by one.
             // ponytail: age heuristic for "customer already left the page"; use the payment method's async flag if it misfires
-            if ($attempt && ($attempt->created_at ?? now())->lt(now()->subMinutes(15)) && $invoice->outstanding() > 0) {
+            if ($attempt && ($attempt->created_at ?? now())->lt(now()->subMinutes(15)) && $invoice->outstanding() > 0
+                && $invoice->user instanceof User) {
                 // The customer left the payment page before the charge failed: tell them to pay again.
-                if ($invoice->user instanceof User) {
-                    Notifier::send('payment_failed', $invoice->user, [
-                        'total' => currencyFormat($invoice->outstanding(), (string) $invoice->currency),
-                        'number' => $invoice->number,
-                        'exception' => e($event->reason ?? 'Payment failed'),
-                        'url' => url('my-invoice/'.$invoice->id),
-                    ]);
-                }
+                Notifier::send('payment_failed', $invoice->user, [
+                    'total' => currencyFormat($invoice->outstanding(), (string) $invoice->currency),
+                    'number' => $invoice->number,
+                    'exception' => e($event->reason ?? 'Payment failed'),
+                    'url' => url('my-invoice/'.$invoice->id),
+                ]);
             }
         } elseif ($order && ! $order->isPaid()) {
             $order->update(['payment_status' => 'failed']); // the payer saw the error on the payment page

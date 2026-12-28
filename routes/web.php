@@ -722,7 +722,13 @@ Route::middleware('installAgora')->group(function (): void {
     // Root: signed-in clients land on their dashboard; guests get the SPA's home page
     // (plans / free trial / log in).
     // Home page switched off in Portal branding: visitors go straight to the store
-    Route::get('/', fn () => auth()->check() ? redirect('client-dashboard') : (PortalBrandingController::settings('home')['show'] ? view('client') : redirect('store')));
+    Route::get('/', function () {
+        if (auth()->check()) {
+            return redirect('client-dashboard');
+        }
+
+        return PortalBrandingController::settings('home')['show'] ? view('client') : redirect('store');
+    });
     Route::middleware('auth')->group(function () use ($clientShell): void {
         Route::get('client-dashboard', $clientShell);
         Route::get('my-orders', $clientShell);

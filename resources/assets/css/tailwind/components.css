@@ -137,6 +137,9 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
   border-color: var(--c-border);
   background-color: #f1f5f9;
   color: var(--c-text-3);
+  /* held to the field: see the note on multi-select chips below */
+  min-width: 0;
+  max-width: calc(100% - 4px);
 }
 /* SINGLE selects must not wrap (2026-08-08). vue-select puts the selected chip
    and the search input in one wrapping flex row, so a label wider than the field
@@ -177,10 +180,6 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
    outgrows the field, its label truncates, and the x keeps its width. */
 .vs__selected-options {
   min-width: 0;
-}
-.vs__selected {
-  min-width: 0;
-  max-width: calc(100% - 4px);
 }
 .vs__selected .selected {
   min-width: 0;
@@ -498,6 +497,10 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
   grid-column: 1;
   min-height: 0;
   overflow: auto;
+  /* the thin bar: see "Sticky-shell row scrolling" below */
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+  overscroll-behavior: contain;
 }
 /* Pager pinned under the scrolling rows: its own band, ruled off from the rows
    and on the same 24px gutter as the strip above and the edge cells.
@@ -575,7 +578,6 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
   gap: 12px;
   flex-wrap: wrap-reverse;
 }
-.dt-sticky-shell .VuePagination nav ul { margin: 0; }
 /* margin-inline-end:auto keeps the count at the LEFT of the band in every
    combination: with pages beside it, and on a scroll-paginated (virtual) table
    where the count is the band's only child. */
@@ -789,7 +791,7 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
 
 .actions-row .table_btn--danger:hover {
   background: #fdf2f3;
-  color: #d13d46 !important;
+  color: #ca3b43 !important;
 }
 
 /* Touch-sized variant of the row actions: add `actions-row--touch` beside `actions-row` where two actions sit side by side and a
@@ -848,8 +850,8 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
 
 .house-pager li.active a,
 .house-pager li.active button {
-  background: #3da6d7;
-  border-color: #3da6d7;
+  background: #2e7ea4;
+  border-color: #2e7ea4;
   color: #fff;
 }
 
@@ -1070,10 +1072,10 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
 }
 .session-tile-lg { width: 52px; height: 52px; border-radius: 12px; font-size: 22px; }
 
-.tile-windows { background: #e7f2fb; color: #0078d4; }
+.tile-windows { background: #e7f2fb; color: #006ec3; }
 .tile-apple   { background: #efeafc; color: #6d4aca; }
-.tile-android { background: #e6f6ec; color: #34a853; }
-.tile-linux   { background: #fdeee7; color: #e95420; }
+.tile-android { background: #e6f6ec; color: #267d3e; }
+.tile-linux   { background: #fdeee7; color: #bf441a; }
 .tile-other   { background: #f1f5f9; color: #4a5565; }
 
 /* ── dt-tab-shell (2026-08-07) ──────────────────────────────────────────────
@@ -1121,11 +1123,6 @@ body > .vs__dropdown-menu /* appendToBody menus render outside .v-select — re-
    list being cut off. Give the row area a thin bar that is always there, and
    stop its scroll chaining to whatever is behind it. Applies to every shell so
    the list pages and the tabs behave the same. */
-.dt-sticky-shell .table-responsive {
-  scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
-  overscroll-behavior: contain;
-}
 .dt-sticky-shell .table-responsive::-webkit-scrollbar { width: 8px; height: 8px; }
 .dt-sticky-shell .table-responsive::-webkit-scrollbar-track { background: transparent; }
 .dt-sticky-shell .table-responsive::-webkit-scrollbar-thumb {
@@ -1617,7 +1614,7 @@ input.hide-number-spinner[type="number"]::-webkit-outer-spin-button,
    states the total -- the ticket conversation prints `Conversation (35)` an inch
    to the left, so the count line was saying it twice (user, 2026-09-15).
 
-   `display:none`, not `texts: {count: ''}`: the library still renders the <p> for
+   The line is hidden here rather than given an empty text option: the library still renders the <p> for
    an empty string, and an empty flex item silently eats a whole `gap`. Added as a
    modifier rather than changed on .client-pager itself -- the KB comments strip and
    the guest ticket screens have no such heading and still need the line. */
@@ -2169,8 +2166,8 @@ input.hide-number-spinner[type="number"]::-webkit-outer-spin-button,
 .dt-sticky-shell .VuePagination nav ul li.active button,
 .dt-sticky-shell .VuePagination nav ul li a.active,
 .dt-sticky-shell .VuePagination nav ul li button.active {
-  background: var(--color-brand);
-  border-color: var(--color-brand);
+  background: #2e7ea4; /* darker than the brand blue, so the white number can be read */
+  border-color: #2e7ea4;
   color: #fff;
 }
 

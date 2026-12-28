@@ -39,8 +39,8 @@ function run(item) {
     clearInterval(item.timer)
     Object.assign(item, { status: 'preparing', startedAt: Date.now(), error: '' })
 
-    const id  = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
-    const url = new URL(item.url, window.location.href)
+    const id  = `${Date.now().toString(36)}${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`
+    const url = new URL(item.url, globalThis.location.href)
     url.searchParams.set('dl', id)
 
     const frame = document.createElement('iframe')
@@ -85,7 +85,7 @@ function run(item) {
                 settle({ status: 'failed', error: json.message })
             } else if (json === null && path !== null && path !== url.pathname) {
                 // Sent to another page of this app, e.g. login after the session expired: open it.
-                window.location.assign(item.url)
+                globalThis.location.assign(item.url)
                 settle({ status: 'started' })
             } else {
                 settle({ status: 'failed', error: __('message.download_meta_failed') })

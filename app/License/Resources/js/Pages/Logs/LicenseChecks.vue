@@ -49,10 +49,12 @@ const options = {
         product: (f, row) => row.product || '—',
         approved: (f, row) => h('span', { class: row.approved ? 'badge bg-success' : 'badge bg-danger' }, lang(row.approved ? 'result_approved' : 'result_refused')),
         // Opens what happened and the solution
-        reason: (f, row) => row.explanation
-            ? h('button', { type: 'button', class: 'btn btn-link p-0 text-start text-decoration-none', onClick: () => { refusal.value = row } },
-                row.attempts > 1 ? `${row.explanation.title} (${__('message.license_logs_attempts', { count: row.attempts })})` : row.explanation.title)
-            : '—',
+        reason: (f, row) => {
+            if (!row.explanation) return '—'
+            const { title } = row.explanation
+            return h('button', { type: 'button', class: 'btn btn-link p-0 text-start text-decoration-none', onClick: () => { refusal.value = row } },
+                row.attempts > 1 ? `${title} (${__('message.license_logs_attempts', { count: row.attempts })})` : title)
+        },
         domain: (f, row) => h('span', { class: 'text-break' }, row.domain || '—'),
         ip: (f, row) => row.ip || '—',
     },

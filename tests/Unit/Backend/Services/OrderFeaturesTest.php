@@ -10,6 +10,7 @@ use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\EntitlementService;
 use App\Services\OrderFeatures;
+use App\Services\OrderListPresenter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
@@ -128,5 +129,34 @@ class OrderFeaturesTest extends DBTestCase
         $this->assertSame([$five->order_id, $twenty->order_id], $by([$tier->code => ['in' => ['pro', 'basic']]]));
         $this->assertSame([$five->order_id], $by([$region->code => ['contains' => 'west']]));
         $this->assertSame([], $by([$region->code => ['contains' => '%']])); // typed as text, not a wildcard
+    }
+
+    public function test_the_order_list_names_numbers_then_choices_then_dates_not_ended(): void
+    {
+        $list = fn (Subscription $s): array => (new OrderListPresenter)->featureList(Order::findOrFail($s->order_id));
+        $region = Entitlement::create(['code' => uniqid('region_'), 'label' => 'Region', 'type' => 'text', 'is_active' => true]);
+        $updates = Entitlement::create(['code' => uniqid('updates_'), 'label' => 'Updates', 'type' => 'date', 'is_active' => true]);
+
+        $five = $this->order('5');
+        $this->service->setOverride($five, $region, 'eu', null);
+        $end = now()->addMonth()->toDateString();
+        $this->service->writeDates($five, [$this->backups->code => $end, $updates->code => null]);
+        $rows = $list($five);
+        $this->assertSame(['label' => 'Seats', 'value' => '5'], $rows[0]);
+        $this->assertEqualsCanonicalizing([['label' => 'Chat', 'value' => null], ['label' => 'Region', 'value' => 'eu']], array_slice($rows, 1, 2));
+        $this->assertEqualsCanonicalizing([
+            ['label' => 'Backups', 'value' => __('message.order_feature_until', ['date' => $end])],
+            ['label' => 'Updates', 'value' => __('message.order_feature_no_end')],
+        ], array_slice($rows, 3));
+
+        // Nothing of a feature that is off, a number of 0, an empty text or a date that is over
+        $none = $this->order('0');
+        $this->service->setOverride($none, $this->chat, '0', null);
+        $this->service->setOverride($none, $region, '', null);
+        $this->service->writeDates($none, [$this->backups->code => now()->subDay()->toDateString()]);
+        $this->assertSame([], $list($none));
+
+        $this->assertSame(['label' => 'Seats', 'value' => __('message.unlimited')], $list($this->order(null))[0]);
+        $this->assertSame([], (new OrderListPresenter)->featureList(Order::factory()->create())); // no license, no subscription
     }
 }

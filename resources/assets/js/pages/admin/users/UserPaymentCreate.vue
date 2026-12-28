@@ -193,10 +193,10 @@ const filteredInvoices = computed(() =>
 )
 
 const allocated = computed(() =>
-    filteredInvoices.value.filter(i => i.checked).reduce((s, i) => s + (parseFloat(i.payAmount) || 0), 0)
+    filteredInvoices.value.filter(i => i.checked).reduce((s, i) => s + (Number.parseFloat(i.payAmount) || 0), 0)
 )
 const amountToCredit = computed(() =>
-    Math.max(0, (parseFloat(form.value.amount) || 0) - allocated.value).toFixed(2)
+    Math.max(0, (Number.parseFloat(form.value.amount) || 0) - allocated.value).toFixed(2)
 )
 
 function distributeAmount() {

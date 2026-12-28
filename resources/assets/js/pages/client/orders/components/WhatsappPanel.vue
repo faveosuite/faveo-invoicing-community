@@ -95,7 +95,14 @@ const COMPONENT  = 'whatsapp-panel'
 
 const copiedId   = ref(null)
 const copyFailed = ref(false)
-const copyText   = id => copiedId.value === id ? __(copyFailed.value ? 'message.copy_failed' : 'message.copied') : __('message.copy')
+const copyText   = id => {
+    if (copiedId.value !== id) return __('message.copy')
+    return __(copyFailed.value ? 'message.copy_failed' : 'message.copied')
+}
+const copyIcon   = id => {
+    if (copiedId.value !== id) return 'fas fa-copy'
+    return copyFailed.value ? 'fas fa-xmark text-state-bad' : 'fas fa-check text-state-ok'
+}
 
 // DataTable: lazy-mounted when the tab is active (v-if="active"); bump tableKey to refresh.
 const tableKey   = ref(0)
@@ -119,7 +126,7 @@ const options    = {
             h('button', { type: 'button', class: 'table_btn', title: copyText(row.id),
                 'aria-label': `${__('message.copy_phone_number_id')} – ${row.phone_number}`,
                 onClick: () => copyValue(row.id, row.phone_number_id) },
-            [icon(copiedId.value === row.id ? (copyFailed.value ? 'fas fa-xmark text-state-bad' : 'fas fa-check text-state-ok') : 'fas fa-copy')]),
+            [icon(copyIcon(row.id))]),
             h('span', { class: 'sr-only', 'aria-live': 'polite' }, copiedId.value === row.id ? copyText(row.id) : ''),
         ]),
         created_at: (_, row) => formatDateTime(row.created_at),

@@ -26,7 +26,7 @@
 		     as a right-side flyout — prototype #panel-edit-ticket recipe from
 		     ticket-timeline.html (transparent backdrop, 610px drawer w/ rounded
 		     top-start corner, header round X, actions in a bordered footer) -->
-		<!-- role="dialog": the key handlers here ARE the dialog's own keyboard behaviour (Enter
+		<!-- The dialog role: the key handlers here ARE the dialog's own keyboard behaviour (Enter
 		     to submit, Tab to trap focus). The rule treats `dialog` as non-interactive, so it reads
 		     a correct dialog as a static element with handlers. -->
 		<!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
@@ -89,7 +89,7 @@
 			     top-aligned transparent version): vertically centered card over a
 			     soft dark scrim; my-auto degrades to scrolling for tall modals.
 			     .modal-mask/.modal-body etc. kept as COMPAT HOOKS for caller CSS -->
-			<!-- role="dialog": the key handlers here ARE the dialog's own keyboard behaviour (Enter
+			<!-- The dialog role: the key handlers here ARE the dialog's own keyboard behaviour (Enter
 			     to submit, Tab to trap focus). The rule treats `dialog` as non-interactive, so it reads
 			     a correct dialog as a static element with handlers. -->
 			<!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
@@ -342,11 +342,11 @@ export default {
 				return true;
 			}
 
-			const match = widthStr.match(/(\d+)px/);
+			const match = widthStr.match(/(\d{1,9})px/);
 
 			if (match) {
 
-				const pxValue = parseInt(match[1], 10);
+				const pxValue = Number.parseInt(match[1], 10);
 
 				return pxValue > 840;
 			}
@@ -414,7 +414,7 @@ export default {
 
 			if (this.parkedErrors || !getters || getters.isValidationIsolated === undefined || getters.isValidationIsolated) return;
 
-			this.parkedErrors = { ...(getters.getValidationErrors || {}) };
+			this.parkedErrors = { ...getters.getValidationErrors };
 
 			this.$store.commit('validationIsolated', true);
 

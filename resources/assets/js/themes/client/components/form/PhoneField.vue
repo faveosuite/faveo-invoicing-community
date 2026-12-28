@@ -214,7 +214,7 @@ export default {
     },
 
     onPaste(evt) {
-      let clipboardData = evt.clipboardData || window.clipboardData;
+      let clipboardData = evt.clipboardData || globalThis.clipboardData;
       let pastedData = clipboardData.getData('Text');
 
       evt.preventDefault();
@@ -332,10 +332,6 @@ export default {
   padding-block: 6px;
 }
 
-.iti__search-input {
-  font-size: 13px;
-}
-
 .iti .iti__selected-dial-code {
   margin-right: 4px;
 }
@@ -351,6 +347,7 @@ export default {
    blanket `padding: 12px 9px` overrode them, so the placeholder sat on top of
    the magnifier. Logical props so RTL works without the plugin's [dir] rule. */
 .iti__search-input {
+  font-size: 13px;
   padding-block: 12px 6px !important;
   padding-inline: 30px 28px !important;
 }

@@ -106,7 +106,10 @@ const KINDS = [
     { id: 'service', label: __('message.delivery_service'), license: false, download: false },
 ]
 // No license is a service (as Order::kind() reads it); a license without files is hosted
-const kind = computed(() => (!form.value.issues_license ? 'service' : form.value.downloadable ? 'self_hosted' : 'cloud'))
+const kind = computed(() => {
+    if (!form.value.issues_license) return 'service'
+    return form.value.downloadable ? 'self_hosted' : 'cloud'
+})
 function setKind(id) {
     const k = KINDS.find(x => x.id === id)
     if (!k || id === kind.value) return
@@ -114,10 +117,11 @@ function setKind(id) {
     form.value.downloadable = k.download
     // A service has no license to unlock a plugin on: it's always a main product.
     // A licensed product sells one per order.
-    if (!k.license) {
+    if (k.license) form.value.can_modify_quantity = false
+    else {
         form.value.product_type = 'independent'
         form.value.whatsapp_integration = false // its setup lives on a licensed order
-    } else form.value.can_modify_quantity = false
+    }
     // A domain lock is for a copy customers install
     if (!k.download) form.value.require_domain = false
 }

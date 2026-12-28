@@ -81,7 +81,7 @@ class BaseCronController extends Controller
         // A free trial: what it takes to continue, the paid options the renew page offers.
         if ($subscription?->plan?->is_trial) {
             $currency = getCurrencyForClient((string) $user->country);
-            $options = Plan::renewableFor($productId, false, $currency)
+            $options = Plan::query()->renewableFor($productId, false, $currency)
                 ->with(['periods', 'planPrice' => fn ($q) => $q->where('currency', $currency)])->get()
                 ->map(fn (Plan $p): string => currencyFormat($p->planPrice->first()?->renew_price, $currency).' / '.$p->periodLabel());
             $data['details'] = EmailLayout::details([

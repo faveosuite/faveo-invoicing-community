@@ -68,12 +68,7 @@ class OutcomeApplier
             $new = $result->outcome->value;
 
             if ($before === ChargeOutcome::Succeeded->value && $result->outcome === ChargeOutcome::Declined) {
-                // Webhooks arrive late and out of order: only the gateway's current answer may undo a payment.
-                $gateway = $this->gateways->manager()->gateway($attempt->gateway);
-                $now = $gateway instanceof RecurringPaymentGateway ? $gateway->fetchCharge((string) $attempt->idempotency_key, $attempt->gateway_reference) : null;
-                if ($now?->outcome === ChargeOutcome::Declined) {
-                    $this->reverse($attempt, $invoice, $result);
-                }
+                $this->reverseIfStillDeclined($attempt, $invoice, $result);
 
                 return;
             }
@@ -101,6 +96,16 @@ class OutcomeApplier
             };
             $attempt->save();
         });
+    }
+
+    /** Webhooks arrive late and out of order: only the gateway's current answer may undo a payment. */
+    private function reverseIfStillDeclined(PaymentAttempt $attempt, Invoice $invoice, ChargeResult $result): void
+    {
+        $gateway = $this->gateways->manager()->gateway($attempt->gateway);
+        $now = $gateway instanceof RecurringPaymentGateway ? $gateway->fetchCharge((string) $attempt->idempotency_key, $attempt->gateway_reference) : null;
+        if ($now?->outcome === ChargeOutcome::Declined) {
+            $this->reverse($attempt, $invoice, $result);
+        }
     }
 
     /** The invoice was deleted while its charge was on the way: money that still arrives becomes credit, and an admin is told. */

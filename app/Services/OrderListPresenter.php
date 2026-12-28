@@ -112,7 +112,11 @@ class OrderListPresenter
             'gateway' => $subscription?->collection === 'auto' ? $subscription->paymentMethod()?->gateway : null,
             'installs' => $kind === 'self_hosted' ? $this->installs($order) : null,
             'domain' => $kind === 'cloud' ? $order->installedDomains()->first() : null,
-            'license_mode' => $kind === 'self_hosted' ? ($order->license_mode === 'File' ? 'file' : 'online') : null,
+            'license_mode' => match (true) {
+                $kind !== 'self_hosted' => null,
+                $order->license_mode === 'File' => 'file',
+                default => 'online',
+            },
             'versions' => $kind === 'self_hosted' ? $this->versions($order) : [],
             // The Features column: the first few, and how many in all (the pop-up shows every one).
             'features' => $this->withFeatures ? (fn (array $all): array => ['top' => array_slice($all, 0, 3), 'count' => count($all)])($this->featureList($order)) : null,
@@ -246,6 +250,16 @@ class OrderListPresenter
             }
         }
 
+        return [...$numbers, ...$others, ...$this->dateList($service, $owner)];
+    }
+
+    /**
+     * The order's date features that have not ended, each as its name and end.
+     *
+     * @return list<array{label: string, value: string}>
+     */
+    private function dateList(EntitlementService $service, License|Subscription $owner): array
+    {
         $dates = [];
         $today = today()->toDateString();
         foreach ($service->currentDates($owner) as $code => $end) {
@@ -257,7 +271,7 @@ class OrderListPresenter
             $dates[] = ['label' => $label, 'value' => $day === null ? (string) __('message.order_feature_no_end') : (string) __('message.order_feature_until', ['date' => $day])];
         }
 
-        return [...$numbers, ...$others, ...$dates];
+        return $dates;
     }
 
     /** @return array<string, string> date features' names, by code (read once) */

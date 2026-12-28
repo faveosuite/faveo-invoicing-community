@@ -187,7 +187,9 @@ const todayLine = computed(() => {
   if (!p || p.free) return __('message.store_free_today')
   const amount = `${props.currencySymbol}${p.price}`
   const today = p.one_time ? __('message.store_pay_today_once', { amount }) : __('message.store_pay_today', { amount, term: p.term })
-  return p.renew ? `${today} ${__('message.store_renews_at', { amount: `${props.currencySymbol}${p.renew}` })}` : today
+  if (!p.renew) return today
+  const renews = __('message.store_renews_at', { amount: `${props.currencySymbol}${p.renew}` })
+  return `${today} ${renews}`
 })
 
 // The cart's billing-cycle value for a plan's term, from what the plan is (not its name)

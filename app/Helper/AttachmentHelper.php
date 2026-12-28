@@ -88,7 +88,8 @@ class AttachmentHelper
 
         if ($from > 0 && fseek($stream, $from) !== 0) {
             // Not seekable: read past the start instead.
-            for ($left = $from; $left > 0 && ! feof($stream);) {
+            $left = $from;
+            while ($left > 0 && ! feof($stream)) {
                 $left -= strlen((string) fread($stream, min($left, 1048576)));
             }
         }

@@ -23,7 +23,7 @@
                    :addLabel="n => __('message.pricing_add_features_count', { count: n })" @pick="(ids, how) => add(ids, how === 'addon')" @close="picking = null" />
 
         <div v-if="!groups.length" class="pp-empty"><i class="fas fa-th-large" aria-hidden="true"></i><b>{{ __('message.plan_features_none_yet') }}</b></div>
-        <div v-else class="pp-scroll" tabindex="0" role="region" :aria-labelledby="trialOnly ? 'trial-features-heading' : 'features-heading'">
+        <section v-else class="pp-scroll" tabindex="0" :aria-labelledby="trialOnly ? 'trial-features-heading' : 'features-heading'">
             <table class="pp-table" :style="{ '--cols': columns.length }" :class="{ 'pp-compact': columns.length > 3 }">
                 <thead>
                     <tr>
@@ -47,7 +47,7 @@
                     </tr>
                 </tbody>
             </table>
-        </div>
+        </section>
     </section>
 </template>
 

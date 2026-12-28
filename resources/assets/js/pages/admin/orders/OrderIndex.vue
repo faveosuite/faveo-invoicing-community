@@ -118,6 +118,12 @@ const exporting = ref(false)
 // The order whose features are shown in the pop-up.
 const featuresOrder = ref(null)
 
+// One part of a feature's match (min, in, …); a list is sent as one parameter per value
+function appendMatchPart(params, name, value) {
+    const key = Array.isArray(value) ? `${name}[]` : name
+    ;[value].flat().forEach(one => params.append(key, one))
+}
+
 async function exportOrders() {
     exporting.value = true
     try {
@@ -128,8 +134,7 @@ async function exportOrders() {
             // feature_filter: { code: 'yes' | 'no' | { min, max, in: [], contains, from, till } }
             Object.entries(v).forEach(([code, match]) => {
                 if (typeof match !== 'object') return params.append(`${k}[${code}]`, match)
-                Object.entries(match).forEach(([part, x]) => [].concat(x).forEach(one =>
-                    params.append(Array.isArray(x) ? `${k}[${code}][${part}][]` : `${k}[${code}][${part}]`, one)))
+                Object.entries(match).forEach(([part, x]) => appendMatchPart(params, `${k}[${code}][${part}]`, x))
             })
         })
         selectedReportColumns.value.forEach(col => params.append('selected_columns[]', col))
@@ -312,9 +317,11 @@ const tableOptions = reactive({
             const hint = dateHint({ ends_at: String(row.update_ends_at).slice(0, 10) })
             return h('div', [formatDate(row.update_ends_at), hint ? h('div', { class: `small ${hint.class}` }, hint.text) : null])
         },
-        renewal:      (f, row) => row.renewal
-            ? tip(h('span', { class: row.renewal === 'paused' ? 'text-warning-emphasis' : '' }, __(`message.order_renewal_${row.renewal}`)), RENEWAL_HINT[row.renewal] ? __(RENEWAL_HINT[row.renewal]) : '')
-            : '—',
+        renewal:      (f, row) => {
+            if (!row.renewal) return '—'
+            const hint = RENEWAL_HINT[row.renewal]
+            return tip(h('span', { class: row.renewal === 'paused' ? 'text-warning-emphasis' : '' }, __(`message.order_renewal_${row.renewal}`)), hint ? __(hint) : '')
+        },
         // Self-hosted: installs used of the limit. Cloud: its address. Service: nothing to install.
         installs:     (f, row) => {
             if (row.installs) {

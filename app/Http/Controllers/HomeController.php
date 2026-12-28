@@ -32,6 +32,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Logger;
 use Symfony\Component\HttpFoundation\Response;
@@ -367,38 +368,10 @@ class HomeController extends BaseHomeController
             $priced = collect([$default]);
             $groups = [];
             foreach (ProductGroup::where('hidden', '0')->orderBy('id')->get(['id', 'name', 'headline', 'tagline', 'status']) as $group) {
-                $products = [];
-                $prices = [];
-                $terms = [];
-                foreach ($currencies as $currency) {
-                    $catalog = $store->storeCatalog($group->id, $currency);
-                    if ($catalog['products']->isEmpty()) {
-                        continue;
-                    }
-                    $priced->push($currency);
-                    foreach ($catalog['products'] as $card) {
-                        // A product's text is the same in every currency, so it is sent once.
-                        $products[$card['id']] ??= [
-                            ...Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']),
-                            'short_description' => $this->withFullLinks($card['short_description']),
-                            'description' => $this->withFullLinks($card['description']),
-                        ];
-                    }
-                    $prices[$currency] = $catalog['products']->map(fn (array $card): array => Arr::only($card, ['id', 'plans', 'fallback_plan_id', 'trial_days']))->all();
-                    $terms[$currency] = Arr::only($catalog, ['terms', 'default_term', 'term_savings']);
-                }
-
-                if ($prices !== []) {
-                    $groups[] = [
-                        'id' => $group->id,
-                        'name' => $group->name,
-                        'heading' => $group->headline ?: $group->name,
-                        'tagline' => $group->tagline,
-                        'switcher' => (bool) $group->status,
-                        'products' => array_values($products),
-                        'prices' => $prices,
-                        'terms' => $terms,
-                    ];
+                $entry = $this->pricingGroup($store, $group, $currencies);
+                if ($entry !== null) {
+                    $groups[] = $entry;
+                    $priced->push(...array_keys($entry['prices']));
                 }
             }
             $priced = $priced->unique()->values();
@@ -426,6 +399,50 @@ class HomeController extends BaseHomeController
 
             return response()->json(['error' => __('message.sorry_something_wrong')], 500);
         }
+    }
+
+    /**
+     * One store group in the pricing feed, with its prices in each currency it is sold in; null when it is sold in none.
+     *
+     * @param  Collection<int, non-empty-string>  $currencies
+     * @return array{id: int, name: string|null, heading: string|null, tagline: string|null, switcher: bool, products: list<array<string, mixed>>, prices: non-empty-array<non-empty-string, array<mixed>>, terms: array<string, array<string, mixed>>}|null
+     */
+    private function pricingGroup(StoreController $store, ProductGroup $group, Collection $currencies): ?array
+    {
+        $products = [];
+        $prices = [];
+        $terms = [];
+        foreach ($currencies as $currency) {
+            $catalog = $store->storeCatalog($group->id, $currency);
+            if ($catalog['products']->isEmpty()) {
+                continue;
+            }
+            foreach ($catalog['products'] as $card) {
+                // A product's text is the same in every currency, so it is sent once.
+                $products[$card['id']] ??= [
+                    ...Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']),
+                    'short_description' => $this->withFullLinks($card['short_description']),
+                    'description' => $this->withFullLinks($card['description']),
+                ];
+            }
+            $prices[$currency] = $catalog['products']->map(fn (array $card): array => Arr::only($card, ['id', 'plans', 'fallback_plan_id', 'trial_days']))->all();
+            $terms[$currency] = Arr::only($catalog, ['terms', 'default_term', 'term_savings']);
+        }
+
+        if ($prices === []) {
+            return null;
+        }
+
+        return [
+            'id' => $group->id,
+            'name' => $group->name,
+            'heading' => $group->headline ?: $group->name,
+            'tagline' => $group->tagline,
+            'switcher' => (bool) $group->status,
+            'products' => array_values($products),
+            'prices' => $prices,
+            'terms' => $terms,
+        ];
     }
 
     /**

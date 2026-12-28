@@ -47,7 +47,7 @@ use Throwable;
  *   // open Checkout with $session->clientConfig; on the handler callback:
  *   $result   = $razorpay->capturePayment($handlerResponse); // throws on a bad signature
  */
-final readonly class RazorpayGateway implements GatewayDescriptor, PaymentGateway, RecurringPaymentGateway
+final readonly class RazorpayGateway implements GatewayDescriptor, PaymentGateway, RecurringPaymentGateway // NOSONAR - one method per gateway feature, kept whole
 {
     /** @var array<int, string> */
     private const array SUPPORTED = [
@@ -523,7 +523,11 @@ final readonly class RazorpayGateway implements GatewayDescriptor, PaymentGatewa
             customerRef: (string) $payment['customer_id'],
             methodRef: (string) $token['id'],
             type: (string) ($token['method'] ?? $payment['method'] ?? 'card'),
-            brand: isset($card['network']) ? strtolower((string) $card['network']) : (isset($token['bank']) ? (string) $token['bank'] : null),
+            brand: match (true) {
+                isset($card['network']) => strtolower((string) $card['network']),
+                isset($token['bank']) => (string) $token['bank'],
+                default => null,
+            },
             last4: isset($card['last4']) ? (string) $card['last4'] : null,
             expMonth: isset($card['expiry_month']) ? (int) $card['expiry_month'] : null,
             expYear: isset($card['expiry_year']) ? (int) $card['expiry_year'] : null,

@@ -20,14 +20,19 @@ import ICONS from './matIcons';
 
 // style prefixes are consumed; anything else (utilities, fa-spin/fa-fw…) stays on the svg
 const STYLE_TOKENS = new Set(['fa', 'fas', 'far', 'fal', 'fab', 'fa-solid', 'fa-regular', 'fa-light', 'fa-thin', 'fa-duotone', 'fa-brands', 'nav-icon']);
-const MODIFIER_RE = /^fa-(fw|spin|pulse|beat|fade|bounce|shake|flip-(horizontal|vertical|both)|rotate-(90|180|270)|pull-(left|right)|inverse|border|li|ul|stack.*|2?xs|sm|lg|[0-9]+x|2?xl)$/;
+const MODIFIERS = new Set(['fa-fw', 'fa-spin', 'fa-pulse', 'fa-beat', 'fa-fade', 'fa-bounce', 'fa-shake',
+	'fa-flip-horizontal', 'fa-flip-vertical', 'fa-flip-both', 'fa-rotate-90', 'fa-rotate-180', 'fa-rotate-270',
+	'fa-pull-left', 'fa-pull-right', 'fa-inverse', 'fa-border', 'fa-li', 'fa-ul',
+	'fa-2xs', 'fa-xs', 'fa-sm', 'fa-lg', 'fa-xl', 'fa-2xl']);
+// fa-stack, fa-stack-1x... and the fa-2x... sizes
+const isModifier = (token) => MODIFIERS.has(token) || token.startsWith('fa-stack') || /^fa-\d+x$/.test(token);
 
 /* FA classes that position the glyph ABSOLUTELY. They are how the icon font stacks
    layers (fa-stack-1x is `position:absolute; width:100%; text-align:center`), so they
    are harmless on the <i> fallback — but carried onto the inline SVG they take it out
    of flow and paint it on top of whatever sits next to it. Never pass them through.
    Every stock report's icon_class ends in `fa-stack-1x`, so this is not a rare input. */
-const FA_POSITIONING_RE = /^fa-(stack(-[0-9]+x)?|li)$/;
+const FA_POSITIONING_RE = /^fa-(stack(-\d+x)?|li)$/;
 
 const props = defineProps({
 
@@ -42,7 +47,7 @@ const parsed = computed(() => {
 
 	const tokens = props.icon.split(/\s+/).filter(Boolean);
 
-	const nameToken = tokens.find(t => t.startsWith('fa-') && !STYLE_TOKENS.has(t) && !MODIFIER_RE.test(t));
+	const nameToken = tokens.find(t => t.startsWith('fa-') && !STYLE_TOKENS.has(t) && !isModifier(t));
 
 	if (!nameToken) return null;
 

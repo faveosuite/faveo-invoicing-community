@@ -14,10 +14,10 @@
             <table class="table table-bordered table-hover align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>{{ __('message.pricing_feature') }}</th>
-                        <th>{{ __('message.entitlement_final') }}</th>
-                        <th>{{ __('message.entitlement_from') }}</th>
-                        <th class="text-nowrap" style="width: 1%">{{ __('message.action') }}</th>
+                        <th scope="col">{{ __('message.pricing_feature') }}</th>
+                        <th scope="col">{{ __('message.entitlement_final') }}</th>
+                        <th scope="col">{{ __('message.entitlement_from') }}</th>
+                        <th scope="col" class="text-nowrap" style="width: 1%">{{ __('message.action') }}</th>
                     </tr>
                 </thead>
                 <tbody v-for="g in groups" :key="g.name">
@@ -202,9 +202,16 @@ const availableOptions = computed(() => props.available.map(i => ({
     name: i.category ? `${i.label} (${i.category})` : i.label,
 })))
 
+// What the editor starts with: the override, else the plan's value (on/off as '1' or '0')
+function currentValue(row) {
+    if (row.overridden) return row.override
+    if (row.type === 'boolean') return row.plan_value ? '1' : '0'
+    return row.plan_value
+}
+
 function openEditor(row) {
     setErrors({ value: undefined })
-    const current = row.overridden ? row.override : (row.type === 'boolean' ? (row.plan_value ? '1' : '0') : row.plan_value)
+    const current = currentValue(row)
     const unlimited = row.type === 'number' && (row.overridden || row.in_plan) && current === null
     editing.value = { ...row, value: current === null ? '' : String(current), unlimited, until: row.until }
 }

@@ -336,26 +336,7 @@ class LicenseController extends Controller
         $expires = $request->input('license_expire_date');
 
         if (! $license) {
-            $product = Product::find($request->integer('product_id'), ['id', 'issues_license']);
-            if (! $product) {
-                $errors['product'] = __('license::lang.invalid_product');
-            } elseif (! $product->issues_license) {
-                $errors['product'] = __('license::lang.product_without_license');
-            }
-
-            $code = $request->input('license_code');
-            if ($code !== '' && ! ctype_alnum($code)) {
-                $errors['license_code'] = __('license::lang.license_code_letters');
-            } elseif ($code !== '' && License::where('license_code', $code)->exists()) {
-                $errors['license_code'] = __('license::lang.license_code_taken');
-            }
-
-            if ($request->filled('agents') && ! LicenseHelper::validateIntegerValue($request->input('agents'), 0, 9999)) {
-                $errors['agents'] = __('license::lang.invalid_agents');
-            }
-            if ($request->filled('client_id') && ! User::whereKey($request->input('client_id'))->exists()) {
-                $errors['client'] = __('license::lang.invalid_client');
-            }
+            $errors = $this->newLicenseErrors($request);
         } elseif ($limit === null || $limit === '') {
             $errors['license_limit'] = __('license::lang.license_limit_required'); // empty would save as 0, which means unlimited
         }
@@ -375,6 +356,56 @@ class LicenseController extends Controller
             $errors['license_expire_date'] = __('license::lang.license_expiry_past');
         }
 
+        $errors = [...$errors, ...$this->textErrors($request)];
+
+        $orderError = $this->orderError($request, $license, $request->input('license_order_number'));
+        if ($orderError !== null) {
+            $errors['license_order_number'] = $orderError;
+        }
+
+        return $errors;
+    }
+
+    /**
+     * What is wrong with the fields only a new license has: product, code, agents and client.
+     *
+     * @return array<string, string>
+     */
+    private function newLicenseErrors(Request $request): array
+    {
+        $errors = [];
+        $product = Product::find($request->integer('product_id'), ['id', 'issues_license']);
+        if (! $product) {
+            $errors['product'] = __('license::lang.invalid_product');
+        } elseif (! $product->issues_license) {
+            $errors['product'] = __('license::lang.product_without_license');
+        }
+
+        $code = $request->input('license_code');
+        if ($code !== '' && ! ctype_alnum($code)) {
+            $errors['license_code'] = __('license::lang.license_code_letters');
+        } elseif ($code !== '' && License::where('license_code', $code)->exists()) {
+            $errors['license_code'] = __('license::lang.license_code_taken');
+        }
+
+        if ($request->filled('agents') && ! LicenseHelper::validateIntegerValue($request->input('agents'), 0, 9999)) {
+            $errors['agents'] = __('license::lang.invalid_agents');
+        }
+        if ($request->filled('client_id') && ! User::whereKey($request->input('client_id'))->exists()) {
+            $errors['client'] = __('license::lang.invalid_client');
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Wrong IPs and domains (the last wrong one is named), then texts too long to save.
+     *
+     * @return array<string, string>
+     */
+    private function textErrors(Request $request): array
+    {
+        $errors = [];
         foreach (array_filter(explode(',', $request->input('license_ip'))) as $ip) {
             if (! filter_var($ip, FILTER_VALIDATE_IP)) {
                 $errors['license_ip'] = __('license::lang.invalid_ip_named', ['value' => $ip]);
@@ -391,21 +422,17 @@ class LicenseController extends Controller
             }
         }
 
-        // Old licenses may name an order that is gone: only a new number is checked.
-        $number = $request->input('license_order_number');
-        if ($number !== '' && $number !== (string) $license?->license_order_number) {
-            $error = $this->orderError($request, $license, $number);
-            if ($error !== null) {
-                $errors['license_order_number'] = $error;
-            }
-        }
-
         return $errors;
     }
 
     /** Why the license can't belong to this order. An order has one license, with the order's own code. */
     private function orderError(Request $request, ?License $license, string $number): ?string
     {
+        // Old licenses may name an order that is gone: only a new number is checked.
+        if ($number === '' || $number === (string) $license?->license_order_number) {
+            return null;
+        }
+
         $order = Order::where('number', $number)->first();
         $code = $license->license_code ?? $request->input('license_code');
         $client = $license->user_id ?? $request->input('client_id');

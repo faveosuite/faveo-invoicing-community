@@ -34,7 +34,7 @@ use Logger;
  * (INVOICE_TYPE) says why it exists. Code that needs the plan's own invoice reads
  * Order::planInvoices(), which skips these.
  */
-class EntitlementSalesService
+class EntitlementSalesService // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
     public const string INVOICE_TYPE = 'entitlement_purchase';
 
@@ -394,7 +394,7 @@ class EntitlementSalesService
      */
     private function billableExtras(int $orderId, ?Plan $plan): \Illuminate\Support\Collection
     {
-        $planValues = $plan ? resolve(EntitlementService::class)->forPlan((int) $plan->product, $plan->id) : [];
+        $planValues = $plan ? resolve(EntitlementService::class)->forPlan($plan->id) : [];
 
         return OrderEntitlement::with('entitlement.prices')->where('order_id', $orderId)->get()
             ->filter(fn (OrderEntitlement $extra): bool => $extra->entitlement->is_active
@@ -430,7 +430,7 @@ class EntitlementSalesService
     {
         $newPlanId = Subscription::where('order_id', $to->id)->value('plan_id');
         $newPlan = $newPlanId ? Plan::find((int) $newPlanId) : null;
-        $planValues = $entitlements->forPlan((int) $to->product, $newPlan?->id);
+        $planValues = $entitlements->forPlan($newPlan?->id);
 
         foreach (OrderEntitlement::with('entitlement.prices')->where('order_id', $from->id)->get() as $extra) {
             $item = $extra->entitlement;
@@ -519,23 +519,19 @@ class EntitlementSalesService
             ->where(fn ($q) => $q->whereIn('id', $bought->keys())->orWhereHas('prices', fn ($p) => $p->where('plan_id', $plan?->id)))
             ->orderBy('sort')->orderBy('id')->get();
         foreach ($items as $item) {
-            $owned = $bought->has($item->id) ? $bought[$item->id] : null;
+            $owned = $bought->get($item->id);
             if (! $item->canBeSoldOn($plan) && ! $owned) {
                 continue;
             }
 
-            // The same rules as buying it, so the page never offers what the purchase then refuses.
-            $why = match (true) {
-                $item->type === 'boolean' && $owned !== null => 'extra_already_owned',
-                default => $this->whyNotSellable($order, $item) ?? ($item->priceIn($currency, $plan) === null ? 'extra_no_price' : null),
-            };
+            $why = $this->whyNotOffered($order, $item, $owned, $currency, $plan);
             $rows[] = [
                 'id' => $item->id,
                 'code' => $item->code, // matches the order's feature list
                 'label' => $item->label,
                 'type' => $item->type,
-                'quantity' => $owned ? $owned->quantity : 0,
-                'renew_quantity' => $owned ? $owned->renewingQuantity() : 0,
+                'quantity' => $owned->quantity ?? 0,
+                'renew_quantity' => $owned?->renewingQuantity() ?? 0,
                 // What it costs each billing period (the list says so); buying today's share is quoted on Add.
                 'unit_price' => $owned && $owned->currency === $currency && $owned->period_id === $periodId ? (float) $owned->unit_price : $item->priceIn($currency, $plan, 'renewal'),
                 'currency' => $currency,
@@ -548,6 +544,19 @@ class EntitlementSalesService
         }
 
         return $rows;
+    }
+
+    /**
+     * Why the order page can't offer this item now (a message key), or null when it can: the same
+     * rules as buying it, so the page never offers what the purchase then refuses.
+     */
+    private function whyNotOffered(Order $order, Entitlement $item, ?OrderEntitlement $owned, string $currency, ?Plan $plan): ?string
+    {
+        if ($item->type === 'boolean' && $owned !== null) {
+            return 'extra_already_owned';
+        }
+
+        return $this->whyNotSellable($order, $item) ?? ($item->priceIn($currency, $plan) === null ? 'extra_no_price' : null);
     }
 
     /** The order's active subscription, or why extras can't be bought for it. */

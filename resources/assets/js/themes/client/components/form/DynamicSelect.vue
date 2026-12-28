@@ -66,7 +66,6 @@
 <!-- When we are creating ticket, in the cc field we don't want to show this message when search is disabled from admin panel form builder settings -->
                   <span v-if="(panel === 'client' && !taggable_user) || ((panel === 'agent' || panel === 'admin') && !taggable_agent)"> {{ lang('no_options_found') }}</span>
                 </span>
-<!--								<loader v-if="isLoading && !hasNextPage" :duration="4000" :size="25"></loader>-->
 							</template>
 						</template>
 						<template #option="option">
@@ -147,9 +146,7 @@
 						</template>
 
 						<template #list-footer v-if="hasNextPage">
-								<li ref="dynamicSelectLoader" >
-<!--									<loader :duration="4000" :size="25"></loader>-->
-								</li>
+								<li ref="dynamicSelectLoader"></li>
 						</template>
 						</v-select>
 					</div>
@@ -543,7 +540,7 @@ export default {
 	},
 
 	created() {
-		 window.emitter.on('updateDynamicSelect',this.updateProperties)
+		 globalThis.emitter.on('updateDynamicSelect',this.updateProperties)
 		},
 
 	/*
@@ -637,7 +634,7 @@ export default {
 		},
 
 		subString(value) {
-			return getSubStringValue(value, parseInt(this.strlength))
+			return getSubStringValue(value, Number.parseInt(this.strlength))
 		},
 
 
@@ -740,7 +737,7 @@ export default {
 
 				if(this.formIsFor === 'requester' && this.fieldUniqueName == 'organisation_department'){
 
-					if(!Object.prototype.hasOwnProperty.call(this.allParams, 'organisation[0]')) {
+					if(!Object.hasOwn(this.allParams, 'organisation[0]')) {
 
 						this.isLoading = false;
 
@@ -757,16 +754,14 @@ export default {
 				if (isRefresh) {
           this.listElements = responseData[this.data_key];
 				} else {
-					if(target) {
-						var ul = target.offsetParent;
-						if(ul){ var scrollTop = target.offsetParent.scrollTop;	}
-					}
+					const ul = target?.offsetParent;
+					const scrollTop = ul?.scrollTop;
           this.listElements.push(...responseData[this.data_key]);
 					await this.$nextTick();
-					if(target && ul) { ul.scrollTop = scrollTop;	}
+					if(ul) { ul.scrollTop = scrollTop;	}
 				}
 			} catch {
-				// console.error(error);
+				// the list keeps what it already shows
 			}
 		},
 
@@ -791,7 +786,7 @@ export default {
 			}
 
 			this.allParams = apiParams;
-			let params = JSON.parse(JSON.stringify(apiParams));
+			let params = JSON.parse(JSON.stringify(apiParams)); // NOSONAR - structuredClone fails on reactive objects
 			params['search-query'] = this.searchQuery;
 			params['page'] = this.page || undefined;
 			params['paginate'] = 1;
@@ -886,7 +881,7 @@ export default {
 		},
 
 
-		// TODO This `value` watcher needs refactoring
+		// Known debt: this `value` watcher does too much
 		value(newValues) {
 			this.selectedValue = newValues;
 

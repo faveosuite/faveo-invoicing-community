@@ -357,9 +357,9 @@ import {carbonToMomentFormatter} from "../../helpers/common";
 			},
 
 			disabledTimeMethod(date) {
-				if (this.notBefore && new Date(date) < new Date(this.notBefore)) return true;
-				if (this.notAfter  && new Date(date) > new Date(this.notAfter))  return true;
-				return false;
+				const tooEarly = Boolean(this.notBefore) && new Date(date) < new Date(this.notBefore);
+				const tooLate = Boolean(this.notAfter) && new Date(date) > new Date(this.notAfter);
+				return tooEarly || tooLate;
 			},
 
 			disabledDateMethod(date){
@@ -441,17 +441,15 @@ import {carbonToMomentFormatter} from "../../helpers/common";
                 this.onChange(moment(this.changedValue).format(this.outputFormat), this.name);
               }
 
+              else if (this.range) {
+
+                this.changedValue = newValue || '';
+              }
+
               else {
 
-					 if(this.range){
-
-						 this.changedValue = newValue ? newValue : '';
-
-					 } else {
-
-						 this.changedValue = newValue ? new Date(newValue) : '';
-					 }
-                 }
+                this.changedValue = newValue ? new Date(newValue) : '';
+              }
             }
         },
 
@@ -472,19 +470,9 @@ import {carbonToMomentFormatter} from "../../helpers/common";
     .mx-input{
         border-radius: 0 !important;
     }
-    .mx-input-append {
-        /*height: 30px !important;
-        background: none !important*/
-    }
-    .mx-shortcuts-wrapper{
-        /*display: none !important;*/
-    }
     .mx-shortcuts-wrapper .mx-shortcuts {
         text-transform: capitalize;
     }
-    /*.mx-calendar-content {*/
-    /*    width: 224px !important;*/
-    /*}*/
     .mx-datepicker{
             width: 100% !important;
     }

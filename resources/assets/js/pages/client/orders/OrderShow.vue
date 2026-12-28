@@ -644,7 +644,10 @@ const orderId = computed(() => route.params.id)
 const loading   = ref(true)
 const copied    = ref(false)
 const copyFailed = ref(false)
-const copyStatus = computed(() => copied.value ? __('message.copied') : copyFailed.value ? __('message.copy_failed') : '')
+const copyStatus = computed(() => {
+    if (copied.value) return __('message.copied')
+    return copyFailed.value ? __('message.copy_failed') : ''
+})
 const activeTab = ref('')
 const order     = ref(null)
 
@@ -687,7 +690,10 @@ const PILL = {
     bad: 'bg-red-50 text-red-700',
     muted: 'bg-portal-chip text-ink-2',
 }
-const kind   = computed(() => KIND[order.value?.kind] ? order.value.kind : (order.value?.is_cloud ? 'cloud' : 'self_hosted'))
+const kind   = computed(() => {
+    if (KIND[order.value?.kind]) return order.value.kind
+    return order.value?.is_cloud ? 'cloud' : 'self_hosted'
+})
 const hasKey = computed(() => !!order.value?.serial_key && order.value?.status !== 'Terminated' && !order.value?.license_missing)
 // Servers allowed by the license (0 = unlimited → no bar).
 const installLimit = computed(() => Number(order.value?.install_limit) || 0)   // 0 = no limit
@@ -823,25 +829,26 @@ const limitsShown = computed(() => featureLimits.value.filter(matchesSearch))
 const orderFeatures = computed(() => includedEntitlements.value)
 // With only a few features the summary names them ("1 feature: Reports"), not just a count.
 const FEATURES_NAMED = 3
+function featureTotal(all) {
+    if (all.length === 1) return __('message.order_feature_one', { name: all[0].label })
+    return all.length <= FEATURES_NAMED
+        ? __('message.order_features_named', { count: all.length, names: all.map(i => i.label).join(', ') })
+        : __('message.order_features_count', { count: all.length })
+}
 const featureSummary = computed(() => {
     const count = source => orderFeatures.value.filter(i => i.source === source).length
-    const all = orderFeatures.value
-    const total = all.length === 1
-        ? __('message.order_feature_one', { name: all[0].label })
-        : all.length <= FEATURES_NAMED
-            ? __('message.order_features_named', { count: all.length, names: all.map(i => i.label).join(', ') })
-            : __('message.order_features_count', { count: all.length })
     return [
-        total,
+        featureTotal(orderFeatures.value),
         count('addon') && __('message.order_addons_count', { count: count('addon') }),
         count('trial') && __('message.order_trials_count', { count: count('trial') }),
     ].filter(Boolean).join(', ')
 })
 const PLUGINS = 'Plugins'
 // A limit or choice reads as its value; an empty number is unlimited. On/off features have none.
-const featureValue = item => (item.type === 'boolean' ? null
-    : item.type === 'number' && item.value === null ? __('message.unlimited')
-    : String(item.value))
+const featureValue = item => {
+    if (item.type === 'boolean') return null
+    return item.type === 'number' && item.value === null ? __('message.unlimited') : String(item.value)
+}
 const sourceChip = item => ({
     addon: { text: __('message.order_feature_addon'), cls: 'bg-sky-50 text-sky-700' },
     trial: { text: __('message.order_feature_trial_until', { date: formatDate(item.until) }), cls: 'bg-portal-tint text-portal-header' },

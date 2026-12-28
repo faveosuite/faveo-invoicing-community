@@ -180,7 +180,7 @@ class ChatScriptController extends Controller
         return $input;
     }
 
-    private function domainRule(string $attribute, mixed $value, Closure $fail): void
+    private function domainRule(string $attribute, mixed $value, Closure $fail): void // NOSONAR - Laravel passes the attribute first to every rule
     {
         $domains = ChatScript::splitDomains($value);
 

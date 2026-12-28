@@ -153,7 +153,8 @@ const editing  = ref(null)
 const removing = ref(null)
 const { errors, setErrors, resetForm } = useForm()
 
-const slugify      = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 50)
+// The first replace leaves no two underscores in a row, so at most one is at the end
+const slugify      = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/(^[^a-z]+)|(_$)/g, '').slice(0, 50)
 const showDefault  = i => {
     if (i.type === 'boolean') return i.default_value === '1' ? __('message.entitlement_on') : __('message.entitlement_off')
     if (i.type === 'number' && !i.system && i.default_value === null) return __('message.unlimited')
@@ -221,7 +222,7 @@ async function loadCategories() {
         categories.value = []
     }
 }
-loadCategories()
+loadCategories() // NOSONAR - awaiting here would hold back the whole page
 
 async function openCategories(mode = true) {
     await loadCategories() // fresh feature counts
@@ -316,6 +317,12 @@ function setLimit(value, unlimited) {
     editing.value.default_value = unlimited ? '' : value
 }
 
+// A choice feature's options: as typed in the editor, else as they were
+function optionsOf(i) {
+    if (i.type !== 'select') return null
+    return i.optionsText === undefined ? i.options : splitOptions(i.optionsText)
+}
+
 const toPayload = i => ({
     id:            i.id,
     code:          i.code,
@@ -323,7 +330,7 @@ const toPayload = i => ({
     label:         i.label.trim(),
     description:   i.description?.trim() || null,
     type:          i.type,
-    options:       i.type === 'select' ? (i.optionsText !== undefined ? splitOptions(i.optionsText) : i.options) : null,
+    options:       optionsOf(i),
     default_value: i.default_value === '' || i.default_value === null ? null : String(i.default_value),
     is_active:     !!i.is_active,
 })

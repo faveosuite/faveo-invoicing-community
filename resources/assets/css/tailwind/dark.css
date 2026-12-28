@@ -52,7 +52,6 @@ html[data-theme="dark"] .topnav-adaptive  { color: var(--c-text-2); }
 [data-theme="dark"] .bg-\[\#F3F5F6\]  { background-color: var(--c-page); }
 [data-theme="dark"] .bg-\[\#f1f5f9\]  { background-color: var(--c-hover); }
 [data-theme="dark"] .bg-\[\#f8fbfe\]  { background-color: var(--c-hover); }
-[data-theme="dark"] .bg-\[\#f8fafc\]  { background-color: var(--c-hover); }
 [data-theme="dark"] .bg-\[\#f3f4f6\]  { background-color: var(--c-raised); }
 [data-theme="dark"] .bg-\[\#cfcfcf\]  { background-color: var(--c-active); }
 [data-theme="dark"] .bg-\[\#e9e9e9\]  { background-color: var(--c-active); }
@@ -536,7 +535,6 @@ html[data-theme="dark"] .globe-search {
 [data-theme="dark"] .text-\[\#1d8a4b\] { color: #6ee7a0; }
 [data-theme="dark"] .bg-\[\#fdf0d9\]  { background-color: #4a3510; }          /* priority flag */
 [data-theme="dark"] .text-\[\#b4720c\] { color: #f0c060; }
-[data-theme="dark"] .bg-\[\#eef1f5\]  { background-color: var(--c-raised); }  /* system */
 [data-theme="dark"] .hover\:bg-\[\#f5f9fc\]:hover { background-color: var(--c-hover); }
 
 /* ── Recent-activities L1 tiles (2026-08-01) ── */

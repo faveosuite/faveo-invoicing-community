@@ -359,9 +359,7 @@ class ConcreteExportHandleController extends ExportHandleController
                         $column === 'client' => $orderUser ? trim($orderUser->first_name.' '.$orderUser->last_name) : null,
                         $column === 'email' => $orderUser?->email,
                         $column === 'mobile' => $orderUser?->mobile,
-                        $column === 'country' => $orderUser?->country
-                            ? (Country::where('country_code_char2', $orderUser->country)->value('country_name') ?: null)
-                            : null,
+                        $column === 'country' => $this->countryName($orderUser?->country),
                         $column === 'number' => $order->number,
                         $column === 'product_name' => $row['product_name'],
                         $column === 'plan_name' => $row['plan'],
@@ -376,9 +374,7 @@ class ConcreteExportHandleController extends ExportHandleController
                         $column === 'next_charge' => $row['next_charge'],
                         $column === 'gateway' => $row['gateway'] ? ucfirst((string) $row['gateway']) : null,
                         $column === 'license_mode' => $row['license_mode'] ? __('message.order_license_mode_'.$row['license_mode']) : null,
-                        $column === 'features' => implode('; ', array_map(
-                            fn (array $f): string => $f['value'] === null ? $f['label'] : $f['label'].': '.$f['value'],
-                            $presenter->featureList($order))) ?: null,
+                        $column === 'features' => $this->featuresText($presenter->featureList($order)),
                         default => $order->$column,
                     };
                 }
@@ -627,6 +623,23 @@ class ConcreteExportHandleController extends ExportHandleController
         ]);
 
         $this->mailReport($user, 'tenant', $exportDetail);
+    }
+
+    private function countryName(?string $code): ?string
+    {
+        if (! $code) {
+            return null;
+        }
+
+        return Country::where('country_code_char2', $code)->value('country_name') ?: null;
+    }
+
+    /** @param  list<array{label: string, value: string|null}>  $features */
+    private function featuresText(array $features): ?string
+    {
+        $texts = array_map(fn (array $f): string => $f['value'] === null ? $f['label'] : $f['label'].': '.$f['value'], $features);
+
+        return implode('; ', $texts) ?: null;
     }
 
     /** Tells the admin who asked for the report where to download it. */

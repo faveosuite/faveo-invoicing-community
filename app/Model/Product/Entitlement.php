@@ -108,12 +108,21 @@ class Entitlement extends Model
         }
 
         return match ($this->type) {
-            'boolean' => in_array($value, [true, 1, '1', 'true'], strict: true) ? '1'
-                : (in_array($value, [false, 0, '0', 'false'], strict: true) ? '0' : false),
+            'boolean' => self::normalizeSwitch($value),
             'number' => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) !== false ? (string) (int) $value : false,
             'select' => is_string($value) && in_array($value, $this->options ?? [], strict: true) ? $value : false,
             'date' => DateRules::normalize($value), // how the plan ends it, not a value
             default => is_scalar($value) && mb_strlen((string) $value) <= 255 ? (string) $value : false,
+        };
+    }
+
+    /** An on/off value in stored form ('1' or '0'), or false when it is neither. */
+    private static function normalizeSwitch(mixed $value): string|false
+    {
+        return match (true) {
+            in_array($value, [true, 1, '1', 'true'], strict: true) => '1',
+            in_array($value, [false, 0, '0', 'false'], strict: true) => '0',
+            default => false,
         };
     }
 

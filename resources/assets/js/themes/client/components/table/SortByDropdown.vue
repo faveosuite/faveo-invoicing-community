@@ -116,7 +116,7 @@ const selectDirection = (dir) => {
             <!-- direction-only mode (no columns): the button names the DIRECTION, since
                  a field name would advertise something this dropdown does not offer -->
             <strong v-else-if="!columns.length">{{ direction === 'asc' ? trans('ascending') : trans('descending') }}</strong>
-            <!-- QA 371: there used to be a hardcoded `<strong v-else>Id</strong>` here, so a
+            <!-- QA 371: the field name "Id" used to be hardcoded here as the fallback, so a
                  table that had not been sorted yet opened claiming "Sort By: Id" — and Id is
                  neither a column of those tables nor an entry in this menu. The same objection
                  the comment above already makes about the direction-only mode applied here and

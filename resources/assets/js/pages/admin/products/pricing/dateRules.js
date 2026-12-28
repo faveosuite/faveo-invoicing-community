@@ -17,7 +17,10 @@ export const unitChoices = () => ['day', 'month', 'year'].map(u => ({ id: u, nam
 // "365 days", "Fixed date 2027-01-01", "Billing period", "Not given"
 export function describeRule(rule) {
     if (!rule?.ends) return __('message.pricing_date_not_given')
-    if (rule.ends === 'custom') return `${rule.every ?? ''} ${__(`message.plan_date_unit_${rule.unit ?? 'day'}`)}`
+    if (rule.ends === 'custom') {
+        const unit = __(`message.plan_date_unit_${rule.unit ?? 'day'}`)
+        return `${rule.every ?? ''} ${unit}`
+    }
     if (rule.ends === 'fixed') return rule.date ? shownDate(rule.date) : __('message.plan_date_ends_fixed')
     return endsName(rule.ends)
 }

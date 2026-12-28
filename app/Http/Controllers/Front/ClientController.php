@@ -219,7 +219,11 @@ class ClientController extends BaseClientController
                 'paid' => currencyFormat($paid, $invoice->currency),
                 'balance' => currencyFormat($balance, $invoice->currency),
                 'is_partly_paid' => ! $isPaid && ! $isCancelled && $paid > 0 && $balance > 0, // the "Partly paid" pill
-                'status' => $isPaid ? 'Paid' : ($isCancelled ? 'Cancelled' : 'Unpaid'),
+                'status' => match (true) {
+                    $isPaid => 'Paid',
+                    $isCancelled => 'Cancelled',
+                    default => 'Unpaid',
+                },
                 'refund_status' => $isPaid ? $invoice->refundStatus() : null, // pill replaces "Paid"
                 'show_pay' => ! $isPaid && ! $isCancelled && floatval($invoice->grand_total) > 0,
                 'show_delete' => ! $isPaid && ($invoice->orders->isEmpty() || $invoice->isExtrasPurchase()),
@@ -632,7 +636,7 @@ class ClientController extends BaseClientController
             $order = Order::where('client', $user->id)->find($request->integer('order'));
             $isOneTime = (bool) $order?->subscription?->plan?->isOneTime();
 
-            $plans = Plan::renewableFor($productid, $isOneTime, $currency)
+            $plans = Plan::query()->renewableFor($productid, $isOneTime, $currency)
                 ->with([
                     'planPrice' => fn ($q) => $q->where('currency', $currency)
                         ->where('renew_price', '!=', '0')])

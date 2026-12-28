@@ -187,12 +187,14 @@ const sortState = ref(syncUrl && route?.query?.sort
 
 if (syncUrl) {
   watch([appliedText, currentPage, sortState], ([q, page, sort]) => {
+    let dir
+    if (sort) dir = sort.ascending ? 'asc' : 'desc'
     router?.replace({ query: {
       ...route?.query,
       q: q.trim() || undefined,
       page: page > 1 ? page : undefined,
       sort: sort?.column || undefined,
-      dir: sort ? (sort.ascending ? 'asc' : 'desc') : undefined,
+      dir,
     } })
   })
 }
@@ -210,11 +212,11 @@ let headingObserver = null
 function markSortableHeadings() {
   const el = rootEl.value
   if (!el) return
-  const ascending = tableRef.value?.orderBy?.ascending
+  const sortedDirection = tableRef.value?.orderBy?.ascending ? 'ascending' : 'descending'
   el.querySelectorAll('th.VueTables__sortable').forEach((th) => {
     if (th.tabIndex !== 0) th.tabIndex = 0
     const sorted = th.className.includes('-sorted-')
-    const sort = sorted ? (ascending ? 'ascending' : 'descending') : 'none'
+    const sort = sorted ? sortedDirection : 'none'
     if (th.getAttribute('aria-sort') !== sort) th.setAttribute('aria-sort', sort)
   })
   if (!headingObserver && typeof MutationObserver !== 'undefined') {

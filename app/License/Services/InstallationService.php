@@ -48,7 +48,7 @@ class InstallationService
         $domain = (string) ($data['root_url'] ?? $data['installation_domain'] ?? '');
         if ($domain !== '') {
             // The full address, as installations keep it: two installs on one website are two places.
-            $domain = LicenseHelper::installationDomain(parse_url($domain, PHP_URL_SCHEME) ? $domain : 'http://'.$domain);
+            $domain = LicenseHelper::installationDomain(parse_url($domain, PHP_URL_SCHEME) ? $domain : 'http://'.$domain); // NOSONAR - only lets parse_url() read a bare domain, nothing connects to it
         }
 
         InstallationLog::updateOrCreate(

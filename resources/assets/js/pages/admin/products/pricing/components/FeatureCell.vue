@@ -21,7 +21,7 @@ import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 const props = defineProps({
     p:     { type: Object, required: true }, // usePricing
     f:     { type: Object, required: true },
-    r:     { type: Object, required: true }, // { key, label, term }
+    r:     { type: Object, required: true }, // one billing option: its key, label and term
     tried: { type: Boolean, default: false },
 })
 const p = props.p

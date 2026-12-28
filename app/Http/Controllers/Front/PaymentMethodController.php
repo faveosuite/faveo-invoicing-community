@@ -136,6 +136,7 @@ class PaymentMethodController extends Controller
             try {
                 $largest = max($largest, resolve(\App\Billing\Invoicing\RenewalPricer::class)->price($sub, null)->totalMinor);
             } catch (\RuntimeException) {
+                // can't be renewed or has no price: it needs no room in the mandate
             }
         }
 
@@ -144,9 +145,7 @@ class PaymentMethodController extends Controller
 
     private function user(): User
     {
-        /** @var User $user */
-        $user = auth()->user();
-
-        return $user;
+        /** @var User */
+        return auth()->user();
     }
 }
