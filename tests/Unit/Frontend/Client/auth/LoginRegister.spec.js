@@ -33,8 +33,10 @@ import LoginRegister from '@/pages/client/auth/LoginRegister.vue'
 describe('LoginRegister.vue', () => {
     let wrapper
     let axiosMock
+    let setTimeoutSpy
 
     beforeEach(() => {
+        setTimeoutSpy = jest.spyOn(globalThis, 'setTimeout')
         axiosMock = new MockAdapter(http)
         validateForm.mockResolvedValue(true)
         registerSchema.validateSync.mockReturnValue({ inner: [] })
@@ -66,6 +68,9 @@ describe('LoginRegister.vue', () => {
     })
 
     afterEach(() => {
+        // A successful register redirects to /login after 1.2s; cancel it so it can't fire in a later test.
+        setTimeoutSpy.mock.results.forEach(({ value }) => clearTimeout(value))
+        setTimeoutSpy.mockRestore()
         axiosMock.restore()
         jest.clearAllMocks()
         mockRoute.query = {}
