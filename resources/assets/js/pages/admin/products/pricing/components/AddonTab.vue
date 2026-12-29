@@ -1,10 +1,9 @@
 <template>
     <!-- What's sold on top of the plan: paid add-ons, and extra units of a limit. One group each, a row per
          billing option that sells it, a price per currency. -->
-    <section class="card card-light pp-card">
-        <div class="card-header pp-pad">
-            <h2 id="addons-heading" class="pp-row"><i class="fas fa-puzzle-piece text-primary" aria-hidden="true"></i>{{ __('message.pricing_addon_title') }}<span class="pp-note">{{ groups.length }}</span></h2>
-            <p>{{ __('message.pricing_addon_help') }}</p>
+    <section class="pp-section">
+        <div v-if="groups.length" class="pp-row pp-section-head">
+            <h2 id="addons-heading">{{ __('message.pricing_addon_title') }} <Tooltip :message="__('message.pricing_addon_help')" size="small" /></h2>
         </div>
         <section v-if="groups.length" class="pp-scroll" tabindex="0" aria-labelledby="addons-heading">
             <table class="pp-table pp-prices" :style="{ '--cols': p.currencies.value.length }">
@@ -16,7 +15,7 @@
                 </thead>
                 <tbody v-for="g in groups" :key="g.key">
                     <tr class="pp-group pp-addon">
-                        <th :colspan="p.currencies.value.length + 1" scope="colgroup"><span><b><i class="fas fa-cube me-1" aria-hidden="true"></i>{{ g.f.label }}</b><small>{{ g.help }}</small></span></th>
+                        <th :colspan="p.currencies.value.length + 1" scope="colgroup"><span><b>{{ g.f.label }}</b><small>{{ g.help }}</small></span></th>
                     </tr>
                     <tr v-for="r in g.rows" :key="r.key">
                         <th scope="row">
@@ -33,7 +32,7 @@
                 </tbody>
             </table>
         </section>
-        <div v-else class="pp-empty border-0"><i class="fas fa-puzzle-piece" aria-hidden="true"></i><b>{{ __('message.pricing_no_addons') }}</b></div>
+        <div v-else class="pp-empty"><b>{{ __('message.pricing_no_addons') }}</b><p>{{ __('message.pricing_addon_help') }}</p></div>
     </section>
 </template>
 
@@ -41,6 +40,7 @@
 import { computed } from 'vue'
 import MoneyBox from './MoneyBox.vue'
 import CurrencyHead from './CurrencyHead.vue'
+import Tooltip from '@/components/Reusable/Tooltip.vue'
 
 const props = defineProps({
     p:     { type: Object, required: true },  // usePricing

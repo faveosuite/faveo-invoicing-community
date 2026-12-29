@@ -52,7 +52,7 @@ describe('ProductPricing', () => {
         date_features: [{ id: 115, code: 'updates', label: 'Updates' }],
     })
 
-    const tab = (w, i) => w.findAll('.pp-tabs button')[i].trigger('click') // Pricing, Features & limits, Add-ons, Free trial
+    const tab = (w, i) => w.findAll('.nav-tabs button')[i].trigger('click') // Pricing, Features & limits, Add-ons, Free trial
     const view = (w, i) => w.findAll('.pp-toolbar .pp-segment button')[i].trigger('click') // base prices, offers, renewals
     const manage = (w, what) => w.find(`.pp-prices [aria-label="message.pricing_manage: ${what}"]`).trigger('click')
     // Picks from the pop-up's searchable list, then adds
@@ -242,7 +242,7 @@ describe('ProductPricing', () => {
         data.features.push(off(6, 'Kb'), off(7, 'Sso'))
         const w = await page(data)
         await tab(w, 1)
-        const feature = () => w.find('.pp-card').findAll('button').find(b => b.text() === 'message.pricing_feature').trigger('click')
+        const feature = () => w.find('.pp-section').findAll('button').find(b => b.text() === 'message.pricing_feature').trigger('click')
         const modeOf = id => w.vm.p.payload().features.find(f => f.id === id).mode
 
         await feature()
@@ -293,6 +293,19 @@ describe('ProductPricing', () => {
         expect(note.classes()).toContain('is-invalid')
         await note.setValue('Billed monthly')
         expect(w.find('.pp-savebar').text()).not.toContain('message.pricing_blocking')
+    })
+
+    it('an untouched page says nothing is wrong; what is left to fix shows once something is edited', async () => {
+        const w = await page({ ...pricing, terms: [], features: [] })
+        const bar = () => w.find('.pp-savebar').text()
+        expect(bar()).toContain('message.pricing_all_saved')
+        expect(bar()).not.toContain('message.pricing_review')
+        expect(w.find('.pp-count').exists()).toBe(false)
+        expect(button(w, 'message.pricing_apply_short')).toBeUndefined() // no live orders to apply to
+        await tab(w, 3)
+        await flip(w, 'trial_on', true)
+        expect(bar()).toContain('message.pricing_blocking')
+        expect(w.find('.pp-count').text()).toBe('1')
     })
 
     it('discard asks first', async () => {

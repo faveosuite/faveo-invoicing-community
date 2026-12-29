@@ -1,25 +1,19 @@
 <template>
     <!-- Billing options down, currencies across; one kind of amount at a time -->
-    <section id="sec-prices" class="card card-light pp-card" tabindex="-1">
-        <div class="card-header pp-pad pp-row">
-            <div>
-                <h2 id="prices-heading" class="pp-row"><i class="fas fa-tag text-primary" aria-hidden="true"></i>{{ __('message.pricing_matrix') }}<span class="pp-note">{{ rows.length }}</span></h2>
-                <p>{{ __('message.pricing_matrix_count', { options: rows.length, currencies: currencies.length }) }}</p>
-            </div>
-            <div class="pp-row ms-auto">
-                <action-button variant="light" class="border" icon="fas fa-sliders-h" :label="__('message.pricing_currencies')" @click="emit('open', { kind: 'currencies' })" />
-                <action-button action="add" :label="__('message.pricing_billing_options')" @click="emit('open', { kind: 'options' })" />
-            </div>
-        </div>
-
+    <section id="sec-prices" class="pp-section" tabindex="-1">
+        <h2 id="prices-heading" class="visually-hidden">{{ __('message.pricing') }}</h2>
         <template v-if="rows.length">
-            <div class="pp-row pp-toolbar">
-                <div class="pp-segment" role="group" :aria-label="__('message.pricing_matrix')">
+            <div class="pp-row pp-section-head pp-toolbar">
+                <div class="pp-segment" role="group" :aria-label="__('message.pricing')">
                     <button v-for="v in VIEWS" :key="v.field" type="button" :class="{ selected: v.field === view }" :aria-pressed="v.field === view" @click="emit('update:view', v.field)">
                         {{ v.label }}<span v-if="v.field !== 'add_price' && setIn(v.field)" class="pp-count">{{ setIn(v.field) }}</span>
                     </button>
                 </div>
-                <p class="pp-view-help mb-0 ms-auto"><i class="fas fa-circle-info me-1" aria-hidden="true"></i>{{ now.help }}</p>
+                <Tooltip :key="view" :message="now.help" />
+                <div class="pp-row ms-auto">
+                    <action-button variant="light" class="border" icon="fas fa-sliders-h" :label="__('message.pricing_currencies')" @click="emit('open', { kind: 'currencies' })" />
+                    <action-button action="add" :label="__('message.pricing_billing_options')" @click="emit('open', { kind: 'options' })" />
+                </div>
             </div>
 
             <section class="pp-scroll" tabindex="0" aria-labelledby="prices-heading">
@@ -58,26 +52,23 @@
 
         <!-- Nothing on sale yet -->
         <div v-else class="pp-empty">
-            <i class="fas fa-tags" aria-hidden="true"></i>
             <b>{{ __('message.pricing_no_options_title') }}</b>
-            <p>{{ __('message.pricing_no_options_help') }}</p>
+            <div class="pp-row"><action-button action="add" :label="__('message.pricing_billing_options')" @click="emit('open', { kind: 'options' })" /></div>
         </div>
     </section>
 
-    <section v-if="offSale.length" class="card card-light pp-card">
-        <div class="card-header pp-pad pp-row">
-            <h2 class="pp-row"><i class="fas fa-pause-circle text-warning" aria-hidden="true"></i>{{ __('message.pricing_inactive') }}<span class="pp-note">{{ offSale.length }}</span></h2>
+    <section v-if="offSale.length" class="pp-section">
+        <div class="pp-row pp-section-head">
+            <h2>{{ __('message.pricing_inactive') }} <Tooltip :message="__('message.pricing_inactive_help')" size="small" /></h2>
         </div>
         <div v-for="r in offSale" :key="r.key" class="pp-row pp-inactive">
             <b>{{ r.label }}</b>
-            <span class="pp-tag amber">{{ __('message.pricing_off_sale_state') }}</span>
             <small>{{ __('message.pricing_licenses', { count: r.term.live_licenses || 0 }) }}</small>
             <div class="ms-auto">
                 <button type="button" class="btn btn-link btn-sm" @click="p.setOption(r, true)">{{ __('message.pricing_restore') }}</button>
                 <action-button variant="light" size="sm" class="border" :label="__('message.pricing_manage')" @click="manage(r)" />
             </div>
         </div>
-        <div class="pp-foot">{{ __('message.pricing_inactive_help') }}</div>
     </section>
 </template>
 
@@ -86,6 +77,7 @@ import { computed } from 'vue'
 import { isOnce } from '../usePricing'
 import MoneyBox from './MoneyBox.vue'
 import CurrencyHead from './CurrencyHead.vue'
+import Tooltip from '@/components/Reusable/Tooltip.vue'
 
 const props = defineProps({
     p:     { type: Object, required: true },  // usePricing

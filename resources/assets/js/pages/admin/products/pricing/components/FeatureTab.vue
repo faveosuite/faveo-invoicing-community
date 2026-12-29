@@ -1,12 +1,9 @@
 <template>
     <!-- Features down, the free trial and each billing option across; dates are the last group. With
          `trialOnly`, the trial's column alone. -->
-    <section class="card card-light pp-card">
-        <div class="card-header pp-pad pp-row">
-            <div>
-                <h2 class="pp-row" :id="trialOnly ? 'trial-features-heading' : 'features-heading'"><i class="fas fa-th-large text-primary" aria-hidden="true"></i>{{ __(trialOnly ? 'message.pricing_trial_features' : 'message.pricing_matrix_title') }}<span class="pp-note">{{ features.length }}</span></h2>
-                <p>{{ __('message.pricing_features_help') }}</p>
-            </div>
+    <section class="pp-section">
+        <div v-if="groups.length" class="pp-row pp-section-head">
+            <h2 :id="headingId">{{ __(trialOnly ? 'message.pricing_trial_features' : 'message.pricing_matrix_title') }} <Tooltip :message="__('message.pricing_features_help')" size="small" /></h2>
             <div class="pp-row ms-auto">
                 <action-button v-if="trialOnly && options.length && features.length" variant="light" class="border" icon="fas fa-copy" :label="__('message.pricing_trial_copy')" @click="picking = 'copy'" />
                 <action-button v-if="dates.length" variant="light" class="border" icon="fas fa-plus" :label="__('message.pricing_date')" @click="picking = 'dates'" />
@@ -22,8 +19,14 @@
                    :choices="HOW" :choiceTitle="__('message.pricing_how_title')" :listTitle="__('message.pricing_pick_features')" :note="sellNote"
                    :addLabel="n => __('message.pricing_add_features_count', { count: n })" @pick="(ids, how) => add(ids, how === 'addon')" @close="picking = null" />
 
-        <div v-if="!groups.length" class="pp-empty"><i class="fas fa-th-large" aria-hidden="true"></i><b>{{ __('message.plan_features_none_yet') }}</b></div>
-        <section v-else class="pp-scroll" tabindex="0" :aria-labelledby="trialOnly ? 'trial-features-heading' : 'features-heading'">
+        <div v-if="!groups.length" class="pp-empty">
+            <b>{{ __('message.plan_features_none_yet') }}</b>
+            <div class="pp-row">
+                <action-button v-if="addable.length" action="add" :label="__('message.pricing_feature')" @click="picking = 'features'" />
+                <action-button v-if="dates.length" variant="light" class="border" icon="fas fa-plus" :label="__('message.pricing_date')" @click="picking = 'dates'" />
+            </div>
+        </div>
+        <section v-else class="pp-scroll" tabindex="0" :aria-labelledby="headingId">
             <table class="pp-table" :style="{ '--cols': columns.length }" :class="{ 'pp-compact': columns.length > 3 }">
                 <thead>
                     <tr>
@@ -33,7 +36,7 @@
                     </tr>
                 </thead>
                 <tbody v-for="g in groups" :key="g.name">
-                    <tr class="pp-group"><th :colspan="columns.length + 2" scope="colgroup"><span><i class="fas fa-layer-group me-1" aria-hidden="true"></i>{{ g.name }}</span></th></tr>
+                    <tr class="pp-group"><th :colspan="columns.length + 2" scope="colgroup"><span>{{ g.name }}</span></th></tr>
                     <tr v-for="f in g.items" :key="f.id">
                         <th scope="row"><b>{{ f.label }}</b> <span v-if="!f.is_active" class="pp-tag gray">{{ __('message.entitlement_archived') }}</span></th>
                         <td v-for="c in columns" :key="c.key" :data-label="c.label" :class="{ 'pp-trial': c.key === 'trial' }">
@@ -58,6 +61,7 @@ import CopyTrialModal from './CopyTrialModal.vue'
 import PickModal from './PickModal.vue'
 import FeatureCell from './FeatureCell.vue'
 import DateCell from './DateCell.vue'
+import Tooltip from '@/components/Reusable/Tooltip.vue'
 
 const props = defineProps({
     p:         { type: Object, required: true },  // usePricing
@@ -67,6 +71,7 @@ const props = defineProps({
 const emit = defineEmits(['remove', 'copy-trial'])
 
 const p = props.p
+const headingId = props.trialOnly ? 'trial-features-heading' : 'features-heading'
 const options = computed(() => p.pricedRows.value)
 const columns = computed(() => [
     ...(p.trial.value?.status ? [{ key: 'trial', label: __('message.pricing_free_trial'), term: p.trial.value }] : []),
