@@ -438,7 +438,10 @@ export default {
      */
     watch: {
         value(newVal) {
-          this.changedValue = (this.id === 'seats' && newVal <= 0 && newVal !== '') ? 0 : this.decodeHtml(newVal);
+          if (this.id === 'seats' && newVal <= 0 && newVal !== '') { this.changedValue = 0; return; }
+          // the parent handing back what was just typed: leave it alone
+          if (String(newVal ?? '') === String(this.changedValue ?? '')) return;
+          this.changedValue = this.type === 'password' || typeof newVal === 'number' ? newVal : this.decodeHtml(newVal);
         },
 
       changedValue(newVal) {

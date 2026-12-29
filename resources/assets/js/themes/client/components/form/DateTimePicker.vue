@@ -332,7 +332,7 @@ import {carbonToMomentFormatter} from "../../helpers/common";
           }
 			if(this.range) {
 
-				this.changedValue = this.value ? this.value : '';
+				this.changedValue = this.rangeDates(this.value);
 
 			} else {
 
@@ -342,6 +342,12 @@ import {carbonToMomentFormatter} from "../../helpers/common";
         },
 
         methods: {
+
+      // the picker needs Date objects; a saved range comes back as 'YYYY-MM-DD' strings (read as local days)
+      rangeDates(range) {
+
+        return range ? range.map(date => date ? moment(date).toDate() : null) : '';
+      },
 
      preventPaste(event) {
 
@@ -402,7 +408,9 @@ import {carbonToMomentFormatter} from "../../helpers/common";
 
                 if(this.outputFormat){
 
-                    this.onChange(value ? moment(value).format(this.outputFormat): null, this.name);
+                    const format = date => date ? moment(date).format(this.outputFormat) : '';
+
+                    this.onChange(Array.isArray(value) ? value.map(format) : (format(value) || null), this.name);
 
                 } else {
 
@@ -443,7 +451,7 @@ import {carbonToMomentFormatter} from "../../helpers/common";
 
               else if (this.range) {
 
-                this.changedValue = newValue || '';
+                this.changedValue = this.rangeDates(newValue);
               }
 
               else {

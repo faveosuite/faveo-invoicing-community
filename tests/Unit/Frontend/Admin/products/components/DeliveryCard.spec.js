@@ -94,4 +94,10 @@ describe('DeliveryCard', () => {
         expect(radio(w, 'download_rule').props('value')).toBe('keep') // limited by Updates, older releases stay
         expect(w.find('input[name="github_owner"]').exists()).toBe(true)
     })
+
+    it('leaving self-hosted drops the GitHub source, so its hidden fields are not required', () => {
+        const form = product({ file_source: 'github' })
+        kind(card(form, { githubEnabled: true })).props('onChange')('cloud')
+        expect(form.file_source).toBe('filesystem')
+    })
 })

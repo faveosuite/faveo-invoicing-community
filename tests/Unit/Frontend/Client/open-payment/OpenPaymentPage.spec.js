@@ -596,4 +596,54 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
         expect(wrapper.vm.step).toBe('form')
         expect(wrapper.vm.order).toBe(null)
     })
+
+    it('browser Back while the card is being charged keeps the order, and the charge is verified', async () => {
+        axiosMock.onPost('/pay/verify/stripe').reply(200, { success: true, data: { order: { id: 1 } } })
+        mockRoute.query = { step: 'summary' }
+        wrapper.vm.step = 'summary'
+        wrapper.vm.order = { id: 1, transaction_id: 'txn_a' }
+        Object.assign(wrapper.vm.card.complete, { number: true, expiry: true, cvc: true })
+        let charged
+        wrapper.vm.card.confirm = () => new Promise(resolve => { charged = resolve })
+        await flushPromises()
+
+        const paying = wrapper.vm.payStripe()
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('summary')
+        expect(wrapper.vm.order).not.toBeNull()
+
+        wrapper.vm.order = null // even then, the order being paid is remembered
+        charged({ paymentIntent: { id: 'pi_1', status: 'succeeded' } })
+        await paying
+        const sent = axiosMock.history.post.find(r => r.url.includes('/verify/stripe'))
+        expect(JSON.parse(sent.data)).toEqual({ order_id: 1, transaction_id: 'txn_a', payment_intent_id: 'pi_1' })
+        expect(wrapper.vm.result.success).toBe(true)
+    })
+
+    it('browser Back with the Razorpay window open waits until it is closed', async () => {
+        let options
+        globalThis.Razorpay = function (cfg) { options = cfg; this.on = jest.fn(); this.open = jest.fn() }
+        const script = document.createElement('script')
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+        document.head.appendChild(script)
+        axiosMock.onPost('/pay/prepare').reply(200, { data: { key: 'k' } })
+        mockRoute.query = { step: 'summary' }
+        wrapper.vm.step = 'summary'
+        wrapper.vm.order = { id: 1, transaction_id: 'txn_a' }
+        wrapper.vm.form.gateway = 'Razorpay'
+        await wrapper.vm.payNow()
+
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('summary')
+
+        options.modal.ondismiss()
+        mockRoute.query = { step: 'summary' }
+        await flushPromises()
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('form')
+        delete globalThis.Razorpay
+    })
 })

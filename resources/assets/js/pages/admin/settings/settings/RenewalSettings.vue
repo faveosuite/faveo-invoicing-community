@@ -8,7 +8,8 @@
 
             <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
 
-            <template v-else>
+            <!-- Not after a failed load: saving the blank defaults would switch everything off -->
+            <template v-else-if="loaded">
                 <div class="card-body">
                     <!-- Master switch, right by its label -->
                     <div class="d-flex align-items-center gap-3 mb-4">
@@ -134,6 +135,7 @@ const TASK_SECTIONS = [
 
 const { errors, setErrors } = useForm()
 const loading = ref(true)
+const loaded  = ref(false)
 const saving  = ref(false)
 const form = reactive({
     autorenewal_status: false, billing_reminder_days: null, billing_retry_days: [], billing_max_attempts: null,
@@ -158,6 +160,7 @@ onMounted(async () => {
         form.autorenewal_status = !!form.autorenewal_status
         form.billing_retry_days = String(retry).split(',').map(d => Number.parseInt(d, 10)).filter(d => !Number.isNaN(d))
         Object.entries(saved).forEach(([job, t]) => { if (tasks[job]) tasks[job] = { active: !!t.active, days: t.days ?? tasks[job].days } })
+        loaded.value = true
     } catch (e) {
         errorHandler(e, COMPONENT)
     } finally {

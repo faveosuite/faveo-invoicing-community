@@ -149,4 +149,12 @@ describe('PortalBranding.vue', () => {
         expect(body('plans').isVisible()).toBe(true)
         expect(wrapper.find('[data-card="plans"]').classes()).toContain('border-danger')
     })
+
+    it('a refused image is shown in the page alert, as it has no field of its own', async () => {
+        globalThis.mockHttp.onPost(/portal-branding/).reply(412, { message: { logo: 'too big' } })
+        const wrapper = await mountPage()
+        errorHandler.mockImplementation(() => {})
+        await wrapper.vm.save()
+        expect(errorHandler.mock.calls[0][2].excludeFields).toEqual(expect.arrayContaining(['image', 'logo', 'admin-logo', 'fav-icon']))
+    })
 })

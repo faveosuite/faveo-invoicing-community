@@ -327,13 +327,16 @@ function showFieldErrors(part, fields) {
     })
 }
 
+// The images have no place for an error beside them: theirs show in the page alert
+const IMAGE_FIELDS = ['image', ...BRAND_ASSETS.map(a => a.key)]
+
 // One Save for all three parts; a refused part shows its field errors and the page keeps the changes.
 async function save() {
     saving.value = true
     const results = await Promise.allSettled(['brand', 'login', 'home'].map(part =>
         http.post('/portal-branding/' + part, formData(part), { headers: { 'Content-Type': 'multipart/form-data' } })
             .catch(e => {
-                errorHandler(e, COMPONENT, { setErrors: fields => showFieldErrors(part, fields) })
+                errorHandler(e, COMPONENT, { setErrors: fields => showFieldErrors(part, fields), excludeFields: IMAGE_FIELDS })
                 throw e
             })))
     if (results.every(r => r.status === 'fulfilled')) {

@@ -3,6 +3,7 @@ jest.mock('v-tables-3', () => ({ ServerTable: {}, EventBus: { on: jest.fn(), off
 jest.mock('@/themes/client/helpers/responseHandler', () => ({ errorHandler: jest.fn() }))
 
 const { errorHandler } = require('@/themes/client/helpers/responseHandler')
+const { makeRequestAdapter } = require('@/helpers/tableUtils')
 const DataTable = require('@/themes/client/components/table/DataTable.vue').default
 
 const table = (overrides = {}) => ({
@@ -79,5 +80,11 @@ describe('client DataTable', () => {
         const self = table({ columnArray: ['department.name'], optionsObj: { orderBy: { column: 'number' } }, flagFor: d => d === 'asc' })
         DataTable.watch.sortBy.call(self, sort)
         expect(self.optionsObj.orderBy).toEqual({ column, ascending: true })
+    })
+
+    it('Sort By and the request agree on the direction', () => {
+        const { flagFor, directionOf } = DataTable.methods
+        expect(['asc', 'desc'].map(d => makeRequestAdapter()({ orderBy: 'date', ascending: flagFor(d) })['sort-order'])).toEqual(['asc', 'desc'])
+        expect([true, false].map(directionOf)).toEqual(['asc', 'desc'])
     })
 })

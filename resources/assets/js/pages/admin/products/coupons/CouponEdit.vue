@@ -159,7 +159,7 @@ onMounted(async () => {
         const [typesRes, promoRes, cRes] = await Promise.all([
             http.get(`/dependency/promotion-types`),
             http.get(`/promotion/${route.params.id}`),
-            http.get(`/dependency/currencies`),
+            http.get(`/dependency/currencies`, { params: { limit: 'all' } }),
         ])
         promotionTypes.value = typesRes.data?.data?.promotion_types ?? []
         currencies.value = cRes.data?.data?.currencies ?? []

@@ -874,8 +874,9 @@ export default {
 			}
 		},
 
-		apiParameters(newValue) {
-			if (boolean(newValue)) {
+		apiParameters(newValue, oldValue) {
+			// an inline object is new on every parent render: only a real change resets the field
+			if (boolean(newValue) && JSON.stringify(newValue) !== JSON.stringify(oldValue)) {
 				this.flushAndRestart();
 			}
 		},

@@ -79,4 +79,9 @@ describe('CouponCreate.vue', () => {
         await flushPromises()
         expect(globalThis.mockHttp.history.post.length).toBe(0)
     })
+
+    it('asks for every enabled currency, not just the first page', async () => {
+        await flushPromises()
+        expect(globalThis.mockHttp.history.get.find(r => /\/dependency\/currencies/.test(r.url)).params).toEqual({ limit: 'all' })
+    })
 })

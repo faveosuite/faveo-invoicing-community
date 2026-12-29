@@ -63,4 +63,11 @@ describe('RenewalSettings.vue', () => {
             auto_renewal_grace_days: 9, tasks: { expiryMail: { active: true, days: [30, 7] }, cloud: { active: false, days: 7 } } })
         expect(successHandler).toHaveBeenCalled()
     })
+
+    it('offers nothing to save when the settings could not be loaded', async () => {
+        globalThis.mockHttp.onGet('/settings/renewals-data').reply(500)
+        const wrapper = mount(RenewalSettings, { global: { plugins: [createTestingPinia()], stubs: ['AppAlert', 'loader', 'action-button', 'Switch', 'Tooltip'] } })
+        await flushPromises()
+        expect(wrapper.find('action-button-stub').exists()).toBe(false)
+    })
 })

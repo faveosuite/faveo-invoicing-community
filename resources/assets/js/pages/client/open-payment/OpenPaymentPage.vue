@@ -196,7 +196,16 @@ watch(step, (s) => {
   s === 'summary' ? router.push({ query }) : router.replace({ query })
 })
 // Same as the Back button: the order made for the old details is dropped, so an edited amount gets a new one
-watch(() => route.query.step, (q) => { if (!q && step.value === 'summary') backToForm() })
+// Not while a payment is under way: dropping its order then would leave a charge nobody verifies
+watch(() => route.query.step, (q) => {
+  if (q || step.value !== 'summary') return
+  if (paying.value || stripeSubmitting.value || razorpayOpen.value) {
+    router.push({ query: { ...route.query, step: 'summary' } })
+    return
+  }
+  if (showStripeModal.value) onStripeModalClose()
+  backToForm()
+})
 
 // New step on screen: put focus on its heading (the old button is gone)
 // (or on the first field with an error, when the server sent the payer back to the form)
@@ -221,6 +230,7 @@ const result       = reactive({ success: false, message: '', transactionId: '', 
 const showStripeModal  = ref(false)
 const stripeLoading    = ref(false)
 const stripeSubmitting = ref(false)
+const razorpayOpen     = ref(false)
 const card             = useStripeCard()
 const { errors: cardErrors, focus: focusCard } = card
 let   clientSecret     = null
@@ -441,12 +451,18 @@ const payNow = async () => { // NOSONAR - client payment flow (money), kept as i
 }
 
 const initRazorpay = async (cfg) => {
+  const paidRef = orderRef()
   await loadScript('https://checkout.razorpay.com/v1/checkout.js')
-  const rzp = new globalThis.Razorpay({ ...cfg, handler: verifyRazorpay })
+  const rzp = new globalThis.Razorpay({
+    ...cfg,
+    handler: response => verifyRazorpay(response, paidRef),
+    modal: { ...cfg.modal, ondismiss: () => { razorpayOpen.value = false } },
+  })
   rzp.on('payment.failed', (e) => {
     alertStore.setAlert({ message: e.error.description, type: 'danger', component_name: 'open-payment-review' })
   })
   rzp.open()
+  razorpayOpen.value = true
   paying.value = false
 }
 
@@ -488,6 +504,8 @@ const payStripe = async () => {
   const firstInvalid = card.validate()
   if (firstInvalid) { focusCard(firstInvalid); return }
 
+  // kept from the start: the order on the page may be gone by the time the card is charged
+  const paidRef = orderRef()
   stripeSubmitting.value = true
   alertStore.unsetAlert()
   try {
@@ -495,7 +513,7 @@ const payStripe = async () => {
 
     if (confirmError) {
       if (confirmError.code === 'payment_intent_unexpected_state' || confirmError.payment_intent?.status === 'succeeded') {
-        await verifyStripe(confirmError.payment_intent.id)
+        await verifyStripe(confirmError.payment_intent.id, paidRef)
         return
       }
       alertStore.setAlert({ message: confirmError.message, type: 'danger', component_name: 'open-payment-stripe' })
@@ -504,7 +522,7 @@ const payStripe = async () => {
 
     if (paymentIntent?.status === 'succeeded') {
       showStripeModal.value = false
-      await verifyStripe(paymentIntent.id)
+      await verifyStripe(paymentIntent.id, paidRef)
     } else {
       alertStore.setAlert({ message: __('message.op_payment_not_completed'), type: 'danger', component_name: 'open-payment-stripe' })
     }
@@ -526,11 +544,11 @@ const onStripeModalClose = () => {
   showBackBtn.value = true
 }
 
-const verifyRazorpay = async (response) => {
+const verifyRazorpay = async (response, paidRef = orderRef()) => {
   loaderStore.startLoader('op-verify')
   try {
     const { data } = await http.post(`${API}/verify/razorpay`, {
-      ...orderRef(),
+      ...paidRef,
       razorpay_payment_id: response.razorpay_payment_id,
       razorpay_order_id: response.razorpay_order_id,
       razorpay_signature: response.razorpay_signature,
@@ -540,15 +558,16 @@ const verifyRazorpay = async (response) => {
   } catch (err) {
     showResult(false, null, err.response?.data?.message || __('message.op_verification_failed'))
   } finally {
+    razorpayOpen.value = false
     loaderStore.stopLoader('op-verify')
   }
 }
 
-const verifyStripe = async (paymentIntentId) => {
+const verifyStripe = async (paymentIntentId, paidRef = orderRef()) => {
   loaderStore.startLoader('op-verify')
   try {
     const { data } = await http.post(`${API}/verify/stripe`, {
-      ...orderRef(),
+      ...paidRef,
       payment_intent_id: paymentIntentId,
     })
     if (data.success && data.data?.order) showResult(true, data.data.order)

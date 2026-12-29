@@ -123,7 +123,10 @@ function setKind(id) {
         form.value.whatsapp_integration = false // its setup lives on a licensed order
     }
     // A domain lock is for a copy customers install
-    if (!k.download) form.value.require_domain = false
+    if (!k.download) {
+        form.value.require_domain = false
+        form.value.file_source = 'filesystem' // the GitHub fields are hidden now, so they can't stay required
+    }
 }
 
 const SOURCES = [

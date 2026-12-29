@@ -863,21 +863,14 @@
 				this.counter++;
 			},
 
-			/**
-			 * What the table's `ascending` flag means to the page that owns it. v-tables-3 sets it true for the UP arrow, so a page's
-			 * requestAdapter should send `ascending ? 'asc' : 'desc'` and opts in with `sortFlagMeansAscending: true`. Pages written before
-			 * that read it the other way round (`ascending ? 'desc' : 'asc'`, so their arrows run backwards), and keep that meaning until
-			 * they are moved over one by one: this is the "Sort By" picker's half of the same convention.
-			 */
+			/** the Sort By direction as the table's `ascending` flag (makeRequestAdapter sends true as 'asc') */
 			flagFor(direction) {
-				return this.optionsObj?.sortFlagMeansAscending ? direction === 'asc' : direction === 'desc';
+				return direction === 'asc';
 			},
 
-			/** the inverse of flagFor: the picker's direction for the table's current `ascending` flag */
+			/** the inverse of flagFor */
 			directionOf(ascending) {
-				const sortsUp = this.optionsObj?.sortFlagMeansAscending ? ascending : !ascending;
-
-				return sortsUp ? 'asc' : 'desc';
+				return ascending ? 'asc' : 'desc';
 			},
 
 			/**
