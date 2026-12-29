@@ -529,32 +529,10 @@ class HomeController extends BaseHomeController
             $priced = collect([$default]);
             $groups = [];
             foreach (ProductGroup::orderBy('id')->get(['id', 'name', 'headline', 'tagline', 'status']) as $group) {
-                $products = [];
-                $prices = [];
-                foreach ($currencies as $currency) {
-                    $cards = $store->storeProducts($group->id, $currency);
-                    if ($cards->isEmpty()) {
-                        continue;
-                    }
-                    $priced->push($currency);
-                    foreach ($cards as $card) {
-                        // A product's text is the same in every currency, so it is sent once.
-                        $products[$card['id']] ??= Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']);
-                    }
-                    $prices[$currency] = $cards->map(fn (array $card): array => Arr::only($card, ['id', 'display_price', 'display_label', 'plans']))->all();
-                }
-
-                if ($prices !== []) {
-                    $groups[] = [
-                        'id' => $group->id,
-                        'name' => $group->name,
-                        'heading' => $group->headline ?: $group->name,
-                        'tagline' => $group->tagline,
-                        // The store's Monthly/Yearly switch is on for this group.
-                        'switcher' => (bool) $group->status,
-                        'products' => array_values($products),
-                        'prices' => $prices,
-                    ];
+                $entry = $this->pricingGroup($group, $currencies, $store);
+                if ($entry !== null) {
+                    $groups[] = $entry;
+                    $priced = $priced->merge(array_keys($entry['prices']));
                 }
             }
             $priced = $priced->unique()->values();
@@ -582,6 +560,44 @@ class HomeController extends BaseHomeController
 
             return response()->json(['error' => __('message.sorry_something_wrong')], 500);
         }
+    }
+
+    /**
+     * One group of the pricing feed, with its cards priced in each currency; null when nothing in it is priced.
+     *
+     * @param  iterable<string>  $currencies
+     * @return array<string, mixed>|null
+     */
+    private function pricingGroup(ProductGroup $group, iterable $currencies, StoreController $store): ?array
+    {
+        $products = [];
+        $prices = [];
+        foreach ($currencies as $currency) {
+            $cards = $store->storeProducts($group->id, $currency);
+            if ($cards->isEmpty()) {
+                continue;
+            }
+            foreach ($cards as $card) {
+                // A product's text is the same in every currency, so it is sent once.
+                $products[$card['id']] ??= Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']);
+            }
+            $prices[$currency] = $cards->map(fn (array $card): array => Arr::only($card, ['id', 'display_price', 'display_label', 'plans']))->all();
+        }
+
+        if ($prices === []) {
+            return null;
+        }
+
+        return [
+            'id' => $group->id,
+            'name' => $group->name,
+            'heading' => $group->headline ?: $group->name,
+            'tagline' => $group->tagline,
+            // The store's Monthly/Yearly switch is on for this group.
+            'switcher' => (bool) $group->status,
+            'products' => array_values($products),
+            'prices' => $prices,
+        ];
     }
 
     public function getDetailedBillingInfo(Request $request): JsonResponse
