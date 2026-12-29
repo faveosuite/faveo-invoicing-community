@@ -95,20 +95,15 @@
     </div>
 </template>
 
-<script>
-import { mapGetters } from "../../store.js";
+<script setup>
+import { computed, inject, watch } from "vue";
+import { store } from "../../store.js";
 import ToolTip from "../ui/Tooltip.vue";
 
-export default {
-  name: "form-field-template",
+/** The label, hint and error block around a field; the error is read from the store's validation errors */
+defineOptions({ name: "form-field-template" })
 
-  // set by a drawer that owns its own validation errors (Common/NewForm/CreateNewEntry)
-  inject: { insideValidationScope: { default: false } },
-
-  description:
-    "This component handles the error block by reading validation errors directly for vuex store and hint tooltip message",
-
-  props: {
+const props = defineProps({
     /** the id of the input this label names; without it the label points at its own text, which no input has as an id */
     labelFor: { type: String, default: '' },
 
@@ -156,7 +151,7 @@ export default {
 
     value : { type: [String, Date, Object, Array], default : '' },
 
-     /**
+    /**
      * The new button is need to show or not.
      * @type {Boolean}
      */
@@ -166,7 +161,7 @@ export default {
 
     isInlineForm: { type: Boolean, default: false },
 
-      isRequester: { type: Boolean, default: false },
+    isRequester: { type: Boolean, default: false },
 
     actionBtn: { type: Object, default: () => null },
 
@@ -175,66 +170,46 @@ export default {
     //FOR TOOLTIP POSITION
     tipRule : { type : [Number, Boolean], default : false },
 
-	  labelLength : { type : [Number, String], default : 500 },
+    labelLength : { type : [Number, String], default : 500 },
 
-	  showTooltipOnLabel : { type : Boolean, default : true },
+    showTooltipOnLabel : { type : Boolean, default : true },
 
-	  marginBottom : { type : Boolean, default : true },
+    marginBottom : { type : Boolean, default : true },
 
     hideLabel: { type: Boolean, default: false },
 
-	  showWordLimitOnLabel: { type : Boolean, default : false },
+    showWordLimitOnLabel: { type : Boolean, default : false },
 
-	  max : { type : [Number, String] , default : ''},
+    max : { type : [Number, String] , default : ''},
 
-	  filledLength : { type : [Number, String], default : '' }
-  },
+    filledLength : { type : [Number, String], default : '' }
+})
 
-  computed: {
-    ...mapGetters(["getValidationErrors", "isValidationIsolated"]),
+// set by a dialog that owns its own validation errors (Modal)
+const insideValidationScope = inject('insideValidationScope', false)
 
-    //watches errors in vuex stroe for changes
-    errors: {
-      cache: false,
+// read once, when the field is drawn: it is not reactive, and `errors` must keep following the store afterwards
+const isValidationIsolated = store.getters.isValidationIsolated
 
-      get() {
-        // a drawer that owns validation hides the errors of every field outside it
-        if (this.isValidationIsolated && !this.insideValidationScope) return {};
+const errors = computed(() => {
+    // a dialog that owns validation hides the errors of every field outside it
+    if (isValidationIsolated && !insideValidationScope) return {};
 
-        return this.getValidationErrors || {};
-      }
-    }
-  },
-  watch: {
-    errors() {
-      /**
-       * watcher is set on the errors array we are adding a scroll function to it when the validation fails
-       */
-      this.newValue = this.errors;
+    return store.getters.getValidationErrors || {};
+})
 
-      setTimeout(() => {
+// bring the first error into view when validation fails
+watch(errors, () => {
+    setTimeout(() => {
+        document.querySelector('.error-block:not([style*="display: none"])')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 1);
+})
 
-             let errorBlock = document.querySelectorAll('.error-block:not([style*="display: none"])')[0]
-              errorBlock && errorBlock.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 1);
-    }
-  },
+function clickEvent(name) {
+    props.onClickEvent(name);
+}
 
-  methods : {
-
-    clickEvent(name){
-
-      this.onClickEvent(name);
-    },
-
-    getHint(value) {
-
-      return value ? value.replaceAll('\n','<br>') : value;
-    }
-  },
-
-  components: {
-    "tool-tip": ToolTip,
-  }
-};
+function getHint(value) {
+    return value ? value.replaceAll('\n', '<br>') : value;
+}
 </script>

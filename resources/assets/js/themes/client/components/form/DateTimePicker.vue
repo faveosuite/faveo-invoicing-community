@@ -88,389 +88,325 @@
 
 </template>
 
-<script>
-
+<script setup>
 import DatePicker from 'vue-datepicker-next';
-const CalendarComponent = DatePicker.Calendar
-
 import moment from 'moment'
-import {useStore} from "../../store.js";
-import {computed} from "vue";
+import { store } from "../../store.js";
+import { computed, onBeforeMount, ref, watch } from "vue";
 import FormFieldTemplate from "./FieldTemplate.vue";
 import {carbonToMomentFormatter} from "../../helpers/common";
-    export default {
-        name:'date-time-field',
-
-        description:'date time field component along with error block',
-
-        setup(){
-
-            const store = useStore();
-
-            return {
-
-                formattedTime : computed( () => store.getters.formattedTime ),
-                getUserData : computed( () => store.getters.getUserData )
-            }
-        },
-
-        props:{
-
-            /**
-             * the label that needs to be displayed
-             * @type {String}
-             */
-            label: { type: String, default: '' },
-
-            /**
-             * Hint regarding what the field is about (it will be shown as tooltip message)
-             * @type {String}
-             */
-            hint: { type:String, default: '' }, //for tooltip message
-
-            /**
-             * selected value of the field.
-             * list of already selected element ids that has to be displayed
-             * @type {Number|Boolean}
-             */
-            value: { type: [String,Date,null,Object], required: true },
-
-            /**
-             * the name of the state in parent class
-             * @type {String}
-             */
-            name: { type: [String,Number], required: true },
-
-            /**
-             * Type of the text field. Available options : text, textarea, password, number
-             * @type {String}
-             */
-            type: {type: String, default: 'datetime'},
-
-
-            /**
-             * The function which will be called as soon as value of the field changes
-             * It should have two arguments `value` and `name`
-             *     `value` will be the updated value of the field
-             *     `name` will be thw name of the state in the parent class
-             *
-             * An example function :
-             *         onChange(value, name){
-             *             this[name]= selectedValue
-             *         }
-             *
-             * @type {Function}
-             */
-            onChange:{type: Function, Required: true},
-
-            /**
-             * classname of the form field. It can be used to give this component any bootstrap class or a custom class
-             * whose css will be defined in parent class
-             * @type {String}
-             */
-            classname : {type: String, default:''},
-
-            /**
-             * for show labels of the fields
-             * @type {Object}
-             */
-            labelStyle:{type:Object},
-
-            /**
-             * Whether the given field is required or not.
-             * If passed yes, an asterik will be displayed after the label
-             * @type {Boolean}
-             */
-            required: { type: Boolean, default: true},
 
-            /**
-             * time picker options
-             * type {Object}
-             */
-            /* NOT `() => ({})`: see resolvedTimePickerOptions below -- an empty object is
-               truthy, and truthy here means "render a fixed list of times". */
-            timePickerOptions : { type: [Object, Function], default: undefined} ,
-
-            /**
-             * format in which date-time should be displayed
-             * @type {String}
-             */
-            format : { type: String,default: ''},
+const CalendarComponent = DatePicker.Calendar
+
+defineOptions({ name: 'date-time-field' })
+
+const props = defineProps({
+    /**
+     * the label that needs to be displayed
+     * @type {String}
+     */
+    label: { type: String, default: '' },
+
+    /**
+     * Hint regarding what the field is about (it will be shown as tooltip message)
+     * @type {String}
+     */
+    hint: { type:String, default: '' }, //for tooltip message
+
+    /**
+     * selected value of the field.
+     * list of already selected element ids that has to be displayed
+     * @type {Number|Boolean}
+     */
+    value: { type: [String,Date,null,Object], required: true },
+
+    /**
+     * the name of the state in parent class
+     * @type {String}
+     */
+    name: { type: [String,Number], required: true },
+
+    /**
+     * Type of the text field. Available options : text, textarea, password, number
+     * @type {String}
+     */
+    type: {type: String, default: 'datetime'},
+
+    /**
+     * The function which will be called as soon as value of the field changes
+     * It should have two arguments `value` and `name`
+     *     `value` will be the updated value of the field
+     *     `name` will be thw name of the state in the parent class
+     *
+     * An example function :
+     *         onChange(value, name){
+     *             this[name]= selectedValue
+     *         }
+     *
+     * @type {Function}
+     */
+    onChange:{type: Function, Required: true},
+
+    /**
+     * classname of the form field. It can be used to give this component any bootstrap class or a custom class
+     * whose css will be defined in parent class
+     * @type {String}
+     */
+    classname : {type: String, default:''},
+
+    /**
+     * for show labels of the fields
+     * @type {Object}
+     */
+    labelStyle:{type:Object},
+
+    /**
+     * Whether the given field is required or not.
+     * If passed yes, an asterik will be displayed after the label
+     * @type {Boolean}
+     */
+    required: { type: Boolean, default: true},
+
+    /**
+     * time picker options
+     * type {Object}
+     */
+    /* NOT `() => ({})`: see resolvedTimePickerOptions below -- an empty object is
+       truthy, and truthy here means "render a fixed list of times". */
+    timePickerOptions : { type: [Object, Function], default: undefined} ,
+
+    /**
+     * format in which date-time should be displayed
+     * @type {String}
+     */
+    format : { type: String,default: ''},
+
+    /**
+     * date time picker disabled status
+     * @type {Boolean}
+     */
+    disabled : { type: Boolean, default: false},
+
+    /**
+     * date time picker clearable status
+     * @type {Boolean}
+     */
+    clearable : { type: Boolean, default: false},
+
+    /**
+     * date time picker range attribute
+     * @type {Boolean}
+     */
+    range: { type : Boolean},
 
-            /**
-             * date time picker disabled status
-             * @type {Boolean}
-             */
-            disabled : { type: Boolean, default: false},
+    /**
+     * placeholde
+     * @type {String}
+     */
+    place: { type : String, default : 'select_date'},
+    /**
+     * placeholde
+     * @type {String}
+     */
+    notBefore: { type : [String,Date] },
 
-            /**
-             * date time picker clearable status
-             * @type {Boolean}
-             */
-            clearable : { type: Boolean, default: false},
+    notAfter: { type : [String,Date] },
 
-            /**
-             * date time picker range attribute
-             * @type {Boolean}
-             */
-            range: { type : Boolean},
+    currentYearDate : { type : Boolean , default : false},
 
-            /**
-             * placeholde
-             * @type {String}
-             */
-            place: { type : String, default : 'select_date'},
-            /**
-             * placeholde
-             * @type {String}
-             */
-            notBefore: { type : [String,Date] },
+    confirm : { type : Boolean , default : true},
 
-            notAfter: { type : [String,Date] },
+    editable : { type : Boolean , default : true},
 
-            currentYearDate : { type : Boolean , default : false},
+    pickers : { type : [Boolean, Array] , default : false},
 
-            confirm : { type : Boolean , default : true},
+    rules: { type: String, default: '' },
 
-            editable : { type : Boolean , default : true},
+    isInlineForm: { type: Boolean, default: false },
 
-            pickers : { type : [Boolean, Array] , default : false},
+    /**
+     * The format in which output of the selection should be sent to parent component
+     * */
+    outputFormat: { type: String, default: "" },
 
-            rules: { type: String, default: '' },
+    // Parent component name
+    from : { type : String, default : ''},
 
-            isInlineForm: { type: Boolean, default: false },
+    //FOR TOOLTIP POSITION
+    tipRule : { type : [Number, Boolean], default : false },
 
-            /**
-             * The format in which output of the selection should be sent to parent component
-             * */
-            outputFormat: { type: String, default: "" },
+    titleFormat : { type : String, default : 'MMMM DD YYYY'},
 
-            // Parent component name
-            from : { type : String, default : ''},
+    checkManual : { type : Boolean, default : false },
 
-            //FOR TOOLTIP POSITION
-            tipRule : { type : [Number, Boolean], default : false },
+    inline : { type : Boolean, default : false },
 
-			      titleFormat : { type : String, default : 'MMMM DD YYYY'},
+    timePeriod: {type: String, default: ''},
 
-			      checkManual : { type : Boolean, default : false },
+    // Condition for disable dates
+    exactDisabledDate: { type : Boolean, default: false },
 
-			      inline : { type : Boolean, default : false },
+    labelLength : { type : [Number, String], default : 500 },
 
-            timePeriod: {type: String, default: ''},
+    inputClass: { type : String, default : '' },
 
-            // Condition for disable dates
-            exactDisabledDate: { type : Boolean, default: false },
-	        
-            labelLength : { type : [Number, String], default : 500 },
+    hideLabel : { type : Boolean, default : false },
 
-            inputClass: { type : String, default : '' },
+    dropdownPosition: { type : String, default : 'top' },
 
-            hideLabel : { type : Boolean, default : false },
+    marginBottom: { type : Boolean, default : true },
 
-            dropdownPosition: { type : String, default : 'top' },
+    hideCalendarIcon: { type: Boolean, default: false },
 
-            marginBottom: { type : Boolean, default : true },
+    customInput: { type: Boolean, default: false },
 
-            hideCalendarIcon: { type: Boolean, default: false },
+    popupStyle: { type: Object, default: () => ({ 'top': '100%', 'left': 0 }) },
 
-            customInput: { type: Boolean, default: false },
+    /** render the popup in <body> so overflow-hidden/scroll ancestors (e.g. dashboard cards) can't clip it */
+    appendToBody: { type: Boolean, default: false },
 
-            popupStyle: { type: Object, default: () => ({ 'top': '100%', 'left': 0 }) },
+    onDropdownOpen: { type: Function, default: () => {} }
+})
 
-            /** render the popup in <body> so overflow-hidden/scroll ancestors (e.g. dashboard cards) can't clip it */
-            appendToBody: { type: Boolean, default: false },
+/**
+ * The updated value in the text field
+ * @type {String}
+ */
+const changedValue = ref(props.value)
+let count = 0
 
-            onDropdownOpen: { type: Function, default: () => {} }
-        },
+// the user's own date format
+let newFormat
 
-        data(){
-            return {
-                /**
-                 * The updated value in the text field
-                 * @type {String}
-                 */
-                changedValue: this.value,
+/* 🔴 vue-datepicker-next switches the time panel to a FIXED LIST the moment
+   this prop is truthy (`if (props.timePickerOptions)`), and its getFixedOptions()
+   bails to an EMPTY array unless start, step AND end are all present
+   (`if (start && end && step)`; parseOption(undefined) returns null). This prop
+   used to default to `() => ({})` -- an empty object, which is truthy -- so every
+   caller that did not pass its own start/step/end got a time popup containing
+   nothing at all. Handing the library `undefined` instead puts it back on the
+   normal hour / minute / second columns.
 
-                selectedValue : '',
+   Callers that genuinely want a fixed list (business hours, agent shifts, the
+   filter rows) pass a full object and are unaffected; a partial or empty one now
+   falls back to the columns rather than rendering an empty panel. A function is
+   passed through untouched -- the library supports that form and calls it. */
+const resolvedTimePickerOptions = computed(() => {
+    const options = props.timePickerOptions;
 
-                moment:moment,
+    if (typeof options === 'function') return options;
 
-                count : 0
-            }
-        },
+    return (options && options.start && options.step && options.end) ? options : undefined;
+})
 
-        computed: {
+// the picker needs Date objects; a saved range comes back as 'YYYY-MM-DD' strings (read as local days)
+function rangeDates(range) {
+    return range ? range.map(date => date ? moment(date).toDate() : null) : '';
+}
 
-            /* 🔴 vue-datepicker-next switches the time panel to a FIXED LIST the moment
-               this prop is truthy (`if (props.timePickerOptions)`), and its getFixedOptions()
-               bails to an EMPTY array unless start, step AND end are all present
-               (`if (start && end && step)`; parseOption(undefined) returns null). This prop
-               used to default to `() => ({})` -- an empty object, which is truthy -- so every
-               caller that did not pass its own start/step/end got a time popup containing
-               nothing at all. Handing the library `undefined` instead puts it back on the
-               normal hour / minute / second columns.
+function preventPaste(event) {
+    event.preventDefault();
+}
 
-               Callers that genuinely want a fixed list (business hours, agent shifts, the
-               filter rows) pass a full object and are unaffected; a partial or empty one now
-               falls back to the columns rather than rendering an empty panel. A function is
-               passed through untouched -- the library supports that form and calls it. */
-            resolvedTimePickerOptions() {
+function onDateTimeClear() {
+    props.onChange(null, props.name);
 
-                const options = this.timePickerOptions;
+    changedValue.value = null
+}
 
-                if (typeof options === 'function') return options;
+function disabledTimeMethod(date) {
+    const tooEarly = Boolean(props.notBefore) && new Date(date) < new Date(props.notBefore);
+    const tooLate = Boolean(props.notAfter) && new Date(date) > new Date(props.notAfter);
+    return tooEarly || tooLate;
+}
 
-                return (options && options.start && options.step && options.end) ? options : undefined;
-            }
-        },
+function disabledDateMethod(date) {
+    const currentDate = new Date().setHours(0, 0, 0, 0);
+    const notBeforeDate = new Date(props.notBefore).setHours(0, 0, 0, 0);
+    const notAfterDate = new Date(props.notAfter).setHours(0, 0, 0, 0);
 
-        beforeMount() {
-          // getting the date format from getuserdata
-          if (this.getUserData) {
-            this.newFormat = this.getUserData.date_format;
-          }
-			if(this.range) {
+    // Based `exactDisabledDate` value - it will disable the dates in picker
+    if(props.timePeriod === 'recur'){
+        return date <= new Date(props.notBefore) || date >= new Date(props.notAfter);
 
-				this.changedValue = this.rangeDates(this.value);
-
-			} else {
-
-				this.changedValue = this.value ? new Date(this.value) : '';
-
-			}
-        },
-
-        methods: {
-
-      // the picker needs Date objects; a saved range comes back as 'YYYY-MM-DD' strings (read as local days)
-      rangeDates(range) {
-
-        return range ? range.map(date => date ? moment(date).toDate() : null) : '';
-      },
-
-     preventPaste(event) {
-
-       event.preventDefault();
-
-     },
-
-			onDateTimeClear() {
-
-				this.onChange(null, this.name);
-
-				this.changedValue = null
-			},
-
-			disabledTimeMethod(date) {
-				const tooEarly = Boolean(this.notBefore) && new Date(date) < new Date(this.notBefore);
-				const tooLate = Boolean(this.notAfter) && new Date(date) > new Date(this.notAfter);
-				return tooEarly || tooLate;
-			},
-
-			disabledDateMethod(date){
-
-                const currentDate = new Date().setHours(0, 0, 0, 0);
-                const notBeforeDate = new Date(this.notBefore).setHours(0, 0, 0, 0);
-                const notAfterDate = new Date(this.notAfter).setHours(0, 0, 0, 0);
-
-                // Based `exactDisabledDate` value - it will disable the dates in picker
-                if(this.timePeriod === 'recur'){
-
-                  return date <= new Date(this.notBefore) || date >= new Date(this.notAfter);
-
-                } else if(this.exactDisabledDate) {
-
-                    return (date <= notBeforeDate || date >= notAfterDate);
-                } else {
-
-                  const outOfRange = date < notBeforeDate || date > notAfterDate;
-                  // Only apply the "today is always selectable" exemption when no
-                  // explicit notBefore/notAfter constraints are active, otherwise
-                  // today must still be disabled if it falls outside the range.
-                  if (this.notBefore || this.notAfter) {
-                    return outOfRange;
-                  }
-                  return outOfRange && date.getTime() !== currentDate;
-                }
-			},
-
-			onEventChange(value) {
-				if(this.checkManual){
-					this.onChange(value, this.name);
-					this.changedValue = value
-				}
-			},
-
-            onDateTimeChange(value){
-
-                this.count++;
-
-                if(this.outputFormat){
-
-                    const format = date => date ? moment(date).format(this.outputFormat) : '';
-
-                    this.onChange(Array.isArray(value) ? value.map(format) : (format(value) || null), this.name);
-
-                } else {
-
-                    this.onChange(value, this.name);
-                }
-
-                this.changedValue = value
-            }
-        },
-
-        watch:{
-
-			changedValue(newValue){
-
-				if(this.inline) {
-
-					this.onEventChange(newValue)
-				}
-			},
-
-            /**
-             * returns new date time value
-             * @return {Void}
-             */
-            value(newValue){
-
-                this.changedValue = newValue === '' ? null : newValue;
-
-                /**
-                 * This block is for Formatting UTC date to current timezone date which we get from Fetch Api endpoint
-                 * This block will execute when this component called from Custom Forms (e.g Asset Form)
-                 */
-              if (!this.count && this.changedValue && this.from) {
-                this.count++;
-                this.changedValue = moment(newValue, carbonToMomentFormatter(this.newFormat)).toDate();
-                this.onChange(moment(this.changedValue).format(this.outputFormat), this.name);
-              }
-
-              else if (this.range) {
-
-                this.changedValue = this.rangeDates(newValue);
-              }
-
-              else {
-
-                this.changedValue = newValue ? new Date(newValue) : '';
-              }
-            }
-        },
-
-        components:{
-
-            DatePicker,
-
-			CalendarComponent,
-
-            'form-field-template' : FormFieldTemplate
+    } else if(props.exactDisabledDate) {
+        return (date <= notBeforeDate || date >= notAfterDate);
+    } else {
+        const outOfRange = date < notBeforeDate || date > notAfterDate;
+        // Only apply the "today is always selectable" exemption when no
+        // explicit notBefore/notAfter constraints are active, otherwise
+        // today must still be disabled if it falls outside the range.
+        if (props.notBefore || props.notAfter) {
+            return outOfRange;
         }
-    };
+        return outOfRange && date.getTime() !== currentDate;
+    }
+}
 
+function onEventChange(value) {
+    if(props.checkManual){
+        props.onChange(value, props.name);
+        changedValue.value = value
+    }
+}
+
+function onDateTimeChange(value) {
+    count++;
+
+    if(props.outputFormat){
+        const format = date => date ? moment(date).format(props.outputFormat) : '';
+
+        props.onChange(Array.isArray(value) ? value.map(format) : (format(value) || null), props.name);
+
+    } else {
+        props.onChange(value, props.name);
+    }
+
+    changedValue.value = value
+}
+
+watch(changedValue, (newValue) => {
+    if(props.inline) {
+        onEventChange(newValue)
+    }
+})
+
+/**
+ * returns new date time value
+ * @return {Void}
+ */
+watch(() => props.value, (newValue) => {
+    changedValue.value = newValue === '' ? null : newValue;
+
+    /**
+     * This block is for Formatting UTC date to current timezone date which we get from Fetch Api endpoint
+     * This block will execute when this component called from Custom Forms (e.g Asset Form)
+     */
+    if (!count && changedValue.value && props.from) {
+        count++;
+        changedValue.value = moment(newValue, carbonToMomentFormatter(newFormat)).toDate();
+        props.onChange(moment(changedValue.value).format(props.outputFormat), props.name);
+    }
+
+    else if (props.range) {
+        changedValue.value = rangeDates(newValue);
+    }
+
+    else {
+        changedValue.value = newValue ? new Date(newValue) : '';
+    }
+})
+
+onBeforeMount(() => {
+    // getting the date format from getuserdata
+    newFormat = store.getters.getUserData.date_format;
+    if(props.range) {
+        changedValue.value = rangeDates(props.value);
+
+    } else {
+        changedValue.value = props.value ? new Date(props.value) : '';
+    }
+})
 </script>
 
 <style>

@@ -162,8 +162,9 @@
 	</Teleport>
 </template>
 
-<script>
-
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch } from "vue";
+import { store } from "../../store.js";
 import {lang} from "../../helpers/common";
 import {isRtlLanguage} from "../../helpers/rtl";
 import ModalBusyOverlay from "./ModalBusyOverlay.vue";
@@ -172,10 +173,10 @@ import ModalBusyOverlay from "./ModalBusyOverlay.vue";
  *  still pass classname="modal-lg" etc. — translated here so none of them
  *  need touching until their own conversion */
 const MODAL_SIZE_CLASSES = {
-	'modal-sm': 'max-w-[300px]',
-	'modal-md': 'max-w-[530px]', // prototype's default card width (#modal-delete-card)
-	'modal-lg': 'max-w-[800px]',
-	'modal-xl': 'max-w-[1140px]',
+    'modal-sm': 'max-w-[300px]',
+    'modal-md': 'max-w-[530px]', // prototype's default card width (#modal-delete-card)
+    'modal-lg': 'max-w-[800px]',
+    'modal-xl': 'max-w-[1140px]',
 };
 
 /* Height the body reserves while `busy`, so the 60px spinner ModalBusyOverlay draws has room.
@@ -188,344 +189,290 @@ const MODAL_SIZE_CLASSES = {
    different size from every other loader in it. Only applied WHILE busy, so a short dialog keeps
    its natural height the rest of the time. */
 const BUSY_MIN_HEIGHT = 'min-h-[120px]';
-// NOTE: surfaced through the bodyBusyClass computed, not as a custom component option --
-// Vue 3 does not expose custom options to the template, so that would render nothing at all.
 
-/* instance counter for the aria-labelledby id (see data.titleId) */
-let modalInstanceCount = 0;
+defineOptions({ name: 'modal' })
 
-export default {
+const props = defineProps({
+    /**
+     * state of modal popup
+     * @type {Object}
+     */
+    showModal: { type: Boolean, default: false },
 
-	name: "modal",
+    /**
+     * method which will call on click on close button
+     * @type {Function}
+     */
+    onClose: { type: Function, default: () => {} },
 
-	components: { ModalBusyOverlay },
+    /**
+     * contains css styles fro the container
+     * @type {Object}
+     */
+    containerStyle: { type: Object, default: () => ({}) },
 
-	description: "Modal popup Component",
+    /**
+     *Class name helps to matain the size of the modal as per the reuirement
+     * for eg if modal-lg is set if large modal size is required
+     */
+    classname: { type: String, default: "modal-md" },
 
-	props: {
-		/**
-		 * state of modal popup
-		 * @type {Object}
-		 */
-		showModal: { type: Boolean, default: false },
+    language : { type : String, default : ''},
 
-		/**
-		 * method which will call on click on close button
-		 * @type {Function}
-		 */
-		onClose: { type: Function, default: () => {} },
+    /* 🔴 Busy state for the WHOLE dialog. Pass `:busy="loading"` and the body keeps its content
+       mounted with a spinner drawn over it, instead of each caller swapping the body out for a
+       loader of its own.
 
-		/**
-		 * contains css styles fro the container
-		 * @type {Object}
-		 */
-		containerStyle: { type: Object, default: () => ({}) },
+       Why it lives here: the plugin dialogs each did `v-if="!loading"` on the body against a
+       sibling `v-if="loading"` spinner, so pressing the action button unmounted everything and
+       left a title, a spinner and two buttons -- read as "full dialogue box is not showing"
+       (sheet "UI Feedback After Beta 1" #11). Fixing that per modal meant repeating the same
+       overlay, and the spinner sizing that keeps it clear of the header and footer rules, in
+       every one of them.
 
-		/**
-		 *Class name helps to matain the size of the modal as per the reuirement
-		 * for eg if modal-lg is set if large modal size is required
-		 */
-		classname: { type: String, default: "modal-md" },
+       aria-busy + inert go on the body with it, so the content stays readable but cannot be
+       edited or tabbed into mid-request. Override the visual with the `busy` slot if a dialog
+       needs something other than a spinner. */
+    busy : { type : Boolean, default : false },
 
-		language : { type : String, default : ''},
+    modalBodyClass : { type : String, default : '' },
 
-		/* 🔴 Busy state for the WHOLE dialog. Pass `:busy="loading"` and the body keeps its content
-		   mounted with a spinner drawn over it, instead of each caller swapping the body out for a
-		   loader of its own.
+    showbuttonName : { type : String, default : '' },
 
-		   Why it lives here: the plugin dialogs each did `v-if="!loading"` on the body against a
-		   sibling `v-if="loading"` spinner, so pressing the action button unmounted everything and
-		   left a title, a spinner and two buttons -- read as "full dialogue box is not showing"
-		   (sheet "UI Feedback After Beta 1" #11). Fixing that per modal meant repeating the same
-		   overlay, and the spinner sizing that keeps it clear of the header and footer rules, in
-		   every one of them.
+    showCloseBtn : { type : Boolean, default : true },
 
-		   aria-busy + inert go on the body with it, so the content stays readable but cannot be
-		   edited or tabbed into mid-request. Override the visual with the `busy` slot if a dialog
-		   needs something other than a spinner. */
-		busy : { type : Boolean, default : false },
+    showIconCloseBtn: { type: Boolean, default : true },
 
-		modalBodyClass : { type : String, default : '' },
+    footerClass: { type : String, default : '' },
 
-		showbuttonName : { type : String, default : '' },
+    showControls : { type : Boolean, default : true },
 
-		showCloseBtn : { type : Boolean, default : true },
+    handleEnter: { type : Function, default : () => {} },
 
-		showIconCloseBtn: { type: Boolean, default : true },
+    showFromSidebar: { type: Boolean, default: false }
+})
 
-		footerClass: { type : String, default : '' },
+const modalMask = ref(null)
 
-		showControls : { type : Boolean, default : true },
+const currentStatus = ref(props.showModal)
+/* aria-labelledby needs the title element's id, and a modal can be on screen
+   alongside others (a drawer over a page that already has one), so the id has
+   to be unique per instance rather than a constant. */
+const titleId = `modal-title-${useId()}`
+/* the element that had focus when the modal opened, so it can be given focus
+   back on close — a keyboard user who opens a dialog from a row action must
+   not be dropped at the top of the document when it closes. */
+let lastFocused = null
 
-		handleEnter: { type : Function, default : () => {} },
+// the page's validation errors, kept here while the modal is open
+let parkedErrors = null
 
-		showFromSidebar: { type: Boolean, default: false }
-	},
-	data() {
+/** Height reserved on the body only while `busy`, so ModalBusyOverlay's 60px spinner has
+ *  room to clear the header and footer rules. See BUSY_MIN_HEIGHT above. */
+const bodyBusyClass = computed(() => {
+    return props.busy ? BUSY_MIN_HEIGHT : '';
+})
 
-		return {
+/** an explicit `language` prop wins; otherwise the page's own direction (any right-to-left language, not just Arabic) */
+const isRtl = computed(() => {
+    return props.language ? isRtlLanguage(props.language) : document.documentElement.dir === 'rtl';
+})
 
-			currentStatus: this.showModal,
+const showInSidebar = computed(() => {
+    if(props.showFromSidebar) return true;
 
-			lang_locale: "",
+    if (!props.containerStyle || !props.containerStyle.width) return false;
 
-			/* aria-labelledby needs the title element's id, and a modal can be on screen
-			   alongside others (a drawer over a page that already has one), so the id has
-			   to be unique per instance rather than a constant. */
-			titleId: `modal-title-${++modalInstanceCount}`,
+    const widthStr = props.containerStyle.width.toString();
 
-			/* the element that had focus when the modal opened, so it can be given focus
-			   back on close — a keyboard user who opens a dialog from a row action must
-			   not be dropped at the top of the document when it closes. */
-			lastFocused: null
-		};
-	},
+    if (widthStr.includes("calc")) {
+        return true;
+    }
 
-	// Fields inside any modal render the store's validation errors. The page underneath often has a field of the same name
-	// (a planning "Description" over the edit panel's own), so the modal's error showed on both. While open, the modal parks the
-	// page's errors and the fields outside it hide theirs (FormFieldTemplate reads insideValidationScope); closing hands them back.
-	provide() {
-		return { insideValidationScope: true };
-	},
+    const match = widthStr.match(/(\d{1,9})px/);
 
-	watch: {
+    if (match) {
+        const pxValue = Number.parseInt(match[1], 10);
 
-		showModal(newVal) {
+        return pxValue > 840;
+    }
 
-			this.currentStatus = newVal;
+    return false;
+})
 
-			newVal ? this.isolateValidation() : this.restoreValidation();
+/** classname prop resolved to a width utility (legacy Bootstrap names
+ *  mapped, anything else passed through unchanged) */
+const sizeClass = computed(() => {
+    return MODAL_SIZE_CLASSES[props.classname] || props.classname;
+})
 
-			if (newVal) {
+/** callers size the card via containerStyle ({width: '800px'} or '80vw') —
+   mirror that width onto the centering wrapper as max-width so justify-center
+   centers the real card width instead of the card overflowing the default
+   sizeClass wrapper (calc widths render as the drawer variant, not here) */
+const wrapperStyle = computed(() => {
+    const width = props.containerStyle && props.containerStyle.width;
 
-				this.lastFocused = document.activeElement;
+    return width ? { maxWidth: width } : null;
+})
 
-				document.body.style.overflow = "hidden"
+// Fields inside any modal render the store's validation errors. The page underneath often has a field of the same name
+// (a planning "Description" over the edit panel's own), so the modal's error showed on both. While open, the modal parks the
+// page's errors and the fields outside it hide theirs (FieldTemplate reads insideValidationScope); closing hands them back.
+provide('insideValidationScope', true)
 
-				this.$nextTick(() => {
+/* No-op when a caller (or an outer modal) already owns validation. */
+function isolateValidation() {
+    const { getters } = store;
 
-					this.focusFirst();
-				});
-			} else {
-				document.body.style.overflow = "auto"
+    if (parkedErrors || getters.isValidationIsolated) return;
 
-				this.restoreFocus();
-			}
-		},
-	},
+    parkedErrors = { ...getters.getValidationErrors };
 
-	computed: {
+    store.commit('validationIsolated', true);
 
-		/** Height reserved on the body only while `busy`, so ModalBusyOverlay's 60px spinner has
-		 *  room to clear the header and footer rules. See BUSY_MIN_HEIGHT above. */
-		bodyBusyClass() {
+    store.dispatch('unsetValidationError');
+}
 
-			return this.busy ? BUSY_MIN_HEIGHT : '';
-		},
+function restoreValidation() {
+    if (!parkedErrors) return;
 
-		/** an explicit `language` prop wins; otherwise the page's own direction (any right-to-left language, not just Arabic) */
-		isRtl() {
+    store.commit('validationIsolated', false);
 
-			return this.language ? isRtlLanguage(this.language) : this.isRtlLayout;
-		},
+    store.dispatch('setValidationError', parkedErrors);
 
-		showInSidebar() {
+    parkedErrors = null;
+}
 
-			if(this.showFromSidebar) return true;
+/* `event` used to be read off the global here, which only works in Chrome —
+   the handler is bound with @keyup.enter, so Vue hands us the event. */
+function handleEnterPress(e) {
+    if (e.target === modalMask.value) {
+        props.handleEnter(); // Call the prop function if needed
+    }
+}
 
-			if (!this.containerStyle || !this.containerStyle.width) return false;
+/** Every element inside the dialog that a keyboard can reach, in DOM order. */
+function focusable() {
+    const root = modalMask.value;
 
-			const widthStr = this.containerStyle.width.toString();
+    if (!root) return [];
 
-			if (widthStr.includes("calc")) {
+    const SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]),'
+        + ' select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-				return true;
-			}
+    /* offsetParent is null for anything display:none — a modal body routinely
+       holds v-show'd fields, and Tab must skip those. */
+    return Array.from(root.querySelectorAll(SELECTOR))
+        .filter(el => el.offsetParent !== null || el === document.activeElement);
+}
 
-			const match = widthStr.match(/(\d{1,9})px/);
+/** Focus the first real control, falling back to the dialog itself (tabindex="-1"). */
+function focusFirst() {
+    const [first] = focusable();
 
-			if (match) {
+    (first || modalMask.value)?.focus();
+}
 
-				const pxValue = Number.parseInt(match[1], 10);
+/** Hand focus back to whatever opened the dialog. */
+function restoreFocus() {
+    const el = lastFocused;
 
-				return pxValue > 840;
-			}
+    lastFocused = null;
 
-			return false;
-		},
+    /* only if it is still in the document — the row that opened the modal may
+       have been re-rendered away by the save the modal just performed. */
+    if (el && typeof el.focus === 'function' && document.contains(el)) {
+        el.focus();
+    }
+}
 
-		/** classname prop resolved to a width utility (legacy Bootstrap names
-		 *  mapped, anything else passed through unchanged) */
-		sizeClass() {
+/**
+ * Keep Tab inside the dialog (WAI-ARIA dialog pattern). Without this, Tab walks
+ * out of the modal and into the page behind it, which is still fully rendered.
+ */
+function trapFocus(e) {
+    const items = focusable();
 
-			return MODAL_SIZE_CLASSES[this.classname] || this.classname;
-		},
+    if (!items.length) {
+        e.preventDefault();
 
-		/** callers size the card via containerStyle ({width: '800px'} or '80vw') —
-		    mirror that width onto the centering wrapper as max-width so justify-center
-		    centers the real card width instead of the card overflowing the default
-		    sizeClass wrapper (calc widths render as the drawer variant, not here) */
-		wrapperStyle() {
+        modalMask.value?.focus();
 
-			const width = this.containerStyle && this.containerStyle.width;
+        return;
+    }
 
-			return width ? { maxWidth: width } : null;
-		}
-	},
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
 
-	mounted() {
+    if (e.shiftKey && (active === first || active === modalMask.value)) {
+        e.preventDefault();
 
-		this.lang_locale = this.appLanguage;
+        last.focus();
 
-		document.addEventListener('keydown', this.onEscKeydown);
+    } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
 
-		if (this.currentStatus) {
+        first.focus();
+    }
+}
 
-			this.isolateValidation();
+/**
+ * Escape closes BOTH variants. It used to close only the drawer; a centred
+ * dialog that traps focus and cannot be dismissed from the keyboard is exactly
+ * what the dialog pattern forbids, so the two now behave the same.
+ */
+function onEscKeydown(e) {
+    if (e.key === 'Escape' && currentStatus.value) {
+        props.onClose();
+    }
+}
 
-			this.lastFocused = document.activeElement;
+watch(() => props.showModal, (newVal) => {
+    currentStatus.value = newVal;
 
-			document.body.style.overflow = "hidden"
+    newVal ? isolateValidation() : restoreValidation();
 
-			this.$nextTick(() => {
-				this.focusFirst();
-			});
-		}
-	},
+    if (newVal) {
+        lastFocused = document.activeElement;
 
-	beforeUnmount() {
+        document.body.style.overflow = "hidden"
 
-		this.restoreValidation();
+        nextTick(() => {
+            focusFirst();
+        });
+    } else {
+        document.body.style.overflow = "auto"
 
-		document.removeEventListener('keydown', this.onEscKeydown);
+        restoreFocus();
+    }
+})
 
-		document.body.style.overflow = "auto";
+onMounted(() => {
+    document.addEventListener('keydown', onEscKeydown);
 
-		this.restoreFocus();
-	},
+    if (currentStatus.value) {
+        isolateValidation();
 
-	methods: {
-		lang,
+        lastFocused = document.activeElement;
 
-		/* No-op when a caller (or an outer modal) already owns validation, or when the mounting app has no validation store. */
-		isolateValidation() {
+        document.body.style.overflow = "hidden"
 
-			const getters = this.$store?.getters;
+        nextTick(() => {
+            focusFirst();
+        });
+    }
+})
 
-			if (this.parkedErrors || !getters || getters.isValidationIsolated === undefined || getters.isValidationIsolated) return;
+onBeforeUnmount(() => {
+    restoreValidation();
 
-			this.parkedErrors = { ...getters.getValidationErrors };
+    document.removeEventListener('keydown', onEscKeydown);
 
-			this.$store.commit('validationIsolated', true);
+    document.body.style.overflow = "auto";
 
-			this.$store.dispatch('unsetValidationError');
-		},
-
-		restoreValidation() {
-
-			if (!this.parkedErrors) return;
-
-			this.$store.commit('validationIsolated', false);
-
-			this.$store.dispatch('setValidationError', this.parkedErrors);
-
-			this.parkedErrors = null;
-		},
-
-		/* `event` used to be read off the global here, which only works in Chrome —
-		   the handler is bound with @keyup.enter, so Vue hands us the event. */
-		handleEnterPress(e) {
-
-			if (e.target === this.$refs.modalMask) {
-				this.handleEnter(); // Call the prop function if needed
-			}
-		},
-
-		/** Every element inside the dialog that a keyboard can reach, in DOM order. */
-		focusable() {
-
-			const root = this.$refs.modalMask;
-
-			if (!root) return [];
-
-			const SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]),'
-				+ ' select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-			/* offsetParent is null for anything display:none — a modal body routinely
-			   holds v-show'd fields, and Tab must skip those. */
-			return Array.from(root.querySelectorAll(SELECTOR))
-				.filter(el => el.offsetParent !== null || el === document.activeElement);
-		},
-
-		/** Focus the first real control, falling back to the dialog itself (tabindex="-1"). */
-		focusFirst() {
-
-			const [first] = this.focusable();
-
-			(first || this.$refs.modalMask)?.focus();
-		},
-
-		/** Hand focus back to whatever opened the dialog. */
-		restoreFocus() {
-
-			const el = this.lastFocused;
-
-			this.lastFocused = null;
-
-			/* only if it is still in the document — the row that opened the modal may
-			   have been re-rendered away by the save the modal just performed. */
-			if (el && typeof el.focus === 'function' && document.contains(el)) {
-				el.focus();
-			}
-		},
-
-		/**
-		 * Keep Tab inside the dialog (WAI-ARIA dialog pattern). Without this, Tab walks
-		 * out of the modal and into the page behind it, which is still fully rendered.
-		 */
-		trapFocus(e) {
-
-			const items = this.focusable();
-
-			if (!items.length) {
-
-				e.preventDefault();
-
-				this.$refs.modalMask?.focus();
-
-				return;
-			}
-
-			const first = items[0];
-			const last = items[items.length - 1];
-			const active = document.activeElement;
-
-			if (e.shiftKey && (active === first || active === this.$refs.modalMask)) {
-
-				e.preventDefault();
-
-				last.focus();
-
-			} else if (!e.shiftKey && active === last) {
-
-				e.preventDefault();
-
-				first.focus();
-			}
-		},
-
-		/**
-		 * Escape closes BOTH variants. It used to close only the drawer; a centred
-		 * dialog that traps focus and cannot be dismissed from the keyboard is exactly
-		 * what the dialog pattern forbids, so the two now behave the same.
-		 */
-		onEscKeydown(e) {
-
-			if (e.key === 'Escape' && this.currentStatus) {
-				this.onClose();
-			}
-		}
-	}
-};
+    restoreFocus();
+})
 </script>
 

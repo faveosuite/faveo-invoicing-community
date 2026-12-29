@@ -157,8 +157,8 @@
    </form-field-template>
 </template>
 
-<script>
-import { useId } from "vue";
+<script setup>
+import { computed, inject, nextTick, onBeforeMount, onMounted, ref, useId, watch } from "vue";
 import vSelect from "vue-select";
 
 import axios from "axios";
@@ -166,280 +166,279 @@ import axios from "axios";
 import FormFieldTemplate from "./FieldTemplate.vue";
 
 import { errorHandler } from "../../helpers/responseHandler";
-import {getSubStringValue, boolean, renderLabelWithEmoji} from "../../helpers/common";
+import {boolean, renderLabelWithEmoji} from "../../helpers/common";
 import { convertMapToSubmitableData } from '../../helpers/formUtils';
 
 import _ from 'lodash-core';
 import Loader from "../ui/Spinner.vue";
-export default {
-	name: "dynamic-select",
 
-	props: {
-		/**
-		 * the name of the state in parent class
-		 * @type {String}
-		 */
-		name: {
-			type: [String, Number],
-			Required: true
-		},
+defineOptions({ name: 'dynamic-select' })
 
-		/**
-		 * Hint regarding what the field is about (it will be shown as tooltip message)
-		 * @type {String}
-		 */
-		hint: {
-			type: String,
-			default: ""
-		},
+const props = defineProps({
+    /**
+     * the name of the state in parent class
+     * @type {String}
+     */
+    name: {
+        type: [String, Number],
+        Required: true
+    },
 
-		/**
-		 * Whether the given field is required or not.
-		 * If passed yes, an asterik will be displayed after the label
-		 * @type {Boolean}
-		 */
-		required: {
-			type: [Boolean, Number],
-			default: false
-		},
+    /**
+     * Hint regarding what the field is about (it will be shown as tooltip message)
+     * @type {String}
+     */
+    hint: {
+        type: String,
+        default: ""
+    },
 
-		/**
-		 * classname of the form field. It can be used to give this component any bootstrap class or a custom class
-		 * whose css will be defined in parent class
-		 * @type {String}
-		 */
-		classname: {
-			type: String,
-			default: ""
-		},
+    /**
+     * Whether the given field is required or not.
+     * If passed yes, an asterik will be displayed after the label
+     * @type {Boolean}
+     */
+    required: {
+        type: [Boolean, Number],
+        default: false
+    },
 
-		/**
-		 * Id of the field
-		 * @type {String|Number}
-		 */
-		id: {
-			type: [String, Number],
-			default: () => `dynamic-select-${useId()}`
-		},
+    /**
+     * classname of the form field. It can be used to give this component any bootstrap class or a custom class
+     * whose css will be defined in parent class
+     * @type {String}
+     */
+    classname: {
+        type: String,
+        default: ""
+    },
 
-		/**
-		 * For showing Field label.
-		 * If passed display as none, the label will not be displayed
-		 * @type {Object}
-		 */
-		labelStyle: {
-			type: Object,
-			default: function () {
-				return {};
-			}
-		},
+    /**
+     * Id of the field
+     * @type {String|Number}
+     */
+    id: {
+        type: [String, Number],
+        default: () => `dynamic-select-${useId()}`
+    },
 
-		/**
-		 * The function which will be called as soon as value of the field changes
-		 * It should have two arguments `value` and `name`
-		 *     `value` will be the updated value of the field
-		 *     `name` will be thw name of the state in the parent class
-		 *
-		 * An example function:
-		 *   onChange(value, name){
-		 *     this[name]= selectedValue
-		 *   }
-		 *
-		 * @type {Function}
-		 */
-		onChange: {
-			type: Function,
-			required: true
-		},
+    /**
+     * For showing Field label.
+     * If passed display as none, the label will not be displayed
+     * @type {Object}
+     */
+    labelStyle: {
+        type: Object,
+        default: function () {
+            return {};
+        }
+    },
 
-		/**
-		 * When true, the dropdown will automatically scroll to ensure that the option highlighted is fully within the dropdown viewport when navigating with keyboard arrows.
-		 */
-		autoscroll: {
-			type: Boolean,
-			default: true
-		},
+    /**
+     * The function which will be called as soon as value of the field changes
+     * It should have two arguments `value` and `name`
+     *     `value` will be the updated value of the field
+     *     `name` will be thw name of the state in the parent class
+     *
+     * An example function:
+     *   onChange(value, name){
+     *     this[name]= selectedValue
+     *   }
+     *
+     * @type {Function}
+     */
+    onChange: {
+        type: Function,
+        required: true
+    },
 
-		/**
-		 * Contains the currently selected value.
-		 * Very similar to a value attribute on an <input>.
-		 * You can listen for changes using 'change' event using v-on.
-		 */
-		value: {
-			type: [Object, String],
-			default: null
-		},
+    /**
+     * When true, the dropdown will automatically scroll to ensure that the option highlighted is fully within the dropdown viewport when navigating with keyboard arrows.
+     */
+    autoscroll: {
+        type: Boolean,
+        default: true
+    },
 
-		/**
-		 * An array of strings or objects to be used as dropdown choices.
-		 * If you are using an array of objects, vue-select will look for a label key (ex. [{label: 'Canada', value: 'CA'}]).
-		 * A custom label key can be set with the label prop.
-		 */
-		elements: {
-			type: Array,
-			default () {
-				return [];
-			}
-		},
+    /**
+     * Contains the currently selected value.
+     * Very similar to a value attribute on an <input>.
+     * You can listen for changes using 'change' event using v-on.
+     */
+    value: {
+        type: [Object, String],
+        default: null
+    },
 
-		/**
-		 * Disable the dropdown.
-		 */
-		disabled: {
-			type: Boolean,
-			default: false
-		},
+    /**
+     * An array of strings or objects to be used as dropdown choices.
+     * If you are using an array of objects, vue-select will look for a label key (ex. [{label: 'Canada', value: 'CA'}]).
+     * A custom label key can be set with the label prop.
+     */
+    elements: {
+        type: Array,
+        default () {
+            return [];
+        }
+    },
 
-		/**
-		 * Can the user clear the selected property?
-		 */
-		clearable: {
-			type: Boolean,
-			default: true
-		},
+    /**
+     * Disable the dropdown.
+     */
+    disabled: {
+        type: Boolean,
+        default: false
+    },
 
-		/**
-		 * Enable/disable filtering the options.
-		 */
-		searchable: {
-			type: Boolean,
-			default: true
-		},
+    /**
+     * Can the user clear the selected property?
+     */
+    clearable: {
+        type: Boolean,
+        default: true
+    },
 
-		/**
-		 * Equivalent to the multiple attribute on a <select> input.
-		 */
-		multiple: {
-			type: Boolean,
-			default: false
-		},
+    /**
+     * Enable/disable filtering the options.
+     */
+    searchable: {
+        type: Boolean,
+        default: true
+    },
 
+    /**
+     * Equivalent to the multiple attribute on a <select> input.
+     */
+    multiple: {
+        type: Boolean,
+        default: false
+    },
 
-		/**
-		 * Api endpoint which will return the list of elements which are needed to be displayed
-		 * if api endPoint is null, we use elements to display
-		 * @type {String}
-		 */
-		apiEndpoint: {
-			type: String,
-			default: null
-		},
+    /**
+     * Api endpoint which will return the list of elements which are needed to be displayed
+     * if api endPoint is null, we use elements to display
+     * @type {String}
+     */
+    apiEndpoint: {
+        type: String,
+        default: null
+    },
 
-		/**
-		 * API parameters needs to get added in the api calls
-		 */
-		apiParameters: {
-			type: [Object, Map],
-			default: () => ({})
-		},
+    /**
+     * API parameters needs to get added in the api calls
+     */
+    apiParameters: {
+        type: [Object, Map],
+        default: () => ({})
+    },
 
-		/**
-		 * Equivalent to the placeholder attribute on an <input>.
-		 */
-		placeholder: {
-			type: String,
-			default: "Search or Select"
-		},
+    /**
+     * Equivalent to the placeholder attribute on an <input>.
+     */
+    placeholder: {
+        type: String,
+        default: "Search or Select"
+    },
 
-		/**
-		 * Sets a Vue transition property on the .dropdown-menu.
-		 */
-		transition: {
-			type: String,
-			default: "fade"
-		},
+    /**
+     * Sets a Vue transition property on the .dropdown-menu.
+     */
+    transition: {
+        type: String,
+        default: "fade"
+    },
 
-		/**
-		 * Enables/disables clearing the search text when an option is selected.
-		 */
-		clearSearchOnSelect: {
-			type: Boolean,
-			default: true
-		},
+    /**
+     * Enables/disables clearing the search text when an option is selected.
+     */
+    clearSearchOnSelect: {
+        type: Boolean,
+        default: true
+    },
 
-		/**
-		 * Close a dropdown when an option is chosen.
-		 * Set to false to keep the dropdown open (useful when combined with multi-select, for example)
-		 */
-		closeOnSelect: {
-			type: Boolean,
-			default: true
-		},
+    /**
+     * Close a dropdown when an option is chosen.
+     * Set to false to keep the dropdown open (useful when combined with multi-select, for example)
+     */
+    closeOnSelect: {
+        type: Boolean,
+        default: true
+    },
 
-		/**
-		 * Tells vue-select what key to use when generating option labels when each option is an object.
-		 */
-		optionLabel: {
-			type: String,
-			default: "name"
-		},
+    /**
+     * Tells vue-select what key to use when generating option labels when each option is an object.
+     */
+    optionLabel: {
+        type: String,
+        default: "name"
+    },
 
-		/**
-		 * Form field label text
-		 */
-		label: {
-			type: String,
-			default: ''
-		},
+    /**
+     * Form field label text
+     */
+    label: {
+        type: String,
+        default: ''
+    },
 
-		/**
-		 * Enable/disable creating options from searchInput.
-		 */
-		taggable: {
-			type: Boolean,
-			default: false
-		},
+    /**
+     * Enable/disable creating options from searchInput.
+     */
+    taggable: {
+        type: Boolean,
+        default: false
+    },
 
-		/**
-		 * When true, newly created tags will be added to the options list.
-		 */
-		pushTags: {
-			type: Boolean,
-			default: false
-		},
+    /**
+     * When true, newly created tags will be added to the options list.
+     */
+    pushTags: {
+        type: Boolean,
+        default: false
+    },
 
-		/**
-		 * When true, text typed in a taggable select is converted to lowercase as it is typed (e.g. email
-		 * recipients), like the email field in TextField.
-		 */
-		lowercaseTags: {
-			type: Boolean,
-			default: false
-		},
+    /**
+     * When true, text typed in a taggable select is converted to lowercase as it is typed (e.g. email
+     * recipients), like the email field in TextField.
+     */
+    lowercaseTags: {
+        type: Boolean,
+        default: false
+    },
 
-		/**
-		 * Used to truncate a string
-		 */
-		strlength: {
-			type: [Number, String],
-			default: 40
-		},
+    /**
+     * Used to truncate a string
+     */
+    strlength: {
+        type: [Number, String],
+        default: 40
+    },
 
-		/**
-		 * Disable the dropdown entirely.
-		 */
-		noDrop: {
-			type: Boolean,
-			default: false
-		},
+    /**
+     * Disable the dropdown entirely.
+     */
+    noDrop: {
+        type: Boolean,
+        default: false
+    },
 
-		/**
-		 * Append the dropdown menu to <body> — required inside scrolling
-		 * containers that would clip it (e.g. modal bodies).
-		 */
-		appendToBody: {
-			type: Boolean,
-			default: false
-		},
+    /**
+     * Append the dropdown menu to <body> — required inside scrolling
+     * containers that would clip it (e.g. modal bodies).
+     */
+    appendToBody: {
+        type: Boolean,
+        default: false
+    },
 
-		/**
-		 * Sets the id of the input element.
-		 */
-		inputId: {
-			type: String
-		},
+    /**
+     * Sets the id of the input element.
+     */
+    inputId: {
+        type: String
+    },
 
-		/**
+    /**
      * The new button is need to show or not.
      * @type {Boolean}
      */
@@ -449,55 +448,55 @@ export default {
      * for getting field name
      */
     onClickEvent : { type : Function },
-    
+
     /**
      * This method will return field name to parent component.
      */
-		onButtonClick: { type : Function},
+    onButtonClick: { type : Function},
 
-		isInlineForm: { type: Boolean, default: false },
+    isInlineForm: { type: Boolean, default: false },
 
-		rules: { type: String, default: '' },
+    rules: { type: String, default: '' },
 
-		actionBtn: { type: Object, default: () => null },
+    actionBtn: { type: Object, default: () => null },
 
-		showPreview : { type : [String, Object], default : '' },
+    showPreview : { type : [String, Object], default : '' },
 
-		//FOR TOOLTIP POSITION
-		tipRule : { type : [Number, Boolean], default : false },
+    //FOR TOOLTIP POSITION
+    tipRule : { type : [Number, Boolean], default : false },
 
-		removeVal : { type : Boolean, default : true },
+    removeVal : { type : Boolean, default : true },
 
     // KEY FOR MATCHING A DATA IN RESPONSE
     data_key : { type : String, default : 'data' },
 
-		formIsFor : { type : String, default : '' },
+    formIsFor : { type : String, default : '' },
 
-		fieldUniqueName : { type : String, default : ''},
+    fieldUniqueName : { type : String, default : ''},
 
-		inputStyle : { type : Object, default : () => ({})},
-		
-		showIcon : { type : Boolean, default : true },
-		
-		labelLength : { type : [Number, String], default : 500 },
-		
-		showTooltipOnLabel: { type: Boolean, default: true },
+    inputStyle : { type : Object, default : () => ({})},
+
+    showIcon : { type : Boolean, default : true },
+
+    labelLength : { type : [Number, String], default : 500 },
+
+    showTooltipOnLabel: { type: Boolean, default: true },
 
     // \@prop {String} callingFrom - This prop was added to handle emoji icons in the tags (TicketTags.vue) component.
-		callingFrom: { type: String, default: '' },
+    callingFrom: { type: String, default: '' },
 
-		// class for input
-		inputClass: { type: String, default: '' },
+    // class for input
+    inputClass: { type: String, default: '' },
 
-		// options stored lowercase in the DB (e.g. status purposes) are shown capitalized; display only, the value is untouched
-		capitalizeLabels: { type: Boolean, default: false },
+    // options stored lowercase in the DB (e.g. status purposes) are shown capitalized; display only, the value is untouched
+    capitalizeLabels: { type: Boolean, default: false },
 
-		marginBottom: { type: Boolean, default: true },
+    marginBottom: { type: Boolean, default: true },
 
-		hideLabel: { type: Boolean, default: false },
+    hideLabel: { type: Boolean, default: false },
 
-		// multi-select only: show a clear-all (x) button when something is selected
-		clearAll: { type: Boolean, default: false },
+    // multi-select only: show a clear-all (x) button when something is selected
+    clearAll: { type: Boolean, default: false },
 
     taggable_user: { type: Boolean, default: false },
 
@@ -506,414 +505,360 @@ export default {
     panel: { type: String, default: 'agent' },
 
     showCreateBtn: { type: Boolean, default: false },
-	},
-
-	data: () => {
-		return {
-			listElements: [],
-			page: 0,
-			observer: null,
-			nextPageUrl: '',
-			searchQuery: undefined,
-			isLoading: false,
-			selectedValue: null,
-			allParams : '',
-      showField:false,
-      dropUp: false
-		};
-	},
-
-	beforeMount() {
-		this.listElements = this.elements ? this.elements : [];
-	},
-
-	mounted() {
-		if (this.apiEndpoint) {
-			this.flushAndRestart();
-		}
-        this.selectedValue = this.value;
-
-        // Intentionally added 1 sec timeout for avoiding initial errors on page load
-        setTimeout(()=>{
-            this.showField = true
-        },1);
-	},
-
-	created() {
-		 globalThis.emitter.on('updateDynamicSelect',this.updateProperties)
-		},
-
-	/*
-		A container can turn this on for every select inside it without threading a prop
-		through the form renderers: the modal that owns a scrolling body provides
-		`appendSelectsToBody`, and any DynamicSelect under it picks it up, however deep.
-		No provider means `false`, so nothing outside such a container changes.
-	*/
-	inject: {
-
-		appendSelectsToBody: { from: 'appendSelectsToBody', default: false }
-	},
-
-	computed: {
-
-		/*
-			🔴 vue-select renders its menu inside the field by default, so a scrolling
-			ancestor CLIPS it -- the Register modal's body cut the Time Zone list off at the
-			fold (user, 2026-09-12). Appending to <body> takes the menu out of that
-			container; the explicit prop still wins for a caller that sets it.
-		*/
-		shouldAppendToBody() {
-
-			return this.appendToBody || this.appendSelectsToBody;
-		},
-
-		hasSelection() {
-			return Array.isArray(this.selectedValue) && this.selectedValue.length > 0;
-		},
-
-		hasNextPage() {
-			return Boolean( this.nextPageUrl !== null && this.apiEndpoint);
-		},
-
-    /**
-     * Computed property to check if the current context is a special case.
-     * This property returns true if the `callingFrom` is 'ticket-tags' or
-     * if the `name` is 'label_ids' or 'orglabel_ids'.
-     *
-     * @returns {boolean} - True if the context is a special case, otherwise false.
-     */
-
-    isSpecialCase() {
-
-      return this.callingFrom === 'ticket-tags' || this.name === 'label_ids' || this.name === 'orglabel_ids' || (this.name && typeof this.name !== 'number' && this.name?.includes('label_ids'));
-    },
-	},
-
-	methods: {
-
-		// Wrapper for @open event — calculates drop direction first, then runs the existing observer logic
-		onDropdownOpen() {
-			this.calculateDropdownPlacement();
-			this.connectObserver();
-		},
-
-		// Checks available space below the select; if < 250px, sets dropUp=true so the menu opens upward via CSS
-		calculateDropdownPlacement() {
-			const el = this.$refs.selectBox?.$el;
-			if (!el) return;
-			const rect = el.getBoundingClientRect();
-			const spaceBelow = window.innerHeight - rect.bottom;
-			this.dropUp = spaceBelow < 250;
-		},
-
-		onDeselect() {
-
-			const searchEl = this.$refs.selectBox.searchEl;
-
-			if (searchEl) { searchEl.blur(); }
-		},
-
-		// mailHandlers: (map, vm) => ({
-		// 	...map,
-		// 	50: (e) => {
-		// 		e.preventDefault()
-		// 		if (e.key === '@' && vm.search.length > 0) {
-		// 			vm.search = `${vm.search}@gmail.com`
-		// 		}
-		// 	},
-		// }),
-
-		updateProperties() {
-
-			this.flushAndRestart('update');
-		},
-
-		getFieldName(name){
-			
-			this.onButtonClick(name)
-		},
-
-		subString(value) {
-			return getSubStringValue(value, Number.parseInt(this.strlength))
-		},
-
-
-		flushAndRestart(from = '') {
-			this.disconnectObserver();
-			this.resetProperties(from);
-			this.observer = new IntersectionObserver(this.infiniteScroll);
-		},
-
-		/**
-		 * gets value from the API based on the search string
-		 * @param  {String} searchQuery  text that is typed in the field (for searching purpose)
-		 * @return {void}
-		 */
-		onSearch(searchQuery) {
-			if (this.lowercaseTags && searchQuery !== searchQuery.toLowerCase()) {
-				// vue-select emits `search` again with the lowercased text, which continues below
-				this.lowercaseSearch(searchQuery);
-				return;
-			}
-
-			this.searchQuery = searchQuery;
-			this.page = 1;
-			this.search();
-		},
-
-		/**
-		 * Lowercases the typed text as it is entered, keeping the cursor in place (same as the email
-		 * field in TextField)
-		 */
-		lowercaseSearch(searchQuery) {
-			const select = this.$refs.selectBox;
-			const input = select.searchEl;
-			const start = input?.selectionStart;
-			const end = input?.selectionEnd;
-
-			select.search = searchQuery.toLowerCase();
-
-			this.$nextTick(() => {
-				input?.setSelectionRange(start, end);
-			});
-		},
-
-		/**
-		 * Listens the change event from v-select if any
-		 */
-		onValueChange(value) {
-			this.onChange(value, this.name);
-		},
-
-		clearAllSelected() {
-			this.selectedValue = [];
-			this.onValueChange([]);
-		},
-
-		search: _.debounce(function () {
-			if (this.apiEndpoint) {
-				this.getListFromServer(true);
-			} else {
-				// Search elements locally
-				this.filterListElements();
-			}
-		}, 350),
-
-		/** Filter list elements */
-		filterListElements() {
-			this.listElements = this.elements.filter((element) => element[this.optionLabel].toLowerCase().includes(this.searchQuery.toLowerCase()));
-		},
-
-		getListFromServer(isRefresh, target) {
-
-			if (!boolean(this.apiEndpoint)) return;
-
-			this.isLoading = true;
-			axios.get(this.apiEndpoint, {
-					params: this.getApiParams()
-				})
-				.then(response => {
-					this.postApiResponseOperations(response.data.data, isRefresh, target);
-					this.$nextTick(() => {
-						this.connectObserver(); // Reconnect observer after updating list
-					});
-				})
-				.catch(error => {
-          // if request fails, there won't be any next page, so nextPageUrl will be marked as null
-				  this.nextPageUrl = null
-					errorHandler(error);
-				})
-				.finally(() => {
-					this.isLoading = false;
-				})
-		},
-
-		/*
-		 * Ensure that the scroll position remains where it was before the list size changed.
-		 * It's important to wait for $nextTick here so that the DOM elements have been inserted before setting the scroll position.
-		 */
-		async postApiResponseOperations(responseData, isRefresh, target) {
-			try {
-
-				if(this.formIsFor === 'requester' && this.fieldUniqueName == 'organisation_department'){
-
-					if(!Object.hasOwn(this.allParams, 'organisation[0]')) {
-
-						this.isLoading = false;
-
-						this.listElements = [];
-
-						this.nextPageUrl = null;
-
-						return;
-					}
-				}
-
-				this.nextPageUrl = responseData.next_page_url;
-
-				if (isRefresh) {
-          this.listElements = responseData[this.data_key];
-				} else {
-					const ul = target?.offsetParent;
-					const scrollTop = ul?.scrollTop;
-          this.listElements.push(...responseData[this.data_key]);
-					await this.$nextTick();
-					if(ul) { ul.scrollTop = scrollTop;	}
-				}
-			} catch {
-				// the list keeps what it already shows
-			}
-		},
-
-		getApiParams() {
-			let apiParams = boolean(this.apiParameters) ? this.apiParameters : {};
-
-			if (apiParams instanceof Map) {
-
-				apiParams = convertMapToSubmitableData(apiParams);
-
-				for (const key in apiParams) {
-					if (key.startsWith('custom_')) {
-						delete apiParams[key];
-					}
-				}
-
-				if(apiParams.description) {
-
-					delete apiParams.description;
-
-				}
-			}
-
-			this.allParams = apiParams;
-			let params = JSON.parse(JSON.stringify(apiParams)); // NOSONAR - structuredClone fails on reactive objects
-			params['search-query'] = this.searchQuery;
-			params['page'] = this.page || undefined;
-			params['paginate'] = 1;
-			return params;
-		},
-
-		/**
-		 * Clear search query on search:blur event
-		 * https://github.com/sagalbot/vue-select/issues/287
-		 */
-		clearSearchQuery() {
-			this.$refs.selectBox.onEscape();
-		},
-
-		/**
-		 * The observer is set to call infiniteScroll when the <li> is completely visible within the list.
-		 * Some fancy destructuring is done here to get the first ObservedEntry, and specifically the isIntersecting & target properties.
-		 * If the <li> is intersecting, we increase the limit
-		 */
-		infiniteScroll([{ isIntersecting, target }]) {
-			if (isIntersecting) {
-				this.page += 1;
-				this.getListFromServer(false, target);
-			}
-		},
-
-		/**
-		 * When Vue Select opens, the open event is emitted and connectObserver will be called.
-		 * We wait for $nextTick() so that the $ref we need will exist, then begin observing it for intersection.
-		 */
-		async connectObserver() {
-			if (this.hasNextPage) {
-				await this.$nextTick();
-				this.observer.observe(this.$refs.dynamicSelectLoader);
-			}
-		},
-
-		disconnectObserver() {
-			if (this.observer) {
-				this.observer.disconnect();
-        this.isLoading = false;
-			}
-		},
-
-		/**
-		 * Reset properties
-		 * Need to reset properties if `apiEndpoint` OR `apiParameters` changes
-		 */
-		resetProperties(from = '') {
-			this.listElements = this.elements.length ? this.listElements : [];
-			this.page = 0;
-			this.observer = null;
-			this.nextPageUrl = '';
-			this.searchQuery = undefined;
-			this.isLoading = false;
-			if(from != 'update' && this.removeVal) { this.selectedValue = null; }
-		},
-
-    loadLabel(label) {
-      return renderLabelWithEmoji(label);
-    },
-
-    handleClick(query) {
-      this.$emit('createNewEntry', query);
-      this.$nextTick(() => {
-        if (this.$refs.selectBox) {
-          this.$refs.selectBox.search = '';
-        }
-      });
+})
+
+const emit = defineEmits(['createNewEntry'])
+
+const selectBox = ref(null)
+const dynamicSelectLoader = ref(null)
+
+/*
+   A container can turn this on for every select inside it without threading a prop
+   through the form renderers: the modal that owns a scrolling body provides
+   `appendSelectsToBody`, and any DynamicSelect under it picks it up, however deep.
+   No provider means `false`, so nothing outside such a container changes.
+*/
+const appendSelectsToBody = inject('appendSelectsToBody', false)
+
+const listElements = ref([])
+let page = 0
+let observer = null
+const nextPageUrl = ref('')
+let searchQuery
+const isLoading = ref(false)
+const selectedValue = ref(null)
+let allParams = ''
+const showField = ref(false)
+const dropUp = ref(false)
+
+/*
+   🔴 vue-select renders its menu inside the field by default, so a scrolling
+   ancestor CLIPS it -- the Register modal's body cut the Time Zone list off at the
+   fold (user, 2026-09-12). Appending to <body> takes the menu out of that
+   container; the explicit prop still wins for a caller that sets it.
+*/
+const shouldAppendToBody = computed(() => {
+    return props.appendToBody || appendSelectsToBody;
+})
+
+const hasSelection = computed(() => {
+    return Array.isArray(selectedValue.value) && selectedValue.value.length > 0;
+})
+
+const hasNextPage = computed(() => {
+    return Boolean( nextPageUrl.value !== null && props.apiEndpoint);
+})
+
+/**
+ * Computed property to check if the current context is a special case.
+ * This property returns true if the `callingFrom` is 'ticket-tags' or
+ * if the `name` is 'label_ids' or 'orglabel_ids'.
+ *
+ * @returns {boolean} - True if the context is a special case, otherwise false.
+ */
+
+const isSpecialCase = computed(() => {
+    return props.callingFrom === 'ticket-tags' || props.name === 'label_ids' || props.name === 'orglabel_ids' || (props.name && typeof props.name !== 'number' && props.name?.includes('label_ids'));
+})
+
+// Wrapper for @open event — calculates drop direction first, then runs the existing observer logic
+function onDropdownOpen() {
+    calculateDropdownPlacement();
+    connectObserver();
+}
+
+// Checks available space below the select; if < 250px, sets dropUp=true so the menu opens upward via CSS
+function calculateDropdownPlacement() {
+    const el = selectBox.value?.$el;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    dropUp.value = spaceBelow < 250;
+}
+
+function onDeselect() {
+    const searchEl = selectBox.value.searchEl;
+
+    if (searchEl) { searchEl.blur(); }
+}
+
+function getFieldName(name) {
+    props.onButtonClick(name)
+}
+
+function flushAndRestart() {
+    disconnectObserver();
+    resetProperties();
+    observer = new IntersectionObserver(infiniteScroll);
+}
+
+/**
+ * gets value from the API based on the search string
+ * @param  {String} text  text that is typed in the field (for searching purpose)
+ * @return {void}
+ */
+function onSearch(text) {
+    if (props.lowercaseTags && text !== text.toLowerCase()) {
+        // vue-select emits `search` again with the lowercased text, which continues below
+        lowercaseSearch(text);
+        return;
     }
 
-	},
+    searchQuery = text;
+    page = 1;
+    search();
+}
 
-	watch: {
+/**
+ * Lowercases the typed text as it is entered, keeping the cursor in place (same as the email
+ * field in TextField)
+ */
+function lowercaseSearch(text) {
+    const select = selectBox.value;
+    const input = select.searchEl;
+    const start = input?.selectionStart;
+    const end = input?.selectionEnd;
 
-		elements(newValue) {
-			if (newValue) {
-				this.listElements = newValue;
-			}
-		},
+    select.search = text.toLowerCase();
 
-		apiEndpoint(newValue) {
-			if (boolean(newValue)) {
-				this.flushAndRestart();
-			}
-		},
+    nextTick(() => {
+        input?.setSelectionRange(start, end);
+    });
+}
 
-		apiParameters(newValue, oldValue) {
-			// an inline object is new on every parent render: only a real change resets the field
-			if (boolean(newValue) && JSON.stringify(newValue) !== JSON.stringify(oldValue)) {
-				this.flushAndRestart();
-			}
-		},
+/**
+ * Listens the change event from v-select if any
+ */
+function onValueChange(value) {
+    props.onChange(value, props.name);
+}
 
+function clearAllSelected() {
+    selectedValue.value = [];
+    onValueChange([]);
+}
 
-		// Known debt: this `value` watcher does too much
-		value(newValues) {
-			this.selectedValue = newValues;
+const search = _.debounce(function () {
+    if (props.apiEndpoint) {
+        getListFromServer(true);
+    } else {
+        // Search elements locally
+        filterListElements();
+    }
+}, 350)
 
-			// if taggable is there, handle value seperatey
-			// loop over all values and see if a value is string
-			// if it is a string make an object out of it with name as value and id as value
-			if (this.taggable) {
-				if (newValues === null) return;
-				let modifiedValues = newValues.map(value => {
-					let valueObj;
-					if (typeof value === 'string') {
-						valueObj = {}
-						valueObj.id = value;
-						valueObj[this.optionLabel] = value;
-					}
-					return valueObj || value;
-				});
-				// call onChange only if value if 2 objects are different to avoid infinite loop
-				if (JSON.stringify(modifiedValues) !== JSON.stringify(newValues)) {
-					this.onChange(modifiedValues, this.name)
-				}
-			}
-		}
-	},
+/** Filter list elements */
+function filterListElements() {
+    listElements.value = props.elements.filter((element) => element[props.optionLabel].toLowerCase().includes(searchQuery.toLowerCase()));
+}
 
-	components: {
-		'v-select': vSelect,
-		'form-field-template': FormFieldTemplate,
-        Loader
-	}
-};
+function getListFromServer(isRefresh, target) {
+    if (!boolean(props.apiEndpoint)) return;
+
+    isLoading.value = true;
+    axios.get(props.apiEndpoint, {
+        params: getApiParams()
+    })
+        .then(response => {
+            postApiResponseOperations(response.data.data, isRefresh, target);
+            nextTick(() => {
+                connectObserver(); // Reconnect observer after updating list
+            });
+        })
+        .catch(error => {
+            // if request fails, there won't be any next page, so nextPageUrl will be marked as null
+            nextPageUrl.value = null
+            errorHandler(error);
+        })
+        .finally(() => {
+            isLoading.value = false;
+        })
+}
+
+/*
+ * Ensure that the scroll position remains where it was before the list size changed.
+ * It's important to wait for $nextTick here so that the DOM elements have been inserted before setting the scroll position.
+ */
+async function postApiResponseOperations(responseData, isRefresh, target) {
+    try {
+        if(props.formIsFor === 'requester' && props.fieldUniqueName == 'organisation_department'){
+            if(!Object.hasOwn(allParams, 'organisation[0]')) {
+                isLoading.value = false;
+
+                listElements.value = [];
+
+                nextPageUrl.value = null;
+
+                return;
+            }
+        }
+
+        nextPageUrl.value = responseData.next_page_url;
+
+        if (isRefresh) {
+            listElements.value = responseData[props.data_key];
+        } else {
+            const ul = target?.offsetParent;
+            const scrollTop = ul?.scrollTop;
+            listElements.value.push(...responseData[props.data_key]);
+            await nextTick();
+            if(ul) { ul.scrollTop = scrollTop;  }
+        }
+    } catch {
+        // the list keeps what it already shows
+    }
+}
+
+function getApiParams() {
+    let apiParams = boolean(props.apiParameters) ? props.apiParameters : {};
+
+    if (apiParams instanceof Map) {
+        apiParams = convertMapToSubmitableData(apiParams);
+
+        for (const key in apiParams) {
+            if (key.startsWith('custom_')) {
+                delete apiParams[key];
+            }
+        }
+
+        if(apiParams.description) {
+            delete apiParams.description;
+        }
+    }
+
+    allParams = apiParams;
+    let params = JSON.parse(JSON.stringify(apiParams)); // NOSONAR - structuredClone fails on reactive objects
+    params['search-query'] = searchQuery;
+    params['page'] = page || undefined;
+    params['paginate'] = 1;
+    return params;
+}
+
+/**
+ * Clear search query on search:blur event
+ * https://github.com/sagalbot/vue-select/issues/287
+ */
+function clearSearchQuery() {
+    selectBox.value.onEscape();
+}
+
+/**
+ * The observer is set to call infiniteScroll when the <li> is completely visible within the list.
+ * Some fancy destructuring is done here to get the first ObservedEntry, and specifically the isIntersecting & target properties.
+ * If the <li> is intersecting, we increase the limit
+ */
+function infiniteScroll([{ isIntersecting, target }]) {
+    if (isIntersecting) {
+        page += 1;
+        getListFromServer(false, target);
+    }
+}
+
+/**
+ * When Vue Select opens, the open event is emitted and connectObserver will be called.
+ * We wait for $nextTick() so that the $ref we need will exist, then begin observing it for intersection.
+ */
+async function connectObserver() {
+    if (hasNextPage.value) {
+        await nextTick();
+        // closed again before the list was drawn: there is no footer to watch
+        if (dynamicSelectLoader.value) observer.observe(dynamicSelectLoader.value);
+    }
+}
+
+function disconnectObserver() {
+    if (observer) {
+        observer.disconnect();
+        isLoading.value = false;
+    }
+}
+
+/**
+ * Reset properties
+ * Need to reset properties if `apiEndpoint` OR `apiParameters` changes
+ */
+function resetProperties() {
+    listElements.value = props.elements.length ? listElements.value : [];
+    page = 0;
+    observer = null;
+    nextPageUrl.value = '';
+    searchQuery = undefined;
+    isLoading.value = false;
+    if(props.removeVal) { selectedValue.value = null; }
+}
+
+function loadLabel(label) {
+    return renderLabelWithEmoji(label);
+}
+
+function handleClick(query) {
+    emit('createNewEntry', query);
+    nextTick(() => {
+        if (selectBox.value) {
+            selectBox.value.search = '';
+        }
+    });
+}
+
+watch(() => props.elements, (newValue) => {
+    if (newValue) {
+        listElements.value = newValue;
+    }
+})
+
+watch(() => props.apiEndpoint, (newValue) => {
+    if (boolean(newValue)) {
+        flushAndRestart();
+    }
+})
+
+watch(() => props.apiParameters, (newValue, oldValue) => {
+    // an inline object is new on every parent render: only a real change resets the field
+    if (boolean(newValue) && JSON.stringify(newValue) !== JSON.stringify(oldValue)) {
+        flushAndRestart();
+    }
+})
+
+// Known debt: this `value` watcher does too much
+watch(() => props.value, (newValues) => {
+    selectedValue.value = newValues;
+
+    // if taggable is there, handle value seperatey
+    // loop over all values and see if a value is string
+    // if it is a string make an object out of it with name as value and id as value
+    if (props.taggable) {
+        if (newValues === null) return;
+        let modifiedValues = newValues.map(value => {
+            let valueObj;
+            if (typeof value === 'string') {
+                valueObj = {}
+                valueObj.id = value;
+                valueObj[props.optionLabel] = value;
+            }
+            return valueObj || value;
+        });
+        // call onChange only if value if 2 objects are different to avoid infinite loop
+        if (JSON.stringify(modifiedValues) !== JSON.stringify(newValues)) {
+            props.onChange(modifiedValues, props.name)
+        }
+    }
+})
+
+onBeforeMount(() => {
+    listElements.value = props.elements ? props.elements : [];
+})
+
+onMounted(() => {
+    if (props.apiEndpoint) {
+        flushAndRestart();
+    }
+    selectedValue.value = props.value;
+
+    // Intentionally added 1 sec timeout for avoiding initial errors on page load
+    setTimeout(()=>{
+        showField.value = true
+    },1);
+})
 </script>
 
 <style scoped>

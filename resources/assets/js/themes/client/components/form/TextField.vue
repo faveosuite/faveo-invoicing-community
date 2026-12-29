@@ -24,7 +24,7 @@
               <textarea :aria-label="ariaLabel || trans(placehold) || label" :aria-required="required ? 'true' : null" :id="id" :name="name" :class="[baseInputClass, inputClass]" :maxlength="length ? length : null" :type="type" v-model="changedValue"
                         v-on:input="onChange(changedValue, name)" @keyup="keyupListener($event,name)" autocomplete="on"
                         @keydown="keydownListener($event,name)" @keypress="keypressEvt($event,name,type)" @paste="pasteEvt($event,name,type)" :cols="columns" :rows="rows" :style="inputStyle" :pattern="pattern ? pattern : null"
-                        :placeholder="trans(placehold)" :ref="autofocus ? 'textField' : ''" :disabled="disabled"
+                        :placeholder="trans(placehold)" :ref="setField" :disabled="disabled"
               >
 
               </textarea>
@@ -33,7 +33,7 @@
             <input :aria-label="ariaLabel || trans(placehold) || label" :aria-required="required ? 'true' : null" v-else :id="id" :name="name" :class="inputClasses" :type="type" :disabled="disabled" :style="inputStyle"
                    v-model="changedValue" v-on:input="onChange(changedValue, name)" @keyup="keyupListener($event,name)"
                    @keydown="keydownListener($event,name)" @keypress="keypressEvt($event,name,type)" @paste="pasteEvt($event,name,type)"
-                   :placeholder="trans(placehold)" :maxlength="max ? max : undefined" :pattern="pattern ? pattern : null" :ref="autofocus ? 'textField' : ''"
+                   :placeholder="trans(placehold)" :maxlength="max ? max : undefined" :pattern="pattern ? pattern : null" :ref="setField"
             />
         </template>
 
@@ -58,7 +58,7 @@
                                 :style="inputStyle"
                                 :pattern="pattern ? pattern : null"
                                 :placeholder="trans(placehold)"
-                                :ref="autofocus ? 'textField' : ''"
+                                :ref="setField"
                                 :disabled="disabled"
                         ></textarea>
                     </div>
@@ -88,7 +88,7 @@
                                 :placeholder="trans(placehold)"
                                 :maxlength="max ? max : undefined"
                                 :pattern="pattern ? pattern : null"
-                                :ref="autofocus ? 'textField' : ''"
+                                :ref="setField"
                         />
                         <button type="button" @click="togglePassword" :aria-pressed="showPassword ? 'true' : 'false'"
                                 :aria-label="trans(showPassword ? 'hide_password' : 'show_password')"
@@ -118,7 +118,7 @@
                         :placeholder="trans(placehold)"
                         :maxlength="max ? max : undefined"
                         :pattern="pattern ? pattern : null"
-                        :ref="autofocus ? 'textField' : ''"
+                        :ref="setField"
                     />
                   </div>
                     <!-- `contents` makes this wrapper vanish from the layout unless a prefix (a unit such as a currency code) is
@@ -147,7 +147,7 @@
                             :min="min !== '' ? min : undefined"
                             :step="step !== '' ? step : undefined"
                             :pattern="pattern ? pattern : null"
-                            :ref="autofocus ? 'textField' : ''"
+                            :ref="setField"
                     />
                     </div>
 
@@ -180,302 +180,278 @@
 
 </template>
 
-<script type="text/javascript">
-
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { decodeHtml } from "../../helpers/common";
 import FormFieldTemplate from "./FieldTemplate.vue";
 import TextWithProgress from "./CharProgress.vue";
 
-export default {
-    name: "text-field",
+defineOptions({ name: 'text-field' })
 
-    description: "text field component along with error block",
-
-    props: {
-        /**
-         * the label that needs to be displayed
-         * @type {String}
-         */
-        label: { type: String, required: true },
-
-        /** lower bound and step of a `type="number"` input (spinner and arrow keys); empty leaves the browser default */
-        min: { type: [Number, String], default: '' },
-
-        step: { type: [Number, String], default: '' },
-
-        /**
-         * Hint regarding what the field is about (it will be shown as tooltip message)
-         * @type {String}
-         */
-        hint: { type: String, default: "" }, //for tooltip message
-
-        /**
-         * selected value of the field.
-         * list of already selected element ids that has to be displayed
-         * @type {Number|Boolean}
-         */
-
-        value: { type: [String,null,Number], required: true },
-
-        /**
-         * the name of the state in parent class
-         * @type {String}
-         */
-        name: { type: String, required: true },
-
-        /**
-         * Type of the text field. Available options : text, textarea, password, number
-         * @type {String}
-         */
-        type: { type: String, default: "text" },
-
-        /**
-         * The function which will be called as soon as value of the field changes
-         * It should have two arguments `value` and `name`
-         *     `value` will be the updated value of the field
-         *     `name` will be thw name of the state in the parent class
-         *
-         * An example function :
-         *         onChange(value, name){
-         *             this[name]= selectedValue
-         *         }
-         *
-         * @type {Function}
-         */
-        onChange: { type: Function, Required: true },
-
-        /**
-         * classname of the form field. It can be used to give this component any bootstrap class or a custom class
-         * whose css will be defined in parent class
-         * @type {String}
-         */
-        classname: { type: String, default: "" },
-
-        /**
-         * Whether the given field is required or not.
-         * If passed yes, an asterik will be displayed after the label
-         * @type {Boolean}
-         */
-        required: { type: Boolean, default: false },
-
-        length: {type: [Number,String], default: ''},
-
-        keyupListener: { type: Function , default : ()=>{} },
-
-        keydownListener: { type: Function , default : ()=>{} },
-
-        keypressEvt: { type: Function ,  default : ()=>{} },
-
-        pasteEvt: { type: Function ,  default : ()=>{} },
-
-        /**
-         * for show labels of the fields
-         * @type {Object}
-         */
-        labelStyle:{type:Object},
-
-        /**
-         * for showing placeholder
-         * @type {String}
-         */
-        placehold : { type: String, default : 'enter_a_value'},
-
-        // the accessible name, when the placeholder is an example ("my_db") and so cannot be the name; empty keeps the placeholder-then-label fallback
-        ariaLabel : { type: String, default : '' },
-
-        /**
-         * Id of the text field
-         * @type {String|Number}
-         */
-        id : {type: [String,Number], default:'text-field'},
-
-        disabled : { type : Boolean, default : false},
-
-        columns : { type : [String, Number], default : ''},
-
-        inputStyle : { type : Object, default : () => ({})},
-
-        max : { type : [Number, String] , default : ''},
-
-        rows : { type : [Number, String] , default : ''},
-
-        cols : { type : [Number, String] , default : ''},
-
-        inputClass : { type : String, default : ''},
-
-        // if true, will show the word counter in textbox
-        showWordLimit: { type: Boolean, default: false },
-
-        isInlineForm: { type: Boolean, default: false },
-
-        rules: { type: String, default: '' },
-
-        /** 'off' for a field that renders its own suggestion list — the browser's autofill
-         *  dropdown otherwise stacks on top of it (Elea's bot Label field). Default keeps
-         *  every existing caller unchanged. */
-        autocomplete: { type: String, default: 'on' },
-
-        /**
-         * A unit shown in a box before a single-line input (a currency code, "USD"), so the value reads as an amount.
-         * @type {String}
-         */
-        prefix: { type: String, default: '' },
-
-        /**
-         * Browser spell checking for the single-line input. Left unset it follows the browser; pass false for
-         * values that are not prose (file extensions, paths, codes) so they are not underlined as misspellings.
-         * @type {Boolean}
-         */
-        spellcheck: { type: Boolean, default: undefined },
-
-        pattern: { type: String, default: null },
-
-        validationMessage: { type: String, default: '' },
-
-        actionBtn: { type: Object, default: () => null },
-
-        from : { type : String, default : '' },
-
-        //FOR TOOLTIP POSITION
-        tipRule : { type : [Number, Boolean], default : false },
-
-        autofocus : { type : [Number, Boolean], default : false },
-
-        isRequester: { type: Boolean, default : false },
-
-        page : { type : String, default : '' },
-	    
-	      labelLength : { type : [Number, String], default : 500 },
-	    
-	    isEXT: { type : Boolean, default : false },
-
-      defaultKey : { type : String, default : '' },
-
-      for: { type: String, default: '' },
-
-	    showWordLimitOnLabel: { type: Boolean, default: false },
-
-      showProgress: { type : Boolean, default : false },
-
-      recommendedChars: { type : Number, default : 60 },
-    },
-    data() {
-        return {
-            /**
-             * The updated value in the text field
-             * @type {String}
-             */
-            changedValue: this.value,
-
-            showPassword:false,
-
-            /* pending autofocus timer, cancelled on unmount -- see mounted() */
-            focusTimer: null,
-        };
-    },
-
-    beforeUnmount() {
-
-        if (this.focusTimer) clearTimeout(this.focusTimer);
-    },
-
-    mounted() {
-
-        this.changedValue = this.value;
-
-        this.$nextTick(() => {
-
-            if(this.autofocus && this.$refs.textField){
-
-                /*
-                    🔴 Re-read the ref INSIDE the timer, and guard it.
-
-                    The check above happens now; the focus happens a tick later, and in
-                    between the field can be gone -- a re-render of the form it sits in
-                    (FormRenderer is keyed on the form instance, so choosing another form
-                    replaces every field), a route change, a modal closing. `$refs` is then
-                    null and this threw "Cannot read properties of null (reading 'focus')"
-                    with nothing to catch it (reported 2026-09-12).
-
-                    The timer is kept so it can be cancelled on unmount, which removes the
-                    common case rather than only surviving it.
-                */
-                this.focusTimer = setTimeout(()=>{
-
-                    this.$refs.textField?.focus();
-                },1);
-            }
-        });
-    },
-
-  computed: {
-    isUserNameOrEmail() {
-      return this.defaultKey === 'user_name' || this.defaultKey === 'email' || this.type === 'email';
-    },
-
+const props = defineProps({
     /**
-     * What an email / user name field shows is lowercase. The class goes on the whole <input>, and text-transform reaches the placeholder
-     * through it, so "Enter a value" showed as "enter a value" in these fields only. The placeholder keeps its own casing; the typed text
-     * (already lowercased as it is entered) stays lowercase.
-     */
-    lowercaseClass() {
-      return 'lowercase placeholder:normal-case';
-    },
-
-    /** shared input recipe (replaces Bootstrap's .form-control) — one place
-     *  so all five input/textarea variants in this component stay identical */
-    baseInputClass() {
-      return 'w-full bg-white border border-[#d1d5dc] rounded-[4px] px-3 py-2 text-[13px] text-[#0a0a0a] outline-none transition-colors focus:border-sky-400 disabled:bg-[#f1f5f9] disabled:cursor-not-allowed placeholder:text-[#6b7280]';
-    },
-
-    inputClasses() {
-      return [this.baseInputClass, this.inputClass, { [this.lowercaseClass]: this.isUserNameOrEmail }];
-    }
-  },
-
-    /**A watcher metod has been added since at firt the changevalue is empty and fetch the data accordingly
-     * we need a watcher to update it with new value
+     * the label that needs to be displayed
      * @type {String}
      */
-    watch: {
-        value(newVal) {
-          if (this.id === 'seats' && newVal <= 0 && newVal !== '') { this.changedValue = 0; return; }
-          // the parent handing back what was just typed: leave it alone
-          if (String(newVal ?? '') === String(this.changedValue ?? '')) return;
-          this.changedValue = this.type === 'password' || typeof newVal === 'number' ? newVal : this.decodeHtml(newVal);
-        },
+    label: { type: String, required: true },
 
-      changedValue(newVal) {
-        if (this.isUserNameOrEmail) {
-          const input = this.$refs.textField;
-          if (input) {
+    /** lower bound and step of a `type="number"` input (spinner and arrow keys); empty leaves the browser default */
+    min: { type: [Number, String], default: '' },
+
+    step: { type: [Number, String], default: '' },
+
+    /**
+     * Hint regarding what the field is about (it will be shown as tooltip message)
+     * @type {String}
+     */
+    hint: { type: String, default: "" }, //for tooltip message
+
+    /**
+     * selected value of the field.
+     * list of already selected element ids that has to be displayed
+     * @type {Number|Boolean}
+     */
+
+    value: { type: [String,null,Number], required: true },
+
+    /**
+     * the name of the state in parent class
+     * @type {String}
+     */
+    name: { type: String, required: true },
+
+    /**
+     * Type of the text field. Available options : text, textarea, password, number
+     * @type {String}
+     */
+    type: { type: String, default: "text" },
+
+    /**
+     * The function which will be called as soon as value of the field changes
+     * It should have two arguments `value` and `name`
+     *     `value` will be the updated value of the field
+     *     `name` will be thw name of the state in the parent class
+     *
+     * An example function :
+     *         onChange(value, name){
+     *             this[name]= selectedValue
+     *         }
+     *
+     * @type {Function}
+     */
+    onChange: { type: Function, Required: true },
+
+    /**
+     * classname of the form field. It can be used to give this component any bootstrap class or a custom class
+     * whose css will be defined in parent class
+     * @type {String}
+     */
+    classname: { type: String, default: "" },
+
+    /**
+     * Whether the given field is required or not.
+     * If passed yes, an asterik will be displayed after the label
+     * @type {Boolean}
+     */
+    required: { type: Boolean, default: false },
+
+    length: {type: [Number,String], default: ''},
+
+    keyupListener: { type: Function , default : ()=>{} },
+
+    keydownListener: { type: Function , default : ()=>{} },
+
+    keypressEvt: { type: Function ,  default : ()=>{} },
+
+    pasteEvt: { type: Function ,  default : ()=>{} },
+
+    /**
+     * for show labels of the fields
+     * @type {Object}
+     */
+    labelStyle:{type:Object},
+
+    /**
+     * for showing placeholder
+     * @type {String}
+     */
+    placehold : { type: String, default : 'enter_a_value'},
+
+    // the accessible name, when the placeholder is an example ("my_db") and so cannot be the name; empty keeps the placeholder-then-label fallback
+    ariaLabel : { type: String, default : '' },
+
+    /**
+     * Id of the text field
+     * @type {String|Number}
+     */
+    id : {type: [String,Number], default:'text-field'},
+
+    disabled : { type : Boolean, default : false},
+
+    columns : { type : [String, Number], default : ''},
+
+    inputStyle : { type : Object, default : () => ({})},
+
+    max : { type : [Number, String] , default : ''},
+
+    rows : { type : [Number, String] , default : ''},
+
+    cols : { type : [Number, String] , default : ''},
+
+    inputClass : { type : String, default : ''},
+
+    // if true, will show the word counter in textbox
+    showWordLimit: { type: Boolean, default: false },
+
+    isInlineForm: { type: Boolean, default: false },
+
+    rules: { type: String, default: '' },
+
+    /** 'off' for a field that renders its own suggestion list — the browser's autofill
+     *  dropdown otherwise stacks on top of it (Elea's bot Label field). Default keeps
+     *  every existing caller unchanged. */
+    autocomplete: { type: String, default: 'on' },
+
+    /**
+     * A unit shown in a box before a single-line input (a currency code, "USD"), so the value reads as an amount.
+     * @type {String}
+     */
+    prefix: { type: String, default: '' },
+
+    /**
+     * Browser spell checking for the single-line input. Left unset it follows the browser; pass false for
+     * values that are not prose (file extensions, paths, codes) so they are not underlined as misspellings.
+     * @type {Boolean}
+     */
+    spellcheck: { type: Boolean, default: undefined },
+
+    pattern: { type: String, default: null },
+
+    validationMessage: { type: String, default: '' },
+
+    actionBtn: { type: Object, default: () => null },
+
+    from : { type : String, default : '' },
+
+    //FOR TOOLTIP POSITION
+    tipRule : { type : [Number, Boolean], default : false },
+
+    autofocus : { type : [Number, Boolean], default : false },
+
+    isRequester: { type: Boolean, default : false },
+
+    page : { type : String, default : '' },
+
+    labelLength : { type : [Number, String], default : 500 },
+
+    isEXT: { type : Boolean, default : false },
+
+    defaultKey : { type : String, default : '' },
+
+    for: { type: String, default: '' },
+
+    showWordLimitOnLabel: { type: Boolean, default: false },
+
+    showProgress: { type : Boolean, default : false },
+
+    recommendedChars: { type : Number, default : 60 },
+})
+
+// the input itself, kept only for a field that asked for the focus
+let textField = null
+
+function setField(el) {
+    if (props.autofocus) textField = el
+}
+
+/**
+ * The updated value in the text field
+ * @type {String}
+ */
+const changedValue = ref(props.value)
+const showPassword = ref(false)
+/* pending autofocus timer, cancelled on unmount -- see mounted() */
+let focusTimer = null
+
+const isUserNameOrEmail = computed(() => {
+    return props.defaultKey === 'user_name' || props.defaultKey === 'email' || props.type === 'email';
+})
+
+/**
+ * What an email / user name field shows is lowercase. The class goes on the whole <input>, and text-transform reaches the placeholder
+ * through it, so "Enter a value" showed as "enter a value" in these fields only. The placeholder keeps its own casing; the typed text
+ * (already lowercased as it is entered) stays lowercase.
+ */
+const lowercaseClass = 'lowercase placeholder:normal-case'
+
+/** shared input recipe (replaces Bootstrap's .form-control) — one place
+ *  so all five input/textarea variants in this component stay identical */
+const baseInputClass = 'w-full bg-white border border-[#d1d5dc] rounded-[4px] px-3 py-2 text-[13px] text-[#0a0a0a] outline-none transition-colors focus:border-sky-400 disabled:bg-[#f1f5f9] disabled:cursor-not-allowed placeholder:text-[#6b7280]'
+
+const inputClasses = computed(() => {
+    return [baseInputClass, props.inputClass, { [lowercaseClass]: isUserNameOrEmail.value }];
+})
+
+function togglePassword() {
+    showPassword.value = !showPassword.value;
+}
+
+function handelTooltip(value) {
+    if(props.for === 'client-requester'){
+        globalThis.emitter.emit('client-requester-tooltip', value);
+    }
+}
+
+watch(() => props.value, (newVal) => {
+    if (props.id === 'seats' && newVal <= 0 && newVal !== '') { changedValue.value = 0; return; }
+    // the parent handing back what was just typed: leave it alone
+    if (String(newVal ?? '') === String(changedValue.value ?? '')) return;
+    changedValue.value = props.type === 'password' || typeof newVal === 'number' ? newVal : decodeHtml(newVal);
+})
+
+watch(changedValue, (newVal) => {
+    if (isUserNameOrEmail.value) {
+        const input = textField;
+        if (input) {
             const start = input.selectionStart;
             const end = input.selectionEnd;
-            this.changedValue = newVal?.toLowerCase();
-            this.$nextTick(() => {
-              input.setSelectionRange(start, end);
+            changedValue.value = newVal?.toLowerCase();
+            nextTick(() => {
+                input.setSelectionRange(start, end);
             });
-          } else {
-            this.changedValue = newVal?.toLowerCase();
-          }
+        } else {
+            changedValue.value = newVal?.toLowerCase();
         }
-      }
-    },
-    methods: {
-        togglePassword() {
-            this.showPassword = !this.showPassword;
-        },
-
-      handelTooltip(value){
-          if(this.for === 'client-requester'){
-            globalThis.emitter.emit('client-requester-tooltip', value);
-          }
-      },
-    },
-
-    components: {
-      "text-with-progress" : TextWithProgress,
-        "form-field-template": FormFieldTemplate,
     }
-};
+})
+
+onMounted(() => {
+    changedValue.value = props.value;
+
+    nextTick(() => {
+        if(props.autofocus && textField){
+            /*
+               🔴 Re-read the ref INSIDE the timer, and guard it.
+
+               The check above happens now; the focus happens a tick later, and in
+               between the field can be gone -- a re-render of the form it sits in
+               (FormRenderer is keyed on the form instance, so choosing another form
+               replaces every field), a route change, a modal closing. `textField` is then
+               null and this threw "Cannot read properties of null (reading 'focus')"
+               with nothing to catch it (reported 2026-09-12).
+
+               The timer is kept so it can be cancelled on unmount, which removes the
+               common case rather than only surviving it.
+            */
+            focusTimer = setTimeout(()=>{
+                textField?.focus();
+            },1);
+        }
+    });
+})
+
+onBeforeUnmount(() => {
+    if (focusTimer) clearTimeout(focusTimer);
+})
 </script>
 

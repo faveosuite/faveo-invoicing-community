@@ -4,18 +4,14 @@
 import axios from 'axios'
 import { Form, Field, ErrorMessage } from 'vee-validate'
 import { store } from './store.js'
-import { lang, boolean } from './helpers/common.js'
+import { lang, boolean, decodeHtml } from './helpers/common.js'
 
 import Alert from './components/ui/Alert.vue'
 import Modal from './components/ui/Modal.vue'
-import CustomLoader from './components/ui/PageLoader.vue'
 import ReuseLoader from './components/ui/Spinner.vue'
 import ToolTip from './components/ui/Tooltip.vue'
-import SimplePagination from './components/ui/SimplePagination.vue'
 import ImageElement from './components/ui/ImageElement.vue'
 import TextField from './components/form/TextField.vue'
-import Checkbox from './components/form/Checkbox.vue'
-import StaticSelect from './components/form/StaticSelect.vue'
 import { defineAsyncComponent, h } from 'vue'
 
 const Pagination = defineAsyncComponent(() => import('v-pagination-3'))
@@ -49,12 +45,7 @@ export default {
             isRtlLayout: document.documentElement.dir === 'rtl',
             basePath: () => globalThis.axios?.defaults?.baseURL ?? '',
             getSubString: (str, len) => (str && str.length > len ? str.substring(0, len) + '...' : str),
-            decodeHtml(html) {
-                if (!html) return null
-                const txt = document.createElement('textarea')
-                txt.innerHTML = html
-                return txt.value
-            },
+            decodeHtml,
         })
 
         app.component('ValidationObserver', Form)
@@ -63,17 +54,13 @@ export default {
 
         app.component('alert', Alert)
         app.component('modal', Modal)
-        app.component('custom-loader', CustomLoader)
         app.component('reuse-loader', ReuseLoader)
         app.component('loader', ReuseLoader)
         app.component('tool-tip', ToolTip)
-        app.component('simple-pagination', SimplePagination)
         app.component('image-element', ImageElement)
         app.component('data-table', DataTable)
         app.component('uib-pagination', Pagination)
         app.component('text-field', TextField)
-        app.component('checkbox-field', Checkbox)
-        app.component('static-select', StaticSelect)
         app.component('dynamic-select', DynamicSelect)
         app.component('date-time-picker', DateTimePicker)
         app.component('phone-with-country-code', PhoneWithCountryCode)

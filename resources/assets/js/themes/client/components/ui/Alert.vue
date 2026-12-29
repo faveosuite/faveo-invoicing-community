@@ -29,156 +29,100 @@
 
 </template>
 
-<script type="text/javascript">
-import { reactive } from "vue";
-import { mapGetters } from "../../store.js";
-import ActivityParser from "./AlertMessage.vue";
-import { sanitizeAlertHtml } from "../../helpers/sanitizeAlertHtml";
+<script>
+import { shallowReactive } from "vue";
 
 /** Several forms mount an <alert> with the SAME componentName at the same time
  *  (e.g. the inline properties-panel form + an open drawer/modal form both use
  *  "form") — without dedupe one store event renders N stacked toasts.
  *  The registry tracks mount order (reactive so display ownership re-evaluates
  *  when an owner unmounts): only the newest-mounted matching instance shows. */
-let alertUidCounter = 0;
-const mountedAlerts = reactive([]); // { uid, name } in mount order
+const mountedAlerts = shallowReactive([]); // { name } in mount order
 
-function newestAlertUid(name) {
-  for (let i = mountedAlerts.length - 1; i >= 0; i--) {
-    if (name === null || mountedAlerts[i].name === name) return mountedAlerts[i].uid;
-  }
-  return null;
-}
+const newestAlert = (name) => mountedAlerts.findLast(alert => name === null || alert.name === name);
 
 /** toast variants (prototype #toast-close = the success recipe; warning/danger
  *  follow the same pattern — border + icon in the type color) */
 const ALERT_VARIANTS = {
-  success: { border: 'border-[#54a900]', icon: 'fa-circle-check text-[#54a900]' },
-  warning: { border: 'border-[#f59e0b]', icon: 'fa-triangle-exclamation text-[#f59e0b]' },
-  danger:  { border: 'border-red-500', icon: 'fa-circle-xmark text-red-500' },
-  error:   { border: 'border-red-500', icon: 'fa-circle-xmark text-red-500' },
-  info:    { border: 'border-[#3da6d7]', icon: 'fa-circle-info text-[#3da6d7]' },
+    success: { border: 'border-[#54a900]', icon: 'fa-circle-check text-[#54a900]' },
+    warning: { border: 'border-[#f59e0b]', icon: 'fa-triangle-exclamation text-[#f59e0b]' },
+    danger:  { border: 'border-red-500', icon: 'fa-circle-xmark text-red-500' },
+    error:   { border: 'border-red-500', icon: 'fa-circle-xmark text-red-500' },
+    info:    { border: 'border-[#3da6d7]', icon: 'fa-circle-info text-[#3da6d7]' },
 };
+</script>
 
-export default {
-  name: "alert",
+<script setup>
+import { computed, onBeforeUnmount, watch } from "vue";
+import { store } from "../../store.js";
+import AlertParser from "./AlertMessage.vue";
+import { sanitizeAlertHtml } from "../../helpers/sanitizeAlertHtml";
 
-  desciption:
-    "It is the alert bar which comes into view as soon as there is an error message in vuex alert store",
-  props: {
-    componentName: {
-      type: String,
-      default: ""
-    }
-  },
-  computed: {
-    ...mapGetters(["getAlertType", "getAlertMessage", "getAlertComponentName", "getAlertDuration"]),
+/** The alert bar that comes into view as soon as there is a message in the alert store */
+defineOptions({ name: "alert" })
 
-    //gets the alert type from vuex
+const props = defineProps({
+    componentName: { type: String, default: "" }
+})
 
-    type: {
-      get() {
-        return this.getAlertType;
-      }
-    },
+const { getters } = store
 
-    //gets alert message from vuex
-    message: {
-      get() {
-        return this.getAlertMessage;
-      }
-    },
+const type = computed(() => getters.getAlertType)
 
-    //returns classname based on type value in vuex
-    classname: {
-      get() {
-        return "alert-" + this.getAlertType;
-      }
-    },
+const message = computed(() => getters.getAlertMessage)
 
-    variant() {
-      return ALERT_VARIANTS[this.getAlertType] || ALERT_VARIANTS.info;
-    }
-  },
+const classname = computed(() => "alert-" + type.value)
 
-  methods: {
-    /**
-     * dispatches an action that deletes alerts from vuex store
-     * @return {void}
-     */
-    dismiss() {
-      this.$store.dispatch("unsetAlert");
-    },
+const variant = computed(() => ALERT_VARIANTS[type.value] || ALERT_VARIANTS.info)
 
-    shallDisplay() {
-      const isRootBroadcast = this.getAlertComponentName === 'root-alert-container';
+const self = { name: props.componentName }
 
-      const matches = (this.type !== "" && this.getAlertComponentName === this.componentName) || isRootBroadcast;
+let dismissTimer = null
 
-      if (!matches) return false;
+function dismiss() {
+    store.dispatch("unsetAlert");
+}
 
-      // A toast with no text says only "something is wrong" in the most useless way
-      // possible -- a red border, an icon and a close button. Any backend that returns
-      // `message: ""` (Socialite's InvalidStateException did) produced exactly that.
-      // Fixed at the source too; this stops the next one reaching the screen.
-      if (!String(this.message ?? '').trim()) return false;
+function shallDisplay() {
+    const isRootBroadcast = getters.getAlertComponentName === 'root-alert-container';
 
-      // one toast only: the newest-mounted instance of this name owns the display
-      // (root broadcasts are owned by the newest-mounted alert overall)
-      return this.alertUid === newestAlertUid(isRootBroadcast ? null : this.componentName);
-    },
+    const matches = (type.value !== "" && getters.getAlertComponentName === props.componentName) || isRootBroadcast;
 
-    getData(value) {
+    if (!matches) return false;
 
-      // the message can echo request data or a url parameter, so it is cleaned before it reaches the parser's v-html
-      return  `<span>`+sanitizeAlertHtml(value)+`</span>`
-    }
-  },
+    // A toast with no text says only "something is wrong" in the most useless way
+    // possible -- a red border, an icon and a close button. Any backend that returns
+    // `message: ""` (Socialite's InvalidStateException did) produced exactly that.
+    // Fixed at the source too; this stops the next one reaching the screen.
+    if (!String(message.value ?? '').trim()) return false;
 
-  created() {
-    this.alertUid = ++alertUidCounter;
-    mountedAlerts.push({ uid: this.alertUid, name: this.componentName });
-  },
+    // one toast only: the newest-mounted instance of this name owns the display
+    // (root broadcasts are owned by the newest-mounted alert overall)
+    return self === newestAlert(isRootBroadcast ? null : props.componentName);
+}
 
-  beforeUnmount() {
-    clearTimeout(this.dismissTimer);
-    const index = mountedAlerts.findIndex(entry => entry.uid === this.alertUid);
-    if (index > -1) mountedAlerts.splice(index, 1);
-  },
+// the message can echo request data or a url parameter, so it is cleaned before it reaches the parser's v-html
+const getData = (value) => `<span>${sanitizeAlertHtml(value)}</span>`
 
-  watch: {
+// immediate: an alert set just before moving to this page gets its timer here
+watch(message, () => {
+    clearTimeout(dismissTimer);
 
-    // immediate: an alert set just before moving to this page gets its timer here
-    message: { immediate: true, handler() {
+    if (!message.value) return;
 
-      clearTimeout(this.dismissTimer);
+    dismissTimer = setTimeout(dismiss, getters.getAlertDuration || 7000);
 
-      if (this.message) {
+    setTimeout(() => {
+        document.getElementsByClassName("alert-container")[0]?.scrollIntoView?.({ behavior: "smooth", block: 'start' });
+    }, 50)
+}, { immediate: true })
 
-        this.dismissTimer = setTimeout(() => {
+mountedAlerts.push(self);
 
-          this.dismiss();
-
-        }, this.getAlertDuration || 7000);
-
-
-        setTimeout(()=>{
-
-          let x = document.getElementsByClassName("alert-container")[0];
-
-          if(x?.scrollIntoView){
-
-            x.scrollIntoView({behavior: "smooth", block: 'start' });
-          }
-        }, 50)
-      }
-    } }
-  },
-
-  components : {
-    'alert-parser': ActivityParser,
-  }
-};
+onBeforeUnmount(() => {
+    clearTimeout(dismissTimer);
+    mountedAlerts.splice(mountedAlerts.indexOf(self), 1);
+})
 </script>
 
 <style type="text/css">

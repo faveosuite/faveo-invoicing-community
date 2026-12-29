@@ -16,6 +16,13 @@ export const getSubStringValue = (name, count) => {
 	}
 }
 
+export const decodeHtml = (html) => {
+	if (!html) return null
+	const txt = document.createElement('textarea')
+	txt.innerHTML = html
+	return txt.value
+}
+
 export const boolean = (value) => {
 	if (Array.isArray(value) && value.length === 0) return false
 	switch (value) {

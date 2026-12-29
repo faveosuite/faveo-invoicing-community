@@ -243,1107 +243,988 @@
 </template>
 
 <script>
+import { ServerTable, EventBus } from 'v-tables-3';
 
-	import {ServerTable, EventBus} from 'v-tables-3';
-	globalThis.app.use(ServerTable);
+// once, when the file loads: installs <v-server-table>
+globalThis.app.use(ServerTable);
+</script>
 
-	import { errorHandler } from '../../helpers/responseHandler';
+<script setup>
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-	import { CLIENT_PAGER_OPTIONS } from '../../helpers/clientPager';
+import { errorHandler } from '../../helpers/responseHandler';
 
-    import SortByDropdown from './SortByDropdown.vue';
+import { CLIENT_PAGER_OPTIONS } from '../../helpers/clientPager';
 
-    import axios from "axios";
-	// STATIC, not defineAsyncComponent: this spinner is only on screen for the
-	// length of a request. In a production build an async component resolves
-	// through __vitePreload (modulepreload + dep promises), which landed after
-	// the request had already finished, so it never painted. `yarn watch` hid
-	// that because a dev dynamic import resolves in one microtask. Costs
-	// nothing statically — bootstrap/sharedComponents.js (panel.js) already imports this file.
-	import {lang} from "../../helpers/common";
-	export default {
-    name:'datatable',
+import SortByDropdown from './SortByDropdown.vue';
 
-		description:'Datatable that handles formatting queries in a way that it makes it easy to integrate with external APIs',
+import axios from "axios";
+import {lang} from "../../helpers/common";
 
-		props:{
+defineOptions({ name: 'datatable' })
 
-			hideCheckboxForLoggedIn : { type : Boolean, default : false },
-
-			/** a short fixed list (the three search engines) has no use for a per-page select, whatever its size */
-			hideLimit : { type : Boolean, default : false },
-
-			auth: { type : Object, default : () => ({}) },
-			/**
-			 * Columns in the datatable.
-			 * Columns should atleast have title and field as
-			 * @return {Array}  columns in the datatable.(array of objects)
-			 */
-			dataColumns: {type: Array, required: true},
-
-			option:{type:Object},
-
-			url:{type:String},
-
-			tickets : {type:Function,default : ()=>[]},
-
-			scroll_to : { type: String, default : ''},
-
-			componentTitle : { type : String, default : ''},
-
-			color : { type : String, default : '#3c8dbc'},
-
-			/**
-			 * Alert component name to dispatch alert box
-			 */
-			alertComponentName: { type: String, default: 'dataTableModal' },
-
-			inputStyle: {type:Object, default :  () => ({}) },
-
-		      show_pagination : { type : Boolean, default : false },
-
-		      // false = suppress the library's bottom pager (page renders its own,
-		      // e.g. the contacts toolbar from-to/prev/next via datatable-page-meta)
-		      bottomPagination : { type : Boolean, default : true },
-
-		      /**
-		       * true = this table draws its own compact pager (from-to of total + prev/next) at the end of its
-		       * top search strip, and the bottom pager is hidden — the same layout the list pages use. For tables
-		       * whose host page has no toolbar of its own (record-view tabs); a host that already renders its own
-		       * toolbar pager passes `bottomPagination=false` instead.
-		       */
-		      topPager : { type : Boolean, default : false },
-
-		      /**
-		       * Show the sort dropdown with ONLY the Ascending/Descending rows — no field
-		       * picker. For tables whose sortable list does not map to anything the
-		       * endpoint accepts.
-		       * @type {Boolean}
-		       */
-		      sortDirectionsOnly : { type : Boolean, default : false },
-
-		      /** a list with one fixed order: no Sort By control at all (the default order still goes to the endpoint) */
-		      hideSortControl : { type : Boolean, default : false },
-
-		      disableLoader : {type: Boolean, default: false},
-
-		      btnStyle : {type : Object, default : () => ({})},
-
-		      panel : { type : String, default : 'agent' },
-
-		      disableCheckbox : { type : [String, Boolean], default : false },
-		},
-
-		data(){
-			
-			return{
-
-				columnArray : this.dataColumns,
-
-				optionsObj : this.option,
-
-				endPoint : this.url,
-
-				showTable : true,
-
-				error_message : '',
-
-				loading : true,
-
-				markedRows : [],
-
-				allMarked : false,
-
-                styleObj : { display : 'none'},
-
-
-                isLoading: false,
-
-                counter : 0,
-				
-				search_str : '',
-
-		        next_page : '',
-
-		        prev_page : '',
-
-		        /* the numbered pager's state in show_pagination mode; both are derived from the
-		           API response in onLoaded, never assumed */
-		        serverPage : 1,
-
-		        serverPerPage : 10,
-
-		        /*
-		            The shared pager config. `hideCount` is the point: the library builds its own
-		            count line from an untranslated ENGLISH template, and the block just above
-		            already renders that sentence from lang keys -- so without this the table
-		            showed "Showing 1 to 10 of 35 records" TWICE, once translated and once not.
-		            It also supplies the real glyphs in place of the library's ASCII brackets.
-		            Named for the client panel because that is where it was written; nothing in
-		            it is panel-specific.
-		        */
-		        pagerOptions : CLIENT_PAGER_OPTIONS,
-
-		        total: '',
-
-		        to: '',
-
-		        from: '',
-
-        searchShortCode: '',
-
-        searchFilter: ['id'],
-
-        /** Vue-managed search-by dropdown (replaces the dead Bootstrap toggle) */
-        searchByOpen: false,
-
-        /** sort dropdown + density (upstream v9.4.3.9) */
-        sortBy: { field: '', label: '', direction: 'asc' },
-
-        // the order the table opened in (its declared orderBy), for "Default order" in Sort By
-        initialOrderBy: null,
-
-        dataTotal: null,
-
-        /** from / to / total / hasNext / hasPrev of the page on screen, for the `topPager` strip */
-        topPagerMeta: { from: 0, to: 0, total: 0, hasNext: false, hasPrev: false },
-
-        /* page size as the SERVER reported it, so changing the per-page select is followed
-           (the library refetches with the new limit); falls back to the option below */
-        dataPerPage: null,
-
-        currentPage: 1,
-
-        isCompact: localStorage.getItem('tableDensity') === 'compact',
-
-        search: '',
-
-        filterArray: [],
-
-        disableBox: false,
-
-        hideCheckboxColumn: false,
-
-        baseRequestAdapter: null
-			}
-		},
-
-		watch: {
-
-			sortBy(val) {
-				if (this._syncingFromTable) return;
-				if (!val) return;
-				// no field chosen (direction-only mode, or a direction picked before a
-				// field): keep whatever column orderBy already sorts on rather than
-				// silently switching the table to 'id'
-				//
-				// 🔴 the dotted key is kept WHOLE when the table actually has a column by
-				// that name. The report tables identify their columns by the full key --
-				// TabularReportLayout builds `visibleColumns[column.key]`, so `department.name`
-				// IS the column -- and their adapter forwards `data.orderBy` as `sort-field`,
-				// which RelationSortable resolves as a relation + field. Splitting it first
-				// sent a bare `department`, and the backend, finding no such column on
-				// `tickets`, emitted `ORDER BY tickets.department` and 500'd (user,
-				// 2026-09-15). Clicking the column HEADER never had the bug: the library sets
-				// orderBy from its own column list, which already holds the full key.
-				//
-				// The split stays for everything else: tables whose sortable list names a
-				// relation the column list does not carry still need the first segment.
-				let column = this.optionsObj?.orderBy?.column || 'id';
-				if (val.field) {
-					column = this.columnArray.includes(val.field) ? val.field : val.field.split('.')[0];
-				}
-				this.optionsObj.orderBy = { column, ascending: this.flagFor(val.direction) };
-				this.onUpdate();
-			},
-
-			url(newValue){
-				
-				this.endPoint = newValue
-			},
-			
-			option(newValue){
-			
-				this.optionsObj = newValue
-			},
-			
-			/*
-				🔴 Compare by CONTENT, not identity. Resetting to page 1 is right when the column
-				SET changes -- a different shape of list has no page 3 to stay on -- but a caller
-				whose `columns` is a COMPUTED hands over a brand-new array on every evaluation,
-				and this watcher fires on reference. `TicketsTable.columns` derives from
-				`tableData`, which its own responseAdapter reassigns on every response, so the
-				sequence was: click page 2 -> fetch -> adapter sets tableData -> columns
-				re-evaluates to an equal-but-new array -> this watcher resets endPoint to `url`
-				-> refetch page 1. The table came straight back (user, 2026-09-16: "when i clcik
-				on 2nd page it comes to first page"), and only in `show_pagination` mode, which
-				is the only mode this reset runs in.
-			*/
-			dataColumns(newValue, oldValue){
-
-				this.columnArray = newValue
-
-		        if(this.show_pagination){
-
-		            const sameColumns = Array.isArray(newValue) && Array.isArray(oldValue)
-		                && newValue.length === oldValue.length
-		                && newValue.every((column, index) => column === oldValue[index]);
-
-		            if(!sameColumns) this.endPoint = this.url;
-		        }
-			},
-			
-			markedRows(newValue){
-				
-				this.tickets(this.markedRows)
-				
-				return newValue
-			},
-
-      search(){
-
-        // Iterate over filterArray and check if each term is still in search
-        for (let i = 0; i < this.filterArray.length; i++) {
-
-          const searchTerm = this.filterArray[i];
-          // Check if searchTerm is not present in search
-          if (!this.search.includes(searchTerm)) {
-
-            let removeFilter = searchTerm.replace('is:', "").trim();
-
-            const index = this.searchFilter.indexOf(removeFilter);
-
-            if (index !== -1) {
-              this.searchFilter.splice(index, 1);
-            }
-            // Remove the element from filterArray
-            this.filterArray.splice(i, 1);
-            this.search = this.filterArray.filter(term => this.filterArray.includes(term)).join('');
-          }
+const props = defineProps({
+    hideCheckboxForLoggedIn : { type : Boolean, default : false },
+
+    /** a short fixed list (the three search engines) has no use for a per-page select, whatever its size */
+    hideLimit : { type : Boolean, default : false },
+
+    auth: { type : Object, default : () => ({}) },
+    /**
+     * Columns in the datatable.
+     * Columns should atleast have title and field as
+     * @return {Array}  columns in the datatable.(array of objects)
+     */
+    dataColumns: {type: Array, required: true},
+
+    option:{type:Object},
+
+    url:{type:String},
+
+    tickets : {type:Function,default : ()=>[]},
+
+    scroll_to : { type: String, default : ''},
+
+    componentTitle : { type : String, default : ''},
+
+    color : { type : String, default : '#3c8dbc'},
+
+    /**
+     * Alert component name to dispatch alert box
+     */
+    alertComponentName: { type: String, default: 'dataTableModal' },
+
+    inputStyle: {type:Object, default :  () => ({}) },
+
+    show_pagination : { type : Boolean, default : false },
+
+    // false = suppress the library's bottom pager (page renders its own,
+    // e.g. the contacts toolbar from-to/prev/next via datatable-page-meta)
+    bottomPagination : { type : Boolean, default : true },
+
+    /**
+     * true = this table draws its own compact pager (from-to of total + prev/next) at the end of its
+     * top search strip, and the bottom pager is hidden — the same layout the list pages use. For tables
+     * whose host page has no toolbar of its own (record-view tabs); a host that already renders its own
+     * toolbar pager passes `bottomPagination=false` instead.
+     */
+    topPager : { type : Boolean, default : false },
+
+    /**
+     * Show the sort dropdown with ONLY the Ascending/Descending rows — no field
+     * picker. For tables whose sortable list does not map to anything the
+     * endpoint accepts.
+     * @type {Boolean}
+     */
+    sortDirectionsOnly : { type : Boolean, default : false },
+
+    /** a list with one fixed order: no Sort By control at all (the default order still goes to the endpoint) */
+    hideSortControl : { type : Boolean, default : false },
+
+    disableLoader : {type: Boolean, default: false},
+
+    btnStyle : {type : Object, default : () => ({})},
+
+    panel : { type : String, default : 'agent' },
+
+    disableCheckbox : { type : [String, Boolean], default : false },
+})
+
+const emit = defineEmits(['loaderState', 'row-click'])
+
+const searchByEl = ref(null)
+const table = ref(null)
+const dtRoot = ref(null)
+
+const columnArray = ref(props.dataColumns)
+const optionsObj = ref(props.option)
+const endPoint = ref(props.url)
+const showTable = ref(true)
+const error_message = ref('')
+const loading = ref(true)
+const markedRows = ref([])
+const allMarked = ref(false)
+const styleObj = ref({ display : 'none'})
+const isLoading = ref(false)
+const counter = ref(0)
+const search_str = ref('')
+const next_page = ref('')
+const prev_page = ref('')
+/* the numbered pager's state in show_pagination mode; both are derived from the
+   API response in onLoaded, never assumed */
+const serverPage = ref(1)
+const serverPerPage = ref(10)
+/*
+   The shared pager config. `hideCount` is the point: the library builds its own
+   count line from an untranslated ENGLISH template, and the block just above
+   already renders that sentence from lang keys -- so without this the table
+   showed "Showing 1 to 10 of 35 records" TWICE, once translated and once not.
+   It also supplies the real glyphs in place of the library's ASCII brackets.
+   Named for the client panel because that is where it was written; nothing in
+   it is panel-specific.
+*/
+const pagerOptions = CLIENT_PAGER_OPTIONS
+const total = ref('')
+const to = ref('')
+const from = ref('')
+const searchShortCode = ref('')
+const searchFilter = ref(['id'])
+/** Vue-managed search-by dropdown (replaces the dead Bootstrap toggle) */
+const searchByOpen = ref(false)
+/** sort dropdown + density (upstream v9.4.3.9) */
+const sortBy = ref({ field: '', label: '', direction: 'asc' })
+// the order the table opened in (its declared orderBy), for "Default order" in Sort By
+const initialOrderBy = ref(null)
+const dataTotal = ref(null)
+/** from / to / total / hasNext / hasPrev of the page on screen, for the `topPager` strip */
+const topPagerMeta = ref({ from: 0, to: 0, total: 0, hasNext: false, hasPrev: false })
+/* page size as the SERVER reported it, so changing the per-page select is followed
+   (the library refetches with the new limit); falls back to the option below */
+const dataPerPage = ref(null)
+let currentPage = 1
+const isCompact = ref(localStorage.getItem('tableDensity') === 'compact')
+const search = ref('')
+const filterArray = ref([])
+const disableBox = ref(false)
+const hideCheckboxColumn = ref(false)
+// the page's own request adapter, before a search wraps it
+let baseRequestAdapter = null
+
+// true while Sort By follows the table, so following it does not sort again
+let syncingFromTable = false
+
+/** the table's own bottom pager: off when the host draws a toolbar pager (`bottomPagination=false`) or the table draws its top one (`topPager`) */
+const showBottomPager = computed(() => {
+    return props.bottomPagination && !props.topPager;
+})
+
+/*
+   One page of results -- nothing the pager can reach. Deliberately `<=`: a total
+   that exactly fills one page has no second page either.
+
+   `dataTotal === null` means no response has been read yet, so it stays false and
+   the pager renders as it always did until the first load answers.
+*/
+const isSinglePage = computed(() => {
+    if(dataTotal.value === null) return false;
+
+    const perPage = dataPerPage.value || optionsObj.value?.perPage || 10;
+
+    return dataTotal.value <= perPage;
+})
+
+/** true when the table's opening order is a column it can show (so Sort By names that column); false when it is just the server's order */
+const hasNamedDefaultSort = computed(() => {
+    const column = initialOrderBy.value?.column;
+
+    return Boolean(column) && column !== 'id';
+})
+
+const sortableColumns = computed(() => {
+    const sortable = optionsObj.value?.sortable || [];
+    const headings = optionsObj.value?.headings || {};
+    const keys = sortable.filter(key => key !== 'actions' && key !== 'id');
+
+    // The column the table opens sorted by is a choice the menu has to offer and tick, even when it is not one of the columns
+    // shown (the recurring list opens by Updated at, which has no column): otherwise the button names a sort the menu does not list.
+    const opening = hasNamedDefaultSort.value ? initialOrderBy.value.column : null;
+    if (opening && !keys.includes(opening) && !keys.some(key => key.split('.')[0] === opening) && !props.sortDirectionsOnly) keys.push(opening);
+
+    return keys.map(key => ({
+        key,
+        label: typeof headings[key] === 'string' ? headings[key] : (optionsObj.value?.sortLabels?.[key] || readableFieldName(key))
+    }));
+})
+
+const optionsObject = computed(() => {
+    const result = { ...optionsObj.value };
+
+    result.texts = {
+        // A table may name its own empty row (the Live chat traffic
+        // list says "No visitors"); everything else keeps the shared copy.
+        noResults: optionsObj.value?.texts?.noResults || lang('no_matching_records'),
+        // blank: the spinner above is the only loading affordance, and
+        // the library's in-table row otherwise renders "Loading" text
+        // underneath it. Blanking loadingError too keeps its "Error
+        // loading results" copy from flashing when a fast-typed request
+        // is superseded/aborted before the next one resolves — real
+        // failures surface through the error callout, not this row.
+        loading: '',
+        loadingError: '',
+        count: `${lang('showing')} {from} ${lang('page_to')} {to} ${lang('of')} {count} ${lang('records')} |{count} ${lang('records')}|${lang('one_record')}`,
+    };
+
+    if(result.headings && Object.hasOwn(result.headings, 'id')){
+        result.headings = { ...result.headings };
+
+        result.headings.id = () => {
+            return h('input',{
+                type : 'checkbox',
+
+                modelValue : allMarked.value,
+
+                disabled: disableBox.value,
+
+                onChange: (event) => {
+                    allMarked.value = event.target.checked;
+
+                    toggleAll()
+                }
+            })
         }
-      },
-        },
-
-		computed : {
-
-			/** the table's own bottom pager: off when the host draws a toolbar pager (`bottomPagination=false`) or the table draws its top one (`topPager`) */
-			showBottomPager(){
-
-				return this.bottomPagination && !this.topPager;
-			},
-
-			/*
-				One page of results -- nothing the pager can reach. Deliberately `<=`: a total
-				that exactly fills one page has no second page either.
-
-				`dataTotal === null` means no response has been read yet, so it stays false and
-				the pager renders as it always did until the first load answers.
-			*/
-			isSinglePage(){
-
-				if(this.dataTotal === null) return false;
-
-				const perPage = this.dataPerPage || this.optionsObj?.perPage || 10;
-
-				return this.dataTotal <= perPage;
-			},
-
-
-			/** true when the table's opening order is a column it can show (so Sort By names that column); false when it is just the server's order */
-			hasNamedDefaultSort() {
-				const column = this.initialOrderBy?.column;
-
-				return Boolean(column) && column !== 'id';
-			},
-
-			sortableColumns() {
-				const sortable = this.optionsObj?.sortable || [];
-				const headings = this.optionsObj?.headings || {};
-				const keys = sortable.filter(key => key !== 'actions' && key !== 'id');
-
-				// The column the table opens sorted by is a choice the menu has to offer and tick, even when it is not one of the columns
-				// shown (the recurring list opens by Updated at, which has no column): otherwise the button names a sort the menu does not list.
-				const opening = this.hasNamedDefaultSort ? this.initialOrderBy.column : null;
-				if (opening && !keys.includes(opening) && !keys.some(key => key.split('.')[0] === opening) && !this.sortDirectionsOnly) keys.push(opening);
-
-				return keys.map(key => ({
-					key,
-					label: typeof headings[key] === 'string' ? headings[key] : (this.optionsObj?.sortLabels?.[key] || this.readableFieldName(key))
-				}));
-			},
-
-			optionsObject() {
-
-                const result = { ...this.optionsObj };
-
-                result.texts = {
-                  // A table may name its own empty row (the Live chat traffic
-                  // list says "No visitors"); everything else keeps the shared copy.
-                  noResults: this.optionsObj?.texts?.noResults || this.trans('no_matching_records'),
-                  // blank: the spinner above is the only loading affordance, and
-                  // the library's in-table row otherwise renders "Loading" text
-                  // underneath it. Blanking loadingError too keeps its "Error
-                  // loading results" copy from flashing when a fast-typed request
-                  // is superseded/aborted before the next one resolves — real
-                  // failures surface through the error callout, not this row.
-                  loading: '',
-                  loadingError: '',
-                  count: `${this.lang('showing')} {from} ${this.lang('page_to')} {to} ${this.lang('of')} {count} ${this.lang('records')} |{count} ${this.lang('records')}|${this.lang('one_record')}`,
-                };
-
-                if(result.headings && Object.hasOwn(result.headings, 'id')){
-
-                    result.headings = { ...result.headings };
-
-                    result.headings.id = () => {
-
-                        return this.h('input',{
-
-                            type : 'checkbox',
-
-                            modelValue : this.allMarked,
-
-                            disabled: this.disableBox,
-
-                            onChange: (event) => {
-
-                                this.allMarked = event.target.checked;
-
-                                this.toggleAll()
-                            }
-                        })
-                    }
-                }
-
-				result.debounce = 700;
-
-				result.alwaysShowPerPageSelect = true;
-
-				// v-tables-3 writes INLINE th styles from these two options — its
-				// stickyHeaderBackground DEFAULTS to 'white' even with stickyHeader
-				// off, silently overriding any stylesheet header skin. Configure
-				// them instead of fighting inline styles: library-native sticky
-				// (position:sticky;top:0 per th) + the house-skin grey.
-				result.stickyHeader = true;
-
-				result.stickyHeaderBackground = '#f5f7f9';
-
-                /* THE SPINNER IS CLEARED FROM HERE, not from the library's
-                 * `loaded` event. v-tables only dispatches `loaded` at the very
-                 * END of set-data, and every one of these skips it: a cancelled
-                 * request (get-data returns early when response is undefined), a
-                 * useDrawCounter mismatch, an adapter that throws, and a
-                 * non-numeric `count` (set-data does `throw new Error()` AFTER
-                 * assigning the rows — which is why a stalled table shows its
-                 * data with the spinner still up and no visible error).
-                 * responseAdapter, by contrast, runs for every response that
-                 * arrives, before any of those exits. Also coerce `count` so the
-                 * throw can't happen, and swallow adapter errors into an empty
-                 * page rather than a dead table. */
-                const baseResponseAdapter = this.optionsObj.responseAdapter || function (response) {
-
-                    const payload = this.getResponseData(response);
-
-                    return { data: payload.data, count: payload.count };
-                };
-
-                const finishLoading = () => {
-
-                    this.isLoading = false;
-
-                    /* 🔴 `loading` and the table's own display were cleared ONLY in
-                       onLoaded, which is the library's `loaded` event — and the comment
-                       above lists three ways the library bails BEFORE emitting it
-                       (draw-counter mismatch, a throwing adapter, a non-numeric count).
-                       When that happened the table stayed `display:none` with the
-                       spinner up and NOTHING in the console: the projects list, whose
-                       endpoint renames the paginator's `data` key, sat like that
-                       forever. They are cleared here for the same reason isLoading is —
-                       this runs for every response that actually arrives, before any of
-                       those exits. onLoaded still does its own work when it fires. */
-                    this.loading = false;
-
-                    this.styleObj.display = 'block';
-
-                    this.$emit('loaderState', false);
-                };
-
-                result.responseAdapter = function (response) {
-
-                    let adapted;
-
-                    try {
-
-                        adapted = baseResponseAdapter.call(this, response) || {};
-
-                    } catch {
-
-                        adapted = {};
-                    }
-
-                    const rows = adapted.data || [];
-
-                    const total = Number(adapted.count);
-
-                    // after set-data has assigned the rows, so they paint together
-                    setTimeout(finishLoading, 0);
-
-                    return {
-                        ...adapted,
-                        data: rows,
-                        count: Number.isFinite(total) ? total : rows.length,
-                    };
-                };
-
-                if(this.show_pagination || !this.showBottomPager) {
-
-                    result['pagination'] = { show : false };
-                }
-
-                return result
-			},
-
-      //  the input text contains the content generated from 'searchFilter'
-      isHighlighted() {
-        const generatedContent = this.searchFilter.map(key => ('is:' + key + ' ')).join('');
-        return this.search === generatedContent;
-      },
-		},
-
-        mounted() {
-
-            this.baseRequestAdapter = this.optionsObj.requestAdapter;
-
-            if (this.optionsObj.perPage > 50 && this.dataColumns.includes('id')) {
-                this.hideCheckboxColumn = true;
-            }
-
-          if(this.optionsObj.searchByCode) {
-
-            this.search = this.formatSearchFilter();
-
-            this.filterArray.push(this.search);
-
-            this.getSearchShorCodes();
-          }
-
-          document.addEventListener('click', this.onDocumentClick);
-
-          document.addEventListener('keydown', this.onDocumentKeydown);
-        },
-
-        beforeUnmount() {
-
-          document.removeEventListener('click', this.onDocumentClick);
-
-          document.removeEventListener('keydown', this.onDocumentKeydown);
-
-          EventBus.off('vue-tables.'+this.scroll_to+'.sorted', this.onTableSorted);
-          EventBus.off('vue-tables.limit', this.onTableLimitCheckbox);
-          EventBus.off('vue-tables.pagination', this.onTablePagination);
-          EventBus.off('vue-tables.limit', this.onTableLimitBroadcast);
-          globalThis.emitter.off('datatable-paginate', this.onExternalPaginate);
-          EventBus.off('vue-tables.'+this.scroll_to+'.loading', this.onTableLoading);
-          EventBus.off('vue-tables.'+this.scroll_to+'.loaded', this.onTableLoaded);
-          EventBus.off('vue-tables.'+this.scroll_to+'.error', this.onTableError);
-
-          globalThis.emitter.off('tableDensity', this.onTableDensity);
-          globalThis.emitter.off(this.componentTitle+'refreshData', this.onUpdate);
-          globalThis.emitter.off(this.componentTitle+'uncheckCheckbox', this.unselectAll);
-          globalThis.emitter.off('disableCheckbox', this.disableAll);
-        },
-
-		created(){
-
-			globalThis.emitter.on(this.componentTitle+'refreshData',this.onUpdate)
-
-			globalThis.emitter.on(this.componentTitle+'uncheckCheckbox',this.unselectAll);
-
-			globalThis.emitter.on('disableCheckbox', this.disableAll);
-
-			/* REGISTERED IN created(), NOT mounted(): v-server-table is a CHILD, so
-			 * its first getData() — and the `loading` dispatch that goes with it —
-			 * runs while this component is still rendering, i.e. BEFORE mounted().
-			 * Subscribing there missed the opening event of every fresh table, so a
-			 * parent driving its own overlay off `loaderState` (the Packages tab,
-			 * whose disableLoader suppresses ours) saw no loader at all when the
-			 * Orders/Invoice components were swapped.
-			 * Named handlers so beforeUnmount can unregister them — tab panels
-			 * mount/unmount these tables constantly, and stale global listeners
-			 * from destroyed instances broke the live table's event chain. */
-			EventBus.on('vue-tables.'+this.scroll_to+'.sorted', this.onTableSorted);
-
-			// what the table opens ordered by, kept so "Default order" in Sort By can put it back
-			this.initialOrderBy = this.optionsObj?.orderBy ? { ...this.optionsObj.orderBy } : null;
-
-			this.applyFirstColumnSort();
-
-			this.syncSortByFromOptions();
-
-			globalThis.emitter.on('tableDensity', this.onTableDensity);
-
-			EventBus.on('vue-tables.limit', this.onTableLimitCheckbox);
-
-			if(this.show_pagination){
-
-				EventBus.on('vue-tables.pagination', this.onTablePagination);
-			}
-
-			EventBus.on('vue-tables.limit', this.onTableLimitBroadcast);
-
-			// external toolbar pager (contacts-list recipe): a page component can
-			// render its own from-to/prev/next and drive this table by name
-			globalThis.emitter.on('datatable-paginate', this.onExternalPaginate);
-
-			EventBus.on('vue-tables.'+this.scroll_to+'.loading', this.onTableLoading);
-
-			EventBus.on('vue-tables.'+this.scroll_to+'.loaded', this.onTableLoaded);
-
-			EventBus.on('vue-tables.'+this.scroll_to+'.error', this.onTableError);
-		},
-
-		methods :{
-      lang,
-
-      onDocumentClick(event) {
-
-        if (this.$refs.searchByEl && !this.$refs.searchByEl.contains(event.target)) this.searchByOpen = false;
-      },
-
-      onDocumentKeydown(event) {
-
-        if (event.key === 'Escape') this.searchByOpen = false;
-      },
-
-			checkFile() {
-
-        // A search keeps the page size the user chose: it used to force the limit back to 10 (25 for the two plugin lists),
-        // so picking 25 or 50 rows and then searching snapped the table to 10. The default is only used before the first
-        // load, when there is no chosen size yet. (setLimit also sends the table back to page 1, which a new search wants.)
-        const defaultLimit = ['plugins-list', 'available-plugins-list'].includes(this.scroll_to) ? 25 : 10;
-        this.$refs.table.setLimit(Number(this.dataPerPage) || defaultLimit);
-				this.$refs.table.setFilter(this.search_str)
-			},
-
-			unmarkAll() {
-				this.allMarked = false;
-			},
-
-      disableAll(value) {
-        this.disableBox = value;
-      },
-
-			unselectAll() {
-				this.allMarked = false;
-				this.markedRows = [];
-			},
-
-			toggleAll() {
-				if (this.allMarked) {
-					this.markedRows = this.$refs.table.data
-						.filter(row => {
-
-							const shouldExcludeLoggedInUser = this.hideCheckboxForLoggedIn && (row.id === this.auth?.user_data.id);
-
-							const exclude = this.disableCheckbox && (row?.available_seats < 1 || row?.assigned_to_user);
-
-							const shouldExcludePluginsList = this.scroll_to === 'plugins-list' &&
-								(row.is_update === null || row.license_status === 0 || row.is_update === 2);
+    }
+
+    result.debounce = 700;
+
+    result.alwaysShowPerPageSelect = true;
+
+    // v-tables-3 writes INLINE th styles from these two options — its
+    // stickyHeaderBackground DEFAULTS to 'white' even with stickyHeader
+    // off, silently overriding any stylesheet header skin. Configure
+    // them instead of fighting inline styles: library-native sticky
+    // (position:sticky;top:0 per th) + the house-skin grey.
+    result.stickyHeader = true;
+
+    result.stickyHeaderBackground = '#f5f7f9';
+
+    /* THE SPINNER IS CLEARED FROM HERE, not from the library's
+     * `loaded` event. v-tables only dispatches `loaded` at the very
+     * END of set-data, and every one of these skips it: a cancelled
+     * request (get-data returns early when response is undefined), a
+     * useDrawCounter mismatch, an adapter that throws, and a
+     * non-numeric `count` (set-data does `throw new Error()` AFTER
+     * assigning the rows — which is why a stalled table shows its
+     * data with the spinner still up and no visible error).
+     * responseAdapter, by contrast, runs for every response that
+     * arrives, before any of those exits. Also coerce `count` so the
+     * throw can't happen, and swallow adapter errors into an empty
+     * page rather than a dead table. */
+    const baseResponseAdapter = optionsObj.value.responseAdapter || function (response) {
+        const payload = this.getResponseData(response);
+
+        return { data: payload.data, count: payload.count };
+    };
+
+    const finishLoading = () => {
+        isLoading.value = false;
+
+        /* 🔴 `loading` and the table's own display were cleared ONLY in
+           onLoaded, which is the library's `loaded` event — and the comment
+           above lists three ways the library bails BEFORE emitting it
+           (draw-counter mismatch, a throwing adapter, a non-numeric count).
+           When that happened the table stayed `display:none` with the
+           spinner up and NOTHING in the console: the projects list, whose
+           endpoint renames the paginator's `data` key, sat like that
+           forever. They are cleared here for the same reason isLoading is —
+           this runs for every response that actually arrives, before any of
+           those exits. onLoaded still does its own work when it fires. */
+        loading.value = false;
+
+        styleObj.value.display = 'block';
+
+        emit('loaderState', false);
+    };
+
+    result.responseAdapter = function (response) {
+        let adapted;
+
+        try {
+            adapted = baseResponseAdapter.call(this, response) || {};
+
+        } catch {
+            adapted = {};
+        }
+
+        const rows = adapted.data || [];
+
+        const total = Number(adapted.count);
+
+        // after set-data has assigned the rows, so they paint together
+        setTimeout(finishLoading, 0);
+
+        return {
+            ...adapted,
+            data: rows,
+            count: Number.isFinite(total) ? total : rows.length,
+        };
+    };
+
+    if(props.show_pagination || !showBottomPager.value) {
+        result['pagination'] = { show : false };
+    }
+
+    return result
+})
+
+//  the input text contains the content generated from 'searchFilter'
+const isHighlighted = computed(() => {
+    const generatedContent = searchFilter.value.map(key => ('is:' + key + ' ')).join('');
+    return search.value === generatedContent;
+})
+
+function onDocumentClick(event) {
+    if (searchByEl.value && !searchByEl.value.contains(event.target)) searchByOpen.value = false;
+}
+
+function onDocumentKeydown(event) {
+    if (event.key === 'Escape') searchByOpen.value = false;
+}
+
+function checkFile() {
+    // A search keeps the page size the user chose: it used to force the limit back to 10 (25 for the two plugin lists),
+    // so picking 25 or 50 rows and then searching snapped the table to 10. The default is only used before the first
+    // load, when there is no chosen size yet. (setLimit also sends the table back to page 1, which a new search wants.)
+    const defaultLimit = ['plugins-list', 'available-plugins-list'].includes(props.scroll_to) ? 25 : 10;
+    table.value.setLimit(Number(dataPerPage.value) || defaultLimit);
+    table.value.setFilter(search_str.value)
+}
+
+function unmarkAll() {
+    allMarked.value = false;
+}
+
+function disableAll(value) {
+    disableBox.value = value;
+}
+
+function unselectAll() {
+    allMarked.value = false;
+    markedRows.value = [];
+}
+
+function toggleAll() {
+    if (allMarked.value) {
+        markedRows.value = table.value.data
+            .filter(row => {
+                const shouldExcludeLoggedInUser = props.hideCheckboxForLoggedIn && (row.id === props.auth?.user_data.id);
+
+                const exclude = props.disableCheckbox && (row?.available_seats < 1 || row?.assigned_to_user);
+
+                const shouldExcludePluginsList = props.scroll_to === 'plugins-list' &&
+                    (row.is_update === null || row.license_status === 0 || row.is_update === 2);
 
                 return !shouldExcludeLoggedInUser && !shouldExcludePluginsList && !exclude;
-						})
-						.map(row => this.scroll_to === 'plugins-list' ? row.path : row.id)
-						.filter(Boolean);
-				} else {
-					this.markedRows = [];
-				}
-			},
-
-			onUpdate() {
-				this.counter++;
-			},
-
-			/** the Sort By direction as the table's `ascending` flag (makeRequestAdapter sends true as 'asc') */
-			flagFor(direction) {
-				return direction === 'asc';
-			},
-
-			/** the inverse of flagFor */
-			directionOf(ascending) {
-				return ascending ? 'asc' : 'desc';
-			},
-
-			/**
-			 * Point the "Sort By" dropdown at the column the table is ACTUALLY sorted by.
-			 * It was only ever updated after a user clicked a header or picked a field, so
-			 * on first load it fell back to a hardcoded "Id" — e.g. the Category table opens
-			 * sorted by Display Order (the arrow sits on that header) while the dropdown
-			 * claimed "Id", which is not even one of its options.
-			 */
-			/**
-			 * A table that opens with no column of its own as its order (id / nothing) used to offer a separate "Default order" entry, which
-			 * read as a sort field nobody could place. It now opens on its first sortable column instead, so Sort By always names a real field.
-			 */
-			applyFirstColumnSort() {
-				if (this.sortDirectionsOnly || this.hasNamedDefaultSort || !this.sortableColumns.length || !this.optionsObj) return;
-
-				const first = this.sortableColumns[0].key;
-				const ascending = this.optionsObj.orderBy ? this.optionsObj.orderBy.ascending : this.flagFor('asc');
-
-				this.optionsObj.orderBy = { column: this.columnArray.includes(first) ? first : first.split('.')[0], ascending };
-			},
-
-			syncSortByFromOptions() {
-				const orderBy = this.optionsObj?.orderBy;
-				const column = orderBy?.column;
-
-				if (!column) return;
-
-				const found = this.sortableColumns.find(c => c.key === column || c.key.split('.')[0] === column);
-
-				let label = found?.label;
-
-				// a sort column that is not offered in the picker is still the real sort:
-				// name it by its heading rather than letting the button say "Id"
-				if (!label && column !== 'id') {
-					const heading = this.optionsObj?.headings?.[column];
-					label = typeof heading === 'string' ? heading : (this.optionsObj?.sortLabels?.[column] || this.readableFieldName(column));
-				}
-
-				// A table whose declared sort IS `id` has no honest label: id is not in the picker
-				// and usually is not even a column. It used to be labelled "Id" purely to get past
-				// the guard below, because its DIRECTION still has to reach the menu — a table that
-				// opens newest-first used to tick "Ascending" over rows that were descending.
-				// Now it syncs with an EMPTY label instead (QA 371): the direction still shows, and
-				// the button says just "Sort by" rather than naming a field the menu cannot offer.
-				if (!label && column !== 'id') return;
-
-				// a direction-only table offers no field to name, so the button must not advertise one (the plugins list opened as "Sort By: Status")
-				if (this.sortDirectionsOnly) label = '';
-
-				this._syncingFromTable = true;
-				this.sortBy = { field: found ? found.key : '', label: label || '', direction: this.directionOf(orderBy.ascending) };
-				this.$nextTick(() => { this._syncingFromTable = false; });
-			},
-
-			/**
-			 * A field with no heading of its own used to be named by its raw key in the Sort By button and menu (`updated_at`,
-			 * `avg_response_time`). It is named the way the app words it when there is a translation for the key, and otherwise as plain words
-			 * ("Updated at", "Avg response time").
-			 */
-			readableFieldName(key) {
-				const translated = this.trans(key);
-
-				if (translated && translated !== key) return translated;
-
-				const words = String(key).replace(/[._-]+/g, ' ').trim();
-
-				return words.charAt(0).toUpperCase() + words.slice(1);
-			},
-
-			onTableSorted({ column, ascending }) {
-				const found = this.sortableColumns.find(c => c.key === column || c.key.split('.')[0] === column);
-				if (found) {
-					this._syncingFromTable = true;
-					this.sortBy = { field: found.key, label: found.label, direction: this.directionOf(ascending) };
-					this.$nextTick(() => { this._syncingFromTable = false; });
-				}
-			},
-
-			onTableDensity(val) {
-				this.isCompact = val === 'compact';
-			},
-
-			onTableLimitCheckbox(value) {
-				if (value > 50 && this.dataColumns.includes('id')) {
-					this.hideCheckboxColumn = true;
-					this.unselectAll();
-				} else {
-					this.hideCheckboxColumn = false;
-				}
-			},
-
-			onTablePagination() {
-				this.endPoint = this.url;
-			},
-
-			onTableLimitBroadcast(value) {
-				globalThis.emitter.emit('updatedLimit', value);
-			},
-
-			onTableLoading() {
-				this.$emit('loaderState', true);
-				this.isLoading = true;
-			},
-
-			/* 🔴 These two handle the LIBRARY'S OWN EventBus events, which fire even when the
-			   component-level `@loaded` does not — and `@loaded` (onLoaded) was the only place
-			   clearing `loading` and un-hiding the table. When the library finished a cycle
-			   without emitting the component event (its documented bail-outs: draw-counter
-			   mismatch, a throwing adapter, a non-numeric count), `isLoading` cleared here but
-			   `loading` stayed true and styleObj.display stayed 'none' — a spinner over a
-			   hidden table with the rows sitting in the payload and nothing in the console.
-			   It was intermittent because it depended on the column-config response landing
-			   before or after the list response, which is why a refresh usually "fixed" it
-			   (user, 2026-09-28: "response received still stuck with loader - not always").
-			   Both are cleared here now; onLoaded still does its own pager-meta work. */
-			onTableLoaded() {
-				this.isLoading = false;
-				this.loading = false;
-				this.styleObj.display = 'block';
-				this.$emit('loaderState', false);
-			},
-
-			onTableError() {
-				this.isLoading = false;
-				this.loading = false;
-				this.styleObj.display = 'block';
-				this.$emit('loaderState', false);
-			},
-
-			onError(data){
-
-				if(!data?.response?.status) return;
-
-				if(data.status === 404){
-
-					globalThis.location.href = globalThis.axios.defaults.baseURL + '/404';
-
-					return
-				}
-
-				if(this.alertComponentName) {
-
-					errorHandler(data, this.alertComponentName)
-
-				} else {
-
-					this.error_message = data.response.data.message;
-
-					this.onUpdate();
-				}
-
-				if(data.response.data.message === 'Invalid API end-point'){
-
-					this.$refs.table.refresh();
-
-					this.showTable = true;
-
-					this.loading = true;
-				} else {
-
-					this.showTable = true
-
-					this.loading = false
-				}
-			},
-
-            /** `{ total }` taken from the table library's own row count, or null when it has none (see onLoaded) */
-            libraryCountMeta() {
-
-                const total = Number(this.$refs.table?.count);
-
-                return Number.isFinite(total) ? { total } : null;
-            },
-
-            onLoaded(resp){
-
-                // broadcast pager meta so a page toolbar can render its own
-                // from-to/prev/next pager (keyed by table name; laravel paginator
-                // shape — some endpoints wrap it in `message` instead of `data`).
-                // Pick whichever part actually IS the paginator, in precedence order:
-                //   resp.data.data — successResponse('', $paginator->toArray()), the common case
-                //   resp.data.message — /get-comment puts the paginator here and its own tab
-                //     COUNTS in `data`, so a plain ?? took the counts object
-                //   resp.data — the endpoint returned the paginator itself, unwrapped
-                //     (RatingsController::getRatingsList does this: no successResponse, so
-                //     `total` sits at the top level and `data` is the row array). Without
-                //     this third case those tables broadcast no meta at all and their
-                //     toolbar pager never appeared.
-                //   resp.data.data.data — successResponse with the paginator under a KEY
-                //     alongside others, e.g. EleaAssistant's crawlGet returns
-                //     ['category' => …, 'data' => $paginator], so `total` sits two levels in.
-                //     Every Elea data-source list broadcast no meta at all without this, and
-                //     their toolbar pagers stayed invisible; the show_pagination branch below
-                //     already reaches for the same shape via its componentTitle check.
-                const meta = [resp?.data?.data, resp?.data?.message, resp?.data, resp?.data?.data?.data]
-                    .find(candidate => candidate && candidate.total !== undefined);
-
-                // 🔴 total and per_page come from that SAME resolution, not from a hard-coded
-                // `resp.data.data`. They used to read the narrow path, so on every endpoint
-                // that puts its paginator anywhere else `dataTotal` stayed null and the
-                // classes keyed on it never applied -- `datatable-empty` included, which is
-                // why an empty one of those tables still drew a pager after that fix.
-                // `successResponse($paginator)` passes it as the MESSAGE argument (the helper's
-                // first parameter is $message, the second is $data), and the client org users
-                // list -- GuestController::getOrgUserList -- is exactly that shape.
-                if (meta) {
-                    this.dataTotal = meta.total;
-                    this.dataPerPage = Number(meta.per_page) || null;
-                }
-
-                /*
-                    A paginator in the response is the usual source. Some endpoints answer with rows only and let the page's
-                    responseAdapter hand the library a `count`; the library keeps that on the table, so it stands in for the total
-                    here and the toolbar pager still appears for those lists.
-                */
-                const pagerMeta = (meta && meta.total !== undefined) ? meta : this.libraryCountMeta();
-
-                if (pagerMeta) {
-                    this.next_page = pagerMeta.next_page_url;
-                    this.prev_page = pagerMeta.prev_page_url;
-                    /*
-                        Not every endpoint answers with a full Laravel paginator: some send only `total` next to
-                        their own rows key (the organisation page's SD Associates > Changes / Releases do), so
-                        from / to / the next-prev links and the page number are absent. Derive them from the
-                        library's own page and limit, which are what it asked the endpoint for. A real paginator's
-                        values always win.
-                    */
-                    const perPage = Number(pagerMeta.per_page) || Number(this.$refs.table?.limit) || this.optionsObj?.perPage || 10;
-                    // the page the response answers: its own request carries it (the library's `page` is updated only after this event)
-                    const requestedPage = Number(resp?.config?.params?.page) || Number(new URLSearchParams(String(resp?.config?.url || '').split('?')[1] || '').get('page'));
-                    const page = Number(pagerMeta.current_page) || requestedPage || Number(this.$refs.table?.page) || 1;
-                    const total = Number(pagerMeta.total) || 0;
-
-                    this.currentPage = page;
-                    const pageMeta = {
-                        name: this.scroll_to,
-                        from: pagerMeta.from ?? (total ? (page - 1) * perPage + 1 : 0),
-                        to: pagerMeta.to ?? Math.min(page * perPage, total),
-                        total: pagerMeta.total,
-                        hasNext: 'next_page_url' in pagerMeta ? !!pagerMeta.next_page_url : page * perPage < total,
-                        hasPrev: 'prev_page_url' in pagerMeta ? !!pagerMeta.prev_page_url : page > 1,
-                    };
-
-                    this.topPagerMeta = pageMeta;
-
-                    globalThis.emitter.emit('datatable-page-meta', pageMeta);
-                }
-
-
-                if(this.show_pagination && meta){
-                  /*
-                      🔴 `meta`, not a hand-rolled `resp.data.data` with a DataSource special
-                      case. That branch threw a TypeError on any endpoint whose paginator sits
-                      elsewhere -- `successResponse($paginator)` puts it in `message`, and the
-                      client org users list is exactly that -- so switching such a table into
-                      show_pagination mode crashed on the first response. The resolution above
-                      already covers all four shapes, DataSource's included (its `resp.data.data`
-                      has no top-level `total`, so the finder falls through to the right one).
-                  */
-                  const data = meta;
-                  this.next_page = data.next_page_url;
-                  this.prev_page = data.prev_page_url;
-                  this.total = data.total;
-                  this.to = data.to;
-                  this.from = data.from;
-
-                  /*
-                      The pager needs the page the SERVER is on, and this response carries it
-                      only as from/to/total. `to - from + 1` is the size of the LAST page, which
-                      is short -- so per-page comes from `data.per_page` when the API sends it
-                      and falls back to the option. Derived, never assumed to be 10.
-                  */
-                  this.serverPerPage = Number(data.per_page) || this.optionsObj.perPage || 10;
-                  this.serverPage = data.current_page
-                      ? Number(data.current_page)
-                      : Math.floor((Number(data.from || 1) - 1) / this.serverPerPage) + 1;
-                }
-
-				this.loading = false
-
-				this.styleObj.display = 'block'
-			},
-
-            onExternalPaginate(payload) {
-
-                if (payload?.name !== this.scroll_to) return;
-
-                // show_pagination mode paginates through the endPoint ?page
-                // param (its adapter deliberately omits data.page)
-                if (this.show_pagination) return this.onPagination(payload.direction === 'next' ? 'next' : 'prev');
-
-                // otherwise drive the library's own page state (setPage →
-                // adapter sends data.page) — editing the endPoint ?page is a
-                // dead end here because the adapter overrides it with data.page
-                const target = payload.direction === 'next' ? this.currentPage + 1 : this.currentPage - 1;
-
-                if (target >= 1 && this.$refs.table) this.$refs.table.setPage(target);
-            },
-
-            /*
-                Jump straight to a page. Same mechanism onPagination uses -- rewrite `?page` on
-                the endpoint -- but with a number rather than a direction.
-            */
-            goToPage(page) {
-
-                this.endPoint = this.updateQueryParam(this.endPoint, "page", page);
-
-                this.scrollToTable();
-            },
-
-            /*
-                🔴 Turning a page reloads the rows IN PLACE, and the pager is at the BOTTOM --
-                so the reader was left staring at the foot of a fresh page with row 1 off
-                screen above them (user, 2026-09-15: "scroll should be to the table"). Send the
-                table's own top into view; `scrollIntoView` finds whichever ancestor actually
-                scrolls, which differs per panel (#main-content in the client shell).
-            */
-            scrollToTable() {
-
-                this.$nextTick(() => {
-
-                    /*
-                        The TABLE, not `this.$el` (user, 2026-09-15: "scroll should be only to the
-                        table"). This component's root also holds the search field, the per-page
-                        select and the sort control, so scrolling the root put all of that at the
-                        top of the viewport and pushed the rows the reader wanted halfway down it.
-                    */
-                    /*
-                        Through the ROOT REF, never `this.$el`. Even with the root restored to a
-                        single element, `$el` is whatever the renderer put first -- one stray
-                        comment or `v-if` at the top of the template turns it back into a node
-                        with no querySelector, and the failure lands in a promise where it reads
-                        as "the pager went back to page 1" rather than as a type error.
-                    */
-                    const root = this.$refs.dtRoot;
-
-                    const table = root && root.querySelector ? root.querySelector('table') : null;
-
-                    if (table && table.scrollIntoView) {
-
-                        table.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }
-                });
-            },
-
-            onPagination(direction) {
-
-                const targetUrl = direction === 'next' ? this.next_page : this.prev_page;
-
-                if (targetUrl) {
-
-                    const url = new URL(targetUrl);
-
-                    const pageValue = url.searchParams.get("page");
-
-                    this.endPoint = this.updateQueryParam(this.endPoint, "page", pageValue);
-
-                    this.scrollToTable();
-                }
-            },
-
-            updateQueryParam(url, param, value) {
-
-                url = url.replace(/([?&])page=\d+/, '');
-
-                const separator = url.includes('?') ? '&' : '?';
-
-                return `${url}${separator}${param}=${value}`;
-            },
-      /*
-      * this function is used to get the list of data outside this component
-      */
-      getTableData() {
-
-        return this.$refs.table.data;
-      },
-
-      getSearchShorCodes() {
-        this.loading = true;
-        // Make GET request to fetch search shortcodes
-        axios.get('/filter/search-shortcodes').then(res => {
-          // Update searchShortCode data property with the response data
-          this.searchShortCode = res.data;
-
-          this.loading = false;
-
-        }).catch(() => {
-
-          this.loading = false;
-        })
-      },
-
-      toggleSearchFilter(event, key) {
-
-        const index = this.searchFilter.indexOf(key);
-
-        if (index === -1) {
-
-          this.searchFilter.push(key); // Add to array if not yet selected
-
-        } else {
-
-          this.searchFilter.splice(index, 1); // Remove from array if already selected
+            })
+            .map(row => props.scroll_to === 'plugins-list' ? row.path : row.id)
+            .filter(Boolean);
+    } else {
+        markedRows.value = [];
+    }
+}
+
+function onUpdate() {
+    counter.value++;
+}
+
+/** the Sort By direction as the table's `ascending` flag (makeRequestAdapter sends true as 'asc') */
+function flagFor(direction) {
+    return direction === 'asc';
+}
+
+/** the inverse of flagFor */
+function directionOf(ascending) {
+    return ascending ? 'asc' : 'desc';
+}
+
+/**
+ * Point the "Sort By" dropdown at the column the table is ACTUALLY sorted by.
+ * It was only ever updated after a user clicked a header or picked a field, so
+ * on first load it fell back to a hardcoded "Id" — e.g. the Category table opens
+ * sorted by Display Order (the arrow sits on that header) while the dropdown
+ * claimed "Id", which is not even one of its options.
+ */
+/**
+ * A table that opens with no column of its own as its order (id / nothing) used to offer a separate "Default order" entry, which
+ * read as a sort field nobody could place. It now opens on its first sortable column instead, so Sort By always names a real field.
+ */
+function applyFirstColumnSort() {
+    if (props.sortDirectionsOnly || hasNamedDefaultSort.value || !sortableColumns.value.length || !optionsObj.value) return;
+
+    const first = sortableColumns.value[0].key;
+    const ascending = optionsObj.value.orderBy ? optionsObj.value.orderBy.ascending : flagFor('asc');
+
+    optionsObj.value.orderBy = { column: columnArray.value.includes(first) ? first : first.split('.')[0], ascending };
+}
+
+function syncSortByFromOptions() {
+    const orderBy = optionsObj.value?.orderBy;
+    const column = orderBy?.column;
+
+    if (!column) return;
+
+    const found = sortableColumns.value.find(c => c.key === column || c.key.split('.')[0] === column);
+
+    let label = found?.label;
+
+    // a sort column that is not offered in the picker is still the real sort:
+    // name it by its heading rather than letting the button say "Id"
+    if (!label && column !== 'id') {
+        const heading = optionsObj.value?.headings?.[column];
+        label = typeof heading === 'string' ? heading : (optionsObj.value?.sortLabels?.[column] || readableFieldName(column));
+    }
+
+    // A table whose declared sort IS `id` has no honest label: id is not in the picker
+    // and usually is not even a column. It used to be labelled "Id" purely to get past
+    // the guard below, because its DIRECTION still has to reach the menu — a table that
+    // opens newest-first used to tick "Ascending" over rows that were descending.
+    // Now it syncs with an EMPTY label instead (QA 371): the direction still shows, and
+    // the button says just "Sort by" rather than naming a field the menu cannot offer.
+    if (!label && column !== 'id') return;
+
+    // a direction-only table offers no field to name, so the button must not advertise one (the plugins list opened as "Sort By: Status")
+    if (props.sortDirectionsOnly) label = '';
+
+    syncingFromTable = true;
+    sortBy.value = { field: found ? found.key : '', label: label || '', direction: directionOf(orderBy.ascending) };
+    nextTick(() => { syncingFromTable = false; });
+}
+
+/**
+ * A field with no heading of its own used to be named by its raw key in the Sort By button and menu (`updated_at`,
+ * `avg_response_time`). It is named the way the app words it when there is a translation for the key, and otherwise as plain words
+ * ("Updated at", "Avg response time").
+ */
+function readableFieldName(key) {
+    const translated = lang(key);
+
+    if (translated && translated !== key) return translated;
+
+    const words = String(key).replace(/[._-]+/g, ' ').trim();
+
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function onTableSorted({ column, ascending }) {
+    const found = sortableColumns.value.find(c => c.key === column || c.key.split('.')[0] === column);
+    if (found) {
+        syncingFromTable = true;
+        sortBy.value = { field: found.key, label: found.label, direction: directionOf(ascending) };
+        nextTick(() => { syncingFromTable = false; });
+    }
+}
+
+function onTableDensity(val) {
+    isCompact.value = val === 'compact';
+}
+
+function onTableLimitCheckbox(value) {
+    if (value > 50 && props.dataColumns.includes('id')) {
+        hideCheckboxColumn.value = true;
+        unselectAll();
+    } else {
+        hideCheckboxColumn.value = false;
+    }
+}
+
+function onTablePagination() {
+    endPoint.value = props.url;
+}
+
+function onTableLimitBroadcast(value) {
+    globalThis.emitter.emit('updatedLimit', value);
+}
+
+function onTableLoading() {
+    emit('loaderState', true);
+    isLoading.value = true;
+}
+
+/* 🔴 These two handle the LIBRARY'S OWN EventBus events, which fire even when the
+   component-level `@loaded` does not — and `@loaded` (onLoaded) was the only place
+   clearing `loading` and un-hiding the table. When the library finished a cycle
+   without emitting the component event (its documented bail-outs: draw-counter
+   mismatch, a throwing adapter, a non-numeric count), `isLoading` cleared here but
+   `loading` stayed true and styleObj.display stayed 'none' — a spinner over a
+   hidden table with the rows sitting in the payload and nothing in the console.
+   It was intermittent because it depended on the column-config response landing
+   before or after the list response, which is why a refresh usually "fixed" it
+   (user, 2026-09-28: "response received still stuck with loader - not always").
+   Both are cleared here now; onLoaded still does its own pager-meta work. */
+function onTableLoaded() {
+    isLoading.value = false;
+    loading.value = false;
+    styleObj.value.display = 'block';
+    emit('loaderState', false);
+}
+
+function onTableError() {
+    isLoading.value = false;
+    loading.value = false;
+    styleObj.value.display = 'block';
+    emit('loaderState', false);
+}
+
+function onError(data) {
+    if(!data?.response?.status) return;
+
+    if(data.status === 404){
+        globalThis.location.href = globalThis.axios.defaults.baseURL + '/404';
+
+        return
+    }
+
+    if(props.alertComponentName) {
+        errorHandler(data, props.alertComponentName)
+
+    } else {
+        error_message.value = data.response.data.message;
+
+        onUpdate();
+    }
+
+    if(data.response.data.message === 'Invalid API end-point'){
+        table.value.refresh();
+
+        showTable.value = true;
+
+        loading.value = true;
+    } else {
+        showTable.value = true
+
+        loading.value = false
+    }
+}
+
+/** `{ total }` taken from the table library's own row count, or null when it has none (see onLoaded) */
+function libraryCountMeta() {
+    const total = Number(table.value?.count);
+
+    return Number.isFinite(total) ? { total } : null;
+}
+
+function onLoaded(resp) {
+    // broadcast pager meta so a page toolbar can render its own
+    // from-to/prev/next pager (keyed by table name; laravel paginator
+    // shape — some endpoints wrap it in `message` instead of `data`).
+    // Pick whichever part actually IS the paginator, in precedence order:
+    //   resp.data.data — successResponse('', $paginator->toArray()), the common case
+    //   resp.data.message — /get-comment puts the paginator here and its own tab
+    //     COUNTS in `data`, so a plain ?? took the counts object
+    //   resp.data — the endpoint returned the paginator itself, unwrapped
+    //     (RatingsController::getRatingsList does this: no successResponse, so
+    //     `total` sits at the top level and `data` is the row array). Without
+    //     this third case those tables broadcast no meta at all and their
+    //     toolbar pager never appeared.
+    //   resp.data.data.data — successResponse with the paginator under a KEY
+    //     alongside others, e.g. EleaAssistant's crawlGet returns
+    //     ['category' => …, 'data' => $paginator], so `total` sits two levels in.
+    //     Every Elea data-source list broadcast no meta at all without this, and
+    //     their toolbar pagers stayed invisible; the show_pagination branch below
+    //     already reaches for the same shape via its componentTitle check.
+    const meta = [resp?.data?.data, resp?.data?.message, resp?.data, resp?.data?.data?.data]
+        .find(candidate => candidate && candidate.total !== undefined);
+
+    // 🔴 total and per_page come from that SAME resolution, not from a hard-coded
+    // `resp.data.data`. They used to read the narrow path, so on every endpoint
+    // that puts its paginator anywhere else `dataTotal` stayed null and the
+    // classes keyed on it never applied -- `datatable-empty` included, which is
+    // why an empty one of those tables still drew a pager after that fix.
+    // `successResponse($paginator)` passes it as the MESSAGE argument (the helper's
+    // first parameter is $message, the second is $data), and the client org users
+    // list -- GuestController::getOrgUserList -- is exactly that shape.
+    if (meta) {
+        dataTotal.value = meta.total;
+        dataPerPage.value = Number(meta.per_page) || null;
+    }
+
+    /*
+       A paginator in the response is the usual source. Some endpoints answer with rows only and let the page's
+       responseAdapter hand the library a `count`; the library keeps that on the table, so it stands in for the total
+       here and the toolbar pager still appears for those lists.
+    */
+    const pagerMeta = (meta && meta.total !== undefined) ? meta : libraryCountMeta();
+
+    if (pagerMeta) {
+        next_page.value = pagerMeta.next_page_url;
+        prev_page.value = pagerMeta.prev_page_url;
+        /*
+           Not every endpoint answers with a full Laravel paginator: some send only `total` next to
+           their own rows key (the organisation page's SD Associates > Changes / Releases do), so
+           from / to / the next-prev links and the page number are absent. Derive them from the
+           library's own page and limit, which are what it asked the endpoint for. A real paginator's
+           values always win.
+        */
+        const perPage = Number(pagerMeta.per_page) || Number(table.value?.limit) || optionsObj.value?.perPage || 10;
+        // the page the response answers: its own request carries it (the library's `page` is updated only after this event)
+        const requestedPage = Number(resp?.config?.params?.page) || Number(new URLSearchParams(String(resp?.config?.url || '').split('?')[1] || '').get('page'));
+        const page = Number(pagerMeta.current_page) || requestedPage || Number(table.value?.page) || 1;
+        const total = Number(pagerMeta.total) || 0;
+
+        currentPage = page;
+        const pageMeta = {
+            name: props.scroll_to,
+            from: pagerMeta.from ?? (total ? (page - 1) * perPage + 1 : 0),
+            to: pagerMeta.to ?? Math.min(page * perPage, total),
+            total: pagerMeta.total,
+            hasNext: 'next_page_url' in pagerMeta ? !!pagerMeta.next_page_url : page * perPage < total,
+            hasPrev: 'prev_page_url' in pagerMeta ? !!pagerMeta.prev_page_url : page > 1,
+        };
+
+        topPagerMeta.value = pageMeta;
+
+        globalThis.emitter.emit('datatable-page-meta', pageMeta);
+    }
+
+    if(props.show_pagination && meta){
+        /*
+           🔴 `meta`, not a hand-rolled `resp.data.data` with a DataSource special
+           case. That branch threw a TypeError on any endpoint whose paginator sits
+           elsewhere -- `successResponse($paginator)` puts it in `message`, and the
+           client org users list is exactly that -- so switching such a table into
+           show_pagination mode crashed on the first response. The resolution above
+           already covers all four shapes, DataSource's included (its `resp.data.data`
+           has no top-level `total`, so the finder falls through to the right one).
+        */
+        const data = meta;
+        next_page.value = data.next_page_url;
+        prev_page.value = data.prev_page_url;
+        total.value = data.total;
+        to.value = data.to;
+        from.value = data.from;
+
+        /*
+           The pager needs the page the SERVER is on, and this response carries it
+           only as from/to/total. `to - from + 1` is the size of the LAST page, which
+           is short -- so per-page comes from `data.per_page` when the API sends it
+           and falls back to the option. Derived, never assumed to be 10.
+        */
+        serverPerPage.value = Number(data.per_page) || optionsObj.value.perPage || 10;
+        serverPage.value = data.current_page
+            ? Number(data.current_page)
+            : Math.floor((Number(data.from || 1) - 1) / serverPerPage.value) + 1;
+    }
+
+    loading.value = false
+
+    styleObj.value.display = 'block'
+}
+
+function onExternalPaginate(payload) {
+    if (payload?.name !== props.scroll_to) return;
+
+    // show_pagination mode paginates through the endPoint ?page
+    // param (its adapter deliberately omits data.page)
+    if (props.show_pagination) return onPagination(payload.direction === 'next' ? 'next' : 'prev');
+
+    // otherwise drive the library's own page state (setPage →
+    // adapter sends data.page) — editing the endPoint ?page is a
+    // dead end here because the adapter overrides it with data.page
+    const target = payload.direction === 'next' ? currentPage + 1 : currentPage - 1;
+
+    if (target >= 1 && table.value) table.value.setPage(target);
+}
+
+/*
+   Jump straight to a page. Same mechanism onPagination uses -- rewrite `?page` on
+   the endpoint -- but with a number rather than a direction.
+*/
+function goToPage(page) {
+    endPoint.value = updateQueryParam(endPoint.value, "page", page);
+
+    scrollToTable();
+}
+
+/*
+   🔴 Turning a page reloads the rows IN PLACE, and the pager is at the BOTTOM --
+   so the reader was left staring at the foot of a fresh page with row 1 off
+   screen above them (user, 2026-09-15: "scroll should be to the table"). Send the
+   table's own top into view; `scrollIntoView` finds whichever ancestor actually
+   scrolls, which differs per panel (#main-content in the client shell).
+*/
+function scrollToTable() {
+    nextTick(() => {
+        /*
+           The TABLE, not `this.$el` (user, 2026-09-15: "scroll should be only to the
+           table"). This component's root also holds the search field, the per-page
+           select and the sort control, so scrolling the root put all of that at the
+           top of the viewport and pushed the rows the reader wanted halfway down it.
+        */
+        /*
+           Through the ROOT REF, never `this.$el`. Even with the root restored to a
+           single element, `$el` is whatever the renderer put first -- one stray
+           comment or `v-if` at the top of the template turns it back into a node
+           with no querySelector, and the failure lands in a promise where it reads
+           as "the pager went back to page 1" rather than as a type error.
+        */
+        const root = dtRoot.value;
+
+        const table = root && root.querySelector ? root.querySelector('table') : null;
+
+        if (table && table.scrollIntoView) {
+            table.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+    });
+}
 
-        let removeFilterRegex = /is:[^ ]+\s/g;
-        let searchValue = this.search.replace(removeFilterRegex, '');
-        this.search = this.formatSearchFilter() + searchValue;
+function onPagination(direction) {
+    const targetUrl = direction === 'next' ? next_page.value : prev_page.value;
 
-        this.filterArray = this.searchFilter.map(key => ('is:' + key+' '));
+    if (targetUrl) {
+        const url = new URL(targetUrl);
 
-        event.stopPropagation();
-      },
+        const pageValue = url.searchParams.get("page");
 
-      doSearch(event, value) {
+        endPoint.value = updateQueryParam(endPoint.value, "page", pageValue);
 
-        let removeFilter = this.formatSearchFilter();
+        scrollToTable();
+    }
+}
 
-        let searchValue = value.replace(removeFilter, '');
+function updateQueryParam(url, param, value) {
+    url = url.replace(/([?&])page=\d+/, '');
 
-        let decoded = decodeURIComponent(searchValue).replace(/[^\x20-\x7E]/g, '');
+    const separator = url.includes('?') ? '&' : '?';
 
-        let searchFilterCopy = [...this.searchFilter];
+    return `${url}${separator}${param}=${value}`;
+}
 
-        if(Array.isArray(searchFilterCopy) && searchFilterCopy.includes('ticket_subject') && searchFilterCopy.includes('ticket_content')) {
-          // if ticket_subject and ticket_content, both are present, then replace both with content short code
-          searchFilterCopy = searchFilterCopy.filter(item => item !== 'ticket_content' && item !== 'ticket_subject');
-          searchFilterCopy.push('content');
-        }
+function getSearchShorCodes() {
+    loading.value = true;
+    // Make GET request to fetch search shortcodes
+    axios.get('/filter/search-shortcodes').then(res => {
+        // Update searchShortCode data property with the response data
+        searchShortCode.value = res.data;
 
-        this.optionsObj.requestAdapter = (data) => {
+        loading.value = false;
 
-          const base = this.baseRequestAdapter ? this.baseRequestAdapter(data) : {};
+    }).catch(() => {
+        loading.value = false;
+    })
+}
 
-          return {
+function toggleSearchFilter(event, key) {
+    const index = searchFilter.value.indexOf(key);
+
+    if (index === -1) {
+        searchFilter.value.push(key); // Add to array if not yet selected
+
+    } else {
+        searchFilter.value.splice(index, 1); // Remove from array if already selected
+    }
+
+    let removeFilterRegex = /is:[^ ]+\s/g;
+    let searchValue = search.value.replace(removeFilterRegex, '');
+    search.value = formatSearchFilter() + searchValue;
+
+    filterArray.value = searchFilter.value.map(key => ('is:' + key+' '));
+
+    event.stopPropagation();
+}
+
+function doSearch(event, value) {
+    let removeFilter = formatSearchFilter();
+
+    let searchValue = value.replace(removeFilter, '');
+
+    let decoded = decodeURIComponent(searchValue).replace(/[^\x20-\x7E]/g, '');
+
+    let searchFilterCopy = [...searchFilter.value];
+
+    if(Array.isArray(searchFilterCopy) && searchFilterCopy.includes('ticket_subject') && searchFilterCopy.includes('ticket_content')) {
+        // if ticket_subject and ticket_content, both are present, then replace both with content short code
+        searchFilterCopy = searchFilterCopy.filter(item => item !== 'ticket_content' && item !== 'ticket_subject');
+        searchFilterCopy.push('content');
+    }
+
+    optionsObj.value.requestAdapter = (data) => {
+        const base = baseRequestAdapter ? baseRequestAdapter(data) : {};
+
+        return {
             ...base,
             'search-query': decoded,
             'short_code': searchFilterCopy,
-          };
         };
+    };
 
-        this.onUpdate(); // refresh table to load new result
-      },
+    onUpdate(); // refresh table to load new result
+}
 
-      handleKeyDown(event) {
-        // Check if backspace key is pressed and all text is selected
-        if (event.key === 'Backspace' && this.isAllTextSelected()) {
-          // Clear the input field
-          this.search = '';
-          // Clear the search filters
-          this.searchFilter = [];
-          // Clear the Filter Array
-          this.filterArray = [];
+function handleKeyDown(event) {
+    // Check if backspace key is pressed and all text is selected
+    if (event.key === 'Backspace' && isAllTextSelected()) {
+        // Clear the input field
+        search.value = '';
+        // Clear the search filters
+        searchFilter.value = [];
+        // Clear the Filter Array
+        filterArray.value = [];
+    }
+}
+
+function isAllTextSelected() {
+    return document.activeElement.selectionStart === 0 && document.activeElement.selectionEnd === search.value.length;
+}
+
+function formatSearchFilter() {
+    // Map each element in searchFilter to a string with 'is:'
+    return searchFilter.value.map(key => ('is:'+ key+' ')).join('');
+}
+
+watch(sortBy, (val) => {
+    if (syncingFromTable) return;
+    if (!val) return;
+    // no field chosen (direction-only mode, or a direction picked before a
+    // field): keep whatever column orderBy already sorts on rather than
+    // silently switching the table to 'id'
+    //
+    // 🔴 the dotted key is kept WHOLE when the table actually has a column by
+    // that name. The report tables identify their columns by the full key --
+    // TabularReportLayout builds `visibleColumns[column.key]`, so `department.name`
+    // IS the column -- and their adapter forwards `data.orderBy` as `sort-field`,
+    // which RelationSortable resolves as a relation + field. Splitting it first
+    // sent a bare `department`, and the backend, finding no such column on
+    // `tickets`, emitted `ORDER BY tickets.department` and 500'd (user,
+    // 2026-09-15). Clicking the column HEADER never had the bug: the library sets
+    // orderBy from its own column list, which already holds the full key.
+    //
+    // The split stays for everything else: tables whose sortable list names a
+    // relation the column list does not carry still need the first segment.
+    let column = optionsObj.value?.orderBy?.column || 'id';
+    if (val.field) {
+        column = columnArray.value.includes(val.field) ? val.field : val.field.split('.')[0];
+    }
+    optionsObj.value.orderBy = { column, ascending: flagFor(val.direction) };
+    onUpdate();
+})
+
+watch(() => props.url, (newValue) => {
+    endPoint.value = newValue
+})
+
+watch(() => props.option, (newValue) => {
+    optionsObj.value = newValue
+})
+
+/*
+   🔴 Compare by CONTENT, not identity. Resetting to page 1 is right when the column
+   SET changes -- a different shape of list has no page 3 to stay on -- but a caller
+   whose `columns` is a COMPUTED hands over a brand-new array on every evaluation,
+   and this watcher fires on reference. `TicketsTable.columns` derives from
+   `tableData`, which its own responseAdapter reassigns on every response, so the
+   sequence was: click page 2 -> fetch -> adapter sets tableData -> columns
+   re-evaluates to an equal-but-new array -> this watcher resets endPoint to `url`
+   -> refetch page 1. The table came straight back (user, 2026-09-16: "when i clcik
+   on 2nd page it comes to first page"), and only in `show_pagination` mode, which
+   is the only mode this reset runs in.
+*/
+watch(() => props.dataColumns, (newValue, oldValue) => {
+    columnArray.value = newValue
+
+    if(props.show_pagination){
+        const sameColumns = Array.isArray(newValue) && Array.isArray(oldValue)
+            && newValue.length === oldValue.length
+            && newValue.every((column, index) => column === oldValue[index]);
+
+        if(!sameColumns) endPoint.value = props.url;
+    }
+})
+
+watch(markedRows, (rows) => props.tickets(rows))
+
+watch(search, () => {
+    // Iterate over filterArray and check if each term is still in search
+    for (let i = 0; i < filterArray.value.length; i++) {
+        const searchTerm = filterArray.value[i];
+        // Check if searchTerm is not present in search
+        if (!search.value.includes(searchTerm)) {
+            let removeFilter = searchTerm.replace('is:', "").trim();
+
+            const index = searchFilter.value.indexOf(removeFilter);
+
+            if (index !== -1) {
+                searchFilter.value.splice(index, 1);
+            }
+            // Remove the element from filterArray
+            filterArray.value.splice(i, 1);
+            search.value = filterArray.value.filter(term => filterArray.value.includes(term)).join('');
         }
-      },
+    }
+})
 
-      isAllTextSelected() {
+globalThis.emitter.on(props.componentTitle+'refreshData',onUpdate)
 
-        return document.activeElement.selectionStart === 0 && document.activeElement.selectionEnd === this.search.length;
-      },
+globalThis.emitter.on(props.componentTitle+'uncheckCheckbox',unselectAll);
 
-      formatSearchFilter() {
-        // Map each element in searchFilter to a string with 'is:'
-        return this.searchFilter.map(key => ('is:'+ key+' ')).join('');
-      },
-		},
+globalThis.emitter.on('disableCheckbox', disableAll);
 
-		components : {
+/* REGISTERED IN SETUP, NOT onMounted(): v-server-table is a CHILD, so
+ * its first getData() — and the `loading` dispatch that goes with it —
+ * runs while this component is still rendering, i.e. BEFORE it is mounted.
+ * Subscribing there missed the opening event of every fresh table, so a
+ * parent driving its own overlay off `loaderState` (the Packages tab,
+ * whose disableLoader suppresses ours) saw no loader at all when the
+ * Orders/Invoice components were swapped.
+ * Named handlers so beforeUnmount can unregister them — tab panels
+ * mount/unmount these tables constantly, and stale global listeners
+ * from destroyed instances broke the live table's event chain. */
+EventBus.on('vue-tables.'+props.scroll_to+'.sorted', onTableSorted);
 
-            SortByDropdown,
-		}
-	};
+// what the table opens ordered by, kept so "Default order" in Sort By can put it back
+initialOrderBy.value = optionsObj.value?.orderBy ? { ...optionsObj.value.orderBy } : null;
+
+applyFirstColumnSort();
+
+syncSortByFromOptions();
+
+globalThis.emitter.on('tableDensity', onTableDensity);
+
+EventBus.on('vue-tables.limit', onTableLimitCheckbox);
+
+if(props.show_pagination){
+    EventBus.on('vue-tables.pagination', onTablePagination);
+}
+
+EventBus.on('vue-tables.limit', onTableLimitBroadcast);
+
+// external toolbar pager (contacts-list recipe): a page component can
+// render its own from-to/prev/next and drive this table by name
+globalThis.emitter.on('datatable-paginate', onExternalPaginate);
+
+EventBus.on('vue-tables.'+props.scroll_to+'.loading', onTableLoading);
+
+EventBus.on('vue-tables.'+props.scroll_to+'.loaded', onTableLoaded);
+
+EventBus.on('vue-tables.'+props.scroll_to+'.error', onTableError);
+
+onMounted(() => {
+    baseRequestAdapter = optionsObj.value.requestAdapter;
+
+    if (optionsObj.value.perPage > 50 && props.dataColumns.includes('id')) {
+        hideCheckboxColumn.value = true;
+    }
+
+    if(optionsObj.value.searchByCode) {
+        search.value = formatSearchFilter();
+
+        filterArray.value.push(search.value);
+
+        getSearchShorCodes();
+    }
+
+    document.addEventListener('click', onDocumentClick);
+
+    document.addEventListener('keydown', onDocumentKeydown);
+})
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', onDocumentClick);
+
+    document.removeEventListener('keydown', onDocumentKeydown);
+
+    EventBus.off('vue-tables.'+props.scroll_to+'.sorted', onTableSorted);
+    EventBus.off('vue-tables.limit', onTableLimitCheckbox);
+    EventBus.off('vue-tables.pagination', onTablePagination);
+    EventBus.off('vue-tables.limit', onTableLimitBroadcast);
+    globalThis.emitter.off('datatable-paginate', onExternalPaginate);
+    EventBus.off('vue-tables.'+props.scroll_to+'.loading', onTableLoading);
+    EventBus.off('vue-tables.'+props.scroll_to+'.loaded', onTableLoaded);
+    EventBus.off('vue-tables.'+props.scroll_to+'.error', onTableError);
+
+    globalThis.emitter.off('tableDensity', onTableDensity);
+    globalThis.emitter.off(props.componentTitle+'refreshData', onUpdate);
+    globalThis.emitter.off(props.componentTitle+'uncheckCheckbox', unselectAll);
+    globalThis.emitter.off('disableCheckbox', disableAll);
+})
 </script>
 
 <style type="text/css">

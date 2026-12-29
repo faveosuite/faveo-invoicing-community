@@ -9,30 +9,17 @@
 	</span>
 </template>
 
-<script>
+<script setup>
+defineOptions({ name: 'tool-tip' })
 
-    export default {
+defineProps({
+    placement: { type: String, default: 'top' },
 
-        name:"tool-tip",
+    /** message that needs to be displayed */
+    message: { type: String, required: true },
 
-        description : "It handles tooltip message on hover",
-
-        props:{
-
-           placement: { type: String, default: "top" },
-            /**
-             * message that needs to be displayed
-             * @type {String}
-             */
-            message: { type:String, required: true },
-
-            /**
-             * Size of the question mark that needs to be displayed as tooltip hint
-             * @type {String}
-             */
-            size: { type:String, default:'medium' },
-        },
-    };
-
+    /** size of the question mark that shows the hint */
+    size: { type: String, default: 'medium' },
+})
 </script>
 
