@@ -218,7 +218,7 @@ onMounted(() => { //NOSONAR
 
             separateDialCode: true,
 
-            ...getIntlTelInputLocale(),
+            ...getIntlTelInputLocale(document.documentElement.lang.toLowerCase()),
 
             showFlags: true,
 

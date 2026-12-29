@@ -5,6 +5,7 @@ jest.mock('@/themes/client/helpers/intlTelInputLocale', () => ({ getIntlTelInput
 import http from '@/plugins/axios'
 import intlTelInput from 'intl-tel-input/intlTelInputWithUtils'
 import { mount } from '@vue/test-utils'
+import { getIntlTelInputLocale } from '@/themes/client/helpers/intlTelInputLocale'
 import PhoneField from '@/themes/client/components/form/PhoneField.vue'
 
 // The default flag comes from billing (GET /detect-country), never a third party from the browser
@@ -31,5 +32,13 @@ describe('client PhoneField default country', () => {
 
         http.get.mockRejectedValue(new Error('down'))
         await expect(lookup({ defaultCountry: 'gb' })).resolves.toBe('gb')
+    })
+
+    it('shows the country list in the language of the page', async () => {
+        http.get.mockResolvedValue({ data: {} })
+        document.documentElement.lang = 'fr'
+        await lookup()
+        expect(getIntlTelInputLocale).toHaveBeenLastCalledWith('fr')
+        document.documentElement.lang = ''
     })
 })
