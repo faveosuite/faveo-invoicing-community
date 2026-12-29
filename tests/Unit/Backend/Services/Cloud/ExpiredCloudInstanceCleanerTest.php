@@ -24,32 +24,6 @@ class ExpiredCloudInstanceCleanerTest extends DBTestCase
 {
     use DatabaseTransactions;
 
-    private Product $product;
-
-    private Plan $plan;
-
-    private MockHandler $cloud;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->user = \App\User::factory()->create(); // the cron runs with no one logged in
-        Condition::where('job', 'cloud')->update(['active' => true, 'days' => '1']);
-        config([
-            'custom.google_chat' => null, // skipped, so the queued responses below are only cloud calls
-            'custom.cloud_delete_job_url_normal' => 'https://jobs.test.local/delete/normal',
-            'custom.cloud_delete_job_url_custom' => 'https://jobs.test.local/delete/custom',
-        ]);
-        ThirdPartyApp::firstOrCreate(['app_name' => 'faveo_app_key'], ['app_key' => 'test-key', 'app_secret' => 'test-secret']);
-        FaveoCloud::updateOrCreate(['id' => 1], ['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
-        $this->product = Product::factory()->create();
-        $this->plan = Plan::create(['name' => 'Cloud '.uniqid(), 'product' => $this->product->id, 'days' => 30]);
-        CloudProducts::create(['cloud_product' => $this->product->id, 'cloud_free_plan' => $this->plan->id]);
-
-        $this->cloud = new MockHandler;
-        $this->app->bind(Client::class, fn () => new Client(['handler' => HandlerStack::create($this->cloud)]));
-    }
-
     public function test_does_nothing_when_the_cloud_task_is_off(): void
     {
         Condition::where('job', 'cloud')->update(['active' => false]);
@@ -84,6 +58,53 @@ class ExpiredCloudInstanceCleanerTest extends DBTestCase
 
         $this->assertSame(['refused.test.local', 'gone.test.local'], $asked);
         $this->assertSame([0, 1, 0], array_map(fn (Subscription $s): int => (int) $s->fresh()->is_deleted, [$refused, $deleted, $recent]));
+    }
+
+    /** After a plan change the site belongs to the new order: the old one's expiry must never delete it. */
+    #[\PHPUnit\Framework\Attributes\TestWith(['Terminated'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['executed'])]
+    public function test_an_old_order_never_deletes_the_site_a_newer_order_owns(string $oldStatus): void
+    {
+        Queue::fake();
+        config(['custom.google_chat' => null]);
+        Condition::where('job', 'cloud')->update(['active' => true, 'days' => '10']);
+        FaveoCloud::query()->delete();
+        FaveoCloud::create(['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
+        ThirdPartyApp::updateOrCreate(['app_name' => 'faveo_app_key'], ['app_key' => 'k', 'app_secret' => 's']);
+        Subscription::where('is_deleted', 0)->whereIn('product_id', cloudPopupProducts())->update(['is_deleted' => 1]); // leftovers in the test database
+        $old = $this->site('live.test.local', 30);
+        Order::whereKey($old->order_id)->update(['order_status' => $oldStatus]);
+        $this->site('live.test.local', -300);
+        $calls = 0;
+        $this->app->instance(Client::class, new Client(['handler' => function () use (&$calls) {
+            $calls++;
+
+            return Create::promiseFor(new Response(200, [], (string) json_encode(['status' => 'success'])));
+        }]));
+
+        (new ExpiredCloudInstanceCleaner)();
+
+        $this->assertSame([0, 0], [$calls, (int) $old->fresh()->is_deleted]);
+    }
+
+    /** The site is gone by then, so a cron job that can't be removed must not leave it unrecorded. */
+    public function test_deletion_is_recorded_even_when_the_cron_cleanup_fails(): void
+    {
+        Queue::fake();
+        config(['custom.google_chat' => null, 'custom.cloud_delete_job_url_normal' => 'https://jobs.test.local/delete', 'custom.cloud_delete_job_url_custom' => 'https://jobs.test.local/delete']);
+        Condition::where('job', 'cloud')->update(['active' => true, 'days' => '10']);
+        FaveoCloud::query()->delete();
+        FaveoCloud::create(['cloud_central_domain' => 'https://cloud.test.local', 'cloud_cname' => 'test']);
+        ThirdPartyApp::updateOrCreate(['app_name' => 'faveo_app_key'], ['app_key' => 'k', 'app_secret' => 's']);
+        Subscription::where('is_deleted', 0)->whereIn('product_id', cloudPopupProducts())->update(['is_deleted' => 1]); // leftovers in the test database
+        $gone = $this->site('gone.test.local', 30);
+        $this->app->instance(Client::class, new Client(['handler' => fn ($request) => $request->getMethod() === 'DELETE' && str_contains((string) $request->getUri(), 'cloud.test.local')
+            ? Create::promiseFor(new Response(200, [], (string) json_encode(['status' => 'success'])))
+            : Create::rejectionFor(new \RuntimeException('cron server is down'))]));
+
+        (new ExpiredCloudInstanceCleaner)();
+
+        $this->assertSame(1, (int) $gone->fresh()->is_deleted);
     }
 
     private function site(string $domain, int $expiredDaysAgo): Subscription
