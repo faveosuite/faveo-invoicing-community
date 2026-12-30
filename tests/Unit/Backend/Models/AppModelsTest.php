@@ -3,7 +3,6 @@
 namespace Tests\Unit\Backend\Models;
 
 use App\ApiKey;
-use App\Auto_renewal;
 use App\Comment;
 use App\Model\Cart\Cart;
 use App\Model\Common\StatusSetting;
@@ -12,6 +11,7 @@ use App\ThirdPartyApp;
 use App\User;
 use App\UserBackupCodes;
 use App\VerificationAttempt;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\DBTestCase;
@@ -82,30 +82,6 @@ class AppModelsTest extends DBTestCase
     }
 
     // =========================================================================
-    // Auto_renewal
-    // =========================================================================
-
-    public function test_auto_renewal_can_be_created(): void
-    {
-        $user = User::factory()->create();
-        $renewal = Auto_renewal::create([
-            'user_id' => $user->id,
-            'customer_id' => 'cus_test_'.uniqid(),
-        ]);
-        $this->assertInstanceOf(Auto_renewal::class, $renewal);
-    }
-
-    public function test_auto_renewal_user_relation_returns_user(): void
-    {
-        $user = User::factory()->create();
-        $renewal = Auto_renewal::create([
-            'user_id' => $user->id,
-            'customer_id' => 'cus_'.uniqid(),
-        ]);
-        $this->assertEquals($user->id, $renewal->user->id);
-    }
-
-    // =========================================================================
     // Comment
     // =========================================================================
 
@@ -152,12 +128,12 @@ class AppModelsTest extends DBTestCase
 
     public function test_cart_invoice_is_belongs_to(): void
     {
-        $this->assertInstanceOf(\Illuminate\Database\Eloquent\Relations\BelongsTo::class, (new Cart())->invoice());
+        $this->assertInstanceOf(BelongsTo::class, new Cart()->invoice());
     }
 
     public function test_cart_casts_contains_coupon_discount(): void
     {
-        $casts = (new Cart())->getCasts();
+        $casts = new Cart()->getCasts();
         $this->assertArrayHasKey('coupon_discount', $casts);
     }
 
@@ -202,22 +178,5 @@ class AppModelsTest extends DBTestCase
 
         $name = $setting->getLogName();
         $this->assertSame('contact_options', $name);
-    }
-
-    public function test_status_setting_get_log_url_returns_tenant_when_cloud_changed(): void
-    {
-        $setting = StatusSetting::firstOrCreate(['id' => 1]);
-        $original = $setting->cloud_button;
-
-        // Change cloud_button to trigger wasChanged() for cloud check
-        $setting->cloud_button = $original === '1' ? '0' : '1';
-        $setting->save();
-
-        $url = $setting->getLogUrl();
-        // cloud_button was changed → should contain 'view/tenant'
-        $this->assertStringContainsString('admin/settings/cloud-details', $url);
-
-        $name = $setting->getLogName();
-        $this->assertSame('cloud', $name);
     }
 }

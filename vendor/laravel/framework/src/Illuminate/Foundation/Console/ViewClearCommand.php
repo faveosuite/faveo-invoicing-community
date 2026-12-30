@@ -11,11 +11,11 @@ use Symfony\Component\Console\Attribute\AsCommand;
 class ViewClearCommand extends Command
 {
     /**
-     * The console command name.
+     * The name and signature of the console command.
      *
      * @var string
      */
-    protected $name = 'view:clear';
+    protected $signature = 'view:clear';
 
     /**
      * The console command description.
@@ -33,8 +33,6 @@ class ViewClearCommand extends Command
 
     /**
      * Create a new config clear command instance.
-     *
-     * @param  \Illuminate\Filesystem\Filesystem  $files
      */
     public function __construct(Filesystem $files)
     {

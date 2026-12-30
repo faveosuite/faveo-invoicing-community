@@ -17,7 +17,9 @@ use function implode;
 use function is_file;
 use function serialize;
 use function unserialize;
+use Generator;
 use SebastianBergmann\CodeCoverage\Util\Filesystem;
+use SebastianBergmann\CodeCoverage\Util\PhpParserVersion;
 use SebastianBergmann\CodeCoverage\Version;
 
 /**
@@ -28,10 +30,22 @@ use SebastianBergmann\CodeCoverage\Version;
 final class CachingSourceAnalyser implements SourceAnalyser
 {
     /**
+     * Version of the on-disk format of the serialized AnalysisResult objects.
+     *
+     * This must be incremented whenever the shape of AnalysisResult (or a value
+     * object it aggregates) changes, so that cache entries written by a build
+     * that reports the same Version::id() (for instance two snapshots of the
+     * same development branch installed without git metadata) cannot be
+     * misread after such a change.
+     */
+    private const int CACHE_FORMAT_VERSION = 5;
+
+    /**
      * @var non-empty-string
      */
     private readonly string $directory;
     private readonly SourceAnalyser $sourceAnalyser;
+    private readonly string $cacheKeyComponent;
 
     /**
      * @var non-negative-int
@@ -45,13 +59,15 @@ final class CachingSourceAnalyser implements SourceAnalyser
 
     /**
      * @param non-empty-string $directory
+     * @param string           $cacheKeyComponent distinguishes the results of source analysers that analyse code differently, see ExecutableLinesClassifier::cacheKey()
      */
-    public function __construct(string $directory, SourceAnalyser $sourceAnalyser)
+    public function __construct(string $directory, SourceAnalyser $sourceAnalyser, string $cacheKeyComponent = '')
     {
         Filesystem::createDirectory($directory);
 
-        $this->directory      = $directory;
-        $this->sourceAnalyser = $sourceAnalyser;
+        $this->directory         = $directory;
+        $this->sourceAnalyser    = $sourceAnalyser;
+        $this->cacheKeyComponent = $cacheKeyComponent;
     }
 
     /**
@@ -82,9 +98,36 @@ final class CachingSourceAnalyser implements SourceAnalyser
             $ignoreDeprecatedCode,
         );
 
-        $this->write($cacheFile, $analysisResult);
+        // A degraded analysis result for a file that could not be parsed is
+        // only cached when the version of PHP-Parser is exactly known: the
+        // version is part of the cache key, so a PHP-Parser upgrade that adds
+        // support for the syntax that could not be parsed invalidates the
+        // cache entry. When the version is not exactly known, a cached
+        // degraded result could outlive such an upgrade.
+        if ($analysisResult->wasParsed() || PhpParserVersion::isExact()) {
+            $this->write($cacheFile, $analysisResult);
+        }
 
         return $analysisResult;
+    }
+
+    /**
+     * Yields the given files for which no result of their analysis is cached.
+     *
+     * @param iterable<non-empty-string> $sourceCodeFiles
+     *
+     * @return Generator<non-empty-string>
+     */
+    public function uncachedFiles(iterable $sourceCodeFiles, bool $useAnnotationsForIgnoringCode, bool $ignoreDeprecatedCode): Generator
+    {
+        foreach ($sourceCodeFiles as $sourceCodeFile) {
+            $sourceCode = @file_get_contents($sourceCodeFile);
+
+            if ($sourceCode === false ||
+                !is_file($this->cacheFile($sourceCode, $useAnnotationsForIgnoringCode, $ignoreDeprecatedCode))) {
+                yield $sourceCodeFile;
+            }
+        }
     }
 
     /**
@@ -156,18 +199,20 @@ final class CachingSourceAnalyser implements SourceAnalyser
      */
     private function cacheFile(string $source, bool $useAnnotationsForIgnoringCode, bool $ignoreDeprecatedCode): string
     {
-        $cacheKey = hash(
-            'sha256',
-            implode(
-                "\0",
-                [
-                    $source,
-                    Version::id(),
-                    $useAnnotationsForIgnoringCode,
-                    $ignoreDeprecatedCode,
-                ],
-            ),
-        );
+        $components = [
+            $source,
+            Version::id(),
+            self::CACHE_FORMAT_VERSION,
+            PhpParserVersion::id(),
+            $useAnnotationsForIgnoringCode,
+            $ignoreDeprecatedCode,
+        ];
+
+        if ($this->cacheKeyComponent !== '') {
+            $components[] = $this->cacheKeyComponent;
+        }
+
+        $cacheKey = hash('sha256', implode("\0", $components));
 
         return $this->directory . DIRECTORY_SEPARATOR . $cacheKey;
     }

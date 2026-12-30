@@ -44,7 +44,7 @@ describe('PaymentSuccessPage.vue', () => {
         wrapper = mount(PaymentSuccessPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: { 'reuse-loader': true, 'router-link': { template: '<a><slot /></a>' }, 'mat-icon': { props: ['icon'], template: '<i :class="icon" />' } },
             },
         })
     })
@@ -65,7 +65,8 @@ describe('PaymentSuccessPage.vue', () => {
 
     it('renders success banner after data loads', async () => {
         await flushPromises()
-        expect(wrapper.find('.border-color-success').exists()).toBeTruthy()
+        expect(wrapper.find('h1').text()).toBe('message.co_paid_title')
+        expect(wrapper.text()).toContain('message.co_paid_line')
     })
 
     it('displays invoice number after load', async () => {
@@ -83,13 +84,20 @@ describe('PaymentSuccessPage.vue', () => {
         expect(wrapper.text()).toContain('Product A')
     })
 
+    it('leads each product to its order page, where the licence is', async () => {
+        await flushPromises()
+        const link = wrapper.find('[data-view-order]')
+        expect(link.text()).toContain('message.co_view_order')
+        expect(link.attributes('to')).toMatch(/^\/my-order\//)
+    })
+
     it('shows error message on 500 response', async () => {
         axiosMock.onGet('/invoice/42/pay-success').reply(500, { message: 'Server error' })
 
         wrapper = mount(PaymentSuccessPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: { 'reuse-loader': true, 'router-link': { template: '<a><slot /></a>' }, 'mat-icon': { props: ['icon'], template: '<i :class="icon" />' } },
             },
         })
 
@@ -117,7 +125,7 @@ describe('PaymentSuccessPage.vue — no invoice query param', () => {
         const w = localMount(Page, {
             global: {
                 plugins: [localPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: { 'reuse-loader': true, 'router-link': { template: '<a><slot /></a>' }, 'mat-icon': { props: ['icon'], template: '<i :class="icon" />' } },
             },
         })
 

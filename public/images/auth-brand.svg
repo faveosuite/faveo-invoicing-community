@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="380" viewBox="0 0 560 380">
+  <!-- Subscription renewal: an invoice, a subscription card (active, renews), a payment card. No words, so it suits every language. -->
+  <circle cx="290" cy="196" r="172" fill="none" stroke="#CFE3F1" stroke-width="2" stroke-dasharray="3 9"/>
+  <circle cx="430" cy="58" r="6" fill="#6BB8E0"/>
+  <circle cx="452" cy="58" r="6" fill="#6BB8E0"/>
+  <circle cx="96" cy="96" r="7" fill="#FDC84A"/>
+  <circle cx="528" cy="150" r="5" fill="#1B2B3A"/>
+  <circle cx="70" cy="214" r="4" fill="#1B2B3A"/>
+  <circle cx="404" cy="350" r="5" fill="#FDC84A"/>
+  <g transform="rotate(-7 190 220)">
+    <rect x="88" y="104" width="210" height="246" rx="12" fill="#FFFFFF" stroke="#D6E5F0" stroke-width="1.5"/>
+    <rect x="112" y="128" width="84" height="12" rx="6" fill="#1B2B3A" opacity="0.85"/>
+    <rect x="112" y="156" width="70" height="7" rx="3.5" fill="#D6E5F0"/>
+    <rect x="112" y="190" width="162" height="1.5" fill="#E6EEF5"/>
+    <rect x="112" y="204" width="96" height="8" rx="4" fill="#D6E5F0"/>
+    <rect x="234" y="204" width="40" height="8" rx="4" fill="#D6E5F0"/>
+    <rect x="112" y="226" width="80" height="8" rx="4" fill="#D6E5F0"/>
+    <rect x="234" y="226" width="40" height="8" rx="4" fill="#D6E5F0"/>
+    <rect x="112" y="248" width="104" height="8" rx="4" fill="#D6E5F0"/>
+    <rect x="234" y="248" width="40" height="8" rx="4" fill="#D6E5F0"/>
+    <rect x="112" y="276" width="162" height="1.5" fill="#E6EEF5"/>
+    <rect x="112" y="292" width="50" height="10" rx="5" fill="#8FC3E0"/>
+    <rect x="214" y="290" width="60" height="14" rx="7" fill="#157EA6"/>
+  </g>
+  <rect x="226" y="80" width="284" height="176" rx="14" fill="#1B2B3A" opacity="0.06" transform="translate(6 10)"/>
+  <rect x="226" y="80" width="284" height="176" rx="14" fill="#FFFFFF" stroke="#D6E5F0" stroke-width="1.5"/>
+  <path d="M240 80 h256 a14 14 0 0 1 14 14 v36 h-284 v-36 a14 14 0 0 1 14 -14 z" fill="#157EA6"/>
+  <!-- product mark: a box -->
+  <circle cx="254" cy="105" r="13" fill="#FFFFFF" opacity="0.18"/>
+  <path d="M247 100 l7 -4 l7 4 v9 l-7 4 l-7 -4 z M247 100 l7 4 l7 -4 M254 104 v9" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linejoin="round"/>
+  <rect x="276" y="99" width="110" height="11" rx="5.5" fill="#FFFFFF" opacity="0.9"/>
+  <rect x="244" y="150" width="56" height="7" rx="3.5" fill="#C5D3DF"/>
+  <rect x="244" y="168" width="168" height="12" rx="6" fill="#1B2B3A" opacity="0.8"/>
+  <rect x="244" y="202" width="40" height="24" rx="12" fill="#E8F5EE"/>
+  <polyline points="256,214 262,220 272,209" stroke="#1E7B45" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="296" y="210" width="96" height="8" rx="4" fill="#D6E5F0"/>
+  <g transform="rotate(8 120 300)">
+    <rect x="52" y="262" width="138" height="86" rx="10" fill="#2E9BD6"/>
+    <rect x="68" y="282" width="24" height="18" rx="3" fill="#FDC84A"/>
+    <rect x="68" y="318" width="70" height="6" rx="3" fill="#FFFFFF" opacity="0.8"/>
+    <rect x="146" y="318" width="28" height="6" rx="3" fill="#FFFFFF" opacity="0.8"/>
+  </g>
+  <circle cx="470" cy="290" r="40" fill="#FDC84A"/>
+  <path d="M454 284 a17 17 0 0 1 30 -6" stroke="#1B2B3A" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <polyline points="485,268 485,279 474,279" stroke="#1B2B3A" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M486 296 a17 17 0 0 1 -30 6" stroke="#1B2B3A" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <polyline points="455,312 455,301 466,301" stroke="#1B2B3A" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="166" cy="62" r="26" fill="#FFFFFF" stroke="#D6E5F0" stroke-width="1.5"/>
+  <polyline points="154,62 163,71 179,54" stroke="#1E7B45" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -401,7 +401,7 @@ class StreamWrapper
      *
      * @param string $path    The path to the directory
      *                        (e.g. "s3://dir[</prefix>]")
-     * @param string $options Unused option variable
+     * @param int    $options Unused option variable
      *
      * @return bool true on success
      * @see http://www.php.net/manual/en/function.opendir.php
@@ -553,6 +553,15 @@ class StreamWrapper
         if (!$partsFrom['Key'] || !$partsTo['Key']) {
             return $this->triggerError('The Amazon S3 stream wrapper only '
                 . 'supports copying objects');
+        }
+
+        // Copying an object onto itself and then deleting the source would
+        // delete the only copy of the object
+        if ($partsFrom['Bucket'] === $partsTo['Bucket']
+            && $partsFrom['Key'] === $partsTo['Key']
+        ) {
+            return $this->triggerError('The source and destination of a '
+                . 'rename must be different objects');
         }
 
         return $this->boolCall(function () use ($partsFrom, $partsTo) {

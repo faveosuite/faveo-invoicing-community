@@ -5,9 +5,14 @@ namespace App\Http\Controllers\Common;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Email\EmailSettingRequest;
 use App\Model\Common\Setting;
+use App\Services\EmailLayout;
+use App\Services\Notifier;
 use Config;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Mail;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Throwable;
@@ -17,25 +22,6 @@ class EmailSettingsController extends Controller
     protected mixed $emailConfig = null;
 
     protected mixed $error = null;
-
-    public function __construct()
-    {
-        $this->middleware('auth');
-        $this->middleware('admin');
-    }
-
-    protected function checkSConnection(Setting $emailConfig): ?bool
-    {
-        try {
-            $this->emailConfig = $emailConfig;
-        } catch (Exception $exception) {
-            $this->error = $exception;
-
-            return false;
-        }
-
-        return null;
-    }
 
     public function settingsEmail(Setting $settings): JsonResponse
     {
@@ -67,13 +53,78 @@ class EmailSettingsController extends Controller
             $this->emailConfig->save();
 
             return successResponse(__('message.email_settings_saved'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
+    }
+
+    /**
+     * Sends a test email (subject and message typed by the admin) right away, not queued, from the
+     * saved sender address and settings, so the admin sees whether email works or the mail server's error.
+     */
+    public function sendTestEmail(Request $request): JsonResponse
+    {
+        $request->validate([
+            'to' => ['required', 'email'],
+            'subject' => ['required', 'string', 'max:255'],
+            'message' => ['required', 'string'],
+        ]);
+        $to = (string) $request->input('to');
+
+        $from = (string) Setting::where('id', 1)->value('email');
+        if ($from === '') {
+            return errorResponse(__('message.test_email_save_first'));
+        }
+
+        try {
+            (new PhpMailController)->mailing($from, $to, nl2br(e((string) $request->input('message'))), (string) $request->input('subject'));
+        } catch (Throwable $throwable) {
+            return errorResponse(__('message.test_email_failed', ['error' => $throwable->getMessage()]));
+        }
+
+        return successResponse(__('message.test_email_sent', ['email' => $to]));
+    }
+
+    public function getLayout(): JsonResponse
+    {
+        return successResponse('', Setting::firstOrFail()->only(['email_style', 'email_brand_color', 'email_footer_text', 'email_custom_layout']));
+    }
+
+    public function updateLayout(Request $request): JsonResponse
+    {
+        Setting::firstOrFail()->update($this->validateLayout($request));
+
+        return successResponse(__('message.email_layout_saved'));
+    }
+
+    /** The layout as typed (not saved yet) around a sample message, for the settings page preview. */
+    public function previewLayout(Request $request): JsonResponse
+    {
+        $setting = Setting::firstOrFail()->fill($this->validateLayout($request));
+        $values = Notifier::commonValues($setting, 'Ann Lee', 'ann@example.com', firstName: 'Ann');
+
+        return successResponse('', ['html' => EmailLayout::render(Notifier::fill(EmailLayout::sample(), $values), $values, false, $setting, __('message.email_layout_sample_title'))['html']]);
+    }
+
+    /** @return array{email_style: string, email_brand_color: string, email_footer_text: ?string, email_custom_layout: ?string} */
+    private function validateLayout(Request $request): array
+    {
+        /** @var array{email_style: string, email_brand_color: string, email_footer_text: ?string, email_custom_layout: ?string} */
+        return $request->validate([
+            'email_style' => ['required', Rule::in(EmailLayout::STYLES)],
+            'email_brand_color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'email_footer_text' => ['nullable', 'string', 'max:500'],
+            // the custom style needs {{body}}, or every customer email would lose its message
+            'email_custom_layout' => ['nullable', 'string', 'required_if:email_style,custom', function (string $attribute, mixed $value, \Closure $fail) use ($request): void { // NOSONAR - Laravel passes the attribute first to every rule
+                if ($request->input('email_style') === 'custom' && ! str_contains((string) $value, '{{body}}')) {
+                    $fail(__('message.email_custom_layout_needs_body'));
+                }
+            }],
+        ]);
     }
 
     /**
@@ -85,7 +136,7 @@ class EmailSettingsController extends Controller
      *
      * @return string returns formatted message
      */
-    private function errorhandler()
+    private function errorhandler(): string
     {
         return ($this->error instanceof Throwable) ? $this->error->getMessage() : (string) $this->error;
     }
@@ -146,8 +197,9 @@ class EmailSettingsController extends Controller
             $protocolName = $this->emailConfig->sending_protocol;
 
             // sending a text message. If no exception is thrown, connection is considered to be successful
-            Mail::raw(sprintf('This is a test mail for successful %s connection', $protocolName), function ($message): void {
-                $message->to($this->emailConfig->email_address);
+            Mail::raw(__('message.email_connection_test_body', ['transport' => $protocolName]), function ($message): void {
+                $message->to($this->emailConfig->email_address)
+                    ->subject(__('message.email_connection_test_subject'));
             });
 
             return true;

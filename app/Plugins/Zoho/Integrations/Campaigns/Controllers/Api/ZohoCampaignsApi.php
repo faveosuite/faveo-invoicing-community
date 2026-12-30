@@ -196,28 +196,6 @@ class ZohoCampaignsApi extends ZohoBaseApi
     }
 
     /**
-     * Delete an existing tag.
-     *
-     * @link https://www.zoho.com/campaigns/help/developers/tag-management/delete-tag.html
-     *
-     * @throws ZohoCampaignsApiException
-     * @throws HttpClientException
-     */
-    public function tagDelete(string $tagName): void
-    {
-        $response = $this->newRequest()
-            ->get(sprintf('/tag/delete?%s', http_build_query([
-                'resfmt' => 'JSON',
-                'tagName' => $tagName,
-            ])))
-            ->json();
-
-        if (isset($response['status']) && $response['status'] === 'error') {
-            throw ZohoCampaignsApiException::fromResponse($response);
-        }
-    }
-
-    /**
      * Retrieve all existing tags.
      *
      * @link https://www.zoho.com/campaigns/help/developers/tag-management/get-all-tags.html

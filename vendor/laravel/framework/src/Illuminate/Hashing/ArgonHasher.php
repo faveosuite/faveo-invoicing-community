@@ -6,6 +6,10 @@ use Error;
 use Illuminate\Contracts\Hashing\Hasher as HasherContract;
 use RuntimeException;
 
+use function defined;
+use function is_int;
+use function is_null;
+
 class ArgonHasher extends AbstractHasher implements HasherContract
 {
     /**
@@ -38,8 +42,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
 
     /**
      * Create a new hasher instance.
-     *
-     * @param  array  $options
      */
     public function __construct(array $options = [])
     {
@@ -53,7 +55,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
      * Hash the given value.
      *
      * @param  string  $value
-     * @param  array  $options
      * @return string
      *
      * @throws \RuntimeException
@@ -76,7 +77,7 @@ class ArgonHasher extends AbstractHasher implements HasherContract
     /**
      * Get the algorithm that should be used for hashing.
      *
-     * @return int
+     * @return string
      */
     protected function algorithm()
     {
@@ -87,15 +88,14 @@ class ArgonHasher extends AbstractHasher implements HasherContract
      * Check the given plain value against a hash.
      *
      * @param  string  $value
-     * @param  string  $hashedValue
-     * @param  array  $options
+     * @param  string|null  $hashedValue
      * @return bool
      *
      * @throws \RuntimeException
      */
     public function check(#[\SensitiveParameter] $value, $hashedValue, array $options = [])
     {
-        if (is_null($hashedValue) || strlen($hashedValue) === 0) {
+        if (is_null($hashedValue) || (string) $hashedValue === '') {
             return false;
         }
 
@@ -110,7 +110,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
      * Check if the given hash has been hashed using the given options.
      *
      * @param  string  $hashedValue
-     * @param  array  $options
      * @return bool
      */
     public function needsRehash($hashedValue, array $options = [])
@@ -175,7 +174,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
     /**
      * Set the default password memory factor.
      *
-     * @param  int  $memory
      * @return $this
      */
     public function setMemory(int $memory)
@@ -188,7 +186,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
     /**
      * Set the default password timing factor.
      *
-     * @param  int  $time
      * @return $this
      */
     public function setTime(int $time)
@@ -201,7 +198,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
     /**
      * Set the default password threads factor.
      *
-     * @param  int  $threads
      * @return $this
      */
     public function setThreads(int $threads)
@@ -214,7 +210,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
     /**
      * Extract the memory cost value from the options array.
      *
-     * @param  array  $options
      * @return int
      */
     protected function memory(array $options)
@@ -225,7 +220,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
     /**
      * Extract the time cost value from the options array.
      *
-     * @param  array  $options
      * @return int
      */
     protected function time(array $options)
@@ -236,7 +230,6 @@ class ArgonHasher extends AbstractHasher implements HasherContract
     /**
      * Extract the thread's value from the options array.
      *
-     * @param  array  $options
      * @return int
      */
     protected function threads(array $options)

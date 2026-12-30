@@ -1,0 +1,41 @@
+{
+  "entity": "event",
+  "account_id": "acc_test",
+  "event": "payment.dispute.created",
+  "contains": [
+    "payment",
+    "dispute"
+  ],
+  "payload": {
+    "payment": {
+      "entity": {
+        "id": "pay_test_1",
+        "entity": "payment",
+        "amount": 505000,
+        "currency": "INR",
+        "status": "captured",
+        "order_id": "order_test_1",
+        "method": "card",
+        "notes": {
+          "invoice_id": "915"
+        },
+        "error_code": null,
+        "error_description": null
+      }
+    },
+    "dispute": {
+      "entity": {
+        "id": "disp_test_1",
+        "entity": "dispute",
+        "payment_id": "pay_test_1",
+        "amount": 505000,
+        "currency": "INR",
+        "amount_deducted": 0,
+        "reason_code": "chargeback",
+        "status": "open",
+        "phase": "chargeback"
+      }
+    }
+  },
+  "created_at": 1764720000
+}

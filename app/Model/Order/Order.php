@@ -6,14 +6,19 @@ use App\BaseModel;
 use App\License\Models\Installation;
 use App\License\Models\InstallationLog;
 use App\License\Models\License;
+use App\License\Models\LicenseCallback;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Policies\OrderPolicy;
+use App\Services\EntitlementSalesService;
+use App\Services\EntitlementService;
 use App\Traits\SystemActivityLogsTrait;
 use App\User;
+use App\WhatsappIntegrationUser;
 use Crypt;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -25,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Override;
 use Spatie\Activitylog\Models\Activity;
@@ -149,18 +155,43 @@ class Order extends BaseModel
     }
 
     /**
+     * Extras bought on top of the plan (more units, or features switched on).
+     *
+     * @return HasMany<OrderEntitlement, $this>
+     */
+    public function extras(): HasMany
+    {
+        return $this->hasMany(OrderEntitlement::class);
+    }
+
+    /**
      * Orders the client still can (and should) renew: expired, not replaced by an
      * upgrade (Terminated), and with a cloud instance still behind them. The dashboard's
      * "Order Renewals" count and the list it links to must use this same rule.
      *
-     * @param  \Illuminate\Database\Eloquent\Builder<Order>  $query
+     * @param  Builder<static>  $query
      */
-    public function scopeNeedsRenewal(\Illuminate\Database\Eloquent\Builder $query): void
+    protected function scopeNeedsRenewal(Builder $query): void
     {
         // License expiry only: a license with no end date (One Time plans, products without
         // license expiry) never comes due here, even when its updates/support have lapsed.
         $query->where('order_status', '!=', 'Terminated')
-            ->whereHas('subscription', fn ($q) => $q->where('ends_at', '<', now())->where('is_deleted', '!=', 1));
+            ->whereHas('subscription', fn (\Illuminate\Contracts\Database\Query\Builder $q) => $q->where('ends_at', '<', now())->where('is_deleted', '!=', 1))
+            // not while the gateway is still retrying a paying customer
+            ->whereIn('id', Subscription::query()->outsideAutoRenewalGrace()->select('order_id'));
+    }
+
+    /**
+     * Orders {@see state()} calls expired, as a query: not terminated, the paid term
+     * (license end, else updates end) is over, and auto-renewal isn't still retrying.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function scopeExpired(Builder $query): void
+    {
+        $query->where('order_status', '!=', 'Terminated')
+            ->whereHas('subscription', fn (\Illuminate\Contracts\Database\Query\Builder $q) => $q->whereRaw(Subscription::termEndSql().' < ?', [now()]))
+            ->whereIn('id', Subscription::query()->outsideAutoRenewalGrace()->select('order_id'));
     }
 
     /**
@@ -185,6 +216,20 @@ class Order extends BaseModel
         );
     }
 
+    /**
+     * The invoices that bought or renewed the plan (purchase, renewal, plan or agent change).
+     * Every invoice for the order is linked, Stripe-style, and labelled by its type; extras
+     * purchases only add a feature, so whatever reads "the plan's latest invoice" skips them.
+     *
+     * @return BelongsToMany<Invoice, $this, Pivot>
+     */
+    public function planInvoices(): BelongsToMany
+    {
+        return $this->invoices()->where(fn (Builder $q) => $q
+            ->whereNull('invoices.metadata->type')
+            ->orWhere('invoices.metadata->type', '!=', EntitlementSalesService::INVOICE_TYPE));
+    }
+
     public function invoice(): BelongsToMany // @phpstan-ignore missingType.generics
     {
         return $this->invoices();
@@ -192,13 +237,24 @@ class Order extends BaseModel
 
     /**
      * The order's latest invoice when it isn't fully paid — renewing on top of it would bill
-     * the customer twice. Shared by the admin renew button and the renew endpoint.
+     * the customer twice. A cancelled (void) one is not owed, so it doesn't count. Shared by the admin renew button and the renew endpoint.
      */
     public function latestUnpaidInvoice(): ?Invoice
     {
-        $invoice = $this->invoices()->latest('invoices.id')->first();
+        $invoice = $this->planInvoices()->where('invoices.status', '!=', 'void')->latest('invoices.id')->first();
 
         return $invoice && strcasecmp((string) $invoice->status, 'Success') !== 0 ? $invoice : null;
+    }
+
+    /** A renewal of this order made or paid in the last 24 hours: renewing again is usually a mistake. */
+    public function renewedInLastDay(): ?Invoice
+    {
+        $since = now()->subDay();
+
+        return $this->planInvoices()->where('invoices.is_renewed', 1)->whereNull('invoices.metadata->type')->where('invoices.status', 'success')
+            ->where(fn ($q) => $q->where('invoices.created_at', '>=', $since)
+                ->orWhereHas('payments', fn ($p) => $p->where('payments.created_at', '>=', $since)))
+            ->latest('invoices.id')->first();
     }
 
     /**
@@ -210,7 +266,9 @@ class Order extends BaseModel
         $number = Invoice::where('status', '!=', 'success')
             ->where(fn ($q) => $q
                 ->where(fn ($q) => $q->where('metadata->type', 'upgrade_downgrade')->where('metadata->old_order_id', $this->id))
-                ->orWhere(fn ($q) => $q->where('metadata->type', 'agent_alteration')->where('metadata->order_id', $this->id)))
+                ->orWhere(fn ($q) => $q->where('metadata->type', 'agent_alteration')->where('metadata->order_id', $this->id))
+                ->orWhere(fn ($q) => $q->where('metadata->type', EntitlementSalesService::INVOICE_TYPE)->where('metadata->order_id', $this->id)
+                    ->where('metadata->entitlement_id', EntitlementService::agents()->id)))
             ->value('number');
 
         return $number === null ? null : (string) $number;
@@ -228,7 +286,7 @@ class Order extends BaseModel
 
         $unpaid = $this->latestUnpaidInvoice();
 
-        return $unpaid ? (string) __('message.renew_blocked_unpaid_invoice', ['number' => $unpaid->number]) : null;
+        return $unpaid instanceof Invoice ? (string) __('message.renew_blocked_unpaid_invoice', ['number' => $unpaid->number]) : null;
     }
 
     /**
@@ -246,6 +304,143 @@ class Order extends BaseModel
     public function invoiceItem(): BelongsTo
     {
         return $this->belongsTo(InvoiceItem::class, 'invoice_item_id');
+    }
+
+    /**
+     * The order's state as people read it: terminated, expired (the paid term is over and
+     * auto-renewal isn't still retrying the charge) or active. Admin and client show the same.
+     */
+    public function state(): string
+    {
+        return match (true) {
+            $this->order_status === 'Terminated' => 'terminated',
+            $this->subscription?->termEndsAt()?->isPast() && ! $this->subscription->inAutoRenewalGrace() => 'expired',
+            default => 'active',
+        };
+    }
+
+    /** The states the admin order list shows and filters by ({@see listState()}). */
+    public const array LIST_STATES = ['active', 'past_due', 'suspended', 'cancelled', 'expired', 'terminated'];
+
+    /**
+     * The order's state for the admin order list: state() with the payment states the billing
+     * engine adds. Terminated first; then a renewal that is unpaid (past due, still running) or
+     * unpaid past grace (suspended), a subscription the customer ended (cancelled), a term that is
+     * over (expired); otherwise active. An order without a subscription is active, as in state().
+     *
+     * @return 'active'|'past_due'|'suspended'|'cancelled'|'expired'|'terminated'
+     */
+    public function listState(): string
+    {
+        $status = $this->subscription?->billing_status;
+
+        return match (true) {
+            $this->order_status === 'Terminated' => 'terminated',
+            $status === \App\Billing\Subscriptions\BillingStatus::Suspended => 'suspended',
+            $status === \App\Billing\Subscriptions\BillingStatus::PastDue => 'past_due',
+            $status === \App\Billing\Subscriptions\BillingStatus::Cancelled => 'cancelled',
+            $status === \App\Billing\Subscriptions\BillingStatus::Expired,
+            (bool) $this->subscription?->termEndsAt()?->isPast() => 'expired',
+            default => 'active',
+        };
+    }
+
+    /**
+     * Same rule as listState(), as a query.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeInListState(Builder $query, string $state): void
+    {
+        $subscriptions = fn () => Subscription::query()->select('order_id');
+        $termOver = Subscription::termEndSql().' < ?';
+        $unpaid = ['past_due', 'suspended', 'cancelled'];
+        $notTerminated = fn () => $query->where(fn ($q) => $q->whereNull('orders.order_status')->orWhere('orders.order_status', '!=', 'Terminated'));
+
+        match ($state) {
+            'terminated' => $query->where('orders.order_status', 'Terminated'),
+            'past_due', 'suspended', 'cancelled' => $notTerminated()->whereIn('orders.id', $subscriptions()->where('billing_status', $state)),
+            'expired' => $notTerminated()->whereIn('orders.id', $subscriptions()
+                ->where(fn ($q) => $q->whereNull('billing_status')->orWhereNotIn('billing_status', $unpaid))
+                ->where(fn ($q) => $q->where('billing_status', 'expired')->orWhereRaw($termOver, [now()]))),
+            'active' => $notTerminated()->whereNotIn('orders.id', $subscriptions()
+                ->where(fn ($q) => $q->whereIn('billing_status', [...$unpaid, 'expired'])->orWhereRaw($termOver, [now()]))),
+            default => null,
+        };
+    }
+
+    /**
+     * Orders of one kind ({@see kind()}), as a query.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeOfKind(Builder $query, string $kind): void
+    {
+        $cloud = cloudPopupProducts();
+        $licensed = Product::where('issues_license', true)->select('id');
+
+        match ($kind) {
+            'cloud' => $query->whereIn('orders.product', $cloud),
+            // An order whose product is gone issues no license either.
+            'service' => $query->where(fn ($q) => $q->whereNull('orders.product')
+                ->orWhere(fn ($q) => $q->whereNotIn('orders.product', $cloud)->whereNotIn('orders.product', $licensed))),
+            'self_hosted' => $query->whereNotIn('orders.product', $cloud)->whereIn('orders.product', $licensed),
+            default => null,
+        };
+    }
+
+    /**
+     * Where the order's product is installed now: the installs its license limit counts, for both
+     * the admin and the client page. Plugin installs on the same server are left out (they don't
+     * take a slot). One per place, most recently seen first. Servers that only appear in the log are history, not current installs.
+     *
+     * @return array<int, array{id: int, domain: string|null, ip: string|null, version: string|null, status: string, last_active: \Illuminate\Support\Carbon|null}>
+     */
+    public function currentInstalls(): array
+    {
+        $codes = License::where('license_order_number', $this->number)->pluck('license_code')->filter()->all();
+        if ($codes === []) {
+            return [];
+        }
+
+        return array_values(Installation::onePerPlace(Installation::whereIn('license_code', $codes)
+            ->where('product_id', $this->getRawOriginal('product'))
+            ->get())
+            ->map(fn (Installation $install): array => [
+                'id' => $install->id,
+                'domain' => $install->installation_domain,
+                'ip' => $install->installation_ip,
+                'version' => $install->version,
+                'status' => $install->activity(),
+                'last_active' => $install->last_check_in,
+            ])->all());
+    }
+
+    /**
+     * Frees one installation's spot so the license can be installed somewhere else: removes it and
+     * the plugin installs on the same server, and lets go of the license's domain/IP binding when it
+     * pointed there. The install log stays as history. Null when the install isn't this order's.
+     * Used by the admin's Unbind and the customer's Remove alike; a customer can't remove one an admin
+     * blocked, as activating it again would let it back in.
+     */
+    public function removeInstall(int $installationId, bool $evenBlocked = true): ?Installation
+    {
+        $codes = License::where('license_order_number', $this->number)->pluck('license_code')->filter()->all();
+        $install = Installation::whereKey($installationId)->whereIn('license_code', $codes)->first();
+        if (! $install || (! $evenBlocked && $install->samePlace()->where('installation_status', '!=', 1)->exists())) {
+            return null;
+        }
+
+        DB::transaction(function () use ($install): void {
+            $install->samePlace()->delete();
+
+            // A license tied to that server would refuse every other one.
+            License::where('license_code', $install->license_code)
+                ->where(fn ($q) => $q->where('license_domain', (string) $install->installation_domain)->orWhere('license_ip', (string) $install->installation_ip))
+                ->update(['license_domain' => '', 'license_ip' => '']);
+        });
+
+        return $install;
     }
 
     /**
@@ -287,6 +482,23 @@ class Order extends BaseModel
             'number',
             'license_code'
         );
+    }
+
+    /**
+     * What the customer bought: 'cloud' (we host it), 'service' (the product issues no
+     * license: a service or a plain download), or 'self_hosted' (a licensed install).
+     * Every order carries a serial_key, so the key alone doesn't tell them apart.
+     *
+     * @return 'cloud'|'service'|'self_hosted'
+     */
+    public function kind(): string
+    {
+        return match (true) {
+            in_array($this->getRawOriginal('product'), cloudPopupProducts()) => 'cloud',
+            // Read the flag itself: callers often load productRelation with only a few columns.
+            ! Product::whereKey($this->getRawOriginal('product'))->value('issues_license') => 'service',
+            default => 'self_hosted',
+        };
     }
 
     /**
@@ -369,26 +581,23 @@ class Order extends BaseModel
     #[Override]
     public function delete(): bool
     {
-        // Stop gateway auto-renewal first, or the client keeps being charged for a deleted order.
-        foreach (Subscription::where('order_id', $this->id)->get() as $subscription) {
-            try {
-                resolve(\App\Services\Payment\AutoRenewalActivationService::class)->deactivate($subscription, cancelAtGateway: true);
-            } catch (\Throwable $throwable) {
-                \Logger::exception($throwable);
-            }
+        // Stop billing first (auto charges, open renewal invoice), or the client keeps being charged for a deleted order.
+        try {
+            resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->closeForOrder($this); // whoever deletes it sends the email
+        } catch (\Throwable $throwable) {
+            \Logger::exception($throwable);
         }
 
         $this->invoices()->detach();
         $this->subscription()->delete();
-        \App\Auto_renewal::where('order_id', $this->id)->delete();
-        \App\WhatsappIntegrationUser::where('order_id', $this->id)->delete();
+        WhatsappIntegrationUser::where('order_id', $this->id)->delete();
 
         // The license and everything tied to it go with the order, as the admin license delete does
         // (license_plugins cascade). license_reports stay as the audit trail.
         $codes = License::where('license_order_number', $this->number)->pluck('license_code');
         Installation::whereIn('license_code', $codes)->delete();
         InstallationLog::whereIn('license_code', $codes)->delete();
-        \App\License\Models\LicenseCallback::whereIn('license_code', $codes)->delete();
+        LicenseCallback::whereIn('license_code', $codes)->delete();
         License::where('license_order_number', $this->number)->delete();
 
         return (bool) parent::delete();
@@ -438,6 +647,7 @@ class Order extends BaseModel
     {
         $pieces = parse_url((string) $url);
         $pieces = is_array($pieces) ? $pieces : [];
+
         $domain = $pieces['host'] ?? '';
         if (preg_match('/(?P<domain>[a-z0-9][a-z0-9\-]{1,63}\.[a-z\.]{2,6})$/i', $domain, $regs)) {
             return $regs['domain'];

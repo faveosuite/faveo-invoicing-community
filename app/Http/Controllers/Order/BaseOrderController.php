@@ -2,28 +2,25 @@
 
 namespace App\Http\Controllers\Order;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Http\Controllers\License\LicensePermissionsController;
 use App\License\Services\LicenseService;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
-use App\Model\Configure\ProductPluginGroup;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
+use App\Model\Order\OrderEntitlement;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Payment\Plan;
 use App\Model\Product\Price;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
+use App\Services\EntitlementService;
+use App\Services\Notifier;
 use App\Traits\Order\UpdateDates;
 use App\User;
 use Carbon\Carbon;
 use Crypt;
 use Exception;
-use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 
@@ -41,12 +38,17 @@ class BaseOrderController extends ExtendedOrderController
      *
      * @throws Exception
      */
-    public function executeOrder(int $invoiceId): Collection
+    public function executeOrder(int $invoiceId, bool $notify = true): Collection
     {
-        $userId = Invoice::findOrFail($invoiceId)->user_id;
-        $items = InvoiceItem::where('invoice_id', $invoiceId)->get();
+        $invoice = Invoice::findOrFail($invoiceId);
+        $orders = InvoiceItem::where('invoice_id', $invoiceId)->get()
+            ->map(fn (InvoiceItem $item): Order => $this->processInvoiceItem($item, $invoice->user_id));
 
-        return $items->map(fn (InvoiceItem $item): Order => $this->processInvoiceItem($item, $userId)); // @phpstan-ignore return.type
+        if ($notify && $orders->isNotEmpty()) {
+            $this->sendOrderMail($invoice, $orders);
+        }
+
+        return $orders; // @phpstan-ignore return.type
     }
 
     private function processInvoiceItem(InvoiceItem $item, int $userId): Order
@@ -75,16 +77,18 @@ class BaseOrderController extends ExtendedOrderController
 
         if ($item->plan_id) {
             $this->addSubscription($order->id, $item->plan_id, $version, $product, $serialKey, $item->invoice_id);
-            /** @var Product $productForAddons */
-            $productForAddons = Product::find($product);
-            $addOnIds = $productForAddons->productPluginGroupsAsProduct->pluck('plugin_id')->toArray();
-            $cfgOptions = $this->formatConfigurableOptions($product);
-            $options = is_array($cfgOptions) ? $cfgOptions : $cfgOptions->toArray();
-            resolve(LicenseService::class)->syncAddons($serialKey, $addOnIds, $options);
-        }
 
-        if (emailSendingStatus()) {
-            $this->sendOrderMail($userId, $order->id, $item->id); // @phpstan-ignore argument.type
+            // Extras bought with the plan at checkout, at the price paid.
+            foreach ($item->extras ?? [] as $extra) {
+                OrderEntitlement::create([
+                    'order_id' => $order->id,
+                    'entitlement_id' => $extra['entitlement_id'],
+                    'quantity' => $extra['quantity'],
+                    'unit_price' => $extra['renew_price'] ?? $extra['unit_price'], // billed at each renewal
+                    'currency' => (string) Invoice::whereKey($item->invoice_id)->value('currency'),
+                    'period_id' => $extra['period_id'] ?? Plan::find($item->plan_id)?->periodId(),
+                ]);
+            }
         }
 
         return $order;
@@ -100,7 +104,6 @@ class BaseOrderController extends ExtendedOrderController
      */
     public function addSubscription(int $orderid, int $planid, string $version, int $product, string $serial_key, ?int $invoiceId = null): void
     {
-        $permissions = LicensePermissionsController::getPermissionsForProduct($product);
         $version ??= ''; // @phpstan-ignore nullCoalesce.variable
 
         $plan = Plan::findOrFail($planid);
@@ -108,41 +111,45 @@ class BaseOrderController extends ExtendedOrderController
 
         $meta = $invoiceId ? (Invoice::find($invoiceId)->metadata ?? []) : [];
 
+        // The subscription term; every date feature (updates, support, …) ends as the plan sets it.
         if (isset($meta['increase-decrease-days'])) {
-            $days = $meta['increase-decrease-days'];
-            $licenseExpiry = $this->getLicenseExpiryDate($permissions['generateLicenseExpiryDate'], $days);
-            $updatesExpiry = $this->getUpdatesExpiryDate($permissions['generateUpdatesxpiryDate'], $days);
-            $supportExpiry = $this->getSupportExpiryDate($permissions['generateSupportExpiryDate'], $days);
+            $licenseExpiry = $this->getLicenseExpiryDate((int) $meta['increase-decrease-days']);
         } elseif (isset($meta['increase-decrease-days-dont-cloud'])) {
-            $sub = Subscription::where('order_id', $meta['increase-decrease-days-dont-cloud'])->first();
-            $licenseExpiry = $sub?->ends_at;
-            $updatesExpiry = $sub?->ends_at;
-            $supportExpiry = $sub?->ends_at;
+            $licenseExpiry = Subscription::where('order_id', $meta['increase-decrease-days-dont-cloud'])->value('ends_at');
         } else {
-            $isOneTime = $plan->periods()->where('name', 'One Time')->exists();
+            $isOneTime = $plan->isOneTime();
             // plans.days is a varchar column; some plans (per-issue support,
             // non-expiring add-ons) store it as '' rather than '0', which can't
             // weakly-coerce to int and crashed here (QA bug #42) — cast like
             // every other caller of $plan->days already does.
-            $licenseExpiry = $isOneTime ? null : $this->getLicenseExpiryDate($permissions['generateLicenseExpiryDate'], (int) $plan->days);
-            $updatesExpiry = $this->getUpdatesExpiryDate($permissions['generateUpdatesxpiryDate'], (int) $plan->days);
-            $supportExpiry = $this->getSupportExpiryDate($permissions['generateSupportExpiryDate'], (int) $plan->days);
+            $licenseExpiry = $isOneTime ? null : $this->getLicenseExpiryDate((int) $plan->days);
         }
+        $subscriptionEnd = $licenseExpiry !== null ? Date::parse($licenseExpiry)->toDateTimeString() : null;
+        $entitlements = resolve(EntitlementService::class);
+        $planChange = isset($meta['increase-decrease-days']) || isset($meta['increase-decrease-days-dont-cloud']);
+        $dates = $entitlements->dateEnds($plan->id, $planChange ? 'change' : 'purchase', $subscriptionEnd);
 
-        Subscription::create([
+        $subscription = Subscription::create([
             'user_id' => $order->client,
             'plan_id' => $plan->id,
             'order_id' => $orderid,
-            'update_ends_at' => $updatesExpiry,
-            'ends_at' => $licenseExpiry,
-            'support_ends_at' => $supportExpiry,
+            'ends_at' => $subscriptionEnd,
             'version' => $version,
             'product_id' => $product,
             'is_subscribed' => '0',
+            ...\App\Billing\Subscriptions\BillingPeriod::firstPeriodColumns($subscriptionEnd, $plan->intervalMonths()), // the billing engine renews it from here
         ]);
 
+        // A product that issues no license (a service): its rights stay on the subscription.
+        if (! Product::whereKey($product)->value('issues_license')) {
+            $entitlements->grant($subscription, $plan->id);
+            $entitlements->writeDates($subscription, $dates);
+
+            return;
+        }
+
         $ipAndDomain = LicenseService::parseIpAndDomain($order->domain ?? '');
-        resolve(LicenseService::class)->create([
+        $license = resolve(LicenseService::class)->create([
             'product_id' => $product,
             'user_id' => $order->client,
             'license_code' => $serial_key,
@@ -151,140 +158,60 @@ class BaseOrderController extends ExtendedOrderController
             'license_ip' => $ipAndDomain['ip'],
             'license_require_domain' => $ipAndDomain['requireDomain'],
             'license_limit' => 1,
-            'license_expire_date' => $licenseExpiry instanceof Carbon ? $licenseExpiry->toDateString() : null,
-            'license_updates_date' => $updatesExpiry instanceof Carbon ? $updatesExpiry->toDateString() : null,
-            'license_support_date' => $supportExpiry instanceof Carbon ? $supportExpiry->toDateString() : null,
+            'license_expire_date' => EntitlementService::day($subscriptionEnd),
             'license_status' => 1,
         ]);
+
+        $entitlements->grant($license, $plan->id);
+        $entitlements->writeDates($license, $dates);
+    }
+
+    /** The subscription end: the plan's days from now, or null (never) for 0 days. */
+    protected function getLicenseExpiryDate(int $days): ?Carbon
+    {
+        return $days > 0 ? Date::now()->addDays($days) : null;
     }
 
     /**
-     *  Get the Expiry Date for License.
+     * One email per purchase, listing every order it created.
      *
-     * @param  bool  $permissions  [Whether Permissons for generating License Expiry Date are there or not]
-     * @param  int  $days  [No of days that would get addeed to the current date ]
-     * @return Carbon|null [The final License Expiry date that is generated, null means no expiry]
+     * @param  Collection<int, Order>  $orders
      */
-    protected function getLicenseExpiryDate(bool $permissions, int $days): ?Carbon
+    public function sendOrderMail(Invoice $invoice, Collection $orders): void
     {
-        $ends_at = null;
-        if ($days > 0 && $permissions == 1) {
-            $dt = Date::now();
-            $ends_at = $dt->addDays($days);
-        }
-
-        return $ends_at;
-    }
-
-    /**
-     *  Get the Expiry Date for Updates.
-     *
-     * @param  bool  $permissions  [Whether Permissons for generating Updates Expiry Date are there or not]
-     * @param  int  $days  [No of days that would get added to the current date ]
-     * @return Carbon|null [The final Updates Expiry date that is generated, null means no expiry]
-     */
-    protected function getUpdatesExpiryDate(bool $permissions, int $days): ?Carbon
-    {
-        $update_ends_at = null;
-        if ($days > 0 && $permissions == 1) {
-            $dt = Date::now();
-            $update_ends_at = $dt->addDays($days);
-        }
-
-        return $update_ends_at;
-    }
-
-    /**
-     *  Get the Expiry Date for Support.
-     *
-     * @param  bool  $permissions  [Whether Permissons for generating Updates Expiry Date are there or not]
-     * @param  int  $days  [No of days that would get added to the current date ]
-     * @return Carbon|null [The final Suport Expiry date that is generated, null means no expiry]
-     */
-    protected function getSupportExpiryDate(bool $permissions, int $days): ?Carbon
-    {
-        $support_ends_at = null;
-        if ($days > 0 && $permissions == 1) {
-            $dt = Date::now();
-            $support_ends_at = $dt->addDays($days);
-        }
-
-        return $support_ends_at;
-    }
-
-    public function sendOrderMail(int $userid, string $orderid, int $itemid): void
-    {
-        $productId = InvoiceItem::whereKey($itemid)->value('product_id');
-        $users = new User;
-        /** @var User $user */
-        $user = $users->find($userid);
-        // check in the settings
-        $settings = new Setting;
-        /** @var Setting $setting */
-        $setting = $settings::find(1);
-        $orders = new Order;
-        /** @var Order $order */
-        $order = $orders->where('id', $orderid)->first();
-        $downloadurl = '';
-        if ($user && $order->order_status == 'Executed') { // @phpstan-ignore booleanAnd.leftAlwaysTrue
-            $downloadurl = url('download/'.$orderid);
-        }
-
-        $myaccounturl = url('my-order/'.$orderid);
-        $invoiceurl = (string) $this->invoiceUrl($orderid); // @phpstan-ignore argument.type, cast.string
-        // template
-        $this->getMail($setting, $user, $downloadurl, $invoiceurl, $order, $productId, $orderid, $myaccounturl, $order->serial_key);
-    }
-
-    public function getMail(Setting $setting, User $user, string $downloadurl, string $invoiceurl, Order $order, ?int $productId, string $orderid, string $myaccounturl, string $licenseCode): void
-    {
-        $contact = getContactData();
-        $product = Product::where('id', $productId)->first();
-        if (! $product) {
+        $user = User::find($invoice->user_id);
+        if (! $user instanceof User) {
             return;
         }
 
-        $value = $product->type;
+        $rows = $orders->map(function (Order $order): array {
+            $end = resolve(OrderController::class)->expiry($order->id);
 
-        /** @var Template $template */
-        $template = TemplateType::getSelectedTemplate('order_mail');
+            return [
+                'product' => '<td>'.e((string) Product::whereKey($order->product)->value('name')).'</td>',
+                'order' => '<td><a href="'.e(url('my-order/'.$order->id)).'">'.e((string) $order->number).'</a></td>',
+                'license' => '<td>'.e((string) $order->serial_key).'</td>',
+                'end' => '<td>'.($end ? getDateHtml($end) : __('message.email_no_expiry')).'</td>',
+            ];
+        });
+        $orderDetails = $rows->map(fn (array $row): string => '<tr>'.$row['product'].$row['order'].'</tr>')->implode('');
 
-        $knowledgeBaseUrl = $setting->knowledge_base_url;
+        $knowledgeBase = Setting::where('id', 1)->value('knowledge_base_url');
 
-        $knowledgeBaseUrlFinal = $knowledgeBaseUrl == null
-            ? '<p>'.__('message.knowledge_base_no_url').'</p>
-       <p>'.__('message.control_panel_invoice').'</p>'
-            : '<p><a class="moz-txt-link-abbreviated" href="'.$knowledgeBaseUrl.'">'.__('message.knowledge_base_with_url').'</a> '.__('message.knowledge_base_help').'</p>
-       <p>'.__('message.control_panel_invoice').'</p>';
-
-        $orderHeading = ($value != '4') ? 'Download' : 'Order';
-        $orderUrl = ($value != '4') ? $downloadurl : url('my-order/'.$orderid);
-        $end = resolve(OrderController::class)->expiry((int) $orderid);
-        $end = $end ? Date::parse($end)->format('M d, Y') : '';
-
-        $replace = [
-            'orderHeading' => $orderHeading,
-            'name' => $user->first_name.' '.$user->last_name,
-            'serialkeyurl' => $myaccounturl,
-            'downloadurl' => $orderUrl,
-            'invoiceurl' => $invoiceurl,
-            'product' => $product->name,
-            'number' => $order->number,
-            'expiry' => $end,
-            'url' => resolve(OrderController::class)->renew((int) $orderid),
-            'knowledge_base' => $knowledgeBaseUrlFinal,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'reply_email' => $setting->company_email,
-            'licenseCode' => $licenseCode,
-        ];
-
-        $type = $template->type()->value('name') ?? '';
-        $mail = new PhpMailController;
-        $mail->SendEmail($setting->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
+        Notifier::send('order_confirmed', $user, [
+            'orders' => $rows->map(fn (array $row): string => '<tr>'.implode('', $row).'</tr>')->implode(''), // existing custom templates
+            'order_details' => '<table class="details"><thead><tr><th scope="col">'.e(__('message.product')).'</th>'
+                .'<th scope="col">'.e(__('message.order')).'</th></tr></thead><tbody>'.$orderDetails.'</tbody></table>',
+            'url' => url($orders->count() === 1 ? 'my-order/'.$orders->first()?->id : 'my-orders'),
+            'invoiceurl' => url('my-invoice/'.$invoice->id),
+            'number' => $invoice->number,
+            'knowledge_base' => $knowledgeBase
+                ? '<p>'.__('message.email_knowledge_base', ['url' => e($knowledgeBase)]).'</p>'
+                : '',
+        ]);
     }
 
-    public function invoiceUrl(int $orderid): UrlGenerator|string
+    public function invoiceUrl(int $orderid): string
     {
         $invoiceid = OrderInvoiceRelation::where('order_id', $orderid)->value('invoice_id');
 
@@ -304,47 +231,5 @@ class BaseOrderController extends ExtendedOrderController
         } catch (Exception $exception) {
             throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
         }
-    }
-
-    public function downloadUrl(string $userid, int $orderid): UrlGenerator|string
-    {
-        $invoiceId = OrderInvoiceRelation::where('order_id', $orderid)->value('invoice_id');
-        /** @var Invoice|null $invoice */
-        $invoice = Invoice::find($invoiceId);
-        $number = $invoice?->number;
-
-        return url('download/'.$userid.'/'.$number);
-    }
-
-    /**
-     * @return array<mixed>|Collection<int, array{product_id: int, option_group: string, option_name: string, key: mixed, value: mixed}>
-     */
-    public function formatConfigurableOptions(int $productId): Collection|array
-    {
-        // Retrieve the product ID and related plugin IDs in one query
-        $productIds = ProductPluginGroup::where('product_id', $productId)
-            ->pluck('plugin_id')
-            ->prepend($productId)
-            ->toArray();
-
-        // Fetch all products with related configurations in one query
-        $products = Product::with('configOptions.configOptionValues')
-            ->whereIn('id', $productIds)
-            ->get();
-
-        // Check if any products were found
-        if ($products->isEmpty()) {
-            return [];
-        }
-
-        // Format the configuration options
-        // @phpstan-ignore return.type
-        return $products->flatMap(fn ($product) => $product->configOptions->flatMap(fn ($configOption) => $configOption->configOptionValues->map(fn ($configOptionValue): array => [
-            'product_id' => $product->id,
-            'option_group' => $configOption->configGroup->config_group_name,
-            'option_name' => $configOption->config_option_name,
-            'key' => $configOptionValue->key,
-            'value' => $configOptionValue->value,
-        ])));
     }
 }

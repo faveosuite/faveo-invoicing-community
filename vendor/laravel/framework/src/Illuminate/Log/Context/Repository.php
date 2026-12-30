@@ -15,6 +15,11 @@ use Illuminate\Support\Traits\Macroable;
 use RuntimeException;
 use Throwable;
 
+use function array_key_exists;
+use function function_exists;
+use function in_array;
+use function is_array;
+
 class Repository
 {
     use Conditionable, Macroable, SerializesModels;
@@ -152,7 +157,7 @@ class Repository
      */
     public function pull($key, $default = null)
     {
-        return tap($this->get($key, $default), function () use ($key) {
+        return tap($this->get($key, $default), function () use ($key): void {
             $this->forget($key);
         });
     }
@@ -166,7 +171,7 @@ class Repository
      */
     public function pullHidden($key, $default = null)
     {
-        return tap($this->getHidden($key, $default), function () use ($key) {
+        return tap($this->getHidden($key, $default), function () use ($key): void {
             $this->forgetHidden($key);
         });
     }
@@ -262,7 +267,7 @@ class Repository
             return $this->get($key);
         }
 
-        return tap(value($value), function ($value) use ($key) {
+        return tap(value($value), function ($value) use ($key): void {
             $this->add($key, $value);
         });
     }
@@ -280,7 +285,7 @@ class Repository
             return $this->getHidden($key);
         }
 
-        return tap(value($value), function ($value) use ($key) {
+        return tap(value($value), function ($value) use ($key): void {
             $this->addHidden($key, $value);
         });
     }
@@ -380,7 +385,7 @@ class Repository
      */
     public function pop($key)
     {
-        if (! $this->isStackable($key) || ! count($this->data[$key])) {
+        if (! $this->isStackable($key) || empty($this->data[$key])) {
             throw new RuntimeException("Unable to pop value from context stack for key [{$key}].");
         }
 
@@ -420,7 +425,7 @@ class Repository
      */
     public function popHidden($key)
     {
-        if (! $this->isHiddenStackable($key) || ! count($this->hidden[$key])) {
+        if (! $this->isHiddenStackable($key) || empty($this->hidden[$key])) {
             throw new RuntimeException("Unable to pop value from hidden context stack for key [{$key}].");
         }
 
@@ -430,8 +435,6 @@ class Repository
     /**
      * Increment a context counter.
      *
-     * @param  string  $key
-     * @param  int  $amount
      * @return $this
      */
     public function increment(string $key, int $amount = 1)
@@ -447,8 +450,6 @@ class Repository
     /**
      * Decrement a context counter.
      *
-     * @param  string  $key
-     * @param  int  $amount
      * @return $this
      */
     public function decrement(string $key, int $amount = 1)
@@ -458,11 +459,6 @@ class Repository
 
     /**
      * Determine if the given value is in the given stack.
-     *
-     * @param  string  $key
-     * @param  mixed  $value
-     * @param  bool  $strict
-     * @return bool
      *
      * @throws \RuntimeException
      */
@@ -485,11 +481,6 @@ class Repository
 
     /**
      * Determine if the given value is in the given hidden stack.
-     *
-     * @param  string  $key
-     * @param  mixed  $value
-     * @param  bool  $strict
-     * @return bool
      *
      * @throws \RuntimeException
      */
@@ -607,7 +598,7 @@ class Repository
      * Handle unserialize exceptions using the given callback.
      *
      * @param  callable|null  $callback
-     * @return static
+     * @return $this
      */
     public function handleUnserializeExceptionsUsing($callback)
     {
@@ -666,7 +657,7 @@ class Repository
     {
         $unserialize = function ($value, $key, $hidden) {
             try {
-                return tap($this->getRestoredPropertyValue(unserialize($value)), function ($value) {
+                return tap($this->getRestoredPropertyValue(unserialize($value)), function ($value): void {
                     if ($value instanceof __PHP_Incomplete_Class) {
                         throw new RuntimeException('Value is incomplete class: '.json_encode($value));
                     }

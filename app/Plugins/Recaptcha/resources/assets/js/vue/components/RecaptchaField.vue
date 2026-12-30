@@ -173,7 +173,7 @@ defineExpose({
             :action="action"
         />
 
-        <div v-if="error" class="invalid-feedback d-block recaptcha-field__error">
+        <div v-if="error" class="invalid-feedback d-block recaptcha-field__error" role="alert">
             {{ error }}
         </div>
     </div>

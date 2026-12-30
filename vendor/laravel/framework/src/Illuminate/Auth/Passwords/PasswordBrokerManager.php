@@ -5,18 +5,14 @@ namespace Illuminate\Auth\Passwords;
 use Illuminate\Contracts\Auth\PasswordBrokerFactory as FactoryContract;
 use InvalidArgumentException;
 
+use function Illuminate\Support\enum_value;
+use function is_null;
+
 /**
  * @mixin \Illuminate\Contracts\Auth\PasswordBroker
  */
 class PasswordBrokerManager implements FactoryContract
 {
-    /**
-     * The application instance.
-     *
-     * @var \Illuminate\Contracts\Foundation\Application
-     */
-    protected $app;
-
     /**
      * The array of created "drivers".
      *
@@ -27,22 +23,21 @@ class PasswordBrokerManager implements FactoryContract
     /**
      * Create a new PasswordBroker manager instance.
      *
-     * @param  \Illuminate\Contracts\Foundation\Application  $app
+     * @param  \Illuminate\Contracts\Foundation\Application  $app  The application instance.
      */
-    public function __construct($app)
+    public function __construct(protected $app)
     {
-        $this->app = $app;
     }
 
     /**
      * Attempt to get the broker from the local cache.
      *
-     * @param  string|null  $name
+     * @param  \UnitEnum|string|null  $name
      * @return \Illuminate\Contracts\Auth\PasswordBroker
      */
     public function broker($name = null)
     {
-        $name = $name ?: $this->getDefaultDriver();
+        $name = enum_value($name) ?: $this->getDefaultDriver();
 
         return $this->brokers[$name] ?? ($this->brokers[$name] = $this->resolve($name));
     }
@@ -77,7 +72,6 @@ class PasswordBrokerManager implements FactoryContract
     /**
      * Create a token repository instance based on the given configuration.
      *
-     * @param  array  $config
      * @return \Illuminate\Auth\Passwords\TokenRepositoryInterface
      */
     protected function createTokenRepository(array $config)
@@ -132,12 +126,12 @@ class PasswordBrokerManager implements FactoryContract
     /**
      * Set the default password broker name.
      *
-     * @param  string  $name
+     * @param  \UnitEnum|string  $name
      * @return void
      */
     public function setDefaultDriver($name)
     {
-        $this->app['config']['auth.defaults.passwords'] = $name;
+        $this->app['config']['auth.defaults.passwords'] = enum_value($name);
     }
 
     /**

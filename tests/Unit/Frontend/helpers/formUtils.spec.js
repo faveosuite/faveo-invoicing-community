@@ -111,7 +111,7 @@ describe('validateForm', () => {
     it('calls scrollToFirstError (via nextTick) when validation fails', async () => {
         const querySpy = jest.spyOn(document, 'querySelector')
         await validateForm(nameSchema, { name: '', email: '' }, setErrors)
-        expect(querySpy).toHaveBeenCalledWith('.is-invalid')
+        expect(querySpy).toHaveBeenCalledWith(expect.stringContaining('.is-invalid'))
         querySpy.mockRestore()
     })
 

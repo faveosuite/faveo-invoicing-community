@@ -6,7 +6,6 @@ use App\ApiKey;
 use App\DefaultPage;
 use App\Demo_page;
 use App\Facades\Attach;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Front\ContactRequest;
 use App\Http\Requests\Front\PageRequest;
@@ -14,20 +13,20 @@ use App\Model\Common\Country;
 use App\Model\Common\Setting;
 use App\Model\Common\State;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\TemplateType;
 use App\Model\Front\FrontendPage;
-use App\Model\Payment\Plan;
-use App\Model\Product\Product;
+use App\Services\EmailLayout;
+use App\Services\Notifier;
 use App\Services\Seo\SeoFileGenerator;
 use App\Services\Seo\SeoTemplateFormatter;
-use Config;
 use DateTime;
 use Exception;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Validation\Rule;
 use Logger;
 use Throwable;
 
@@ -40,9 +39,6 @@ class PageController extends Controller
 
     public function __construct()
     {
-        $this->middleware(['auth', 'admin'], ['except' => ['postDemoReq', 'postContactUs', 'pageBySlug', 'contactUsInfo', 'showPage']]);
-        $this->middleware('recaptcha:contact')->only('postContactUs');
-        $this->middleware('recaptcha:demo')->only('postDemoReq');
         $page = new FrontendPage;
         $this->page = $page;
     }
@@ -87,7 +83,7 @@ class PageController extends Controller
 
             return successResponse('', $page);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -130,182 +126,66 @@ class PageController extends Controller
                 'recaptcha_key' => $apiKeys->nocaptcha_sitekey ?? null,
                 'msg91_status' => (bool) ($status->msg91_status ?? false),
             ]);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
     }
 
-    public function transform(string $type, string $data, array $trasform = []): string // @phpstan-ignore missingType.iterableValue
-    {
-        $config = Config::get('transform.'.$type);
-        $result = '';
-        $array = [];
-        foreach ($trasform as $trans) {
-            $array[] = $this->checkConfigKey($config, $trans);
-        }
-
-        $c = count($array);
-        for ($i = 0; $i < $c; $i++) {
-            $array1 = $this->keyArray($array[$i]);
-            $array2 = $this->valueArray($array[$i]);
-            $result .= str_replace($array1, $array2, $data);
-        }
-
-        return $result;
-    }
-
-    /** "free", the per-month text for an active product, else the price's own description. */
-    private function describePlanPrice(Product $product, mixed $price): string
-    {
-        if (is_null($price->add_price) || $price->add_price === '' || $price->add_price == 0) {
-            return 'free';
-        }
-
-        if ($product->status) {
-            return $price->no_of_agents
-                ? 'per month for <strong>'.$price->no_of_agents.' agent</strong>'
-                : 'per month';
-        }
-
-        return (string) $price->price_description;
-    }
-
-    /**
-     * @param  array<int>  $days  Plan lengths to describe: yearly by default, [30, 31] for the monthly plan.
-     */
-    public function getPriceDescription(int $productId, array $days = [365, 366]): string
-    {
-        try {
-            $product = Product::find($productId);
-            if (! $product instanceof Product) {
-                return '';
-            }
-
-            if ($product->add_to_contact == 1) {
-                return '';
-            }
-
-            $plans = Plan::where('product', $productId)
-                ->where('status', 1)
-                ->with('planPrice')
-                ->cursor();
-
-            foreach ($plans as $plan) {
-                $price = in_array($plan->days, $days) ? $plan->planPrice->first() : null;
-                if ($price) {
-                    return $this->describePlanPrice($product, $price);
-                }
-            }
-
-            if (! $product->status) {
-                $plan = $plans->first();
-                if ($plan && $plan->planPrice->isNotEmpty()) {
-                    return (string) $plan->planPrice->first()->price_description;
-                }
-            }
-
-            return '';
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            return '';
-        }
-    }
-
-    /**
-     * @param  array<mixed>  $transform
-     * @return mixed[]
-     */
-    public function checkConfigKey(mixed $config, array $transform): array
-    {
-        $result = [];
-        if ($config) {
-            foreach ($config as $key => $value) {
-                if (array_key_exists($key, $transform)) {
-                    $result[$value] = $transform[$key];
-                }
-            }
-        }
-
-        return $result;
-    }
-
-    /**
-     * @return mixed[]
-     */
-    public function keyArray(mixed $array): array
-    {
-        $result = [];
-        foreach ($array as $key => $value) {
-            $result[] = $key;
-        }
-
-        return $result;
-    }
-
-    /**
-     * @return mixed[]
-     */
-    public function valueArray(mixed $array): array
-    {
-        $result = [];
-        foreach ($array as $value) {
-            $result[] = $value;
-        }
-
-        return $result;
-    }
-
     public function postContactUs(ContactRequest $request): JsonResponse
     {
         try {
-            $contact = getContactData();
-
             $isSpam = $this->detectSpam($request->input('conmessage'));
 
             if ($isSpam) {
                 return errorResponse(__('message.spam_detected'));
             }
 
-            $set = new Setting;
-            $set = $set->findOrFail(1);
-
-            $template = TemplateType::getSelectedTemplate('contact_us');
-            if (! $template) {
-                throw new Exception('Template not found');
-            }
-            $replace = [
+            Notifier::send('contact_us', null, [
                 // Visitor text goes into an HTML email: escape it, and keep the message's line breaks.
                 'name' => e($request->input('conName')),
                 'email' => e($request->input('email')),
                 'message' => nl2br(e($request->input('conmessage'))),
                 'mobile' => e($request->input('country_code').' '.$request->input('Mobile')),
                 'ip_address' => $request->ip(),
-                'title' => $set->title,
                 'request_url' => e($this->formPageUrl($request)),
-                'contact' => $contact['contact'],
-                'logo' => $contact['logo'],
                 'reply_email' => $request->input('email'),
-
-            ];
-            $type = (string) ($template->type()->value('name') ?? '');
-
-            if (emailSendingStatus()) {
-                $mail = new PhpMailController;
-                $mail->SendEmail((string) $set->email, (string) $set->company_email, (string) $template->data, (string) $template->name, $type, $replace, $type);
-            }
+                'details' => $this->contactDetails($request, 'conName', 'email', 'Mobile'),
+            ]);
+            $this->acknowledge((string) $request->input('email'), (string) $request->input('conName'));
 
             return successResponse(__('message.message_sent_successfully_400'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
+        }
+    }
+
+    private function contactDetails(ContactRequest $request, string $name, string $email, string $phone): string
+    {
+        return EmailLayout::details([
+            __('message.name') => $request->input($name),
+            __('message.email') => $request->input($email),
+            __('message.mobile') => $request->filled($phone) ? trim($request->input('country_code').' '.$request->input($phone)) : null,
+            __('message.email_form_source') => $this->formPageUrl($request),
+        ]);
+    }
+
+    /** Confirms receipt with standard copy for the form, without echoing visitor input. */
+    private function acknowledge(string $email, string $name, bool $demo = false): void
+    {
+        if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Notifier::send('contact_received', $email, [
+                'name' => e($name),
+                'request_type' => e(__('message.'.($demo ? 'email_form_demo_request' : 'email_form_contact_message'))),
+                'guidance' => e(__('message.'.($demo ? 'email_form_demo_followup' : 'email_form_contact_followup'))),
+            ], ['to_name' => $name]);
         }
     }
 
@@ -358,54 +238,37 @@ class PageController extends Controller
     {
         $spamKeywords = ['viagra', 'casino', 'lottery', 'free money', 'enlargement', 'promotions'];
 
-        return array_any($spamKeywords, fn ($keyword): bool => stripos($text, (string) $keyword) !== false);
+        return array_any($spamKeywords, fn (string $keyword): bool => stripos($text, (string) $keyword) !== false);
     }
 
     public function postDemoReq(ContactRequest $request): JsonResponse
     {
         try {
-            $contact = getContactData();
             $isSpam = $this->detectSpam($request->input('demomessage'));
 
             if ($isSpam) {
                 return errorResponse(__('message.spam_detected'));
             }
 
-            $set = new Setting;
-            $set = $set->findOrFail(1);
-
-            $template = TemplateType::getSelectedTemplate('demo_request');
-            if (! $template) {
-                throw new Exception('Template not found');
-            }
-            $replace = [
+            Notifier::send('demo_request', null, [
                 // Visitor text goes into an HTML email: escape it, and keep the message's line breaks.
                 'name' => e($request->input('demoname')),
                 'email' => e($request->input('demoemail')),
                 'message' => nl2br(e($request->input('demomessage'))),
                 'mobile' => e($request->input('country_code').' '.$request->input('Mobile')),
                 'ip_address' => $request->ip(),
-                'title' => $set->title,
                 'request_url' => e($this->formPageUrl($request)),
-                'contact' => $contact['contact'],
-                'logo' => $contact['logo'],
                 'reply_email' => $request->input('demoemail'),
-
-            ];
-            $type = (string) ($template->type()->value('name') ?? '');
-            $product = $request->input('product') != 'online' ? $request->input('product') : 'our product ';
-            $templatename = (string) $template->name.' '.'for'.' '.$product;
-
-            if (emailSendingStatus()) {
-                $mail = new PhpMailController;
-                $mail->SendEmail((string) $set->email, (string) $set->company_email, (string) $template->data, $templatename, $type, $replace, $type);
-            }
+                'product' => e($request->input('product') != 'online' ? $request->input('product') : 'our product'),
+                'details' => $this->contactDetails($request, 'demoname', 'demoemail', 'Mobile'),
+            ]);
+            $this->acknowledge((string) $request->input('demoemail'), (string) $request->input('demoname'), demo: true);
 
             return successResponse(__('message.message_sent_successfully_400'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -414,19 +277,11 @@ class PageController extends Controller
     public function getPageSettings(): JsonResponse
     {
         $demo = Demo_page::first();
-        $defaultPageId = DefaultPage::value('page_id');
-
-        // page_id used to be written as 1 (instead of a real "nothing
-        // selected" value) whenever no custom page was picked, which
-        // collides with an actual page once one exists with id 1. Only
-        // report a default_page_id that still resolves to a real page.
-        if ($defaultPageId && ! FrontendPage::where('id', $defaultPageId)->exists()) {
-            $defaultPageId = null;
-        }
 
         return successResponse('', [
             'status' => $demo && (bool) $demo->status,
-            'default_page_id' => $defaultPageId,
+            'default_page_id' => DefaultPage::page()?->id,
+            'pages' => FrontendPage::openable()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -434,23 +289,19 @@ class PageController extends Controller
     {
         $request->validate([
             'status' => ['required', 'boolean'],
-            'default_page_id' => ['nullable', 'integer', 'exists:frontend_pages,id'],
+            'default_page_id' => ['nullable', 'integer', Rule::in(FrontendPage::openable()->pluck('id'))],
         ]);
 
         Demo_page::updateOrCreate([],
             ['status' => $request->boolean('status')]
         );
 
-        $defaultPageId = $request->input('default_page_id');
-        $defaultUrl = $defaultPageId
-            ? FrontendPage::where('id', $defaultPageId)->first(['url', 'type'])?->url
-            : url('my-invoices');
+        $page = FrontendPage::find($request->integer('default_page_id'));
 
-        DefaultPage::findOrFail(1)->update([
-            // 0 is never a real frontend_pages id, unlike 1 — safe sentinel
-            // for "no custom page selected, fall back to my-invoices".
-            'page_id' => $defaultPageId ?? 0,
-            'page_url' => $defaultUrl,
+        DefaultPage::updateOrCreate([], [
+            // 0 is never a real page id: "nothing picked, use My Invoices".
+            'page_id' => $page->id ?? 0,
+            'page_url' => $page?->link() ?? url('my-invoices'),
         ]);
 
         return successResponse(__('message.data_updated_successfully'));
@@ -488,7 +339,7 @@ class PageController extends Controller
     {
         $ids = $request->input('page_ids', []);
 
-        $defaultPageId = DefaultPage::value('page_id');
+        $defaultPageId = DefaultPage::page()?->id;
 
         if (empty($ids)) {
             return errorResponse(__('message.select-a-row'));
@@ -498,7 +349,7 @@ class PageController extends Controller
             return errorResponse(__('message.can-not-delete-default-page'));
         }
 
-        FrontendPage::whereIn('id', $ids)->where('id', '!=', $defaultPageId)->delete();
+        FrontendPage::whereIn('id', $ids)->delete();
 
         $this->regenerateSeoFiles();
 
@@ -508,34 +359,10 @@ class PageController extends Controller
     private function regenerateSeoFiles(): void
     {
         try {
-            app(SeoFileGenerator::class)->generateAll();
+            resolve(SeoFileGenerator::class)->generateAll();
         } catch (Throwable $throwable) {
             report($throwable);
         }
-    }
-
-    public function currencyFormatWithSpan(float|int $amount, string $currency, ?int $id = null): string
-    {
-        // number only
-        $formatted = currencyFormat($amount, $currency, includeSymbol: false);
-
-        // formatted with symbol (actual placement)
-        $withSymbol = currencyFormat($amount, $currency);
-
-        // extract symbol by removing number part
-        $symbol = trim(str_replace($formatted, '', $withSymbol));
-
-        // prepare span
-        $span = '<span class="price-unit"'.($id ? ' id="'.$id.'"' : '').'>'.$symbol.'</span>';
-
-        // rebuild keeping correct placement
-        if (str_starts_with((string) $withSymbol, $symbol)) {
-            // symbol is in front
-            return $span.$formatted;
-        }
-
-        // symbol at the end
-        return $formatted.$span;
     }
 
     public function createPage(PageRequest $request): JsonResponse
@@ -569,7 +396,7 @@ class PageController extends Controller
 
             return successResponse(__('message.saved-successfully'), $page);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -583,10 +410,10 @@ class PageController extends Controller
             $data['og_image'] = $page->og_image ? Attach::getUrlPath('images/'.$page->og_image) : null;
 
             return successResponse('', $data);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -622,10 +449,10 @@ class PageController extends Controller
             $this->regenerateSeoFiles();
 
             return successResponse(__('message.updated-successfully'), $page);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Throwable $throwable) {
-            \Logger::exception($throwable);
+            Logger::exception($throwable);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }

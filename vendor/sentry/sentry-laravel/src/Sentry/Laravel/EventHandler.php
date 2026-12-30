@@ -17,6 +17,8 @@ use Laravel\Octane\Events as Octane;
 use Laravel\Sanctum\Events as Sanctum;
 use RuntimeException;
 use Sentry\Breadcrumb;
+use Sentry\DataCollection\DatabaseDataCollector;
+use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\Laravel\Tracing\Middleware;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
@@ -26,7 +28,7 @@ class EventHandler
     /**
      * Map event handlers to events.
      *
-     * @var array
+     * @var array<class-string, string>
      */
     protected static $eventHandlerMap = [
         LogEvents\MessageLogged::class => 'messageLogged',
@@ -47,7 +49,7 @@ class EventHandler
     /**
      * Map Octane event handlers to events.
      *
-     * @var array
+     * @var array<class-string, string>
      */
     protected static $octaneEventHandlerMap = [
         Octane\RequestReceived::class => 'octaneRequestReceived',
@@ -135,6 +137,11 @@ class EventHandler
     public function subscribe(Dispatcher $dispatcher): void
     {
         foreach (static::$eventHandlerMap as $eventName => $handler) {
+            // Some database drivers only do extra work when there is a listener for this event
+            if ($eventName === DatabaseEvents\QueryExecuted::class && !$this->recordSqlQueries) {
+                continue;
+            }
+
             $dispatcher->listen($eventName, [$this, $handler]);
         }
     }
@@ -162,8 +169,10 @@ class EventHandler
     /**
      * Pass through the event and capture any errors.
      *
-     * @param string $method
-     * @param array  $arguments
+     * @param string       $method
+     * @param array<mixed> $arguments
+     *
+     * @return void
      */
     public function __call(string $method, array $arguments)
     {
@@ -216,9 +225,14 @@ class EventHandler
             $data['executionTimeMs'] = $query->time;
         }
 
-        if ($this->recordSqlBindings) {
+        $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
+
+        // The data collection options replace the `sql_bindings` option
+        if ($this->recordSqlBindings && $policy->isLegacyMode()) {
             $data['bindings'] = $query->bindings;
         }
+
+        $data += DatabaseDataCollector::collectQueryData($policy, $query->bindings);
 
         Integration::addBreadcrumb(new Breadcrumb(
             Breadcrumb::LEVEL_INFO,

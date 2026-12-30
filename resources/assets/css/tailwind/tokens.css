@@ -1,0 +1,248 @@
+/* ── Design tokens ──
+ *
+ * The palette lives in @theme, which is the only block Tailwind v4 generates
+ * utilities from. That is what makes `bg-surface`, `text-ink-1`, `border-rule`
+ * exist as real classes. Before this, the palette sat in a plain :root block,
+ * so no colour utility was ever generated from it - which is why the codebase
+ * hard-codes ~260 distinct hex values in arbitrary utilities, and why
+ * refine.css and dark.css each carry a hand-written layer whose only job is to
+ * translate those hexes back to these tokens by selector.
+ *
+ * Plain @theme, never `@theme inline`: inline bakes the value into every
+ * utility, and a [data-theme="dark"] override would then have nothing to
+ * change. Utilities compile to var(--color-*), so re-declaring those names
+ * under a selector re-themes every one of them at once.
+ *
+ * The legacy --c-* names are kept as aliases, because refine.css, dark.css,
+ * color-scheme.css, sidebar/topnav and a number of components all reference
+ * them. They resolve through the same vars, so both spellings stay in step and
+ * the migration can happen file by file rather than in one sweep.
+ */
+@theme {
+  /* native system UI stack (user call 2026-07-28) — no webfont */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, 'Helvetica Neue', sans-serif;
+
+  /* grounds */
+  --color-page:       #F3F5F6;
+  --color-surface:    #ffffff;
+  --color-raised:     #ffffff;
+  --color-hover:      #f1f5f9;
+  --color-active:     #cfcfcf;
+  --color-nav-active: #c5cdd3b3;
+  /* 🔴 The sidebar's OWN hover, not --color-hover. That one is #f1f5f9, tuned for hovering
+     something on a white --color-surface; the sidebar sits on --color-page (#F3F5F6), against
+     which it differs by (-2, 0, +3) per channel -- the rule fires and you cannot see it
+     (user, 2026-10-22: "in sidebar add hovering effect").
+
+     WHITE, and deliberately not a darker grey (user: "show some white bg on hvoer"): the row
+     lifts off the page ground toward --color-surface rather than sinking toward the active
+     grey, so hover and active stay told apart by direction as well as by amount --
+     ground #F3F5F6, hover #ffffff, active ~#d3d9de. */
+  --color-nav-hover:  #ffffff;
+  /* The client panel's footer band -- the CMS widget columns and the copyright bar
+     share it (user, 2026-09-24, sampled #e9eff4 off the reference). A token and not
+     an arbitrary hex because an arbitrary hex has no entry in the dark block and
+     would paint a near-white band across the bottom of every dark page. It sits one
+     step BELOW --color-page, which is the relationship the reference draws: content
+     ground, then a recessed foot. */
+  --color-footer:     #e9eff4;
+
+  /* Freshdesk-style navy neutrals (2026-07-28 refine pass) */
+  --color-rule:       #cfd7df;
+  --color-rule-soft:  #ebeff3;
+  --color-ink-1:      #12344d;
+  --color-ink-2:      #475867;
+  --color-ink-3:      #485a68;
+  --color-ink-4:      #94a3b1;
+
+  /* Placeholder text. `#9ca3af` is the hex the house input already uses --
+     TextField.vue's `baseInputClass` (`placeholder:text-[#9ca3af]`) and
+     `.vs__search::placeholder` in components.css. It is a token because the mini
+     TinyMCE fields stand a real element in for the pseudo-element
+     (`.tinymce-placeholder-overlay`, built in JS with inline styles that beat any
+     dark.css selector), so a raw hex there could never be re-themed.
+
+     ⚠️ Was #9ca3af (2.53:1 on white). Placeholder text counts as text for WCAG 1.4.3, which asks
+     4.5:1; #5f6f84 is 5.1:1 on white and 4.7:1 on the page grey the top-bar search sits on
+     (QA 2026-11-04; #64748b would have been 4.35:1 there). Fields that still carry the old hex
+     directly (TextField's baseInputClass, `.vs__search::placeholder`) are not on the token yet. */
+  --color-placeholder: #5f6f84;
+
+  /*
+     🔵 2026-09-15: ONE brand colour across all panels.
+     It was the Freshdesk deep blue #2c5cc5 (user call 2026-07-28); the client panel had
+     already moved to the logo colour on 2026-09-11, and the user asked for admin and agent
+     to follow ("in all 3 panels i want to use this #3da6d7 for #2c5cc5").
+
+     🔴 `--color-brand-hover` had to move WITH it. It was #2450a8, a darker shade of the OLD
+     brand, so replacing only #2c5cc5 left every brand button reverting to deep blue ON HOVER
+     -- which is exactly how the user caught it. #2d8fb8 is the darker shade the rest of the
+     system already pairs with #3da6d7 (286 uses of it against 65 of #2d96c7).
+  */
+  --color-brand:       #3da6d7;
+  --color-brand-hover: #2d8fb8;
+
+
+  /* Tinted callout ground — a settings row that carries its own explanation and
+     switch, rather than a bare field. Tokens rather than arbitrary hexes so the
+     dark block below re-themes them and dark.css needs no entry. */
+  --color-brand-tint:      #eef2fc;
+  --color-brand-tint-rule: #d8e2f8;
+
+  /* Pass / warn / fail states plus a light-blue brand wash (pre-update checks, backup and update-progress
+     screens). Named state-* rather than success/danger because those names are Bootstrap's and are still
+     used by legacy markup. Each state has a solid colour, a pale ground, a rule and a readable text ink,
+     and the dark block below re-declares all of them, so no screen needs its own dark override. */
+  --color-state-ok:        #16a34a;
+  --color-state-ok-bg:     #f0fdf4;
+  --color-state-ok-rule:   #bbf7d0;
+  --color-state-ok-ink:    #166534;
+  --color-state-warn:      #d97706;
+  --color-state-warn-bg:   #fffbeb;
+  --color-state-warn-rule: #fde68a;
+  --color-state-warn-ink:  #92400e;
+  --color-state-bad:       #dc2626;
+  --color-state-bad-bg:    #fef2f2;
+  --color-state-bad-rule:  #fecaca;
+  --color-state-bad-ink:   #b91c1c;
+  --color-brand-soft:      #e6f4fb;
+  --color-brand-soft-rule: #bfe0f1;
+  /* Finished steps in a stepper (installer, update flow): the deep navy-blue of the installer's tick circles */
+  --color-step-done:       #1c5f85;
+
+  /* ── Client panel: the five colours an admin sets in Settings > Company ──
+   *
+   * These are the ONLY palette entries in this file whose value is chosen by the
+   * customer rather than by us. They live on system_portal, are served to the SPA
+   * by ClientLayoutController, and the client layout re-declares the raw
+   * --portal-* properties on :root from those saved values. The fallbacks below
+   * are PortalBranding.vue's own "use default" values, so an unset column and a
+   * defaulted one render identically -- and any other panel that happens to
+   * compile one of these utilities still gets a sane colour.
+   *
+   * A saved value only reaches those :root declarations through portalColor()
+   * (app/Http/helpers.php), which drops anything that is not a hex. Without it a
+   * column holding the string "null" -- which upgraded installs do hold -- printed
+   * `--portal-btn-fg: null;`, an invalid declaration, and the var() below fell
+   * through to nothing rather than to the fallback. A var() fallback only covers an
+   * UNSET property, never one set to garbage.
+   *
+   * Because this is plain @theme, the utilities compile to var(--color-portal-*),
+   * which resolves at use time -- so the layout's :root block re-themes every one
+   * of them at once. @theme inline would bake the fallback in and break that,
+   * exactly as it would break the dark block below.
+   *
+   * These replace ~311 inline :style bindings across the client tree, which is
+   * why no component should read layout.portal.client_*_color for styling again.
+   */
+  /* ⚠️ The stock fallbacks are the shipped logo's colour. Sampled straight off the shipped wordmark --
+     public/images/company/logo.png and this install's uploaded copy are both one flat
+     ink, #3da6d7, 19,153 px of it and nothing else. It is also exactly the hex the
+     Figma's hero band is drawn in, so the design was built on the logo colour all
+     along.
+
+     Two earlier answers to the same question, for anyone reading the history: P2 set
+     these to the then-house brand #2c5cc5 (wrong -- the client panel's primary belongs to
+     the customer, not to our brand), then they went to #009aba/#00c0ef, the
+     AdminLTE-era stock pair, which reads visibly greener than the logo.
+
+     All three primaries are the SAME value: one primary colour, no lighter rim on the
+     buttons (the #00c0ef border the AdminLTE theme used was the other thing that made
+     the panel look off-brand). --color-portal-input stays a neutral grey -- it is an
+     input rule, not a primary.
+
+     ⭐ These values must agree in FIVE places: here, portalColorDefaults() in
+     app/Http/helpers.php (which is where spa.blade.php and licenseError.blade.php get
+     theirs now -- they used to carry their own `?:` literals), PortalBranding.vue's
+     "is this the default?" test AND its submit, the hex in auth/register.blade.php,
+     and EmailActivation.vue's loader fallback. PortalColorHelperTest pins the PHP
+     copy, so a change there fails a test; the rest are on you. A customer who HAS set
+     colours still wins -- these are only fallbacks. */
+  --color-portal-header:     var(--portal-header,     #3da6d7);
+  --color-portal-btn:        var(--portal-btn,        #3da6d7);
+  --color-portal-btn-border: var(--portal-btn-border, #3da6d7);
+  --color-portal-btn-fg:     var(--portal-btn-fg,     #ffffff);
+  --color-portal-input:      var(--portal-input,      #d2d6de);
+
+  /* The customer's colour at 20%, for a CHIP that has to read on either ground.
+     --color-portal-tint is 8% and mixed for white: on the panel's own page ground
+     (#f3f5f6) it lands 6 values away and disappears, which cost two rounds on the
+     reports page's count badge (2026-09-24). 20% sits 27 off the page ground and 39
+     off white, so one value works on both. */
+  --color-portal-chip: color-mix(in srgb, var(--color-portal-header) 20%, var(--color-surface));
+
+  /* A pale ground in the CUSTOMER's colour, for surfaces that need to read as
+     "theirs" rather than as ours -- the auth screen's pitch panel is the one today.
+     It used --color-brand-tint, which is #eef2fc: the house BLUE tint, sitting
+     beside teal portal buttons here and beside an orange pair on an install that
+     configures orange.
+
+     8% is the same ratio --color-brand-tint has against --color-brand (#eef2fc is
+     #2c5cc5 at ~8% over white -- the brand was that hex when this was measured), so the
+     panel keeps exactly the weight it had.
+     Mixed in srgb, not oklab: at this lightness srgb reproduces the existing hex,
+     while oklab drifts a few points warmer. */
+  --color-portal-tint: color-mix(in srgb, var(--color-portal-header) 8%, var(--color-surface));
+}
+
+/* Legacy spellings. Aliases, not copies: they follow the dark override below. */
+:root {
+  --c-page:       var(--color-page);
+  --c-surface:    var(--color-surface);
+  --c-raised:     var(--color-raised);
+  --c-hover:      var(--color-hover);
+  --c-active:     var(--color-active);
+  --c-nav-active: var(--color-nav-active);
+  --c-nav-hover:  var(--color-nav-hover);
+  --c-border:     var(--color-rule);
+  --c-border-lt:  var(--color-rule-soft);
+  --c-text-1:     var(--color-ink-1);
+  --c-text-2:     var(--color-ink-2);
+  --c-text-3:     var(--color-ink-3);
+  --c-text-4:     var(--color-ink-4);
+  --c-brand:      var(--color-brand);
+  --c-brand-hov:  var(--color-brand-hover);
+}
+
+/* One block re-themes every token-backed utility, and the --c-* aliases with
+   them, because var() resolves where it is used and not where it is declared. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-page:       #1a1d23;
+  --color-surface:    #23272f;
+  --color-raised:     #2a2f3d;
+  --color-hover:      #2e3442;
+  --color-active:     #3a4155;
+  --color-nav-active: #3a4155;
+  /* dark already had the separation light lacked: #2e3442 on a #1a1d23 ground */
+  --color-nav-hover:  #2e3442;
+  /* recessed the same way it is in light: one step darker than --color-page */
+  --color-footer:     #14171c;
+  --color-rule:       #3a4155;
+  --color-rule-soft:  #2e3442;
+  --color-ink-1:      #e2e8f0;
+  --color-ink-2:      #a8b4c0;
+  --color-ink-3:      #90a0b2;
+  --color-ink-4:      #4a5568;
+  /* matches what dark.css already does to native placeholders (`--c-text-2`) */
+  --color-placeholder: #a8b4c0;
+  --color-brand:      #6d9aef;
+  --color-brand-hover: #83abf2;
+  --color-brand-tint:      #232b3d;
+  --color-brand-tint-rule: #333f5a;
+  --color-state-ok:        #4ade80;
+  --color-state-ok-bg:     #16281e;
+  --color-state-ok-rule:   #24472f;
+  --color-state-ok-ink:    #86efac;
+  --color-state-warn:      #fbbf24;
+  --color-state-warn-bg:   #2d2615;
+  --color-state-warn-rule: #5c4a1a;
+  --color-state-warn-ink:  #fcd34d;
+  --color-state-bad:       #f87171;
+  --color-state-bad-bg:    #321b1e;
+  --color-state-bad-rule:  #5c2a2f;
+  --color-state-bad-ink:   #fca5a5;
+  --color-brand-soft:      #1f3340;
+  --color-brand-soft-rule: #2e4a5c;
+  --color-step-done:       #3d8bb5;
+}

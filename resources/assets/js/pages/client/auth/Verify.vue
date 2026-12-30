@@ -1,106 +1,84 @@
 <template>
-    <div class="container-fluid">
-        <div class="row justify-content-center">
-            <div class="col-12 col-sm-11 col-md-10 col-lg-9 col-xl-8 mt-3 mb-2">
-                <div class="card border-0 rounded-3">
-                    <div class="card-body p-4 p-md-5">
+    <div>
+        <div v-if="loading" class="flex justify-center py-3"><loader /></div>
 
-                        <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
+        <template v-else>
+            <StepProgress v-if="steps.length > 1" class="mb-8 max-w-[18rem]" :steps="progressSteps" :label="__('message.verify_account')" />
 
-                        <template v-else>
-                            <!-- Step progress -->
-                            <div class="d-flex justify-content-center align-items-start mb-4">
-                                <template v-for="(s, i) in progressSteps" :key="i">
-                                    <!-- connector -->
-                                    <div v-if="i > 0" class="flex-grow-1 border-top border-2 mt-4 step-connector"
-                                         :class="(s.done || s.active) ? 'border-primary' : ''"></div>
+            <!-- OTP entry -->
+            <form v-if="current" @submit.prevent="verify" novalidate>
+                <h1 class="m-0 text-2xl font-bold leading-tight text-ink-1">
+                    {{ current.type === 'mobile' ? __('message.verify_mobile') : __('message.verify_email') }}
+                </h1>
+                <!-- Where the code went, masked (the user may have typed it wrong). -->
+                <p class="m-0 mb-6 mt-1 text-[16px] text-ink-3">
+                    {{ sentTo[0] }}<span class="whitespace-nowrap font-medium text-ink-1" dir="ltr">{{ maskedTarget }}</span>{{ sentTo[1] }}
+                    <template v-if="current.type === 'email'">{{ __('message.otp_check_spam') }}</template>
+                </p>
 
-                                    <div class="text-center px-2 step-item" :aria-current="s.active ? 'step' : undefined">
-                                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center mb-2 step-circle"
-                                              :class="(s.done || s.active) ? 'bg-primary text-white' : 'bg-light text-muted border'">
-                                            <i class="fas fa-lg" :class="s.icon" aria-hidden="true"></i>
-                                        </span>
-                                        <div class="fw-semibold"
-                                             :class="(s.done || s.active) ? 'text-primary' : 'text-muted'">
-                                            {{ s.label }}
-                                        </div>
-                                    </div>
-                                </template>
-                            </div>
+                <OtpInput :label="__('message.verification_code')" :model-value="form.otp" :error="errors.otp"
+                          :disabled="locked" @update:modelValue="onOtpInput" />
 
-                            <!-- OTP entry -->
-                            <form v-if="current" @submit.prevent="verify" novalidate>
-                                <ClientField name="otp" type="text" :label="__('message.enter_code')" required
-                                             :autocomplete="'one-time-code'" inputmode="numeric" :spellcheck="false"
-                                             digits-only :maxlength="6"
-                                             :placeholder="__('message.otp_placeholder')"
-                                             :model-value="form.otp" :error="errors.otp"
-                                             @update:modelValue="onOtpInput" />
+                <RecaptchaField ref="captchaRef" :action="captchaAction" class="mb-4" />
 
-                                <p class="text-muted mt-3 mb-4">
-                                    {{ current.type === 'mobile' ? __('message.otp_description') : __('message.email_otp_description') }}
-                                </p>
+                <button type="submit" class="client-auth-btn" :disabled="saving || redirecting || locked">
+                    <i v-if="saving || redirecting" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+                    {{ (saving || redirecting) ? __('message.verifying') : __('message.verify') }}
+                </button>
 
-                                <!-- Captcha full-width above, so Resend (left) and Verify (right) share one row. -->
-                                <div class="row align-items-center g-2">
-                                    <div class="col-12 mb-2">
-                                        <RecaptchaField ref="captchaRef" :action="captchaAction" />
-                                    </div>
-                                    <div class="col-6">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <button type="button"
-                                                    class="btn btn-link text-primary text-decoration-none fw-semibold p-0"
-                                                    :disabled="cooldown > 0 || locked" @click="resend('text')">
-                                                <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>{{ __('message.resend_otp') }}
-                                            </button>
-                                            <span v-if="cooldown > 0" class="text-muted fw-semibold">
-                                                {{ String(cooldown).padStart(2, '0') }}s
-                                            </span>
-                                        </div>
-                                        <button v-if="current.type === 'mobile'" type="button"
-                                                class="btn btn-link text-primary text-decoration-none fw-semibold p-0 mt-1"
-                                                :disabled="cooldown > 0 || locked" @click="resend('voice')">
-                                            <i class="fas fa-phone-alt me-1" aria-hidden="true"></i>{{ __('message.otp_call') }}
-                                        </button>
-                                    </div>
-                                    <div class="col-6 text-end">
-                                        <button type="submit" class="btn btn-primary btn-lg" :disabled="saving || redirecting || locked">
-                                            <i v-if="saving || redirecting" class="fas fa-circle-notch fa-spin me-1" aria-hidden="true"></i>
-                                            {{ (saving || redirecting) ? __('message.verifying') : __('message.verify') }}
-                                        </button>
-                                    </div>
-                                </div>
-                            </form>
-
-                            <div class="mt-3 text-2">
-                                {{ __('message.trouble_logging_in') }}
-                                <a :href="`${baseUrl}/contact-us`" class="text-decoration-none" target="_blank">
-                                    {{ __('message.click_here') }}
-                                </a>
-                            </div>
+                <!-- Resend: one muted line while waiting; once allowed, the question and its actions on one line -->
+                <!-- Live region announces only when resending becomes possible, not each tick -->
+                <p class="m-0 mt-6 text-center text-[13px] text-ink-2">
+                    <span class="sr-only" aria-live="polite">{{ cooldown > 0 ? '' : __('message.didnt_get_code') }}</span>
+                    <span v-if="cooldown > 0" class="inline-flex items-center gap-1 text-ink-3 tabular-nums">
+                        <i class="far fa-clock" aria-hidden="true"></i>{{ __('message.resend_code_in', { time: countdown }) }}
+                    </span>
+                    <span v-else class="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                        <span class="text-ink-3">{{ __('message.didnt_get_code') }}</span>
+                        <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-portal-header hover:underline"
+                                :disabled="locked" @click="resend('text')">{{ __('message.resend_code') }}</button>
+                        <template v-if="current.type === 'mobile'">
+                            <span class="text-ink-3">{{ __('message.or') }}</span>
+                            <button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-medium text-portal-header hover:underline"
+                                    :disabled="locked" @click="resend('voice')">
+                                <i class="fas fa-phone-alt me-1" aria-hidden="true"></i>{{ __('message.otp_call') }}
+                            </button>
                         </template>
+                    </span>
+                </p>
+            </form>
 
-                    </div>
-                </div>
+            <!-- Closing row: leave, or get help -->
+            <div class="mt-6 flex flex-wrap items-center justify-center gap-2 text-[13px]">
+                <a :href="`${baseUrl}/login`" class="text-ink-3 no-underline hover:text-ink-1">{{ __('message.back_to_login') }}</a>
+                <span class="h-4 w-px bg-rule" aria-hidden="true"></span>
+                <span>
+                    {{ __('message.need_help') }}
+                    <a :href="`${baseUrl}/contact-us`" class="font-medium text-portal-header no-underline hover:underline" target="_blank" rel="noopener noreferrer">
+                        {{ __('message.contact_support') }}
+                    </a>
+                </span>
             </div>
-        </div>
+        </template>
     </div>
 </template>
 
 <script setup>
 import { reactive, ref, computed, onMounted, watch } from 'vue'
+import StepProgress from '@/themes/client/components/ui/StepProgress.vue'
 import { useForm } from 'vee-validate'
 import { validateForm } from '@/helpers/formUtils.js'
 import http from '@/plugins/axios'
 import { __ } from '@/plugins/i18n'
-import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
+import { errorHandler } from '@/helpers/responseHandler.js'
 import { otpSchema } from '@/validations/client/authSchemas.js'
 import { RecaptchaField } from '@recaptcha'
+import OtpInput from './partials/OtpInput.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { useCooldown } from '@/core/composables/useCooldown'
 
 const COMPONENT = 'client-page'
-const COOLDOWN  = 120
+const COOLDOWN  = 60 // fallback only; the server sends retry_after
 const baseUrl = useBaseUrl()
 
 const { errors, setErrors, setFieldError } = useForm()
@@ -118,17 +96,33 @@ const { cooldown, start: startCooldown, stop: stopCooldown } = useCooldown(COOLD
 
 const current = computed(() => steps.value[stepIndex.value] ?? null)
 
-// Steps for the progress bar: each pending verification + a final "all set".
-const progressSteps = computed(() => {
-    const list = steps.value.map((s, i) => ({
-        label:  s.type === 'mobile' ? __('message.verify_mobile') : __('message.verify_email'),
-        icon:   s.type === 'mobile' ? 'fa-mobile-alt' : 'fa-envelope',
+// "jo•••@gmail.com" / "•••• 3210": enough to recognise, not enough to leak.
+const maskedTarget = computed(() => {
+    const t = String(current.value?.target ?? '')
+    if (current.value?.type === 'email') {
+        const [user, domain] = t.split('@')
+        return domain ? `${user.slice(0, 2)}•••@${domain}` : t
+    }
+    return t.length > 4 ? `•••• ${t.slice(-4)}` : t
+})
+
+// "Enter the 6-digit code we sent to " + [destination] + "." — split around it so it can be bold.
+const sentTo = computed(() => __('message.otp_enter_code_sent_to', { destination: '\u0000' }).split('\u0000'))
+
+// Progress: each required channel, then a final "Complete" step (reached once all are verified).
+const progressSteps = computed(() => [
+    ...steps.value.map((s, i) => ({
+        key:    s.type,
+        icon:   s.type === 'mobile' ? 'fas fa-mobile-alt' : 'far fa-envelope',
+        label:  s.type === 'mobile' ? __('message.mobile') : __('message.email'),
         done:   i < stepIndex.value,
         active: i === stepIndex.value,
-    }))
-    list.push({ label: __('message.all_set'), icon: 'fa-check', done: false, active: false })
-    return list
-})
+    })),
+    { key: 'complete', icon: 'fas fa-flag-checkered', label: __('message.complete'), done: redirecting.value, active: false },
+])
+
+// Resend cooldown as m:ss.
+const countdown = computed(() => `${Math.floor(cooldown.value / 60)}:${String(cooldown.value % 60).padStart(2, '0')}`)
 
 onMounted(async () => {
     try {
@@ -143,20 +137,21 @@ onMounted(async () => {
 
         eid.value = data.eid ?? ''
 
-        const pending = []
-        if (!data.isMobileVerified) pending.push({ type: 'mobile', target: data.mobile })
-        if (!data.isEmailVerified)  pending.push({ type: 'email',  target: data.email })
+        // Every required channel, so progress survives a reload (a verified one shows as done).
+        const all = []
+        if (data.mobileRequired ?? !data.isMobileVerified) all.push({ type: 'mobile', target: data.mobile, done: !!data.isMobileVerified })
+        if (data.emailRequired ?? !data.isEmailVerified)   all.push({ type: 'email',  target: data.email,  done: !!data.isEmailVerified })
 
-        // Honour the configured ordering preference (email-first vs mobile-first).
-        if (data.verification_preference === 'email') {
-            pending.sort((a, _b) => (a.type === 'email' ? -1 : 1))
-        } else {
-            pending.sort((a, _b) => (a.type === 'mobile' ? -1 : 1))
-        }
+        // Configured preference (email-first vs mobile-first), then verified ones first so the
+        // active step is always the first not-done one.
+        const first = data.verification_preference === 'email' ? 'email' : 'mobile'
+        all.sort((a, b) => (a.type === first ? -1 : 1) - (b.type === first ? -1 : 1))
+        all.sort((a, b) => b.done - a.done)
 
-        steps.value = pending
+        steps.value = all
+        stepIndex.value = all.findIndex(s => !s.done)
 
-        if (!pending.length) {
+        if (stepIndex.value === -1) {
             globalThis.location.href = `${baseUrl}/login`
             return
         }
@@ -189,26 +184,39 @@ function onOtpInput(value) {
 // Send the OTP for the active step (initial send / on step change).
 async function sendInitial() {
     const url = current.value.type === 'mobile' ? `${baseUrl}/otp/send` : `${baseUrl}/send-email`
+    // Countdown starts right away (sending the mail/SMS can take a few seconds),
+    // then follows the server's exact retry_after; cleared if the send fails.
+    startCooldown(COOLDOWN)
     try {
-        await http.post(url, { eid: eid.value })
-        startCooldown()
+        const res = await http.post(url, { eid: eid.value })
+        startCooldown(res.data?.data?.retry_after ?? COOLDOWN)
     } catch (e) {
-        onError(e)
+        // A code went out recently (e.g. page reloaded): just show the remaining wait.
+        if (!waitFromServer(e)) { stopCooldown(); onError(e) }
     }
+}
+
+// 429 with retry_after = the server's resend wait; returns true when handled.
+function waitFromServer(e) {
+    const seconds = e?.response?.status === 429 ? e.response.data?.data?.retry_after : null
+    if (!seconds) return false
+    startCooldown(seconds)
+    return true
 }
 
 async function resend(type) {
     if (cooldown.value > 0) return
+    startCooldown(COOLDOWN) // immediate feedback; corrected from the server below
     try {
         const res = await http.post(`/resend_otp`, {
             eid: eid.value,
-            default_type: current.value.type,
-            type: current.value.type === 'mobile' ? type : null,
+            channel: current.value.type,                              // email | mobile
+            method: current.value.type === 'mobile' ? type : null,    // text | voice (mobile only)
         })
-        successHandler(res, COMPONENT)
-        startCooldown()
+        startCooldown(res.data?.data?.retry_after ?? COOLDOWN)
     } catch (e) {
-        onError(e)
+        if (waitFromServer(e)) errorHandler(e, COMPONENT) // show "Please wait N seconds…" too
+        else { stopCooldown(); onError(e) }
     }
 }
 
@@ -251,11 +259,3 @@ async function verify() {
     }
 }
 </script>
-
-<style scoped>
-/* Only the fixed dimensions Bootstrap can't express as utilities — everything
-   else (colours, layout, icons) uses Porto/Bootstrap classes. */
-.step-circle    { width: 50px; height: 50px; }
-.step-item      { min-width: 96px; }
-.step-connector { max-width: 90px; }
-</style>

@@ -40,6 +40,12 @@ describe('InvoiceTableActions.vue', () => {
         expect(editLink).toBeFalsy()
     })
 
+    it('offers a payment on unpaid invoices only', () => {
+        const links = (props) => mountComponent({ userId: 3, ...props }).findAll('router-link-stub').map(l => l.attributes('to'))
+        expect(links({ isPaid: false })).toContain('/users/3/payments/create?invoice=42')
+        expect(links({ isPaid: true })).toEqual(['/invoices/42'])
+    })
+
     it('does not show delete button when showDelete is false (default), but shows execute button', () => {
         expect(wrapper.find('button.btn').exists()).toBe(true) // execute button
         expect(wrapper.find('.btn-light').exists()).toBe(true)  // execute button

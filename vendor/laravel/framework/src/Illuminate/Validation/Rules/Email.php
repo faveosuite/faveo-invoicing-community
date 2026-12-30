@@ -11,6 +11,10 @@ use Illuminate\Support\Traits\Conditionable;
 use Illuminate\Support\Traits\Macroable;
 use InvalidArgumentException;
 
+use function call_user_func;
+use function is_callable;
+use function is_null;
+
 class Email implements Rule, DataAwareRule, ValidatorAwareRule
 {
     use Conditionable, Macroable;
@@ -63,9 +67,7 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule
      * If no arguments are passed, the default email rule configuration will be returned.
      *
      * @param  static|callable|null  $callback
-     * @return static|void
-     *
-     * @phpstan-return ($callback is null ? static : ($callback is callable ? void : ($callback is static ? void : never)))
+     * @return ($callback is null ? static : void)
      *
      * @throws \InvalidArgumentException
      */
@@ -99,7 +101,6 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule
     /**
      * Ensure that the email is an RFC compliant email address.
      *
-     * @param  bool  $strict
      * @return $this
      */
     public function rfcCompliant(bool $strict = false)
@@ -152,7 +153,6 @@ class Email implements Rule, DataAwareRule, ValidatorAwareRule
     /**
      * Ensure the email address is valid using PHP's native email validation functions.
      *
-     * @param  bool  $allowUnicode
      * @return $this
      */
     public function withNativeValidation(bool $allowUnicode = false)

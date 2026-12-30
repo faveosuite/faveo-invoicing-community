@@ -24,6 +24,11 @@ describe('ProductGroupIndex.vue', () => {
         })
     })
 
+    it('each group row links to its edit page only (no pricing comparison)', () => {
+        const links = wrapper.vm.$.setupState.tableOptions.templates.action(null, { id: 14 }).children
+        expect(links.map(l => l.props.to)).toEqual(['/products/groups/14/edit'])
+    })
+
     it('is a vue instance', () => {
         expect(wrapper.exists()).toBeTruthy()
     })

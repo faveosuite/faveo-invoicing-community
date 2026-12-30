@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers\Front\Cart;
 
+use App\Services\Payment\PaymentService;
 use App\Http\Controllers\Common\SettingsController;
-use App\Http\Controllers\Order\InvoiceController;
+use App\Http\Controllers\Front\ClientController;
 use App\Model\Cart\Cart;
 use App\Model\Cart\CartItem;
 use App\Model\Common\StatusSetting;
@@ -22,9 +23,10 @@ use App\Services\Tax\TaxService;
 use Exception;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Logger;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 class CartService // NOSONAR - large existing class, kept as is: splitting it is a big change for little gain
@@ -62,32 +64,23 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             return;
         }
 
-        $currency = $this->resolveGuestCurrency($request);
+        $currency = guestCurrency();
         $data['plan_id'] = $this->resolvePlanId($data, $currency);
-        $data['agents'] = $this->agentsForNewLine($data, $data['plan_id'], $currency);
 
         $this->guest->add($data, $currency, quantityLocked: ! $this->canModifyQuantity((int) $data['product_id']));
     }
 
-    private function resolveGuestCurrency(Request $request): string
-    {
-        $ip = $request->ip();
-        $iso = cache()->remember('user_location_'.$ip, 60, fn () => getLocation($ip)['iso_code'] ?? null);
-
-        return getCurrencyForClient($iso ? (string) findCountryByGeoip($iso) : '');
-    }
-
     /**
      * @param  array<mixed>  $data
+     * @return bool true when a plan change dropped add-ons the new plan doesn't sell
      */
-    public function updateItem(Request $request, int|string $itemId, array $data): void
+    public function updateItem(Request $request, int|string $itemId, array $data): bool
     {
-        // Only products that let the customer pick an agent count may change it — otherwise
-        // the line carries the plan's own count (what its price covers), like development did.
-        if (isset($data['agents']) && ! $this->canModifyAgents($request, $itemId)) {
-            unset($data['agents']);
+        if (isset($data['plan_id'])) {
+            return $this->changePlan($request, $itemId, (int) $data['plan_id']);
         }
-        // Same for quantity: fulfilment issues one order/licence for the line however many are
+
+        // Quantity: fulfilment issues one order/licence for the line however many are
         // "bought", so a product that doesn't allow it must stay at 1.
         if (isset($data['quantity']) && ! $this->canModifyQuantity($this->itemProductId($request, $itemId))) {
             unset($data['quantity']);
@@ -97,15 +90,48 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             $item = CartItem::findOrFail($itemId);
             $item->update(array_filter([
                 'quantity' => $data['quantity'] ?? null,
-                'agents' => $data['agents'] ?? null,
                 'domain' => $data['domain'] ?? null,
+                'extras' => isset($data['extras']) ? $item->cleanExtras($data['extras'], $item->cart->currency ?? 'USD') : null,
             ], fn ($v): bool => $v !== null));
             $this->recalculateCoupon($item->cart);
 
-            return;
+            return false;
         }
 
         $this->guest->update((int) $itemId, $data);
+
+        return false;
+    }
+
+    /**
+     * Switches a cart line to another plan of its product: on sale, and priced in the cart's
+     * currency. Add-ons the new plan doesn't sell are dropped, so nothing unseen is charged.
+     */
+    private function changePlan(Request $request, int|string $itemId, int $planId): bool
+    {
+        $productId = $this->itemProductId($request, $itemId);
+        $currency = $request->user() ? ($this->dbCart($request->user())->currency ?? 'USD') : $this->guest->currency(guestCurrency());
+        if (! Plan::whereKey($planId)->where('status', 1)->exists()) {
+            abort(422, __('message.product_add_cart_no_plan'));
+        }
+        $planId = $this->resolvePlanId(['product_id' => $productId, 'plan_id' => $planId], $currency);
+
+        if (! $request->user()) {
+            $this->guest->update((int) $itemId, ['plan_id' => $planId]);
+
+            return false; // guests pick add-ons after logging in
+        }
+
+        $item = CartItem::findOrFail($itemId);
+        $item->plan_id = $planId;
+        $item->unsetRelation('plan');
+        $onSale = array_column($item->availableExtras($currency), 'entitlement_id');
+        $before = $item->extras ?? [];
+        $item->extras = array_intersect_key($before, array_flip($onSale));
+        $item->save();
+        $this->recalculateCoupon($item->cart);
+
+        return count($item->extras) < count($before);
     }
 
     public function removeItem(Request $request, int|string $itemId): void
@@ -198,13 +224,58 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             // "Use my balance" preview, formatted here so the page doesn't do money maths.
             'credit_preview' => currencyFormat($creditUsed = min((float) $summary['grand_total'], $credit), $currency, includeSymbol: false),
             'grand_total_after_credit' => currencyFormat((float) $summary['grand_total'] - $creditUsed, $currency, includeSymbol: false),
-            'auto_renew_gateways' => $this->autoRenewalGateways($gateways, (float) $summary['grand_total']),
+            // Auto-renewal is offered (and the card or mandate saved) only when something in the cart renews.
+            'auto_renew' => $renewing = $this->renewingItems($cart),
+            'auto_renew_gateways' => $renewing !== [] ? $this->autoRenewalGateways($gateways, (float) $summary['grand_total'], $currency) : [],
+            'billing' => $this->billingDetails($user),
         ];
     }
 
     /**
+     * Who the invoice is made out to, as checkout's "Billing details" shows it (names, not codes).
+     *
+     * @return array{name: string, company: ?string, email: ?string, address: list<string>, gstin: ?string}
+     */
+    private function billingDetails(Authenticatable $user): array
+    {
+        $country = (string) ($user->country ?? '');
+        $state = (string) ($user->state ?? '');
+        $stateName = null;
+        if ($state !== '' && $country !== '') {
+            $stateName = getStateByCode($country, $state)['name'] ?: $state;
+        }
+
+        return [
+            'name' => trim(($user->first_name ?? '').' '.($user->last_name ?? '')),
+            'company' => $user->company ?: null,
+            'email' => $user->email ?? null,
+            'address' => array_values(array_filter([
+                $user->address ?? null,
+                implode(', ', array_filter([$user->town ?? null, $stateName, $user->zip ?? null])),
+                $country !== '' ? (getCountryByCode($country) ?? $country) : null,
+            ])),
+            'gstin' => $user->gstin ?: null,
+        ];
+    }
+
+    /**
+     * The cart's products that renew (a plan with a renewal period) and the day each will renew.
+     *
+     * @return list<array{product: string, date: string}>
+     */
+    private function renewingItems(Cart $cart): array
+    {
+        $cart->loadMissing('items.plan', 'items.product');
+
+        return array_values($cart->items
+            ->filter(fn ($item): bool => $item->plan?->renews() === true)
+            ->map(fn ($item): array => ['product' => (string) $item->product?->name, 'date' => now()->addDays((int) $item->plan?->days)->toDateString()])
+            ->all());
+    }
+
+    /**
      * Which of the active gateways can actually run auto-renewal right now —
-     * mirrors {@see \App\Http\Controllers\Front\ClientController::autoRenewalGateways()},
+     * mirrors {@see ClientController::autoRenewalGateways()},
      * the same check the existing post-purchase "Enable auto-renewal" tab
      * uses. A list, not a single yes/no: the checkout modal must only offer
      * auto-renew when it matches the gateway the customer actually selected,
@@ -217,17 +288,21 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
      * @param  array<int, array{name: string, processing_fee: float|null}>  $gateways
      * @return array<int, string>
      */
-    private function autoRenewalGateways(array $gateways, float $grandTotal): array
+    private function autoRenewalGateways(array $gateways, float $grandTotal, ?string $currency = null): array
     {
         if ($grandTotal <= 0) {
             return [];
         }
 
         $active = array_map(fn (array $g): string => strtolower($g['name']), $gateways);
+        $manager = resolve(PaymentService::class)->manager();
 
         return array_values(array_filter(
-            ['Stripe', 'Razorpay'],
-            fn (string $gateway): bool => StatusSetting::autoRenewalEnabledFor($gateway) && in_array(strtolower($gateway), $active, true)
+            $manager->recurring(),
+            fn (string $gateway): bool => StatusSetting::autoRenewalEnabledFor($gateway) && in_array(strtolower($gateway), $active, strict: true)
+                // and it can renew in this currency (Razorpay mandates are rupees only)
+                && ($currency === null || ! ($driver = $manager->gateway($gateway)) instanceof \App\Plugins\Payment\Contracts\RecurringPaymentGateway
+                    || in_array(strtoupper($currency), $driver->recurringCapabilities()->currencies, true))
         ));
     }
 
@@ -250,6 +325,9 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
         $cart->refresh()->loadMissing('items.plan.planPrice', 'items.product');
 
         $invoice = DB::transaction(function () use ($cart, $user, $autoRenewOptIn, $gateway) {
+            // Two checkouts at the same moment: the second waits here, then reuses the first one's invoice.
+            $cart->invoice_id = Cart::whereKey($cart->id)->lockForUpdate()->value('invoice_id');
+
             $summary = $this->summary($cart, $user);
             $invoice = $this->reusablePendingInvoice($cart);
 
@@ -273,7 +351,7 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
                 // against the specific selected gateway, not "any gateway" —
                 // auto-renew must only apply if it's actually available for
                 // however this invoice ends up getting paid.
-                'metadata' => $autoRenewOptIn && $gateway && in_array($gateway, $this->autoRenewalGateways($this->activeGateways($cart->currency ?? 'USD'), (float) $summary['grand_total']), true)
+                'metadata' => $autoRenewOptIn && $gateway && $this->renewingItems($cart) !== [] && in_array($gateway, $this->autoRenewalGateways($this->activeGateways($cart->currency ?? 'USD'), (float) $summary['grand_total'], $cart->currency ?? 'USD'), strict: true)
                     ? ['auto_renew_opt_in' => true]
                     : null,
             ];
@@ -310,23 +388,8 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             return $invoice;
         });
 
-        // Only a newly created invoice is mailed: re-checking out rebuilds the same
-        // pending invoice, and the customer already has its link.
-        if ($invoice->wasRecentlyCreated && emailSendingStatus()) {
-            $this->mailInvoice($invoice);
-        }
-
+        // No invoice email: the customer is on the payment page now; the order email follows payment.
         return $invoice;
-    }
-
-    /** The invoice is already saved, so a mail failure is logged rather than failing checkout. */
-    private function mailInvoice(Invoice $invoice): void
-    {
-        try {
-            app(InvoiceController::class)->sendMail((int) $invoice->user_id, $invoice->id);
-        } catch (Throwable $throwable) {
-            Logger::exception($throwable);
-        }
     }
 
     /**
@@ -336,7 +399,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
      */
     private function reusablePendingInvoice(Cart $cart): ?Invoice
     {
-        $invoice = $cart->invoice_id ? Invoice::find($cart->invoice_id) : null;
+        // Locked (the caller is in a transaction): a payment confirming this invoice takes the
+        // same lock, so a rebuild never swaps the items or total under a payment in progress, and
+        // one that lands after it sees the invoice paid and starts a new one.
+        $invoice = $cart->invoice_id ? Invoice::whereKey($cart->invoice_id)->lockForUpdate()->first() : null;
 
         if ($invoice && strtolower((string) $invoice->status) === 'pending' && $invoice->paidTotal() <= 0) {
             return $invoice;
@@ -360,7 +426,7 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
         foreach ($this->guest->all() as $data) {
             try {
                 $this->addToDbCart($cart, $data);
-            } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
+            } catch (HttpException) {
                 // A line the cart now refuses (plan gone, wrong product, no price in this
                 // currency) is dropped — it must never fail the login it runs inside.
             }
@@ -380,12 +446,13 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             // The plan must be one of this product's own — as development's
             // `$product->planRelation->find($planid)` enforced. Otherwise any product could be
             // bought on another product's (e.g. free) plan.
-            $planId = Plan::whereKey($data['plan_id'])->where('product', $data['product_id'])->value('id');
+            // Never the free trial: it starts through FreeTrialService, which records its one use.
+            $planId = Plan::whereKey($data['plan_id'])->where('product', $data['product_id'])->where('is_trial', false)->value('id');
             if (! $planId) {
                 abort(422, __('message.product_add_cart_no_plan'));
             }
         } else {
-            $planId = Plan::where('product', $data['product_id'])->where('status', 1)->value('id');
+            $planId = Plan::where('product', $data['product_id'])->where('status', 1)->where('is_trial', false)->value('id');
             if (! $planId) {
                 abort(422, __('message.cart_product_no_active_plan'));
             }
@@ -399,30 +466,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
         return (int) $planId;
     }
 
-    /**
-     * Agents for a new cart line: the plan's own count — what its price covers, 0 meaning
-     * unlimited — unless the product lets the customer choose and they sent a count.
-     *
-     * @param  array<mixed>  $data
-     */
-    private function agentsForNewLine(array $data, int $planId, string $currency): int
-    {
-        $planAgents = CartItem::planAgents(Plan::with('planPrice')->find($planId), $currency);
-        $canModify = (bool) Product::whereKey($data['product_id'])->value('can_modify_agent');
-
-        return $canModify && $planAgents > 0 && isset($data['agents'])
-            ? max(1, (int) $data['agents'])
-            : $planAgents;
-    }
-
-    private function canModifyAgents(Request $request, int|string $itemId): bool
-    {
-        return (bool) Product::whereKey($this->itemProductId($request, $itemId))->value('can_modify_agent');
-    }
-
+    /** More than 1 in the cart: only a service (no license), as a licensed order makes a single license */
     private function canModifyQuantity(?int $productId): bool
     {
-        return (bool) Product::whereKey($productId)->value('can_modify_quantity');
+        return Product::whereKey($productId)->where('can_modify_quantity', 1)->where('issues_license', 0)->exists();
     }
 
     private function itemProductId(Request $request, int|string $itemId): ?int
@@ -457,6 +504,7 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             $this->recalculateCoupon($cart);
             $cart->refresh();
         }
+
         $cart->itemsRemoved = $unavailable->isNotEmpty();
 
         return $cart;
@@ -482,14 +530,15 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             if (! $quantityLocked) {
                 $existing->increment('quantity', $data['quantity'] ?? 1);
             }
+            // Added again with another site name: the last one typed counts.
+            if (filled($data['domain'] ?? null)) {
+                $existing->update(['domain' => $data['domain']]);
+            }
         } else {
             $cart->items()->create([
                 'product_id' => $data['product_id'],
                 'plan_id' => $planId,
                 'quantity' => $quantityLocked ? 1 : ($data['quantity'] ?? 1),
-                // Resolved here (not just in addItem) so a guest line merged on login is
-                // re-checked too — rows from before this rule carried a hard-coded 1.
-                'agents' => $this->agentsForNewLine($data, $planId, $cart->currency ?? 'USD'),
                 'domain' => $data['domain'] ?? null,
                 'data_center_id' => $data['data_center_id'] ?? null,
                 'billing_cycle' => $data['billing_cycle'] ?? 'monthly',
@@ -517,7 +566,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             $line = $tax['line'];
             $lineTotal = $line->unitPrice($currency) * $line->quantity;
 
+            $extras = $line->chosenExtras($currency);
+
             $items[] = [
+                // Plain name: the add-ons charged on this line are kept in 'extras' and listed under it.
                 'product_name' => $line->product?->name,
                 'product_id' => $line->product_id,
                 'regular_price' => $line->unitPrice($currency),
@@ -529,9 +581,10 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
                 'subtotal' => $lineTotal,
                 // A cloud item's domain is the instance name (it goes to invoice cloud_domain). Kept off the
                 // item so the order/license don't lock to it — that lock blocks a later custom domain.
-                'domain' => in_array($line->product_id, cloudPopupProducts()) ? '' : ($line->domain ?: ''),
+                'domain' => in_array($line->product_id, cloudPopupProducts()) || ! $line->domain ? '' : $line->domain,
                 'plan_id' => $line->plan_id ?? 0,
-                'agents' => $line->agents,
+                'agents' => $line->totalAgents($currency), // the license code's last four digits
+                'extras' => $extras ?: null,
             ];
 
             // Group taxes per rate (not the combined line label) so multiple
@@ -623,9 +676,6 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
     {
         try {
             $names = SettingsController::checkPaymentGateway($currency);
-            if (! is_array($names)) {
-                return [];
-            }
 
             return array_map(fn ($name): array => ['name' => $name, 'processing_fee' => ProcessingFee::percent($name) ?: null], $names);
         } catch (Throwable) {
@@ -687,14 +737,14 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, CartItem>  $items
-     * @return \Illuminate\Support\Collection<int, CartItem>
+     * @param  Collection<int, CartItem>  $items
+     * @return Collection<int, CartItem>
      */
-    private function couponLines(\Illuminate\Support\Collection $items, Promotion $promo): \Illuminate\Support\Collection
+    private function couponLines(Collection $items, Promotion $promo): Collection
     {
         $productIds = PromoProductRelation::where('promotion_id', $promo->id)->pluck('product_id')->map(fn ($id): int => (int) $id)->all();
 
-        return $items->filter(fn (CartItem $item): bool => in_array((int) $item->product_id, $productIds, true))->values();
+        return $items->filter(fn (CartItem $item): bool => in_array((int) $item->product_id, $productIds, strict: true))->values();
     }
 
     /**
@@ -746,6 +796,12 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             throw new Exception(__('message.usage-of-code-completed'));
         }
 
+        // A Fixed Amount is money in one currency: "500 off" in INR is not 500 off a USD cart.
+        // Re-checked on every refresh, so a coupon drops off if the cart's currency changes.
+        if (! $promo->worksIn((string) $cart->currency)) {
+            throw new Exception(__('message.coupon_wrong_currency', ['currency' => $cart->currency]));
+        }
+
         return $promo;
     }
 
@@ -768,7 +824,7 @@ class CartService // NOSONAR - large existing class, kept as is: splitting it is
             return false;
         }
 
-        return ! ($this->hasDateBound($promo->expiry) && $now->gt(Date::parse($promo->expiry)));
+        return ! $this->hasDateBound($promo->expiry) || ! $now->gt(Date::parse($promo->expiry));
     }
 
     /**

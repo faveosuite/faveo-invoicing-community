@@ -11,6 +11,10 @@ use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\Events\TaskReceived;
 use Laravel\Octane\Events\TickReceived;
 
+use function array_slice;
+use function count;
+use function strlen;
+
 class Listener
 {
     /**
@@ -23,19 +27,18 @@ class Listener
     /**
      * Register the appropriate listeners on the given event dispatcher.
      *
-     * @param  \Illuminate\Contracts\Events\Dispatcher  $events
      * @return void
      */
     public function registerListeners(Dispatcher $events)
     {
         $events->listen(QueryExecuted::class, $this->onQueryExecuted(...));
 
-        $events->listen([JobProcessing::class, JobProcessed::class], function () {
+        $events->listen([JobProcessing::class, JobProcessed::class], function (): void {
             $this->queries = [];
         });
 
         if (isset($_SERVER['LARAVEL_OCTANE'])) {
-            $events->listen([RequestReceived::class, TaskReceived::class, TickReceived::class, RequestTerminated::class], function () {
+            $events->listen([RequestReceived::class, TaskReceived::class, TickReceived::class, RequestTerminated::class], function (): void {
                 $this->queries = [];
             });
         }
@@ -54,20 +57,29 @@ class Listener
     /**
      * Listens for the query executed event.
      *
-     * @param  \Illuminate\Database\Events\QueryExecuted  $event
      * @return void
      */
     public function onQueryExecuted(QueryExecuted $event)
     {
-        if (count($this->queries) === 101) {
+        if (count($this->queries) >= 100) {
             return;
         }
+
+        $sql = strlen($event->sql) <= 2000
+            ? $event->sql
+            : mb_strcut($event->sql, 0, 2000);
+
+        $bindings = $event->connection->prepareBindings($event->bindings);
+
+        $bindingCount = substr_count($sql, '?');
 
         $this->queries[] = [
             'connectionName' => $event->connectionName,
             'time' => $event->time,
-            'sql' => $event->sql,
-            'bindings' => $event->connection->prepareBindings($event->bindings),
+            'sql' => $sql,
+            'bindings' => count($bindings) <= $bindingCount
+                ? $bindings
+                : array_slice($bindings, 0, $bindingCount),
         ];
     }
 }

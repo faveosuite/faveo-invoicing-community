@@ -33,11 +33,7 @@ class HelpdeskWebhookController extends Controller
 {
     use HelpdeskResponses;
 
-    public function __construct(private readonly WebhookUrlGuard $guard)
-    {
-        $this->middleware('auth');
-        $this->middleware('admin');
-    }
+    public function __construct(private readonly WebhookUrlGuard $guard) {}
 
     /**
      * GET helpdesk/webhooks

@@ -4,18 +4,17 @@ namespace Illuminate\Cache;
 
 use Memcached;
 
+use function count;
+
 class MemcachedConnector
 {
     /**
      * Create a new Memcached connection.
      *
-     * @param  array  $servers
      * @param  string|null  $connectionId
-     * @param  array  $options
-     * @param  array  $credentials
      * @return \Memcached
      */
-    public function connect(array $servers, $connectionId = null, array $options = [], array $credentials = [])
+    public function connect(array $servers, $connectionId = null, array $options = [], #[\SensitiveParameter] array $credentials = [])
     {
         $memcached = $this->getMemcached(
             $connectionId, $credentials, $options
@@ -39,11 +38,9 @@ class MemcachedConnector
      * Get a new Memcached instance.
      *
      * @param  string|null  $connectionId
-     * @param  array  $credentials
-     * @param  array  $options
      * @return \Memcached
      */
-    protected function getMemcached($connectionId, array $credentials, array $options)
+    protected function getMemcached($connectionId, #[\SensitiveParameter] array $credentials, array $options)
     {
         $memcached = $this->createMemcachedInstance($connectionId);
 
@@ -51,7 +48,7 @@ class MemcachedConnector
             $this->setCredentials($memcached, $credentials);
         }
 
-        if (count($options)) {
+        if ($options !== []) {
             $memcached->setOptions($options);
         }
 
@@ -76,7 +73,7 @@ class MemcachedConnector
      * @param  array  $credentials
      * @return void
      */
-    protected function setCredentials($memcached, $credentials)
+    protected function setCredentials($memcached, #[\SensitiveParameter] $credentials)
     {
         [$username, $password] = $credentials;
 

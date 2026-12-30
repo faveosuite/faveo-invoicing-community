@@ -11,8 +11,6 @@ describe('licenseSchema', () => {
         client:               'John Doe',
         license_code:         'LIC-ABC-123',
         license_expire_date:  '2025-12-31',
-        license_updates_date: '2025-06-30',
-        license_support_date: '2025-03-31',
     }
 
     it('passes with valid data', async () => {
@@ -32,14 +30,14 @@ describe('licenseSchema', () => {
         await expect(licenseSchema.validate({ ...valid, client: '' })).resolves.toBeTruthy()
     })
 
-    it('fails when license_code is empty', async () => {
-        await expect(licenseSchema.validate({ ...valid, license_code: '' })).rejects.toThrow()
+    it('needs no license_code: the server makes one', async () => {
+        await expect(licenseSchema.validate({ ...valid, license_code: '' })).resolves.toBeTruthy()
     })
 
     // Empty expiry dates mean "never expires" (lifetime licenses), so all three are optional.
     it('passes with no expiry dates at all', async () => {
         await expect(licenseSchema.validate({
-            ...valid, license_expire_date: null, license_updates_date: '', license_support_date: null,
+            ...valid, license_expire_date: null,
         })).resolves.toBeTruthy()
     })
 })

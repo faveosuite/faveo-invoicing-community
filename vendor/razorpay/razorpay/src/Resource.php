@@ -31,6 +31,10 @@ class Resource implements ArrayAccess, IteratorAggregate
     #[\ReturnTypeWillChange]
     public function offsetGet($offset)
     {
+        if (!isset($this->attributes[$offset]))
+        {
+            return null;
+        }
         return $this->attributes[$offset];
     }
     

@@ -34,14 +34,16 @@ class LicenseModuleSeeder extends Seeder
             'notification_domain_in_use' => 'Domain %ROOT_URL% is already in use by another client',
             'notification_license_suspended' => '%PRODUCT_TITLE% license suspended',
             'notification_license_expired' => '%PRODUCT_TITLE% license expired on %LICENSE_EXPIRE_DATE%, please renew it',
-            'notification_updates_expired' => '%PRODUCT_TITLE% updates expired on %LICENSE_UPDATES_DATE%',
-            'notification_support_expired' => '%PRODUCT_TITLE% support expired on %LICENSE_SUPPORT_DATE%',
             'notification_license_cancelled' => '%PRODUCT_TITLE% license cancelled on %LICENSE_CANCEL_DATE%',
             'notification_license_limit' => 'The maximum number of allowed %PRODUCT_TITLE% installations (%LICENSE_LIMIT% installation(s) total) reached',
             'notification_installation_not_found' => '%PRODUCT_TITLE% installation on domain %ROOT_URL% and/or IP address %IP_ADDRESS% not found',
             'notification_invalid_signature' => 'License signature is invalid',
             'notification_host_banned' => 'Hostname %IP_ADDRESS% is banned',
             'notification_unknown_error' => 'An unknown error occurred (probably database failure or unauthorized modification of data)',
+            'notification_plugin_code' => 'This is a plugin license code. Please enter your %PRODUCT_TITLE% license code.',
+            'notification_plugin_not_included' => 'Your license does not include the %PRODUCT_TITLE% plugin.',
+            'notification_plugin_other_account' => 'This %PRODUCT_TITLE% license belongs to another account, so it can not be used on this helpdesk.',
+            'notification_installation_blocked' => 'This %PRODUCT_TITLE% installation on %ROOT_URL% has been blocked. Please contact support.',
         ]);
     }
 

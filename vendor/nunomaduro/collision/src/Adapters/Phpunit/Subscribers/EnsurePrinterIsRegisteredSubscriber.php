@@ -9,6 +9,8 @@ use NunoMaduro\Collision\Adapters\Phpunit\Printers\ReportablePrinter;
 use PHPUnit\Event\Application\Started;
 use PHPUnit\Event\Application\StartedSubscriber;
 use PHPUnit\Event\Facade;
+use PHPUnit\Event\Test\AfterLastTestMethodErrored;
+use PHPUnit\Event\Test\AfterLastTestMethodErroredSubscriber;
 use PHPUnit\Event\Test\BeforeFirstTestMethodErrored;
 use PHPUnit\Event\Test\BeforeFirstTestMethodErroredSubscriber;
 use PHPUnit\Event\Test\ConsideredRisky;
@@ -134,6 +136,14 @@ if (class_exists(Version::class) && (int) Version::series() >= 10) {
                     public function notify(BeforeFirstTestMethodErrored $event): void
                     {
                         $this->printer()->testBeforeFirstTestMethodErrored($event);
+                    }
+                },
+
+                new class($printer) extends Subscriber implements AfterLastTestMethodErroredSubscriber
+                {
+                    public function notify(AfterLastTestMethodErrored $event): void
+                    {
+                        $this->printer()->testAfterLastTestMethodErrored($event);
                     }
                 },
 
@@ -301,8 +311,9 @@ if (class_exists(Version::class) && (int) Version::series() >= 10) {
          */
         public static function register(): void
         {
+            // PHPUnit reads phpunit.xml after the autoloader, so notify() checks COLLISION_PRINTER again.
             $shouldRegister = self::$registered === false
-                && isset($_SERVER['COLLISION_PRINTER']);
+                && (isset($_SERVER['COLLISION_PRINTER']) || defined('PHPUNIT_COMPOSER_INSTALL'));
 
             if ($shouldRegister) {
                 self::$registered = true;

@@ -32,10 +32,10 @@ describe('WhatsappPanel.vue', () => {
             global: {
                 plugins: [createTestingPinia()],
                 stubs: [
-                    'app-alert',
+                    'alert',
                     'data-table',
-                    'client-field',
-                    'action-button',
+                    'modal',
+                    'mat-icon',
                     'router-link',
                 ],
             },
@@ -60,7 +60,7 @@ describe('WhatsappPanel.vue', () => {
     })
 
     it('renders the add new number button when signup is enabled', () => {
-        const btn = wrapper.find('button.btn-primary')
+        const btn = wrapper.find('button.client-btn')
         expect(btn.exists()).toBeTruthy()
     })
 
@@ -78,7 +78,7 @@ describe('WhatsappPanel.vue', () => {
 
     it('opens the webhook modal when add-number button is clicked', async () => {
         expect(wrapper.vm.showWebhookModal).toBe(false)
-        await wrapper.find('button.btn-primary').trigger('click')
+        await wrapper.find('button.client-btn').trigger('click')
         expect(wrapper.vm.showWebhookModal).toBe(true)
     })
 
@@ -147,7 +147,7 @@ describe('WhatsappPanel.vue', () => {
             props: { order: defaultOrder, active: false },
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['app-alert', 'data-table', 'client-field', 'action-button'],
+                stubs: ['alert', 'data-table', 'modal', 'mat-icon'],
             },
         })
 
@@ -166,7 +166,7 @@ describe('WhatsappPanel.vue', () => {
         addSpy.mockClear()
         const w = mount(WhatsappPanel, {
             props: { order: defaultOrder, active: false },
-            global: { plugins: [createTestingPinia()], stubs: ['app-alert', 'data-table', 'client-field', 'action-button'] },
+            global: { plugins: [createTestingPinia()], stubs: ['alert', 'data-table', 'modal', 'mat-icon'] },
         })
         const onMessage = addSpy.mock.calls.find(([type]) => type === 'message')[1]
         globalThis.FB = { login: jest.fn(cb => cb({ authResponse: { code: 'auth-code' } })) }

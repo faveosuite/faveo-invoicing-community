@@ -1,0 +1,1 @@
+import{U as e,t,y as n}from"./vue.esm-bundler-6bLuFpa-.js";import{t as r}from"./ErrorPage-D052lAnK.js";t();var i={__name:`NotFound`,setup(t){return(t,i)=>(e(),n(r,{code:`404`,title:t.__(`message.page_not_found_desc`)},null,8,[`title`]))}};export{i as default};

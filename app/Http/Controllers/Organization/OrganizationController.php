@@ -27,7 +27,6 @@ class OrganizationController extends OrganizationBaseController
 
     public function __construct(private readonly OrganizationService $service)
     {
-        parent::__construct();
     }
 
     /**
@@ -138,6 +137,7 @@ class OrganizationController extends OrganizationBaseController
     /**
      * "asc" or "desc" from ?sort-order=; names sort A-Z by default, the other columns newest first.
      */
+    /** @return 'asc'|'desc' */
     private function sortOrder(Request $request, string $sortField): string
     {
         $default = $sortField === 'name' ? 'asc' : 'desc';

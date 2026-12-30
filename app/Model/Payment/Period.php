@@ -11,6 +11,8 @@ use Override;
  * @property int $id
  * @property string $name
  * @property string $days
+ * @property string $kind recurring|one_time|trial
+ * @property int|null $interval_months
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Plan> $plans
@@ -31,7 +33,27 @@ class Period extends Model
 {
     protected $table = 'periods';
 
-    protected $fillable = ['name', 'days'];
+    public const string RECURRING = 'recurring';
+
+    /** Bought once: its days are only the updates window. */
+    public const string ONE_TIME = 'one_time';
+
+    public const string TRIAL = 'trial';
+
+    protected $fillable = ['name', 'days', 'kind', 'interval_months'];
+
+    /** @return array<string, string> */
+    #[Override]
+    protected function casts(): array
+    {
+        return ['interval_months' => 'integer'];
+    }
+
+    /** How many months each renewal covers; null when the period does not renew. */
+    public function intervalMonths(): ?int
+    {
+        return $this->kind === self::RECURRING ? ($this->interval_months ?? \App\Billing\Subscriptions\BillingPeriod::intervalMonths((int) $this->days)) : null;
+    }
 
     public function plans(): mixed
     {

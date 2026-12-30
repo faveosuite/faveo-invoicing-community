@@ -31,11 +31,11 @@ class PhoneNumberMetadata_IR extends PhoneMetadata
     public function __construct()
     {
         $this->generalDesc = (new PhoneNumberDesc())
-            ->setNationalNumberPattern('[1-9]\d{9}|(?:[1-8]\d\d|9)\d{3,4}')
+            ->setNationalNumberPattern('(?:[1-8]\d\d|9)\d{3,4}|(?:[1-8]\d|9[0-79])\d{8}')
             ->setPossibleLengthLocalOnly([8])
             ->setPossibleLength([4, 5, 6, 7, 10]);
         $this->mobile = (new PhoneNumberDesc())
-            ->setNationalNumberPattern('9(?:(?:0[0-5]|[13]\d|2[0-3])\d\d|9(?:[0-46]\d\d|5(?:10|5\d)|8(?:[12]\d|3[0-2]|88)|9(?:[01359]\d|21|69|77|8[7-9])))\d{5}')
+            ->setNationalNumberPattern('9(?:(?:0[0-5]|[13]\d|2[0-3])\d\d|9(?:[0-46]\d\d|5(?:10|5\d)|8(?:[12]\d|3[0-2]|88)|9(?:[0-359]\d|69|77|8[7-9])))\d{5}')
             ->setExampleNumber('9123456789')
             ->setPossibleLength([10]);
         $this->premiumRate = PhoneNumberDesc::empty();

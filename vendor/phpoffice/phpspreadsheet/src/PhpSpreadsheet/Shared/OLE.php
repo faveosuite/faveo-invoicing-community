@@ -25,6 +25,7 @@ use PhpOffice\PhpSpreadsheet\Exception;
 use PhpOffice\PhpSpreadsheet\Reader\Exception as ReaderException;
 use PhpOffice\PhpSpreadsheet\Shared\OLE\ChainedBlockStream;
 use PhpOffice\PhpSpreadsheet\Shared\OLE\PPS\Root;
+use Throwable;
 
 /*
  * Array for storing OLE instances that are accessed from
@@ -59,62 +60,58 @@ class OLE
     /**
      * Array of PPS's found on the OLE container.
      *
-     * @var array
+     * @var array<OLE\PPS|OLE\PPS\File|Root>
      */
-    public $_list = [];
+    public array $_list = [];
 
     /**
      * Root directory of OLE container.
-     *
-     * @var Root
      */
-    public $root;
+    public Root $root;
 
     /**
      * Big Block Allocation Table.
      *
-     * @var array (blockId => nextBlockId)
+     * @var mixed[] (blockId => nextBlockId)
      */
-    public $bbat;
+    public array $bbat;
 
     /**
      * Short Block Allocation Table.
      *
-     * @var array (blockId => nextBlockId)
+     * @var mixed[] (blockId => nextBlockId)
      */
-    public $sbat;
+    public array $sbat;
 
     /**
      * Size of big blocks. This is usually 512.
      *
-     * @var int number of octets per block
+     * @var int<1, max> number of octets per block
      */
-    public $bigBlockSize;
+    public int $bigBlockSize;
 
     /**
      * Size of small blocks. This is usually 64.
      *
      * @var int number of octets per block
      */
-    public $smallBlockSize;
+    public int $smallBlockSize;
 
     /**
      * Threshold for big blocks.
-     *
-     * @var int
      */
-    public $bigBlockThreshold;
+    public int $bigBlockThreshold;
+
+    private ?int $fileSize = null;
 
     /**
      * Reads an OLE container from the contents of the file given.
      *
      * @acces public
      *
-     * @param string $filename
-     *
      * @return bool true on success, PEAR_Error on failure
      */
-    public function read($filename)
+    public function read(string $filename): bool
     {
         $fh = @fopen($filename, 'rb');
         if ($fh === false) {
@@ -122,90 +119,137 @@ class OLE
         }
         $this->_file_handle = $fh;
 
-        $signature = fread($fh, 8);
-        if ("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" != $signature) {
-            throw new ReaderException("File doesn't seem to be an OLE container.");
-        }
-        fseek($fh, 28);
-        if (fread($fh, 2) != "\xFE\xFF") {
-            // This shouldn't be a problem in practice
-            throw new ReaderException('Only Little-Endian encoding is supported.');
-        }
-        // Size of blocks and short blocks in bytes
-        $this->bigBlockSize = 2 ** self::readInt2($fh);
-        $this->smallBlockSize = 2 ** self::readInt2($fh);
+        try {
+            $stat = fstat($fh);
+            $this->fileSize = $stat === false ? 0 : $stat['size'];
+            if ($this->fileSize < 512) {
+                throw new ReaderException('Truncated OLE header.');
+            }
 
-        // Skip UID, revision number and version number
-        fseek($fh, 44);
-        // Number of blocks in Big Block Allocation Table
-        $bbatBlockCount = self::readInt4($fh);
+            $signature = fread($fh, 8);
+            if ("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" != $signature) {
+                throw new ReaderException("File doesn't seem to be an OLE container.");
+            }
+            fseek($fh, 28);
+            if (fread($fh, 2) != "\xFE\xFF") {
+                // This shouldn't be a problem in practice
+                throw new ReaderException('Only Little-Endian encoding is supported.');
+            }
+            // Size of blocks and short blocks in bytes
+            $sectorShift = self::readInt2($fh);
+            $miniSectorShift = self::readInt2($fh);
+            if (!in_array($sectorShift, [9, 12], true) || $miniSectorShift !== 6) {
+                throw new ReaderException('Invalid OLE sector size.');
+            }
+            $this->bigBlockSize = 1 << $sectorShift;
+            $this->smallBlockSize = 1 << $miniSectorShift;
+            if ($this->fileSize < $this->bigBlockSize) {
+                throw new ReaderException('Truncated OLE header.');
+            }
+            $sectorCount = intdiv($this->fileSize - 1, $this->bigBlockSize);
 
-        // Root chain 1st block
-        $directoryFirstBlockId = self::readInt4($fh);
+            // Skip UID, revision number and version number
+            fseek($fh, 44);
+            // Number of blocks in Big Block Allocation Table
+            $bbatBlockCount = self::readInt4($fh);
 
-        // Skip unused bytes
-        fseek($fh, 56);
-        // Streams shorter than this are stored using small blocks
-        $this->bigBlockThreshold = self::readInt4($fh);
-        // Block id of first sector in Short Block Allocation Table
-        $sbatFirstBlockId = self::readInt4($fh);
-        // Number of blocks in Short Block Allocation Table
-        $sbbatBlockCount = self::readInt4($fh);
-        // Block id of first sector in Master Block Allocation Table
-        $mbatFirstBlockId = self::readInt4($fh);
-        // Number of blocks in Master Block Allocation Table
-        $mbbatBlockCount = self::readInt4($fh);
-        $this->bbat = [];
+            // Root chain 1st block
+            $directoryFirstBlockId = self::readInt4($fh);
 
-        // Remaining 4 * 109 bytes of current block is beginning of Master
-        // Block Allocation Table
-        $mbatBlocks = [];
-        for ($i = 0; $i < 109; ++$i) {
-            $mbatBlocks[] = self::readInt4($fh);
-        }
+            // Skip unused bytes
+            fseek($fh, 56);
+            // Streams shorter than this are stored using small blocks
+            $this->bigBlockThreshold = self::readInt4($fh);
+            // Block id of first sector in Short Block Allocation Table
+            $sbatFirstBlockId = self::readInt4($fh);
+            // Number of blocks in Short Block Allocation Table
+            $sbbatBlockCount = self::readInt4($fh);
+            // Block id of first sector in Master Block Allocation Table
+            $mbatFirstBlockId = self::readInt4($fh);
+            // Number of blocks in Master Block Allocation Table
+            $mbbatBlockCount = self::readInt4($fh);
+            foreach ([$bbatBlockCount, $sbbatBlockCount, $mbbatBlockCount] as $count) {
+                if ($count < 0 || $count > $sectorCount) {
+                    throw new ReaderException('Invalid OLE sector count.');
+                }
+            }
+            $this->bbat = [];
 
-        // Read rest of Master Block Allocation Table (if any is left)
-        $pos = $this->getBlockOffset($mbatFirstBlockId);
-        for ($i = 0; $i < $mbbatBlockCount; ++$i) {
-            fseek($fh, $pos);
-            for ($j = 0; $j < $this->bigBlockSize / 4 - 1; ++$j) {
+            // Remaining 4 * 109 bytes of current block is beginning of Master
+            // Block Allocation Table
+            $mbatBlocks = [];
+            for ($i = 0; $i < 109; ++$i) {
                 $mbatBlocks[] = self::readInt4($fh);
             }
-            // Last block id in each block points to next block
-            $pos = $this->getBlockOffset(self::readInt4($fh));
-        }
 
-        // Read Big Block Allocation Table according to chain specified by $mbatBlocks
-        for ($i = 0; $i < $bbatBlockCount; ++$i) {
-            $pos = $this->getBlockOffset($mbatBlocks[$i]);
-            fseek($fh, $pos);
-            for ($j = 0; $j < $this->bigBlockSize / 4; ++$j) {
-                $this->bbat[] = self::readInt4($fh);
+            // Read rest of Master Block Allocation Table (if any is left)
+            $difatBlocks = [];
+            for ($i = 0; $i < $mbbatBlockCount; ++$i) {
+                if (isset($difatBlocks[$mbatFirstBlockId])) {
+                    throw new ReaderException('Detected loop in OLE DIFAT.');
+                }
+                $difatBlocks[$mbatFirstBlockId] = true;
+                fseek($fh, $this->getBlockOffset($mbatFirstBlockId));
+                for ($j = 0; $j < $this->bigBlockSize / 4 - 1; ++$j) {
+                    $mbatBlocks[] = self::readInt4($fh);
+                }
+                // Last block id in each block points to next block
+                $mbatFirstBlockId = self::readInt4($fh);
             }
+
+            if (count($mbatBlocks) < $bbatBlockCount) {
+                throw new ReaderException('Incomplete OLE FAT sector list.');
+            }
+
+            // Read Big Block Allocation Table according to chain specified by $mbatBlocks
+            for ($i = 0; $i < $bbatBlockCount; ++$i) {
+                $pos = $this->getBlockOffset($mbatBlocks[$i]);
+                fseek($fh, $pos);
+                for ($j = 0; $j < $this->bigBlockSize / 4; ++$j) {
+                    $this->bbat[] = self::readInt4($fh);
+                }
+            }
+
+            // Read short block allocation table (SBAT)
+            $this->sbat = [];
+            $sbatFh = $this->getStream($sbatFirstBlockId);
+
+            try {
+                $sbatSize = fstat($sbatFh)['size'] ?? 0;
+                if ($sbatSize % 4 !== 0) {
+                    throw new ReaderException('Truncated OLE integer.');
+                }
+                $shortBlockCount = intdiv($sbatSize, 4);
+                for ($blockId = 0; $blockId < $shortBlockCount; ++$blockId) {
+                    $this->sbat[$blockId] = self::readInt4($sbatFh);
+                }
+            } finally {
+                fclose($sbatFh);
+            }
+
+            $this->readPpsWks($directoryFirstBlockId);
+
+            return true;
+        } catch (Throwable $exception) {
+            fclose($fh);
+            $this->_list = [];
+            $this->bbat = $this->sbat = [];
+            unset($this->root);
+
+            throw $exception;
         }
-
-        // Read short block allocation table (SBAT)
-        $this->sbat = [];
-        $shortBlockCount = $sbbatBlockCount * $this->bigBlockSize / 4;
-        $sbatFh = $this->getStream($sbatFirstBlockId);
-        for ($blockId = 0; $blockId < $shortBlockCount; ++$blockId) {
-            $this->sbat[$blockId] = self::readInt4($sbatFh);
-        }
-        fclose($sbatFh);
-
-        $this->readPpsWks($directoryFirstBlockId);
-
-        return true;
     }
 
     /**
      * @param int $blockId byte offset from beginning of file
-     *
-     * @return int
      */
-    public function getBlockOffset($blockId)
+    public function getBlockOffset(int $blockId): int
     {
-        return 512 + $blockId * $this->bigBlockSize;
+        if ($this->fileSize !== null && ($blockId < 0 || $blockId >= intdiv($this->fileSize - 1, $this->bigBlockSize))) {
+            throw new ReaderException('Invalid OLE sector ID.');
+        }
+
+        return ($blockId + 1) * $this->bigBlockSize;
     }
 
     /**
@@ -227,36 +271,43 @@ class OLE
         // Store current instance in global array, so that it can be accessed
         // in OLE_ChainedBlockStream::stream_open().
         // Object is removed from self::$instances in OLE_Stream::close().
-        $GLOBALS['_OLE_INSTANCES'][] = $this;
-        $keys = array_keys($GLOBALS['_OLE_INSTANCES']);
+        $GLOBALS['_OLE_INSTANCES'][] = $this; //* @phpstan-ignore offsetAccess.nonOffsetAccessible (I don't know how to fix this)
+        $keys = array_keys($GLOBALS['_OLE_INSTANCES']); //* @phpstan-ignore argument.type (I don't know how to fix this)
         $instanceId = end($keys);
 
         $path = 'ole-chainedblockstream://oleInstanceId=' . $instanceId;
         if ($blockIdOrPps instanceof OLE\PPS) {
             $path .= '&blockId=' . $blockIdOrPps->startBlock;
             $path .= '&size=' . $blockIdOrPps->Size;
+            if ($blockIdOrPps instanceof Root) {
+                $path .= '&isRoot=1';
+            }
         } else {
             $path .= '&blockId=' . $blockIdOrPps;
         }
 
-        $resource = fopen($path, 'rb');
-        if ($resource === false) {
-            throw new Exception("Unable to open stream $path");
-        }
+        try {
+            return fopen($path, 'rb') ?: throw new Exception("Unable to open stream $path");
+        } catch (Throwable $exception) {
+            $instances = $GLOBALS['_OLE_INSTANCES'] ?? [];
+            if (is_array($instances) && (is_int($instanceId) || is_string($instanceId))) {
+                unset($instances[$instanceId]);
+                $GLOBALS['_OLE_INSTANCES'] = $instances;
+            }
 
-        return $resource;
+            throw $exception;
+        }
     }
 
     /**
      * Reads a signed char.
      *
      * @param resource $fileHandle file handle
-     *
-     * @return int
      */
-    private static function readInt1($fileHandle)
+    private static function readInt1($fileHandle): int
     {
         [, $tmp] = unpack('c', fread($fileHandle, 1) ?: '') ?: [0, 0];
+        /** @var int $tmp */
 
         return $tmp;
     }
@@ -265,12 +316,11 @@ class OLE
      * Reads an unsigned short (2 octets).
      *
      * @param resource $fileHandle file handle
-     *
-     * @return int
      */
-    private static function readInt2($fileHandle)
+    private static function readInt2($fileHandle): int
     {
         [, $tmp] = unpack('v', fread($fileHandle, 2) ?: '') ?: [0, 0];
+        /** @var int $tmp */
 
         return $tmp;
     }
@@ -283,12 +333,15 @@ class OLE
      * Reads long (4 octets), interpreted as if signed on 32-bit system.
      *
      * @param resource $fileHandle file handle
-     *
-     * @return int
      */
-    private static function readInt4($fileHandle)
+    private static function readInt4($fileHandle): int
     {
-        [, $tmp] = unpack('V', fread($fileHandle, 4) ?: '') ?: [0, 0];
+        $bytes = fread($fileHandle, 4);
+        if ($bytes === false || strlen($bytes) !== 4) {
+            throw new ReaderException('Truncated OLE integer.');
+        }
+        [, $tmp] = unpack('V', $bytes) ?: [0, 0];
+        /** @var int $tmp */
         if ($tmp >= self::SIGNED_4OCTET_LIMIT) {
             $tmp -= self::SIGNED_4OCTET_SUBTRACT;
         }
@@ -304,55 +357,69 @@ class OLE
      *
      * @return bool true on success, PEAR_Error on failure
      */
-    public function readPpsWks($blockId)
+    public function readPpsWks(int $blockId): bool
     {
+        $this->_list = [];
+        unset($this->root);
         $fh = $this->getStream($blockId);
-        for ($pos = 0; true; $pos += 128) {
-            fseek($fh, $pos, SEEK_SET);
-            $nameUtf16 = (string) fread($fh, 64);
-            $nameLength = self::readInt2($fh);
-            $nameUtf16 = substr($nameUtf16, 0, $nameLength - 2);
-            // Simple conversion from UTF-16LE to ISO-8859-1
-            $name = str_replace("\x00", '', $nameUtf16);
-            $type = self::readInt1($fh);
-            switch ($type) {
-                case self::OLE_PPS_TYPE_ROOT:
-                    $pps = new OLE\PPS\Root(null, null, []);
-                    $this->root = $pps;
 
-                    break;
-                case self::OLE_PPS_TYPE_DIR:
-                    $pps = new OLE\PPS(null, null, null, null, null, null, null, null, null, []);
-
-                    break;
-                case self::OLE_PPS_TYPE_FILE:
-                    $pps = new OLE\PPS\File($name);
-
-                    break;
-                default:
-                    throw new Exception('Unsupported PPS type');
+        try {
+            $directorySize = fstat($fh)['size'] ?? 0;
+            if ($directorySize === 0 || $directorySize % 128 !== 0) {
+                throw new ReaderException('Invalid OLE directory stream size.');
             }
-            fseek($fh, 1, SEEK_CUR);
-            $pps->Type = $type;
-            $pps->Name = $name;
-            $pps->PrevPps = self::readInt4($fh);
-            $pps->NextPps = self::readInt4($fh);
-            $pps->DirPps = self::readInt4($fh);
-            fseek($fh, 20, SEEK_CUR);
-            $pps->Time1st = self::OLE2LocalDate((string) fread($fh, 8));
-            $pps->Time2nd = self::OLE2LocalDate((string) fread($fh, 8));
-            $pps->startBlock = self::readInt4($fh);
-            $pps->Size = self::readInt4($fh);
-            $pps->No = count($this->_list);
-            $this->_list[] = $pps;
+            for ($pos = 0; $pos < $directorySize; $pos += 128) {
+                fseek($fh, $pos, SEEK_SET);
+                $nameUtf16 = (string) fread($fh, 64);
+                $nameLength = self::readInt2($fh);
+                $nameUtf16 = substr($nameUtf16, 0, max(0, min($nameLength, 64) - 2));
+                // Simple conversion from UTF-16LE to ISO-8859-1
+                $name = str_replace("\x00", '', $nameUtf16);
+                $type = self::readInt1($fh);
+                switch ($type) {
+                    case self::OLE_PPS_TYPE_ROOT:
+                        if ($pos !== 0) {
+                            continue 2;
+                        }
+                        $pps = new Root(null, null, []);
+                        $this->root = $pps;
 
-            // check if the PPS tree (starting from root) is complete
-            if (isset($this->root) && $this->ppsTreeComplete($this->root->No)) { //* @phpstan-ignore-line
-                break;
+                        break;
+                    case self::OLE_PPS_TYPE_DIR:
+                        $pps = new OLE\PPS(null, null, null, null, null, null, null, null, null, []);
+
+                        break;
+                    case self::OLE_PPS_TYPE_FILE:
+                        $pps = new OLE\PPS\File($name);
+
+                        break;
+                    default:
+                        continue 2;
+                }
+                fseek($fh, 1, SEEK_CUR);
+                $pps->Type = $type;
+                $pps->Name = $name;
+                $pps->PrevPps = self::readInt4($fh);
+                $pps->NextPps = self::readInt4($fh);
+                $pps->DirPps = self::readInt4($fh);
+                fseek($fh, 20, SEEK_CUR);
+                $pps->Time1st = self::OLE2LocalDate((string) fread($fh, 8));
+                $pps->Time2nd = self::OLE2LocalDate((string) fread($fh, 8));
+                $pps->startBlock = self::readInt4($fh);
+                $pps->Size = self::readInt4($fh);
+                $pps->No = intdiv($pos, 128);
+                $this->_list[$pps->No] = $pps;
             }
+        } finally {
+            fclose($fh);
         }
-        fclose($fh);
 
+        if (!isset($this->root) || !$this->ppsTreeComplete($this->root->No)) {
+            throw new ReaderException('Incomplete OLE directory tree.');
+        }
+
+        // Each directory entry can belong to only one storage's sibling tree.
+        $childOwners = [$this->root->No => $this->root->No];
         // Initialize $pps->children on directories
         foreach ($this->_list as $pps) {
             if ($pps->Type == self::OLE_PPS_TYPE_DIR || $pps->Type == self::OLE_PPS_TYPE_ROOT) {
@@ -361,6 +428,10 @@ class OLE
                 while (!empty($nos)) {
                     $no = array_pop($nos);
                     if ($no != -1) {
+                        if ($no === $pps->No || isset($childOwners[$no]) || !isset($this->_list[$no])) {
+                            throw new ReaderException('Invalid OLE directory tree.');
+                        }
+                        $childOwners[$no] = $pps->No;
                         $childPps = $this->_list[$no];
                         $nos[] = $childPps->PrevPps;
                         $nos[] = $childPps->NextPps;
@@ -381,16 +452,29 @@ class OLE
      *
      * @return bool Whether the PPS tree for the given PPS is complete
      */
-    private function ppsTreeComplete($index)
+    private function ppsTreeComplete(int $index): bool
     {
-        return isset($this->_list[$index]) &&
-            ($pps = $this->_list[$index]) &&
-            ($pps->PrevPps == -1 ||
-                $this->ppsTreeComplete($pps->PrevPps)) &&
-            ($pps->NextPps == -1 ||
-                $this->ppsTreeComplete($pps->NextPps)) &&
-            ($pps->DirPps == -1 ||
-                $this->ppsTreeComplete($pps->DirPps));
+        $pending = [$index];
+        $visited = [];
+        while ($pending !== []) {
+            $no = array_pop($pending);
+            if ($no === -1) {
+                continue;
+            }
+            if (isset($visited[$no])) {
+                throw new ReaderException('Detected loop or repeated entry in OLE directory tree.');
+            }
+            if (!isset($this->_list[$no])) {
+                return false;
+            }
+            $visited[$no] = true;
+            $pps = $this->_list[$no];
+            $pending[] = $pps->PrevPps;
+            $pending[] = $pps->NextPps;
+            $pending[] = $pps->DirPps;
+        }
+
+        return true;
     }
 
     /**
@@ -401,7 +485,7 @@ class OLE
      *
      * @return bool true if it's a File PPS, false otherwise
      */
-    public function isFile($index)
+    public function isFile(int $index): bool
     {
         if (isset($this->_list[$index])) {
             return $this->_list[$index]->Type == self::OLE_PPS_TYPE_FILE;
@@ -418,7 +502,7 @@ class OLE
      *
      * @return bool true if it's a Root PPS, false otherwise
      */
-    public function isRoot($index)
+    public function isRoot(int $index): bool
     {
         if (isset($this->_list[$index])) {
             return $this->_list[$index]->Type == self::OLE_PPS_TYPE_ROOT;
@@ -432,7 +516,7 @@ class OLE
      *
      * @return int The total number of PPS's found in the OLE container
      */
-    public function ppsTotal()
+    public function ppsTotal(): int
     {
         return count($this->_list);
     }
@@ -450,7 +534,7 @@ class OLE
      *
      * @see OLE_PPS_File::getStream()
      */
-    public function getData($index, $position, $length)
+    public function getData(int $index, int $position, int $length): string
     {
         // if position is not valid return empty string
         if (!isset($this->_list[$index]) || ($position >= $this->_list[$index]->Size) || ($position < 0)) {
@@ -471,7 +555,7 @@ class OLE
      *
      * @return int The amount of bytes in data the PPS has
      */
-    public function getDataLength($index)
+    public function getDataLength(int $index): int
     {
         if (isset($this->_list[$index])) {
             return $this->_list[$index]->Size;
@@ -481,13 +565,93 @@ class OLE
     }
 
     /**
+     * Get the complete contents of a named file stream.
+     *
+     * @throws ReaderException if no file stream has the requested name
+     */
+    public function getDataByName(string $name): string
+    {
+        foreach ($this->_list as $index => $pps) {
+            if ($pps->Type === self::OLE_PPS_TYPE_FILE && $pps->Name === $name) {
+                return $this->getData($index, 0, $pps->Size);
+            }
+        }
+
+        throw new ReaderException("OLE stream '$name' was not found.");
+    }
+
+    /**
+     * Check whether a named file stream exists without reading its contents.
+     */
+    public function hasDataByName(string $name): bool
+    {
+        foreach ($this->_list as $pps) {
+            if ($pps->Type === self::OLE_PPS_TYPE_FILE && $pps->Name === $name) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Copy a named file stream to an open output handle without loading a
+     * large stream into memory.
+     *
+     * @param resource $output
+     *
+     * @throws ReaderException if no file stream has the requested name
+     */
+    public function copyDataByName(string $name, $output): void
+    {
+        foreach ($this->_list as $pps) {
+            if ($pps->Type !== self::OLE_PPS_TYPE_FILE || $pps->Name !== $name) {
+                continue;
+            }
+            if ($pps->Size < $this->bigBlockThreshold) {
+                $data = $this->getData($pps->No, 0, $pps->Size);
+                if (fwrite($output, $data) !== strlen($data)) {
+                    throw new ReaderException("Could not write OLE stream '$name'.");
+                }
+
+                return;
+            }
+
+            $remaining = $pps->Size;
+            $blockId = $pps->startBlock;
+            $blocks = [];
+            while ($remaining > 0) {
+                if (!is_int($blockId) || $blockId === -2 || isset($blocks[$blockId], $this->bbat[$blockId])) {
+                    throw new ReaderException("Invalid OLE stream '$name'.");
+                }
+                $blocks[$blockId] = true;
+                fseek($this->_file_handle, $this->getBlockOffset($blockId));
+                $length = min($remaining, $this->bigBlockSize);
+                $data = fread($this->_file_handle, $length);
+                if ($data === false || strlen($data) !== $length || fwrite($output, $data) !== $length) {
+                    throw new ReaderException("Could not copy OLE stream '$name'.");
+                }
+                $remaining -= $length;
+                $blockId = $this->bbat[$blockId] ?? null;
+                if (!is_int($blockId)) {
+                    throw new ReaderException("Invalid OLE stream '$name'.");
+                }
+            }
+
+            return;
+        }
+
+        throw new ReaderException("OLE stream '$name' was not found.");
+    }
+
+    /**
      * Utility function to transform ASCII text to Unicode.
      *
      * @param string $ascii The ASCII string to transform
      *
      * @return string The string in Unicode
      */
-    public static function ascToUcs($ascii)
+    public static function ascToUcs(string $ascii): string
     {
         $rawname = '';
         $iMax = strlen($ascii);
@@ -507,14 +671,14 @@ class OLE
      *
      * @return string The string for the OLE container
      */
-    public static function localDateToOLE($date)
+    public static function localDateToOLE($date): string
     {
         if (!$date) {
             return "\x00\x00\x00\x00\x00\x00\x00\x00";
         }
         $dateTime = Date::dateTimeFromTimestamp("$date");
 
-        // days from 1-1-1601 until the beggining of UNIX era
+        // days from 1-1-1601 until the beginning of UNIX era
         $days = 134774;
         // calculate seconds
         $big_date = $days * 24 * 3600 + (float) $dateTime->format('U');
@@ -542,13 +706,14 @@ class OLE
      *
      * @return float|int The Unix timestamp corresponding to the string
      */
-    public static function OLE2LocalDate($oleTimestamp)
+    public static function OLE2LocalDate(string $oleTimestamp)
     {
         if (strlen($oleTimestamp) != 8) {
             throw new ReaderException('Expecting 8 byte string');
         }
 
         // convert to units of 100 ns since 1601:
+        /** @var int[] */
         $unpackedTimestamp = unpack('v4', $oleTimestamp) ?: [];
         $timestampHigh = (float) $unpackedTimestamp[4] * 65536 + (float) $unpackedTimestamp[3];
         $timestampLow = (float) $unpackedTimestamp[2] * 65536 + (float) $unpackedTimestamp[1];

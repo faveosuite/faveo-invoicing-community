@@ -3,6 +3,8 @@ Analyzes php-code for side-effects.
 When code has no side-effects it can e.g. be used with `eval($code)` in the same process without interfering.
 [Side-effects are classified](https://github.com/staabm/side-effects-detector/blob/main/lib/SideEffect.php) into categories to filter them more easily depending on your use-case.
 
+This library is used e.g. in PHPUnit to [improve performance of PHPT test-cases](https://staabm.github.io/2024/10/19/phpunit-codesprint-munich.html).
+
 ## Install
 
 `composer require staabm/side-effects-detector`
@@ -45,12 +47,67 @@ $detector = new SideEffectsDetector();
 var_dump($detector->getSideEffects($code));
 ```
 
+## Compensate some side-effects
+
+It might be useful to compensate some side-effects, so evaluation of code in the current process is still acceptable:
+
+```php
+use staabm\SideEffectsDetector\SideEffectsDetector;
+
+function runCodeInLocalSandbox(string $code): string
+{
+    $code = preg_replace('/^<\?(?:php)?|\?>\s*+$/', '', $code);
+    $code = preg_replace('/declare\S?\([^)]+\)\S?;/', '', $code);
+
+    // wrap in immediately invoked function to isolate local-side-effects
+    // of $code from our own process
+    $code = '(function() {' . $code . '})();';
+    
+    // wrap in output buffer to isolate stdout side-effects
+    ob_start();
+    @eval($code);
+
+    return ob_get_clean();
+}
+
+function shouldRunInSubprocess(string $code): bool
+{
+    $detector    = new SideEffectsDetector;
+    $sideEffects = $detector->getSideEffects($code);
+
+    if ($sideEffects === []) {
+        return false; // no side-effects
+    }
+
+    foreach ($sideEffects as $sideEffect) {
+        // stdout is fine, we will catch it using output-buffering
+        if ($sideEffect === SideEffect::STANDARD_OUTPUT) {
+            continue;
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+function runCode(string $code) {
+    if (!shouldRunInSubprocess($code)) {
+        return runCodeInLocalSandbox($code);
+    }
+    
+    // run $code in isolation, e.g. in a subprocess
+    // ...
+}
+```
+
 
 ## Disclaimer
 
 Non goals are:
 - find the best possible answer for all cases
 - add runtime dependencies
+- inspect additional metadata like attributes or phpdoc tags
 
 If you are in need of a fully fledged side-effect analysis, use more advanced tools like PHPStan.
 

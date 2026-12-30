@@ -17,13 +17,6 @@
       0 => 'BeyondCode\\QueryDetector\\QueryDetectorServiceProvider',
     ),
   ),
-  'coconutcraig/laravel-postmark' => 
-  array (
-    'providers' => 
-    array (
-      0 => 'CraigPaul\\Mail\\PostmarkServiceProvider',
-    ),
-  ),
   'creativeorange/gravatar' => 
   array (
     'aliases' => 
@@ -33,17 +26,6 @@
     'providers' => 
     array (
       0 => 'Creativeorange\\Gravatar\\GravatarServiceProvider',
-    ),
-  ),
-  'darryldecode/cart' => 
-  array (
-    'aliases' => 
-    array (
-      'Cart' => 'Darryldecode\\Cart\\Facades\\CartFacade',
-    ),
-    'providers' => 
-    array (
-      0 => 'Darryldecode\\Cart\\CartServiceProvider',
     ),
   ),
   'itsgoingd/clockwork' => 
@@ -212,17 +194,6 @@
       0 => 'Spatie\\Csp\\CspServiceProvider',
     ),
   ),
-  'spatie/laravel-html' => 
-  array (
-    'aliases' => 
-    array (
-      'Html' => 'Spatie\\Html\\Facades\\Html',
-    ),
-    'providers' => 
-    array (
-      0 => 'Spatie\\Html\\HtmlServiceProvider',
-    ),
-  ),
   'spatie/laravel-ignition' => 
   array (
     'aliases' => 
@@ -243,31 +214,6 @@
     'providers' => 
     array (
       0 => 'Spatie\\LaravelPdf\\PdfServiceProvider',
-    ),
-  ),
-  'spatie/laravel-referer' => 
-  array (
-    'providers' => 
-    array (
-      0 => 'Spatie\\Referer\\RefererServiceProvider',
-    ),
-  ),
-  'torann/geoip' => 
-  array (
-    'aliases' => 
-    array (
-      'GeoIP' => 'Torann\\GeoIP\\Facades\\GeoIP',
-    ),
-    'providers' => 
-    array (
-      0 => 'Torann\\GeoIP\\GeoIPServiceProvider',
-    ),
-  ),
-  'vemcogroup/laravel-sparkpost-driver' => 
-  array (
-    'providers' => 
-    array (
-      0 => 'Vemcogroup\\SparkPostDriver\\SparkPostDriverServiceProvider',
     ),
   ),
 );

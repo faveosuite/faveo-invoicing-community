@@ -14,24 +14,23 @@ namespace Symfony\Component\Console\Attribute;
 use Symfony\Component\Console\Attribute\Reflection\ReflectionMember;
 use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Completion\Suggestion;
-use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Exception\LogicException;
 use Symfony\Component\Console\Input\InputArgument;
-use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\String\UnicodeString;
 
 #[\Attribute(\Attribute::TARGET_PARAMETER | \Attribute::TARGET_PROPERTY)]
 class Argument
 {
-    private const ALLOWED_TYPES = ['string', 'bool', 'int', 'float', 'array'];
+    public mixed $default = null;
+    public array|\Closure $suggestedValues;
 
-    private string|bool|int|float|array|null $default = null;
-    private array|\Closure $suggestedValues;
-    private ?int $mode = null;
     /**
+     * @internal
+     *
      * @var string|class-string<\BackedEnum>
      */
-    private string $typeName = '';
+    public string $typeName = '';
+    private ?int $mode = null;
     private ?InteractiveAttributeInterface $interactiveAttribute = null;
 
     /**
@@ -68,11 +67,6 @@ class Argument
         }
 
         $self->typeName = $type->getName();
-        $isBackedEnum = is_subclass_of($self->typeName, \BackedEnum::class);
-
-        if (!\in_array($self->typeName, self::ALLOWED_TYPES, true) && !$isBackedEnum) {
-            throw new LogicException(\sprintf('The type "%s" on %s "$%s" of "%s" is not supported as a command argument. Only "%s" types and backed enums are allowed.', $self->typeName, $reflection->getMemberName(), $name, $reflection->getSourceName(), implode('", "', self::ALLOWED_TYPES)));
-        }
 
         if (!$self->name) {
             $self->name = (new UnicodeString($name))->kebab();
@@ -80,9 +74,9 @@ class Argument
 
         $self->default = $reflection->hasDefaultValue() ? $reflection->getDefaultValue() : null;
 
-        $isOptional = $reflection->hasDefaultValue() || $reflection->isNullable();
+        $isOptional = $reflection->hasDefaultValue() || $reflection->isNullable() || $reflection->isVariadic();
         $self->mode = $isOptional ? InputArgument::OPTIONAL : InputArgument::REQUIRED;
-        if ('array' === $self->typeName) {
+        if ('array' === $self->typeName || $reflection->isVariadic()) {
             $self->mode |= InputArgument::IS_ARRAY;
         }
 
@@ -92,11 +86,11 @@ class Argument
             $self->suggestedValues = [$instance, $self->suggestedValues[1]];
         }
 
-        if ($isBackedEnum && !$self->suggestedValues) {
+        if (is_subclass_of($self->typeName, \BackedEnum::class) && !$self->suggestedValues) {
             $self->suggestedValues = array_column($self->typeName::cases(), 'value');
         }
 
-        $self->interactiveAttribute = Ask::tryFrom($member, $self->name);
+        $self->interactiveAttribute = Ask::tryFrom($member, $self->name) ?? AskChoice::tryFrom($member, $self->name);
 
         if ($self->interactiveAttribute && $isOptional) {
             throw new LogicException(\sprintf('The %s "$%s" argument of "%s" cannot be both interactive and optional.', $reflection->getMemberName(), $self->name, $reflection->getSourceName()));
@@ -118,25 +112,39 @@ class Argument
     /**
      * @internal
      */
-    public function resolveValue(InputInterface $input): mixed
+    public static function toInt(string $value): ?int
     {
-        $value = $input->getArgument($this->name);
+        if (!is_numeric($value)) {
+            return null;
+        }
 
-        if (is_subclass_of($this->typeName, \BackedEnum::class) && (\is_string($value) || \is_int($value))) {
-            try {
-                $enum = $this->typeName::tryFrom($value);
-            } catch (\TypeError) {
-                $enum = null;
+        $number = $value + 0;
+
+        if (\is_int($number)) {
+            return $number;
+        }
+
+        return false !== strpbrk($value, '.eE') && \PHP_INT_MIN <= $number && $number < \PHP_INT_MAX && floor($number) === $number ? (int) $number : null;
+    }
+
+    /**
+     * @internal
+     *
+     * @param class-string<\BackedEnum> $typeName
+     */
+    public static function resolveBackedEnum(string $typeName, string|int $value): ?\BackedEnum
+    {
+        if (\is_string($value) && is_numeric($value) && ($backingType = (new \ReflectionEnum($typeName))->getBackingType()) instanceof \ReflectionNamedType && 'int' === $backingType->getName()) {
+            if (null === $value = self::toInt($value)) {
+                return null;
             }
-
-            return $enum ?? throw InvalidArgumentException::fromEnumValue($this->name, $value, $this->suggestedValues);
         }
 
-        if (\is_string($value) && \in_array($this->typeName, ['int', 'float'], true) && !is_numeric($value)) {
-            throw InvalidArgumentException::fromInvalidType($this->name, $value, $this->typeName);
+        try {
+            return $typeName::tryFrom($value);
+        } catch (\TypeError) {
+            return null;
         }
-
-        return $value;
     }
 
     /**

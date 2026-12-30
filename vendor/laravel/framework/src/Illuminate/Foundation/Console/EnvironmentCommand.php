@@ -5,15 +5,17 @@ namespace Illuminate\Foundation\Console;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function sprintf;
+
 #[AsCommand(name: 'env')]
 class EnvironmentCommand extends Command
 {
     /**
-     * The console command name.
+     * The name and signature of the console command.
      *
      * @var string
      */
-    protected $name = 'env';
+    protected $signature = 'env';
 
     /**
      * The console command description.

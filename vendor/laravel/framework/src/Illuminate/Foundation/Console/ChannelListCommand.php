@@ -9,15 +9,19 @@ use Illuminate\Support\Collection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Terminal;
 
+use function call_user_func;
+use function is_null;
+use function sprintf;
+
 #[AsCommand(name: 'channel:list')]
 class ChannelListCommand extends Command
 {
     /**
-     * The console command name.
+     * The name and signature of the console command.
      *
      * @var string
      */
-    protected $name = 'channel:list';
+    protected $signature = 'channel:list';
 
     /**
      * The console command description.
@@ -36,7 +40,6 @@ class ChannelListCommand extends Command
     /**
      * Execute the console command.
      *
-     * @param  \Illuminate\Contracts\Broadcasting\Broadcaster  $broadcaster
      * @return void
      */
     public function handle(Broadcaster $broadcaster)
@@ -48,11 +51,11 @@ class ChannelListCommand extends Command
             $this->components->warn('The [App\Providers\BroadcastServiceProvider] has not been loaded. Your private channels may not be loaded.');
         }
 
-        if (! $channels->count()) {
-            return $this->components->error("Your application doesn't have any private broadcasting channels.");
+        if ($channels->isEmpty()) {
+            $this->components->error("Your application doesn't have any private broadcasting channels.");
+        } else {
+            $this->displayChannels($channels);
         }
-
-        $this->displayChannels($channels);
     }
 
     /**
@@ -78,7 +81,7 @@ class ChannelListCommand extends Command
             return mb_strlen($channelName);
         });
 
-        $terminalWidth = $this->getTerminalWidth();
+        $terminalWidth = self::getTerminalWidth();
 
         $channelCount = $this->determineChannelCountOutput($channels, $terminalWidth);
 

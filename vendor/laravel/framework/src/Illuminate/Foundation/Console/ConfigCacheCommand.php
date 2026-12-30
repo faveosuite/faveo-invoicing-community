@@ -14,11 +14,11 @@ use Throwable;
 class ConfigCacheCommand extends Command
 {
     /**
-     * The console command name.
+     * The name and signature of the console command.
      *
      * @var string
      */
-    protected $name = 'config:cache';
+    protected $signature = 'config:cache';
 
     /**
      * The console command description.
@@ -36,8 +36,6 @@ class ConfigCacheCommand extends Command
 
     /**
      * Create a new config cache command instance.
-     *
-     * @param  \Illuminate\Filesystem\Filesystem  $files
      */
     public function __construct(Filesystem $files)
     {
@@ -61,7 +59,7 @@ class ConfigCacheCommand extends Command
 
         $configPath = $this->laravel->getCachedConfigPath();
 
-        $this->files->put(
+        $this->files->replace(
             $configPath, '<?php return '.var_export($config, true).';'.PHP_EOL
         );
 

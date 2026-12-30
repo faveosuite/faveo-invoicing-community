@@ -3,11 +3,14 @@
 namespace Illuminate\Database\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
 use Illuminate\Support\ConfigurationUrlParser;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
+
+use function is_array;
 
 #[AsCommand(name: 'db')]
 class DbCommand extends Command
@@ -19,7 +22,8 @@ class DbCommand extends Command
      */
     protected $signature = 'db {connection? : The database connection that should be used}
                {--read : Connect to the read connection}
-               {--write : Connect to the write connection}';
+               {--write : Connect to the write connection}
+               {--pooled : Connect to the pooled connection}';
 
     /**
      * The console command description.
@@ -42,7 +46,7 @@ class DbCommand extends Command
             $this->line('  Use the <options=bold>[--read]</> and <options=bold>[--write]</> options to specify a read or write connection.');
             $this->newLine();
 
-            return Command::FAILURE;
+            return self::FAILURE;
         }
 
         try {
@@ -50,18 +54,20 @@ class DbCommand extends Command
                 array_merge([$command = $this->getCommand($connection)], $this->commandArguments($connection)),
                 null,
                 $this->commandEnvironment($connection)
-            ))->setTimeout(null)->setTty(true)->mustRun(function ($type, $buffer) {
+            ))->setTimeout(null)->setTty(true)->mustRun(function ($type, $buffer): void {
                 $this->output->write($buffer);
             });
         } catch (ProcessFailedException $e) {
-            throw_unless($e->getProcess()->getExitCode() === 127, $e);
+            if ($e->getProcess()->getExitCode() !== 127) {
+                throw $e;
+            }
 
             $this->error("{$command} not found in path.");
 
-            return Command::FAILURE;
+            return self::FAILURE;
         }
 
-        return 0;
+        return self::SUCCESS;
     }
 
     /**
@@ -86,26 +92,50 @@ class DbCommand extends Command
         }
 
         if ($this->option('read')) {
-            if (is_array($connection['read']['host'])) {
-                $connection['read']['host'] = $connection['read']['host'][0];
-            }
-
-            $connection = array_merge($connection, $connection['read']);
+            $connection = $this->mergeConnectionConfiguration($connection, 'read');
         } elseif ($this->option('write')) {
-            if (is_array($connection['write']['host'])) {
-                $connection['write']['host'] = $connection['write']['host'][0];
-            }
-
-            $connection = array_merge($connection, $connection['write']);
+            $connection = $this->mergeConnectionConfiguration($connection, 'write');
+        } elseif (! $this->option('pooled') && ($connection['driver'] ?? null) === 'pgsql' && ($connection['pooled'] ?? false) === true && ! empty($connection['direct'])) {
+            $connection = $this->mergeConnectionConfiguration($connection, 'direct');
         }
 
         return $connection;
     }
 
     /**
+     * Merge a nested connection configuration onto the base connection.
+     *
+     * @param  string  $type
+     * @return array
+     */
+    protected function mergeConnectionConfiguration(array $connection, $type)
+    {
+        if (empty($connection[$type])) {
+            return $connection;
+        }
+
+        $merge = $connection[$type];
+
+        if (isset($merge[0]) && is_array($merge[0])) {
+            $merge = $merge[0];
+        }
+
+        if (is_array($merge['host'] ?? null)) {
+            $merge['host'] = $merge['host'][0];
+        }
+
+        $connection = array_merge($connection, $merge);
+
+        if (is_array($connection['host'] ?? null)) {
+            $connection['host'] = $connection['host'][0];
+        }
+
+        return Arr::except($connection, ['read', 'write', 'direct', 'pooled']);
+    }
+
+    /**
      * Get the arguments for the database client command.
      *
-     * @param  array  $connection
      * @return array
      */
     public function commandArguments(array $connection)
@@ -118,7 +148,6 @@ class DbCommand extends Command
     /**
      * Get the environment variables for the database client command.
      *
-     * @param  array  $connection
      * @return array|null
      */
     public function commandEnvironment(array $connection)
@@ -135,7 +164,6 @@ class DbCommand extends Command
     /**
      * Get the database client command to run.
      *
-     * @param  array  $connection
      * @return string
      */
     public function getCommand(array $connection)
@@ -152,20 +180,14 @@ class DbCommand extends Command
     /**
      * Get the arguments for the MySQL CLI.
      *
-     * @param  array  $connection
      * @return array
      */
     protected function getMysqlArguments(array $connection)
     {
         $optionalArguments = [
-            'password' => '--password='.$connection['password'],
             'unix_socket' => '--socket='.($connection['unix_socket'] ?? ''),
             'charset' => '--default-character-set='.($connection['charset'] ?? ''),
         ];
-
-        if (! $connection['password']) {
-            unset($optionalArguments['password']);
-        }
 
         return array_merge([
             '--host='.$connection['host'],
@@ -177,7 +199,6 @@ class DbCommand extends Command
     /**
      * Get the arguments for the MariaDB CLI.
      *
-     * @param  array  $connection
      * @return array
      */
     protected function getMariaDbArguments(array $connection)
@@ -188,7 +209,6 @@ class DbCommand extends Command
     /**
      * Get the arguments for the Postgres CLI.
      *
-     * @param  array  $connection
      * @return array
      */
     protected function getPgsqlArguments(array $connection)
@@ -199,7 +219,6 @@ class DbCommand extends Command
     /**
      * Get the arguments for the SQLite CLI.
      *
-     * @param  array  $connection
      * @return array
      */
     protected function getSqliteArguments(array $connection)
@@ -210,7 +229,6 @@ class DbCommand extends Command
     /**
      * Get the arguments for the SQL Server CLI.
      *
-     * @param  array  $connection
      * @return array
      */
     protected function getSqlsrvArguments(array $connection)
@@ -218,7 +236,6 @@ class DbCommand extends Command
         return array_merge(...$this->getOptionalArguments([
             'database' => ['-d', $connection['database']],
             'username' => ['-U', $connection['username']],
-            'password' => ['-P', $connection['password']],
             'host' => ['-S', 'tcp:'.$connection['host']
                         .($connection['port'] ? ','.$connection['port'] : ''), ],
             'trust_server_certificate' => ['-C'],
@@ -226,9 +243,42 @@ class DbCommand extends Command
     }
 
     /**
+     * Get the environment variables for the MySQL CLI.
+     *
+     * @return array
+     */
+    protected function getMysqlEnvironment(array $connection)
+    {
+        return array_merge(...$this->getOptionalArguments([
+            'password' => ['MYSQL_PWD' => $connection['password']],
+        ], $connection));
+    }
+
+    /**
+     * Get the environment variables for the MariaDB CLI.
+     *
+     * @return array
+     */
+    protected function getMariaDbEnvironment(array $connection)
+    {
+        return $this->getMysqlEnvironment($connection);
+    }
+
+    /**
+     * Get the environment variables for the SQL Server CLI.
+     *
+     * @return array
+     */
+    protected function getSqlsrvEnvironment(array $connection)
+    {
+        return array_merge(...$this->getOptionalArguments([
+            'password' => ['SQLCMDPASSWORD' => $connection['password']],
+        ], $connection));
+    }
+
+    /**
      * Get the environment variables for the Postgres CLI.
      *
-     * @param  array  $connection
      * @return array|null
      */
     protected function getPgsqlEnvironment(array $connection)
@@ -244,13 +294,11 @@ class DbCommand extends Command
     /**
      * Get the optional arguments based on the connection configuration.
      *
-     * @param  array  $args
-     * @param  array  $connection
      * @return array
      */
     protected function getOptionalArguments(array $args, array $connection)
     {
-        return array_values(array_filter($args, function ($key) use ($connection) {
+        return array_values(array_filter($args, function ($key) use ($connection): bool {
             return ! empty($connection[$key]);
         }, ARRAY_FILTER_USE_KEY));
     }

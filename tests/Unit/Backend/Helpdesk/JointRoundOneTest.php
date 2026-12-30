@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit\Backend\Helpdesk;
 
 use App\Comment;
-use App\Model\License\LicensePermission;
-use App\Model\License\LicenseType;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Organization\Organization;
@@ -125,9 +123,7 @@ class JointRoundOneTest extends DBTestCase
 
     public function test_an_order_says_which_dates_can_be_extended_and_extend_says_which_moved(): void
     {
-        $type = LicenseType::factory()->create();
-        $type->permissions()->attach(LicensePermission::firstOrCreate(['permissions' => 'Generate License Expiry Date'])->id);
-        $product = Product::factory()->create(['type' => $type->id]);
+        $product = Product::factory()->create();
         $order = Order::factory()->create(['product' => $product->id, 'client' => $this->client->id, 'order_status' => 'executed']);
         Subscription::factory()->create(['order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $this->client->id, 'is_deleted' => 0, 'ends_at' => now()->addDays(20)]);
 

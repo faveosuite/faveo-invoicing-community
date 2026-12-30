@@ -7,11 +7,13 @@ use App\Model\Order\Invoice;
 use App\Model\Order\Payment;
 use App\Model\Payment\Currency;
 use App\Services\Payment\CreditBalanceService;
+use App\Services\Payment\PaymentReceipt;
 use App\Services\Payment\PostPaymentService;
 use App\Services\Payment\UnappliedPaymentService;
 use App\User;
 use DB;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -20,12 +22,6 @@ use Logger;
 
 class ExtendedBaseInvoiceController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('auth');
-        $this->middleware('admin', ['except' => ['pdf']]);
-    }
-
     public function newPayment(Request $request): JsonResponse
     {
         try {
@@ -37,7 +33,7 @@ class ExtendedBaseInvoiceController extends Controller
             // parses as 1 in JavaScript, quietly allocating 1.00 to the invoice
             // and banking the rest as credit.
             $invoices = Invoice::where('user_id', $clientid)
-                ->where('status', '!=', 'Success')
+                ->owed()
                 ->orderBy('created_at', 'desc')
                 ->get()
                 ->map(fn ($inv): array => [
@@ -64,37 +60,10 @@ class ExtendedBaseInvoiceController extends Controller
                 'invoices' => $invoices,
                 'currencies' => $currencies,
             ]);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
-    public function postNewPayment(int $clientid, Request $request): JsonResponse
-    {
-        $this->validate($request, [
-            'payment_date' => 'required',
-            'payment_method' => 'required',
-            'amount' => 'required',
-        ],
-            [
-                'payment_date.required' => __('validation.payment.payment_date_required'),
-                'payment_method.required' => __('validation.payment.payment_method_required'),
-                'amount.required' => __('validation.payment.amount_required'),
-            ]);
-
-        try {
-            $payment = new Payment;
-            $payment->payment_status = 'success';
-            $payment->user_id = $clientid;
-            $payment->fill($request->all())->save();
-
-            return successResponse(__('message.saved-successfully'));
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -228,6 +197,10 @@ class ExtendedBaseInvoiceController extends Controller
                     $allocation['invoice']->refreshStatus();
                     $this->fulfilIfJustPaid($allocation['invoice'], $wasPaid, $payment_method);
                 }
+
+                if (strtolower($payment_status) === 'success') {
+                    PaymentReceipt::send($payment); // queued after the commit
+                }
             });
         } catch (Exception $exception) {
             Logger::exception($exception);
@@ -288,7 +261,7 @@ class ExtendedBaseInvoiceController extends Controller
                     }
 
                     $wasPaid = $this->isPaid($invoice);
-                    app(UnappliedPaymentService::class)->apply(
+                    resolve(UnappliedPaymentService::class)->apply(
                         $clientid,
                         (string) $payment->currency,
                         $amount,
@@ -322,49 +295,13 @@ class ExtendedBaseInvoiceController extends Controller
     private function clientInvoice(int $clientid, mixed $invoiceId): Invoice
     {
         /** @var Invoice|null $invoice */
-        $invoice = Invoice::where('id', $invoiceId)->where('user_id', $clientid)->first();
+        $invoice = Invoice::where('id', $invoiceId)->where('user_id', $clientid)->lockForUpdate()->first(); // two payments saved at once: the second sees what is still due
 
         if (! $invoice) {
             throw new Exception(__('message.no_records_found'));
         }
 
         return $invoice;
-    }
-
-    /**
-     * Spend credit the client already holds against their open invoices — the
-     * admin-side counterpart to the client checkout's "use my credit balance".
-     */
-    public function updateNewMultiplePayment(int $clientid, Request $request): JsonResponse
-    {
-        $this->validate($request, [
-            'payment_date' => 'required',
-            'payment_method' => 'required',
-            'invoiceChecked' => 'required|array|min:1',
-        ], [
-            'payment_date.required' => __('validation.payment_date_required'),
-            'payment_method.required' => __('validation.payment_method_required'),
-            'invoiceChecked.required' => __('validation.invoice_link_required'),
-            'invoiceChecked.array' => __('validation.invoice_link_required'),
-            'invoiceChecked.min' => __('validation.invoice_link_required'),
-        ]);
-
-        try {
-            $this->updatePaymentByInvoice(
-                $clientid,
-                $request->input('invoiceChecked', []),
-                $request->input('payment_method'),
-                Date::parse($request->input('payment_date')),
-                $request->input('invoiceAmount', []),
-                'success'
-            );
-
-            return successResponse(__('message.payment_updated_succcessfully'));
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            return errorResponse($exception->getMessage(), 500);
-        }
     }
 
     /**
@@ -399,8 +336,10 @@ class ExtendedBaseInvoiceController extends Controller
                         throw new Exception(__('message.amount_exceeds_invoice_due'));
                     }
 
+                    $wasPaid = $this->isPaid($invoice);
+
                     // Throws insufficient_credit_balance if this invoice's currency can't cover it.
-                    app(CreditBalanceService::class)->apply($clientid, $invoice->currency, $amount, (int) $invoice->id);
+                    resolve(CreditBalanceService::class)->apply($clientid, $invoice->currency, $amount, (int) $invoice->id);
 
                     // Spending credit is still money settling an invoice, so it
                     // gets a payment of its own with a single allocation.
@@ -417,6 +356,7 @@ class ExtendedBaseInvoiceController extends Controller
                     ])->invoices()->attach($invoice->id, ['amount' => $amount]);
 
                     $invoice->refreshStatus();
+                    $this->fulfilIfJustPaid($invoice, $wasPaid, $payment_method);
                     $applied += $amount;
                 }
 
@@ -445,7 +385,7 @@ class ExtendedBaseInvoiceController extends Controller
     private function fulfilIfJustPaid(Invoice $invoice, bool $wasPaid, string $paymentMethod): void
     {
         if (! $wasPaid && strtolower((string) $invoice->status) === 'success') {
-            app(PostPaymentService::class)->handle($invoice, $paymentMethod);
+            resolve(PostPaymentService::class)->handle($invoice, $paymentMethod);
         }
     }
 }

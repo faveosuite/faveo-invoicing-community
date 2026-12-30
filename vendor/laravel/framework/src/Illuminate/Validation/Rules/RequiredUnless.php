@@ -6,6 +6,10 @@ use Closure;
 use InvalidArgumentException;
 use Stringable;
 
+use function call_user_func;
+use function is_bool;
+use function is_callable;
+
 class RequiredUnless implements Stringable
 {
     /**
@@ -18,12 +22,14 @@ class RequiredUnless implements Stringable
     /**
      * Create a new required validation rule based on a condition.
      *
-     * @param  (\Closure(): bool)|bool  $condition
+     * @param  (\Closure(): bool)|bool|null  $condition
      *
      * @throws \InvalidArgumentException
      */
     public function __construct($condition)
     {
+        $condition ??= false;
+
         if ($condition instanceof Closure || is_bool($condition)) {
             $this->condition = $condition;
         } else {

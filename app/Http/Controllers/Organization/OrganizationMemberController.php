@@ -20,7 +20,6 @@ class OrganizationMemberController extends OrganizationBaseController
 {
     public function __construct(private readonly OrganizationService $service)
     {
-        parent::__construct();
     }
 
     /**

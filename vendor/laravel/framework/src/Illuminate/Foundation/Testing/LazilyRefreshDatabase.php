@@ -17,7 +17,7 @@ trait LazilyRefreshDatabase
     {
         $database = $this->app->make('db');
 
-        $callback = function () {
+        $callback = function (): void {
             if (RefreshDatabaseState::$lazilyRefreshed) {
                 return;
             }
@@ -37,10 +37,12 @@ trait LazilyRefreshDatabase
             }
         };
 
-        $database->beforeStartingTransaction($callback);
-        $database->beforeExecuting($callback);
+        foreach ($this->connectionsToTransact() as $connection) {
+            $database->connection($connection)->beforeStartingTransaction($callback);
+            $database->connection($connection)->beforeExecuting($callback);
+        }
 
-        $this->beforeApplicationDestroyed(function () {
+        $this->beforeApplicationDestroyed(function (): void {
             RefreshDatabaseState::$lazilyRefreshed = false;
         });
     }

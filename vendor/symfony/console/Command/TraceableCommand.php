@@ -170,7 +170,7 @@ final class TraceableCommand extends Command
             $r = \Closure::bind(fn () => $this->invokable, $code, InvokableCommand::class)();
 
             $this->invokableCommandInfo = [
-                'class' => $r->getClosureScopeClass()->name,
+                'class' => $r->getClosureScopeClass()->name ?? \Closure::class,
                 'file' => $r->getFileName(),
                 'line' => $r->getStartLine(),
             ];
@@ -323,7 +323,7 @@ final class TraceableCommand extends Command
 
     protected function interact(InputInterface $input, OutputInterface $output): void
     {
-        if (!$this->isInteractive = Command::class !== (new \ReflectionMethod($this->command, 'interact'))->getDeclaringClass()->getName()) {
+        if (!$this->isInteractive = Command::class !== (new \ReflectionMethod($this->command, 'interact'))->class) {
             return;
         }
 

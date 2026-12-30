@@ -11,11 +11,19 @@
 
 namespace Symfony\Component\HttpKernel\DependencyInjection;
 
-use Symfony\Contracts\Service\ResetInterface;
+use Symfony\Component\DependencyInjection\ServicesResetterInterface as BaseServicesResetterInterface;
 
-/**
- * Resets provided services.
- */
-interface ServicesResetterInterface extends ResetInterface
-{
+trigger_deprecation('symfony/http-kernel', '8.1', 'The "%s" interface is deprecated, use "%s" from the DependencyInjection component instead.', ServicesResetterInterface::class, BaseServicesResetterInterface::class);
+
+interface_exists(BaseServicesResetterInterface::class);
+
+if (false) {
+    /**
+     * Resets provided services.
+     *
+     * @deprecated since Symfony 8.1, use ServicesResetterInterface from the DependencyInjection component instead
+     */
+    interface ServicesResetterInterface extends BaseServicesResetterInterface
+    {
+    }
 }

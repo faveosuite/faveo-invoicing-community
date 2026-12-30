@@ -12,14 +12,14 @@
                 <div class="card-body">
                     <div class="row">
                         <div class="col-md-4">
-                            <StaticSelect
+                            <DynamicSelect
                                 name="default_page_id"
                                 :label="__('message.default-page')"
-                                :hint="__('message.tt_default_page')"
+                                :tooltip="__('message.tt_default_page')"
                                 :elements="pageOptions"
-                                :value="form.default_page_id"
-                                :onChange="(val) => form.default_page_id = val"
-                                :hideEmptySelect="true"
+                                :value="pageOptions.find(o => o.id === form.default_page_id) ?? null"
+                                :onChange="(o) => form.default_page_id = o?.id ?? ''"
+                                :clearable="false"
                             />
                         </div>
                         <div class="col-md-4 mb-3">
@@ -43,7 +43,7 @@
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
 import Switch from '@/components/Reusable/FormField/Switch.vue'
-import StaticSelect from '@/components/Reusable/FormField/StaticSelect.vue'
+import DynamicSelect from '@/components/Reusable/FormField/DynamicSelect.vue'
 import ToolTip from '@/components/Reusable/Tooltip.vue'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
@@ -55,8 +55,7 @@ const loading = ref(true)
 const saving = ref(false)
 
 // '' represents "My Invoices" (no custom page picked) — never sent to the
-// backend as-is, translated to null in save(). Custom pages are capped at
-// 3 (see PageController::createPage), so no pagination/search is needed.
+// backend as-is, translated to null in save().
 const pageOptions = ref([{ id: '', name: __('message.my_invoices') }])
 
 const form = reactive({
@@ -66,18 +65,9 @@ const form = reactive({
 
 onMounted(async () => {
     try {
-        const [settingsRes, pagesRes] = await Promise.all([
-            http.get('/page-settings'),
-            http.get('/pages'),
-        ])
-
-        const pages = pagesRes.data?.data?.data ?? []
-        pageOptions.value = [
-            { id: '', name: __('message.my_invoices') },
-            ...pages.map(p => ({ id: p.id, name: p.name })),
-        ]
-
-        const d = settingsRes.data?.data ?? {}
+        const res = await http.get('/page-settings')
+        const d = res.data?.data ?? {}
+        pageOptions.value.push(...(d.pages ?? []))
         form.status = d.status ?? false
         form.default_page_id = d.default_page_id ?? ''
     } catch (e) {

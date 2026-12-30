@@ -46,6 +46,14 @@ class NoLock extends Lock
     }
 
     /**
+     * Determine if the lock is currently held by any process.
+     */
+    public function isLocked(): bool
+    {
+        return false;
+    }
+
+    /**
      * Returns the owner value written into the driver for this lock.
      *
      * @return mixed

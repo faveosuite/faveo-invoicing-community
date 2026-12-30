@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Common;
 
-use App\Model\License\LicensePermission;
-use App\Model\License\LicenseType;
 use App\Model\Order\Invoice;
+use App\Model\Payment\Period;
+use App\Model\Payment\Plan;
 use App\Model\Product\Product;
+use App\Services\GeoLocation;
 use Tests\DBTestCase;
 
 class DependencyControllerTest extends DBTestCase
@@ -90,36 +91,19 @@ class DependencyControllerTest extends DBTestCase
             ->all();
     }
 
-    public function test_products_dependency_filters_by_permission(): void
+    public function test_products_dependency_filters_to_downloadable_products(): void
     {
-        $permission = LicensePermission::create(['permissions' => 'Can be Downloaded']);
-        $type = LicenseType::factory()->create();
-        $type->permissions()->attach($permission->id);
+        $withPermission = Product::factory()->create(['invoice_hidden' => 0, 'downloadable' => true, 'name' => 'Downloadable '.uniqid()]);
+        $withoutPermission = Product::factory()->create(['invoice_hidden' => 0, 'downloadable' => false, 'name' => 'Not Downloadable '.uniqid()]);
 
-        $withPermission = Product::factory()->create(['invoice_hidden' => 0, 'type' => $type->id, 'name' => 'Downloadable '.uniqid()]);
-        $withoutPermission = Product::factory()->create(['invoice_hidden' => 0, 'name' => 'Not Downloadable '.uniqid()]);
-
-        $response = $this->getJson('/dependency/products?permission=downloadPermission');
+        $response = $this->getJson('/dependency/products?downloadable=1');
 
         $response->assertStatus(200);
+
         $childIds = array_column($this->productChildren($response), 'id');
 
         $this->assertContains($withPermission->id, $childIds);
         $this->assertNotContains($withoutPermission->id, $childIds);
-    }
-
-    public function test_products_dependency_includes_each_products_license_type_name(): void
-    {
-        $type = LicenseType::factory()->create(['name' => 'Perpetual license']);
-        $product = Product::factory()->create(['invoice_hidden' => 0, 'type' => $type->id, 'name' => 'Typed Product '.uniqid()]);
-
-        $response = $this->getJson('/dependency/products');
-
-        $response->assertStatus(200);
-        $child = collect($this->productChildren($response))->firstWhere('id', $product->id);
-
-        $this->assertNotNull($child);
-        $this->assertSame('Perpetual license', $child['license_type']);
     }
 
     public function test_periods_dependency_returns_200(): void
@@ -146,6 +130,21 @@ class DependencyControllerTest extends DBTestCase
         $this->assertContains($response->getStatusCode(), [200, 400]);
     }
 
+    public function test_order_versions_list_only_the_picked_products_versions(): void
+    {
+        $product = Product::factory()->create();
+        $other = Product::factory()->create();
+        foreach ([[$product, '9.2.0'], [$product, 'v9.10.1'], [$other, '1.0.0']] as [$owner, $version]) {
+            $code = 'VER'.strtoupper(uniqid());
+            \App\License\Models\License::create(['product_id' => $owner->id, 'license_code' => $code, 'license_order_number' => (string) random_int(10000000, 99999999)]);
+            \App\License\Models\Installation::create(['product_id' => $owner->id, 'license_code' => $code, 'version' => $version, 'installation_domain' => uniqid().'.test']);
+        }
+        $names = fn (string $query): array => array_column($this->getJson('/dependency/order-versions'.$query)->assertOk()->json('data.versions'), 'name');
+
+        $this->assertSame(['Latest', 'Outdated'], $names('')); // no product: only what fits every product
+        $this->assertSame(['Latest', 'Outdated', 'v9.10.1', '9.2.0'], $names('?product_id='.$product->id)); // newest first, not the other product's
+    }
+
     public function test_product_plans_dependency_returns_200(): void
     {
         $response = $this->getJson('/dependency/product-plans');
@@ -155,21 +154,15 @@ class DependencyControllerTest extends DBTestCase
     public function test_product_plans_show_the_same_period_as_the_plan_list(): void
     {
         $product = Product::factory()->create();
-        $yearly = \App\Model\Payment\Plan::create(['name' => 'Yearly', 'product' => $product->id, 'days' => 365]);
-        $oneTime = \App\Model\Payment\Plan::create(['name' => 'Lifetime', 'product' => $product->id, 'days' => 365]);
-        $oneTime->periods()->attach(\App\Model\Payment\Period::firstOrCreate(['name' => 'One Time'], ['days' => 365])->id);
+        $yearly = Plan::create(['name' => 'Yearly', 'product' => $product->id, 'days' => 365]);
+        $oneTime = Plan::create(['name' => 'Lifetime', 'product' => $product->id, 'days' => 365]);
+        $oneTime->periods()->attach(Period::firstOrCreate(['name' => 'One Time'], ['days' => 365])->id);
 
         $plans = collect($this->getJson('/dependency/product-plans?product_id='.$product->id.'&paginate=1')->assertOk()->json('data.data'))->keyBy('name');
 
         $this->assertSame('1 Year', $plans['Yearly']['period']);
         $this->assertSame('One Time', $plans['Lifetime']['period']); // the chosen period, not the days
         $this->assertSame($yearly->fresh()->periodLabel(), $plans['Yearly']['period']);
-    }
-
-    public function test_license_types_dependency_returns_200(): void
-    {
-        $response = $this->getJson('/dependency/license-types');
-        $this->assertContains($response->getStatusCode(), [200, 400]);
     }
 
     public function test_product_groups_dependency_returns_200(): void
@@ -212,5 +205,15 @@ class DependencyControllerTest extends DBTestCase
     {
         $response = $this->getJson('/dependency/users');
         $this->assertContains($response->getStatusCode(), [200, 400]);
+    }
+
+    public function test_detect_country_returns_the_visitors_country_or_null(): void
+    {
+        $geo = $this->mock(GeoLocation::class);
+        $geo->shouldReceive('locate')->andReturn(['ip' => '8.8.8.8', 'iso_code' => 'IN', 'state' => '', 'city' => '', 'timezone' => ''])->once();
+        $this->getJson('/detect-country')->assertOk()->assertJsonPath('data.country.code', 'IN');
+
+        $geo->shouldReceive('locate')->andReturn(['ip' => '10.0.0.1', 'iso_code' => '', 'state' => '', 'city' => '', 'timezone' => '']);
+        $this->getJson('/detect-country')->assertOk()->assertJsonPath('data.country', null);
     }
 }

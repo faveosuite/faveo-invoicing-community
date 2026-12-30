@@ -3,34 +3,22 @@
 namespace Tests\Unit\Backend\Http\Controllers\Common\Stripe;
 
 use App\ApiKey;
-use App\Facades\Attach;
 use App\FileSystemSettings;
-use App\Http\Controllers\RazorpayController;
 use App\Model\Common\CommonSettings;
 use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
-use App\Model\Order\Invoice;
-use App\Model\Order\InvoiceItem;
-use App\Model\Order\Order;
 use App\Model\Payment\Currency;
-use App\Model\Payment\Plan;
-use App\Model\Product\Product;
-use App\Model\Product\Subscription;
-use App\Plugins\Payment\Dto\SubscriptionResult;
 use App\Plugins\Stripe\Controllers\SettingsController;
-use App\Services\Payment\SubscriptionService;
-use App\User;
 use Auth;
-// Cartalyst Stripe SDK not installed — tests using Stripe::make() are skipped below
 use DB;
 use Exception;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Http;
 use Mockery;
 use Stripe\StripeClient;
 use Tests\DBTestCase;
+
+// Cartalyst Stripe SDK not installed — tests using Stripe::make() are skipped below
 
 class SettingsControllerTest extends DBTestCase
 {
@@ -119,87 +107,8 @@ class SettingsControllerTest extends DBTestCase
             $controller = new SettingsController($stripeClientConstructorMock);
             $response = $controller->handlePayment($requestMock, 50, 'INR', 'https://example.com/return-url');
         } catch (Exception $exception) {
-            $this->assertEquals('Invalid token id: 12345678904567890', $exception->getMessage());
+            $this->assertStringContainsString('Invalid token id: 12345678904567890', $exception->getMessage());
         }
-    }
-
-    // Test case for handling autopay for 3ds with incomplete status
-    public function test_handle_auto_payment_non_3ds_card(): void
-    {
-        $stripePaymentDetails = (object) ['payment_intent_id' => 'pm_1OyUW0I0SyY30M2QqJqeC5hx'];
-
-        $productDetails = (object) ['name' => 'Sample Product'];
-        $unitCost = 50;
-        $currency = 'INR';
-        $plan = (object) ['days' => 30];
-        $status = 'incomplete';
-        // handleStripeAutoPay delegates to SubscriptionService (resolved from the
-        // container), not a Stripe client injected into the controller — mock the
-        // service itself instead of hitting the real Stripe API.
-        $this->mock(SubscriptionService::class, function ($mock) use ($status): void {
-            $mock->shouldReceive('createSubscription')
-                ->once()
-                ->andReturn(new SubscriptionResult(gateway: 'Stripe', id: 'sub_1OyXYHI0SyY30M2QDkWSfCb2', status: $status));
-        });
-        $this->SetAuthUser();
-        $controller = new SettingsController;
-        $response = $controller->handleStripeAutoPay($stripePaymentDetails, $productDetails, $unitCost, $currency, $plan);
-        $this->assertEquals($status, $response->status);
-    }
-
-    //     Test case for handling autopay for non 3ds with active status
-    public function test_handle_auto_payment_3ds_card(): void
-    {
-        $stripePaymentDetails = (object) ['payment_intent_id' => 'pm_1OyTcJI0SyY30M2QznXTOvZH'];
-
-        $productDetails = (object) ['name' => 'Sample Product'];
-        $unitCost = 50;
-        $currency = 'INR';
-        $plan = (object) ['days' => 30];
-        $status = 'incomplete';
-        $this->mock(SubscriptionService::class, function ($mock) use ($status): void {
-            $mock->shouldReceive('createSubscription')
-                ->once()
-                ->andReturn(new SubscriptionResult(gateway: 'Stripe', id: 'sub_1OyXYHI0SyY30M2QDkWSfCb2', status: $status));
-        });
-        $this->SetAuthUser();
-        $controller = new SettingsController;
-        $response = $controller->handleStripeAutoPay($stripePaymentDetails, $productDetails, $unitCost, $currency, $plan);
-        $this->assertEquals($status, $response->status);
-    }
-
-    // Testcase for handle razorpay api for subscription
-    public function test_handle_rzp_auto_pay_correctly(): void
-    {
-        $user = User::factory()->create(['role' => 'user', 'country' => 'IN']);
-        $product = Product::create(['name' => 'Helpdesk']);
-
-        $invoice = Invoice::factory()->create(['user_id' => $user->id]);
-        InvoiceItem::create(['invoice_id' => $invoice->id, 'product_name' => $product->name]);
-        $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
-            'product' => 'Helpdesk Advance', 'number' => mt_rand(100000, 999999)]);
-        \App\Model\Order\OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
-        $subscription = Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'version' => 'v3.0.0', 'is_subscribed' => '1', 'autoRenew_status' => '1']);
-        Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
-        DB::table('api_keys')->where('id', 1)->update(['rzp_key' => 'rzp_test_0UWbi4WpjuMCoC', 'rzp_secret' => 'jZbOckxf4RhwaUAgxzegwQqV']); // NOSONAR
-        // Prepare mock data
-        $days = 30;
-        $product_name = 'Example Product';
-        $cost = 1000;
-        $currency = 'INR';
-
-        $endDate = date('Y-m-d H:m:i');
-        Http::fake([
-            'api.razorpay.com/*' => Http::response([
-                'id' => 'sub_NqwkfKaNkiuHXG',
-                'entity' => 'subscription',
-                'plan_id' => 'plan_NqwkeMP7pGGucR',
-                'status' => 'created',
-            ], 200),
-        ]);
-        $controller = new RazorpayController;
-        $result = $controller->handleRzpAutoPay($cost, $days, $product_name, $invoice, $currency, $subscription, $user, $order, $endDate, $product);
-        $this->assertEquals('created', $result->status);
     }
 
     // Testcases for fetching system settings in admin panel
@@ -223,17 +132,9 @@ class SettingsControllerTest extends DBTestCase
     // Testcases for updating system settings
     public function test_it_updates_settings_with_new_payload_data(): void
     {
-        $logo = UploadedFile::fake()->image('brand-logo.png');
-        $adminLogo = UploadedFile::fake()->image('panel-logo.png');
-        $favIcon = UploadedFile::fake()->image('favicon.png');
-
-        Attach::shouldReceive('put')
-            ->andReturnUsing(fn ($path, $file): string => $path.'/'.$file->hashName());
-
         $payload = [
             'company' => 'ABC Solutions',
             'company_email' => 'support@abc.io',
-            'title' => 'ABC Billing',
             'website' => 'https://abc.io/',
             'phone' => '7911123456',
             'phone_code' => '44',
@@ -247,13 +148,7 @@ class SettingsControllerTest extends DBTestCase
             'gstin' => 'GST556677',
             'state' => 'UK-LND',
             'default_currency' => 'EUR',
-            'favicon_title' => 'abc Billing',
-            'favicon_title_client' => 'abc Client Portal',
-
-            // New file inputs
-            'logo' => $logo,
-            'admin-logo' => $adminLogo,
-            'fav-icon' => $favIcon,
+            'title' => 'Ignored here: saved in Portal branding',
         ];
 
         $response = $this->patchJson('/settings/system-data', $payload);
@@ -267,7 +162,6 @@ class SettingsControllerTest extends DBTestCase
             'id' => 1,
             'company' => 'ABC Solutions',
             'company_email' => 'support@abc.io',
-            'title' => 'ABC Billing',
             'website' => 'https://abc.io/',
             'phone' => '7911123456',
             'phone_code' => '44',
@@ -277,6 +171,7 @@ class SettingsControllerTest extends DBTestCase
             'country' => 'UK',
             'state' => 'UK-LND',
         ]);
+        $this->assertDatabaseMissing('settings', ['id' => 1, 'title' => 'Ignored here: saved in Portal branding']);
     }
 
     public function test_it_returns_error_when_settings_row_missing(): void

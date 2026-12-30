@@ -2,23 +2,32 @@
 
 namespace App\Services\Payment;
 
+use App\Billing\Events\BillingEventType;
+use App\Billing\Events\Recorder;
+use App\Billing\Payments\PaymentMethodService;
+use App\Billing\Subscriptions\SubscriptionActions;
 use App\Http\Controllers\Common\SettingsController;
 use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\User\AdvanceSearchController;
-use App\Model\Common\StatusSetting;
 use App\Model\Order\Invoice;
+use App\Model\Order\Payment;
+use App\Model\Payment\PaymentAttempt;
 use App\Model\Payment\Promotion;
+use App\Model\Product\Subscription;
+use App\Plugins\Payment\Contracts\RecurringPaymentGateway;
+use App\Plugins\Payment\Dto\ChargeOutcome;
 use App\Plugins\Payment\Dto\Customer;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Support\Money;
+use App\Traits\Payment\PostPaymentHandle;
 use App\User;
 use Exception;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Logger;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -33,18 +42,18 @@ use Throwable;
  *
  * The gateway mechanics themselves are delegated to {@see PaymentService}, which
  * stays domain-agnostic and reusable by other payment surfaces. Controllers
- * (Front\PaymentController, RazorpayController) depend on THIS service so the
+ * (Front\PaymentController) depend on THIS service so the
  * invoice flow has one home and no controller calls another.
  *
  * The flow is invoice-id driven and stateless — the amount payable is always
  * recomputed from the invoice, never trusted from the client or session.
  */
-class InvoicePaymentService
+class InvoicePaymentService // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
     public function __construct(
         private readonly PaymentService $payments,
         private readonly PostPaymentService $postPayment,
-        private readonly AutoRenewalActivationService $autoRenewal,
+        private readonly PaymentReviewNotifier $reviews = new PaymentReviewNotifier,
     ) {
     }
 
@@ -69,13 +78,13 @@ class InvoicePaymentService
      */
     public function availableCredit(int $userId, string $currency): float
     {
-        return app(AdvanceSearchController::class)->getExtraAmt($userId, $currency);
+        return resolve(AdvanceSearchController::class)->getExtraAmt($userId, $currency);
     }
 
     /** Spend that credit balance against an invoice. */
     private function spendBalance(Invoice $invoice, float $amount): void
     {
-        app(InvoiceController::class)->updatePaymentByInvoice(
+        resolve(InvoiceController::class)->updatePaymentByInvoice(
             (int) $invoice->user_id,
             [$invoice->id],
             'Credit Balance',
@@ -106,16 +115,23 @@ class InvoicePaymentService
      */
     public function applyCredit(Invoice $invoice): array
     {
+        $this->ensureCanPay($invoice);
         // Claim under a row lock: two concurrent "pay with credit" calls on one invoice would
         // otherwise both pass the paid check, both spend and both fulfil (a downgrade's credit
         // granted twice, two orders). The loser waits, then sees it claimed. Fulfilment runs
-        // after the lock, as in confirm().
-        [$claimed, $paidInFull, $invoice] = DB::transaction(function () use ($invoice): array {
+        // inside the same transaction, as in confirm(): if it fails, the claim and the spent
+        // credit roll back with it, so a retry can fulfil — instead of a "paid" invoice with
+        // nothing delivered that every retry skips as already paid.
+        $paidInFull = DB::transaction(function () use ($invoice): bool {
             $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+            if ($invoice->isVoid()) {
+                throw new Exception(__('message.invoice_was_cancelled'));
+            }
 
             // Already paid — re-running fulfilment would extend renewals/plans again for free.
             if (strtolower((string) $invoice->status) === 'success') {
-                return [false, true, $invoice];
+                return true;
             }
 
             $this->ensureCouponNotUsedUp($invoice);
@@ -135,14 +151,11 @@ class InvoicePaymentService
             $paidInFull = $this->outstanding($invoice) <= 0;
             if ($paidInFull) {
                 $invoice->update(['status' => 'success']); // the claim
+                $this->postPayment->handle($invoice, 'Credit Balance');
             }
 
-            return [$paidInFull, $paidInFull, $invoice];
+            return $paidInFull;
         });
-
-        if ($claimed) {
-            $this->postPayment->handle($invoice, 'Credit Balance');
-        }
 
         return ['paid_in_full' => $paidInFull];
     }
@@ -156,9 +169,6 @@ class InvoicePaymentService
     {
         try {
             $names = SettingsController::checkPaymentGateway($currency);
-            if (! is_array($names)) {
-                return [];
-            }
 
             return array_map(fn ($name): array => [
                 'name' => $name,
@@ -184,15 +194,65 @@ class InvoicePaymentService
      */
     public function start(Invoice $invoice, string $gateway, bool $useCredit = false): PaymentSession
     {
+        $this->ensureCanPay($invoice);
         $this->ensureCouponNotUsedUp($invoice);
 
-        $request = $this->invoiceRequest($invoice, $gateway, $useCredit ? $this->creditApplied($invoice) : 0);
+        $creditApplied = $useCredit ? $this->creditApplied($invoice) : 0;
+        $request = $this->invoiceRequest($invoice, $gateway, $creditApplied);
+
+        // Paying again for the same amount reopens the open order instead of creating a second
+        // one (two Razorpay orders for one invoice can both be paid). Stripe gets this from its
+        // idempotency key.
+        $amountMinor = Money::toMinor($request->amount, $request->currency);
+        $cardElement = $this->payments->checkoutFlow($gateway) === 'card_element';
+        $open = $cardElement ? null : PaymentAttempt::where('payable_type', Invoice::class)
+            ->where('payable_id', $invoice->id)->where('gateway', strtolower($gateway))->where('status', PaymentAttempt::STARTED)
+            ->where('amount_minor', $amountMinor)->where('currency', $request->currency)->where('credit_applied', $creditApplied)
+            ->latest('id')->first();
+        $resumed = $open ? $this->payments->resumePayment($gateway, (string) $open->gateway_reference, $request) : null;
+        if ($resumed) {
+            return $resumed;
+        }
 
         // Stripe uses a PaymentIntent so the SPA can collect card details in its
         // own UI; Razorpay opens its Checkout via the standard createPayment.
-        return strtolower($gateway) === 'stripe'
+        $session = $cardElement
             ? $this->payments->startCardPayment($gateway, $request)
             : $this->payments->start($gateway, $request);
+
+        // Stripe's idempotency key hands back the same PaymentIntent when the same payment is
+        // asked for again (a second click, a reload): that intent's attempt is already on record.
+        PaymentAttempt::createOrFirst([
+            'gateway' => strtolower($gateway),
+            'gateway_reference' => $session->id,
+        ], [
+            'payable_type' => Invoice::class,
+            'payable_id' => $invoice->id,
+            'user_id' => $invoice->user_id,
+            'amount_minor' => $amountMinor,
+            'currency' => $request->currency,
+            'credit_applied' => $creditApplied,
+        ]);
+
+        return $session;
+    }
+
+    /** Refuses a cancelled invoice, and one that a charge on the customer's saved method may still pay. */
+    private function ensureCanPay(Invoice $invoice): void
+    {
+        if ($invoice->newQuery()->whereKey($invoice->id)->where('status', 'void')->exists()) {
+            throw new Exception(__('message.invoice_was_cancelled'));
+        }
+        $waiting = PaymentAttempt::where('payable_type', Invoice::class)->where('payable_id', $invoice->id)->whereNotNull('trigger')
+            ->where('status', PaymentAttempt::COLLECTING)->get()->filter(fn (PaymentAttempt $a): bool => $a->blocksNewCharge());
+        foreach ($waiting as $attempt) {
+            // Waiting for the customer's approval, and here they are, paying another way: that charge is stopped first.
+            $gateway = $attempt->outcome === ChargeOutcome::RequiresAction->value ? $this->payments->manager()->gateway($attempt->gateway) : null;
+            if (! $gateway instanceof RecurringPaymentGateway || ! $gateway->cancelCharge($attempt->gateway_reference)) {
+                throw new Exception(__('message.billing_charge_in_progress'));
+            }
+            $attempt->update(['outcome' => PaymentAttempt::EXPIRED, 'status' => PaymentAttempt::FAILED, 'resolved_at' => now(), 'next_retry_at' => null]);
+        }
     }
 
     /**
@@ -214,6 +274,8 @@ class InvoicePaymentService
      * invoice in the meantime; the gateway already collected the rest either way.
      *
      * @param  array<string, mixed>  $payload  Raw gateway callback fields.
+     *
+     * @throws PaymentUnderReview when the money was taken but could not be applied: never "declined, try again"
      */
     public function confirm(Invoice $invoice, string $gateway, array $payload, bool $verifiedWebhook = false): bool
     {
@@ -222,134 +284,122 @@ class InvoicePaymentService
         // the dispatcher may say so — never a value that arrived in request data.
         $payload['is_webhook'] = $verifiedWebhook;
 
-        if ($this->outstanding($invoice) <= 0) {
-            return true;
-        }
-
+        // Capture first, even for a paid invoice: a second charge must reach review, not be ignored.
         $result = $this->payments->capture($gateway, $payload);
         if (! $result->paid) {
-            return false;
+            return $this->outstanding($invoice) <= 0;
         }
 
-        // A verified/captured payment only proves the reference is real — not
-        // that it was ever meant for THIS invoice. Without this, a completed
-        // payment for a cheap invoice could be replayed against a different,
-        // more expensive invoice the same user owns (same gateway signature
-        // check passes either way, since it's a genuine payment, just for
-        // something else). invoiceRequest() always stamps invoice_id into the
-        // gateway metadata/notes at creation time, so it must match here.
-        if (! $this->referenceBelongsToInvoice($result, $invoice)) {
-            Logger::exception(new Exception(sprintf(
-                'Payment reference %s (%s) does not carry invoice_id=%d in its metadata — refusing to fulfil.',
-                $result->reference, $gateway, $invoice->id
-            )));
+        if ($this->applyPayment($invoice, $gateway, $result, $verifiedWebhook ? 'webhook' : 'browser') === 'needs_review') {
+            throw new PaymentUnderReview;
+        }
 
-            return false;
+        return true;
+    }
+
+    /**
+     * The one place a successful gateway charge is applied to an invoice.
+     *
+     * Returns 'fulfilled', 'already_applied' (this charge is already recorded, or another
+     * caller is fulfilling it right now) or 'needs_review' (money taken that we can't apply
+     * automatically: a second charge, a cancelled invoice, the wrong invoice, currency or amount). Review cases
+     * are flagged on the payment attempt and emailed to the admin and the customer.
+     *
+     * @param  string  $source  'browser', 'webhook' or 'reconciler'
+     */
+    public function applyPayment(Invoice $invoice, string $gateway, PaymentResult $result, string $source): string
+    {
+        [$outcome, $reason] = DB::transaction(fn (): array => $this->fulfilOrRefuse($invoice, $gateway, $result));
+
+        if ($outcome === 'needs_review') {
+            $this->reviews->flag(PaymentAttempt::matching($gateway, $result), $invoice, $result, (string) $reason, $source);
+        }
+
+        return $outcome;
+    }
+
+    /**
+     * Fulfils the invoice from this charge, or says why not. Runs inside applyPayment()'s transaction.
+     *
+     * @return array{string, string|null} the outcome, and the reason when it needs review
+     */
+    private function fulfilOrRefuse(Invoice $invoice, string $gateway, PaymentResult $result): array
+    {
+        // Serialises the browser return and the webhook for the same invoice.
+        $invoice->newQuery()->whereKey($invoice->id)->lockForUpdate()->first();
+        $invoice->refresh();
+
+        if ($result->reference && Payment::where('gateway_reference', $result->reference)->exists()) {
+            return ['already_applied', null];
+        }
+        if ($invoice->isVoid()) {
+            return ['needs_review', 'invoice_cancelled'];
+        }
+        if ($this->outstanding($invoice) <= 0) {
+            // Paid before charge ids were stored: a reload or redelivery of that same charge, not a second one.
+            // ponytail: can't tell an old charge from a new one on these legacy rows; they age out.
+            $legacy = $invoice->payments()->whereNull('payments.gateway_reference')->where('payments.payment_method', $gateway)->exists();
+
+            return $legacy ? ['already_applied', null] : ['needs_review', 'duplicate_payment'];
+        }
+        if (! $this->referenceBelongsToInvoice($result, $invoice)) {
+            return ['needs_review', 'reference_mismatch'];
+        }
+        if (strtoupper((string) ($result->raw['currency'] ?? '')) !== strtoupper((string) $invoice->currency)) {
+            return ['needs_review', 'currency_mismatch'];
         }
 
         // The credit this payment was opened with comes from what WE stamped on the gateway
-        // payment at start() — Stripe keeps it in `metadata`, Razorpay in `notes` (it was only
-        // read from `metadata`, so Razorpay credit was never spent). Never from the browser's
-        // payload. Re-clamped to the current balance in case it was spent elsewhere meanwhile.
+        // payment at start() (Stripe `metadata`, Razorpay `notes`), never the browser's payload.
+        // Re-clamped to the current balance in case it was spent elsewhere meanwhile.
         $stamped = $result->raw['metadata'] ?? $result->raw['notes'] ?? [];
-        $creditApplied = min(
-            (float) ($stamped['credit_applied'] ?? 0),
-            $this->availableCredit((int) $invoice->user_id, $invoice->currency)
-        );
+        $creditApplied = min((float) ($stamped['credit_applied'] ?? 0), $this->availableCredit((int) $invoice->user_id, $invoice->currency));
 
-        // A genuine payment for this invoice can still be for the wrong amount: the invoice
-        // could have been rebuilt bigger after the payment was opened, or the previewed credit
-        // spent on another invoice. Fulfil only if what was captured covers what is due now.
+        // The invoice may have been rebuilt bigger after the payment was opened, or the
+        // previewed credit spent elsewhere: fulfil only if the capture covers what is due now.
         if (! $this->capturedCovers($result, $invoice, $gateway, $creditApplied)) {
-            Logger::exception(new Exception(sprintf(
-                'Payment %s (%s) for invoice %d captured %s, less than the %s %s now due — refusing to fulfil; reconcile manually.',
-                $result->reference, $gateway, $invoice->id,
-                json_encode([$result->raw['amount_received'] ?? $result->raw['amount_paid'] ?? $result->raw['amount_total'] ?? null, $result->raw['currency'] ?? null]),
-                $this->amountDue($invoice, $gateway, $creditApplied), $invoice->currency
-            )));
+            return ['needs_review', 'amount_short'];
+        }
 
+        // Another caller without a reference (or a legacy path) may already have claimed it.
+        if (! $this->fulfil($invoice, $gateway, $result, $creditApplied)) {
+            return ['already_applied', null];
+        }
+
+        return ['fulfilled', null];
+    }
+
+    /** Claim, spend credit, record fee and payment, provision. False when another caller already claimed it. Runs inside a transaction. */
+    private function fulfil(Invoice $invoice, string $gateway, PaymentResult $result, float $creditApplied): bool
+    {
+        $claimed = $invoice->newQuery()->whereKey($invoice->id)->where('status', '!=', 'success')->update(['status' => 'success']);
+        if (! $claimed) {
             return false;
         }
+        $invoice->refresh();
 
-        // Atomically claim this invoice for fulfilment. The client-side confirm
-        // call and the gateway's server-to-server webhook both call confirm()
-        // independently for the very same payment, and can arrive close enough
-        // together that both would otherwise pass every check above before
-        // either one had actually fulfilled anything — recordPayment()'s own
-        // outstanding check and executeOrders()'s "already executed" check are
-        // the same read-then-write shape, so a close-enough race slips past
-        // those too, resulting in duplicate Payment rows and (worse) duplicate
-        // Orders provisioned for one purchase. This UPDATE...WHERE is the only
-        // guard that can't race: only one caller's update can affect a row, so
-        // the loser (affected count 0) safely reports success without
-        // repeating any of the work below.
-        return DB::transaction(function () use ($invoice, $gateway, $result, $creditApplied) {
-            $claimed = $invoice->newQuery()
-                ->whereKey($invoice->id)
-                ->where('status', '!=', 'success')
-                ->update(['status' => 'success']);
-
-            if (! $claimed) {
-                return true;
-            }
+        if ($creditApplied > 0) {
+            $this->spendBalance($invoice, $creditApplied);
+            // Applying credit re-derives the status as "partially paid" until the gateway
+            // payment is recorded below; restore the claim.
+            $invoice->newQuery()->whereKey($invoice->id)->update(['status' => 'success']);
             $invoice->refresh();
-
-            if ($creditApplied > 0) {
-                $this->spendBalance($invoice, $creditApplied);
-
-                // Applying credit re-derives the invoice's status from what has
-                // been paid so far, which — with the gateway's own payment not
-                // recorded until fulfilment below — knocks it back to "partially
-                // paid". The transaction-level row lock prevents any concurrent claim
-                // from taking over, and we restore 'success' here before completing.
-                $invoice->newQuery()->whereKey($invoice->id)->update(['status' => 'success']);
-                $invoice->refresh();
-            }
-
-            // Persist the processing fee that was actually charged, so the invoice
-            // + payment records match the card charge (parity with the legacy flow).
-            $this->applyProcessingFee($invoice, $gateway);
-
-            $this->postPayment->handle($invoice, $gateway);
-
-            if ($invoice->metadata['auto_renew_opt_in'] ?? false) {
-                $this->activateAutoRenewalOptIn($invoice, $gateway, $result);
-            }
-
-            return true;
-        });
-    }
-
-    /**
-     * Alert the admin that a gateway payment attempt for this invoice failed
-     * (reported by the gateway's failure webhook). Nothing is sent once the
-     * invoice is settled, and a mail failure never fails the webhook.
-     */
-    public function notifyFailure(Invoice $invoice, string $reason): void
-    {
-        $user = $invoice->user;
-        if (! emailSendingStatus() || ! $user instanceof User || $this->outstanding($invoice) <= 0) {
-            return;
         }
 
-        try {
-            PostPaymentService::sendFailedPaymenttoAdmin($invoice, (float) $invoice->grand_total, $reason, $user);
-        } catch (Throwable $throwable) {
-            Logger::exception($throwable);
+        // Persist the processing fee actually charged, so invoice and payment match the card charge.
+        $this->applyProcessingFee($invoice, $gateway);
+
+        $this->postPayment->handle($invoice, $gateway, $result->reference);
+
+        if ($invoice->metadata['auto_renew_opt_in'] ?? false) {
+            $this->activateAutoRenewalOptIn($invoice, $gateway, $result);
         }
+
+        PaymentAttempt::matching($gateway, $result)?->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $result->reference]);
+
+        return true;
     }
 
-    /**
-     * Turn a checkout-time auto-renewal opt-in into an active one, using the
-     * card just saved on this purchase's PaymentIntent (setup_future_usage was
-     * requested in {@see invoiceRequest} when the invoice carries the flag).
-     * Razorpay can't save a card from a one-time payment the way Stripe can —
-     * its side of this is handled separately, right after order fulfilment
-     * (see {@see PostPaymentService::handlePurchase}).
-     *
-     * Never lets a failure here fail the purchase itself — auto-renewal is a
-     * bonus, not a requirement of a successful purchase.
-     */
     /**
      * Unpaid invoices don't count as coupon uses, so several could carry a 1-use code —
      * stop the one that would go past the limit before anything is charged. An invoice
@@ -369,37 +419,48 @@ class InvoicePaymentService
         }
     }
 
+    /**
+     * Turn a checkout-time auto-renewal opt-in into an active one, using the
+     * card just saved on this purchase's PaymentIntent (setup_future_usage was
+     * requested in {@see invoiceRequest} when the invoice carries the flag).
+     * Razorpay: the purchase order was created as a mandate registration
+     * (card or UPI), so the payment carries the token renewals charge.
+     *
+     * Never lets a failure here fail the purchase itself — auto-renewal is a
+     * bonus, not a requirement of a successful purchase.
+     * An admin is told: the customer believes their orders renew by themselves.
+     */
     private function activateAutoRenewalOptIn(Invoice $invoice, string $gateway, PaymentResult $result): void
     {
-        // Re-checked here, not just trusted from the flag captured at checkout
-        // time — an admin could disable auto-renewal (globally or for this
-        // gateway) in the time between checkout and the payment completing.
-        if (strtolower($gateway) !== 'stripe' || ! StatusSetting::autoRenewalEnabledFor('stripe')) {
-            return;
-        }
-
         $user = User::find($invoice->user_id);
-        $orders = $invoice->orders()->whereHas('subscription')->get();
-
-        if (! $user || $orders->isEmpty() || ! $result->reference) {
+        if (! $user instanceof User) {
             return;
         }
+        // The card paid with was saved for later (setup_future_usage): keep it, and renew these orders with it.
+        try {
+            $method = resolve(PaymentMethodService::class)->complete($user, $gateway, (string) $result->reference, fromOwnCheckout: true);
+        } catch (Throwable $e) {
+            $this->optInFailed($invoice, $invoice, 'payment method not saved: '.$e->getMessage());
 
-        foreach ($orders as $order) {
+            return;
+        }
+        foreach ($invoice->orders()->whereHas('subscription')->get() as $order) {
+            $sub = Subscription::where('order_id', $order->id)->firstOrFail();
             try {
-                $this->autoRenewal->activate($order, $user, 'stripe', $result->reference);
-            } catch (Throwable $throwable) {
-                Logger::exception($throwable);
+                resolve(SubscriptionActions::class)->enableAuto($sub, $method);
+            } catch (Throwable $e) {
+                $this->optInFailed($invoice, $sub, $e->getMessage());
             }
         }
     }
 
-    /**
-     * Stripe carries it under `metadata`, Razorpay under `notes` — both were
-     * stamped with `invoice_id` at creation time by {@see invoiceRequest}.
-     * Fails closed (false) if it's missing entirely, not just on a mismatch —
-     * an unverifiable reference is not a safe one to fulfil an invoice from.
-     */
+    private function optInFailed(Invoice $invoice, Invoice|Subscription $subject, string $error): void
+    {
+        Log::error('Auto-renewal chosen at checkout was not turned on', ['invoice' => $invoice->id, 'error' => $error]);
+        resolve(Recorder::class)->record(BillingEventType::NeedsAttention, $subject, ['reason' => 'auto_renewal_not_turned_on',
+            'invoice' => $invoice->number, 'error' => mb_substr($error, 0, 200)]);
+    }
+
     /**
      * Whether the gateway captured at least what's due on this invoice right now, in the
      * invoice's currency. Gateways report minor units: Stripe PaymentIntent `amount_received`,
@@ -419,6 +480,12 @@ class InvoicePaymentService
         return (int) $captured >= Money::toMinor($this->amountDue($invoice, $gateway, $creditApplied), (string) $invoice->currency);
     }
 
+    /**
+     * Stripe carries it under `metadata`, Razorpay under `notes` — both were
+     * stamped with `invoice_id` at creation time by {@see invoiceRequest}.
+     * Fails closed (false) if it's missing entirely, not just on a mismatch —
+     * an unverifiable reference is not a safe one to fulfil an invoice from.
+     */
     private function referenceBelongsToInvoice(PaymentResult $result, Invoice $invoice): bool
     {
         $metadata = $result->raw['metadata'] ?? $result->raw['notes'] ?? null;
@@ -443,14 +510,40 @@ class InvoicePaymentService
                 'user_id' => (int) $invoice->user_id,
                 'credit_applied' => $creditApplied,
             ],
-            saveForFutureUse: (bool) ($invoice->metadata['auto_renew_opt_in'] ?? false),
+            saveForFutureUse: ($mandateMax = $this->mandateMax($invoice)) !== null,
+            mandateMaxMinor: $mandateMax,
         );
+    }
+
+    /**
+     * For an auto-renewal purchase, the renewal mandate's maximum: from the largest product on the
+     * invoice that renews (with its share of tax), as each renews and is charged on its own. Null
+     * when auto-renewal was not chosen or nothing on the invoice renews (nothing to save then).
+     */
+    private function mandateMax(Invoice $invoice): ?int
+    {
+        if (! ($invoice->metadata['auto_renew_opt_in'] ?? false)) {
+            return null;
+        }
+        $items = $invoice->invoiceItem()->get();
+        $plans = \App\Model\Payment\Plan::with('periods')->whereIn('id', $items->pluck('plan_id')->filter())->get()->keyBy('id');
+        $largest = (float) $items->filter(fn ($item): bool => $plans->get((int) $item->plan_id)?->renews() === true)->max('subtotal');
+        if ($largest <= 0) {
+            return null;
+        }
+        $net = (float) $items->sum('subtotal');
+        $withTax = $net > 0 ? $largest * (float) $invoice->grand_total / $net : $largest;
+
+        return \App\Billing\Payments\PaymentMethodService::mandateMaxFor(Money::toMinor($withTax, (string) $invoice->currency), (string) $invoice->currency);
     }
 
     /** Amount actually payable now: outstanding balance (less any previewed credit) plus the gateway's processing fee. */
     private function amountDue(Invoice $invoice, string $gateway, float $creditApplied = 0): float
     {
-        return ProcessingFee::addTo(max(0, $this->outstanding($invoice) - $creditApplied), $gateway);
+        $base = max(0, $this->outstanding($invoice) - $creditApplied);
+
+        // A renewal invoice issued for automatic collection already includes its gateway fee.
+        return filled($invoice->processing_fee) && $invoice->billing_reason === 'renewal' ? $base : ProcessingFee::addTo($base, $gateway);
     }
 
     /**

@@ -7,7 +7,9 @@ namespace App\Http;
 use App\Http\Middleware\AddJsonAcceptHeader;
 use App\Http\Middleware\Admin;
 use App\Http\Middleware\BlockFailedVerifications;
+use App\Http\Middleware\CaptureSignupSource;
 use App\Http\Middleware\CheckPulseEnabled;
+use App\Http\Middleware\DownloadStartedCookie;
 use App\Http\Middleware\HelpdeskIdempotency;
 use App\Http\Middleware\Install;
 use App\Http\Middleware\IsInstalled;
@@ -15,8 +17,11 @@ use App\Http\Middleware\LanguageMiddleware;
 use App\Http\Middleware\MarkAppResponse;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Http\Middleware\RequireTokenScope;
+use App\Http\Middleware\SaveFormOnce;
 use App\Http\Middleware\SecurityEnforcer;
 use App\Http\Middleware\SessionTimeout;
+use App\Http\Middleware\TrustHosts;
+use App\Http\Middleware\TrustProxies;
 use App\Http\Middleware\VerifyCsrfToken;
 use App\Http\Middleware\VerifyThirdPartyApps;
 use Illuminate\Auth\Middleware\Authenticate;
@@ -34,7 +39,6 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use PragmaRX\Google2FALaravel\Middleware;
 use Spatie\Csp\AddCspHeaders;
-use Spatie\Referer\CaptureReferer;
 
 class Kernel extends HttpKernel
 {
@@ -44,6 +48,8 @@ class Kernel extends HttpKernel
      * These middleware are run during every request to your application.
      */
     protected $middleware = [
+        TrustHosts::class,
+        TrustProxies::class,
         PreventRequestsDuringMaintenance::class,
         ValidatePostSize::class,
         // \App\Http\Middleware\TrimStrings::class,
@@ -68,7 +74,7 @@ class Kernel extends HttpKernel
             // \App\Http\Middleware\EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
 
-            CaptureReferer::class,
+            CaptureSignupSource::class,
             // \Illuminate\Session\Middleware\AuthenticateSession::class,
             // \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             VerifyCsrfToken::class,
@@ -99,6 +105,7 @@ class Kernel extends HttpKernel
      */
     protected $middlewareAliases = [
         'auth' => Authenticate::class,
+        'downloadStarted' => DownloadStartedCookie::class,
         'auth.basic' => AuthenticateWithBasicAuth::class,
         'can' => Authorize::class,
         'guest' => RedirectIfAuthenticated::class,
@@ -111,6 +118,7 @@ class Kernel extends HttpKernel
         'language' => LanguageMiddleware::class,
         'blockFailedVerifications' => BlockFailedVerifications::class,
         'session.timeout' => SessionTimeout::class,
+        'form.once' => SaveFormOnce::class,
         'force.json' => AddJsonAcceptHeader::class,
         'password.confirm' => RequirePassword::class,
         RequireTokenScope::ALIAS => RequireTokenScope::class,

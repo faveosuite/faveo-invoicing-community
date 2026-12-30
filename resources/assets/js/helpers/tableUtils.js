@@ -22,12 +22,17 @@ export function makeRequestAdapter(defaultSort = 'created_at', filtersRef = null
 }
 
 
+/** responseAdapter for an endpoint that returns successResponse('', $paginator): rows plus the total. */
+export const paginatedResponse = ({ data }) => ({ data: data.data?.data ?? [], count: data.data?.total ?? 0 })
+
+
 // bg-info/bg-warning need text-dark to stay readable in Bootstrap 5.
 const INVOICE_TYPE_BADGE = {
     purchase:          'badge bg-primary',
     renewal:           'badge bg-info text-dark',
     upgrade_downgrade: 'badge bg-warning text-dark',
     agent_alteration:  'badge bg-secondary',
+    entitlement_purchase: 'badge bg-success',
 }
 
 /** Type badge (purchase / renewal / …) for an invoice's `type` — same look on every invoice list. */

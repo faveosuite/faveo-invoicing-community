@@ -38,12 +38,8 @@ class WhatsappController extends Controller
     public function __construct()
     {
         // The Meta webhook is a public callback (also CSRF-exempt) — never behind auth/admin.
-        $this->middleware('auth', ['except' => ['whatsappWebhook']]);
         // Endpoints reachable by clients (acting on their own numbers / embedded-signup) are
         // exempt from the admin gate; ownership is enforced per-method below.
-        $this->middleware('admin', [
-            'except' => ['whatsappWebhook', 'urlSave', 'saveWabaId', 'getWebhookUrl', 'webhookUrlEdit', 'whatsappClientNumbers', 'deregister'],
-        ]);
 
         $this->base_url = config('whatsappurl.base_url');
         $this->api_version = config('whatsappurl.api_version');
@@ -394,9 +390,8 @@ class WhatsappController extends Controller
      */
     private function getToken(mixed $code): string
     {
-        [$app_id, $app_secret] = array_values(
-            WhatsappIntegration::select(['app_id', 'app_secret'])->firstOrFail()->toArray()
-        );
+        $integration = WhatsappIntegration::select(['app_id', 'app_secret'])->firstOrFail();
+        [$app_id, $app_secret] = [$integration->app_id, $integration->app_secret];
 
         $url = $this->base_url.'/'.$this->api_version.'/'.$this->endpoint['access_token'];
 

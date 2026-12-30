@@ -106,7 +106,7 @@ class DownloadFileController extends Controller
         // its signed license embedded, same as every other download. Without it (older clients)
         // the build is still stamped, just in DATABASE mode.
         $license_code = (string) $request->input('license_code', '');
-        $order = $license_code === '' ? null : License::where('license_code', $license_code)
+        $order = $license_code === '' ? null : License::where('license_code', License::currentCode($license_code))
             ->where('product_id', $product->id)
             ->where('license_status', 1)
             ->first()?->order;

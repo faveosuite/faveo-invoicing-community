@@ -21,17 +21,29 @@ class LoginRequest extends FormRequest
         return true;
     }
 
+    /** The field names before this release (`email_username`, `password1`) still work, for API clients not updated yet. */
+    #[Override]
+    protected function prepareForValidation(): void
+    {
+        foreach (['login' => 'email_username', 'password' => 'password1'] as $name => $old) {
+            if (! $this->has($name) && $this->has($old)) {
+                $this->merge([$name => $this->input($old)]);
+            }
+        }
+    }
+
     /**
-     * Get the validation rules that apply to the request.
+     * `login` = email or username.
      *
      * @return array<mixed>
      */
     public function rules(): array
     {
         return [
-            'email_username' => ['required', 'string'],
-            'password1' => ['required', 'string'],
-            'login' => [new Honeypot],
+            'login' => ['required', 'string'],
+            'password' => ['required', 'string'],
+            'remember' => ['sometimes', 'boolean'],
+            'honeypot' => [new Honeypot],
         ];
     }
 
@@ -46,8 +58,8 @@ class LoginRequest extends FormRequest
     public function messages()
     {
         return [
-            'email_username.required' => __('message.password_email'),
-            'password1.required' => __('message.please_enter_password'),
+            'login.required' => __('message.password_email'),
+            'password.required' => __('message.please_enter_password'),
         ];
     }
 }

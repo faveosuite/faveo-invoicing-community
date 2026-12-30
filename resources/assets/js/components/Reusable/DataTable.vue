@@ -1,15 +1,17 @@
 <template>
-  <div class="datatable">
+  <div ref="rootEl" class="datatable">
 
     <!-- Top toolbar: perpage at start + search/tools at end on the same line -->
     <div
-        v-if="showPerPage || isFilterable || $slots['table-tools'] || $slots['bulk-actions']"
+        v-if="showPerPage || isFilterable || $slots['table-tools'] || $slots['bulk-actions'] || toolbarPager"
         class="datatable-header d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"
     >
       <div v-if="showPerPage" class="d-flex align-items-center gap-2">
         <div class="VueTables__limit-field">
           <select
               class="form-control"
+              name="per_page"
+              :aria-label="__('message.rows_per_page')"
               :value="perPage"
               @change="onPerPageChange"
           >
@@ -21,21 +23,56 @@
       </div>
 
       <div
-          v-if="isFilterable || $slots['table-tools'] || $slots['bulk-actions']"
-          class="d-flex align-items-center gap-2 ms-auto"
+          v-if="isFilterable || $slots['table-tools'] || $slots['bulk-actions'] || toolbarPager"
+          class="d-flex flex-wrap align-items-center gap-2 ms-auto"
+          :class="{ 'flex-grow-1': toolbarPager }"
       >
         <slot name="bulk-actions" />
+        <!-- option.liveSearch: searches as you type, with a search icon and a clear button -->
+        <div v-if="isFilterable && liveSearch" class="datatable-search">
+          <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+          <input
+              ref="searchInput"
+              type="search"
+              name="table_search"
+              autocomplete="off"
+              spellcheck="false"
+              class="form-control globe-search"
+              v-model="searchStr"
+              @keyup.enter="onSearch"
+              :placeholder="option.searchPlaceholder || __('message.search_placeholder')"
+              :aria-label="option.searchPlaceholder || __('message.search_placeholder')"
+          />
+          <button v-if="searchStr" type="button" class="datatable-search-clear" :aria-label="__('message.clear')" @click="clearSearch">
+            <i class="fas fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
         <input
-            v-if="isFilterable"
-            type="text"
+            v-else-if="isFilterable"
+            type="search"
+            name="table_search"
+            autocomplete="off"
+            spellcheck="false"
+            :aria-label="option.searchPlaceholder || __('message.search_placeholder')"
             class="form-control globe-search"
             v-model="searchStr"
             @keyup.enter="onSearch"
-            :placeholder="__('message.search_placeholder')"
+            :placeholder="option.searchPlaceholder || __('message.search_placeholder')"
         />
-        <slot name="table-tools" />
+        <!-- option.toolbarPager: the page's tools, then "11 - 20 of 34" and ‹ ›, pushed to the far end -->
+        <div v-if="toolbarPager" class="d-flex align-items-center gap-2 ms-auto">
+          <slot name="table-tools" />
+          <template v-if="total > 0">
+            <span class="dt-range" aria-live="polite">{{ __('message.range_of_total', { start: from, end: to, count: total }) }}</span>
+            <Pagination compact :currentPage="currentPage" :totalPages="lastPage" @change="onPageChange" />
+          </template>
+        </div>
+        <slot v-else name="table-tools" />
       </div>
     </div>
+
+    <!-- Room under the toolbar for a page's own panel (e.g. a filter panel) -->
+    <slot name="below-toolbar" />
 
     <v-server-table
         :url="url"
@@ -43,14 +80,15 @@
         :options="computedOptions"
         ref="tableRef"
         @loaded="onLoaded"
+        @sorted="onSorted"
     >
       <template v-for="(_, slotName) in $slots" :key="slotName" v-slot:[slotName]="slotData">
         <slot :name="slotName" v-bind="slotData ?? {}" />
       </template>
     </v-server-table>
 
-    <div class="pagination-container d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div v-if="!isLoading">
+    <div v-if="!toolbarPager" class="pagination-container d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div v-if="!isLoading" aria-live="polite">
         <template v-if="total === 1">{{ __('message.one_record') }}</template>
         <template v-else-if="total !== null && total <= perPage">{{ __('message.x_records', { count: total }) }}</template>
         <template v-else-if="total !== null">{{ __('message.datatable_info').replace('_START_', from).replace('_END_', to).replace('_TOTAL_', total) }}</template>
@@ -66,10 +104,15 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'
+import { __ } from '@/plugins/i18n'
 import Pagination from '@/components/Reusable/Pagination.vue'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
+
+// 'data': the page's response body after each load, for pages that send extras (e.g. tab counts)
+const emit = defineEmits(['data'])
 
 const props = defineProps({
   url: { type: String, required: true },
@@ -87,6 +130,14 @@ const from         = ref(null)
 const to           = ref(null)
 const perPage      = ref(props.option?.perPage ?? 10)
 
+// option.syncUrl: the search (?q=) and page (?page=) live in the URL, so a reload or a shared
+// link opens the same view. Opt-in, so pages with their own query params aren't affected.
+const syncUrl     = !!props.option?.syncUrl
+const route       = syncUrl ? useRoute() : null
+const router      = syncUrl ? useRouter() : null
+const appliedText = ref(syncUrl ? String(route?.query?.q ?? '') : '')
+if (syncUrl) searchStr.value = appliedText.value
+
 const perPageValues = computed(() => props.option?.perPageValues ?? [10, 25, 50, 100])
 // Only worth showing when a bigger page would show more rows: with total ≤ the smallest
 // option every choice renders the same. Hidden until the first load reports a total —
@@ -98,6 +149,16 @@ const showPerPage   = computed(() =>
 )
 
 const isFilterable = computed(() => props.option.filterable ?? false)
+const liveSearch   = !!props.option?.liveSearch
+const toolbarPager = !!props.option?.toolbarPager
+
+let searchTimer = null
+if (liveSearch) {
+  watch(searchStr, (q) => {
+    clearTimeout(searchTimer)
+    if (q.trim() !== appliedText.value.trim()) searchTimer = setTimeout(onSearch, 350)
+  })
+}
 
 function onPerPageChange(event) {
   const newLimit = parseInt(event.target.value)
@@ -105,12 +166,68 @@ function onPerPageChange(event) {
   tableRef.value?.setLimit(newLimit)
 }
 
+const searchInput = ref(null)
+// Clearing removes the × button, so put focus back in the box instead of losing it
+function clearSearch() {
+  searchStr.value = ''
+  onSearch()
+  searchInput.value?.focus()
+}
+
 function onSearch() {
+  clearTimeout(searchTimer)
+  appliedText.value = searchStr.value
   tableRef.value?.setFilter(searchStr.value)
+}
+
+// Sort lives in the URL too (?sort=column&dir=asc|desc) when syncUrl is on
+const sortState = ref(syncUrl && route?.query?.sort
+  ? { column: String(route.query.sort), ascending: route.query.dir !== 'desc' }
+  : null)
+
+if (syncUrl) {
+  watch([appliedText, currentPage, sortState], ([q, page, sort]) => {
+    let dir
+    if (sort) dir = sort.ascending ? 'asc' : 'desc'
+    router?.replace({ query: {
+      ...route?.query,
+      q: q.trim() || undefined,
+      page: page > 1 ? page : undefined,
+      sort: sort?.column || undefined,
+      dir,
+    } })
+  })
+}
+
+function onSorted(order) {
+  sortState.value = order?.column ? { column: order.column, ascending: !!order.ascending } : null
+  nextTick(markSortableHeadings)
+}
+
+// Cells aren't Tab stops (tabbable: false). Sortable headings stay reachable by keyboard
+// (Enter sorts) and say how they're sorted. The table re-renders its headings with
+// tabindex=-1, so a watcher puts the 0 back whenever that happens.
+const rootEl = ref(null)
+let headingObserver = null
+function markSortableHeadings() {
+  const el = rootEl.value
+  if (!el) return
+  const sortedDirection = tableRef.value?.orderBy?.ascending ? 'ascending' : 'descending'
+  el.querySelectorAll('th.VueTables__sortable').forEach((th) => {
+    if (th.tabIndex !== 0) th.tabIndex = 0
+    const sorted = th.className.includes('-sorted-')
+    const sort = sorted ? sortedDirection : 'none'
+    if (th.getAttribute('aria-sort') !== sort) th.setAttribute('aria-sort', sort)
+  })
+  if (!headingObserver && typeof MutationObserver !== 'undefined') {
+    headingObserver = new MutationObserver(markSortableHeadings)
+    headingObserver.observe(el, { subtree: true, attributes: true, attributeFilter: ['tabindex', 'class'] })
+  }
 }
 
 function onLoaded() {
   isLoading.value = false
+  nextTick(markSortableHeadings)
 }
 
 function onPageChange(page) {
@@ -129,6 +246,7 @@ function defaultResponseAdapter(response) {
   currentPage.value  = res?.current_page ?? 1
   lastPage.value     = res?.last_page    ?? 1
   isLoading.value    = false
+  if (res) emit('data', res)
   return {
     data: res?.data ?? [],
     count: res?.total ?? 0,
@@ -139,8 +257,14 @@ const tableData = computed(() => tableRef.value?.data ?? [])
 
 onMounted(() => {
   if (globalThis.emitter) globalThis.emitter.on('refreshData', () => tableRef.value?.refresh())
+  // Open on the search from the URL (the page comes in through initialPage)
+  if (syncUrl && appliedText.value) {
+    tableRef.value?.setFilter(appliedText.value) // goes back to page 1, so restore the page after
+    if (Number(route?.query?.page) > 1) tableRef.value?.setPage(Number(route.query.page))
+  }
 })
 onBeforeUnmount(() => {
+  headingObserver?.disconnect()
   if (globalThis.emitter) globalThis.emitter.off('refreshData')
 })
 defineExpose({
@@ -172,6 +296,8 @@ const computedOptions = computed(() => ({
   skin: 'table table-hover table-striped table-bordered',
   sortable: [],
   filterable: false,
+  tabbable: false,
+  texts: { noResults: __('message.no_records_found'), loading: __('message.loading') },
   sortIcon: {
     base: 'fas',
     is:   'fa-up-down',
@@ -185,6 +311,8 @@ const computedOptions = computed(() => ({
     })
   },
   ...props.option,
+  ...(syncUrl && Number(route?.query?.page) > 1 ? { initialPage: Number(route.query.page) } : {}),
+  ...(sortState.value ? { orderBy: sortState.value } : {}),
   pagination: { chunk: 10, edge: false },
   responseAdapter: (response) => {
     const callerAdapter = props.option.responseAdapter

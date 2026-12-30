@@ -110,7 +110,7 @@ class Connection extends EventEmitter implements LoggerAwareInterface
 
         // create socket client
         if (\is_string($socketClient)) {
-            $socketClient = new Wrench(new WrenchBaseClient($socketClient, 'http://127.0.0.1'), $this->logger);
+            $socketClient = new Wrench(new WrenchBaseClient($socketClient), $this->logger);
         } elseif (!\is_object($socketClient) && !$socketClient instanceof SocketInterface) {
             throw new InvalidArgumentException('$socketClient param should be either a SockInterface instance or a web socket uri string');
         }
@@ -329,6 +329,10 @@ class Connection extends EventEmitter implements LoggerAwareInterface
 
         while ($this->readLine()) {
             $hasData = true;
+
+            if (!$this->hasBufferedData()) {
+                break;
+            }
         }
 
         return $hasData;
@@ -344,10 +348,20 @@ class Connection extends EventEmitter implements LoggerAwareInterface
         // dispatch first line of buffer
         $datum = \array_shift($this->receivedData);
         if ($datum) {
-            return $this->dispatchMessage($datum);
+            $this->dispatchMessage($datum);
         }
 
-        return false;
+        return null !== $datum;
+    }
+
+    /**
+     * True if received data is waiting to be read.
+     *
+     * @internal
+     */
+    public function hasBufferedData(): bool
+    {
+        return !empty($this->receivedData);
     }
 
     /**

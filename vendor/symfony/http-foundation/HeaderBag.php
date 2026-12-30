@@ -24,7 +24,7 @@ class HeaderBag implements \IteratorAggregate, \Countable, \Stringable
     protected const LOWER = '-abcdefghijklmnopqrstuvwxyz';
 
     /**
-     * @var array<string, list<string|null>>
+     * @var array<list<string|null>>
      */
     protected array $headers = [];
     protected array $cacheControl = [];
@@ -63,7 +63,7 @@ class HeaderBag implements \IteratorAggregate, \Countable, \Stringable
      *
      * @param string|null $key The name of the headers to return or null to get them all
      *
-     * @return ($key is null ? array<string, list<string|null>> : list<string|null>)
+     * @return ($key is null ? array<list<string|null>> : list<string|null>)
      */
     public function all(?string $key = null): array
     {
@@ -81,7 +81,7 @@ class HeaderBag implements \IteratorAggregate, \Countable, \Stringable
      */
     public function keys(): array
     {
-        return array_keys($this->all());
+        return array_map(strval(...), array_keys($this->all()));
     }
 
     /**
@@ -244,7 +244,14 @@ class HeaderBag implements \IteratorAggregate, \Countable, \Stringable
      */
     public function getIterator(): \ArrayIterator
     {
-        return new \ArrayIterator($this->headers);
+        return new
+            /** @extends \ArrayIterator<string, list<string|null>> */
+            class($this->headers) extends \ArrayIterator {
+                public function key(): string
+                {
+                    return (string) parent::key();
+                }
+            };
     }
 
     /**
@@ -267,6 +274,23 @@ class HeaderBag implements \IteratorAggregate, \Countable, \Stringable
      */
     protected function parseCacheControl(string $header): array
     {
+        // Fast path for plain tokens: no quotes, no escapes, no whitespace but spaces, at most one "=" per directive
+        if (!preg_match('/[^\x20-\x7E]|["\\\\]|=[^,=]*+=/', $header)) {
+            $directives = [];
+            foreach (explode(',', $header) as $directive) {
+                $directive = explode('=', $directive, 2);
+                $name = strtolower(trim($directive[0]));
+
+                if (isset($directive[1])) {
+                    $directives[$name] = trim($directive[1]);
+                } elseif ('' !== $name) {
+                    $directives[$name] = true;
+                }
+            }
+
+            return $directives;
+        }
+
         $parts = HeaderUtils::split($header, ',=');
 
         return HeaderUtils::combine($parts);

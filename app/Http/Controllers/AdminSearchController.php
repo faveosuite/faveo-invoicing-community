@@ -29,11 +29,7 @@ class AdminSearchController extends Controller
         'invoice' => '/invoices/',
     ];
 
-    public function __construct(private readonly HelpdeskSearch $searcher)
-    {
-        $this->middleware('auth');
-        $this->middleware('admin');
-    }
+    public function __construct(private readonly HelpdeskSearch $searcher) {}
 
     /**
      * GET admin-search?q=

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sentry\Tracing;
 
 use Sentry\EventId;
+use Sentry\Profiling\ProfileChunk;
+use Sentry\Profiling\Profiles;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
 use Sentry\Unit;
@@ -115,6 +117,15 @@ class Span
      */
     public function __construct(?SpanContext $context = null)
     {
+        $profilerId = Profiles::getInstance()->continuousProfiler()->getProfilerId();
+        if ($profilerId !== null) {
+            $this->data = [
+                'thread.id' => ProfileChunk::THREAD_ID,
+                'thread.name' => ProfileChunk::THREAD_NAME,
+                'profiler_id' => $profilerId,
+            ];
+        }
+
         if ($context === null) {
             $this->traceId = TraceId::generate();
             $this->spanId = SpanId::generate();
@@ -132,7 +143,7 @@ class Span
         $this->status = $context->getStatus();
         $this->sampled = $context->getSampled();
         $this->tags = $context->getTags();
-        $this->data = $context->getData();
+        $this->data = $context->getData() + $this->data;
         $this->endTimestamp = $context->getEndTimestamp();
         $this->origin = $context->getOrigin();
     }
@@ -306,6 +317,8 @@ class Span
             ]);
         });
 
+        $this->data['http.response.status_code'] = $statusCode;
+
         $status = SpanStatus::createFromHttpStatusCode($statusCode);
 
         if ($status !== SpanStatus::unknownError()) {
@@ -335,7 +348,7 @@ class Span
      */
     public function setTags(array $tags)
     {
-        $this->tags = array_merge($this->tags, $tags);
+        $this->tags = array_replace($this->tags, $tags);
 
         return $this;
     }
@@ -534,6 +547,8 @@ class Span
     }
 
     /**
+     * @return array<string, MetricsSummary>
+     *
      * @deprecated Metrics are no longer supported. Metrics API is a no-op and will be removed in 5.x.
      */
     public function getMetricsSummary(): array
@@ -542,6 +557,9 @@ class Span
     }
 
     /**
+     * @param string|int|float $value
+     * @param string[]         $tags
+     *
      * @deprecated Metrics are no longer supported. Metrics API is a no-op and will be removed in 5.x.
      */
     public function setMetricsSummary(

@@ -85,14 +85,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.recently_register_users') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body direct-chat-messages p-0">
               <ul class="users-list clearfix">
@@ -116,14 +108,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.recent_invoice') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body table-responsive direct-chat-messages p-0">
               <table class="table table-striped table-valign-middle">
@@ -169,14 +153,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.paid_orders_expired') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body table-responsive direct-chat-messages p-0">
               <table class="table table-striped table-valign-middle">
@@ -201,7 +177,7 @@
                       {{ sub.order.number }}
                     </router-link>
                   </td>
-                  <td class="text-danger">{{ formatDate(sub.update_ends_at) }}</td>
+                  <td class="text-danger">{{ formatDate(sub.term_ends_at) }}</td>
                   <td>{{ sub.days_expired }} {{ __('message.days') }}</td>
                   <td>
                     <router-link v-if="sub.product" :to="`/products/${sub.product.id}/edit`" class="text-decoration-none">{{ sub.product.name }}</router-link>
@@ -211,7 +187,7 @@
               </table>
             </div>
             <div class="card-footer clearfix">
-              <router-link to="/orders?renewal=expired_subscription" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
+              <router-link :to="`/orders?ends_from=${thirtyDaysAgo}&ends_till=${yesterday}`" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
             </div>
           </div>
         </div>
@@ -220,14 +196,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.paid_next_orders_expired') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body table-responsive direct-chat-messages p-0">
               <table class="table table-striped table-valign-middle">
@@ -252,7 +220,7 @@
                       {{ sub.order.number }}
                     </router-link>
                   </td>
-                  <td>{{ formatDate(sub.update_ends_at) }}</td>
+                  <td>{{ formatDate(sub.term_ends_at) }}</td>
                   <td>{{ sub.days_to_expire }} {{ __('message.days') }}</td>
                   <td>
                     <router-link v-if="sub.product" :to="`/products/${sub.product.id}/edit`" class="text-decoration-none">{{ sub.product.name }}</router-link>
@@ -262,7 +230,7 @@
               </table>
             </div>
             <div class="card-footer clearfix">
-              <router-link to="/orders?renewal=expiring_subscription" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
+              <router-link :to="`/orders?ends_from=${today}&ends_till=${thirtyDaysAhead}`" class="btn btn-sm btn-secondary float-end">{{ __('message.view_all') }}</router-link>
             </div>
           </div>
         </div>
@@ -273,14 +241,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.clients_outdated_version') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body table-responsive direct-chat-messages p-0">
               <table class="table table-striped table-valign-middle">
@@ -304,7 +264,7 @@
                     <router-link v-if="sub.product" :to="`/products/${sub.product.id}/edit`" class="text-decoration-none">{{ sub.product.name }}</router-link>
                   </td>
                   <td>
-                    <span :class="{ 'text-danger': isExpired(sub.update_ends_at) }">{{ formatDate(sub.update_ends_at) }}</span>
+                    <span :class="{ 'text-danger': isExpired(sub.term_ends_at) }">{{ formatDate(sub.term_ends_at) }}</span>
                   </td>
                 </tr>
                 </tbody>
@@ -320,14 +280,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.recent_paid_orders') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body table-responsive direct-chat-messages p-0">
               <table class="table table-striped table-valign-middle">
@@ -367,14 +319,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.product_sold') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body table-responsive direct-chat-messages p-0">
               <table class="table table-striped align-middle" role="table">
@@ -411,14 +355,6 @@
           <div class="card mb-4">
             <div class="card-header border-bottom bg-light">
               <h3 class="card-title mb-0 fw-semibold">{{ __('message.total_sold_products') }}</h3>
-              <div class="card-tools">
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-download"></i>
-                </a>
-                <a href="javascript:void(0)" class="btn btn-tool btn-sm">
-                  <i class="bi bi-list"></i>
-                </a>
-              </div>
             </div>
             <div class="card-body table-responsive direct-chat-messages p-0">
               <table class="table table-striped align-middle" role="table">
@@ -490,6 +426,7 @@ const endMonthDate = ref(n.endOf('month').toFormat('yyyy-MM-dd'))
 const today = n.toFormat('yyyy-MM-dd')
 const thirtyDaysAgo = n.minus({ days: 30 }).toFormat('yyyy-MM-dd')
 const yesterday = n.minus({ days: 1 }).toFormat('yyyy-MM-dd')
+const thirtyDaysAhead = n.plus({ days: 30 }).toFormat('yyyy-MM-dd')
 
 // Built here rather than inline in the template: a literal "&reg_from"
 // inside a template attribute gets HTML-entity-decoded at compile time

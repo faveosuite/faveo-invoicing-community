@@ -18,6 +18,7 @@ use function interface_exists;
 use function is_bool;
 use ArrayAccess;
 use Countable;
+use EmptyIterator;
 use Generator;
 use PHPUnit\Framework\Constraint\ArrayHasKey;
 use PHPUnit\Framework\Constraint\ArraysAreEqual;
@@ -168,7 +169,7 @@ abstract class Assert
     /**
      * Asserts that an array has a specified key.
      *
-     * @param array<mixed>|ArrayAccess<array-key, covariant mixed> $array
+     * @param array<mixed>|ArrayAccess<*, *> $array
      *
      * @throws Exception
      * @throws ExpectationFailedException
@@ -183,7 +184,7 @@ abstract class Assert
     /**
      * Asserts that an array does not have a specified key.
      *
-     * @param array<mixed>|ArrayAccess<array-key, covariant mixed> $array
+     * @param array<mixed>|ArrayAccess<*, *> $array
      *
      * @throws Exception
      * @throws ExpectationFailedException
@@ -216,10 +217,14 @@ abstract class Assert
      *
      * The (key, value) relationship matters, the order of the (key, value) pairs in the array matters, and keys as well as values are compared strictly.
      *
-     * @param array<mixed> $expected
+     * @template ExpectedType of array<mixed>
+     *
+     * @param ExpectedType $expected
      * @param array<mixed> $actual
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =ExpectedType $actual
      */
     final public static function assertArraysAreIdentical(array $expected, array $actual, string $message = ''): void
     {
@@ -366,6 +371,8 @@ abstract class Assert
      *
      * @throws Exception
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !=array{} $haystack
      */
     final public static function assertContains(mixed $needle, iterable $haystack, string $message = ''): void
     {
@@ -378,6 +385,8 @@ abstract class Assert
      * @param iterable<mixed> $haystack
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert !=array{} $haystack
      */
     final public static function assertContainsEquals(mixed $needle, iterable $haystack, string $message = ''): void
     {
@@ -618,7 +627,7 @@ abstract class Assert
     /**
      * Asserts that a haystack contains only values of type closed resource.
      *
-     * @phpstan-assert iterable<resource> $haystack
+     * @phpstan-assert =iterable<resource> $haystack
      *
      * @param iterable<mixed> $haystack
      *
@@ -1178,6 +1187,8 @@ abstract class Assert
      *
      * @throws ExpectationFailedException
      * @throws GeneratorNotSupportedException
+     *
+     * @phpstan-assert =Countable|empty|EmptyIterator $actual
      */
     final public static function assertEmpty(mixed $actual, string $message = ''): void
     {
@@ -1193,6 +1204,8 @@ abstract class Assert
      *
      * @throws ExpectationFailedException
      * @throws GeneratorNotSupportedException
+     *
+     * @phpstan-assert !=empty $actual
      */
     final public static function assertNotEmpty(mixed $actual, string $message = ''): void
     {
@@ -1747,6 +1760,8 @@ abstract class Assert
      * Asserts that a variable is finite.
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert finite-float|int $actual
      */
     final public static function assertFinite(mixed $actual, string $message = ''): void
     {
@@ -1757,6 +1772,8 @@ abstract class Assert
      * Asserts that a variable is infinite.
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =float $actual
      */
     final public static function assertInfinite(mixed $actual, string $message = ''): void
     {
@@ -1767,6 +1784,8 @@ abstract class Assert
      * Asserts that a variable is nan.
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =float $actual
      */
     final public static function assertNan(mixed $actual, string $message = ''): void
     {
@@ -2029,7 +2048,7 @@ abstract class Assert
      * @throws Exception
      * @throws ExpectationFailedException
      *
-     * @phpstan-assert resource $actual
+     * @phpstan-assert =resource $actual
      */
     final public static function assertIsClosedResource(mixed $actual, string $message = ''): void
     {
@@ -2232,8 +2251,6 @@ abstract class Assert
      *
      * @throws Exception
      * @throws ExpectationFailedException
-     *
-     * @phpstan-assert !resource $actual
      */
     final public static function assertIsNotClosedResource(mixed $actual, string $message = ''): void
     {
@@ -2397,7 +2414,13 @@ abstract class Assert
     }
 
     /**
+     * @template NeedleType of string
+     *
+     * @param NeedleType $needle
+     *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =(NeedleType is non-empty-string ? non-empty-string : string) $haystack
      */
     final public static function assertStringContainsStringIgnoringLineEndings(string $needle, string $haystack, string $message = ''): void
     {
@@ -2499,6 +2522,8 @@ abstract class Assert
      *
      * @throws ExpectationFailedException
      * @throws InvalidArgumentException
+     *
+     * @phpstan-assert =non-empty-string $string
      */
     final public static function assertStringStartsWith(string $prefix, string $string, string $message = ''): void
     {
@@ -2525,7 +2550,13 @@ abstract class Assert
     }
 
     /**
+     * @template NeedleType of string
+     *
+     * @param NeedleType $needle
+     *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =(NeedleType is non-empty-string ? non-empty-string : string) $haystack
      */
     final public static function assertStringContainsString(string $needle, string $haystack, string $message = ''): void
     {
@@ -2535,7 +2566,13 @@ abstract class Assert
     }
 
     /**
+     * @template NeedleType of string
+     *
+     * @param NeedleType $needle
+     *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =(NeedleType is non-empty-string ? non-empty-string : string) $haystack
      */
     final public static function assertStringContainsStringIgnoringCase(string $needle, string $haystack, string $message = ''): void
     {
@@ -2571,6 +2608,8 @@ abstract class Assert
      *
      * @throws ExpectationFailedException
      * @throws InvalidArgumentException
+     *
+     * @phpstan-assert =non-empty-string $string
      */
     final public static function assertStringEndsWith(string $suffix, string $string, string $message = ''): void
     {
@@ -2782,6 +2821,8 @@ abstract class Assert
      * Asserts that a string is a valid JSON string.
      *
      * @throws ExpectationFailedException
+     *
+     * @phpstan-assert =non-empty-string $actual
      */
     final public static function assertJson(string $actual, string $message = ''): void
     {

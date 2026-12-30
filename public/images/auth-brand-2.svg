@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="380" viewBox="0 0 560 380">
+  <!-- Choosing a plan and paying: three plan cards (the middle one picked), a payment card and a paid stamp. No words. -->
+  <circle cx="280" cy="196" r="172" fill="none" stroke="#CFE3F1" stroke-width="2" stroke-dasharray="3 9"/>
+  <circle cx="92" cy="70" r="6" fill="#6BB8E0"/>
+  <circle cx="114" cy="70" r="6" fill="#6BB8E0"/>
+  <circle cx="486" cy="84" r="7" fill="#FDC84A"/>
+  <circle cx="40" cy="250" r="5" fill="#1B2B3A"/>
+  <circle cx="520" cy="236" r="4" fill="#1B2B3A"/>
+  <circle cx="150" cy="356" r="5" fill="#FDC84A"/>
+  <!-- left plan -->
+  <rect x="72" y="120" width="132" height="190" rx="12" fill="#FFFFFF" stroke="#D6E5F0" stroke-width="1.5"/>
+  <rect x="92" y="142" width="56" height="8" rx="4" fill="#C5D3DF"/>
+  <rect x="92" y="164" width="72" height="16" rx="8" fill="#1B2B3A" opacity="0.75"/>
+  <rect x="92" y="200" width="92" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="92" y="218" width="78" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="92" y="236" width="86" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="92" y="272" width="92" height="20" rx="10" fill="#E6EEF5"/>
+  <!-- right plan -->
+  <rect x="356" y="120" width="132" height="190" rx="12" fill="#FFFFFF" stroke="#D6E5F0" stroke-width="1.5"/>
+  <rect x="376" y="142" width="56" height="8" rx="4" fill="#C5D3DF"/>
+  <rect x="376" y="164" width="72" height="16" rx="8" fill="#1B2B3A" opacity="0.75"/>
+  <rect x="376" y="200" width="92" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="376" y="218" width="78" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="376" y="236" width="86" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="376" y="272" width="92" height="20" rx="10" fill="#E6EEF5"/>
+  <!-- middle plan: the chosen one, raised -->
+  <rect x="200" y="78" width="160" height="236" rx="14" fill="#1B2B3A" opacity="0.07" transform="translate(6 10)"/>
+  <rect x="200" y="78" width="160" height="236" rx="14" fill="#FFFFFF" stroke="#157EA6" stroke-width="2"/>
+  <path d="M214 78 h132 a14 14 0 0 1 14 14 v22 h-160 v-22 a14 14 0 0 1 14 -14 z" fill="#157EA6"/>
+  <path d="M280 88 l3.5 7.2 l7.9 1.1 l-5.7 5.6 l1.4 7.9 l-7.1 -3.7 l-7.1 3.7 l1.4 -7.9 l-5.7 -5.6 l7.9 -1.1 z" fill="#FDC84A"/>
+  <rect x="222" y="134" width="64" height="8" rx="4" fill="#C5D3DF"/>
+  <rect x="222" y="156" width="96" height="20" rx="10" fill="#1B2B3A" opacity="0.85"/>
+  <g stroke="#1E7B45" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="224,204 228,208 235,200"/>
+    <polyline points="224,224 228,228 235,220"/>
+    <polyline points="224,244 228,248 235,240"/>
+  </g>
+  <rect x="244" y="200" width="92" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="244" y="220" width="78" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="244" y="240" width="86" height="7" rx="3.5" fill="#D6E5F0"/>
+  <rect x="222" y="274" width="116" height="24" rx="12" fill="#157EA6"/>
+  <!-- payment card -->
+  <g transform="rotate(-9 440 320)">
+    <rect x="384" y="282" width="138" height="86" rx="10" fill="#2E9BD6"/>
+    <rect x="400" y="302" width="24" height="18" rx="3" fill="#FDC84A"/>
+    <rect x="400" y="338" width="70" height="6" rx="3" fill="#FFFFFF" opacity="0.8"/>
+    <rect x="478" y="338" width="28" height="6" rx="3" fill="#FFFFFF" opacity="0.8"/>
+  </g>
+  <!-- paid: a green check badge -->
+  <circle cx="112" cy="316" r="34" fill="#1E9E5A"/>
+  <polyline points="96,316 107,327 128,304" stroke="#FFFFFF" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

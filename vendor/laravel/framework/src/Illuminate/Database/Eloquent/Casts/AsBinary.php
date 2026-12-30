@@ -7,6 +7,9 @@ use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Support\BinaryCodec;
 use InvalidArgumentException;
 
+use function in_array;
+use function sprintf;
+
 class AsBinary implements Castable
 {
     /**
@@ -14,6 +17,8 @@ class AsBinary implements Castable
      *
      * @param  array{string}  $arguments
      * @return \Illuminate\Contracts\Database\Eloquent\CastsAttributes
+     *
+     * @throws \InvalidArgumentException
      */
     public static function castUsing(array $arguments)
     {

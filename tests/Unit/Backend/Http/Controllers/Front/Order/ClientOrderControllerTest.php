@@ -3,10 +3,9 @@
 namespace Tests\Unit\Backend\Http\Controllers\Front\Order;
 
 use App\ApiKey;
+use App\Http\Controllers\Github\GithubApiController;
 use App\License\Services\InstallationService;
 use App\Model\Common\Setting;
-use App\Model\License\LicensePermission;
-use App\Model\License\LicenseType;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
@@ -21,18 +20,15 @@ use App\User;
 use Illuminate\Http\Request;
 use Mockery;
 use PHPUnit\Framework\Attributes\Group;
-use Spatie\Html\Html;
 use Tests\DBTestCase;
 
 class ClientOrderControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     protected function setUp(): void
     {
         parent::setUp();
         $this->request = resolve(Request::class);
-        $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();
-        $this->html->shouldReceive('token')->andReturn('mocked-token');
-        $this->app->instance(Html::class, $this->html);
     }
 
     #[Group('order')]
@@ -41,14 +37,8 @@ class ClientOrderControllerTest extends DBTestCase
         $user = User::factory()->create();
         $this->actingAs($user);
         $this->withoutMiddleware();
-        $licensetype = LicenseType::create(['name' => 'DevelopmentLicense']);
-        LicensePermission::create(['Can be Downloaded']);
-        LicensePermission::create(['Generate License Expiry Date']);
-        LicensePermission::create(['Generate Updates Expiry Date']);
-        LicensePermission::create(['Allow Downloads Before Updates Expire']);
-        $licensetype->permissions()->attach([0 => '1', 1 => '2', 2 => '3', 3 => '4', 6 => '6']);
 
-        $product = Product::create(['name' => 'Helpdesk Advance', 'description' => 'goodProduct', 'type' => $licensetype->id]);
+        $product = Product::create(['name' => 'Helpdesk Advance', 'description' => 'goodProduct']);
         $invoice = Invoice::factory()->create(['user_id' => $user->id]);
         $invoiceItem = InvoiceItem::create(['invoice_id' => $invoice->id, 'product_name' => $product->name]);
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
@@ -57,7 +47,7 @@ class ClientOrderControllerTest extends DBTestCase
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
         PlanPrice::factory()->create(['plan_id' => $plan->id]);
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '']);
+            'version' => 'v6.0.0']);
         $response = $this->call('get', 'get-my-orders', ['updated_ends_at' => '']);
         $response->assertStatus(200);
         $response->assertJsonStructure([
@@ -96,7 +86,7 @@ class ClientOrderControllerTest extends DBTestCase
         $user = User::factory()->create();
         $this->actingAs($user);
         $this->withoutMiddleware();
-        $product = Product::factory()->create(['type' => 4]);
+        $product = Product::factory()->create();
         $invoice = Invoice::factory()->create(['user_id' => $user->id]);
         $invoiceItem = InvoiceItem::create([
             'invoice_id' => $invoice->id,
@@ -113,7 +103,7 @@ class ClientOrderControllerTest extends DBTestCase
             'invoice_item_id' => $invoiceItem->id, 'client' => $user->id, 'product' => $product->id,
         ]);
         OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
-        Subscription::create(['user_id' => $user->id, 'order_id' => $order->id, 'product_id' => $product->id, 'version' => 'v3.0.0', 'is_subscribed' => '1', 'autoRenew_status' => '1']);
+        Subscription::create(['user_id' => $user->id, 'order_id' => $order->id, 'product_id' => $product->id, 'version' => 'v3.0.0', 'is_subscribed' => '1']);
         ApiKey::create(['rzp_key' => 'test_key', 'rzp_secret' => 'test_secret', 'stripe_key' => 'test_stripe']);
         Setting::create(['id' => 1, 'autorenewal_status' => 1]);
         $mock = Mockery::mock(InstallationService::class);
@@ -134,14 +124,8 @@ class ClientOrderControllerTest extends DBTestCase
         $this->actingAs($user);
         $this->withoutMiddleware();
         $date = '2025-03-02 18:15:02';
-        $licensetype = LicenseType::create(['name' => 'DevelopmentLicense']);
-        LicensePermission::create(['Can be Downloaded']);
-        LicensePermission::create(['Generate License Expiry Date']);
-        LicensePermission::create(['Generate Updates Expiry Date']);
-        LicensePermission::create(['Allow Downloads Before Updates Expire']);
-        $licensetype->permissions()->attach([0 => '1', 1 => '2', 2 => '3', 3 => '4', 6 => '6']);
 
-        $product = Product::create(['name' => 'Helpdesk Advance', 'description' => 'goodProduct', 'type' => $licensetype->id]);
+        $product = Product::create(['name' => 'Helpdesk Advance', 'description' => 'goodProduct']);
         $invoice = Invoice::factory()->create(['user_id' => $user->id]);
         $invoiceItem = InvoiceItem::create(['invoice_id' => $invoice->id, 'product_name' => $product->name]);
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
@@ -149,8 +133,8 @@ class ClientOrderControllerTest extends DBTestCase
         OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
         PlanPrice::factory()->create(['plan_id' => $plan->id]);
-        Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => $date]);
+        $this->featureDates(Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
+            'version' => 'v6.0.0']), ['updates' => $date]);
         ProductUpload::create(['product_id' => $product->id, 'version' => 'v6.0.0', 'title' => $product->name,
             'description' => $product->description, 'release_type' => 'official', 'is_private' => 0]);
         $response = $this->call('get', 'get-versions/'.$order->id);
@@ -175,14 +159,8 @@ class ClientOrderControllerTest extends DBTestCase
         $user = User::factory()->create();
         $this->actingAs($user);
         $this->withoutMiddleware();
-        $licensetype = LicenseType::create(['name' => 'DevelopmentLicense']);
-        LicensePermission::create(['Can be Downloaded']);
-        LicensePermission::create(['Generate License Expiry Date']);
-        LicensePermission::create(['Generate Updates Expiry Date']);
-        LicensePermission::create(['Allow Downloads Before Updates Expire']);
-        $licensetype->permissions()->attach([0 => '1', 1 => '2', 2 => '3', 3 => '4', 6 => '6']);
 
-        $product = Product::create(['name' => 'Helpdesk Advance', 'description' => 'goodProduct', 'type' => $licensetype->id]);
+        $product = Product::create(['name' => 'Helpdesk Advance', 'description' => 'goodProduct']);
         $invoice = Invoice::factory()->create(['user_id' => $user->id]);
         $invoiceItem = InvoiceItem::create(['invoice_id' => $invoice->id, 'product_name' => $product->name]);
         $order = Order::create(['client' => $user->id, 'order_status' => 'executed',
@@ -191,7 +169,7 @@ class ClientOrderControllerTest extends DBTestCase
         $plan = Plan::create(['name' => 'Hepldesk 1 year', 'product' => $product->id, 'days' => 365]);
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD']);
         Subscription::create(['plan_id' => $plan->id, 'order_id' => $order->id, 'product_id' => $product->id,
-            'version' => 'v6.0.0', 'update_ends_at' => '']);
+            'version' => 'v6.0.0']);
         $response = $this->call('get', 'get-my-orders', ['updated_ends_at' => '']);
         $content = $response->json()['data'];
 
@@ -241,19 +219,6 @@ class ClientOrderControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // getOrderInstallations – GET /get-my-installations/{orderid}
-    // =========================================================================
-
-    public function test_get_order_installations_returns_200(): void
-    {
-        $user = User::factory()->create(['email' => 'installations-'.uniqid().'@test.local']);
-        $this->actingAs($user);
-        $this->withoutMiddleware();
-        $response = $this->getJson('/get-my-installations/999999');
-        $this->assertContains($response->status(), [200, 400]);
-    }
-
-    // =========================================================================
     // getVersionList – covers error paths and basic structure
     // =========================================================================
 
@@ -275,7 +240,7 @@ class ClientOrderControllerTest extends DBTestCase
         $this->actingAs($user);
         $this->withoutMiddleware();
 
-        $product = Product::create(['name' => 'TestProduct-'.uniqid(), 'description' => 'Test']);
+        $product = Product::create(['name' => 'TestProduct-'.uniqid(), 'description' => 'Test', 'downloadable' => false]);
         $order = Order::create([
             'client' => $user->id,
             'order_status' => 'executed',
@@ -283,7 +248,7 @@ class ClientOrderControllerTest extends DBTestCase
             'number' => mt_rand(100000, 999999),
         ]);
 
-        // A product with no license type has no "Allow downloads" permission (OrderPolicy::download).
+        // The product isn't downloadable (OrderPolicy::download).
         $this->getJson('/get-versions/'.$order->id)
             ->assertStatus(400)
             ->assertJson(['success' => false, 'message' => __('message.no_permission_for_action')]);
@@ -306,6 +271,7 @@ class ClientOrderControllerTest extends DBTestCase
         $response = $this->getJson('/renew-popup-details/'.$product->id);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('plans', $data);
         $this->assertArrayHasKey('user_id', $data);
@@ -319,52 +285,30 @@ class ClientOrderControllerTest extends DBTestCase
         $this->withoutMiddleware();
         $response = $this->getJson('/renew-popup-details/999999');
         $response->assertStatus(200);
+
         $data = $response->json('data');
         $this->assertIsArray($data['plans']);
         $this->assertCount(0, $data['plans']);
     }
 
     // =========================================================================
-    // getOrderInstallations – with real data
-    // =========================================================================
-
-    public function test_get_order_installations_returns_structured_data(): void
-    {
-        $user = User::factory()->create(['email' => 'installations-2-'.uniqid().'@test.local']);
-        $this->actingAs($user);
-        $this->withoutMiddleware();
-
-        $product = Product::create(['name' => 'TestInstallProd-'.uniqid()]);
-        $order = Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'product' => $product->id,
-            'number' => mt_rand(100000, 999999),
-        ]);
-
-        $response = $this->getJson('/get-my-installations/'.$order->id);
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-        $data = $response->json('data');
-        $this->assertArrayHasKey('data', $data);
-    }
-
-    // =========================================================================
     // Action rules (OrderPolicy) — buttons and endpoints agree
     // =========================================================================
 
-    /** @param  list<string>  $permissions */
-    private function policyOrder(User $user, array $permissions, array $productAttributes = [], array $subscription = []): Order
+    /** @param  list<string>  $switches  product download switches that are on: downloadable, keep_old_downloads */
+    private function policyOrder(User $user, array $switches, array $productAttributes = [], array $subscription = []): Order
     {
-        $type = LicenseType::factory()->create();
-        foreach ($permissions as $name) {
-            $type->permissions()->attach(LicensePermission::firstOrCreate(['permissions' => $name])->id);
-        }
-        $product = Product::factory()->create(['type' => $type->id] + $productAttributes);
+        $product = Product::factory()->create([
+            'downloadable' => in_array('downloadable', $switches, true),
+            'keep_old_downloads' => in_array('keep_old_downloads', $switches, true),
+        ] + $productAttributes);
         $order = Order::factory()->create(['client' => $user->id, 'product' => $product->id, 'order_status' => 'executed']);
-        Subscription::factory()->create($subscription + [
+        $updates = $subscription['update_ends_at'] ?? null; // the Updates date feature
+        unset($subscription['update_ends_at']);
+        $sub = Subscription::factory()->create($subscription + [
             'order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $user->id, 'is_deleted' => 0,
         ]);
+        $updates !== null && $this->featureDates($sub, ['updates' => $updates]);
 
         return $order;
     }
@@ -377,10 +321,11 @@ class ClientOrderControllerTest extends DBTestCase
         $order = $this->policyOrder($user, [], ['github_owner' => 'acme', 'github_repository' => 'app']);
 
         // Never asks GitHub for anything.
-        $github = Mockery::mock(\App\Http\Controllers\Github\GithubApiController::class);
+        $github = Mockery::mock(GithubApiController::class);
         $github->shouldNotReceive('releases');
         $github->shouldNotReceive('downloadZipball');
-        $this->app->instance(\App\Http\Controllers\Github\GithubApiController::class, $github);
+
+        $this->app->instance(GithubApiController::class, $github);
 
         $this->getJson('/get-versions/'.$order->id)
             ->assertStatus(400)
@@ -392,7 +337,7 @@ class ClientOrderControllerTest extends DBTestCase
         $user = User::factory()->create(['role' => 'user']);
         $this->actingAs($user);
         $this->withoutMiddleware();
-        $order = $this->policyOrder($user, ['Can be Downloaded'], subscription: ['update_ends_at' => now()->subDay()]);
+        $order = $this->policyOrder($user, ['downloadable'], subscription: ['update_ends_at' => now()->subDay()]);
 
         $this->getJson('/get-versions/'.$order->id)
             ->assertStatus(400)
@@ -404,7 +349,7 @@ class ClientOrderControllerTest extends DBTestCase
         $user = User::factory()->create(['role' => 'user']);
         $this->actingAs($user);
         $this->withoutMiddleware();
-        $order = $this->policyOrder($user, ['Can be Downloaded', 'Allow Downloads Before Updates Expire'], subscription: ['update_ends_at' => now()->subDays(10)]);
+        $order = $this->policyOrder($user, ['downloadable', 'keep_old_downloads'], subscription: ['update_ends_at' => now()->subDays(10)]);
         $productId = $order->getRawOriginal('product');
         ProductUpload::factory()->create(['product_id' => $productId, 'version' => 'v1.0.0', 'release_type' => 'official', 'is_private' => 0, 'created_at' => now()->subDays(20)]);
         ProductUpload::factory()->create(['product_id' => $productId, 'version' => 'v2.0.0', 'release_type' => 'official', 'is_private' => 0, 'created_at' => now()->subDays(5)]);

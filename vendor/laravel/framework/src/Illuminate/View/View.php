@@ -18,6 +18,11 @@ use Illuminate\Support\ViewErrorBag;
 use Stringable;
 use Throwable;
 
+use function array_key_exists;
+use function is_array;
+use function is_null;
+use function sprintf;
+
 class View implements ArrayAccess, Htmlable, Stringable, ViewContract
 {
     use Macroable {
@@ -62,8 +67,6 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
     /**
      * Create a new view instance.
      *
-     * @param  \Illuminate\View\Factory  $factory
-     * @param  \Illuminate\Contracts\View\Engine  $engine
      * @param  string  $view
      * @param  string  $path
      * @param  mixed  $data
@@ -94,7 +97,6 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
     /**
      * Get the evaluated contents for a given array of fragments or return all fragments.
      *
-     * @param  array|null  $fragments
      * @return string
      */
     public function fragments(?array $fragments = null)
@@ -124,7 +126,6 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      * Get the evaluated contents for a given array of fragments if the given condition is true.
      *
      * @param  bool  $boolean
-     * @param  array|null  $fragments
      * @return string
      */
     public function fragmentsIf($boolean, ?array $fragments = null)
@@ -149,7 +150,6 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
     /**
      * Get the string contents of the view.
      *
-     * @param  callable|null  $callback
      * @return string
      *
      * @throws \Throwable
@@ -166,7 +166,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
             // another view gets rendered in the future by the application developer.
             $this->factory->flushStateIfDoneRendering();
 
-            return ! is_null($response) ? $response : $contents;
+            return $response ?? $contents;
         } catch (Throwable $e) {
             $this->factory->flushState();
 
@@ -263,7 +263,6 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      *
      * @param  string  $key
      * @param  string  $view
-     * @param  array  $data
      * @return $this
      */
     public function nest($key, $view, array $data = [])
@@ -372,46 +371,42 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
     /**
      * Determine if a piece of data is bound.
      *
-     * @param  string  $key
-     * @return bool
+     * @param  string  $offset
      */
-    public function offsetExists($key): bool
+    public function offsetExists($offset): bool
     {
-        return array_key_exists($key, $this->data);
+        return array_key_exists($offset, $this->data);
     }
 
     /**
      * Get a piece of bound data to the view.
      *
-     * @param  string  $key
-     * @return mixed
+     * @param  string  $offset
      */
-    public function offsetGet($key): mixed
+    public function offsetGet($offset): mixed
     {
-        return $this->data[$key];
+        return $this->data[$offset];
     }
 
     /**
      * Set a piece of data on the view.
      *
-     * @param  string  $key
+     * @param  string  $offset
      * @param  mixed  $value
-     * @return void
      */
-    public function offsetSet($key, $value): void
+    public function offsetSet($offset, $value): void
     {
-        $this->with($key, $value);
+        $this->with($offset, $value);
     }
 
     /**
      * Unset a piece of data from the view.
      *
-     * @param  string  $key
-     * @return void
+     * @param  string  $offset
      */
-    public function offsetUnset($key): void
+    public function offsetUnset($offset): void
     {
-        unset($this->data[$key]);
+        unset($this->data[$offset]);
     }
 
     /**

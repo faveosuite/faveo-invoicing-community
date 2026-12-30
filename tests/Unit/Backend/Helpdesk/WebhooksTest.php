@@ -14,7 +14,8 @@ use App\Model\Webhook\WebhookEndpoint;
 use App\Services\Helpdesk\HelpdeskScopes;
 use App\Services\Organization\OrganizationService;
 use App\Services\Payment\PostPaymentService;
-use App\Services\Payment\WebhookDispatcher as GatewayWebhookDispatcher;
+use App\Plugins\Payment\Dto\PaymentEvent;
+use App\Services\Payment\PaymentProcessor;
 use App\Services\SubscriptionRenewalService;
 use App\Services\Webhooks\HelpdeskWebhooks;
 use App\Services\Webhooks\WebhookErrors;
@@ -302,10 +303,8 @@ class WebhooksTest extends DBTestCase
 
         // payment.failed from a gateway failure webhook.
         $unpaid = Invoice::factory()->create(['user_id' => $client->id, 'status' => 'pending']);
-        GatewayWebhookDispatcher::stripe()->dispatch('payment_intent.payment_failed', ['data' => ['object' => [
-            'metadata' => ['invoice_id' => (string) $unpaid->id],
-            'last_payment_error' => ['message' => 'Your card was declined.'],
-        ]]]);
+        resolve(PaymentProcessor::class)->handle('stripe', new PaymentEvent(PaymentEvent::FAILED, 'pi_hooks_1', chargeId: null, amountMinor: 1000, currency: 'USD',
+            metadata: ['invoice_id' => (string) $unpaid->id], reason: 'Your card was declined.'), 'webhook');
 
         $this->assertCount(1, collect($this->sentPayloads('client.created'))->where('data.client.email', 'events@acme-hooks.test'));
         $this->assertSame(['company'], $this->sentPayloads('client.updated')[0]['data']['changed']);

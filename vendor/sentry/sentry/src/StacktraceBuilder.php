@@ -42,7 +42,10 @@ final class StacktraceBuilder
      */
     public function buildFromException(\Throwable $exception): Stacktrace
     {
-        return $this->buildFromBacktrace($exception->getTrace(), $exception->getFile(), $exception->getLine());
+        /** @var list<StacktraceFrame> $backtrace */
+        $backtrace = $exception->getTrace();
+
+        return $this->buildFromBacktrace($backtrace, $exception->getFile(), $exception->getLine());
     }
 
     /**
@@ -59,15 +62,15 @@ final class StacktraceBuilder
         $frames = [];
 
         foreach ($backtrace as $backtraceFrame) {
-            array_unshift($frames, $this->frameBuilder->buildFromBacktraceFrame($file, $line, $backtraceFrame));
+            $frames[] = $this->frameBuilder->buildFromBacktraceFrame($file, $line, $backtraceFrame);
 
             $file = $backtraceFrame['file'] ?? Frame::INTERNAL_FRAME_FILENAME;
             $line = $backtraceFrame['line'] ?? 0;
         }
 
         // Add a final stackframe for the first method ever of this stacktrace
-        array_unshift($frames, $this->frameBuilder->buildFromBacktraceFrame($file, $line, []));
+        $frames[] = $this->frameBuilder->buildFromBacktraceFrame($file, $line, []);
 
-        return new Stacktrace($frames);
+        return new Stacktrace(array_reverse($frames));
     }
 }

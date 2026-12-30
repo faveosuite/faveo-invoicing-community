@@ -5,10 +5,9 @@ namespace App\Http\Controllers\Product;
 use App\Facades\Attach;
 use App\Http\Controllers\AutoUpdate\AutoUpdateController;
 use App\Http\Controllers\Github\GithubApiController;
-use App\Http\Controllers\License\LicensePermissionsController;
+use App\License\Controllers\Admin\VersionsController;
 use App\License\Services\ProductBundleStampingService;
 use App\Model\Common\StatusSetting;
-use App\Model\License\LicenseType;
 use App\Model\Payment\Currency;
 use App\Model\Payment\Period;
 use App\Model\Payment\Plan;
@@ -20,10 +19,12 @@ use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
+use App\Services\ReleaseFiles;
 use App\Traits\Product\AppliesBuildToProducts;
 use App\Traits\Upload\ChunkUpload;
 use DB;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -46,11 +47,6 @@ class ProductController extends BaseProductController
      * @var Price
      */
     public $price;
-
-    /**
-     * @var LicenseType
-     */
-    public $type;
 
     /**
      * @var Subscription
@@ -96,17 +92,11 @@ class ProductController extends BaseProductController
     {
         parent::__construct($stampingService);
 
-        $this->middleware('auth');
-        $this->middleware('admin', ['except' => ['userDownload']]);
-
         $product = new Product;
         $this->product = $product;
 
         $price = new Price;
         $this->price = $price;
-
-        $type = new LicenseType;
-        $this->type = $type;
 
         $subscription = new Subscription;
         $this->subscription = $subscription;
@@ -136,39 +126,6 @@ class ProductController extends BaseProductController
         $this->product_upload = $product_upload;
     }
 
-    public function getProductDropdown(Request $request): JsonResponse
-    {
-        $searchQuery = $request->input('search-query', '');
-        $limit = $request->input('limit', 10);
-        $page = $request->input('page', 1);
-
-        $productsQuery = Product::where('invoice_hidden', 0)
-            ->when($searchQuery, function ($query, string $searchQuery): void {
-                $query->where('name', 'like', likePattern($searchQuery));
-            })
-            ->paginate($limit, ['*'], 'page', $page);
-
-        $productsQuery->getCollection()->transform(fn ($item): array => ['id' => $item->id, 'name' => $item->name]);
-
-        return successResponse('', $productsQuery);
-    }
-
-    public function getProductPlans(Request $request, int $productId): JsonResponse
-    {
-        $searchQuery = $request->input('search-query', '');
-        $limit = $request->input('limit', 10);
-        $request->input('page', 1);
-
-        $plans = Plan::select('id', 'name')
-            ->where('product', $productId)
-            ->when($searchQuery, function ($query, string $searchQuery): void {
-                $query->where('name', 'like', likePattern($searchQuery));
-            })
-            ->paginate($limit);
-
-        return successResponse('', $plans);
-    }
-
     public function getAllProducts(Request $request): JsonResponse
     {
         $searchQuery = $request->input('search-query', '');
@@ -177,41 +134,47 @@ class ProductController extends BaseProductController
 
         $sortFieldMap = [
             'name' => 'products.name',
-            'license_type' => 'products.type',
             'group' => 'products.group',
             'created_at' => 'products.created_at',
         ];
         $sortField = $sortFieldMap[$request->input('sort-field')] ?? 'products.created_at';
 
-        $products = Product::select('products.id', 'products.name', 'products.image', 'products.group', 'products.type', 'products.created_at')
-            ->with([
-                'groupRelation',
-                'licenseType',
-            ])
+        $cloud = cloudPopupProducts();
+        $kind = $request->input('kind');
+
+        $products = Product::select('products.id', 'products.name', 'products.image', 'products.group', 'products.downloadable', 'products.hidden', 'products.issues_license', 'products.product_sku', 'products.created_at')
+            ->with(['groupRelation'])
             ->when($searchQuery, function ($query, string $searchQuery): void {
-                $query->where('products.name', 'like', likePattern($searchQuery))
-                    ->orWhereHas('groupRelation', function ($q) use ($searchQuery): void {
-                        $q->where('name', 'like', likePattern($searchQuery));
-                    })
-                    ->orWhereHas('licenseType', function ($q) use ($searchQuery): void {
-                        $q->where('name', 'like', likePattern($searchQuery));
-                    });
+                $query->where(function ($query) use ($searchQuery): void {
+                    $query->where('products.name', 'like', likePattern($searchQuery))
+                        ->orWhereHas('groupRelation', function ($q) use ($searchQuery): void {
+                            $q->where('name', 'like', likePattern($searchQuery));
+                        });
+                });
             })
+            ->when($request->filled('group'), fn ($q) => $q->where('products.group', $request->input('group')))
+            ->when($request->filled('store'), fn ($q) => $q->where('products.hidden', (int) ($request->input('store') === 'hidden')))
+            // The same rule as Order::kind()
+            ->when($kind === 'cloud', fn ($q) => $q->whereIn('products.id', $cloud))
+            ->when(in_array($kind, ['self_hosted', 'service'], true), fn ($q) => $q->whereNotIn('products.id', $cloud)->where('products.issues_license', $kind === 'self_hosted'))
             ->orderBy($sortField, $sortOrder)
             ->paginate($limit);
 
-        $products->getCollection()->transform(function ($product): array {
-            $permissions = LicensePermissionsController::getPermissionsForProduct($product->id);
-            $download_url = (empty($permissions['downloadPermission']))
-                ? null
-                : url('product/download/'.$product->id);
+        $products->getCollection()->transform(function ($product) use ($cloud): array {
+            $download_url = $product->downloadable ? url('product/download/'.$product->id) : null;
 
             return [
                 'id' => $product->id,
                 'name' => $product->name,
                 'image' => $product->image,
                 'group' => $product->groupRelation?->name,
-                'license_type' => $product->licenseType?->name,
+                'kind' => match (true) {
+                    in_array($product->id, $cloud) => 'cloud',
+                    (bool) $product->issues_license => 'self_hosted',
+                    default => 'service',
+                },
+                'hidden' => (bool) $product->hidden,
+                'product_sku' => $product->product_sku,
                 'action' => [
                     'edit_url' => url('products/'.$product->id.'/edit'),
                     'download_url' => $download_url,
@@ -231,6 +194,11 @@ class ProductController extends BaseProductController
             return errorResponse(__('message.select-a-row'));
         }
 
+        $inUse = $this->productsInUse($ids);
+        if ($inUse !== []) {
+            return errorResponse(__('message.product_in_use', ['names' => implode('; ', $inUse)]));
+        }
+
         try {
             DB::transaction(function () use ($ids): void {
                 $products = Product::whereIn('id', $ids)->get();
@@ -248,13 +216,53 @@ class ProductController extends BaseProductController
         }
     }
 
+    /**
+     * The products that can't be deleted, each with what uses it: "Helpdesk Pro (2 orders, 3 invoices)".
+     * Orders have no foreign key to the product and licenses are deleted with it, so the database
+     * alone would let a sold product go and take its customers' licenses along.
+     *
+     * @param  array<mixed>  $ids
+     * @return list<string>
+     */
+    private function productsInUse(array $ids): array
+    {
+        $count = fn (string $table, string $column, string $counted = 'id') => DB::table($table)->whereIn($column, $ids)
+            ->distinct()->get([$column, $counted])->countBy($column);
+
+        $uses = [
+            'orders' => $count('orders', 'product'),
+            'invoices' => $count('invoice_items', 'product_id', 'invoice_id'),
+            'licenses' => $count('licenses', 'product_id'),
+            'bundles' => $count('product_bundle_relations', 'product_id'),
+        ];
+
+        $inUse = [];
+        foreach (Product::whereIn('id', $ids)->orderBy('name')->pluck('name', 'id') as $id => $name) {
+            $reasons = [];
+            foreach ($uses as $what => $totals) {
+                if ($total = (int) $totals->get($id)) {
+                    $reasons[] = trans_choice("message.product_in_use_{$what}", $total, ['count' => $total]);
+                }
+            }
+            if ($reasons !== []) {
+                $inUse[] = $name.' ('.implode(', ', $reasons).')';
+            }
+        }
+
+        return $inUse;
+    }
+
+    /** What the Add Product page needs before there is a product: whether files can come from GitHub. */
+    public function createOptions(): JsonResponse
+    {
+        return successResponse('', ['github_status' => (bool) StatusSetting::value('github_status')]);
+    }
+
     public function getProduct(Request $request, int $productId): JsonResponse
     {
         try {
             $product = Product::with([
                 'groupRelation:id,name',
-                'parentRelation:id,name',
-                'licenseType:id,name',
                 'taxes',
                 'planRelation',
             ])->findOrFail($productId);
@@ -265,7 +273,7 @@ class ProductController extends BaseProductController
                 'product' => $product,
                 'github_status' => (bool) $githubStatus,
             ]);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -377,7 +385,7 @@ class ProductController extends BaseProductController
                 'is_restricted' => (bool) $u->is_restricted,
                 'dependencies' => ProductUpload::decodeDependencies($u->getRawOriginal('dependencies')),
             ]);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -431,13 +439,32 @@ class ProductController extends BaseProductController
             }
 
             return successResponse(__('message.product_updated_successfully'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
+    }
+
+    /**
+     * What deleting these versions means, for the confirm window: the sites still on them, how many zips
+     * go, and the products that keep using a shared one.
+     */
+    public function versionDeleteInfo(Request $request): JsonResponse
+    {
+        $versions = ProductUpload::whereIn('id', (array) $request->input('select', []))->get();
+        $files = $versions->pluck('file')->filter(ReleaseFiles::isFile(...))->unique();
+        $shared = ProductUpload::with('product:id,name')->whereIn('file', $files)->whereKeyNot($versions->modelKeys())->get();
+
+        return successResponse('', [
+            'versions' => $versions->count(),
+            'sites' => VersionsController::sitesOn($versions)
+                ->only($versions->map(fn (ProductUpload $version): string => $version->product_id.'|'.$version->version))->sum(),
+            'files_deleted' => $files->diff($shared->pluck('file'))->count(),
+            'shared_with' => $shared->pluck('product.name')->filter()->unique()->sort()->values(),
+        ]);
     }
 
     /**
@@ -473,15 +500,17 @@ class ProductController extends BaseProductController
      */
     private function githubRepositoryRule(Request $request): \Closure
     {
-        return function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($request): void { // NOSONAR - Laravel passes the attribute first to every rule
             if (! $request->filled('github_owner') || blank($value)) {
                 return;
             }
+
             try {
                 $exists = resolve(GithubApiController::class)->repositoryExists((string) $request->input('github_owner'), (string) $value);
             } catch (Exception) {
                 $exists = false; // no GitHub settings row yet
             }
+
             if (! $exists) {
                 $fail(__('message.github_repository_invalid'));
             }
@@ -496,7 +525,6 @@ class ProductController extends BaseProductController
             // "Helpdesk Enterprise" under Perpetual/Recurring/Cloud), just never
             // twice within the same group.
             'name' => ['required', Rule::unique('products', 'name')->where('group', $request->input('group'))],
-            'type' => ['required', 'exists:license_types,id'],
             'product_type' => ['required', 'in:independent,addon'],
             'config_file_path' => ['nullable', 'string', 'max:255', self::RELATIVE_PATH_RULE],
             'license_file_path' => ['nullable', 'string', 'max:255', self::RELATIVE_PATH_RULE],
@@ -507,19 +535,16 @@ class ProductController extends BaseProductController
             'image' => ['sometimes', 'mimes:jpeg,png,jpg', 'max:2048'],
             'product_sku' => ['required', 'unique:products,product_sku'],
             'group' => ['required', 'exists:product_groups,id'],
-            'show_agent' => ['required'],
             // Saved only if listed here (validated-only save), so every editable column must be.
-            'parent' => ['nullable', 'integer'],
-            'shoping_cart_link' => ['nullable', 'string', 'max:255'],
             'github_owner' => ['nullable', 'string', 'max:225'],
+            // The date feature whose end stops new downloads; empty = no limit.
+            'downloads_limited_by' => ['sometimes', 'nullable', 'string', Rule::exists('entitlements', 'code')->where('type', 'date')],
             'github_repository' => ['nullable', 'string', 'max:225', $this->githubRepositoryRule($request)],
             'version' => ['nullable', 'string', 'max:225'],
         ], [
-            'type.exists' => __('validation.product_controller.type_required'),
             'group.exists' => __('validation.product_controller.group_required'),
             'product_sku.unique' => __('validation.product_sku_unique'),
             'name.unique' => __('validation.product_name_unique'),
-            'show_agent.required' => __('validation.product_show_agent_required'),
             'config_file_path.regex' => __('validation.config_file_path_regex'),
             'license_file_path.regex' => __('validation.license_file_path_regex'),
         ]);
@@ -530,11 +555,9 @@ class ProductController extends BaseProductController
         $validated['config_file_path'] = empty($validated['config_file_path']) ? null : $validated['config_file_path'];
         $validated['license_file_path'] = empty($validated['license_file_path']) ? null : $validated['license_file_path'];
         $validated['product_path'] = empty($validated['product_path']) ? null : $validated['product_path'];
-        // These columns are NOT NULL: no parent is 0, a blank text field is ''.
-        if (array_key_exists('parent', $validated)) {
-            $validated['parent'] = (int) $validated['parent'];
-        }
-        foreach (['shoping_cart_link', 'github_owner', 'github_repository', 'version'] as $field) {
+        // These columns are NOT NULL: a blank text field is ''.
+
+        foreach (['github_owner', 'github_repository', 'version'] as $field) {
             if (array_key_exists($field, $validated)) {
                 $validated[$field] = (string) $validated[$field];
             }
@@ -547,15 +570,18 @@ class ProductController extends BaseProductController
                     $validated['image'] = basename((string) Attach::put('common/images/', $request->file('image'), null, true));
                 }
 
-                $validated['show_agent'] = $request->boolean('show_agent');
                 $validated['highlight'] = $request->boolean('highlight');
                 $validated['add_to_contact'] = $request->boolean('add_to_contact');
-                $validated['can_modify_agent'] = $request->boolean('can_modify_agent');
                 $validated['can_modify_quantity'] = $request->boolean('can_modify_quantity');
                 $validated['require_domain'] = $request->boolean('require_domain');
                 $validated['hidden'] = $request->boolean('hidden');
                 $validated['invoice_hidden'] = $request->boolean('invoice_hidden');
                 $validated['whatsapp_integration'] = $request->boolean('whatsapp_integration');
+                $validated['downloadable'] = $request->boolean('downloadable', default: true);
+                $validated['keep_old_downloads'] = $request->boolean('keep_old_downloads', default: true);
+                $validated['issues_license'] = $request->boolean('issues_license', default: true);
+                // More than 1 per order is only for services: a licensed product's order makes one license
+                $validated['can_modify_quantity'] = $validated['can_modify_quantity'] && ! $validated['issues_license'];
 
                 // Filter only fillable fields
                 $data = array_intersect_key($validated, array_flip((new Product)->getFillable()));
@@ -594,7 +620,6 @@ class ProductController extends BaseProductController
         $validated = $request->validate([
             // Scoped to the group, not global — see productCreate for why.
             'name' => ['required', Rule::unique('products', 'name')->where('group', $request->input('group'))->ignore($productId)],
-            'type' => ['required', 'exists:license_types,id'],
             'product_type' => ['required', 'in:independent,addon'],
             'config_file_path' => ['nullable', 'string', 'max:255', self::RELATIVE_PATH_RULE],
             'license_file_path' => ['nullable', 'string', 'max:255', self::RELATIVE_PATH_RULE],
@@ -606,18 +631,15 @@ class ProductController extends BaseProductController
             'file' => ['sometimes', 'file', 'max:102400'], // NOSONAR — 100 MB limit is intentional for product file downloads
             'product_sku' => ['required', Rule::unique('products', 'product_sku')->ignore($productId)],
             'group' => ['required', 'exists:product_groups,id'],
-            'show_agent' => ['required'],
             // Saved only if listed here (validated-only save), so every editable column must be.
-            'parent' => ['nullable', 'integer'],
-            'shoping_cart_link' => ['nullable', 'string', 'max:255'],
             'github_owner' => ['nullable', 'string', 'max:225'],
+            // The date feature whose end stops new downloads; empty = no limit.
+            'downloads_limited_by' => ['sometimes', 'nullable', 'string', Rule::exists('entitlements', 'code')->where('type', 'date')],
             'github_repository' => ['nullable', 'string', 'max:225', $this->githubRepositoryRule($request)],
             'version' => ['nullable', 'string', 'max:225'],
         ], [
             'name.required' => __('validation.product_controller.name_required'),
             'name.unique' => __('validation.product_name_unique'),
-            'type.required' => __('validation.product_controller.type_required'),
-            'type.exists' => __('validation.product_controller.type_required'),
             'description.required' => __('validation.product_controller.description_required'),
             'product_description.required' => __('validation.product_controller.product_description_required'),
             'image.mimes' => __('validation.product_controller.image_mimes'),
@@ -626,7 +648,6 @@ class ProductController extends BaseProductController
             'product_sku.unique' => __('validation.product_sku_unique'),
             'group.required' => __('validation.product_controller.group_required'),
             'group.exists' => __('validation.product_controller.group_required'),
-            'show_agent.required' => __('validation.product_controller.show_agent_required'),
             'config_file_path.regex' => __('validation.config_file_path_regex'),
             'license_file_path.regex' => __('validation.license_file_path_regex'),
         ]);
@@ -636,11 +657,9 @@ class ProductController extends BaseProductController
         $validated['config_file_path'] = empty($validated['config_file_path']) ? null : $validated['config_file_path'];
         $validated['license_file_path'] = empty($validated['license_file_path']) ? null : $validated['license_file_path'];
         $validated['product_path'] = empty($validated['product_path']) ? null : $validated['product_path'];
-        // These columns are NOT NULL: no parent is 0, a blank text field is ''.
-        if (array_key_exists('parent', $validated)) {
-            $validated['parent'] = (int) $validated['parent'];
-        }
-        foreach (['shoping_cart_link', 'github_owner', 'github_repository', 'version'] as $field) {
+        // These columns are NOT NULL: a blank text field is ''.
+
+        foreach (['github_owner', 'github_repository', 'version'] as $field) {
             if (array_key_exists($field, $validated)) {
                 $validated[$field] = (string) $validated[$field];
             }
@@ -656,15 +675,18 @@ class ProductController extends BaseProductController
                 }
 
                 // Cart-related flags
-                $validated['show_agent'] = $request->boolean('show_agent');
                 $validated['highlight'] = $request->boolean('highlight');
                 $validated['add_to_contact'] = $request->boolean('add_to_contact');
-                $validated['can_modify_agent'] = $request->boolean('can_modify_agent');
                 $validated['can_modify_quantity'] = $request->boolean('can_modify_quantity');
                 $validated['require_domain'] = $request->boolean('require_domain');
                 $validated['hidden'] = $request->boolean('hidden');
                 $validated['invoice_hidden'] = $request->boolean('invoice_hidden');
                 $validated['whatsapp_integration'] = $request->boolean('whatsapp_integration');
+                $validated['downloadable'] = $request->boolean('downloadable', default: true);
+                $validated['keep_old_downloads'] = $request->boolean('keep_old_downloads', default: true);
+                $validated['issues_license'] = $request->boolean('issues_license', default: true);
+                // More than 1 per order is only for services: a licensed product's order makes one license
+                $validated['can_modify_quantity'] = $validated['can_modify_quantity'] && ! $validated['issues_license'];
 
                 // Update product with only fillable fields
                 $fillableData = array_intersect_key($validated, array_flip($product->getFillable()));
@@ -691,7 +713,7 @@ class ProductController extends BaseProductController
             });
 
             return successResponse(__('message.updated-successfully'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);

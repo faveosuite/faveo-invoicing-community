@@ -46,7 +46,6 @@ describe('cloudSettingsSchema', () => {
 describe('cloudProductSchema', () => {
     const valid = {
         cloud_product:     { id: 1, name: 'Product A' },
-        cloud_free_plan:   { id: 2, name: 'Free Plan' },
         cloud_product_key: 'MY_KEY',
     }
 
@@ -60,14 +59,6 @@ describe('cloudProductSchema', () => {
 
     it('fails when cloud_product is empty string', async () => {
         await expect(cloudProductSchema.validate({ ...valid, cloud_product: '' })).rejects.toThrow()
-    })
-
-    it('fails when cloud_free_plan is null', async () => {
-        await expect(cloudProductSchema.validate({ ...valid, cloud_free_plan: null })).rejects.toThrow()
-    })
-
-    it('fails when cloud_free_plan is empty string', async () => {
-        await expect(cloudProductSchema.validate({ ...valid, cloud_free_plan: '' })).rejects.toThrow()
     })
 
     it('fails when cloud_product_key is empty', async () => {

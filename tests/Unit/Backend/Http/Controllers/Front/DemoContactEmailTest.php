@@ -20,7 +20,7 @@ class DemoContactEmailTest extends DBTestCase
     {
         parent::setUp();
         $this->withoutMiddleware();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         Queue::fake(); // the mail log keeps the email body; nothing is really sent
     }
 
@@ -41,7 +41,8 @@ class DemoContactEmailTest extends DBTestCase
         $before = MailLog::max('id') ?? 0;
         $this->withHeaders(array_filter(['referer' => $referer]))->postJson($uri, $fields)->assertOk();
 
-        return (string) MailLog::where('id', '>', $before)->latest('id')->value('body');
+        // The admin's copy; the visitor also gets a short acknowledgement.
+        return (string) MailLog::where('id', '>', $before)->where('receiver_mail', 'admin@test.local')->latest('id')->value('body');
     }
 
     #[DataProvider('forms')]
@@ -50,6 +51,7 @@ class DemoContactEmailTest extends DBTestCase
         $body = $this->send($uri, $fields, url('/pricing?group=2'));
 
         $this->assertStringContainsString(e(url('/pricing?group=2')), $body);
+        $this->assertStringContainsString('9876543210', $body);
         $this->assertStringNotContainsString(url($uri), $body);
     }
 
@@ -64,7 +66,7 @@ class DemoContactEmailTest extends DBTestCase
     #[DataProvider('forms')]
     public function test_message_keeps_line_breaks_and_html_is_shown_as_text(string $uri, array $fields): void
     {
-        $body = $this->send($uri, $fields, null);
+        $body = $this->send($uri, $fields, referer: null);
 
         $this->assertStringContainsString("line one<br />\nline two &lt;b&gt;x&lt;/b&gt;", $body);
         $this->assertStringNotContainsString('<b>x</b>', $body);

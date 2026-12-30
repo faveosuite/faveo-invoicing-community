@@ -1,0 +1,1 @@
+import{K as e,U as t,t as n,x as r}from"./vue.esm-bundler-6bLuFpa-.js";import{t as i}from"./_plugin-vue_export-helper-BDNMzG2s.js";n();var a={},o={class:`fileupload-wrapper`},s=i(a,[[`render`,function(n,i){return t(),r(`div`,o,[e(n.$slots,`default`)])}]]);export{s as default};

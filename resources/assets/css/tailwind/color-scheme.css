@@ -1,0 +1,167 @@
+/* ══════════════════════════════════════════════════════════════
+   NAV COLOR THEMES — sidebar and topnav are independent
+   data-sidebar-color on <html>  →  #sidebar + #sidebar-expanded
+   data-topnav-color  on <html>  →  header#app-topnav + #content-col
+   (scoped to the topnav id 2026-07-23 — a bare `header` selector was
+   tinting every <header> element, e.g. the Modal.vue drawer header)
+   (deviation from the prototype, user decision 2026-07-15:
+   #content-col — the canvas behind the main-content card's rounded
+   corners — follows the TOPNAV color, not the sidebar color)
+
+   🔴 THE COLORS ARE SATURATED, AND THE GROUPING BELOW IS THE POINT.
+   Every chromatic option used to be a Tailwind -100 tint (blue #dbeafe,
+   yellow #fef9c3 …), so an admin who picked "Yellow" got something
+   indistinguishable from white — QA, 2026-10-27: "showing very light
+   colors". The ids stored in the DB are `sidebar-dark-blue` and friends:
+   these were AdminLTE's DARK skins, and the Tailwind conversion had
+   quietly turned them into pastels. They are now vivid (user, 2026-10-27:
+   "no mid tone - actual colors i want").
+
+   Because of that, a theme is no longer "black vs the colored ones" —
+   it is DARK GROUND (white ink) vs LIGHT GROUND (dark ink):
+
+       dark  : black, blue, green, red, purple
+       light : white, orange, yellow
+
+   🔴 ORANGE AND YELLOW ARE EXCEPTIONS AND MUST STAY ONE. At these
+   saturations #ff8c00 and #ffd500 are too light to carry white text:
+   white lands at 2.3:1 and 1.6:1, far under WCAG's 4.5:1, while black
+   clears 9:1 and 14:1. Blue, green, red and purple are dark enough for
+   the reverse to hold. So orange and yellow are grouped with WHITE, not
+   with the colors they look like they belong to. Moving them into the
+   dark list to make the rules "consistent" makes the panel unreadable.
+   (Only yellow needed this at the earlier -600 mid-tones; going vivid
+   pulled orange across the line too.)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Sidebar background ── */
+html[data-sidebar-color="black"]  #sidebar, html[data-sidebar-color="black"]  #sidebar-expanded { background: #111827; }
+html[data-sidebar-color="white"]  #sidebar, html[data-sidebar-color="white"]  #sidebar-expanded { background: #F3F5F6; }
+html[data-sidebar-color="blue"]   #sidebar, html[data-sidebar-color="blue"]   #sidebar-expanded { background: #0d6efd; }
+html[data-sidebar-color="green"]  #sidebar, html[data-sidebar-color="green"]  #sidebar-expanded { background: #00a65a; }
+html[data-sidebar-color="red"]    #sidebar, html[data-sidebar-color="red"]    #sidebar-expanded { background: #ff0000; }
+html[data-sidebar-color="purple"] #sidebar, html[data-sidebar-color="purple"] #sidebar-expanded { background: #8b00ff; }
+html[data-sidebar-color="orange"] #sidebar, html[data-sidebar-color="orange"] #sidebar-expanded { background: #ff8c00; }
+html[data-sidebar-color="yellow"] #sidebar, html[data-sidebar-color="yellow"] #sidebar-expanded { background: #ffd500; }
+
+/* ── Sidebar nav: DARK grounds → white ink ── */
+html[data-sidebar-color="black"] .sidebar-nav,
+html[data-sidebar-color="blue"] .sidebar-nav,
+html[data-sidebar-color="green"] .sidebar-nav,
+html[data-sidebar-color="red"] .sidebar-nav,
+html[data-sidebar-color="purple"] .sidebar-nav { color: rgba(255,255,255,0.7); }
+
+html[data-sidebar-color="black"] .sidebar-nav:hover,
+html[data-sidebar-color="blue"] .sidebar-nav:hover,
+html[data-sidebar-color="green"] .sidebar-nav:hover,
+html[data-sidebar-color="red"] .sidebar-nav:hover,
+html[data-sidebar-color="purple"] .sidebar-nav:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.95); }
+
+/* 🔴 A WHITE scrim, not the #c5cdd3b3 grey the pastels used. That grey was
+   picked to read against a near-white tint; on a saturated ground it is a
+   muddy haze that barely separates the active row from its neighbours. */
+html[data-sidebar-color="black"] .sidebar-nav.active,
+html[data-sidebar-color="blue"] .sidebar-nav.active,
+html[data-sidebar-color="green"] .sidebar-nav.active,
+html[data-sidebar-color="red"] .sidebar-nav.active,
+html[data-sidebar-color="purple"] .sidebar-nav.active { background: rgba(255,255,255,0.22); color: #fff; }
+
+html[data-sidebar-color="black"] #sidebar .bg-gray-200,   html[data-sidebar-color="black"] #sidebar-expanded .bg-gray-200,
+html[data-sidebar-color="blue"] #sidebar .bg-gray-200,    html[data-sidebar-color="blue"] #sidebar-expanded .bg-gray-200,
+html[data-sidebar-color="green"] #sidebar .bg-gray-200,   html[data-sidebar-color="green"] #sidebar-expanded .bg-gray-200,
+html[data-sidebar-color="red"] #sidebar .bg-gray-200,     html[data-sidebar-color="red"] #sidebar-expanded .bg-gray-200,
+html[data-sidebar-color="purple"] #sidebar .bg-gray-200,  html[data-sidebar-color="purple"] #sidebar-expanded .bg-gray-200 { background-color: rgba(255,255,255,0.22); }
+
+/* ── Sidebar nav: LIGHT grounds (orange, yellow — see the note at the top) → dark ink ── */
+html[data-sidebar-color="orange"] .sidebar-nav,
+html[data-sidebar-color="yellow"] .sidebar-nav { color: rgba(0,0,0,0.6); }
+
+html[data-sidebar-color="orange"] .sidebar-nav:hover,
+html[data-sidebar-color="yellow"] .sidebar-nav:hover { background: rgba(0,0,0,0.06); color: rgba(0,0,0,0.9); }
+
+html[data-sidebar-color="orange"] .sidebar-nav.active,
+html[data-sidebar-color="yellow"] .sidebar-nav.active { background: rgba(0,0,0,0.12); color: #000; }
+
+html[data-sidebar-color="orange"] #sidebar .bg-gray-200,  html[data-sidebar-color="orange"] #sidebar-expanded .bg-gray-200,
+html[data-sidebar-color="yellow"] #sidebar .bg-gray-200,  html[data-sidebar-color="yellow"] #sidebar-expanded .bg-gray-200 { background-color: rgba(0,0,0,0.18); }
+
+/* ── Top navigation background (+ #content-col, see note above) ── */
+html[data-topnav-color="black"]  header#app-topnav, html[data-topnav-color="black"]  #content-col { background: #111827; }
+html[data-topnav-color="white"]  header#app-topnav, html[data-topnav-color="white"]  #content-col { background: #F3F5F6; }
+html[data-topnav-color="blue"]   header#app-topnav, html[data-topnav-color="blue"]   #content-col { background: #0d6efd; }
+html[data-topnav-color="green"]  header#app-topnav, html[data-topnav-color="green"]  #content-col { background: #00a65a; }
+html[data-topnav-color="red"]    header#app-topnav, html[data-topnav-color="red"]    #content-col { background: #ff0000; }
+html[data-topnav-color="purple"] header#app-topnav, html[data-topnav-color="purple"] #content-col { background: #8b00ff; }
+html[data-topnav-color="orange"] header#app-topnav, html[data-topnav-color="orange"] #content-col { background: #ff8c00; }
+html[data-topnav-color="yellow"] header#app-topnav, html[data-topnav-color="yellow"] #content-col { background: #ffd500; }
+
+/* ── Sidebar adaptive text ── */
+html[data-sidebar-color="black"] .sidebar-adaptive,
+html[data-sidebar-color="blue"] .sidebar-adaptive,
+html[data-sidebar-color="green"] .sidebar-adaptive,
+html[data-sidebar-color="red"] .sidebar-adaptive,
+html[data-sidebar-color="purple"] .sidebar-adaptive { color: rgba(255,255,255,0.85); }
+html[data-sidebar-color="orange"] .sidebar-adaptive,
+html[data-sidebar-color="yellow"] .sidebar-adaptive { color: rgba(0,0,0,0.7); }
+
+/* ── Topnav adaptive text ── */
+html[data-topnav-color="black"] .topnav-adaptive,
+html[data-topnav-color="blue"] .topnav-adaptive,
+html[data-topnav-color="green"] .topnav-adaptive,
+html[data-topnav-color="red"] .topnav-adaptive,
+html[data-topnav-color="purple"] .topnav-adaptive { color: rgba(255,255,255,0.9); }
+html[data-topnav-color="orange"] .topnav-adaptive,
+html[data-topnav-color="yellow"] .topnav-adaptive { color: rgba(0,0,0,0.75); }
+
+/* ── Topnav icon controls: the HOVER chip, which topnav-adaptive cannot carry ──
+   .topnav-adaptive only sets `color`. The three on-bar icon links (home, and the
+   two panel-switch gears) also hold a Tailwind `hover:bg-[#f1f5f9]` — a near-white
+   chip, invisible on the white ground it was written for and a bright flash on any
+   saturated one. These rules out-specify it (id + class + attr beats one class) so
+   the chip follows the ground instead of fighting it. Scoped to .topnav-icon, NOT
+   to .topnav-adaptive, because that class is also on the breadcrumb links and the
+   page title, which must not grow a hover background. */
+html[data-topnav-color="black"]  header#app-topnav .topnav-icon:hover,
+html[data-topnav-color="blue"]   header#app-topnav .topnav-icon:hover,
+html[data-topnav-color="green"]  header#app-topnav .topnav-icon:hover,
+html[data-topnav-color="red"]    header#app-topnav .topnav-icon:hover,
+html[data-topnav-color="purple"] header#app-topnav .topnav-icon:hover { background-color: rgba(255,255,255,0.18); }
+
+html[data-topnav-color="orange"] header#app-topnav .topnav-icon:hover,
+html[data-topnav-color="yellow"] header#app-topnav .topnav-icon:hover { background-color: rgba(0,0,0,0.10); }
+
+/* ── The rail's brand mark ── REMOVED 2026-11-09 ──
+   `.rail-mark` was the 44px #3da6d7 tile at the head of #sidebar, and these rules
+   repainted it as a translucent scrim of the ground's own ink on the five dark
+   grounds and the two light ones, so it read as part of the sidebar rather than a
+   sticker on it. The mark itself is gone (NavigationLayout.vue): the brand lockup
+   moved to the top bar, which has the width to draw the real logo in both rail
+   states. Nothing carries `.rail-mark` any more. The BAR's lockup needs no
+   equivalent rule — an uploaded logo is an image, and its text fallback carries
+   `.topnav-adaptive`, which the block above already resolves against
+   data-topnav-color. */
+
+/* ── The mobile menu button: a .sidebar-nav that lives in the TOPNAV ──
+   🔴 It is the one element whose ink and ground come from DIFFERENT settings.
+   AgentNavbar.vue gives it `class="md:hidden sidebar-nav"`, so every rule above
+   colours it from data-sidebar-color — while it actually sits on the bar, whose
+   ground is data-topnav-color. Sidebar=white + topnav=blue therefore painted a
+   dark glyph on a blue bar. Harmless while both were near-white; not any more.
+   Keyed by #id so it out-specifies the .sidebar-nav rules it is overriding. */
+html[data-topnav-color="black"]  #btn-mobile-menu,
+html[data-topnav-color="blue"]   #btn-mobile-menu,
+html[data-topnav-color="green"]  #btn-mobile-menu,
+html[data-topnav-color="red"]    #btn-mobile-menu,
+html[data-topnav-color="purple"] #btn-mobile-menu { color: rgba(255,255,255,0.9); }
+
+html[data-topnav-color="black"]  #btn-mobile-menu:hover,
+html[data-topnav-color="blue"]   #btn-mobile-menu:hover,
+html[data-topnav-color="green"]  #btn-mobile-menu:hover,
+html[data-topnav-color="red"]    #btn-mobile-menu:hover,
+html[data-topnav-color="purple"] #btn-mobile-menu:hover { background: rgba(255,255,255,0.18); color: #fff; }
+
+html[data-topnav-color="orange"] #btn-mobile-menu,
+html[data-topnav-color="yellow"] #btn-mobile-menu { color: rgba(0,0,0,0.7); }
+
+html[data-topnav-color="orange"] #btn-mobile-menu:hover,
+html[data-topnav-color="yellow"] #btn-mobile-menu:hover { background: rgba(0,0,0,0.10); color: #000; }

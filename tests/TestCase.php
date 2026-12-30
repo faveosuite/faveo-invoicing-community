@@ -6,9 +6,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\Request;
-use Mockery;
 use Override;
-use Spatie\Html\Html;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -30,9 +28,8 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // A request may set a limit for itself; here it would count on through every later test.
+        set_time_limit(0);
         $this->request = resolve(Request::class);
-        $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();
-        $this->html->shouldReceive('token')->andReturn('mocked-token');
-        $this->app->instance(Html::class, $this->html);
     }
 }

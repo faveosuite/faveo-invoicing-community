@@ -3,31 +3,45 @@
 namespace Illuminate\Console\Scheduling;
 
 use BadMethodCallException;
+use Carbon\CarbonInterval;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Console\Application;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Contracts\Events\Dispatcher as EventDispatcher;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\CallQueuedClosure;
+use Illuminate\Queue\Events\UniqueJobSkipped;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\InteractsWithTime;
 use Illuminate\Support\ProcessUtils;
 use Illuminate\Support\Traits\Macroable;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
+use Throwable;
 
 use function Illuminate\Support\enum_value;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+use function is_string;
+use function sprintf;
 
 /**
  * @mixin \Illuminate\Console\Scheduling\PendingEventAttributes
  */
 class Schedule
 {
-    use Macroable {
+    use InteractsWithTime, Macroable {
         __call as macroCall;
     }
 
@@ -69,7 +83,7 @@ class Schedule
     /**
      * The timezone the date should be evaluated on.
      *
-     * @var \DateTimeZone|string
+     * @var \DateTimeZone|string|null
      */
     protected $timezone;
 
@@ -100,6 +114,27 @@ class Schedule
      * @var array<int, PendingEventAttributes>
      */
     protected array $groupStack = [];
+
+    /**
+     * Indicates if the schedule should check for the paused signal in the cache.
+     *
+     * @var bool
+     */
+    public static $pausable = true;
+
+    /**
+     * Indicates if the schedule should check for the interrupt signal in the cache.
+     *
+     * @var bool
+     */
+    public static $interruptible = true;
+
+    /**
+     * Indicates if every event should only run on one server for each cron expression.
+     *
+     * @var bool
+     */
+    public static $alwaysOnOneServer = false;
 
     /**
      * Create a new schedule instance.
@@ -133,7 +168,6 @@ class Schedule
      * Add a new callback event to the schedule.
      *
      * @param  string|callable  $callback
-     * @param  array  $parameters
      * @return \Illuminate\Console\Scheduling\CallbackEvent
      */
     public function call($callback, array $parameters = [])
@@ -151,13 +185,12 @@ class Schedule
      * Add a new Artisan command event to the schedule.
      *
      * @param  \Symfony\Component\Console\Command\Command|string  $command
-     * @param  array  $parameters
      * @return \Illuminate\Console\Scheduling\Event
      */
     public function command($command, array $parameters = [])
     {
         if ($command instanceof SymfonyCommand) {
-            $command = get_class($command);
+            $command = $command::class;
 
             $command = Container::getInstance()->make($command);
 
@@ -201,7 +234,7 @@ class Schedule
         }
 
         $this->events[] = $event = new CallbackEvent(
-            $this->eventMutex, function () use ($job, $queue, $connection) {
+            $this->eventMutex, function () use ($job, $queue, $connection): void {
                 $job = is_string($job) ? Container::getInstance()->make($job) : $job;
 
                 if ($job instanceof ShouldQueue) {
@@ -267,12 +300,22 @@ class Schedule
         }
 
         if (! (new UniqueLock(Container::getInstance()->make(Cache::class)))->acquire($job)) {
+            if (Container::getInstance()->bound(EventDispatcher::class)) {
+                Container::getInstance()->make(EventDispatcher::class)->dispatch(new UniqueJobSkipped($job));
+            }
+
             return;
         }
 
-        $this->getDispatcher()->dispatch(
-            $job->onConnection($connection)->onQueue($queue)
-        );
+        try {
+            $this->getDispatcher()->dispatch(
+                $job->onConnection($connection)->onQueue($queue)
+            );
+        } catch (Throwable $e) {
+            (new UniqueLock(Container::getInstance()->make(Cache::class)))->release($job);
+
+            throw $e;
+        }
     }
 
     /**
@@ -290,12 +333,11 @@ class Schedule
      * Add a new command event to the schedule.
      *
      * @param  string  $command
-     * @param  array  $parameters
      * @return \Illuminate\Console\Scheduling\Event
      */
     public function exec($command, array $parameters = [])
     {
-        if (count($parameters)) {
+        if ($parameters !== []) {
             $command .= ' '.$this->compileParameters($parameters);
         }
 
@@ -309,7 +351,6 @@ class Schedule
     /**
      * Create new schedule group.
      *
-     * @param  \Closure  $events
      * @return void
      *
      * @throws \RuntimeException
@@ -331,28 +372,28 @@ class Schedule
     /**
      * Merge the current group attributes with the given event.
      *
-     * @param  \Illuminate\Console\Scheduling\Event  $event
      * @return void
      */
     protected function mergePendingAttributes(Event $event)
     {
-        if (! empty($this->groupStack)) {
-            $group = array_last($this->groupStack);
-
-            $group->mergeAttributes($event);
-        }
-
         if (isset($this->attributes)) {
             $this->attributes->mergeAttributes($event);
 
             $this->attributes = null;
+
+            return;
+        }
+
+        if ($this->groupStack !== []) {
+            $group = array_last($this->groupStack);
+
+            $group->mergeAttributes($event);
         }
     }
 
     /**
      * Compile parameters for a command.
      *
-     * @param  array  $parameters
      * @return string
      */
     protected function compileParameters(array $parameters)
@@ -384,11 +425,11 @@ class Schedule
         });
 
         if (str_starts_with($key, '--')) {
-            $value = $value->map(function ($value) use ($key) {
+            $value = $value->map(function ($value) use ($key): string {
                 return "{$key}={$value}";
             });
         } elseif (str_starts_with($key, '-')) {
-            $value = $value->map(function ($value) use ($key) {
+            $value = $value->map(function ($value) use ($key): string {
                 return "{$key} {$value}";
             });
         }
@@ -399,8 +440,6 @@ class Schedule
     /**
      * Determine if the server is allowed to run this event.
      *
-     * @param  \Illuminate\Console\Scheduling\Event  $event
-     * @param  \DateTimeInterface  $time
      * @return bool
      */
     public function serverShouldRun(Event $event, DateTimeInterface $time)
@@ -416,7 +455,7 @@ class Schedule
      */
     public function dueEvents($app)
     {
-        return (new Collection($this->events))->filter->isDue($app);
+        return (new Collection($this->events()))->filter->isDue($app);
     }
 
     /**
@@ -426,7 +465,31 @@ class Schedule
      */
     public function events()
     {
+        if (static::$alwaysOnOneServer) {
+            foreach ($this->events as $event) {
+                if ($event instanceof CallbackEvent && is_null($event->description)) {
+                    continue;
+                }
+
+                $event->onOneServer();
+            }
+        }
+
         return $this->events;
+    }
+
+    /**
+     * Get all of the events on the schedule which run on any of the provided environments.
+     *
+     * @param  list<string>  $environments
+     * @return \Illuminate\Console\Scheduling\Event[]
+     */
+    public function eventsForEnvironments(array $environments): array
+    {
+        return array_values(array_filter(
+            $this->events(),
+            static fn (Event $event) => array_any($environments, $event->runsInEnvironment(...))
+        ));
     }
 
     /**
@@ -474,11 +537,84 @@ class Schedule
     }
 
     /**
+     * Indicate that the scheduler should not poll for pause or interrupt signals.
+     *
+     * This prevents the scheduler from hitting the application cache to determine if it needs to pause or interrupt.
+     *
+     * @return void
+     */
+    public static function withoutInterruptionPolling()
+    {
+        static::$pausable = false;
+        static::$interruptible = false;
+    }
+
+    /**
+     * Determine if the schedule has been interrupted since the given time.
+     *
+     * @return bool
+     */
+    public function hasBeenInterruptedSince(DateTimeInterface $time)
+    {
+        if (! static::$interruptible) {
+            return false;
+        }
+
+        $interruptedAt = Container::getInstance()->make(Cache::class)->get('illuminate:schedule:interrupt');
+
+        return is_numeric($interruptedAt) && (int) $interruptedAt >= Date::instance($time)->getTimestampMs();
+    }
+
+    /**
+     * Indicate that every event on the schedule should only run on one server for each cron expression.
+     *
+     * @param  bool  $value
+     * @return void
+     */
+    public static function alwaysOnOneServer($value = true)
+    {
+        static::$alwaysOnOneServer = $value;
+    }
+
+    /**
+     * Register a callback to be invoked when a scheduled task runs for longer than a given amount of time.
+     *
+     * @param  \DateTimeInterface|\Carbon\CarbonInterval|float|int  $threshold
+     * @param  (callable(\Illuminate\Console\Scheduling\Event, float): mixed)  $handler
+     * @return void
+     */
+    public function whenTaskRunsLongerThan($threshold, $handler)
+    {
+        $threshold = $threshold instanceof DateTimeInterface
+            ? $this->secondsUntil($threshold)
+            : $threshold;
+
+        $threshold = $threshold instanceof CarbonInterval
+            ? $threshold->totalSeconds
+            : $threshold;
+
+        Container::getInstance()->make(EventDispatcher::class)->listen(
+            [ScheduledTaskFinished::class, ScheduledTaskFailed::class],
+            function ($event) use ($threshold, $handler): void {
+                if ($event instanceof ScheduledTaskFinished && $event->task->exitCode != 0 && ! $event->task->runInBackground) {
+                    return;
+                }
+
+                if (! is_null($event->runtime) && $event->runtime > $threshold) {
+                    $handler($event->task, $event->runtime);
+                }
+            }
+        );
+    }
+
+    /**
      * Dynamically handle calls into the schedule instance.
      *
      * @param  string  $method
      * @param  array  $parameters
      * @return mixed
+     *
+     * @throws \BadMethodCallException
      */
     public function __call($method, $parameters)
     {
@@ -486,7 +622,9 @@ class Schedule
             return $this->macroCall($method, $parameters);
         }
 
-        if (method_exists(PendingEventAttributes::class, $method) || Event::hasMacro($method)) {
+        if (method_exists(PendingEventAttributes::class, $method)
+            || in_array($method, PendingEventAttributes::DEFERRED_EVENT_METHODS, true)
+            || Event::hasMacro($method)) {
             $this->attributes ??= $this->groupStack ? clone array_last($this->groupStack) : new PendingEventAttributes($this);
 
             return $this->attributes->$method(...$parameters);

@@ -20,6 +20,8 @@ class Task extends Component
      * @param  (callable(): bool)|null  $task
      * @param  int  $verbosity
      * @return void
+     *
+     * @throws \Throwable
      */
     public function render($description, $task = null, $verbosity = OutputInterface::VERBOSITY_NORMAL)
     {
@@ -29,7 +31,7 @@ class Task extends Component
             Mutators\EnsureRelativePaths::class,
         ]);
 
-        $descriptionWidth = mb_strlen(preg_replace("/\<[\w=#\/\;,:.&,%?]+\>|\\e\[\d+m/", '$1', $description) ?? '');
+        $descriptionWidth = mb_strwidth(preg_replace("/\<[\w=#\/\;,:.&,%?]+\>|\\e\[\d+m/", '$1', $description) ?? '');
 
         $this->output->write("  $description ", false, $verbosity);
 
@@ -46,7 +48,7 @@ class Task extends Component
                 ? (' '.$this->runTimeForHumans($startTime))
                 : '';
 
-            $runTimeWidth = mb_strlen($runTime);
+            $runTimeWidth = mb_strwidth($runTime);
             $width = min(terminal()->width(), 150);
             $dots = max($width - $descriptionWidth - $runTimeWidth - 10, 0);
 

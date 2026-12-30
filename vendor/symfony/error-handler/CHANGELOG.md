@@ -1,6 +1,20 @@
 CHANGELOG
 =========
 
+8.2
+---
+
+ * Make `DebugClassLoader` report the attributes that resolve to a missing class in or below the namespace they are used in
+ * Add `HtmlErrorRenderer::setNonce()` to configure CSP nonces for error pages
+ * Serve the problem documents of `SerializerErrorRenderer` as `application/problem+json`, and render them as JSON when the `problem` format is requested
+
+8.1
+---
+
+ * Add argument `$deprecationsNamespacesMapping` to `DebugClassLoader::enable()` to configure namespace-to-vendor remapping for deprecation checks
+ * Trigger `@method` deprecation notices on abstract classes
+ * Add `MaxExecutionTimeError` and skip `http_response_code()` / `header()` calls in the default exception renderer for `OutOfMemoryError` and `MaxExecutionTimeError` to avoid PHP 8.5+ warnings
+
 7.3
 ---
 

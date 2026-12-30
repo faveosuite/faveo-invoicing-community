@@ -9,6 +9,8 @@ use Illuminate\Support\Traits\Macroable;
 use PHPUnit\Framework\Assert as PHPUnit;
 use RuntimeException;
 
+use function count;
+
 class Sleep
 {
     use Macroable;
@@ -46,7 +48,7 @@ class Sleep
      *
      * @var int|float|null
      */
-    protected $pending = null;
+    protected $pending;
 
     /**
      * Indicates that all sleeping should be faked.
@@ -61,6 +63,13 @@ class Sleep
      * @var array<int, \Carbon\CarbonInterval>
      */
     protected static $sequence = [];
+
+    /**
+     * Indicates that an exception should be thrown if any sleep is not faked.
+     *
+     * @var bool
+     */
+    protected static $preventStraySleeping = false;
 
     /**
      * Indicates if the instance should sleep.
@@ -239,7 +248,7 @@ class Sleep
     }
 
     /**
-     * Sleep for on microsecond.
+     * Sleep for one microsecond.
      *
      * @return $this
      */
@@ -264,7 +273,6 @@ class Sleep
     /**
      * Sleep while a given callback returns "true".
      *
-     * @param  \Closure  $callback
      * @return $this
      */
     public function while(Closure $callback)
@@ -277,7 +285,6 @@ class Sleep
     /**
      * Specify a callback that should be executed after sleeping.
      *
-     * @param  callable  $then
      * @return mixed
      */
     public function then(callable $then)
@@ -291,8 +298,6 @@ class Sleep
 
     /**
      * Handle the object's destruction.
-     *
-     * @return void
      */
     public function __destruct()
     {
@@ -303,6 +308,8 @@ class Sleep
      * Handle the object's destruction.
      *
      * @return void
+     *
+     * @throws \RuntimeException
      */
     protected function goodnight()
     {
@@ -326,6 +333,12 @@ class Sleep
             }
 
             return;
+        }
+
+        if (static::$preventStraySleeping) {
+            $this->shouldNotSleep();
+
+            throw new RuntimeException('Attempted to sleep for ['.$this->duration->totalMilliseconds.'ms] without faking.');
         }
 
         $remaining = $this->duration->copy();
@@ -357,6 +370,8 @@ class Sleep
      * Resolve the pending duration.
      *
      * @return int|float
+     *
+     * @throws \RuntimeException
      */
     protected function pullPending()
     {
@@ -370,7 +385,7 @@ class Sleep
             $this->pending = 0;
         }
 
-        return tap($this->pending, function () {
+        return tap($this->pending, function (): void {
             $this->pending = null;
         });
     }
@@ -389,6 +404,28 @@ class Sleep
         static::$sequence = [];
         static::$fakeSleepCallbacks = [];
         static::$syncWithCarbon = $syncWithCarbon;
+        static::$preventStraySleeping = false;
+    }
+
+    /**
+     * Indicate that an exception should be thrown if any sleep is not faked.
+     *
+     * @param  bool  $prevent
+     * @return void
+     */
+    public static function preventStraySleeping($prevent = true)
+    {
+        static::$preventStraySleeping = $prevent;
+    }
+
+    /**
+     * Determine if stray sleeps are being prevented.
+     *
+     * @return bool
+     */
+    public static function preventingStraySleeping()
+    {
+        return static::$preventStraySleeping;
     }
 
     /**
@@ -433,7 +470,7 @@ class Sleep
 
             (new Collection($sequence))
                 ->zip(static::$sequence)
-                ->eachSpread(function (?Sleep $expected, CarbonInterval $actual) {
+                ->eachSpread(function (?Sleep $expected, CarbonInterval $actual): void {
                     if ($expected === null) {
                         return;
                     }

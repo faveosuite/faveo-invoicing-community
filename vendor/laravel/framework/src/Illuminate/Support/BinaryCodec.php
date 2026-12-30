@@ -7,6 +7,8 @@ use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 use Symfony\Component\Uid\Ulid;
 
+use function is_string;
+
 class BinaryCodec
 {
     /** @var array<string, array{encode: callable(UuidInterface|Ulid|string|null): ?string, decode: callable(?string): ?string}> */
@@ -25,10 +27,12 @@ class BinaryCodec
 
     /**
      * Encode a value to binary.
+     *
+     * @throws \InvalidArgumentException
      */
     public static function encode(UuidInterface|Ulid|string|null $value, string $format): ?string
     {
-        if (blank($value)) {
+        if (blank($value) && ! self::isBinary($value)) {
             return null;
         }
 
@@ -53,10 +57,12 @@ class BinaryCodec
 
     /**
      * Decode a binary value to string.
+     *
+     * @throws \InvalidArgumentException
      */
     public static function decode(?string $value, string $format): ?string
     {
-        if (blank($value)) {
+        if (blank($value) && ! self::isBinary($value)) {
             return null;
         }
 
@@ -74,7 +80,7 @@ class BinaryCodec
     /**
      * Get all available format names.
      *
-     * @return list<string>
+     * @return array<string>
      */
     public static function formats(): array
     {

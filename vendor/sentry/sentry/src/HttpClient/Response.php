@@ -36,6 +36,7 @@ final class Response
         $this->error = $error;
 
         foreach ($headers as $name => $value) {
+            $name = (string) $name;
             $this->headerNames[strtolower($name)] = $name;
         }
     }

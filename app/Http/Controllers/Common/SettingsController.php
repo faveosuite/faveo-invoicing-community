@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Common;
 use App\ApiKey;
 use App\CloudPopUp;
 use App\EmailValidationResults;
-use App\Facades\Attach;
 use App\Http\Controllers\BillingInstaller\InstallerController;
 use App\Model\CloudDataCenters;
 use App\Model\Common\CommonSettings;
@@ -16,8 +15,6 @@ use App\Model\Common\PipedriveGroups;
 use App\Model\Common\Setting;
 use App\Model\Common\State;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Common\Timezone;
 use App\Model\Github\Github;
 use App\Model\Mailjob\Condition;
@@ -33,12 +30,12 @@ use Cache;
 use DB;
 use Exception;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Lang;
 use Sentry\State\HubInterface;
 use Spatie\Activitylog\Models\Activity;
@@ -57,9 +54,6 @@ class SettingsController extends BaseSettingsController
 
     public function __construct()
     {
-        $this->middleware('auth', ['except' => 'checkPaymentGateway']);
-        $this->middleware('admin', ['except' => 'checkPaymentGateway']);
-
         $apikey = new ApiKey;
         $this->apikey = $apikey;
 
@@ -71,9 +65,9 @@ class SettingsController extends BaseSettingsController
      * PAyment Gateway that is shown on the basis of currency.
      *
      * @param  string  $currency  The currency of the Product Selected
-     * @return array<int,mixed>|RedirectResponse
+     * @return array<int,mixed>
      */
-    public static function checkPaymentGateway($currency)
+    public static function checkPaymentGateway($currency): array
     {
         try {
             $active_plugins = Plugin::where('status', 1)->get();
@@ -107,62 +101,6 @@ class SettingsController extends BaseSettingsController
         ]);
     }
 
-    public function settingsTemplate(): JsonResponse
-    {
-        try {
-            $types = TemplateType::all()->map(fn ($t): array => [
-                'id' => $t->id,
-                'name' => $t->name,
-                'selected_template_id' => $t->selected_template_id,
-            ])->values();
-
-            $templates = Template::select('id', 'name')
-                ->orderBy('name')
-                ->get();
-
-            return successResponse('', compact('types', 'templates'));
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
-    public function postSettingsTemplate(Request $request): JsonResponse
-    {
-        try {
-            foreach ($request->input('mappings', []) as $typeId => $templateId) {
-                TemplateType::where('id', (int) $typeId)
-                    ->update(['selected_template_id' => $templateId ?: null]);
-            }
-
-            return successResponse($this->langStr('message.updated-successfully'));
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
-    public function getErrorSettings(Setting $settings): JsonResponse
-    {
-        try {
-            $set = $settings->find(1);
-            if (! $set instanceof Setting) {
-                return errorResponse(trans('message.something_went_wrong'));
-            }
-
-            return successResponse('', [
-                'error_log' => (bool) $set->error_log,
-                'error_email' => $set->error_email ?? '',
-            ]);
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
     public function getSystemSettingsData(Setting $settings): JsonResponse
     {
         try {
@@ -190,7 +128,7 @@ class SettingsController extends BaseSettingsController
                     'default_currency' => $set->default_currency,
                     'language' => $set->content,
                     'knowledge_base_url' => $set->knowledge_base_url,
-                    'autorenewal_status' => (bool) $set->autorenewal_status,
+                    'client_brand_color' => $set->client_brand_color,
                     'logo' => $set->logo,
                     'admin_logo' => $set->admin_logo,
                     'fav_icon' => $set->fav_icon,
@@ -198,6 +136,7 @@ class SettingsController extends BaseSettingsController
                     'timezone' => $set->timezone,
                     'date_format' => $set->date_format ?? 'd/m/Y',
                     'time_format' => $set->time_format ?? 'H:i',
+                    'installation_inactive_days' => $set->installation_inactive_days ?? 7,
                 ],
                 'countries' => Country::orderBy('country_name')->get(['country_code_char2', 'country_name']),
                 'states' => State::where('country_code', $set->country)->orderBy('state_subdivision_name')->get(['iso2', 'state_subdivision_name']),
@@ -235,41 +174,15 @@ class SettingsController extends BaseSettingsController
             'address' => ['required'],
             'state' => ['required'],
             'country' => ['required'],
-            'logo' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'], // NOSONAR - Laravel validation rule, repeated by design
-            'admin-logo' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'],
-            'fav-icon' => ['sometimes', 'file', 'mimes:jpeg,png,jpg', 'max:2048'],
         ]);
 
         try {
             $setting = $settings->find(1) ?: $settings->create(['company' => '']);
-            $input = $request->only([
-                'company', 'company_email', 'title', 'favicon_title', 'favicon_title_client',
-                'website', 'phone', 'phone_code', 'phone_country_iso', 'address', 'city',
-                'state', 'country', 'zip', 'cin_no', 'gstin', 'knowledge_base_url',
-            ]);
-
-            if ($request->boolean('defaultclientlogo')) {
-                $setting->logo = null;
-            } elseif ($request->hasFile('logo')) {
-                $path = Attach::put('images', $request->file('logo'), null, true);
-                $setting->logo = basename((string) $path);
-            }
-
-            if ($request->boolean('defaultlogo')) {
-                $setting->admin_logo = null;
-            } elseif ($request->hasFile('admin-logo')) {
-                $path = Attach::put('admin/images', $request->file('admin-logo'), null, true);
-                $setting->admin_logo = basename((string) $path);
-            }
-
-            if ($request->boolean('defaulticon')) {
-                $setting->fav_icon = null;
-            } elseif ($request->hasFile('fav-icon')) {
-                $path = Attach::put('common/images', $request->file('fav-icon'), null, true);
-                $setting->fav_icon = basename((string) $path);
-            }
-
-            $setting->fill($input)->save();
+            // Company details only: the application title, brand colour and logos are saved in Portal branding
+            $setting->fill($request->only([
+                'company', 'company_email', 'website', 'phone', 'phone_code', 'phone_country_iso',
+                'address', 'city', 'state', 'country', 'zip', 'cin_no', 'gstin', 'knowledge_base_url',
+            ]))->save();
 
             return successResponse($this->langStr('message.updated-successfully'));
         } catch (Exception $exception) {
@@ -287,6 +200,8 @@ class SettingsController extends BaseSettingsController
             'time_format' => ['required', 'string', 'max:20'],
             'language' => ['required', 'string', 'max:20'],
             'default_currency' => ['required', 'string', Rule::exists('currencies', 'code')->where('status', 1)],
+            // Installations check in about once a day: 1 day would show working ones as inactive.
+            'installation_inactive_days' => ['sometimes', 'required', 'integer', 'between:2,365'],
         ], [
             'timezone_id.required' => __('message.timezone_required'),
             'date_format.required' => __('message.date_format_required'),
@@ -297,12 +212,13 @@ class SettingsController extends BaseSettingsController
         try {
             $setting = $settings->find(1) ?: $settings->create(['company' => '']);
             $setting->content = $request->input('language');
-            $setting->autorenewal_status = (int) $request->boolean('autorenewal_status');
             $setting->default_symbol = Currency::where('code', $request->input('default_currency'))->value('symbol');
-            $setting->fill($request->only(['timezone_id', 'date_format', 'time_format', 'default_currency']))->save();
+            $setting->fill($request->only(['timezone_id', 'date_format', 'time_format', 'default_currency', 'installation_inactive_days']))->save();
 
             Cache::forget('system_datetime_format');
+            Cache::forget('system_date_format');
             Cache::forget('system_timezone');
+            Cache::forget(\App\License\Models\Installation::INACTIVE_DAYS);
 
             return successResponse($this->langStr('message.updated-successfully'));
         } catch (Exception $exception) {
@@ -328,6 +244,7 @@ class SettingsController extends BaseSettingsController
                 ['key' => 'mobile_validation_status', 'slug' => 'mobile-validation', 'name' => $this->langStr('message.mobile_provider'),                 'description' => $this->langStr('message.mobile_validation_description'),   'enabled' => (bool) $status?->mobile_validation_status, 'route' => '/settings/api/mobile-validation'],
                 ['key' => 'whatsapp_status',        'slug' => 'whatsapp',          'name' => $this->langStr('message.whatsapp_config'),                  'description' => $this->langStr('message.whatsapp_thirdParty_explanation'), 'enabled' => (bool) $status?->whatsapp_status,         'route' => '/settings/whatsapp-integration'],
                 ['key' => 'zoho',                   'slug' => 'zoho',              'name' => $this->langStr('message.zoho_integration'),                'description' => $this->langStr('message.zoho_description'),                'enabled' => true,                                              'route' => '/settings/api/zoho', 'settings_only' => true],
+                ['key' => 'geolocation',            'slug' => 'geolocation',       'name' => $this->langStr('message.geolocation'),                     'description' => $this->langStr('message.geolocation_description'),         'enabled' => true,                                              'route' => '/settings/api/geolocation', 'settings_only' => true],
             ];
 
             foreach ($all as $index => &$item) {
@@ -399,7 +316,7 @@ class SettingsController extends BaseSettingsController
             ]);
 
             return successResponse($this->langStr('message.pipedrive_setting'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -446,7 +363,8 @@ class SettingsController extends BaseSettingsController
     public function getCronSettingsData(): JsonResponse
     {
         try {
-            $tasks = Condition::orderBy('id')->get()->mapWithKeys(fn (Condition $task): array => [
+            // Billing tasks are set in Billing -> Renewals & reminders.
+            $tasks = Condition::whereNotIn('job', Condition::BILLING_JOBS)->orderBy('id')->get()->mapWithKeys(fn (Condition $task): array => [
                 $task->job => ['active' => $task->active, 'days' => $task->days] + $task->frequency(),
             ]);
 
@@ -469,7 +387,8 @@ class SettingsController extends BaseSettingsController
     public function updateCronSettingsData(Request $request): JsonResponse
     {
         try {
-            foreach ((array) $request->input('tasks', []) as $job => $task) {
+            // Billing tasks are set in Billing -> Renewals & reminders.
+            foreach (array_diff_key((array) $request->input('tasks', []), array_flip(Condition::BILLING_JOBS)) as $job => $task) {
                 Condition::where('job', $job)->update([
                     'active' => (bool) ($task['active'] ?? false),
                     'value' => (string) ($task['value'] ?? 'daily'),
@@ -484,20 +403,12 @@ class SettingsController extends BaseSettingsController
         }
     }
 
-    /**
-     * Saves each task's days: a list for reminders ([30, 15, 7]), one number for cleanups
-     * (0 = delete all), empty for none.
-     */
+    /** Saves the clean-up tasks' days; billing tasks are set in Billing -> Renewals & reminders. */
     public function updateCronDaysData(Request $request): JsonResponse
     {
         try {
-            foreach ((array) $request->input('days', []) as $job => $days) {
-                $value = match (true) {
-                    is_array($days) => array_values(array_map(intval(...), $days)),
-                    is_numeric($days) => (int) $days,
-                    default => null,
-                };
-                Condition::where('job', $job)->update(['days' => $value === null ? null : json_encode($value)]);
+            foreach (array_diff_key((array) $request->input('days', []), array_flip(Condition::BILLING_JOBS)) as $job => $days) {
+                Condition::saveDays((string) $job, $days);
             }
 
             return successResponse($this->langStr('message.updated-successfully'));
@@ -540,7 +451,6 @@ class SettingsController extends BaseSettingsController
                 'cloud_auth_configured' => filled($cloud?->cloud_auth) || filled(config('custom.cloud_auth')),
                 'cloud_oauth_token_configured' => filled($cloud?->cloud_oauth_token) || filled(config('custom.cloud_oauth_token')),
                 'google_chat_webhook_configured' => filled($cloud?->google_chat_webhook) || filled(config('custom.google_chat')),
-                'cloud_button' => (bool) StatusSetting::value('cloud_button'),
                 'cloud_top_message' => $cloudPopUp->cloud_top_message ?? '',
                 'cloud_label_field' => $cloudPopUp->cloud_label_field ?? '',
                 'cloud_label_radio' => $cloudPopUp->cloud_label_radio ?? '',
@@ -740,7 +650,7 @@ class SettingsController extends BaseSettingsController
                 'order_id' => $row->order_id, // @phpstan-ignore property.notFound
                 'amount' => $row->amount ?? '—',
                 // Some old rows stored an empty list ("[]") as the method.
-                'payment_method' => in_array($row->payment_method, [null, '', '[]'], true) ? '—' : ucfirst((string) $row->payment_method),
+                'payment_method' => in_array($row->payment_method, [null, '', '[]'], strict: true) ? '—' : ucfirst((string) $row->payment_method),
                 'payment_type' => ucfirst($row->payment_type ?? '—'),
                 'status' => ucfirst($row->status ?? '—'),
                 'exception' => $row->status === 'failed' ? $row->exception : null,
@@ -751,21 +661,6 @@ class SettingsController extends BaseSettingsController
             \Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
-        }
-    }
-
-    public function postSettingsError(Setting $settings, Request $request): JsonResponse
-    {
-        try {
-            $setting = $settings->find(1);
-            if (! $setting instanceof Setting) {
-                return errorResponse(trans('message.something_went_wrong'));
-            }
-            $setting->fill($request->only(['error_log', 'error_email']))->save();
-
-            return successResponse($this->langStr('message.updated-successfully'));
-        } catch (Exception) {
-            return errorResponse($this->langStr('message.err_msg'));
         }
     }
 
@@ -814,46 +709,12 @@ class SettingsController extends BaseSettingsController
         return successResponse(__('message.debugging_settings_saved_message'));
     }
 
-    /**
-     * @return \Illuminate\Database\Eloquent\Builder<Payment_log>
-     */
-    public function paymentSearch(string $from = '', string $till = ''): \Illuminate\Database\Eloquent\Builder
-    {
-        $join = Payment_log::query()->leftJoin('users', 'payment_logs.from', '=', 'users.email')
-            ->select('payment_logs.id', 'from', 'to', 'date', 'subject', 'status', 'payment_logs.created_at', 'payment_method', 'order', 'exception', 'email', DB::raw("CONCAT(first_name, ' ', last_name) as name"), 'users.id', 'payment_logs.id as count', 'amount', 'payment_type');
-
-        if ($from || $till) {
-            $fromDate = $from !== '' && $from !== '0'
-                ? userDayStart($this->DateFormat($from))
-                : Date::parse(Payment_log::oldest('date')->value('date'))->startOfDay();
-
-            $tillDate = $till !== '' && $till !== '0'
-                ? userDayEnd($this->DateFormat($till))
-                : Date::now()->endOfDay();
-
-            $join->whereBetween('date', [$fromDate, $tillDate]);
-        }
-
-        return $join;
-    }
-
-    private function DateFormat(?string $date = null): string
-    {
-        if ($date === null) {
-            return date('Y-m-d H:i:s');
-        }
-
-        $timestamp = strtotime($date);
-
-        return date('Y-m-d H:i:s', $timestamp !== false ? $timestamp : null);
-    }
-
     public function destroyPayment(Request $request): JsonResponse
     {
         try {
             $request->validate([
-                'ids' => 'array',
-                'ids.*' => 'integer|exists:payment_logs,id',
+                'ids' => ['array'],
+                'ids.*' => ['integer', 'exists:payment_logs,id'],
             ]);
 
             $ids = $request->input('ids', []);
@@ -865,7 +726,7 @@ class SettingsController extends BaseSettingsController
             Payment_log::whereIn('id', $ids)->delete();
 
             return successResponse(__('message.deleted-successfully'));
-        } catch (\Illuminate\Validation\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             return errorResponse($exception->getMessage());
         } catch (Exception $exception) {
             \Logger::exception($exception);

@@ -74,7 +74,7 @@ class ClientFooterGeneralTest extends DBTestCase
         $this->actingAs($user);
         $product = Product::create(['name' => 'Helpdesk Advance']);
         $plan = Plan::create(['name' => 'Plan', 'product' => $product->id, 'days' => 15]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
 
         $response = $this->postJson('free-trial/start', [
             'domain' => 'test@123.com', // invalid — special chars
@@ -93,7 +93,7 @@ class ClientFooterGeneralTest extends DBTestCase
         $product = Product::create(['name' => 'Helpdesk Advance']);
         $plan = Plan::create(['name' => 'Plan', 'product' => $product->id, 'days' => 13]);
         PlanPrice::create(['plan_id' => $plan->id, 'add_price' => '1000', 'currency' => 'USD']);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => $product->name]);
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => $product->name]);
 
         // No cloud infrastructure configured — should return an error
         $response = $this->postJson('free-trial/start', [
@@ -113,7 +113,7 @@ class ClientFooterGeneralTest extends DBTestCase
         $this->actingAs($user);
         $product = Product::create(['name' => 'Helpdesk Advance']);
         $plan = Plan::create(['name' => 'Plan', 'product' => $product->id, 'days' => 15]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => $product->name]);
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => $product->name]);
 
         // Insert existing trial record to trigger limit
         DB::table('free_trial_allowed')->insert([

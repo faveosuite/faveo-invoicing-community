@@ -11,8 +11,6 @@ use Laravel\Pennant\Events\FeatureRetrieved;
 
 class PennantPackageIntegration extends Feature
 {
-    private const FEATURE_KEY = 'pennant';
-
     public function isApplicable(): bool
     {
         return class_exists(Pennant::class);
@@ -23,12 +21,19 @@ class PennantPackageIntegration extends Feature
         $events->listen(FeatureRetrieved::class, [$this, 'handleFeatureRetrieved']);
     }
 
+    /**
+     * @param FeatureRetrieved $feature
+     */
     public function handleFeatureRetrieved($feature): void
     {
         SentrySdk::getCurrentHub()->configureScope(function (Scope $scope) use ($feature) {
+            // backslashes are not allowed as feature flag names so we replace it with dots to allow class
+            // based feature flags
+            $featureName = str_replace('\\', '.', ltrim($feature->feature, '\\'));
+
             // The value of the feature is not always a bool (Rich Feature Values) but only bools are supported.
             // The feature is considered "active" if its value is not explicitly false following Pennant's logic.
-            $scope->addFeatureFlag($feature->feature, $feature->value !== false);
+            $scope->addFeatureFlag($featureName, $feature->value !== false);
         });
     }
 }

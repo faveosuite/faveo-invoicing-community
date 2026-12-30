@@ -154,6 +154,16 @@ class DebugClassLoader
     private static array $methodTraits = [];
     private static array $fileOffsets = [];
 
+    /**
+     * @var array<string, string>|null Re-mapping configuration for vendor comparison. Maps namespace prefixes to the value to be used for comparison.
+     */
+    private static ?array $namespaceRemappings = null;
+
+    /**
+     * @var array<string, true|string> Caches vendor comparison strings. Maps FQCNs to vendor prefixes; true = root namespace (matches every vendor).
+     */
+    private static array $vendorPrefixCache = [];
+
     public function __construct(callable $classLoader)
     {
         $this->classLoader = $classLoader;
@@ -200,9 +210,21 @@ class DebugClassLoader
 
     /**
      * Wraps all autoloaders.
+     *
+     * @param array<string, string>|null $deprecationsNamespacesMapping Overrides the vendor-boundary detection used to decide whether deprecation notices
+     *                                                                  are emitted. Each key is a fully-qualified class name or namespace prefix of the
+     *                                                                  class being loaded; the corresponding value is the vendor string it will be
+     *                                                                  compared against instead of its natural first namespace segment. Classes resolving
+     *                                                                  to the same value (whether through this mapping or through a natural first-segment
+     *                                                                  collision with such a value) are treated as belonging to the same vendor and will
+     *                                                                  not emit deprecation or @internal notices against each other; pick a token unlikely
+     *                                                                  to clash with any real vendor name to avoid silent merges.
+     *                                                                  Pass null (default) to use the first namespace segment as vendor name.
      */
-    public static function enable(): void
+    public static function enable(/* ?array $deprecationsNamespacesMapping = null */): void
     {
+        $deprecationsNamespacesMapping = 1 <= \func_num_args() ? func_get_arg(0) : null;
+
         // Ensures we don't hit https://bugs.php.net/42098
         class_exists(ErrorHandler::class);
         class_exists(LogLevel::class);
@@ -210,6 +232,9 @@ class DebugClassLoader
         if (!\is_array($functions = spl_autoload_functions())) {
             return;
         }
+
+        self::$namespaceRemappings = $deprecationsNamespacesMapping;
+        self::$vendorPrefixCache = [];
 
         foreach ($functions as $function) {
             spl_autoload_unregister($function);
@@ -232,6 +257,9 @@ class DebugClassLoader
         if (!\is_array($functions = spl_autoload_functions())) {
             return;
         }
+
+        self::$namespaceRemappings = null;
+        self::$vendorPrefixCache = [];
 
         foreach ($functions as $function) {
             spl_autoload_unregister($function);
@@ -391,25 +419,17 @@ class DebugClassLoader
         }
         $deprecations = [];
 
+        // $className is a human-readable name used in deprecation messages: for anonymous classes
+        // (whose internal name contains "@anonymous\0" followed by a file path) it is replaced
+        // by a display-friendly form such as "ParentClass@anonymous"; for named classes it equals $class.
         $className = str_contains($class, "@anonymous\0") ? (get_parent_class($class) ?: key(class_implements($class)) ?: 'class').'@anonymous' : $class;
-
-        // Don't trigger deprecations for classes in the same vendor
-        if ($class !== $className) {
-            $vendor = $refl->getFileName() && preg_match('/^namespace ([^;\\\\\s]++)[;\\\\]/m', @file_get_contents($refl->getFileName()) ?: '', $vendor) ? $vendor[1].'\\' : '';
-            $vendorLen = \strlen($vendor);
-        } elseif (2 > $vendorLen = 1 + (strpos($class, '\\') ?: strpos($class, '_'))) {
-            $vendorLen = 0;
-            $vendor = '';
-        } else {
-            $vendor = str_replace('_', '\\', substr($class, 0, $vendorLen));
-        }
 
         $parent = get_parent_class($class) ?: null;
         self::$returnTypes[$class] = [];
         $classTemplates = [];
 
         // Detect annotations on the class
-        if ($doc = $this->parsePhpDoc($refl)) {
+        if ($doc = $this->parsePhpDoc($refl, ['@final', '@deprecated', '@internal', '@template', '@method'])) {
             $classTemplates = [...$doc['template'] ?? [], ...$doc['template-covariant'] ?? []];
 
             foreach (['final', 'deprecated', 'internal'] as $annotation) {
@@ -418,7 +438,7 @@ class DebugClassLoader
                 }
             }
 
-            if ($refl->isInterface() && isset($doc['method'])) {
+            if (($refl->isInterface() || $refl->isAbstract()) && isset($doc['method'])) {
                 foreach ($doc['method'] as $name => [$static, $returnType, $signature, $description]) {
                     if ($refl->hasMethod($static ? '__callStatic' : '__call')) {
                         // When the interface has "virtual" @method declarations but at the same time contains a __call/__callStatic magic method,
@@ -426,6 +446,11 @@ class DebugClassLoader
                         // "@method" annotations never intend to actually add the method to the interface, but are used to document the "virtual"
                         // API provided by the interface through the technical implementation of magic calls. This might cause false negatives
                         // (missing notices) in the case that such interfaces are later amended with actual (real) methods.
+                        continue;
+                    }
+                    if ($refl->hasMethod($name)) {
+                        // The abstract class already declares the method (abstract or with a default implementation),
+                        // so the @method annotation is just documentation; no deprecation should be triggered for subclasses.
                         continue;
                     }
                     self::$method[$class][] = [$class, $static, $returnType, $name.$signature, $description];
@@ -464,13 +489,13 @@ class DebugClassLoader
             if (!isset(self::$checkedClasses[$use])) {
                 $this->checkClass($use);
             }
-            if (isset(self::$deprecated[$use]) && strncmp($vendor, str_replace('_', '\\', $use), $vendorLen) && !isset(self::$deprecated[$class])) {
+            if (isset(self::$deprecated[$use]) && !isset(self::$deprecated[$class]) && !$this->areFromTheSameVendor($class, $use)) {
                 $type = class_exists($class, false) ? 'class' : (interface_exists($class, false) ? 'interface' : 'trait');
                 $verb = class_exists($use, false) || interface_exists($class, false) ? 'extends' : (interface_exists($use, false) ? 'implements' : 'uses');
 
                 $deprecations[] = \sprintf('The "%s" %s %s "%s" that is deprecated%s', $className, $type, $verb, $use, self::$deprecated[$use]);
             }
-            if (isset(self::$internal[$use]) && strncmp($vendor, str_replace('_', '\\', $use), $vendorLen)) {
+            if (isset(self::$internal[$use]) && !$this->areFromTheSameVendor($class, $use)) {
                 $deprecations[] = \sprintf('The "%s" %s is considered internal%s It may change without further notice. You should not use it from "%s".', $use, class_exists($use, false) ? 'class' : (interface_exists($use, false) ? 'interface' : 'trait'), self::$internal[$use], $className);
             }
             if (isset(self::$method[$use])) {
@@ -483,7 +508,7 @@ class DebugClassLoader
                         self::$method[$class] = self::$method[$use];
                     }
                 } else {
-                    if (!strncmp($vendor, str_replace('_', '\\', $use), $vendorLen)
+                    if ($this->areFromTheSameVendor($class, $use)
                         && str_starts_with($className, 'Symfony\\')
                         && (!class_exists(InstalledVersions::class)
                             || 'symfony/symfony' !== InstalledVersions::getRootPackage()['name'])
@@ -514,6 +539,8 @@ class DebugClassLoader
                     self::$methodTraits[$file][$method->getStartLine()] = $class;
                 }
             }
+
+            $this->checkAttributes($refl, $class, $deprecations);
 
             return $deprecations;
         }
@@ -551,15 +578,9 @@ class DebugClassLoader
                 continue;
             }
 
-            if (null === $ns = self::$methodTraits[$method->getFileName()][$method->getStartLine()] ?? null) {
-                $ns = $vendor;
-                $len = $vendorLen;
-            } elseif (2 > $len = 1 + (strpos($ns, '\\') ?: strpos($ns, '_'))) {
-                $len = 0;
-                $ns = '';
-            } else {
-                $ns = str_replace('_', '\\', substr($ns, 0, $len));
-            }
+            // If this method was introduced via a trait, use the trait's vendor for checks
+            // rather than the containing class' vendor.
+            $traitClass = self::$methodTraits[$method->getFileName()][$method->getStartLine()] ?? null;
 
             if ($parent && isset(self::$finalMethods[$parent][$method->name])) {
                 [$declaringClass, $message] = self::$finalMethods[$parent][$method->name];
@@ -568,13 +589,15 @@ class DebugClassLoader
 
             if (isset(self::$internalMethods[$class][$method->name])) {
                 [$declaringClass, $message] = self::$internalMethods[$class][$method->name];
-                if (strncmp($ns, $declaringClass, $len)) {
+                if (!$this->areFromTheSameVendor($traitClass ?? $class, $declaringClass)) {
                     $deprecations[] = \sprintf('The "%s::%s()" method is considered internal%s It may change without further notice. You should not extend it from "%s".', $declaringClass, $method->name, $message, $className);
                 }
             }
 
+            $forcePatchTypes = $this->patchTypes['force'];
+
             // To read method annotations
-            $doc = $this->parsePhpDoc($method);
+            $doc = null !== $forcePatchTypes || $this->isPhpDocNeeded($method, $class) ? $this->parsePhpDoc($method) : [];
             $templates = isset($doc['template']) || isset($doc['template-covariant']) ? [...$classTemplates, ...$doc['template'] ?? [], ...$doc['template-covariant'] ?? []] : $classTemplates;
 
             if ($templates && $method->hasReturnType()) {
@@ -593,8 +616,6 @@ class DebugClassLoader
                     }
                 }
             }
-
-            $forcePatchTypes = $this->patchTypes['force'];
 
             if ($canAddReturnType = null !== $forcePatchTypes && !str_contains($method->getFileName(), \DIRECTORY_SEPARATOR.'vendor'.\DIRECTORY_SEPARATOR)) {
                 $this->patchTypes['force'] = $forcePatchTypes ?: 'docblock';
@@ -621,7 +642,7 @@ class DebugClassLoader
                 if ($canAddReturnType && 'docblock' !== $this->patchTypes['force']) {
                     $this->patchMethod($method, $returnType, $declaringFile, $normalizedType);
                 }
-                if (!isset($doc['deprecated']) && strncmp($ns, $declaringClass, $len)) {
+                if (!isset($doc['deprecated']) && !$this->areFromTheSameVendor($traitClass ?? $class, $declaringClass)) {
                     if ('docblock' === $this->patchTypes['force']) {
                         $this->patchMethod($method, $returnType, $declaringFile, $normalizedType);
                     } elseif ('' !== $declaringClass && $this->patchTypes['deprecations']) {
@@ -636,7 +657,7 @@ class DebugClassLoader
                 continue;
             }
 
-            if (isset($doc['return'])) {
+            if (isset($doc['return']) && (null !== $forcePatchTypes || !$method->hasReturnType())) {
                 $this->setReturnType($doc['return'] ?? self::MAGIC_METHODS[$method->name], $method->class, $method->name, $method->getFileName(), $parent, $method->getReturnType(), $templates);
 
                 if (isset(self::$returnTypes[$class][$method->name][0]) && $canAddReturnType) {
@@ -689,7 +710,7 @@ class DebugClassLoader
                     continue;
                 }
 
-                $doc = $this->parsePhpDoc($r);
+                $doc = $this->parsePhpDoc($r, ['@final', '@deprecated']);
 
                 foreach ($parentAndOwnInterfaces as $use) {
                     if (isset(self::${$type}[$use][$r->name]) && !isset($doc['deprecated']) && ('finalConstants' === $type || substr($use, 0, strrpos($use, '\\')) !== substr($use, 0, strrpos($class, '\\')))) {
@@ -703,6 +724,8 @@ class DebugClassLoader
                 }
             }
         }
+
+        $this->checkAttributes($refl, $class, $deprecations);
 
         return $deprecations;
     }
@@ -838,6 +861,60 @@ class DebugClassLoader
         return $ownInterfaces;
     }
 
+    /**
+     * @param string $class The class being loaded and inspected for deprecation violations
+     * @param string $use   The parent class, interface, or trait it extends, implements, or uses
+     */
+    private function areFromTheSameVendor(string $class, string $use): bool
+    {
+        $vendor = self::$vendorPrefixCache[$class] ?? $this->getVendorEntry($class);
+
+        return true === $vendor || $vendor === (self::$vendorPrefixCache[$use] ?? $this->getVendorEntry($use));
+    }
+
+    /**
+     * Returns the vendor string for a class, computing and caching it if necessary. Takes
+     * remapping into account, see {@see enable()}.
+     *
+     * @return true|string the vendor prefix to consider; true when the class is in the root namespace
+     *                     (matches every vendor)
+     */
+    private function getVendorEntry(string $class): bool|string
+    {
+        if (isset(self::$vendorPrefixCache[$class])) {
+            return self::$vendorPrefixCache[$class];
+        }
+
+        // Anonymous classes carry a file path in their internal name instead of a namespace,
+        // so the vendor prefix must be derived from the namespace declared in their source file.
+        // Named classes use the class name itself as the lookup key.
+        if (str_contains($class, "@anonymous\0")) {
+            $refl = new \ReflectionClass($class);
+            $lookupKey = $refl->getFileName() && preg_match('/^namespace ([^;\\\\\s]++)[;\\\\]/m', @file_get_contents($refl->getFileName()) ?: '', $m) ? $m[1] : '';
+        } else {
+            $lookupKey = $class;
+        }
+
+        if (\is_array(self::$namespaceRemappings)) {
+            // Find longest namespace prefix for which a mapping exists
+            $mappedNamespace = $lookupKey;
+            while (!isset(self::$namespaceRemappings[$mappedNamespace]) && false !== $pos = strrpos($mappedNamespace, '\\')) {
+                $mappedNamespace = substr($mappedNamespace, 0, $pos);
+            }
+            if (isset(self::$namespaceRemappings[$mappedNamespace])) {
+                return self::$vendorPrefixCache[$class] = self::$namespaceRemappings[$mappedNamespace];
+            }
+        }
+
+        $sep = strpos($lookupKey, '\\') ?: strpos($lookupKey, '_');
+        if (!$sep) {
+            // The class is in the root namespace: it matches every vendor.
+            return self::$vendorPrefixCache[$class] = true;
+        }
+
+        return self::$vendorPrefixCache[$class] = substr($lookupKey, 0, $sep);
+    }
+
     private function setReturnType(string $types, string $class, string $method, string $filename, ?string $parent, ?\ReflectionType $returnType = null, array $templates = []): void
     {
         if ('__construct' === $method) {
@@ -921,7 +998,7 @@ class DebugClassLoader
 
                 $constant = new \ReflectionClassConstant($definingClass, $constantName);
 
-                if (\PHP_VERSION_ID >= 80300 && $constantType = $constant->getType()) {
+                if ($constantType = $constant->getType()) {
                     if ($constantType instanceof \ReflectionNamedType) {
                         $n = $constantType->getName();
                     } else {
@@ -1017,7 +1094,7 @@ class DebugClassLoader
      */
     private function patchReturnTypeWillChange(\ReflectionMethod $method): void
     {
-        if (\count($method->getAttributes(\ReturnTypeWillChange::class))) {
+        if ($method->getAttributes(\ReturnTypeWillChange::class)) {
             return;
         }
 
@@ -1243,11 +1320,65 @@ class DebugClassLoader
     }
 
     /**
-     * @param \ReflectionClass|\ReflectionMethod|\ReflectionProperty $reflector
+     * Tells whether the docblock of a method can trigger a deprecation when types are not patched.
+     *
+     * The "@return" tag of a method that has a native return type does not matter. PHP requires a return type on the methods that override it.
      */
-    private function parsePhpDoc(\Reflector $reflector): array
+    private function isPhpDocNeeded(\ReflectionMethod $method, string $class): bool
+    {
+        if ($method->isPrivate() || !$doc = $method->getDocComment()) {
+            return false;
+        }
+
+        if (str_contains($doc, '@final') || str_contains($doc, '@internal')) {
+            return true;
+        }
+
+        if (!$method->hasReturnType() && (str_contains($doc, '@return') || str_contains($doc, '@deprecated'))) {
+            return true;
+        }
+
+        if (!str_contains($doc, '@param') || !preg_match_all('/\$(\S*+)/', $doc, $matches)) {
+            return false;
+        }
+
+        if (isset(self::$annotatedParameters[$class][$method->name])) {
+            return true;
+        }
+
+        $parameters = [];
+        foreach ($method->getParameters() as $parameter) {
+            $parameters[$parameter->name] = true;
+        }
+
+        // Parsing is needed only when a "@param" tag is about a parameter that the method does not declare
+        foreach ($matches[1] as $name) {
+            if (!isset($parameters[$name])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param \ReflectionClass|\ReflectionClassConstant|\ReflectionMethod|\ReflectionProperty $reflector
+     * @param list<string>                                                                    $tags      The tags that make parsing worth it, or an empty list to always parse
+     */
+    private function parsePhpDoc(\Reflector $reflector, array $tags = []): array
     {
         if (!$doc = $reflector->getDocComment()) {
+            return [];
+        }
+
+        foreach ($tags as $tag) {
+            if (str_contains($doc, $tag)) {
+                $tags = [];
+                break;
+            }
+        }
+
+        if ($tags) {
             return [];
         }
 
@@ -1360,5 +1491,97 @@ class DebugClassLoader
         }
 
         return $tags;
+    }
+
+    /**
+     * Reports the attributes that resolve to a missing class in the namespace of the class using them, or below it.
+     *
+     * This is where PHP puts an unqualified or a relative attribute name when its "use" statement is missing.
+     * Attributes of other namespaces are left alone: using an attribute whose class is not available is by design.
+     */
+    private function checkAttributes(\ReflectionClass $refl, string $class, array &$deprecations): void
+    {
+        // Anonymous classes carry a file path instead of a namespace, and the root namespace matches every vendor.
+        if ($refl->isAnonymous() || false === $sep = strrpos($class, '\\')) {
+            return;
+        }
+
+        $namespace = substr($class, 0, 1 + $sep);
+
+        // The attributes a trait brings in are reported when the trait itself is checked, not for each class using it.
+        // Constants and properties do not tell which trait they come from, so they are matched by name and attribute.
+        $fromTraits = [];
+        foreach ($refl->getTraits() as $trait) {
+            foreach ($trait->getReflectionConstants() as $constant) {
+                foreach ($constant->getAttributes() as $attribute) {
+                    $fromTraits[$constant->name][$attribute->getName()] = true;
+                }
+            }
+            foreach ($trait->getProperties() as $property) {
+                foreach ($property->getAttributes() as $attribute) {
+                    $fromTraits['$'.$property->name][$attribute->getName()] = true;
+                }
+            }
+        }
+
+        $this->collectMissingAttributes($refl, $namespace, $class, $deprecations);
+
+        foreach ($refl->getReflectionConstants() as $constant) {
+            if ($constant->getDeclaringClass()->name === $class) {
+                $this->collectMissingAttributes($constant, $namespace, $class.'::'.$constant->name, $deprecations, $fromTraits[$constant->name] ?? []);
+            }
+        }
+
+        foreach ($refl->getProperties() as $property) {
+            // The attributes of a promoted property are the ones of the constructor parameter declaring it.
+            if ($property->class === $class && !$property->isPromoted()) {
+                $this->collectMissingAttributes($property, $namespace, $class.'::$'.$property->name, $deprecations, $fromTraits['$'.$property->name] ?? []);
+            }
+        }
+
+        foreach ($refl->getMethods() as $method) {
+            // Methods keep the file and line of the trait they come from, aliased or not.
+            if ($method->class !== $class || $class !== (self::$methodTraits[$method->getFileName()][$method->getStartLine()] ?? $class)) {
+                continue;
+            }
+
+            $this->collectMissingAttributes($method, $namespace, $class.'::'.$method->name.'()', $deprecations);
+
+            foreach ($method->getParameters() as $parameter) {
+                $this->collectMissingAttributes($parameter, $namespace, $class.'::'.$method->name.'($'.$parameter->name.')', $deprecations);
+            }
+        }
+    }
+
+    /**
+     * @param array<string, true> $fromTrait The attributes a trait declares on the same member, which it reports itself
+     */
+    private function collectMissingAttributes(\ReflectionClass|\ReflectionClassConstant|\ReflectionMethod|\ReflectionParameter|\ReflectionProperty $reflector, string $namespace, string $target, array &$deprecations, array $fromTrait = []): void
+    {
+        foreach ($reflector->getAttributes() as $attribute) {
+            $name = $attribute->getName();
+
+            // Only the namespace of the declaring class and below, so that the autoloader is not asked for third-party attributes.
+            if (isset($fromTrait[$name]) || !str_starts_with($name, $namespace)) {
+                continue;
+            }
+
+            try {
+                if (class_exists($name)) {
+                    continue;
+                }
+            } catch (\Error $e) {
+                // A plain \Error is a missing parent, interface or trait, which is fine as long as the attribute is not instantiated
+                if (\Error::class !== $e::class) {
+                    throw $e;
+                }
+
+                $deprecations[] = \sprintf('Attribute "%s" used on "%s" cannot be loaded: %s', $name, $target, $e->getMessage());
+
+                continue;
+            }
+
+            $deprecations[] = \sprintf('Attribute "%s" used on "%s" does not exist. Did you forget a "use" statement?', $name, $target);
+        }
     }
 }

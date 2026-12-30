@@ -11,6 +11,11 @@
 
 namespace Symfony\Component\Console\Attribute;
 
+use Symfony\Component\Console\ArgumentResolver\ValueResolver\BackedEnumValueResolver;
+use Symfony\Component\Console\ArgumentResolver\ValueResolver\BuiltinTypeValueResolver;
+use Symfony\Component\Console\ArgumentResolver\ValueResolver\DateTimeValueResolver;
+use Symfony\Component\Console\ArgumentResolver\ValueResolver\InputFileValueResolver;
+use Symfony\Component\Console\ArgumentResolver\ValueResolver\UidValueResolver;
 use Symfony\Component\Console\Attribute\Reflection\ReflectionMember;
 use Symfony\Component\Console\Exception\LogicException;
 use Symfony\Component\Console\Input\InputInterface;
@@ -33,6 +38,14 @@ final class MapInput
      * @var list<Interact>
      */
     private array $interactiveAttributes = [];
+
+    /**
+     * @param string[]|null $validationGroups
+     */
+    public function __construct(
+        public readonly ?array $validationGroups = null,
+    ) {
+    }
 
     /**
      * @internal
@@ -87,25 +100,6 @@ final class MapInput
     /**
      * @internal
      */
-    public function resolveValue(InputInterface $input): object
-    {
-        $instance = $this->class->newInstanceWithoutConstructor();
-
-        foreach ($this->definition as $name => $spec) {
-            // ignore required arguments that are not set yet (may happen in interactive mode)
-            if ($spec instanceof Argument && $spec->isRequired() && \in_array($input->getArgument($spec->name), [null, []], true)) {
-                continue;
-            }
-
-            $this->class->getProperty($name)->setValue($instance, $spec->resolveValue($input));
-        }
-
-        return $instance;
-    }
-
-    /**
-     * @internal
-     */
     public function setValue(InputInterface $input, object $object): void
     {
         foreach ($this->definition as $name => $spec) {
@@ -150,6 +144,65 @@ final class MapInput
                 yield from $spec->getOptions();
             }
         }
+    }
+
+    /**
+     * @internal
+     *
+     * @return \ReflectionClass<object>
+     */
+    public function getClass(): \ReflectionClass
+    {
+        return $this->class;
+    }
+
+    /**
+     * @internal
+     *
+     * @return array<string, Argument|Option|self>
+     */
+    public function getDefinition(): array
+    {
+        return $this->definition;
+    }
+
+    /**
+     * Creates a populated instance of the DTO from command input.
+     *
+     * @internal
+     */
+    public function createInstance(InputInterface $input): object
+    {
+        $instance = $this->class->newInstanceWithoutConstructor();
+
+        foreach ($this->definition as $name => $spec) {
+            if ($spec instanceof Argument) {
+                $value = $input->getArgument($spec->name);
+                if ($spec->isRequired() && \in_array($value, [null, []], true)) {
+                    continue;
+                }
+                $this->class->getProperty($name)->setValue($instance, $this->resolveValue($input, $name));
+            } elseif ($spec instanceof Option) {
+                $this->class->getProperty($name)->setValue($instance, $this->resolveValue($input, $name));
+            } elseif ($spec instanceof self) {
+                $this->class->getProperty($name)->setValue($instance, $spec->createInstance($input));
+            }
+        }
+
+        return $instance;
+    }
+
+    private function resolveValue(InputInterface $input, string $name): mixed
+    {
+        $member = new ReflectionMember($this->class->getProperty($name));
+
+        foreach ([new BackedEnumValueResolver(), new UidValueResolver(), new InputFileValueResolver(), new BuiltinTypeValueResolver(), new DateTimeValueResolver()] as $resolver) {
+            foreach ($resolver->resolve($name, $input, $member) as $value) {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     /**

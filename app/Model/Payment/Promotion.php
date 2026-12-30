@@ -3,6 +3,7 @@
 namespace App\Model\Payment;
 
 use App\BaseModel;
+use App\Model\Order\Invoice;
 use App\Model\Product\Product;
 use App\Traits\SystemActivityLogsTrait;
 use Illuminate\Database\Eloquent\Collection;
@@ -21,6 +22,7 @@ use Spatie\Activitylog\Models\Activity;
  * @property int $type
  * @property int $uses
  * @property string $value
+ * @property string|null $currency The Fixed Amount's currency (null for percentage coupons)
  * @property string|null $start
  * @property string|null $expiry
  * @property Carbon|null $created_at
@@ -59,7 +61,7 @@ class Promotion extends BaseModel
 
     protected $table = 'promotions';
 
-    protected $fillable = ['code', 'type', 'uses', 'value', 'start', 'expiry'];
+    protected $fillable = ['code', 'type', 'uses', 'value', 'currency', 'start', 'expiry'];
 
     protected string $logName = 'promotions';
 
@@ -109,10 +111,26 @@ class Promotion extends BaseModel
      */
     public function isUsedUp(?int $exceptInvoiceId = null): bool
     {
-        return \App\Model\Order\Invoice::where('coupon_code', $this->code)
+        return Invoice::where('coupon_code', $this->code)
             ->whereIn('status', ['success', 'partially paid'])
             ->when($exceptInvoiceId, fn ($q) => $q->whereKeyNot($exceptInvoiceId))
             ->count() >= (int) $this->uses;
+    }
+
+    /**
+     * Where today falls in its dates. No date (or the old 0000-00-00) means no limit on that side.
+     *
+     * @return 'active'|'upcoming'|'expired'
+     */
+    public function state(): string
+    {
+        $date = fn (mixed $value) => blank($value) || str_starts_with((string) $value, '0000') ? null : \Illuminate\Support\Facades\Date::parse($value);
+
+        return match (true) {
+            (bool) $date($this->expiry)?->isPast() => 'expired',
+            (bool) $date($this->start)?->isFuture() => 'upcoming',
+            default => 'active',
+        };
     }
 
     #[Override]
@@ -146,5 +164,11 @@ class Promotion extends BaseModel
             'id',
             'product_id'
         );
+    }
+
+    /** Percentage coupons work in any currency; a Fixed Amount only in its own. */
+    public function worksIn(string $currency): bool
+    {
+        return (int) $this->type === 1 || str_contains((string) $this->value, '%') || $this->currency === null || $this->currency === $currency;
     }
 }

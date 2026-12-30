@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'default' => 'ברירת מחדל',
     'cloud-instance-created' => 'מופע ענן נוצר',
@@ -97,7 +99,6 @@ return [
     'confirm_old_email' => 'אשר אימייל ישן',
     'confirm_mobile_number_change' => 'אשר שינוי מספר נייד',
     'logs:delete' => 'מחיקת יומני מערכת',
-    'cloud:send-instance-emails' => 'שליחת הודעות דוא"ל למופעי ענן',
     'activity-logs:cleanup' => 'ניקוי יומני פעילות',
     'app:crack-callback-cleanup' => 'ניקוי קריאות חוזרות של פריצה',
     'app:crack-reports-cleanup' => 'ניקוי דוחות פריצה',

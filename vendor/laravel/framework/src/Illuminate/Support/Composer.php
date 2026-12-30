@@ -8,6 +8,10 @@ use RuntimeException;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
+use function array_key_exists;
+use function call_user_func;
+use function is_null;
+
 class Composer
 {
     /**
@@ -18,22 +22,15 @@ class Composer
     protected $files;
 
     /**
-     * The working path to regenerate from.
-     *
-     * @var string|null
-     */
-    protected $workingPath;
-
-    /**
      * Create a new Composer manager instance.
      *
-     * @param  \Illuminate\Filesystem\Filesystem  $files
-     * @param  string|null  $workingPath
+     * @param  string|null  $workingPath  The working path to regenerate from.
      */
-    public function __construct(Filesystem $files, $workingPath = null)
-    {
+    public function __construct(
+        Filesystem $files,
+        protected $workingPath = null,
+    ) {
         $this->files = $files;
-        $this->workingPath = $workingPath;
     }
 
     /**
@@ -56,8 +53,6 @@ class Composer
      * Install the given Composer packages into the application.
      *
      * @param  array<int, string>  $packages
-     * @param  bool  $dev
-     * @param  \Closure|\Symfony\Component\Console\Output\OutputInterface|null  $output
      * @param  string|null  $composerBinary
      * @return bool
      */
@@ -68,14 +63,14 @@ class Composer
             'require',
             ...$packages,
         ]))
-            ->when($dev, function ($command) {
+            ->when($dev, function ($command): void {
                 $command->push('--dev');
             })->all();
 
         return 0 === $this->getProcess($command, ['COMPOSER_MEMORY_LIMIT' => '-1'])
             ->run(
                 $output instanceof OutputInterface
-                    ? function ($type, $line) use ($output) {
+                    ? function ($type, $line) use ($output): void {
                         $output->write('    '.$line);
                     } : $output
             );
@@ -85,8 +80,6 @@ class Composer
      * Remove the given Composer packages from the application.
      *
      * @param  array<int, string>  $packages
-     * @param  bool  $dev
-     * @param  \Closure|\Symfony\Component\Console\Output\OutputInterface|null  $output
      * @param  string|null  $composerBinary
      * @return bool
      */
@@ -97,14 +90,14 @@ class Composer
             'remove',
             ...$packages,
         ]))
-            ->when($dev, function ($command) {
+            ->when($dev, function ($command): void {
                 $command->push('--dev');
             })->all();
 
         return 0 === $this->getProcess($command, ['COMPOSER_MEMORY_LIMIT' => '-1'])
             ->run(
                 $output instanceof OutputInterface
-                    ? function ($type, $line) use ($output) {
+                    ? function ($type, $line) use ($output): void {
                         $output->write('    '.$line);
                     } : $output
             );
@@ -113,9 +106,10 @@ class Composer
     /**
      * Modify the "composer.json" file contents using the given callback.
      *
-     * @param  callable(array):array  $callback
+     * @param  callable(array<string, mixed>):array<string, mixed>  $callback
      * @return void
      *
+     * @throws \JsonException
      * @throws \RuntimeException
      */
     public function modify(callable $callback)
@@ -136,7 +130,7 @@ class Composer
     /**
      * Regenerate the Composer autoloader files.
      *
-     * @param  string|array  $extra
+     * @param  string|array<string>  $extra
      * @param  string|null  $composerBinary
      * @return int
      */
@@ -164,7 +158,7 @@ class Composer
      * Get the Composer binary / command for the environment.
      *
      * @param  string|null  $composerBinary
-     * @return array
+     * @return array<string>
      */
     public function findComposer($composerBinary = null)
     {
@@ -208,8 +202,8 @@ class Composer
     /**
      * Get a new Symfony process instance.
      *
-     * @param  array  $command
-     * @param  array  $env
+     * @param  array<string>  $command
+     * @param  array<string, string>  $env
      * @return \Symfony\Component\Process\Process
      */
     protected function getProcess(array $command, array $env = [])

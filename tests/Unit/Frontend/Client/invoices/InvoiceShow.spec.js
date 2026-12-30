@@ -56,7 +56,7 @@ const invoiceShowResponse = {
         items: [
             {
                 id: 1,
-                product_name: 'Product A',
+                product_name: 'Product A', plan: { id: 3, name: 'Yearly plan' },
                 regular_price: 99,
                 subtotal: 99,
                 quantity: 1,
@@ -96,7 +96,7 @@ describe('InvoiceShow.vue', () => {
         wrapper = mount(InvoiceShow, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'],
             },
         })
     })
@@ -110,6 +110,10 @@ describe('InvoiceShow.vue', () => {
         expect(wrapper.exists()).toBeTruthy()
     })
 
+    it('shows the plan in its own column', () => {
+        expect(wrapper.findAll('td').some(td => td.text() === 'Yearly plan')).toBe(true)
+    })
+
     it('fetches GET /invoice/42 on mount', async () => {
         await flushPromises()
         expect(axiosMock.history.get.some(r => r.url.includes('/invoice/42'))).toBe(true)
@@ -117,7 +121,7 @@ describe('InvoiceShow.vue', () => {
 
     it('hides loader after fetch completes', async () => {
         await flushPromises()
-        expect(wrapper.find('loader-stub').exists()).toBeFalsy()
+        expect(wrapper.find('custom-loader-stub').exists()).toBeFalsy()
     })
 
     it('displays invoice number after load', async () => {
@@ -138,7 +142,7 @@ describe('InvoiceShow.vue', () => {
 
     it('renders line items table', async () => {
         await flushPromises()
-        expect(wrapper.find('table.table-bordered').exists()).toBeTruthy()
+        expect(wrapper.find('table').exists()).toBeTruthy()
     })
 
     it('displays product name in items table', async () => {
@@ -159,9 +163,17 @@ describe('InvoiceShow.vue', () => {
 
     it('shows paid badge for paid invoice', async () => {
         await flushPromises()
-        const badge = wrapper.find('.badge')
-        expect(badge.exists()).toBeTruthy()
-        expect(badge.classes()).toContain('bg-success')
+        expect(wrapper.vm.status.badge).toContain('bg-green-700')
+    })
+
+    it('shows the refund badge and refunded amount for a refunded invoice', async () => {
+        const refunded = { data: { ...invoiceShowResponse.data, invoice: { ...invoiceShowResponse.data.invoice, refund_status: 'partially refunded', refunded_formatted: '$40.00' } } }
+        axiosMock.onGet('/invoice/42').reply(200, refunded)
+        wrapper = mount(InvoiceShow, { global: { plugins: [createTestingPinia()], stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'] } })
+        await flushPromises()
+        expect(wrapper.vm.refundLabel).toBe('message.invoice_partly_refunded')
+        expect(wrapper.text()).toContain('$40.00')
+        expect(wrapper.text()).not.toContain('message.invoice_paid_in_full')
     })
 
     it('calls errorHandler when API returns 500', async () => {
@@ -170,7 +182,7 @@ describe('InvoiceShow.vue', () => {
         wrapper = mount(InvoiceShow, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'],
             },
         })
 
@@ -185,7 +197,7 @@ describe('InvoiceShow.vue', () => {
         wrapper = mount(InvoiceShow, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'router-link'],
+                stubs: ['custom-loader', 'alert', 'mat-icon', 'router-link'],
             },
         })
 

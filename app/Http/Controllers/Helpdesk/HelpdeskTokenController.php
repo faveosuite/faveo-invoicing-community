@@ -7,12 +7,10 @@ namespace App\Http\Controllers\Helpdesk;
 use App\Http\Controllers\Controller;
 use App\Services\Helpdesk\HelpdeskScopes;
 use App\User;
-use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Laravel\Passport\Token;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Settings › Helpdesk connections: issue, list and revoke scoped personal access tokens for
@@ -20,19 +18,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class HelpdeskTokenController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('auth');
-        $this->middleware('admin');
-        $this->middleware(function (Request $request, Closure $next): Response {
-            if ($request->bearerToken() !== null || $request->user()?->currentAccessToken() !== null) {
-                return response()->json(['success' => false, 'message' => __('helpdesk.session_only'), 'code' => 'session_required'], 403);
-            }
-
-            return $next($request);
-        });
-    }
-
     /**
      * GET settings/helpdesk-tokens — active Helpdesk tokens of every admin, plus the scope catalogue.
      */

@@ -3,8 +3,9 @@ jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), error
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
 const mockPush = jest.fn()
 jest.mock('vue-router', () => ({
-    useRouter: () => ({ push: mockPush }),
+    useRouter: () => ({ push: mockPush, replace: jest.fn() }),
     useRoute: () => ({
+        path: '/pay/invoice/77',
         params: { id: '77' },
         query: { link: 'nonce-abc', expires: '1893456000', signature: 'sig-123', use_credit: '1' },
     }),
@@ -16,7 +17,7 @@ import { useCartStore } from '@/core/stores/cart'
 import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import GuestInvoicePayPage from '@/pages/client/checkout/GuestInvoicePayPage.vue'
-import PlaceOrderPage from '@/pages/client/checkout/PlaceOrderPage.vue'
+import CheckoutPage from '@/pages/client/checkout/CheckoutPage.vue'
 
 const payInit = (status = 'pending', amount = '120.00') => ({
     data: {
@@ -37,7 +38,7 @@ function mountPage() {
     return mount(GuestInvoicePayPage, {
         global: {
             plugins: [createTestingPinia({ initialState: { alert: {} } })],
-            stubs: ['loader', 'app-modal', 'app-alert'],
+            stubs: ['alert', 'mat-icon', 'RouterLink'],
         },
     })
 }
@@ -72,7 +73,7 @@ describe('GuestInvoicePayPage.vue', () => {
         const wrapper = mountPage()
         await flushPromises()
 
-        await wrapper.findComponent(PlaceOrderPage).vm.continuePay()
+        await wrapper.findComponent(CheckoutPage).vm.continuePay()
         await flushPromises()
 
         const post = axiosMock.history.post.find(r => r.url === '/pay/invoice/77/stripe/session')
@@ -84,7 +85,7 @@ describe('GuestInvoicePayPage.vue', () => {
         const wrapper = mountPage()
         await flushPromises()
 
-        wrapper.findComponent(PlaceOrderPage).vm.onPaid()
+        wrapper.findComponent(CheckoutPage).vm.guestPayment.onPaid()
         await flushPromises()
 
         expect(wrapper.find('[data-test="guest-paid"]').exists()).toBe(true)
@@ -98,7 +99,7 @@ describe('GuestInvoicePayPage.vue', () => {
         await flushPromises()
 
         expect(wrapper.find('[data-test="guest-paid"]').exists()).toBe(true)
-        expect(wrapper.find('button.btn-dark.btn-modern').exists()).toBe(false)
+        expect(wrapper.find('[data-pay]').exists()).toBe(false)
     })
 
     it('shows the server message for an expired or revoked link', async () => {
@@ -122,25 +123,29 @@ describe('GuestInvoicePayPage.vue', () => {
         await flushPromises()
 
         expect(wrapper.find('[data-test="guest-invoice"]').text()).toContain('message.invoice_dated')
-        expect(wrapper.findComponent(PlaceOrderPage).vm.formatInvoiceDate('2026-12-01 10:00:00')).toMatch(/2026/)
 
-        const radios = wrapper.findAll('[data-test="guest-gateways"] input[type="radio"]')
+        const radios = wrapper.findAll('input[name="payment_gateway"]')
         expect(radios.length).toBe(2)
         await radios[1].setValue(true)
         expect(wrapper.text()).toContain('128.40')
 
-        await wrapper.findComponent(PlaceOrderPage).vm.continuePay()
+        await wrapper.findComponent(CheckoutPage).vm.continuePay()
         await flushPromises()
 
         expect(axiosMock.history.post.some(r => r.url === '/pay/invoice/77/razorpay/order')).toBe(true)
         expect(axiosMock.history.post.some(r => r.url === '/pay/invoice/77/stripe/session')).toBe(false)
     })
 
-    it('shows no gateway picker when there is a single gateway', async () => {
-        axiosMock.onGet('/pay/invoice/77/pay-init').reply(200, payInit())
+    it('says nothing about renewing or credit, and has no way into the account pages', async () => {
+        const data = payInit()
+        data.data.auto_renew = undefined
+        axiosMock.onGet('/pay/invoice/77/pay-init').reply(200, data)
         const wrapper = mountPage()
         await flushPromises()
 
-        expect(wrapper.find('[data-test="guest-gateways"]').exists()).toBe(false)
+        expect(wrapper.find('[data-pay]').exists()).toBe(true)
+        expect(wrapper.find('[data-renews-note]').exists()).toBe(false)
+        expect(wrapper.find('input[name="use_credit"]').exists()).toBe(false)
+        expect(wrapper.findComponent({ name: 'BackLink' }).exists()).toBe(false)
     })
 })

@@ -173,6 +173,7 @@ const sections = computed(() => [
         items: [
             { to: '/settings/company',   icon: 'fas fa-building',     label: __('message.company-settings') },
             { to: '/settings/system',    icon: 'fas fa-display',      label: __('message.system-settings') },
+            { to: '/settings/portal-branding', icon: 'fas fa-palette',  label: __('message.portal_branding') },
             { to: '/settings/cron',      icon: 'fas fa-gauge',         label: __('message.cron-setting') },
             { to: '/settings/language',  icon: 'fas fa-language',      label: __('message.language') },
             { to: '/settings/file-storage', icon: 'fas fa-hard-drive', label: __('message.file_system') },
@@ -190,8 +191,6 @@ const sections = computed(() => [
     {
         title: __('message.license_and_access'),
         items: [
-            { to: '/settings/license-type',        icon: 'fas fa-file-lines',      label: __('message.license_types') },
-            { to: '/settings/license-permissions', icon: 'fas fa-diagram-project', label: __('message.license_permission') },
             { to: '/settings/localized-license',   icon: 'fas fa-globe',           label: __('message.localized_license') },
             { to: '/settings/system-managers',     icon: 'fas fa-people-group',    label: __('message.system_manager_settings') },
         ],
@@ -200,6 +199,7 @@ const sections = computed(() => [
         title: __('message.billing'),
         items: [
             { to: '/settings/payment-gateway',   icon: 'fas fa-credit-card',          label: __('message.payment_gateways') },
+            { to: '/settings/renewals',          icon: 'fas fa-rotate',               label: __('message.renewal_settings') },
             { to: '/settings/common/currency',   icon: 'fas fa-money-bill-transfer',  label: __('message.currency') },
             { to: '/settings/common/countries',  icon: 'fas fa-globe',                label: __('message.countries') },
             { to: '/settings/common/tax',        icon: 'fas fa-calculator',           label: __('message.tax') },
@@ -225,8 +225,8 @@ const sections = computed(() => [
         title: __('message.communication'),
         items: [
             { to: '/settings/email/settings',          icon: 'fas fa-envelope',   label: __('message.email_settings') },
-            { to: '/settings/email/template-settings', icon: 'fas fa-table-list', label: __('message.template_settings') },
             { to: '/settings/email/templates',         icon: 'fas fa-file-lines', label: __('message.email_templates') },
+            { to: '/settings/email/alerts',            icon: 'fas fa-bell',       label: __('message.notification_alerts') },
             ...(flags.value.is_mail_sending_enabled ? [{ to: '/settings/contact-options', icon: 'fas fa-phone', label: __('message.contact_options') }] : []),
         ],
     },

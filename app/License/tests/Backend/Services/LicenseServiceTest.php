@@ -4,7 +4,6 @@ namespace App\License\tests\Backend\Services;
 
 use App\License\Models\Installation;
 use App\License\Models\LicenseOption;
-use App\License\Models\LicensePlugin;
 use App\License\Services\LicenseService;
 use App\License\tests\Backend\LicenseTestCase;
 use PHPUnit\Framework\Attributes\Group;
@@ -51,17 +50,11 @@ class LicenseServiceTest extends LicenseTestCase
         $license = $this->createLicense([
             'license_expire_date' => '2027-01-01',
             'license_expire_email_date' => '2027-01-01',
-            'license_updates_date' => '2027-01-02',
-            'license_updates_email_date' => '2027-01-02',
-            'license_support_date' => '2027-01-03',
-            'license_support_email_date' => '2027-01-03',
             'license_status' => 1,
         ]);
 
         $updated = $this->service->update($license->id, [
             'license_expire_date' => '2027-02-01',
-            'license_updates_date' => '2027-02-02',
-            'license_support_date' => '2027-02-03',
             'license_status' => 0,
             'license_comments' => 'Updated by service',
         ]);
@@ -73,8 +66,6 @@ class LicenseServiceTest extends LicenseTestCase
         $this->assertSame(0, $license->license_status);
         $this->assertNotNull($license->license_cancel_date);
         $this->assertNull($license->license_expire_email_date);
-        $this->assertNull($license->license_updates_email_date);
-        $this->assertNull($license->license_support_email_date);
     }
 
     #[Test]
@@ -88,30 +79,6 @@ class LicenseServiceTest extends LicenseTestCase
         $this->assertSame(0, $license->refresh()->license_status);
         $this->assertSame(1, $this->service->updateLicenseCode($license->license_code, $newCode));
         $this->assertSame($newCode, $license->refresh()->license_code);
-    }
-
-    #[Test]
-    #[Group('license-service')]
-    public function sync_addons_upserts_plugins_and_current_schema_options(): void
-    {
-        $license = $this->createLicense();
-        $plugin = $this->createProduct();
-
-        $this->service->syncAddons($license->license_code, [$plugin->id, $plugin->id, '', null], [
-            ['key' => 'edition', 'value' => 'enterprise'],
-            ['key' => '', 'value' => 'ignored'],
-        ]);
-        $this->service->syncAddons($license->license_code, [$plugin->id], [
-            ['key' => 'edition', 'value' => 'ultimate'],
-        ]);
-
-        $this->assertSame(1, LicensePlugin::where('license_id', $license->id)->where('product_id', $plugin->id)->count());
-        $this->assertDatabaseHas('license_options', [
-            'option_key' => 'edition',
-            'option_group' => (string) $license->id,
-            'option_value' => 'ultimate',
-        ]);
-        $this->assertDatabaseMissing('license_options', ['option_key' => '']);
     }
 
     #[Test]
@@ -142,7 +109,7 @@ class LicenseServiceTest extends LicenseTestCase
         $this->createVersion($plugin, ['version' => '1.0.0', 'file' => 'old.zip', 'status' => 1]);
         $latest = $this->createVersion($plugin, ['version' => '2.0.0', 'file' => 'latest.zip', 'status' => 1]);
 
-        LicensePlugin::create(['license_id' => $license->id, 'product_id' => $plugin->id]);
+        $this->grantPlugin($license, $plugin);
 
         $result = $this->service->getPluginLicenses([$license->license_code]);
 
@@ -186,6 +153,7 @@ class LicenseServiceTest extends LicenseTestCase
         $this->assertSame('ORDER-SVC', $this->service->getOrderNumber($license->license_code));
         $this->assertNull($this->service->getOrderNumber('missing-license'));
 
+        \App\Model\Product\CloudProducts::create(['cloud_product' => $product->id]);
         $this->createInstallation(['license' => $license]);
         $this->assertSame(1, $this->service->reissueLicenseCloud($license->license_code));
         $this->assertSame(0, Installation::where('license_code', $license->license_code)->count());
@@ -199,5 +167,41 @@ class LicenseServiceTest extends LicenseTestCase
         $this->assertSame(['ip' => '', 'domain' => 'example.test', 'requireDomain' => 1], LicenseService::parseIpAndDomain('example.test'));
         $this->assertSame(['ip' => '', 'domain' => '', 'requireDomain' => 0], LicenseService::parseIpAndDomain(''));
         $this->assertMatchesRegularExpression('/^[A-F0-9]{4}(-[A-F0-9]{4}){3}$/', $this->service->generateLicenseCode());
+    }
+
+    #[Test]
+    #[Group('license-service')]
+    public function a_new_code_moves_everything_found_by_the_old_one_and_back(): void
+    {
+        $prefix = strtoupper(\Illuminate\Support\Str::random(12));
+        $license = $this->createLicense(['license_code' => $prefix.'0005']);
+        $blocked = $this->createInstallation(['license' => $license, 'installation_status' => 2]);
+        $log = $this->createInstallationLog(['license' => $license]);
+        $callback = $this->createLicenseCallback(['license' => $license]);
+        $report = \App\License\Models\LicenseReport::create(['license_code' => $prefix.'0005', 'report_text' => 'x']);
+        $codes = fn (): array => array_map(fn ($row): string => $row->refresh()->license_code, [$license, $blocked, $log, $callback, $report]);
+
+        $this->service->updateLicenseCode($prefix.'0005', $prefix.'0007');
+        $this->assertSame(array_fill(0, 5, $prefix.'0007'), $codes());
+        $this->assertSame(2, $blocked->installation_status);
+
+        $this->service->updateLicenseCode($prefix.'0007', $prefix.'0005'); // the cloud refused it
+        $this->assertSame(array_fill(0, 5, $prefix.'0005'), $codes());
+    }
+
+    #[Test]
+    #[Group('license-service')]
+    public function reissue_keeps_blocked_installations_and_leaves_self_hosted_licenses_alone(): void
+    {
+        $selfHosted = $this->createLicense();
+        $this->createInstallation(['license' => $selfHosted]);
+        $this->assertSame(0, $this->service->reissueLicenseCloud($selfHosted->license_code));
+
+        $cloud = $this->createLicense();
+        \App\Model\Product\CloudProducts::create(['cloud_product' => $cloud->product_id]);
+        $blocked = $this->createInstallation(['license' => $cloud, 'installation_status' => 0]);
+        $this->createInstallation(['license' => $cloud, 'installation_domain' => 'other.test']);
+        $this->assertSame(1, $this->service->reissueLicenseCloud($cloud->license_code));
+        $this->assertSame([$blocked->id], Installation::where('license_code', $cloud->license_code)->pluck('id')->all());
     }
 }

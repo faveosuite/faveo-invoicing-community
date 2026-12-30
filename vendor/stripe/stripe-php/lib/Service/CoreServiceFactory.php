@@ -53,6 +53,7 @@ namespace Stripe\Service;
  * @property PayoutService $payouts
  * @property PlanService $plans
  * @property PriceService $prices
+ * @property ProductCatalog\ProductCatalogServiceFactory $productCatalog
  * @property ProductService $products
  * @property PromotionCodeService $promotionCodes
  * @property QuoteService $quotes
@@ -74,10 +75,12 @@ namespace Stripe\Service;
  * @property TaxRateService $taxRates
  * @property Terminal\TerminalServiceFactory $terminal
  * @property TestHelpers\TestHelpersServiceFactory $testHelpers
+ * @property ThreeDSecure\ThreeDSecureServiceFactory $threeDSecure
  * @property TokenService $tokens
  * @property TopupService $topups
  * @property TransferService $transfers
  * @property Treasury\TreasuryServiceFactory $treasury
+ * @property V1\V1ServiceFactory $v1
  * @property V2\V2ServiceFactory $v2
  * @property WebhookEndpointService $webhookEndpoints
  * // Doc: The end of the section generated from our OpenAPI spec
@@ -136,6 +139,7 @@ class CoreServiceFactory extends AbstractServiceFactory
         'payouts' => PayoutService::class,
         'plans' => PlanService::class,
         'prices' => PriceService::class,
+        'productCatalog' => ProductCatalog\ProductCatalogServiceFactory::class,
         'products' => ProductService::class,
         'promotionCodes' => PromotionCodeService::class,
         'quotes' => QuoteService::class,
@@ -157,10 +161,12 @@ class CoreServiceFactory extends AbstractServiceFactory
         'taxRates' => TaxRateService::class,
         'terminal' => Terminal\TerminalServiceFactory::class,
         'testHelpers' => TestHelpers\TestHelpersServiceFactory::class,
+        'threeDSecure' => ThreeDSecure\ThreeDSecureServiceFactory::class,
         'tokens' => TokenService::class,
         'topups' => TopupService::class,
         'transfers' => TransferService::class,
         'treasury' => Treasury\TreasuryServiceFactory::class,
+        'v1' => V1\V1ServiceFactory::class,
         'v2' => V2\V2ServiceFactory::class,
         'webhookEndpoints' => WebhookEndpointService::class,
         // Class Map: The end of the section generated from our OpenAPI spec

@@ -13,7 +13,6 @@ use App\License\Services\LicenseService;
 use App\Model\Common\Country;
 use App\Model\Common\Setting;
 use App\Model\Configure\PluginCompatibleWithProducts;
-use App\Model\Configure\ProductPluginGroup;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
@@ -23,6 +22,9 @@ use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
+use App\Services\AgentCountService;
+use App\Services\BillingInfoToken;
+use App\Services\EntitlementService;
 use App\User;
 use DB;
 use Exception;
@@ -30,205 +32,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Logger;
 use Symfony\Component\HttpFoundation\Response;
 use Validator;
 
 class HomeController extends BaseHomeController
 {
-    /*
-     |--------------------------------------------------------------------------
-     | Home Controller
-     |--------------------------------------------------------------------------
-     |
-     | This controller renders your application's "dashboard" for users that
-     | are authenticated. Of course, you are free to change or remove the
-     | controller as you wish. It is just here to get your app started!
-     |
-    */
-    /**
-     * Create a new controller instance.
-     */
-    public function __construct()
-    {
-        $this->middleware('auth', ['only' => ['index']]);
-        $this->middleware('admin', ['only' => ['index']]);
-    }
-
-    public function serialV2(Request $request, Order $order): string
-    {
-        try {
-            $faveo_encrypted_order_number = self::decryptByFaveoPrivateKey((string) $request->input('order_number'));
-            $faveo_encrypted_key = self::decryptByFaveoPrivateKey((string) $request->input('serial_key'));
-            $request_type = $request->input('request_type');
-            $faveo_name = (string) $request->input('name');
-            $faveo_version = (string) $request->input('version');
-            $order_number = $this->checkOrder((string) $faveo_encrypted_order_number);
-            $domain = (string) $request->input('domain');
-            $domain = $this->checkDomain($domain);
-            $serial_key = $this->checkSerialKey((string) $faveo_encrypted_key, $order_number);
-
-            $result = [];
-            if ($request_type == 'install') {
-                $result = $this->verificationResult($order_number, (string) $serial_key);
-            }
-
-            if ($request_type == 'check_update') {
-                $result = $this->checkUpdate($order_number, (string) $serial_key, $domain, $faveo_name, $faveo_version);
-            }
-
-            $jsonResult = json_encode($result);
-
-            return self::encryptByPublicKey($jsonResult !== false ? $jsonResult : '');
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-            $result = ['status' => 'error', 'message' => __('message.sorry_something_wrong')];
-
-            $jsonResult = json_encode($result);
-
-            return self::encryptByPublicKey($jsonResult !== false ? $jsonResult : '');
-        }
-    }
-
-    public function serial(Request $request, Order $order): void
-    {
-        try {
-            $faveo_encrypted_order_number = self::decryptByFaveoPrivateKey((string) $request->input('order_number'));
-            $domain = $this->getDomain((string) $request->input('domain'));
-            $faveo_encrypted_key = self::decryptByFaveoPrivateKey((string) $request->input('serial_key'));
-            $request_type = $request->input('request_type');
-            $faveo_name = (string) $request->input('name');
-            $faveo_version = (string) $request->input('version');
-            $order_number = $this->checkOrder((string) $faveo_encrypted_order_number);
-            $domain = $this->checkDomain($domain);
-            $serial_key = $this->checkSerialKey((string) $faveo_encrypted_key, $order_number);
-
-            if ($request_type == 'install') {
-                $this->verificationResult($order_number, (string) $serial_key);
-            }
-
-            if ($request_type == 'check_update') {
-                $this->checkUpdate($order_number, (string) $serial_key, $domain, $faveo_name, $faveo_version);
-            }
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-        }
-    }
-
-    public static function decryptByFaveoPrivateKeyold(mixed $encrypted): void
-    {
-        try {
-            // Get the private Key
-            $path = storage_path('app'.DIRECTORY_SEPARATOR.'private.key');
-            $key_content = file_get_contents($path);
-            if ($key_content === false) {
-                dd('Failed to read key file');
-            }
-            if (! $privateKey = openssl_pkey_get_private($key_content)) {
-                dd('Private Key failed');
-            }
-
-            $a_key = openssl_pkey_get_details($privateKey);
-            if ($a_key === false) {
-                dd('Failed to get key details');
-            }
-
-            // Decrypt the data in the small chunks
-            $chunkSize = ceil($a_key['bits'] / 8);
-            $output = '';
-
-            while ("¥ IM‰``ì  ‡ Á ›LVP›† >¯öóŽÌ3(  ¢z# ¿î1¾­:± Zï©PqÊ´  Â›7×:Fà¯¦   à•…Ä'öESW±ÉŸLÃvÈñÔs•Í U )ÍL 8¬š‰A©·Å $}Œ• lA9™¡”¸èÅØv‘ ÂOÈ6„_y 5¤ì§—ÿíà (ow‰È&’v&T/FLƒigjÒZ eæa a ” {©ªUBFÓ ’Ga* ÀŒ×?£ }-jÏùh¾Q/Ž“1  Y Fq[Í‰¬òÚ‚œ ½Éº5ah¶ v Z#,ó@‚rOÆ±íVåèÜÖš  U¦ ÚmSÎ“Mý„ùP") {
-                $chunk = substr((string) $encrypted, 0, (int) $chunkSize);
-                $encrypted = substr((string) $encrypted, (int) $chunkSize);
-                $decrypted = '';
-                if (! openssl_private_decrypt($chunk, $decrypted, $privateKey)) {
-                    dd('Failed to decrypt data');
-                }
-
-                $output .= $decrypted;
-            }
-
-            openssl_free_key($privateKey); // @phpstan-ignore deadCode.unreachable
-
-            // Uncompress the unencrypted data.
-            $output = gzuncompress($output);
-            dd($output);
-        } catch (Exception $exception) {
-            dd($exception);
-        }
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function checkUpdate(?string $order_number, ?string $serial_key, ?string $domain, string $faveo_name, string $faveo_version): array
-    {
-        try {
-            if ($order_number && $domain && $serial_key) {
-                $order = $this->verifyOrder($order_number, $serial_key);
-                if ($order instanceof Order) {
-                    return $this->checkFaveoDetails($order_number, $faveo_name, $faveo_version);
-                }
-
-                return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-            }
-
-            return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    public function checkFaveoDetails(?string $order_number, string $faveo_name, string $faveo_version): array
-    {
-        try {
-            $order = new Order;
-            $product = new Product;
-            $this_order = $order->where('number', $order_number)->first();
-            if ($this_order) {
-                $product_id = $this_order->product;
-                $this_product = $product->where('id', $product_id)->first();
-                if ($this_product) {
-                    $version = str_replace('v', '', $this_product->version);
-
-                    return ['status' => 'success', 'message' => 'this-is-a-valid-request', 'version' => $version];
-                }
-            }
-
-            return ['status' => 'fails', 'message' => 'this-is-an-invalid-request'];
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
-    public static function encryptByPublicKey(string $data): string
-    {
-        $path = storage_path().DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR.'public.key';
-        $key_content = file_get_contents($path);
-        if ($key_content === false) {
-            throw new Exception('Failed to read public key file');
-        }
-        $public_key = openssl_get_publickey($key_content);
-        if ($public_key === false) {
-            throw new Exception('Invalid public key');
-        }
-        $encrypted = null;
-        $e = null;
-        openssl_seal($data, $encrypted, $e, [$public_key], 'RC4');
-
-        $sealed_data = base64_encode((string) $encrypted);
-        $envelope = base64_encode((string) $e[0]);
-
-        $result = ['seal' => $sealed_data, 'envelope' => $envelope];
-
-        $res = json_encode($result);
-
-        return $res !== false ? $res : '';
-    }
-
     public function downloadForFaveo(Request $request): Response|JsonResponse|RedirectResponse
     {
         // serial_key is stored encrypted, so compare the decrypted value rather than in SQL.
@@ -236,17 +47,20 @@ class HomeController extends BaseHomeController
             ->with('subscription')
             ->first();
 
-        if (! $order || $order->serial_key !== $request->input('serial_key')) {
+        if (! $order || $order->serial_key !== License::currentCode((string) $request->input('serial_key'))) {
             return errorResponse(__('message.invalid_credentials'));
         }
 
-        $subscription = $order->subscription;
-
-        if (! $subscription) {
-            return errorResponse(__('message.no_order_exists_invoice'));
+        // The same rules as every other download (cloud, terminated, not downloadable, no subscription).
+        $owner = User::find($order->client);
+        $allowed = $owner instanceof User ? Gate::forUser($owner)->inspect('download', $order) : null;
+        if (! $allowed?->allowed()) {
+            return errorResponse($allowed?->message() ?: __('message.no_permission_for_action'));
         }
 
-        if ($subscription->update_ends_at && now()->gt($subscription->update_ends_at)) {
+        // This always sends the newest release, so it also needs the updates period running.
+        $downloadsEnd = resolve(EntitlementService::class)->downloadsEndAt($order);
+        if ($downloadsEnd && now()->gt($downloadsEnd) && ! $order->subscription?->inAutoRenewalGrace()) {
             return errorResponse(__('message.renew_subscription_download'));
         }
 
@@ -348,33 +162,22 @@ class HomeController extends BaseHomeController
                 ->whereIn('release_type', $releases)
                 ->orderBy('id', 'desc')->pluck('version')->toArray();
             $currenctVersion = $this->getPHPCompatibleVersionString($request->version);
-            $message = ['status' => '', 'message' => 'no-new-version-available'];
+            // `versions`: released helpdesks hand it to their mobile app's update popup, newest first.
+            $message = ['status' => '', 'message' => 'no-new-version-available', 'versions' => $allVersions];
             foreach ($allVersions as $version) {
                 if (version_compare($this->getPHPCompatibleVersionString($version), $currenctVersion) === 1) {
-                    $message = ['status' => 'true', 'message' => 'new-version-available'];
+                    $message = ['status' => 'true', 'message' => 'new-version-available', 'versions' => $allVersions];
                     break;
                 }
             }
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
             $message = ['error' => __('message.sorry_something_wrong')];
         }
 
         return response()->json($message);
     }
 
-    /**
-     * removes "v", "_" and "v." from the version string and returns PHP compatible version strings
-     * so the version can be used by PHP's version_compare() method.
-     *
-     * "v_1_0_0" => "1.0.0"
-     * "v1.0.0"  => "1.0.0"
-     *
-     * @param  string  $version  Namespace(seeder folders) or Semantic(app version tag) version strings
-     * @return string PHP compatible converted version string
-     *
-     * @author  Manish Verma <manish.verma@ladybirdweb.com>
-     */
     /**
      * PLEASE NOTE (documenting updates in the logic change).
      *
@@ -420,6 +223,18 @@ class HomeController extends BaseHomeController
             : $releases;
     }
 
+    /**
+     * removes "v", "_" and "v." from the version string and returns PHP compatible version strings
+     * so the version can be used by PHP's version_compare() method.
+     *
+     * "v_1_0_0" => "1.0.0"
+     * "v1.0.0"  => "1.0.0"
+     *
+     * @param  string  $version  Namespace(seeder folders) or Semantic(app version tag) version strings
+     * @return string PHP compatible converted version string
+     *
+     * @author  Manish Verma <manish.verma@ladybirdweb.com>
+     */
     private function getPHPCompatibleVersionString(?string $version = null): string
     {
         $version = $version ?? '';
@@ -443,10 +258,12 @@ class HomeController extends BaseHomeController
             if (! $order instanceof Order) {
                 throw new Exception('Order not found');
             }
+
             $oldinvoice = $basecron->getInvoiceByOrderId($subscription->order_id);
             if (! $oldinvoice instanceof Invoice) {
                 throw new Exception('Invoice not found');
             }
+
             $item = $basecron->getInvoiceItemByInvoiceId($oldinvoice->id);
             if (! $item instanceof InvoiceItem) {
                 throw new Exception('Invoice item not found');
@@ -456,6 +273,7 @@ class HomeController extends BaseHomeController
             if (! $product_details instanceof Product) {
                 throw new Exception('Product details not found');
             }
+
             $oldcurrency = (string) $oldinvoice->currency;
 
             // The order's own plan, priced the same way as every other renewal.
@@ -470,12 +288,20 @@ class HomeController extends BaseHomeController
                 throw new Exception('User not found');
             }
 
-            $renewController = new RenewController;
-            $cost = $renewController->renewalCost($order->id, $planPrice);
-            $invoiceItems = $renewController->generateInvoice($product_details, $user, $order->id, $planid, $cost, '', $item->agents, $oldcurrency);
-            if (! $invoiceItems instanceof InvoiceItem) {
-                throw new Exception('Renewal failed');
-            }
+            // Clicked again before paying: the unpaid invoice is already on the page this opens.
+            DB::transaction(function () use ($subscription, $order, $planPrice, $product_details, $user, $planid, $oldcurrency): void {
+                Subscription::whereKey($subscription->id)->lockForUpdate()->first();
+                if ($order->latestUnpaidInvoice() instanceof Invoice) {
+                    return;
+                }
+
+                $renewController = new RenewController;
+                $cost = $renewController->renewalCost($order->id, $planPrice);
+                $invoiceItems = $renewController->generateInvoice($product_details, $user, $order->id, $planid, $cost, '', resolve(AgentCountService::class)->total($order), $oldcurrency);
+                if (! $invoiceItems instanceof InvoiceItem) {
+                    throw new Exception('Renewal failed');
+                }
+            });
 
             return url('my-invoices');
         } catch (Exception $exception) {
@@ -506,10 +332,23 @@ class HomeController extends BaseHomeController
     }
 
     /**
+     * The editor saves our own images and links without the domain ("/storage/images/…"), which another
+     * site would look for on itself. Puts this site's address in front; full URLs are left alone.
+     */
+    private function withFullLinks(?string $html): ?string
+    {
+        $origin = preg_replace('#^(https?://[^/]+).*$#i', '$1', url('/'));
+
+        return $html === null ? null : preg_replace('#(\s(?:src|href)=["\'])/(?!/)#i', '${1}'.$origin.'/', $html);
+    }
+
+    /**
      * Public pricing feed for the marketing (WordPress) site, which fetches it about once an hour and then shows
-     * each visitor the store's pricing in their currency. Built from the store itself (StoreController::storeProducts),
-     * so the site lists the same products, order, plans and labels as /store/{group}; it adds the country → currency
-     * map (the rule getCurrencyForClient() applies) so the site can pick the currency without calling back.
+     * each visitor the store's pricing in their currency. It used to take the visitor's IP, but the site calls from
+     * its own server, so every visitor got the same currency. Now it is built from the store itself
+     * (StoreController::storeCatalog) for every currency, so the site lists the same products, order, plans and
+     * terms as /store/{group}, plus the country → currency map (the rule getCurrencyForClient() applies) so the
+     * site picks the visitor's currency without calling back.
      * The response shape is consumed as-is by that site, so it is deliberately not wrapped in successResponse().
      */
     public function getPricingData(StoreController $store): JsonResponse
@@ -528,18 +367,18 @@ class HomeController extends BaseHomeController
 
             $priced = collect([$default]);
             $groups = [];
-            foreach (ProductGroup::orderBy('id')->get(['id', 'name', 'headline', 'tagline', 'status']) as $group) {
-                $entry = $this->pricingGroup($group, $currencies, $store);
+            foreach (ProductGroup::where('hidden', '0')->orderBy('id')->get(['id', 'name', 'headline', 'tagline', 'status']) as $group) {
+                $entry = $this->pricingGroup($store, $group, $currencies);
                 if ($entry !== null) {
                     $groups[] = $entry;
-                    $priced = $priced->merge(array_keys($entry['prices']));
+                    $priced->push(...array_keys($entry['prices']));
                 }
             }
             $priced = $priced->unique()->values();
 
             return response()->json([
                 'generated_at' => now()->toIso8601String(),
-                // Order links go here: {store_url}/pricing?id=… adds to the cart, {store_url}/store/{group} is the store.
+                // Order links go here: {store_url}/pricing?id=…&plan=… adds to the cart, {store_url}/store/{group} is the store.
                 'store_url' => url('/'),
                 // The store card's wording, in billing's language, so the site says exactly what /store says.
                 'labels' => [
@@ -563,25 +402,31 @@ class HomeController extends BaseHomeController
     }
 
     /**
-     * One group of the pricing feed, with its cards priced in each currency; null when nothing in it is priced.
+     * One store group in the pricing feed, with its prices in each currency it is sold in; null when it is sold in none.
      *
-     * @param  iterable<string>  $currencies
-     * @return array<string, mixed>|null
+     * @param  Collection<int, non-empty-string>  $currencies
+     * @return array{id: int, name: string|null, heading: string|null, tagline: string|null, switcher: bool, products: list<array<string, mixed>>, prices: non-empty-array<non-empty-string, array<mixed>>, terms: array<string, array<string, mixed>>}|null
      */
-    private function pricingGroup(ProductGroup $group, iterable $currencies, StoreController $store): ?array
+    private function pricingGroup(StoreController $store, ProductGroup $group, Collection $currencies): ?array
     {
         $products = [];
         $prices = [];
+        $terms = [];
         foreach ($currencies as $currency) {
-            $cards = $store->storeProducts($group->id, $currency);
-            if ($cards->isEmpty()) {
+            $catalog = $store->storeCatalog($group->id, $currency);
+            if ($catalog['products']->isEmpty()) {
                 continue;
             }
-            foreach ($cards as $card) {
+            foreach ($catalog['products'] as $card) {
                 // A product's text is the same in every currency, so it is sent once.
-                $products[$card['id']] ??= Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']);
+                $products[$card['id']] ??= [
+                    ...Arr::only($card, ['id', 'name', 'short_description', 'description', 'highlighted', 'is_cloud', 'button']),
+                    'short_description' => $this->withFullLinks($card['short_description']),
+                    'description' => $this->withFullLinks($card['description']),
+                ];
             }
-            $prices[$currency] = $cards->map(fn (array $card): array => Arr::only($card, ['id', 'display_price', 'display_label', 'plans']))->all();
+            $prices[$currency] = $catalog['products']->map(fn (array $card): array => Arr::only($card, ['id', 'plans', 'fallback_plan_id', 'trial_days']))->all();
+            $terms[$currency] = Arr::only($catalog, ['terms', 'default_term', 'term_savings']);
         }
 
         if ($prices === []) {
@@ -593,63 +438,84 @@ class HomeController extends BaseHomeController
             'name' => $group->name,
             'heading' => $group->headline ?: $group->name,
             'tagline' => $group->tagline,
-            // The store's Monthly/Yearly switch is on for this group.
             'switcher' => (bool) $group->status,
             'products' => array_values($products),
             'prices' => $prices,
+            'terms' => $terms,
         ];
     }
 
     /**
-     * GET api/billingInfo?order=&license_code= — the email of the client who owns an order.
-     *
-     * Faveo installs call this with the order number they got for their own licence code. The caller
-     * must prove it holds that licence: the order number alone is guessable and used to leak the
-     * client's email to anyone. Without a matching licence the answer is the same empty object as for
-     * an unknown order. Older callers that send only the order number keep working: they store no
-     * email, and api/pluginInfo then lists the add-ons of the licence they present (see below).
+     * GET /api/billingInfo — the helpdesk's Settings > Subscription page. The caller must prove it holds the
+     * order's license: an order number alone is guessable and leaked the client's email to anyone, so it gets
+     * the same empty answer as an unknown order. Either proof works: `order` + `license_code` gets the email;
+     * the token /api/getOrder gives for a license (sent as `order`) gets everything.
      */
     public function getDetailedBillingInfo(Request $request): JsonResponse
     {
-        $orderNumber = (string) $request->input('order', '');
-        $licenseCode = (string) $request->input('license_code', '');
+        $sent = (string) $request->input('order');
+        $licensed = BillingInfoToken::orderNumber($sent);
+        $order = Order::where('number', $licensed ?? $sent)->first();
+        $user = $licensed === null
+            ? $this->licenseHolder($sent, $order, (string) $request->input('license_code', ''))
+            : User::find($order?->client);
 
-        if ($orderNumber === '' || $licenseCode === '') {
-            return response()->json([]);
-        }
-
-        // orders.serial_key is stored encrypted, so compare the decrypted value rather than in SQL.
-        $order = Order::where('number', $orderNumber)->first();
-        $clientId = $order && hash_equals((string) $order->serial_key, $licenseCode)
-            ? $order->client
-            : License::where('license_order_number', $orderNumber)->where('license_code', $licenseCode)->value('user_id');
-
-        $email = $clientId ? User::where('id', $clientId)->value('email') : null;
-
-        if (! $email) {
+        if (! $user instanceof User || ! $user->email) {
             return response()->json([]);
         }
 
         return response()->json([
-            'billing_client_email' => $email,
+            'billing_client_email' => $user->email, // first: older helpdesks store only the first value
+            ...($licensed !== null && $order instanceof Order ? $this->subscriptionDetails($order, $user) : []),
         ]);
     }
 
-    /**
-     * The id of the client who owns a licence code, or null when the code is not a known licence.
-     */
-    private function licenseOwnerId(string $licenseCode): ?int
+    /** The customer of an order, when the license code sent with its number really is that order's. */
+    private function licenseHolder(string $orderNumber, ?Order $order, string $licenseCode): ?User
     {
-        if ($licenseCode === '') {
+        if ($orderNumber === '' || $licenseCode === '') {
             return null;
         }
+        $code = License::currentCode($licenseCode);
 
-        // licenses.license_code is plain text; orders.serial_key is normally encrypted, so the orders
-        // fallback only finds legacy rows that still hold the key unencrypted.
-        $owner = License::where('license_code', $licenseCode)->value('user_id')
-            ?? Order::where('serial_key', $licenseCode)->value('client');
+        // orders.serial_key is stored encrypted, so compare the decrypted value rather than in SQL.
+        if ($order instanceof Order && hash_equals((string) $order->serial_key, $code)) {
+            return User::find($order->client);
+        }
 
-        return $owner !== null ? (int) $owner : null;
+        $holder = License::where('license_order_number', $orderNumber)->where('license_code', $code)->value('user_id');
+
+        return User::where('id', $holder)->first();
+    }
+
+    /**
+     * Empty text, not null, for what doesn't apply: helpdesks skip a null and would keep showing the old value.
+     *
+     * @return array<string, string>
+     */
+    private function subscriptionDetails(Order $order, User $user): array
+    {
+        $subscription = $order->subscription;
+        $plan = $subscription?->plan;
+        $license = License::where('license_order_number', $order->number)->first();
+        $status = $license instanceof License ? EntitlementService::status($license) : 'active';
+        $ends = $subscription?->termEndsAt();
+        $stopped = $order->order_status === 'Terminated' || $subscription?->is_deleted || in_array($status, ['suspended', 'cancelled'], true);
+
+        return [
+            'company' => (string) $user->company,
+            'plan_name' => (string) $plan?->name,
+            'billing_cycle' => (string) $plan?->periods->first()?->name,
+            'subscription_status' => match (true) {
+                $stopped => 'inactive',
+                $status === 'expired' || $ends?->isPast() => 'expired',
+                default => 'active',
+            },
+            'start_date' => (string) $order->created_at?->toDateTimeString(),
+            // The helpdesk reads a future date as "active", so a stopped subscription sends none.
+            'next_billing_date' => $stopped ? '' : (string) $ends?->toDateTimeString(),
+            'order_url' => url('my-order/'.$order->id),
+        ];
     }
 
     public function getDetailsForAClient(Request $request, LicenseService $licenseService): string
@@ -688,11 +554,11 @@ class HomeController extends BaseHomeController
      */
     private function bundledAndCompatiblePlugins(Request $request, LicenseService $licenseService, int $product_id): array
     {
-        // Bundled: the add-ons on the client's own licence (license_plugins, written at order time),
+        // Bundled: the add-ons the client's own licence unlocks through its features,
         // with their licence code, so the client installs them directly.
         $bundled = array_map(
             fn (array $plugin) => [...$plugin, 'type' => 'bundled'],
-            $licenseService->getPluginLicenses([(string) $request->input('license')])
+            $licenseService->getPluginLicenses([License::currentCode((string) $request->input('license'))])
         );
 
         // Compatible: every other add-on that works with the product, so customers can see and buy
@@ -704,29 +570,21 @@ class HomeController extends BaseHomeController
 
     /**
      * /api/pluginInfo for older Faveo (no with_compatible): the client's own licence plus the
-     * licences of add-ons that licence's owner ordered for this product.
+     * licences of add-ons the same customer ordered for this product.
      *
      * @return array<mixed>
      */
     private function licensesOfClient(Request $request, int $product_id): array
     {
-        $client = (string) $request->input('client', '');
+        $license = $request->input('license');
 
-        $license = (string) $request->input('license', '');
-
-        // The caller must hold a real licence. Holding it is the proof: the add-on licences listed are
-        // always those of the licence's owner, never of whoever the client email names, so an email
-        // address alone no longer lists someone's licences. A caller that sends no client (installs
-        // whose api/billingInfo call returned nothing) gets the owner's add-ons; a client email that is
-        // not the owner's, or a licence without an owner, gets only the licence itself.
-        $ownerId = $this->licenseOwnerId($license);
-
-        if ($ownerId === null) {
-            return [$license];
+        // The customer comes from the licence the helpdesk runs on, never from the email it sends
+        // (`client`), so an email alone can't list someone's plugin codes and keys.
+        $owner = License::where('license_code', License::currentCode((string) $license))->first();
+        $user = $owner ? (Order::where('number', $owner->license_order_number)->value('client') ?? $owner->user_id) : null;
+        if ($user === null) {
+            return [];
         }
-
-        $ownerEmail = (string) User::where('id', $ownerId)->value('email');
-        $user = $client === '' || strcasecmp($ownerEmail, $client) === 0 ? $ownerId : null;
 
         $products = Product::where('product_type', 'addon')->pluck('id')->toArray();
 
@@ -734,7 +592,7 @@ class HomeController extends BaseHomeController
 
         $product = array_intersect($products, $productComp);
 
-        $productsLinked = ProductPluginGroup::where('product_id', $product_id)->pluck('plugin_id')->toArray();
+        $productsLinked = EntitlementService::productPluginIds((int) $product_id);
 
         $uniqueElements = array_merge(array_diff($product, $productsLinked), array_diff($productsLinked, $product));
 
@@ -742,7 +600,7 @@ class HomeController extends BaseHomeController
 
         $uniqueElements = array_merge($uniqueElements, $product);
 
-        $licenses = $user === null ? [] : Order::where('client', $user)->whereIn('product', $uniqueElements)
+        $licenses = Order::where('client', $user)->whereIn('product', $uniqueElements)
             ->pluck('serial_key')
             ->toArray();
 
@@ -765,9 +623,10 @@ class HomeController extends BaseHomeController
             ->select('version', 'title', 'description', 'dependencies', 'updated_at')
             ->first(); // Get the first result (latest version)
 
-        $product = Product::where('id', $product_id)->select('name', 'description', 'shoping_cart_link', 'product_description')->first();
+        $product = Product::where('id', $product_id)->select('name', 'description', 'product_description', 'group')->first();
+        $info = $product ? [...$product->only('name', 'description', 'product_description'), 'shoping_cart_link' => $product->storeUrl()] : null;
 
-        return ['product' => $product, 'release' => $product_upload];
+        return ['product' => $info, 'release' => $product_upload];
     }
 
     private function mapOldBoys(string $title): string

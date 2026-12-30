@@ -5,6 +5,7 @@ namespace Tests\Unit\Backend\Http\Controllers\Auth;
 use App\DefaultPage;
 use App\Http\Middleware\Install;
 use App\Model\Common\StatusSetting;
+use App\Model\Front\FrontendPage;
 use App\SocialLogin;
 use App\User;
 use App\UserBackupCodes;
@@ -41,9 +42,9 @@ class LoginRedirectTest extends DBTestCase
     private function login(User $user, mixed $redirect = null, string $password = 'password'): TestResponse
     {
         return $this->postJson('/login', array_filter([
-            'email_username' => $user->email,
-            'password1' => $password,
-            'login' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
+            'login' => $user->email,
+            'password' => $password,
+            'honeypot' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
             'redirect' => $redirect,
         ], fn ($value): bool => $value !== null));
     }
@@ -125,15 +126,16 @@ class LoginRedirectTest extends DBTestCase
 
     public function test_opening_the_home_page_keeps_the_admin_landing_page(): void
     {
-        $this->openAsGuest('/');
+        $this->get('/')->assertOk(); // public: guests get the home page, nothing is saved
 
         $this->login($this->admin())->assertJsonPath('data.redirect', url('/admin'));
     }
 
     public function test_user_default_page_still_wins_over_a_home_page_visit(): void
     {
-        DefaultPage::create(['name' => 'Store', 'page_url' => url('/store')]);
-        $this->openAsGuest('/');
+        $page = FrontendPage::factory()->create(['url' => url('/store'), 'type' => '']);
+        DefaultPage::create(['page_id' => $page->id, 'page_url' => $page->url]);
+        $this->get('/');
 
         $this->login($this->user())->assertJsonPath('data.redirect', url('/store'));
     }
@@ -200,8 +202,8 @@ class LoginRedirectTest extends DBTestCase
         $this->assertGuest();
 
         $this->postJson('/verify-recovery-code', [
-            'rec_code' => 'recovery-abc123',
-            'recovery_code' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
+            'recovery_code' => 'recovery-abc123',
+            'honeypot' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
         ])->assertOk()->assertJsonPath('data.redirect', url('/store?group=1'));
 
         $this->assertAuthenticatedAs($user);

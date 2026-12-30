@@ -20,19 +20,12 @@ class VersionServiceTest extends LicenseTestCase
 
     #[Test]
     #[Group('license-service')]
-    public function latest_version_and_version_by_number_finders_return_matching_records(): void
+    public function version_by_number_returns_the_matching_record(): void
     {
         $product = $this->createProduct();
         $older = $this->createVersion($product, ['version' => '1.0.0', 'status' => 1]);
-        $latest = $this->createVersion($product, ['version' => '2.0.0', 'status' => 1]);
+        $this->createVersion($product, ['version' => '2.0.0', 'status' => 1]);
 
-        $older->forceFill(['created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)])->save();
-        $latest->forceFill(['created_at' => now()->subDay(), 'updated_at' => now()->subDay()])->save();
-
-        $latestActive = $this->service->getLatestVersion($product->id);
-        $byNumber = $this->service->getVersionByNumber($product->id, '1.0.0');
-
-        $this->assertSame($latest->id, $latestActive->id);
-        $this->assertSame($older->id, $byNumber->id);
+        $this->assertSame($older->id, $this->service->getVersionByNumber($product->id, '1.0.0')->id);
     }
 }

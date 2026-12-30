@@ -3,11 +3,13 @@
 namespace Illuminate\Http\Resources\JsonApi;
 
 use Illuminate\Container\Container;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection as BaseAnonymousResourceCollection;
 use Illuminate\Support\Arr;
 
-class AnonymousResourceCollection extends \Illuminate\Http\Resources\Json\AnonymousResourceCollection
+class AnonymousResourceCollection extends BaseAnonymousResourceCollection
 {
     use Concerns\ResolvesJsonApiRequest;
 
@@ -37,23 +39,36 @@ class AnonymousResourceCollection extends \Illuminate\Http\Resources\Json\Anonym
     /**
      * Transform the resource into a JSON array.
      *
-     * @param  \Illuminate\Http\Request  $request
      * @return array
      */
     #[\Override]
     public function toAttributes(Request $request)
     {
+        $this->loadMissingRequestedRelationships($request);
+
         return $this->collection
             ->map(fn ($resource) => $resource->resolveResourceData($request))
             ->all();
     }
 
     /**
-     * Customize the outgoing response for the resource.
+     * Load the requested relationships for all of the resources at once.
      *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \Illuminate\Http\JsonResponse  $response
      * @return void
+     */
+    protected function loadMissingRequestedRelationships(Request $request)
+    {
+        $resource = $this->collection->first();
+
+        if ($resource instanceof JsonApiResource) {
+            $resource->loadMissingRequestedRelationshipsOn(
+                $this->resolveJsonApiRequestFrom($request), $this->collection->map(fn ($resource) => $resource->resource)->whereInstanceOf(Model::class)
+            );
+        }
+    }
+
+    /**
+     * Customize the outgoing response for the resource.
      */
     #[\Override]
     public function withResponse(Request $request, JsonResponse $response): void
@@ -76,7 +91,7 @@ class AnonymousResourceCollection extends \Illuminate\Http\Resources\Json\Anonym
     /**
      * Resolve the HTTP request instance from container.
      *
-     * @return \Illuminate\Http\Resources\JsonApi\SparseRequest
+     * @return \Illuminate\Http\Resources\JsonApi\JsonApiRequest
      */
     #[\Override]
     protected function resolveRequestFromContainer()

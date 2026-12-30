@@ -3,17 +3,13 @@
 namespace App\Http\Controllers\Front;
 
 use App\Http\Controllers\Auth\BaseAuthController;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Common\Sms\SmsOtpController;
-use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\User\AccountActivate;
 use App\Rules\PhoneNumber;
+use App\Services\Notifier;
 use App\User;
 use Exception;
-use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Log;
@@ -21,11 +17,7 @@ use RateLimiter;
 
 class ProfileVerificationController extends BaseAuthController
 {
-    public function __construct()
-    {
-        $this->middleware('auth');
-        $this->middleware('blockFailedVerifications:verify,mobile-verify,email-verify,email-verify-new,email-verify-old,email-verify-mobile')->only(['verifyEmailOtp', 'verifyMobileOtp']);
-    }
+    private const string OLD_EMAIL_CONFIRMED = 'old_email_confirmed';
 
     /**
      * Send verification code for email change.
@@ -62,6 +54,10 @@ class ProfileVerificationController extends BaseAuthController
             }
 
             // Send OTP to new email (after old email verified)
+            if (! $this->oldEmailConfirmed($user)) {
+                return errorResponse(__('message.confirm_current_email_first'));
+            }
+
             return $this->dispatchNewEmailOtp($user, $email, $method);
         } catch (Exception) {
             return errorResponse(__('message.email_verification.send_failure'));
@@ -89,9 +85,17 @@ class ProfileVerificationController extends BaseAuthController
             $email = $request->input('email_to_verify');
             $verifyType = $request->input('verify_type', 'new_email');
 
+            /** @var User $user */
+            $user = auth()->user();
+            // Codes for the account's own address count only for that address.
+            $own = strcasecmp((string) $email, (string) $user->email) === 0;
+            if ($verifyType === 'new_email' ? ! $this->oldEmailConfirmed($user) : ! $own) {
+                return errorResponse(__('message.confirm_current_email_first'));
+            }
+
             $account = AccountActivate::where('email', $email)->latest()->first(['token', 'updated_at']);
 
-            if (! $account || ! hash_equals((string) $account->token, (string) $otp)) {
+            if (! $account || ! $account->matches($otp)) {
                 $this->hitVerifyRateLimit($verifyType);
 
                 return errorResponse(__('message.email_verification.invalid_token'));
@@ -106,6 +110,8 @@ class ProfileVerificationController extends BaseAuthController
             AccountActivate::where('email', $email)->delete();
 
             if ($verifyType === 'new_email') {
+                session()->forget(self::OLD_EMAIL_CONFIRMED);
+
                 return $this->updateUserEmail($email);
             }
 
@@ -126,6 +132,8 @@ class ProfileVerificationController extends BaseAuthController
                     $verifiedMobile['country_iso']
                 );
             }
+
+            session([self::OLD_EMAIL_CONFIRMED => ['email' => $user->email, 'at' => now()->timestamp]]);
 
             return successResponse(__('message.email_verification.email_verified'));
         } catch (Exception) {
@@ -277,6 +285,14 @@ class ProfileVerificationController extends BaseAuthController
 
     // ─── Private Helpers ─────────────────────────────────────────────────
 
+    /** The code sent to the account's current address was entered in this session, up to 30 minutes ago. */
+    private function oldEmailConfirmed(User $user): bool
+    {
+        $confirmed = session(self::OLD_EMAIL_CONFIRMED);
+
+        return is_array($confirmed) && $confirmed['email'] === $user->email && now()->timestamp - $confirmed['at'] <= 1800;
+    }
+
     private function handleInitialEmailChange(mixed $user, string $newEmail): JsonResponse
     {
         if ($newEmail === $user->email || $this->emailTaken($newEmail)) {
@@ -336,30 +352,14 @@ class ProfileVerificationController extends BaseAuthController
             default => null,
         };
 
-        $template = Template::whereHas('type', fn (Builder $q) => $q->where('name', $templateName))->first();
-
-        if (! $template) {
+        if ($templateName === null) {
             throw new Exception(__('message.something_wrong'));
         }
 
-        /** @var Setting $settings */
-        $settings = Setting::find(1);
-        $contact = getContactData();
-
-        $replace = [
-            'name' => $email,
-            'otp' => $token,
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'app_name' => $settings->title,
-            'contact_url' => url('/contact-us'),
-        ];
-
-        $type = TemplateType::where('id', $template->type)->first()->name ?? '';
-
-        new PhpMailController()->SendEmail(
-            $settings->email, $email, $template->data, $template->name, (string) $templateName, $replace, $type
-        );
+        // Sent to the address being checked, which may not be the account's yet: greet the account's owner.
+        $user = \Auth::user();
+        $name = trim((string) $user?->first_name.' '.(string) $user?->last_name);
+        Notifier::send($templateName, $email, ['name' => e($name), 'otp' => $token], ['language' => $user?->language, 'to_name' => $name]);
     }
 
     private function hitVerifyRateLimit(string $verifyType): void

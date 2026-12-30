@@ -27,17 +27,17 @@ class EmailSettingRequest extends FormRequest
      */
     public function rules(): array
     {
-        if (in_array($this->driver, ['smtp', 'mailgun', 'mandrill', 'ses', 'sparkpost'])) {
+        if (in_array($this->driver, ['smtp', 'mailgun', 'ses'])) {
             return [
-                'password' => ['required_if:driver,smtp,mandrill,ses,sparkpost'],
+                'password' => ['required_if:driver,smtp,ses'],
                 'port' => ['required_if:driver,smtp'],
                 'encryption' => ['required_if:driver,smtp'],
                 'host' => ['required_if:driver,smtp'],
-                'secret' => ['required_if:driver,mailgun,mandrill,ses,sparkpost'],
+                'secret' => ['required_if:driver,mailgun,ses'],
                 'domain' => ['required_if:driver,mailgun'],
                 'key' => ['required_if:driver,ses'],
                 'region' => ['required_if:driver,ses'],
-                'email' => ['required_if:driver,smtp,mailgun,mandrill,ses'],
+                'email' => ['required_if:driver,smtp,mailgun,ses'],
             ];
         }
 

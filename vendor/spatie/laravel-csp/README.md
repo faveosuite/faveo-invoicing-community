@@ -26,13 +26,15 @@ This readme does not aim to fully explain all the possible usages of CSP and its
 
 ## Support us
 
-[<img src="https://github-ads.s3.eu-central-1.amazonaws.com/laravel-csp.jpg?t=1" width="419px" />](https://spatie.be/github-ad-click/laravel-csp)
+[<img src="https://spatie.be/github-ad-image/laravel-csp.jpg" width="419px" />](https://spatie.be/github-ad-click/laravel-csp)
 
 We invest a lot of resources into creating [best in class open source packages](https://spatie.be/open-source). You can support us by [buying one of our paid products](https://spatie.be/open-source/support-us).
 
 We highly appreciate you sending us a postcard from your hometown, mentioning which of our package(s) you are using. You'll find our address on [our contact page](https://spatie.be/about-us). We publish all received postcards on [our virtual postcard wall](https://spatie.be/open-source/postcards).
 
 ## Installation
+
+This package requires PHP 8.3 or higher and Laravel 12 or 13.
 
 You can install the package via composer:
 
@@ -183,6 +185,7 @@ This package ships with a few commonly used presets to get your started. *We're 
 | Policy                     | Services                                                                                       |
 |----------------------------|------------------------------------------------------------------------------------------------|
 | `Basic`                    | Allow requests to scripts, images… within the application                                      |
+| `A7s Analytics`            | [a7s.ai](https://a7s.ai)                                                                       |
 | `AdobeFonts`               | [fonts.adobe.com](https://fonts.adobe.com) (previously typekit.com)                            |
 | `Alchemer Survey`          | [alchemer.com](https://www.alchemer.com)                                                       |
 | `Algolia`                  | [algolia.com](https://www.algolia.com)                                                         |
@@ -192,9 +195,13 @@ This package ships with a few commonly used presets to get your started. *We're 
 | `Cloudflare Cdn`           | [cloudflare.com](https://www.cloudflare.com/en-in/application-services/products/cdn/)          |
 | `Cloudflare Turnstile`     | [cloudflare.com](https://www.cloudflare.com/application-services/products/turnstile/)          |
 | `Cloudflare Web Analytics` | [cloudflare.com](https://developers.cloudflare.com/web-analytics/)                             |
+| `Cookiebot`                | [cookiebot.com](https://www.cookiebot.com) (consent banner)                                    |
 | `Fathom`                   | [usefathom.com](https://usefathom.com)                                                         |
+| `Featurebase`              | [featurebase.app](https://www.featurebase.app) (feedback, changelog and messenger widgets)     |
+| `Firebase`                 | [firebase.google.com](https://firebase.google.com)                                             |
 | `Google TLD's`             | Allow all Google Top Level Domains for 'connect' and 'image'                                   |       
 | `Google`                   | Google Analytics & Tag Manager                                                                 |       
+| `GoogleAds`                | [ads.google.com](https://developers.google.com/tag-platform/security/guides/csp#google_ads)    |
 | `GoogleFonts`              | [fonts.google.com](https://fonts.google.com)                                                   | 
 | `GoogleLookerStudio`       | [lookerstudio.google.com](https://lookerstudio.google.com)                                     | 
 | `GoogleMaps`               | [maps.google.com](https://maps.google.com)                                                     | 
@@ -207,6 +214,7 @@ This package ships with a few commonly used presets to get your started. *We're 
 | `Intercom`                 | [intercom.com](https://intercom.com/)                                                          |       
 | `JsDelivr`                 | [jsdelivr.com](https://jsdelivr.com)                                                           |  
 | `JQuery`                   | [jquery.com](https://jquery.com)                                                               |  
+| `LaravelPulse`             | [Laravel Pulse](https://laravel.com/docs/pulse) (standalone, Pulse routes only)                 |
 | `Maze`                     | [maze.co](https://maze.co)                                                                     |       
 | `Meta Pixel`               | [facebook.com](https://en-gb.facebook.com/business/tools/meta-pixel)                           |       
 | `Microsoft Clarity`        | [clarity.microsoft.com](https://clarity.microsoft.com)                                         |
@@ -246,6 +254,26 @@ Here you may also create multiple directive & value combinations by padding mult
     [[Directive::SCRIPT, Directive::STYLE], [Keyword::UNSAFE_EVAL, Keyword::UNSAFE_INLINE]],
 ],
 ```
+
+### Laravel Pulse
+
+The `LaravelPulse` preset is a standalone policy for the default Pulse dashboard. Add it to the `middleware` array in `config/pulse.php` so it replaces your application's CSP only on Pulse routes:
+
+```php
+use Laravel\Pulse\Http\Middleware\Authorize;
+use Spatie\Csp\AddCspHeaders;
+use Spatie\Csp\Presets\LaravelPulse;
+
+'middleware' => [
+    'web',
+    Authorize::class,
+    AddCspHeaders::class . ':' . LaravelPulse::class,
+],
+```
+
+Keep any other middleware you have added to this array. Do not add this preset to the global `csp.presets` array or combine it with `Basic`.
+
+Pulse uses inline scripts and styles, and its bundled Livewire/Alpine JavaScript requires `unsafe-eval`. This preset allows those features while blocking other resources by default. It allows same-origin connections, Bunny's Figtree fonts, data images, Gravatar avatars, and Unavatar icons. Custom Pulse cards or avatar URLs may need a custom preset with additional sources.
 
 ## Creating a preset
 
@@ -356,6 +384,21 @@ Don't forget to update the `presets` key in the `csp` config file to the class n
     App\Support\MyCspPreset::class,
 ],
 ```
+
+### Trusted Types
+
+Use `Directive::TRUSTED_TYPES` to allow specific Trusted Types policy names. Combine it with `Directive::REQUIRE_TRUSTED_TYPES_FOR` to require Trusted Types for script injection sinks:
+
+```php
+public function configure(Policy $policy): void
+{
+    $policy
+        ->add(Directive::TRUSTED_TYPES, ['default', 'my-policy'])
+        ->add(Directive::REQUIRE_TRUSTED_TYPES_FOR, Keyword::SCRIPT);
+}
+```
+
+Policy names are not quoted. Use `Keyword::ALLOW_DUPLICATES` alongside policy names to allow creating more than one policy with the same name. Use `Keyword::NONE` on its own to disallow policy creation, or `'*'` to allow any policy name.
 
 ### Using inline scripts and styles
 

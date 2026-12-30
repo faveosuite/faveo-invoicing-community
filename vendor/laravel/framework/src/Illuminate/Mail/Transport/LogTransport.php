@@ -2,7 +2,7 @@
 
 namespace Illuminate\Mail\Transport;
 
-use Illuminate\Support\Str;
+use Illuminate\Support\Stringable as SupportStringable;
 use Psr\Log\LoggerInterface;
 use Stringable;
 use Symfony\Component\Mailer\Envelope;
@@ -21,8 +21,6 @@ class LogTransport implements Stringable, TransportInterface
 
     /**
      * Create a new log transport instance.
-     *
-     * @param  \Psr\Log\LoggerInterface  $logger
      */
     public function __construct(LoggerInterface $logger)
     {
@@ -34,7 +32,7 @@ class LogTransport implements Stringable, TransportInterface
      */
     public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
     {
-        $string = Str::of($message->toString());
+        $string = new SupportStringable($message->toString());
 
         if ($string->contains('Content-Type: multipart/')) {
             $boundary = $string
@@ -59,7 +57,6 @@ class LogTransport implements Stringable, TransportInterface
     /**
      * Decode the given quoted printable content.
      *
-     * @param  string  $part
      * @return string
      */
     protected function decodeQuotedPrintableContent(string $part)
@@ -88,8 +85,6 @@ class LogTransport implements Stringable, TransportInterface
 
     /**
      * Get the string representation of the transport.
-     *
-     * @return string
      */
     public function __toString(): string
     {

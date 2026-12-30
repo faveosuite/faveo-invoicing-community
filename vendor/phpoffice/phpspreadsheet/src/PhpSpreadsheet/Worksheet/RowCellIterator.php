@@ -7,37 +7,36 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Exception as PhpSpreadsheetException;
 
 /**
- * @extends CellIterator<string>
+ * This iterator will return ?Cell when $onlyExistingCells is false (default)
+ * and $ifNotExists is IF_NOT_EXISTS_RETURN_NULL (not default).
+ * Otherwise, it will return Cell.
+ *
+ * @template TCell of ?Cell = Cell
+ * @template TCreateNew of bool = true
+ *
+ * @extends CellIterator<string, TCell, TCreateNew>
  */
 class RowCellIterator extends CellIterator
 {
     /**
      * Current iterator position.
-     *
-     * @var int
      */
-    private $currentColumnIndex;
+    private int $currentColumnIndex;
 
     /**
      * Row index.
-     *
-     * @var int
      */
-    private $rowIndex = 1;
+    private int $rowIndex;
 
     /**
      * Start position.
-     *
-     * @var int
      */
-    private $startColumnIndex = 1;
+    private int $startColumnIndex = 1;
 
     /**
      * End position.
-     *
-     * @var int
      */
-    private $endColumnIndex = 1;
+    private int $endColumnIndex = 1;
 
     /**
      * Create a new column iterator.
@@ -45,9 +44,15 @@ class RowCellIterator extends CellIterator
      * @param Worksheet $worksheet The worksheet to iterate over
      * @param int $rowIndex The row that we want to iterate
      * @param string $startColumn The column address at which to start iterating
-     * @param string $endColumn Optionally, the column address at which to stop iterating
+     * @param ?string $endColumn Optionally, the column address at which to stop iterating
+     *
+     * @phpstan-self-out (
+     *     $ifNotExists is true
+     *         ? self<Cell, true>
+     *         : ($iterateOnlyExistingCells is true ? self<Cell, false> : self<Cell|null, false>)
+     * )
      */
-    public function __construct(Worksheet $worksheet, $rowIndex = 1, $startColumn = 'A', $endColumn = null)
+    public function __construct(Worksheet $worksheet, int $rowIndex = 1, string $startColumn = 'A', ?string $endColumn = null, bool $iterateOnlyExistingCells = false)
     {
         // Set subject and row index
         $this->worksheet = $worksheet;
@@ -55,6 +60,7 @@ class RowCellIterator extends CellIterator
         $this->rowIndex = $rowIndex;
         $this->resetEnd($endColumn);
         $this->resetStart($startColumn);
+        $this->setIterateOnlyExistingCells($iterateOnlyExistingCells);
     }
 
     /**
@@ -62,9 +68,9 @@ class RowCellIterator extends CellIterator
      *
      * @param string $startColumn The column address at which to start iterating
      *
-     * @return $this
+     * @phpstan-return self<TCell>
      */
-    public function resetStart(string $startColumn = 'A')
+    public function resetStart(string $startColumn = 'A'): self
     {
         $this->startColumnIndex = Coordinate::columnIndexFromString($startColumn);
         $this->adjustForExistingOnlyRange();
@@ -76,13 +82,17 @@ class RowCellIterator extends CellIterator
     /**
      * (Re)Set the end column.
      *
-     * @param string $endColumn The column address at which to stop iterating
+     * @param ?string $endColumn The column address at which to stop iterating
      *
-     * @return $this
+     * @phpstan-return self<TCell>
      */
-    public function resetEnd($endColumn = null)
+    public function resetEnd(?string $endColumn = null): self
     {
-        $endColumn = $endColumn ?: $this->worksheet->getHighestColumn();
+        if (!$endColumn) {
+            $endColumn = $this->worksheet->getParent()?->getUseHighestDataColumn()
+                ? $this->worksheet->getHighestDataColumn()
+                : $this->worksheet->getHighestColumn();
+        }
         $this->endColumnIndex = Coordinate::columnIndexFromString($endColumn);
         $this->adjustForExistingOnlyRange();
 
@@ -94,9 +104,9 @@ class RowCellIterator extends CellIterator
      *
      * @param string $column The column address to set the current pointer at
      *
-     * @return $this
+     * @phpstan-return self<TCell>
      */
-    public function seek(string $column = 'A')
+    public function seek(string $column = 'A'): self
     {
         $columnId = Coordinate::columnIndexFromString($column);
         if ($this->onlyExistingCells && !($this->cellCollection->has($column . $this->rowIndex))) {
@@ -123,15 +133,16 @@ class RowCellIterator extends CellIterator
      */
     public function current(): ?Cell
     {
+        $cell = null;
         $cellAddress = Coordinate::stringFromColumnIndex($this->currentColumnIndex) . $this->rowIndex;
+        if ($this->cellCollection->has($cellAddress)) {
+            $cell = $this->cellCollection->get($cellAddress);
+        } elseif ($this->ifNotExists === self::IF_NOT_EXISTS_CREATE_NEW) {
+            $cell = $this->worksheet->createNewCell($cellAddress);
+        }
 
-        return $this->cellCollection->has($cellAddress)
-            ? $this->cellCollection->get($cellAddress)
-            : (
-                $this->ifNotExists === self::IF_NOT_EXISTS_CREATE_NEW
-                ? $this->worksheet->createNewCell($cellAddress)
-                : null
-            );
+        /** @var TCell $cell */
+        return $cell;
     }
 
     /**
@@ -149,7 +160,15 @@ class RowCellIterator extends CellIterator
     {
         do {
             ++$this->currentColumnIndex;
-        } while (($this->onlyExistingCells) && (!$this->cellCollection->has(Coordinate::stringFromColumnIndex($this->currentColumnIndex) . $this->rowIndex)) && ($this->currentColumnIndex <= $this->endColumnIndex));
+        } while (
+            $this->onlyExistingCells
+            && $this->currentColumnIndex <= $this->endColumnIndex
+            && !$this->cellCollection->has(
+                Coordinate::stringFromColumnIndex(
+                    $this->currentColumnIndex
+                ) . $this->rowIndex
+            )
+        );
     }
 
     /**
@@ -159,7 +178,15 @@ class RowCellIterator extends CellIterator
     {
         do {
             --$this->currentColumnIndex;
-        } while (($this->onlyExistingCells) && (!$this->cellCollection->has(Coordinate::stringFromColumnIndex($this->currentColumnIndex) . $this->rowIndex)) && ($this->currentColumnIndex >= $this->startColumnIndex));
+        } while (
+            $this->onlyExistingCells
+            && $this->currentColumnIndex >= $this->startColumnIndex
+            && !$this->cellCollection->has(
+                Coordinate::stringFromColumnIndex(
+                    $this->currentColumnIndex
+                ) . $this->rowIndex
+            )
+        );
     }
 
     /**
@@ -184,10 +211,28 @@ class RowCellIterator extends CellIterator
     protected function adjustForExistingOnlyRange(): void
     {
         if ($this->onlyExistingCells) {
-            while ((!$this->cellCollection->has(Coordinate::stringFromColumnIndex($this->startColumnIndex) . $this->rowIndex)) && ($this->startColumnIndex <= $this->endColumnIndex)) {
+            while (
+                $this->startColumnIndex <= $this->endColumnIndex
+                && (
+                    !$this->cellCollection->has(
+                        Coordinate::stringFromColumnIndex(
+                            $this->startColumnIndex
+                        ) . $this->rowIndex
+                    )
+                )
+            ) {
                 ++$this->startColumnIndex;
             }
-            while ((!$this->cellCollection->has(Coordinate::stringFromColumnIndex($this->endColumnIndex) . $this->rowIndex)) && ($this->endColumnIndex >= $this->startColumnIndex)) {
+            while (
+                $this->endColumnIndex >= $this->startColumnIndex
+                && (
+                    !$this->cellCollection->has(
+                        Coordinate::stringFromColumnIndex(
+                            $this->endColumnIndex
+                        ) . $this->rowIndex
+                    )
+                )
+            ) {
                 --$this->endColumnIndex;
             }
         }

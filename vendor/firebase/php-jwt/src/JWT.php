@@ -90,7 +90,8 @@ class JWT
      * @throws UnexpectedValueException     Provided JWT was invalid
      * @throws SignatureInvalidException    Provided JWT was invalid because the signature verification failed
      * @throws BeforeValidException         Provided JWT is trying to be used before it's eligible as defined by 'nbf'
-     * @throws BeforeValidException         Provided JWT is trying to be used before it's been created as defined by 'iat'
+     * @throws BeforeValidException         Provided JWT is trying to be used before it's
+     *                                      been created as defined by 'iat'
      * @throws ExpiredException             Provided JWT has since expired, as defined by the 'exp' claim
      *
      * @uses jsonDecode
@@ -107,7 +108,7 @@ class JWT
         if (empty($keyOrKeyArray)) {
             throw new InvalidArgumentException('Key may not be empty');
         }
-        $tks = \explode('.', $jwt);
+        $tks = \explode('.', $jwt, 4);
         if (\count($tks) !== 3) {
             throw new UnexpectedValueException('Wrong number of segments');
         }
@@ -144,18 +145,38 @@ class JWT
         if (empty($header->alg)) {
             throw new UnexpectedValueException('Empty algorithm');
         }
+        if (!\is_string($header->alg)) {
+            throw new UnexpectedValueException('Algorithm must be a string');
+        }
         if (empty(static::$supported_algs[$header->alg])) {
             throw new UnexpectedValueException('Algorithm not supported');
         }
 
-        $key = self::getKey($keyOrKeyArray, property_exists($header, 'kid') ? $header->kid : null);
+        $kid = property_exists($header, 'kid') ? $header->kid : null;
+        if ($kid !== null && !\is_scalar($kid)) {
+            throw new UnexpectedValueException('"kid" must be a scalar');
+        }
+
+        $key = self::getKey($keyOrKeyArray, $kid !== null ? (string) $kid : null);
 
         // Check the algorithm
         if (!self::constantTimeEquals($key->getAlgorithm(), $header->alg)) {
             // See issue #351
             throw new UnexpectedValueException('Incorrect key for this algorithm');
         }
-        if (\in_array($header->alg, ['ES256', 'ES256K', 'ES384'], true)) {
+        // RFC 7518 section 3.4: the signature is the fixed-width concatenation
+        // R || S (64 octets for ES256/ES256K, 96 for ES384). Reject any other
+        // length so padded or trailing-byte variants of a valid signature
+        // (a different token for the same signature) are not accepted.
+        $expectedLength = match ($header->alg) {
+            'ES256', 'ES256K' => 64,
+            'ES384' => 96,
+            default => null,
+        };
+        if ($expectedLength !== null) {
+            if (\strlen($sig) !== $expectedLength) {
+                throw new SignatureInvalidException('Signature verification failed');
+            }
             // OpenSSL expects an ASN.1 DER sequence for ES256/ES256K/ES384 signatures
             $sig = self::signatureToDER($sig);
         }
@@ -313,7 +334,8 @@ class JWT
      *
      * @param string $msg         The original message (header and body)
      * @param string $signature   The original signature
-     * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate  $keyMaterial For Ed*, ES*, HS*, a string key works. for RS*, must be an instance of OpenSSLAsymmetricKey
+     * @param string|OpenSSLAsymmetricKey|OpenSSLCertificate  $keyMaterial For Ed*, ES*, HS*, a string key works.
+     *                                                        for RS*, must be an instance of OpenSSLAsymmetricKey
      * @param string $alg         The algorithm
      *
      * @return bool
@@ -770,9 +792,7 @@ class JWT
         #[\SensitiveParameter] string|OpenSSLAsymmetricKey|OpenSSLCertificate $key,
         string $message
     ): string {
-        if (!class_exists('\phpseclib3\Crypt\RSA')) {
-            throw new DomainException('phpseclib/phpseclib is required for PS256 support');
-        }
+        $phpseclib = self::getPhpseclibNamespace();
 
         if ($key instanceof OpenSSLCertificate) {
             throw new DomainException('Cannot sign with an X.509 certificate. A private key is required.');
@@ -785,10 +805,12 @@ class JWT
             $key = $pem;
         }
 
-        /** @var \phpseclib3\Crypt\RSA\PrivateKey $rsa */
-        $rsa = \phpseclib3\Crypt\PublicKeyLoader::load($key);
+        $publicKeyLoader = $phpseclib . '\\Crypt\\PublicKeyLoader';
+        $rsaClass = $phpseclib . '\\Crypt\\RSA';
 
-        return $rsa->withPadding(\phpseclib3\Crypt\RSA::SIGNATURE_PSS)
+        $rsa = $publicKeyLoader::load($key);
+
+        return $rsa->withPadding($rsaClass::SIGNATURE_PSS)
             ->withHash('sha256')
             ->sign($message);
     }
@@ -806,9 +828,7 @@ class JWT
         string $message,
         string $signature
     ): bool {
-        if (!class_exists('\phpseclib3\Crypt\RSA')) {
-            throw new DomainException('phpseclib/phpseclib is required for PS256 support');
-        }
+        $phpseclib = self::getPhpseclibNamespace();
 
         if ($key instanceof OpenSSLAsymmetricKey) {
             $details = openssl_pkey_get_details($key);
@@ -823,11 +843,30 @@ class JWT
             $key = $pem;
         }
 
-        /** @var \phpseclib3\Crypt\RSA\PublicKey $rsa */
-        $rsa = \phpseclib3\Crypt\PublicKeyLoader::load($key);
+        $publicKeyLoader = $phpseclib . '\\Crypt\\PublicKeyLoader';
+        $rsaClass = $phpseclib . '\\Crypt\\RSA';
 
-        return $rsa->withPadding(\phpseclib3\Crypt\RSA::SIGNATURE_PSS)
+        $rsa = $publicKeyLoader::load($key);
+
+        return $rsa->withPadding($rsaClass::SIGNATURE_PSS)
             ->withHash('sha256')
             ->verify($message, $signature);
+    }
+
+    /**
+     * Resolves the namespace of the installed phpseclib version, preferring the
+     * most recent one supported.
+     *
+     * @throws DomainException phpseclib is not installed
+     */
+    private static function getPhpseclibNamespace(): string
+    {
+        foreach (['\\phpseclib4', '\\phpseclib3'] as $namespace) {
+            if (class_exists($namespace . '\\Crypt\\RSA')) {
+                return $namespace;
+            }
+        }
+
+        throw new DomainException('phpseclib/phpseclib is required for PS256 support');
     }
 }

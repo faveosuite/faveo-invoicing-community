@@ -5,17 +5,16 @@ namespace Illuminate\Cache\Console;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Input\InputArgument;
 
 #[AsCommand(name: 'cache:prune-stale-tags')]
 class PruneStaleTagsCommand extends Command
 {
     /**
-     * The console command name.
+     * The name and signature of the console command.
      *
      * @var string
      */
-    protected $name = 'cache:prune-stale-tags';
+    protected $signature = 'cache:prune-stale-tags {store? : The name of the store you would like to prune tags from}';
 
     /**
      * The console command description.
@@ -27,7 +26,6 @@ class PruneStaleTagsCommand extends Command
     /**
      * Execute the console command.
      *
-     * @param  \Illuminate\Cache\CacheManager  $cache
      * @return int|null
      */
     public function handle(CacheManager $cache)
@@ -39,17 +37,5 @@ class PruneStaleTagsCommand extends Command
         }
 
         $this->components->info('Stale cache tags pruned successfully.');
-    }
-
-    /**
-     * Get the console command arguments.
-     *
-     * @return array
-     */
-    protected function getArguments()
-    {
-        return [
-            ['store', InputArgument::OPTIONAL, 'The name of the store you would like to prune tags from'],
-        ];
     }
 }

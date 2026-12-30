@@ -53,7 +53,7 @@
                         </div>
                     </template>
 
-                    <template v-if="['mailgun', 'mandrill', 'ses', 'sparkpost'].includes(form.driver?.id)">
+                    <template v-if="['mailgun', 'ses'].includes(form.driver?.id)">
                         <div class="row">
                             <div class="col-md-4">
                                 <TextField name="secret" :label="__('message.secret')" :required="true" :value="form.secret" :onChange="onChange" :error="errors.secret" />
@@ -73,9 +73,28 @@
 
                 <div class="card-footer">
                     <action-button action="save" :loading="saving" @click="submit" />
+                    <action-button variant="secondary" icon="fas fa-paper-plane" :label="__('message.send_test_email')" class="ms-2" @click="openTest" />
                 </div>
             </template>
         </div>
+
+        <AppModal :showModal="testing" :onClose="() => testing = false" :showCloseBtn="false">
+            <template #title><h4>{{ __('message.send_test_email') }}</h4></template>
+            <template #alert><AppAlert :componentName="TEST_MODAL" /></template>
+            <template #fields>
+                <TextField name="from" :label="__('message.from')" :value="savedEmail" :disabled="true" />
+                <TextField name="to" type="email" :label="__('message.to')" :required="true" :value="test.to"
+                           :onChange="val => test.to = val" :error="testErrors.to" />
+                <TextField name="subject" :label="__('message.template_subject')" :required="true" :value="test.subject"
+                           :onChange="val => test.subject = val" :error="testErrors.subject" />
+                <TextField name="message" type="textarea" rows="4" :label="__('message.test_email_message')" :required="true" :value="test.message"
+                           :onChange="val => test.message = val" :error="testErrors.message" />
+            </template>
+            <template #controls>
+                <action-button action="cancel" @click="testing = false" />
+                <action-button action="submit" :label="__('message.send')" :loading="sending" @click="sendTest" />
+            </template>
+        </AppModal>
     </div>
 </template>
 
@@ -92,14 +111,18 @@ const COMPONENT = 'email-settings'
 const { errors, setErrors, setFieldError, resetForm } = useForm()
 const loading = ref(true)
 const saving  = ref(false)
+const TEST_MODAL = 'email-test-send'
+const savedEmail = ref('') // the test is sent with the saved settings, not unsaved edits
+const testing = ref(false)
+const sending = ref(false)
+const test = reactive({ to: '', subject: '', message: '' })
+const testErrors = ref({})
 
 const driverOptions = [
     { id: 'smtp',      name: 'SMTP'       },
     { id: 'mail',      name: 'PHP Mail'   },
     { id: 'mailgun',   name: 'Mailgun'    },
-    { id: 'mandrill',  name: 'Mandrill'   },
     { id: 'ses',       name: 'Amazon SES' },
-    { id: 'sparkpost', name: 'SparkPost'  },
 ]
 
 const encryptionOptions = [
@@ -127,6 +150,7 @@ onMounted(async () => {
     try {
         const res = await http.get(`/settings/email`)
         const d = res.data?.data ?? {}
+        savedEmail.value = d.email ?? ''
         Object.assign(form, {
             driver:     driverOptions.find(o => o.id === d.driver) ?? null,
             email:      d.email      ?? '',
@@ -144,6 +168,26 @@ onMounted(async () => {
     finally { loading.value = false }
 })
 
+function openTest() {
+    Object.assign(test, { to: '', subject: __('message.test_email_subject'), message: __('message.test_email_body') })
+    testErrors.value = {}
+    testing.value = true
+}
+
+async function sendTest() {
+    sending.value = true
+    testErrors.value = {}
+    try {
+        const res = await http.post('/settings/email/test', { ...test })
+        successHandler(res, COMPONENT)
+        testing.value = false
+    } catch (e) {
+        errorHandler(e, TEST_MODAL, { setErrors: errs => testErrors.value = errs })
+    } finally {
+        sending.value = false
+    }
+}
+
 async function submit() {
     const driverId = form.driver?.id
     if (!await validateForm(buildEmailSettingsSchema(driverId), form, setErrors)) return
@@ -157,6 +201,7 @@ async function submit() {
         }
         const res = await http.patch(`/settings/email`, payload)
         successHandler(res, COMPONENT)
+        savedEmail.value = form.email
     } catch (e) { errorHandler(e, COMPONENT, { setErrors }) }
     finally { saving.value = false }
 }

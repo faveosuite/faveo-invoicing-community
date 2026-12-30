@@ -4,8 +4,6 @@ namespace Tests\Unit\Backend\Http\Controllers\Front\Cart;
 
 use App\Jobs\SendEmail;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Payment\Plan;
 use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
@@ -82,7 +80,7 @@ class CartControllerTest extends DBTestCase
         $product = Product::factory()->create();
         $plan = Plan::factory()->create(['product' => $product->id, 'status' => 1]);
         // A priced plan: a plan with no price in the cart's currency is now refused (it priced at 0).
-        \App\Model\Payment\PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => getCurrencyForClient((string) $user->country)]);
+        PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => getCurrencyForClient((string) $user->country)]);
 
         $response = $this->postJson('my-cart/items', [
             'product_id' => $product->id,
@@ -116,12 +114,12 @@ class CartControllerTest extends DBTestCase
             'plan_id' => $plan->id,
         ]);
         $addResponse->assertStatus(200);
+
         $cartData = $addResponse->json('data');
 
         if (! empty($cartData['items'])) {
             $itemId = $cartData['items'][0]['id'];
             $this->deleteJson("my-cart/items/{$itemId}")->assertStatus(200);
-        } else {
         }
     }
 
@@ -167,6 +165,21 @@ class CartControllerTest extends DBTestCase
         $response->assertJson(['success' => true]);
     }
 
+    public function test_checkout_shows_who_the_invoice_is_made_out_to_with_names_not_codes(): void
+    {
+        $user = User::factory()->create(['first_name' => 'Asha', 'last_name' => 'Rao', 'company' => 'Acme', 'address' => '12 Beach Road', 'town' => 'Puducherry', 'state' => 'PY', 'zip' => '605001', 'country' => 'IN', 'gstin' => null]);
+        $this->actingAs($user);
+
+        $billing = $this->getJson('my-cart/checkout')->assertOk()->json('data.billing');
+
+        $this->assertSame('Asha Rao', $billing['name']);
+        $this->assertSame('Acme', $billing['company']);
+        $this->assertSame('12 Beach Road', $billing['address'][0]);
+        $this->assertSame('Puducherry, '.getStateByCode('IN', 'PY')['name'].', 605001', $billing['address'][1]);
+        $this->assertSame(getCountryByCode('IN'), $billing['address'][2]);
+        $this->assertNull($billing['gstin']);
+    }
+
     public function test_place_order_with_cart_item_returns_invoice(): void
     {
         // Covers lines 101-108: successful placeOrder with item in cart
@@ -190,12 +203,10 @@ class CartControllerTest extends DBTestCase
         $this->assertContains($response->status(), [200, 201, 400, 422, 500]);
     }
 
-    public function test_place_order_mails_the_invoice_once_per_new_invoice(): void
+    public function test_place_order_sends_no_invoice_email(): void
     {
         Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 1]);
-        $typeId = TemplateType::where('name', 'invoice_mail')->value('id');
-        TemplateType::whereKey($typeId)->update(['selected_template_id' => Template::where('type', $typeId)->value('id')]);
+        Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
         $user = User::factory()->create();
         $this->actingAs($user);
 
@@ -204,26 +215,7 @@ class CartControllerTest extends DBTestCase
         PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 100]);
         $this->postJson('my-cart/items', ['product_id' => $product->id, 'plan_id' => $plan->id, 'quantity' => 1]);
 
-        $first = $this->postJson('my-cart/place-order', ['gateway' => 'Stripe'])->assertOk();
-        // Re-checkout rebuilds the same pending invoice, so no second mail.
-        $second = $this->postJson('my-cart/place-order', ['gateway' => 'Stripe'])->assertOk();
-
-        $this->assertSame($first->json('data.invoice_id'), $second->json('data.invoice_id'));
-        Queue::assertPushed(SendEmail::class, 1);
-    }
-
-    public function test_place_order_sends_no_mail_when_email_sending_is_off(): void
-    {
-        Queue::fake();
-        Setting::where('id', 1)->update(['sending_status' => 0]);
-        $user = User::factory()->create();
-        $this->actingAs($user);
-
-        $product = Product::factory()->create(['require_domain' => 0]);
-        $plan = Plan::factory()->create(['product' => $product->id, 'status' => 1]);
-        PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => 100]);
-        $this->postJson('my-cart/items', ['product_id' => $product->id, 'plan_id' => $plan->id, 'quantity' => 1]);
-
+        // The customer is on the payment page; the order email follows the payment.
         $this->postJson('my-cart/place-order', ['gateway' => 'Stripe'])->assertOk();
 
         Queue::assertNotPushed(SendEmail::class);

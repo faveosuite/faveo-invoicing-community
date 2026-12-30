@@ -1,3 +1,6 @@
+# TODO: remove later. Jenkins runs our CI, so this Jenkinsfile guard may not be needed.
+# Before deleting the last workflow file, remove "GitHub Actions" from the repo's CodeQL
+# settings, or the "Analyze (actions)" check fails because it has nothing to scan.
 name: Protect File
 
 on: 

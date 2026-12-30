@@ -2184,6 +2184,10 @@ components:
           maxLength: 50
         script:
           type: string
+        allowed_domains:
+          type: string
+          description: Extra domains the script loads from, one per line or separated by commas. Domains written in the script are allowed automatically.
+          example: '*.hotjar.com'
         on_registration:
           type: integer
           enum: [0, 1]

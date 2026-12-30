@@ -10,11 +10,15 @@ use Illuminate\Support\InteractsWithTime;
 use Illuminate\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Process\Process;
 
+use function count;
+use function extension_loaded;
 use function Illuminate\Support\php_binary;
+use function in_array;
+use function is_int;
+use function is_null;
 use function Termwind\terminal;
 
 #[AsCommand(name: 'serve')]
@@ -23,11 +27,15 @@ class ServeCommand extends Command
     use InteractsWithTime;
 
     /**
-     * The console command name.
+     * The name and signature of the console command.
      *
      * @var string
      */
-    protected $name = 'serve';
+    protected $signature = 'serve
+                    {--host= : The host address to serve the application on}
+                    {--port= : The port to serve the application on}
+                    {--tries=10 : The max number of ports to attempt to serve from}
+                    {--no-reload : Do not reload the development server on .env file changes}';
 
     /**
      * The console command description.
@@ -87,25 +95,35 @@ class ServeCommand extends Command
         'LARAVEL_SAIL',
         'PATH',
         'PHP_IDE_CONFIG',
+        'PHP_INI_SCAN_DIR',
         'SYSTEMROOT',
         'XDEBUG_CONFIG',
         'XDEBUG_MODE',
         'XDEBUG_SESSION',
     ];
 
+    #[\Override]
+    protected function configureDefaults(): void
+    {
+        // The host and port default to whatever is configured via the environment, so
+        // they can't be expressed as static defaults in the signature above.
+        $this->getDefinition()->getOption('host')->setDefault(Env::get('SERVER_HOST', '127.0.0.1'));
+        $this->getDefinition()->getOption('port')->setDefault(Env::get('SERVER_PORT'));
+    }
+
     /** {@inheritdoc} */
     #[\Override]
-    protected function initialize(InputInterface $input, OutputInterface $output)
+    protected function initialize(InputInterface $input, OutputInterface $output): void
     {
         $this->phpServerWorkers = transform((int) env('PHP_CLI_SERVER_WORKERS', 1), function (int $workers) {
             if ($workers < 2) {
                 return false;
             }
 
-            if ($workers > 1 &&
+            if (! $this->canManageServerWorkers() &&
                 ! $this->option('no-reload') &&
                 ! (int) env('LARAVEL_SAIL', 0)) {
-                $this->components->warn('Unable to respect the `PHP_CLI_SERVER_WORKERS` environment variable without the `--no-reload` flag. Only creating a single server.');
+                $this->components->warn('Unable to respect the `PHP_CLI_SERVER_WORKERS` environment variable without the `pcntl` and `posix` extensions or the `--no-reload` flag. Only creating a single server.');
 
                 return false;
             }
@@ -133,7 +151,7 @@ class ServeCommand extends Command
 
         $environmentLastModified = $hasEnvironment
             ? filemtime($environmentFile)
-            : now()->addDays(30)->getTimestamp();
+            : Carbon::now()->addDays(30)->getTimestamp();
 
         $process = $this->startProcess($hasEnvironment);
 
@@ -151,7 +169,7 @@ class ServeCommand extends Command
 
                 $this->components->info('Environment modified. Restarting server...');
 
-                $process->stop(5);
+                $this->stopProcess($process, 5);
 
                 $this->serverRunningHasBeenDisplayed = false;
 
@@ -185,12 +203,12 @@ class ServeCommand extends Command
                 return [$key => $value];
             }
 
-            return in_array($key, static::$passthroughVariables) ? [$key => $value] : [$key => false];
+            return $this->shouldPassThroughEnvironmentVariable($key) ? [$key => $value] : [$key => false];
         })->merge(['PHP_CLI_SERVER_WORKERS' => $this->phpServerWorkers])->all());
 
-        $this->trap(fn () => [SIGTERM, SIGINT, SIGHUP, SIGUSR1, SIGUSR2, SIGQUIT], function ($signal) use ($process) {
+        $this->trap(fn (): array => [SIGTERM, SIGINT, SIGHUP, SIGUSR1, SIGUSR2, SIGQUIT], function ($signal) use ($process): never {
             if ($process->isRunning()) {
-                $process->stop(10, $signal);
+                $this->stopProcess($process, 10, $signal);
             }
 
             exit;
@@ -199,6 +217,50 @@ class ServeCommand extends Command
         $process->start($this->handleProcessOutput());
 
         return $process;
+    }
+
+    /**
+     * Stop the given server process along with any PHP CLI server workers it has forked.
+     *
+     * @param  float  $timeout
+     * @param  int|null  $signal
+     * @return void
+     */
+    protected function stopProcess(Process $process, $timeout = 10, $signal = null)
+    {
+        $processGroup = $this->runsInProcessGroup() ? $process->getPid() : null;
+
+        if (! is_null($processGroup)) {
+            @posix_kill(-$processGroup, $signal ?? SIGTERM);
+        }
+
+        $process->stop($timeout, $signal);
+
+        if (! is_null($processGroup)) {
+            @posix_kill(-$processGroup, SIGKILL);
+        }
+    }
+
+    /**
+     * Determine if the PHP CLI server workers can be stopped along with the server process.
+     *
+     * @return bool
+     */
+    protected function canManageServerWorkers()
+    {
+        return ! windows_os()
+            && extension_loaded('pcntl')
+            && extension_loaded('posix');
+    }
+
+    /**
+     * Determine if the server process should run in its own process group.
+     *
+     * @return bool
+     */
+    protected function runsInProcessGroup()
+    {
+        return is_int($this->phpServerWorkers) && $this->canManageServerWorkers();
     }
 
     /**
@@ -212,11 +274,23 @@ class ServeCommand extends Command
             ? base_path('server.php')
             : __DIR__.'/../resources/server.php';
 
-        return [
+        $command = [
             php_binary(),
             '-S',
             $this->host().':'.$this->port(),
             $server,
+        ];
+
+        if (! $this->runsInProcessGroup()) {
+            return $command;
+        }
+
+        return [
+            php_binary(),
+            '-r',
+            'posix_setpgid(0, 0); pcntl_exec($argv[1], array_slice($argv, 2)); exit(1);',
+            '--',
+            ...$command,
         ];
     }
 
@@ -235,7 +309,7 @@ class ServeCommand extends Command
     /**
      * Get the port for the command.
      *
-     * @return string
+     * @return int
      */
     protected function port()
     {
@@ -257,7 +331,7 @@ class ServeCommand extends Command
      */
     protected function getHostAndPort()
     {
-        if (preg_match('/(\[.*\]):?([0-9]+)?/', $this->input->getOption('host'), $matches) !== false) {
+        if (preg_match('/(\[.*\]):?([0-9]+)?/', $this->input->getOption('host'), $matches) === 1) {
             return [
                 $matches[1] ?? $this->input->getOption('host'),
                 $matches[2] ?? null,
@@ -284,13 +358,28 @@ class ServeCommand extends Command
     }
 
     /**
+     * Determine if the environment variable should be passed to the PHP server process.
+     *
+     * @param  string  $key
+     * @return bool
+     */
+    protected function shouldPassThroughEnvironmentVariable($key)
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return in_array(strtoupper($key), array_map(strtoupper(...), static::$passthroughVariables), true);
+        }
+
+        return in_array($key, static::$passthroughVariables, true);
+    }
+
+    /**
      * Returns a "callable" to handle the process output.
      *
      * @return callable(string, string): void
      */
     protected function handleProcessOutput()
     {
-        return function ($type, $buffer) {
+        return function ($type, $buffer): void {
             $this->outputBuffer .= $buffer;
 
             $this->flushOutputBuffer();
@@ -311,7 +400,7 @@ class ServeCommand extends Command
         $lines
             ->map(fn ($line) => trim($line))
             ->filter()
-            ->each(function ($line) {
+            ->each(function ($line): void {
                 if ((new Stringable($line))->contains('Development Server (http')) {
                     if ($this->serverRunningHasBeenDisplayed === false) {
                         $this->serverRunningHasBeenDisplayed = true;
@@ -408,6 +497,8 @@ class ServeCommand extends Command
      *
      * @param  string  $line
      * @return int
+     *
+     * @throws \InvalidArgumentException
      */
     public static function getRequestPortFromLine($line)
     {
@@ -418,20 +509,5 @@ class ServeCommand extends Command
         }
 
         return (int) $matches[2];
-    }
-
-    /**
-     * Get the console command options.
-     *
-     * @return array
-     */
-    protected function getOptions()
-    {
-        return [
-            ['host', null, InputOption::VALUE_OPTIONAL, 'The host address to serve the application on', Env::get('SERVER_HOST', '127.0.0.1')],
-            ['port', null, InputOption::VALUE_OPTIONAL, 'The port to serve the application on', Env::get('SERVER_PORT')],
-            ['tries', null, InputOption::VALUE_OPTIONAL, 'The max number of ports to attempt to serve from', 10],
-            ['no-reload', null, InputOption::VALUE_NONE, 'Do not reload the development server on .env file changes'],
-        ];
     }
 }

@@ -11,9 +11,9 @@ class ValidatePathEncoding
     /**
      * Validate that the incoming request has a valid UTF-8 encoded path.
      *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \Closure  $next
      * @return \Symfony\Component\HttpFoundation\Response
+     *
+     * @throws \Illuminate\Http\Exceptions\MalformedUrlException
      */
     public function handle(Request $request, Closure $next)
     {

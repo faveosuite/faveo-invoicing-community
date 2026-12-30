@@ -84,6 +84,7 @@ class BaseDealProduct implements ModelInterface, ArrayAccess, JsonSerializable
         'item_price' => 'float',
         'tax_method' => 'string',
         'is_enabled' => 'bool',
+        'custom_fields' => 'array<string,object>',
         'billing_frequency' => '\Pipedrive\versions\v2\Model\BillingFrequency',
         'billing_frequency_cycles' => 'int',
         'billing_start_date' => '\DateTime'
@@ -115,6 +116,7 @@ class BaseDealProduct implements ModelInterface, ArrayAccess, JsonSerializable
         'item_price' => null,
         'tax_method' => null,
         'is_enabled' => null,
+        'custom_fields' => null,
         'billing_frequency' => null,
         'billing_frequency_cycles' => null,
         'billing_start_date' => 'date'
@@ -169,6 +171,7 @@ class BaseDealProduct implements ModelInterface, ArrayAccess, JsonSerializable
         'item_price' => 'item_price',
         'tax_method' => 'tax_method',
         'is_enabled' => 'is_enabled',
+        'custom_fields' => 'custom_fields',
         'billing_frequency' => 'billing_frequency',
         'billing_frequency_cycles' => 'billing_frequency_cycles',
         'billing_start_date' => 'billing_start_date'
@@ -198,6 +201,7 @@ class BaseDealProduct implements ModelInterface, ArrayAccess, JsonSerializable
         'item_price' => 'setItemPrice',
         'tax_method' => 'setTaxMethod',
         'is_enabled' => 'setIsEnabled',
+        'custom_fields' => 'setCustomFields',
         'billing_frequency' => 'setBillingFrequency',
         'billing_frequency_cycles' => 'setBillingFrequencyCycles',
         'billing_start_date' => 'setBillingStartDate'
@@ -227,6 +231,7 @@ class BaseDealProduct implements ModelInterface, ArrayAccess, JsonSerializable
         'item_price' => 'getItemPrice',
         'tax_method' => 'getTaxMethod',
         'is_enabled' => 'getIsEnabled',
+        'custom_fields' => 'getCustomFields',
         'billing_frequency' => 'getBillingFrequency',
         'billing_frequency_cycles' => 'getBillingFrequencyCycles',
         'billing_start_date' => 'getBillingStartDate'
@@ -353,6 +358,7 @@ class BaseDealProduct implements ModelInterface, ArrayAccess, JsonSerializable
         $this->container['item_price'] = $data['item_price'] ?? null;
         $this->container['tax_method'] = $data['tax_method'] ?? null;
         $this->container['is_enabled'] = $data['is_enabled'] ?? true;
+        $this->container['custom_fields'] = $data['custom_fields'] ?? null;
         $this->container['billing_frequency'] = $data['billing_frequency'] ?? null;
         $this->container['billing_frequency_cycles'] = $data['billing_frequency_cycles'] ?? null;
         $this->container['billing_start_date'] = $data['billing_start_date'] ?? null;
@@ -850,6 +856,30 @@ class BaseDealProduct implements ModelInterface, ArrayAccess, JsonSerializable
     public function setIsEnabled($is_enabled): self
     {
         $this->container['is_enabled'] = $is_enabled;
+
+        return $this;
+    }
+
+    /**
+     * Gets custom_fields
+     *
+     * @return array<string,object>|null
+     */
+    public function getCustomFields()
+    {
+        return $this->container['custom_fields'];
+    }
+
+    /**
+     * Sets custom_fields
+     *
+     * @param array<string,object>|null $custom_fields An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to `null`. For multi-option fields (field type `set`), use `null` to clear the selection — sending an empty array `[]` is not supported and will result in a validation error.
+     *
+     * @return self
+     */
+    public function setCustomFields($custom_fields): self
+    {
+        $this->container['custom_fields'] = $custom_fields;
 
         return $this;
     }

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Larastan\Larastan\Properties;
 
+use Composer\InstalledVersions;
+use OutOfBoundsException;
+use PHPStan\DependencyInjection\AutowiredParameter;
+use PHPStan\DependencyInjection\AutowiredService;
 use SplFileInfo;
 
 use function array_filter;
@@ -30,13 +34,20 @@ use function unserialize;
 
 use const LOCK_EX;
 use const LOCK_UN;
+use const PHP_VERSION;
 
+#[AutowiredService]
 final class MigrationCache
 {
     private const CACHE_PREFIX = 'larastan_migrations_';
 
+    /** Bump when the serialized shape of SchemaTable/SchemaColumn or the aggregation logic changes. */
+    private const CACHE_FORMAT_VERSION = '1';
+
     public function __construct(
+        #[AutowiredParameter(ref: '%tmpDir%')]
         private string $cacheDirectory,
+        #[AutowiredParameter(ref: '%enableMigrationCache%')]
         private bool $enabled = false,
     ) {
     }
@@ -58,17 +69,20 @@ final class MigrationCache
         $cachePath   = $this->getCachePath($fingerprint);
 
         $cached = file_exists($cachePath) ? $this->readFromCache($cachePath) : null;
+
         if ($cached !== null) {
             return $cached;
         }
 
         $lockHandle = $this->acquireExclusiveLock();
+
         if ($lockHandle === false) {
             return $callback();
         }
 
         try {
             $cached = file_exists($cachePath) ? $this->readFromCache($cachePath) : null;
+
             if ($cached !== null) {
                 return $cached;
             }
@@ -129,7 +143,22 @@ final class MigrationCache
 
         sort($metadata);
 
-        return hash('xxh128', implode('|', $metadata));
+        return hash('xxh128', implode('|', [
+            self::CACHE_FORMAT_VERSION,
+            PHP_VERSION,
+            self::larastanVersion(),
+            ...$metadata,
+        ]));
+    }
+
+    private static function larastanVersion(): string
+    {
+        try {
+            return (InstalledVersions::getVersion('larastan/larastan') ?? 'unknown')
+                . '@' . (InstalledVersions::getReference('larastan/larastan') ?? 'unknown');
+        } catch (OutOfBoundsException) {
+            return 'unknown';
+        }
     }
 
     private function getCachePath(string $fingerprint): string

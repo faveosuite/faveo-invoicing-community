@@ -14,6 +14,11 @@ use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Traits\ForwardsCalls;
 use Illuminate\Support\Traits\Macroable;
 
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_null;
+
 /**
  * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
  * @template TDeclaringModel of \Illuminate\Database\Eloquent\Model
@@ -63,6 +68,13 @@ abstract class Relation implements BuilderContract
     protected static $constraints = true;
 
     /**
+     * Indicates whether constraints should be enabled for nested relation attributes.
+     *
+     * @var bool
+     */
+    protected static $constraintsForNestedRelations = false;
+
+    /**
      * An array to map morph names to their class names in the database.
      *
      * @var array<string, class-string<\Illuminate\Database\Eloquent\Model>>
@@ -108,9 +120,38 @@ abstract class Relation implements BuilderContract
      */
     public static function noConstraints(Closure $callback)
     {
+        return static::withoutConstraints($callback, false);
+    }
+
+    /**
+     * Run a callback without constraints while preserving them for nested relation attributes.
+     *
+     * @template TReturn of mixed
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function noConstraintsForRelation(Closure $callback)
+    {
+        return static::withoutConstraints($callback, true);
+    }
+
+    /**
+     * Run a callback with the configured relation constraints.
+     *
+     * @template TReturn of mixed
+     *
+     * @param  Closure(): TReturn  $callback
+     * @param  bool  $constraintsForNestedRelations
+     * @return TReturn
+     */
+    protected static function withoutConstraints(Closure $callback, $constraintsForNestedRelations)
+    {
         $previous = static::$constraints;
+        $previousConstraintsForNestedRelations = static::$constraintsForNestedRelations;
 
         static::$constraints = false;
+        static::$constraintsForNestedRelations = $constraintsForNestedRelations;
 
         // When resetting the relation where clause, we want to shift the first element
         // off of the bindings, leaving only the constraints that the developers put
@@ -119,7 +160,44 @@ abstract class Relation implements BuilderContract
             return $callback();
         } finally {
             static::$constraints = $previous;
+            static::$constraintsForNestedRelations = $previousConstraintsForNestedRelations;
         }
+    }
+
+    /**
+     * Run a callback with constraints enabled on the relation.
+     *
+     * @template TReturn of mixed
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function withConstraints(Closure $callback)
+    {
+        $previous = static::$constraints;
+
+        static::$constraints = true;
+
+        try {
+            return $callback();
+        } finally {
+            static::$constraints = $previous;
+        }
+    }
+
+    /**
+     * Run a callback with constraints when resolving a nested relation attribute.
+     *
+     * @template TReturn of mixed
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function withConstraintsForNestedRelation(Closure $callback)
+    {
+        return static::$constraintsForNestedRelations
+            ? static::withConstraints($callback)
+            : $callback();
     }
 
     /**
@@ -191,7 +269,7 @@ abstract class Relation implements BuilderContract
         $count = $result->count();
 
         if ($count === 0) {
-            throw (new ModelNotFoundException)->setModel(get_class($this->related));
+            throw (new ModelNotFoundException)->setModel($this->related::class);
         }
 
         if ($count > 1) {
@@ -231,7 +309,6 @@ abstract class Relation implements BuilderContract
     /**
      * Run a raw update against the base query.
      *
-     * @param  array  $attributes
      * @return int
      */
     public function rawUpdate(array $attributes = [])
@@ -290,9 +367,17 @@ abstract class Relation implements BuilderContract
      */
     protected function getKeys(array $models, $key = null)
     {
-        return (new BaseCollection($models))->map(function ($value) use ($key) {
+        $keys = (new BaseCollection($models))->map(function ($value) use ($key) {
             return $key ? $value->getAttribute($key) : $value->getKey();
-        })->values()->unique(null, true)->sort()->all();
+        })->values();
+
+        if (array_all($keys->all(), fn ($key) => is_int($key))) {
+            $keys = new BaseCollection(array_unique($keys->all(), SORT_STRING));
+        } else {
+            $keys = $keys->unique(null, true);
+        }
+
+        return $keys->sort()->all();
     }
 
     /**
@@ -366,6 +451,16 @@ abstract class Relation implements BuilderContract
     }
 
     /**
+     * Get the class name of the related model.
+     *
+     * @return class-string<TRelatedModel>
+     */
+    public function getRelatedClass()
+    {
+        return $this->related::class;
+    }
+
+    /**
      * Get the name of the "created at" column.
      *
      * @return string
@@ -398,9 +493,6 @@ abstract class Relation implements BuilderContract
     /**
      * Add a whereIn eager constraint for the given set of model keys to be loaded.
      *
-     * @param  string  $whereIn
-     * @param  string  $key
-     * @param  array  $modelKeys
      * @param  \Illuminate\Database\Eloquent\Builder<TRelatedModel>|null  $query
      * @return void
      */
@@ -416,7 +508,6 @@ abstract class Relation implements BuilderContract
     /**
      * Get the name of the "where in" method for eager loading.
      *
-     * @param  \Illuminate\Database\Eloquent\Model  $model
      * @param  string  $key
      * @return string
      */
@@ -503,11 +594,15 @@ abstract class Relation implements BuilderContract
     /**
      * Get the model associated with a custom polymorphic type.
      *
-     * @param  string  $alias
+     * @param  string|int|null  $alias
      * @return class-string<\Illuminate\Database\Eloquent\Model>|null
      */
     public static function getMorphedModel($alias)
     {
+        if (is_null($alias)) {
+            return null;
+        }
+
         return static::$morphMap[$alias] ?? null;
     }
 
@@ -520,6 +615,31 @@ abstract class Relation implements BuilderContract
     public static function getMorphAlias(string $className)
     {
         return array_search($className, static::$morphMap, strict: true) ?: $className;
+    }
+
+    /**
+     * Apply query-time casts to the relationship.
+     *
+     * @param  array  $casts
+     * @return $this
+     */
+    public function withCasts($casts)
+    {
+        $this->query->withCasts($casts);
+
+        $this->related = $this->query->getModel();
+
+        return $this;
+    }
+
+    /**
+     * Clone the relationship.
+     *
+     * @return static
+     */
+    public function clone()
+    {
+        return clone $this;
     }
 
     /**
@@ -540,8 +660,6 @@ abstract class Relation implements BuilderContract
 
     /**
      * Force a clone of the underlying query builder when cloning.
-     *
-     * @return void
      */
     public function __clone()
     {

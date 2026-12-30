@@ -12,6 +12,7 @@ use App\Model\Product\Product;
 use DB;
 use Exception;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,9 +49,6 @@ class PromotionController extends BasePromotionController
 
     public function __construct()
     {
-        $this->middleware('auth');
-        $this->middleware('admin');
-
         $promotion = new Promotion;
         $this->promotion = $promotion;
 
@@ -133,10 +131,35 @@ class PromotionController extends BasePromotionController
                         });
                 });
             })
+            ->when($request->filled('type'), fn ($q) => $q->where('promotions.type', $request->input('type')))
+            ->when($request->filled('product_id'), fn ($q) => $q->whereHas('relation', fn ($r) => $r->where('product_id', $request->input('product_id'))))
+            ->when($request->filled('state'), fn ($q) => $this->inState($q, (string) $request->input('state')))
             ->orderBy($sortBy, $sortOrder)
             ->paginate($limit);
 
+        $promotions->getCollection()->each(fn (Promotion $promotion) => $promotion->setAttribute('state', $promotion->state()));
+
         return successResponse('', $promotions);
+    }
+
+    /**
+     * Promotion::state() as a query. An expiry before 1000-01-01 is the old "no expiry" zero date.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Promotion>  $query
+     */
+    private function inState(\Illuminate\Database\Eloquent\Builder $query, string $state): void
+    {
+        $now = Date::now();
+
+        if ($state === 'expired') {
+            $query->where('expiry', '>', '1000-01-01')->where('expiry', '<', $now);
+
+            return;
+        }
+
+        $query->where(fn ($q) => $q->whereNull('expiry')->orWhere('expiry', '<', '1000-01-01')->orWhere('expiry', '>=', $now))
+            ->when($state === 'upcoming', fn ($q) => $q->where('start', '>', $now))
+            ->when($state === 'active', fn ($q) => $q->where(fn ($s) => $s->whereNull('start')->orWhere('start', '<=', $now)));
     }
 
     public function getPromotion(mixed $promotionId, Request $request): JsonResponse
@@ -151,7 +174,7 @@ class PromotionController extends BasePromotionController
                 ->findOrFail($promotionId);
 
             return successResponse('', $promotion);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -176,6 +199,7 @@ class PromotionController extends BasePromotionController
                 'value' => $request->input('type') == 2
                     ? intval($request->input('value'))
                     : intval($request->input('value')).'%',
+                'currency' => $request->input('type') == 2 ? $request->input('currency') : null,
                 'uses' => $request->input('uses'),
                 'start' => $start,
                 'expiry' => $expiry,
@@ -214,6 +238,7 @@ class PromotionController extends BasePromotionController
                 'value' => $request->input('type') == 1
                     ? intval($request->input('value')).'%'
                     : intval($request->input('value')),
+                'currency' => $request->input('type') == 2 ? $request->input('currency') : null,
                 'uses' => $request->input('uses'),
                 'start' => $start,
                 'expiry' => $expiry,

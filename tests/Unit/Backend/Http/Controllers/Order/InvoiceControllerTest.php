@@ -4,7 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Order;
 
+use App\Http\Controllers\Order\InvoiceController;
+use App\Http\Middleware\Install;
+use App\Model\Common\Setting;
 use App\Model\Order\Invoice;
+use App\Model\Order\InvoiceItem;
+use App\Model\Order\InvoiceTaxLine;
+use App\Model\Order\Order;
+use App\Model\Payment\Plan;
+use App\Model\Payment\PlanPrice;
+use App\Model\Product\Product;
+use App\Services\EntitlementService;
+use App\Services\Payment\PostPaymentService;
+use App\User;
+use Illuminate\Support\Facades\Http;
 use Tests\DBTestCase;
 
 class InvoiceControllerTest extends DBTestCase
@@ -12,7 +25,7 @@ class InvoiceControllerTest extends DBTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\App\Http\Middleware\Install::class);
+        $this->withoutMiddleware(Install::class);
     }
 
     // =========================================================================
@@ -123,6 +136,7 @@ class InvoiceControllerTest extends DBTestCase
         $response = $this->postJson('/generate/invoice', []);
 
         $response->assertStatus(412);
+
         $errors = $response->json('message');
 
         // All required fields must appear in errors
@@ -154,6 +168,20 @@ class InvoiceControllerTest extends DBTestCase
 
         $response->assertStatus(412);
         $this->assertArrayHasKey('date', $response->json('message'));
+    }
+
+    public function test_generate_invoice_requires_a_plan_of_the_chosen_product(): void
+    {
+        // Without a plan the order has nothing to build its license from, so it is refused.
+        $this->getLoggedInUser('admin');
+        $product = Product::factory()->create();
+        $otherPlan = Plan::factory()->create(['product' => Product::factory()->create()->id]);
+        $base = ['user' => 1, 'date' => '2025-01-15', 'price' => 99.99, 'product' => $product->id];
+
+        $this->postJson('/generate/invoice', $base)
+            ->assertStatus(412)->assertJsonPath('message.plan', 'Choose a plan.');
+        $this->postJson('/generate/invoice', $base + ['plan' => $otherPlan->id])
+            ->assertStatus(412)->assertJsonPath('message.plan', "This plan isn't available for the selected product.");
     }
 
     // =========================================================================
@@ -310,7 +338,7 @@ class InvoiceControllerTest extends DBTestCase
     public function test_new_payment_with_valid_clientid_returns_200(): void
     {
         $this->getLoggedInUser('admin');
-        $client = \App\User::factory()->create(['role' => 'user', 'email' => 'newpay-'.uniqid().'@test.local']);
+        $client = User::factory()->create(['role' => 'user', 'email' => 'newpay-'.uniqid().'@test.local']);
         $response = $this->getJson("/newPayment/receive?clientid={$client->id}");
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
@@ -332,8 +360,8 @@ class InvoiceControllerTest extends DBTestCase
     public function test_get_invoice_returns_structured_data_for_existing(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'inv-detail-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $user->id, 'status' => 'pending']);
+        $user = User::factory()->create(['email' => 'inv-detail-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'status' => 'pending']);
 
         $response = $this->getJson('/invoice/'.$invoice->id);
 
@@ -344,6 +372,99 @@ class InvoiceControllerTest extends DBTestCase
             $data = $response->json('data');
             $this->assertArrayHasKey('invoice', $data);
         }
+    }
+
+    public function test_invoice_lines_carry_their_plan_name(): void
+    {
+        $this->getLoggedInUser('admin');
+        $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'status' => 'pending']);
+        $plan = Plan::factory()->create(['name' => 'Yearly plan', 'product' => Product::factory()->create()->id]);
+        $line = ['product_name' => 'Helpdesk', 'regular_price' => 10, 'quantity' => 1, 'subtotal' => 10, 'tax_name' => 'null', 'tax_percentage' => 0];
+        $invoice->invoiceItem()->create([...$line, 'plan_id' => $plan->id]);
+        $invoice->invoiceItem()->create($line); // an add-on line has no plan
+
+        $items = $this->getJson('/invoice/'.$invoice->id)->assertOk()->json('data.items');
+
+        $this->assertSame(['id' => $plan->id, 'name' => 'Yearly plan'], $items[0]['plan']);
+        $this->assertNull($items[1]['plan']);
+    }
+
+    /** A plan including $included agents ('5', '0'), selling Agents (3) and Storage (2) in INR and USD. */
+    private function planWithExtras(Product $product, string $included): Plan
+    {
+        $plan = Plan::factory()->create(['product' => $product->id, 'days' => 30]);
+        $agents = EntitlementService::agents();
+        $storage = \App\Model\Product\Entitlement::firstOrCreate(['code' => 'storage'], ['label' => 'Storage', 'type' => 'number', 'is_active' => true]);
+        $plan->entitlements()->attach($agents->id, ['value' => $included]);
+        foreach (['INR', 'USD'] as $currency) {
+            PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => $currency, 'add_price' => 100, 'renew_price' => 100]);
+            $agents->prices()->create(['plan_id' => $plan->id, 'currency' => $currency, 'unit_price' => 3, 'renew_price' => 4]);
+            $storage->prices()->create(['plan_id' => $plan->id, 'currency' => $currency, 'unit_price' => 2]);
+        }
+
+        return $plan;
+    }
+
+    public function test_plan_details_list_the_extras_the_plan_sells(): void
+    {
+        $this->getLoggedInUser('admin');
+        $client = User::factory()->create();
+        $product = Product::factory()->create();
+        $plan = $this->planWithExtras($product, '0');
+
+        $extras = collect($this->postJson('/get-price', ['product' => $product->id, 'plan' => (string) $plan->id, 'user' => $client->id])
+            ->assertOk()->json('data.extras'));
+
+        $agents = $extras->firstWhere('entitlement_id', EntitlementService::agents()->id);
+        $this->assertSame([0, 1, 1], [$agents['included'], $agents['min'], $agents['quantity']]); // every agent paid: at least one
+        $this->assertEquals(3, $agents['unit_price']);
+        $this->assertNotNull($extras->firstWhere('label', 'Storage'));
+    }
+
+    public function test_admin_invoice_extras_go_on_the_invoice_line(): void
+    {
+        $this->getLoggedInUser('admin');
+        $client = User::factory()->create();
+        $product = Product::factory()->create();
+        $plan = $this->planWithExtras($product, '5');
+        $agents = EntitlementService::agents();
+        $storage = \App\Model\Product\Entitlement::where('code', 'storage')->firstOrFail();
+        $line = fn () => InvoiceItem::whereHas('invoice', fn ($q) => $q->where('user_id', $client->id))->latest('id')->firstOrFail();
+
+        $this->postJson('/generate/invoice', ['user' => $client->id, 'date' => now()->toDateString(), 'product' => $product->id,
+            'plan' => $plan->id, 'price' => 100, 'extras' => [$agents->id => 2, $storage->id => 3]])->assertStatus(200);
+
+        $item = $line();
+        $this->assertSame(7, (int) $item->agents); // 5 included + 2: the license code's count
+        $extras = collect($item->extras)->keyBy('entitlement_id');
+        $this->assertSame(2, $extras[$agents->id]['quantity']);
+        $this->assertEquals(4, $extras[$agents->id]['renew_price']);
+        $this->assertSame(3, $extras[$storage->id]['quantity']);
+
+        // A plan including no agents still gets one, never 0000 (unlimited).
+        $this->postJson('/generate/invoice', ['user' => $client->id, 'date' => now()->toDateString(), 'product' => $product->id,
+            'plan' => $this->planWithExtras($product, '0')->id, 'price' => 100])->assertStatus(200);
+        $this->assertSame(1, (int) $line()->agents);
+        $this->assertSame(1, collect($line()->extras)->firstWhere('entitlement_id', $agents->id)['quantity']);
+    }
+
+    public function test_admin_invoice_is_refused_when_a_plan_including_no_agents_cannot_sell_one(): void
+    {
+        // No Agents price in the customer's currency: the line would carry 0 agents, a 0000 (unlimited) license.
+        $this->getLoggedInUser('admin');
+        $client = User::factory()->create();
+        $product = Product::factory()->create();
+        $plan = Plan::factory()->create(['product' => $product->id, 'days' => 30]);
+        $plan->entitlements()->attach(EntitlementService::agents()->id, ['value' => '0']);
+        foreach (['INR', 'USD'] as $currency) {
+            PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => $currency, 'add_price' => 100, 'renew_price' => 100]);
+        }
+        EntitlementService::agents()->prices()->create(['plan_id' => $plan->id, 'currency' => 'EUR', 'unit_price' => 3]);
+
+        $this->postJson('/generate/invoice', ['user' => $client->id, 'date' => now()->toDateString(), 'product' => $product->id,
+            'plan' => $plan->id, 'price' => 100])
+            ->assertStatus(400)->assertJsonPath('message.0', __('message.entitlement_agents_price_required'));
+        $this->assertFalse(\App\Model\Order\Invoice::where('user_id', $client->id)->exists());
     }
 
     // =========================================================================
@@ -372,8 +493,8 @@ class InvoiceControllerTest extends DBTestCase
     public function test_pdf_with_existing_invoice_returns_response(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'pdf-test-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $user->id]);
+        $user = User::factory()->create(['email' => 'pdf-test-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id]);
 
         $response = $this->getJson('/pdf?id='.$invoice->id);
         // May succeed or fail depending on PDF generator config
@@ -390,13 +511,13 @@ class InvoiceControllerTest extends DBTestCase
      */
     public function test_invoice_item_order_link_resolves_to_its_own_order(): void
     {
-        $user = \App\User::factory()->create(['email' => 'pdf-multi-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $user->id]);
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'PPSvc '.uniqid()]);
+        $user = User::factory()->create(['email' => 'pdf-multi-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id]);
+        $product = Product::first() ?? Product::create(['name' => 'PPSvc '.uniqid()]);
 
         $links = [];
         foreach (range(1, 2) as $i) {
-            $item = \App\Model\Order\InvoiceItem::create([
+            $item = InvoiceItem::create([
                 'invoice_id' => $invoice->id,
                 'product_id' => $product->id,
                 'product_name' => 'Product '.$i,
@@ -404,7 +525,7 @@ class InvoiceControllerTest extends DBTestCase
                 'quantity' => 1,
                 'subtotal' => 50,
             ]);
-            $order = \App\Model\Order\Order::create([
+            $order = Order::create([
                 'client' => $user->id,
                 'product' => $product->id,
                 'order_status' => 'executed',
@@ -441,8 +562,8 @@ class InvoiceControllerTest extends DBTestCase
     public function test_get_invoice_data_for_existing(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'inv-detail-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $user->id]);
+        $user = User::factory()->create(['email' => 'inv-detail-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id]);
 
         $response = $this->getJson('/invoice/'.$invoice->id);
 
@@ -488,8 +609,8 @@ class InvoiceControllerTest extends DBTestCase
     public function test_delete_bulk_invoices_deletes_specified_invoices(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'del-bulk-inv-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $user->id, 'status' => 'pending']);
+        $user = User::factory()->create(['email' => 'del-bulk-inv-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'status' => 'pending']);
 
         $response = $this->deleteJson('/invoices', ['invoice_ids' => [$invoice->id]]);
 
@@ -507,7 +628,7 @@ class InvoiceControllerTest extends DBTestCase
     {
         $this->getLoggedInUser('admin');
 
-        $controller = new \App\Http\Controllers\Order\InvoiceController;
+        $controller = new InvoiceController;
         $controller->setDomain('1', 'test.example.com');
 
         $this->assertEquals('test.example.com', session('domain1'));
@@ -518,7 +639,7 @@ class InvoiceControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
 
         session(['domain2' => 'old.domain.com']);
-        $controller = new \App\Http\Controllers\Order\InvoiceController;
+        $controller = new InvoiceController;
         $controller->setDomain('2', 'new.domain.com');
 
         $this->assertEquals('new.domain.com', session('domain2'));
@@ -555,15 +676,15 @@ class InvoiceControllerTest extends DBTestCase
     public function test_calculate_invoice_returns_array_with_expected_keys(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'calc-inv-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $user = User::factory()->create(['email' => 'calc-inv-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $user->id,
             'grand_total' => 200.0,
             'currency' => 'USD',
             'status' => 'pending',
         ]);
 
-        $result = \App\Http\Controllers\Order\InvoiceController::calculateInvoice($invoice->id);
+        $result = InvoiceController::calculateInvoice($invoice->id);
 
         $this->assertIsArray($result);
         $this->assertArrayHasKey('subtotal', $result);
@@ -577,8 +698,8 @@ class InvoiceControllerTest extends DBTestCase
     public function test_calculate_invoice_with_format_currency_returns_strings(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'calc-fmt-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $user = User::factory()->create(['email' => 'calc-fmt-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $user->id,
             'grand_total' => 150.0,
             'currency' => 'USD',
@@ -586,7 +707,7 @@ class InvoiceControllerTest extends DBTestCase
             'discount' => 10.0,
         ]);
 
-        $result = \App\Http\Controllers\Order\InvoiceController::calculateInvoice($invoice->id, formatCurrency: true);
+        $result = InvoiceController::calculateInvoice($invoice->id, formatCurrency: true);
 
         $this->assertIsArray($result);
         // When formatCurrency = true, total is formatted as string
@@ -597,15 +718,15 @@ class InvoiceControllerTest extends DBTestCase
     public function test_calculate_invoice_without_format_currency_returns_numerics(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'calc-num-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $user = User::factory()->create(['email' => 'calc-num-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $user->id,
             'grand_total' => 300.0,
             'currency' => 'USD',
             'status' => 'pending',
         ]);
 
-        $result = \App\Http\Controllers\Order\InvoiceController::calculateInvoice($invoice->id, formatCurrency: false);
+        $result = InvoiceController::calculateInvoice($invoice->id, formatCurrency: false);
 
         $this->assertIsFloat($result['total']);
         $this->assertIsFloat($result['processing_fee']);
@@ -620,21 +741,21 @@ class InvoiceControllerTest extends DBTestCase
     public function test_calculate_invoice_fee_is_only_what_the_gateway_charged(): void
     {
         $this->getLoggedInUser('admin');
-        $user = \App\User::factory()->create(['email' => 'calc-fee-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $user = User::factory()->create(['email' => 'calc-fee-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $user->id, 'grand_total' => 81310.31, 'currency' => 'INR',
             'status' => 'success', 'processing_fee' => '2%', 'discount' => 0,
         ]);
-        $item = \App\Model\Order\InvoiceItem::create([
+        $item = InvoiceItem::create([
             'invoice_id' => $invoice->id, 'product_name' => 'Fee item',
             'regular_price' => 68504, 'quantity' => 1, 'subtotal' => 68504,
         ]);
         foreach (['UGST', 'SGST'] as $label) {
-            \App\Model\Order\InvoiceTaxLine::create(['invoice_id' => $invoice->id, 'invoice_item_id' => $item->id,
+            InvoiceTaxLine::create(['invoice_id' => $invoice->id, 'invoice_item_id' => $item->id,
                 'label' => $label, 'rate' => 9, 'compound' => false, 'amount' => 6165.36]);
         }
 
-        $result = \App\Http\Controllers\Order\InvoiceController::calculateInvoice($invoice->id);
+        $result = InvoiceController::calculateInvoice($invoice->id);
 
         $this->assertSame(475.59, $result['processing_fee']);
         $this->assertSame('Subtotal', $result['subtotal_label']);
@@ -650,12 +771,12 @@ class InvoiceControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
 
         // Ensure at least one Setting row exists
-        if (! \App\Model\Common\Setting::find(1)) {
-            \App\Model\Common\Setting::factory()->create(['id' => 1]);
+        if (! Setting::find(1)) {
+            Setting::factory()->create(['id' => 1]);
         }
 
-        $user = \App\User::factory()->create(['email' => 'inv-setting-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $user = User::factory()->create(['email' => 'inv-setting-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $user->id,
             'grand_total' => 250.0,
             'currency' => 'USD',
@@ -676,6 +797,42 @@ class InvoiceControllerTest extends DBTestCase
             $this->assertArrayHasKey('totals', $data);
             $this->assertArrayHasKey('payments', $data);
         }
+    }
+
+    public function test_pdf_logo_reads_own_public_file_from_disk_without_http(): void
+    {
+        Http::fake();
+        $logo = (new \ReflectionMethod(InvoiceController::class, 'pdfLogo'))
+            ->invoke(app(InvoiceController::class), asset('images/faveo_invoicing.png'));
+
+        $this->assertSame('data:image/png;base64,'.base64_encode((string) file_get_contents(public_path('images/faveo_invoicing.png'))), $logo);
+        Http::assertNothingSent();
+    }
+
+    public function test_pdf_logo_is_null_when_a_remote_logo_cannot_be_fetched(): void
+    {
+        Http::fake(['*' => Http::response('', 404)]);
+        $logo = (new \ReflectionMethod(InvoiceController::class, 'pdfLogo'))
+            ->invoke(app(InvoiceController::class), 'https://cdn.example.test/logo.png');
+
+        $this->assertNull($logo);
+    }
+
+    public function test_get_invoice_returns_paid_and_balance_for_an_unpaid_invoice(): void
+    {
+        $this->getLoggedInUser('admin');
+        if (! Setting::find(1)) {
+            Setting::factory()->create(['id' => 1]);
+        }
+        $user = User::factory()->create(['email' => 'inv-balance-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'grand_total' => 250.0, 'currency' => 'USD', 'status' => 'pending']);
+
+        $response = $this->getJson('/invoice/'.$invoice->id);
+
+        $response->assertOk();
+        $this->assertTrue($response->json('data.invoice.has_balance'));
+        $this->assertSame(currencyFormat($invoice->outstanding(), 'USD'), $response->json('data.invoice.balance_formatted'));
+        $this->assertSame(currencyFormat(0, 'USD'), $response->json('data.invoice.paid_formatted'));
     }
 
     // =========================================================================
@@ -720,8 +877,8 @@ class InvoiceControllerTest extends DBTestCase
     {
         $this->getLoggedInUser('admin');
 
-        $user = \App\User::factory()->create(['email' => 'soft-del-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $user = User::factory()->create(['email' => 'soft-del-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $user->id,
             'grand_total' => 100.0,
             'status' => 'pending',
@@ -744,13 +901,13 @@ class InvoiceControllerTest extends DBTestCase
     public function test_create_invoice_items_by_admin_keeps_the_fraction_of_a_pro_rata_price(): void
     {
         $this->getLoggedInUser('admin');
-        $product = \App\Model\Product\Product::factory()->create();
-        $user = \App\User::factory()->create(['email' => 'ci-frac-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $user->id, 'currency' => 'INR']);
+        $product = Product::factory()->create();
+        $user = User::factory()->create(['email' => 'ci-frac-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create(['user_id' => $user->id, 'currency' => 'INR']);
 
-        $plan = \App\Model\Payment\Plan::factory()->create(['product' => $product->id]);
+        $plan = Plan::factory()->create(['product' => $product->id]);
 
-        $item = (new \App\Http\Controllers\Order\InvoiceController)->createInvoiceItemsByAdmin(
+        $item = (new InvoiceController)->createInvoiceItemsByAdmin(
             $invoice->id, (string) $product->id, 11560.5, 'INR', 1, 3, $plan->id, $user->id, 'VAT', 10.0, 11560.5
         );
 
@@ -762,17 +919,17 @@ class InvoiceControllerTest extends DBTestCase
     {
         $this->getLoggedInUser('admin');
 
-        $product = \App\Model\Product\Product::factory()->create();
-        $user = \App\User::factory()->create(['email' => 'ci-admin-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $product = Product::factory()->create();
+        $user = User::factory()->create(['email' => 'ci-admin-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $user->id,
             'currency' => 'USD',
         ]);
 
         // We need a plan for the product
-        $plan = \App\Model\Payment\Plan::factory()->create(['product' => $product->id]);
+        $plan = Plan::factory()->create(['product' => $product->id]);
 
-        $controller = new \App\Http\Controllers\Order\InvoiceController;
+        $controller = new InvoiceController;
         $result = $controller->createInvoiceItemsByAdmin(
             $invoice->id,
             (string) $product->id,
@@ -787,7 +944,7 @@ class InvoiceControllerTest extends DBTestCase
             100.0    // grandTotalAfterCoupon
         );
 
-        $this->assertInstanceOf(\App\Model\Order\InvoiceItem::class, $result);
+        $this->assertInstanceOf(InvoiceItem::class, $result);
         $this->assertEquals($invoice->id, $result->invoice_id);
         $this->assertEquals($product->id, $result->product_id);
     }
@@ -823,10 +980,11 @@ class InvoiceControllerTest extends DBTestCase
         // A card-paid renewal is already fulfilled and nothing marks that — each "execute"
         // used to extend its dates once more, for free.
         $this->getLoggedInUser('admin');
-        $invoice = \App\Model\Order\Invoice::factory()->create(['status' => 'success', 'is_renewed' => 1, 'grand_total' => 0]);
-        $post = \Mockery::mock(\App\Services\Payment\PostPaymentService::class);
+        $invoice = Invoice::factory()->create(['status' => 'success', 'is_renewed' => 1, 'grand_total' => 0]);
+        $post = \Mockery::mock(PostPaymentService::class);
         $post->shouldNotReceive('handle');
-        $this->app->instance(\App\Services\Payment\PostPaymentService::class, $post);
+
+        $this->app->instance(PostPaymentService::class, $post);
 
         $this->postJson("/invoices/{$invoice->id}/execute")
             ->assertJson(['success' => false, 'message' => __('message.invoice_execute_purchase_only')]);

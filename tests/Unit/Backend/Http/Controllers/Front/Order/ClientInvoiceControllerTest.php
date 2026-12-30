@@ -8,9 +8,7 @@ use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\User;
 use Illuminate\Http\Request;
-use Mockery;
 use PHPUnit\Framework\Attributes\Group;
-use Spatie\Html\Html;
 use Tests\DBTestCase;
 
 class ClientInvoiceControllerTest extends DBTestCase
@@ -19,9 +17,6 @@ class ClientInvoiceControllerTest extends DBTestCase
     {
         parent::setUp();
         $this->request = resolve(Request::class);
-        $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();
-        $this->html->shouldReceive('token')->andReturn('mocked-token');
-        $this->app->instance(Html::class, $this->html);
     }
 
     #[Group('invoice')]

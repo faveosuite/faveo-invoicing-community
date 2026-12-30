@@ -17,8 +17,8 @@ use Sentry\State\Scope;
  * hub instance.
  *
  * @deprecated since version 4.24. To be removed in version 5.0. Use {@see LogsHandler}
- *             with the `enable_logs` SDK option for Sentry logs, {@see ExceptionToSentryIssueHandler}
- *             to send Monolog exceptions to Sentry issues, and {@see LogToSentryIssueHandler}
+ *             for Sentry logs, {@see ExceptionToSentryIssueHandler} to send Monolog exceptions
+ *             to Sentry issues, and {@see LogToSentryIssueHandler}
  *             to send Monolog log messages to Sentry issues.
  *
  * @author Stefano Arlandini <sarlandini@alice.it>
@@ -26,6 +26,7 @@ use Sentry\State\Scope;
 final class Handler extends AbstractProcessingHandler
 {
     use CompatibilityProcessingHandlerTrait;
+    use SentryContextFlagTrait;
 
     private const CONTEXT_EXCEPTION_KEY = 'exception';
 
@@ -50,6 +51,20 @@ final class Handler extends AbstractProcessingHandler
 
         $this->hub = $hub;
         $this->fillExtraContext = $fillExtraContext;
+    }
+
+    /**
+     * @param array<string, mixed>|LogRecord $record
+     */
+    public function handle($record): bool
+    {
+        /** @phpstan-ignore-next-line */
+        if (!$this->isHandling($record) || self::isSentryIssueDisabled($record)) {
+            return false;
+        }
+
+        /** @phpstan-ignore-next-line */
+        return parent::handle($record);
     }
 
     /**

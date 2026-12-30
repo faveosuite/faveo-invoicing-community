@@ -10,6 +10,7 @@ use Illuminate\Contracts\Auth\StatefulGuard;
 use Larastan\Larastan\Concerns;
 use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\ObjectType;
@@ -19,9 +20,14 @@ use PHPStan\Type\TypeCombinator;
 use function count;
 
 /** @internal */
+#[AutowiredService]
 final class AuthExtension implements DynamicFunctionReturnTypeExtension
 {
     use Concerns\HasContainer;
+
+    private ObjectType|null $factoryType = null;
+
+    private Type|null $guardType = null;
 
     public function isFunctionSupported(FunctionReflection $functionReflection): bool
     {
@@ -38,12 +44,12 @@ final class AuthExtension implements DynamicFunctionReturnTypeExtension
             $class = $this->resolve(Factory::class);
 
             if ($class === null) {
-                return new ObjectType(Factory::class);
+                return $this->factoryType ??= new ObjectType(Factory::class);
             }
 
             return new ObjectType($class::class);
         }
 
-        return TypeCombinator::intersect(new ObjectType(Guard::class), new ObjectType(StatefulGuard::class));
+        return $this->guardType ??= TypeCombinator::intersect(new ObjectType(Guard::class), new ObjectType(StatefulGuard::class));
     }
 }

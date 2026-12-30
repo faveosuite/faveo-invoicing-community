@@ -167,9 +167,21 @@ class Entity extends Resource implements ArrayableInterface
     public function fill($data)
     {
         $attributes = array();
-        
-     if(is_array($data))
-     {   
+
+        if ($data === null)
+        {
+            $this->attributes = $attributes;
+            return;
+        }
+
+        if(!is_array($data))
+        {
+            throw new Errors\BadRequestError(
+                'Data must be an array.',
+                Errors\ErrorCode::BAD_REQUEST_ERROR,
+                400);
+        }
+
         foreach ($data as $key => $value)
         {
             if (is_array($value))
@@ -199,7 +211,6 @@ class Entity extends Resource implements ArrayableInterface
 
             $attributes[$key] = $value;
         }
-      }
         $this->attributes = $attributes;
     }
 
@@ -234,13 +245,55 @@ class Entity extends Resource implements ArrayableInterface
 
     public function setFile($attributes)
     {
-        if(isset($attributes['file'])){
+        if (isset($attributes['file']))
+        {
+            $path = $attributes['file'];
+
+            // A NUL byte makes realpath() throw ValueError on PHP 8 rather than
+            // return false, so reject it before realpath is reached.
+            if ((is_string($path) === false) ||
+                (strpos($path, "\0") !== false))
+            {
+                $this->throwInvalidFilePath();
+            }
+
+            // A CURLFile will happily take a stream wrapper, so an http:// path
+            // becomes a blind SSRF and a php:// path a local file read. It also
+            // takes directories, device nodes and missing paths. realpath()
+            // rejects every wrapper and resolves symlinks to their target.
+            $resolved = realpath($path);
+
+            if (($resolved === false) ||
+                (is_file($resolved) === false) ||
+                (is_readable($resolved) === false))
+            {
+                $this->throwInvalidFilePath();
+            }
+
+            // Hand curl the canonical path that was validated, not the original
+            // string. This cannot pin the file: CURLFile reopens the path later,
+            // so contents at $resolved can still change between check and
+            // upload. It does stop the path being swapped for a different one.
             $attributes['file'] = new \CURLFILE(
-                $attributes['file'],
-                mime_content_type($attributes['file'])
+                $resolved,
+                mime_content_type($resolved)
             );
         }
 
-        return $attributes;   
+        return $attributes;
+    }
+
+    /**
+     * @return void
+     * @throws Errors\BadRequestError
+     */
+    private function throwInvalidFilePath()
+    {
+        // 400: the path is supplied by the caller, so an invalid one is a
+        // client error rather than a server failure.
+        throw new Errors\BadRequestError(
+            'The file path must point to a readable local file.',
+            Errors\ErrorCode::BAD_REQUEST_ERROR,
+            400);
     }
 }

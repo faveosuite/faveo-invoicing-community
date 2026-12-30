@@ -24,11 +24,7 @@ class OrganizationSuggestionController extends Controller
 {
     use HelpdeskResponses;
 
-    public function __construct(private readonly OrganizationSuggester $suggester)
-    {
-        $this->middleware('auth');
-        $this->middleware('admin');
-    }
+    public function __construct(private readonly OrganizationSuggester $suggester) {}
 
     /**
      * GET organization-suggestions?status=pending|accepted|merged|ignored&strength=strong|medium|weak&search-query=

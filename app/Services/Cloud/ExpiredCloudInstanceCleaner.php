@@ -2,19 +2,15 @@
 
 namespace App\Services\Cloud;
 
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Tenancy\TenantController;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
+use App\Model\Common\FaveoCloud;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\Order;
-use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use Exception;
+use GuzzleHttp\Client;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\DB;
 use Logger;
 use Throwable;
 
@@ -32,19 +28,7 @@ class ExpiredCloudInstanceCleaner
                 return;
             }
 
-            $contact = getContactData();
-            $day = Condition::dayCount('cloud');
-            $today = Date::today();
-
-            // Equivalent to DATE(DATE_ADD(ends_at, INTERVAL $day DAY)) <= $today,
-            // rewritten as a sargable range on ends_at itself (verified boundary shift).
-            $expired = Subscription::whereNotNull('ends_at')
-                ->where('is_deleted', 0)
-                ->whereIn('product_id', cloudPopupProducts())
-                ->where('ends_at', '<', $today->copy()->subDays(((int) $day) - 1))
-                // A Terminated order was replaced by a plan change; its tenant lives on under the new order.
-                ->whereDoesntHave('order', fn ($q) => $q->where('order_status', 'Terminated'))
-                ->get();
+            $expired = $this->dueForDeletion();
         } catch (Exception $exception) {
             Logger::exception($exception);
 
@@ -54,7 +38,7 @@ class ExpiredCloudInstanceCleaner
         foreach ($expired as $subscription) {
             // One broken subscription (e.g. its user was deleted) must not stop the rest.
             try {
-                $this->deleteInstance($subscription, $contact);
+                $this->deleteInstance($subscription);
             } catch (Throwable $exception) {
                 Logger::exception($exception);
             }
@@ -62,11 +46,30 @@ class ExpiredCloudInstanceCleaner
     }
 
     /**
-     * Deletes one expired cloud instance and emails its owner.
+     * Cloud subscriptions expired longer than the configured days, except paying customers in auto-renewal grace.
      *
-     * @param  array<mixed>  $contact
+     * @return \Illuminate\Database\Eloquent\Collection<int, Subscription>
      */
-    private function deleteInstance(Subscription $subscription, array $contact): void
+    public function dueForDeletion(): \Illuminate\Database\Eloquent\Collection
+    {
+        $day = Condition::dayCount('cloud');
+
+        // Equivalent to DATE(DATE_ADD(ends_at, INTERVAL $day DAY)) <= $today,
+        // rewritten as a sargable range on ends_at itself (verified boundary shift).
+        return Subscription::whereNotNull('ends_at')
+            ->where('is_deleted', 0)
+            ->whereIn('product_id', cloudPopupProducts())
+            ->where('ends_at', '<', Date::today()->subDays(((int) $day) - 1))
+            // A Terminated order was replaced by a plan change; its tenant lives on under the new order.
+            ->whereDoesntHave('order', fn ($q) => $q->where('order_status', 'Terminated'))
+            ->outsideAutoRenewalGrace()
+            ->get();
+    }
+
+    /**
+     * Deletes one expired cloud instance and emails its owner.
+     */
+    private function deleteInstance(Subscription $subscription): void
     {
         $order = Order::find($subscription->order_id);
         if (! $order instanceof Order) {
@@ -80,40 +83,16 @@ class ExpiredCloudInstanceCleaner
             return;
         }
 
-        $destroy = resolve(TenantController::class)->destroyTenant(new Request(['id' => $domain, 'orderId' => $subscription->order_id]));
+        $destroy = new TenantController(resolve(Client::class), new FaveoCloud)->destroyTenant(new Request([
+            'id' => $domain,
+            'orderId' => $subscription->order_id,
+            'reason' => __('message.email_cloud_deleted_expired', ['date' => getDateHtml($subscription->ends_at)]),
+        ]));
         if ($destroy->status() != 200) {
             return;
         }
 
         $subscription->is_deleted = 1;
         $subscription->save();
-
-        $this->emailOwner($subscription, $order, $contact);
-    }
-
-    /**
-     * @param  array<mixed>  $contact
-     */
-    private function emailOwner(Subscription $subscription, Order $order, array $contact): void
-    {
-        $user = DB::table('users')->find($subscription->user_id);
-        /** @var Product $product */
-        $product = Product::find($subscription->product_id);
-        /** @var Setting $setting */
-        $setting = Setting::find(1);
-        /** @var Template $template */
-        $template = TemplateType::getSelectedTemplate('cloud_deleted');
-
-        $type = $template->type()->value('name') ?? '';
-        $replace = ['name' => $user->first_name.' '.$user->last_name, // @phpstan-ignore property.nonObject, property.nonObject
-            'product' => $product->name,
-            'number' => $order->number,
-            'expiry' => date('j M Y', (int) strtotime((string) $subscription->update_ends_at)),
-            'contact' => $contact['contact'],
-            'logo' => $contact['logo'],
-            'reply_email' => $setting->company_email,
-        ];
-        // @phpstan-ignore property.nonObject
-        new PhpMailController()->SendEmail($setting->email, $user->email, $template->data, $template->name, $type, $replace, $type);
     }
 }

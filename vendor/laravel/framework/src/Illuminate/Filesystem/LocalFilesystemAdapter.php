@@ -6,6 +6,8 @@ use Closure;
 use Illuminate\Support\Traits\Conditionable;
 use RuntimeException;
 
+use function call_user_func;
+
 class LocalFilesystemAdapter extends FilesystemAdapter
 {
     use Conditionable;
@@ -27,7 +29,7 @@ class LocalFilesystemAdapter extends FilesystemAdapter
     /**
      * The Closure that should be used to resolve the URL generator.
      *
-     * @var \Closure
+     * @var \Closure|null
      */
     protected $urlGeneratorResolver;
 
@@ -60,8 +62,9 @@ class LocalFilesystemAdapter extends FilesystemAdapter
      *
      * @param  string  $path
      * @param  \DateTimeInterface  $expiration
-     * @param  array  $options
      * @return string
+     *
+     * @throws \RuntimeException
      */
     public function temporaryUrl($path, $expiration, array $options = [])
     {
@@ -90,8 +93,9 @@ class LocalFilesystemAdapter extends FilesystemAdapter
      *
      * @param  string  $path
      * @param  \DateTimeInterface  $expiration
-     * @param  array  $options
      * @return array
+     *
+     * @throws \RuntimeException
      */
     public function temporaryUploadUrl($path, $expiration, array $options = [])
     {
@@ -121,7 +125,6 @@ class LocalFilesystemAdapter extends FilesystemAdapter
     /**
      * Specify the name of the disk the adapter is managing.
      *
-     * @param  string  $disk
      * @return $this
      */
     public function diskName(string $disk)
@@ -134,8 +137,6 @@ class LocalFilesystemAdapter extends FilesystemAdapter
     /**
      * Indicate that signed URLs should serve the corresponding files.
      *
-     * @param  bool  $serve
-     * @param  \Closure|null  $urlGeneratorResolver
      * @return $this
      */
     public function shouldServeSignedUrls(bool $serve = true, ?Closure $urlGeneratorResolver = null)

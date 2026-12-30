@@ -11,6 +11,7 @@ use Larastan\Larastan\Concerns;
 use Larastan\Larastan\Reflection\ReflectionHelper;
 use Larastan\Larastan\Support\CollectionHelper;
 use PHPStan\Analyser\OutOfClassScope;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\PropertiesClassReflectionExtension;
 use PHPStan\Reflection\PropertyReflection;
@@ -22,9 +23,11 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
 
+use function array_key_exists;
 use function str_ends_with;
 
 /** @internal */
+#[AutowiredService]
 final class ModelRelationsExtension implements PropertiesClassReflectionExtension
 {
     use Concerns\HasContainer;
@@ -33,12 +36,26 @@ final class ModelRelationsExtension implements PropertiesClassReflectionExtensio
     {
     }
 
+    /** @var array<string, bool> */
+    private array $hasPropertyCache = [];
+
     public function hasProperty(ClassReflection $classReflection, string $propertyName): bool
     {
         if (! $classReflection->is(Model::class)) {
             return false;
         }
 
+        $cacheKey = $classReflection->getCacheKey() . '-' . $propertyName;
+
+        if (array_key_exists($cacheKey, $this->hasPropertyCache)) {
+            return $this->hasPropertyCache[$cacheKey];
+        }
+
+        return $this->hasPropertyCache[$cacheKey] = $this->resolveHasProperty($classReflection, $propertyName);
+    }
+
+    private function resolveHasProperty(ClassReflection $classReflection, string $propertyName): bool
+    {
         if (ReflectionHelper::hasPropertyTag($classReflection, $propertyName)) {
             return false;
         }

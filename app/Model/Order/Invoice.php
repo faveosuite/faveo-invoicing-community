@@ -3,7 +3,10 @@
 namespace App\Model\Order;
 
 use App\BaseModel;
+use App\Model\Payment\PaymentRefund;
 use App\Model\Product\Subscription;
+use App\Plugins\Payment\Support\Money;
+use App\Services\EntitlementSalesService;
 use App\Traits\SystemActivityLogsTrait;
 use App\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,6 +61,11 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read Collection<int, Subscription> $subscriptions
  * @property-read int|null $subscriptions_count
  * @property-read string $type
+ * @property int|null $subscription_id
+ * @property string|null $billing_reason
+ * @property \Carbon\CarbonImmutable|null $period_start
+ * @property \Carbon\CarbonImmutable|null $period_end
+ * @property \Carbon\CarbonImmutable|null $due_date
  * @property-read User|null $user
  *
  * @method static \Database\Factories\Model\Order\InvoiceFactory factory($count = null, $state = [])
@@ -87,7 +95,7 @@ use Spatie\Activitylog\Models\Activity;
  *
  * @mixin \Eloquent
  */
-class Invoice extends BaseModel
+class Invoice extends BaseModel // NOSONAR - large class, kept whole: splitting it is a change of its own
 {
     /**
      * @use HasFactory<Factory>
@@ -102,7 +110,7 @@ class Invoice extends BaseModel
         'user_id', 'number', 'date', 'coupon_code', 'discount', 'discount_mode',
         'grand_total', 'currency', 'status', 'description', 'is_renewed',
         'processing_fee', 'billing_pay', 'cloud_domain', 'credits',
-        'metadata',
+        'metadata', 'subscription_id', 'billing_reason', 'period_start', 'period_end', 'due_date',
     ];
 
     protected string $logName = 'invoice';
@@ -187,7 +195,10 @@ class Invoice extends BaseModel
     }
 
     // Subscriptions reached through the pivot: Invoice → order_invoice_relations → subscriptions
-    public function subscriptions(): HasManyThrough // @phpstan-ignore missingType.generics
+    /**
+     * @return HasManyThrough<Subscription, OrderInvoiceRelation, $this>
+     */
+    public function subscriptions(): HasManyThrough
     {
         return $this->hasManyThrough(
             Subscription::class,
@@ -209,7 +220,7 @@ class Invoice extends BaseModel
      */
     public function payments(): BelongsToMany
     {
-        return $this->belongsToMany(Payment::class, 'payment_invoice', 'invoice_id', 'payment_id')
+        return $this->belongsToMany(Payment::class, PaymentInvoice::class, 'invoice_id', 'payment_id')
             ->using(PaymentInvoice::class)
             ->withPivot('amount');
     }
@@ -274,18 +285,65 @@ class Invoice extends BaseModel
         return ['paid' => $paid, 'balance' => max(0, round((float) $this->grand_total - $paid, 2))];
     }
 
+    /** Money the gateway gave back on this invoice. `status` stays paid: everything that reads it means "still owes?". */
+    public function refundedTotal(): float
+    {
+        return Money::fromMinor((int) PaymentRefund::where('invoice_id', $this->id)->sum('amount_minor'), (string) $this->currency);
+    }
+
+    /** 'refunded', 'partially refunded', or null when nothing was given back. */
+    public function refundStatus(): ?string
+    {
+        $refunded = $this->refundedTotal();
+
+        return match (true) {
+            $refunded <= 0 => null,
+            $refunded >= $this->paidTotal() => 'refunded',
+            default => 'partially refunded',
+        };
+    }
+
     /**
      * grand_total is a varchar column, so it is cast to sort by amount, not as text.
      *
-     * @param  Builder<self>  $query
+     * @param  Builder<static>  $query
      */
-    public function scopeOrderByField(Builder $query, string $field, string $direction): void
+    /**
+     * Leaves out invoices a billing charge may still be paying (pending, waiting for the customer, or unknown):
+     * they must not be voided, or money that later arrives has nothing to pay.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function scopeWithoutChargeInFlight(Builder $query): void
+    {
+        $query->whereNotExists(fn ($q) => $q->selectRaw('1')->from('payment_attempts')
+            ->whereColumn('payment_attempts.payable_id', 'invoices.id')->where('payment_attempts.payable_type', self::class)
+            ->whereNotNull('payment_attempts.trigger')->where('payment_attempts.status', 'collecting'));
+    }
+
+    /** @param  Builder<static>  $query */
+    protected function scopeOrderByField(Builder $query, string $field, string $direction): void
     {
         $column = $field === 'grand_total'
             ? DB::raw('CAST(invoices.grand_total AS DECIMAL(20,2))')
             : $field;
 
-        $query->orderBy($column, $direction);
+        $query->orderBy($column, strtolower($direction) === 'asc' ? 'asc' : 'desc');
+    }
+
+    /**
+     * Still to be paid: not settled and not cancelled ('void', a renewal that no longer applies).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function scopeOwed(Builder $query): void
+    {
+        $query->whereNotIn('invoices.status', ['success', 'void']);
+    }
+
+    public function isVoid(): bool
+    {
+        return strtolower((string) $this->getRawOriginal('status')) === 'void';
     }
 
     /** Re-derive the status from what has actually been paid, and persist it. */
@@ -322,6 +380,12 @@ class Invoice extends BaseModel
         return Attribute::get(fn (): string => $this->metadata['type'] ?? ($this->is_renewed == 1 ? 'renewal' : 'purchase'));
     }
 
+    /** Bought extras for an existing order: linked to it for history, but never created or renewed it. */
+    public function isExtrasPurchase(): bool
+    {
+        return $this->type === EntitlementSalesService::INVOICE_TYPE;
+    }
+
     #[Override]
     public function delete()
     {
@@ -343,6 +407,29 @@ class Invoice extends BaseModel
         return [
             'date' => 'datetime',
             'metadata' => 'array',
+            'period_start' => 'immutable_date',
+            'period_end' => 'immutable_date',
+            'due_date' => 'immutable_date',
+            'subscription_id' => 'integer',
         ];
+    }
+
+    /**
+     * The order's open renewal invoice for its product, for an auto-renewal charge to settle.
+     * Only a plain renewal: agent-change and other typed invoices are also flagged is_renewed,
+     * and settling one of those with a renewal payment would mark it paid without its change.
+     */
+    public static function openRenewalFor(int $orderId, int $productId): ?self
+    {
+        $latestInvoiceId = Order::find($orderId)?->planInvoices()->latest('invoices.id')->value('invoices.id');
+        if (! $latestInvoiceId || ! InvoiceItem::where('invoice_id', $latestInvoiceId)->where('product_id', $productId)->exists()) {
+            return null;
+        }
+
+        return self::whereKey($latestInvoiceId)
+            ->where('status', 'pending')
+            ->where('is_renewed', 1)
+            ->whereNull('metadata->type')
+            ->first();
     }
 }

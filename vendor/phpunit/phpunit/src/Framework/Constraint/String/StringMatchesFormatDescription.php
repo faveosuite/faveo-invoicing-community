@@ -10,7 +10,6 @@
 namespace PHPUnit\Framework\Constraint;
 
 use const DIRECTORY_SEPARATOR;
-use const PHP_EOL;
 use function array_slice;
 use function assert;
 use function explode;
@@ -44,21 +43,15 @@ final class StringMatchesFormatDescription extends Constraint
 
     public function toString(): string
     {
-        return 'matches format description:' . PHP_EOL . $this->formatDescription;
+        return "matches format description:\n" . $this->formatDescription;
     }
 
     /**
-     * Returns the negated description when this constraint is wrapped in a
-     * LogicalNot operator. The guard ensures that LogicalAnd, LogicalOr, and
-     * LogicalXor keep using the affirmative toString().
+     * Returns the negated string representation of the constraint.
      */
-    protected function toStringInContext(Operator $operator, mixed $role): string
+    protected function negatedToString(): string
     {
-        if (!$operator instanceof LogicalNot) {
-            return '';
-        }
-
-        return 'does not match format description:' . PHP_EOL . $this->formatDescription;
+        return "does not match format description:\n" . $this->formatDescription;
     }
 
     /**
@@ -99,14 +92,8 @@ final class StringMatchesFormatDescription extends Constraint
         return 'string matches format description';
     }
 
-    protected function failureDescriptionInContext(Operator $operator, mixed $role, mixed $other): string
+    protected function negatedFailureDescription(mixed $other): string
     {
-        // @codeCoverageIgnoreStart
-        if (!$operator instanceof LogicalNot) {
-            return '';
-        }
-        // @codeCoverageIgnoreEnd
-
         return 'string does not match format description';
     }
 
@@ -230,19 +217,19 @@ final class StringMatchesFormatDescription extends Constraint
         $string = strtr(
             $quoted,
             [
-                '%%' => '%',
-                '%e' => preg_quote(DIRECTORY_SEPARATOR, '/'),
-                '%s' => '[^\r\n]+',
-                '%S' => '[^\r\n]*',
-                '%a' => '.+?',
-                '%A' => '.*?',
-                '%w' => '\s*',
-                '%i' => '[+-]?\d+',
-                '%d' => '\d+',
-                '%x' => '[0-9a-fA-F]+',
-                '%f' => '[+-]?(?:\d+|(?=\.\d))(?:\.\d+)?(?:[Ee][+-]?\d+)?',
-                '%c' => '.',
-                '%0' => '\x00',
+                '%%' => '%', // A literal percent character
+                '%e' => preg_quote(DIRECTORY_SEPARATOR, '/'), // a directory separator
+                '%s' => '[^\r\n]+', // One or more of anything except the end of line character
+                '%S' => '[^\r\n]*', // Zero or more of anything except the end of line character
+                '%a' => '.+?', // One or more of anything including the end of line character
+                '%A' => '.*?', // Zero or more of anything including the end of line character
+                '%w' => '\s*', // Zero or more white space characters
+                '%i' => '[+-]?\d+', // A signed integer value
+                '%d' => '\d+', // An unsigned integer value
+                '%x' => '[0-9a-fA-F]+', // One or more hexadecimal character
+                '%f' => '[+-]?(?:\d+|(?=\.\d))(?:\.\d+)?(?:[Ee][+-]?\d+)?', // A floating point number
+                '%c' => '.', // A single character of any sort
+                '%0' => '\x00', // A null byte
             ],
         );
 

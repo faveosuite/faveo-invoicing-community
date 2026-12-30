@@ -11,7 +11,8 @@ namespace PHPUnit\Framework\TestCase;
 
 use const PHP_OUTPUT_HANDLER_CLEAN;
 use const PHP_OUTPUT_HANDLER_FINAL;
-use function is_string;
+use function array_any;
+use function in_array;
 use function ob_end_clean;
 use function ob_get_contents;
 use function ob_get_level;
@@ -27,28 +28,54 @@ use PHPUnit\Framework\ExpectationFailedException;
  */
 final class OutputBuffer
 {
-    private string $output                     = '';
-    private ?string $expectedRegularExpression = null;
-    private ?string $expectedString            = null;
-    private bool $bufferingActive              = false;
-    private int $bufferingLevel                = 0;
-    private string $bufferingCaptured          = '';
-    private bool $bufferingDestroyed           = false;
-    private bool $retrievedForAssertion        = false;
+    private string $output = '';
+
+    /**
+     * @var list<string>
+     */
+    private array $expectedRegularExpressions = [];
+
+    /**
+     * @var list<string>
+     */
+    private array $expectedStrings                        = [];
+    private bool $bufferingActive                         = false;
+    private int $bufferingLevel                           = 0;
+    private string $bufferingCaptured                     = '';
+    private bool $bufferingDestroyed                      = false;
+    private bool $bufferingSuspended                      = false;
+    private ?OutputBufferStopResult $suspensionStopResult = null;
+    private bool $retrievedForAssertion                   = false;
 
     public function expectRegularExpression(string $expectedRegularExpression): void
     {
-        $this->expectedRegularExpression = $expectedRegularExpression;
+        if (in_array($expectedRegularExpression, $this->expectedRegularExpressions, true)) {
+            return;
+        }
+
+        $this->expectedRegularExpressions[] = $expectedRegularExpression;
     }
 
     public function expectString(string $expectedString): void
     {
-        $this->expectedString = $expectedString;
+        if (in_array($expectedString, $this->expectedStrings, true)) {
+            return;
+        }
+
+        $this->expectedStrings[] = $expectedString;
+    }
+
+    public function conflictsWithExpectedString(string $expectedString): bool
+    {
+        return array_any(
+            $this->expectedStrings,
+            static fn (string $alreadyExpectedString) => $alreadyExpectedString !== $expectedString,
+        );
     }
 
     public function hasExpectation(): bool
     {
-        return is_string($this->expectedString) || is_string($this->expectedRegularExpression);
+        return $this->expectedStrings !== [] || $this->expectedRegularExpressions !== [];
     }
 
     public function expectsOutput(): bool
@@ -90,7 +117,72 @@ final class OutputBuffer
 
     public function start(): void
     {
-        $this->bufferingCaptured  = '';
+        $this->bufferingCaptured    = '';
+        $this->bufferingSuspended   = false;
+        $this->suspensionStopResult = null;
+
+        $this->startBuffering();
+    }
+
+    public function suspend(): void
+    {
+        if (!$this->bufferingActive) {
+            return;
+        }
+
+        $stopResult = $this->stopBuffering();
+
+        if (!$stopResult->closedCleanly && $this->suspensionStopResult === null) {
+            $this->suspensionStopResult = $stopResult;
+        }
+
+        $this->bufferingSuspended = true;
+    }
+
+    public function resume(): void
+    {
+        if (!$this->bufferingSuspended) {
+            return;
+        }
+
+        $this->bufferingSuspended = false;
+
+        $this->startBuffering();
+    }
+
+    public function stop(): OutputBufferStopResult
+    {
+        if ($this->bufferingSuspended) {
+            $this->bufferingSuspended = false;
+
+            return $this->suspensionStopResult ?? new OutputBufferStopResult(
+                false,
+                'Output buffering was suspended and not resumed',
+            );
+        }
+
+        $stopResult = $this->stopBuffering();
+
+        return $this->suspensionStopResult ?? $stopResult;
+    }
+
+    /**
+     * @throws Exception
+     * @throws ExpectationFailedException
+     */
+    public function performAssertions(): void
+    {
+        foreach ($this->expectedRegularExpressions as $expectedRegularExpression) {
+            Assert::assertMatchesRegularExpression($expectedRegularExpression, $this->output);
+        }
+
+        foreach ($this->expectedStrings as $expectedString) {
+            Assert::assertSame($expectedString, $this->output);
+        }
+    }
+
+    private function startBuffering(): void
+    {
         $this->bufferingDestroyed = false;
 
         ob_start(function (string $buffer, int $phase): string
@@ -119,7 +211,7 @@ final class OutputBuffer
         $this->bufferingLevel  = ob_get_level();
     }
 
-    public function stop(): OutputBufferStopResult
+    private function stopBuffering(): OutputBufferStopResult
     {
         $bufferingLevel = ob_get_level();
 
@@ -159,18 +251,5 @@ final class OutputBuffer
         }
 
         return new OutputBufferStopResult(true, null);
-    }
-
-    /**
-     * @throws Exception
-     * @throws ExpectationFailedException
-     */
-    public function performAssertions(): void
-    {
-        if ($this->expectedRegularExpression !== null) {
-            Assert::assertMatchesRegularExpression($this->expectedRegularExpression, $this->output);
-        } elseif ($this->expectedString !== null) {
-            Assert::assertSame($this->expectedString, $this->output);
-        }
     }
 }

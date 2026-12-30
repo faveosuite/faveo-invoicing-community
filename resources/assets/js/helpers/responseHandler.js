@@ -1,5 +1,6 @@
 import { useAlertStore } from '@/core/stores/alert.js'
 import { __ } from '@/plugins/i18n'
+import { scrollToFirstError } from '@/helpers/formUtils.js'
 
 const DEFAULT_ERROR_MESSAGE = 'Something went wrong.'
 
@@ -50,6 +51,7 @@ function handleValidationError(data, componentName, setErrors, excludeFields) {
     const hasInlineErrors = Object.keys(inlineErrors).length > 0
     if (hasInlineErrors && setErrors) {
         setErrors(inlineErrors)
+        scrollToFirstError() // server-side field errors get the same focus as client-side ones
     }
 
     return alertMessages.length > 0 || (hasInlineErrors && Boolean(setErrors))

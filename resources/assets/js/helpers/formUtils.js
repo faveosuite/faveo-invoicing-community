@@ -7,7 +7,7 @@ export function extractId(val) {
 
 export async function scrollToFirstError() {
     await nextTick()
-    const el = document.querySelector('.is-invalid')
+    const el = document.querySelector('.is-invalid, .field-danger, [aria-invalid="true"]')
     if (!el) return
     const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })

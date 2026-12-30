@@ -1,6 +1,8 @@
 // Known platforms -> their icon CSS classes, brand colors, categories, and helpers
 // Admin can pick an icon visually, search easily, or customize freely.
 
+import { __ } from '@/plugins/i18n'
+
 export const CATEGORIES = [
     { id: 'all', label: 'All Icons', icon: 'fas fa-border-all' },
     { id: 'popular', label: 'Popular', icon: 'fas fa-fire' },

@@ -3,21 +3,26 @@
 namespace Illuminate\Database\Eloquent\Relations\Concerns;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphPivot;
 use Illuminate\Support\Str;
+
+use function array_key_exists;
+use function is_array;
+use function sprintf;
 
 trait AsPivot
 {
     /**
      * The parent model of the relationship.
      *
-     * @var \Illuminate\Database\Eloquent\Model
+     * @var \Illuminate\Database\Eloquent\Model|null
      */
     public $pivotParent;
 
     /**
      * The related model of the relationship.
      *
-     * @var \Illuminate\Database\Eloquent\Model
+     * @var \Illuminate\Database\Eloquent\Model|null
      */
     public $pivotRelated;
 
@@ -38,7 +43,6 @@ trait AsPivot
     /**
      * Create a new pivot model instance.
      *
-     * @param  \Illuminate\Database\Eloquent\Model  $parent
      * @param  array  $attributes
      * @param  string  $table
      * @param  bool  $exists
@@ -71,7 +75,6 @@ trait AsPivot
     /**
      * Create a new pivot model from raw values returned from a query.
      *
-     * @param  \Illuminate\Database\Eloquent\Model  $parent
      * @param  array  $attributes
      * @param  string  $table
      * @param  bool  $exists
@@ -139,7 +142,7 @@ trait AsPivot
 
         $this->touchOwners();
 
-        return tap($this->getDeleteQuery()->delete(), function () {
+        return tap($this->getDeleteQuery()->delete(), function (): void {
             $this->exists = false;
 
             $this->fireModelEvent('deleted', false);
@@ -166,13 +169,13 @@ trait AsPivot
      */
     public function getTable()
     {
-        if (! isset($this->table)) {
+        if (! isset($this->table) && (! $this instanceof MorphPivot)) {
             $this->setTable(str_replace(
                 '\\', '', Str::snake(Str::singular(class_basename($this)))
             ));
         }
 
-        return $this->table;
+        return parent::getTable();
     }
 
     /**
@@ -224,7 +227,6 @@ trait AsPivot
     /**
      * Set the related model of the relationship.
      *
-     * @param  \Illuminate\Database\Eloquent\Model|null  $related
      * @return $this
      */
     public function setRelatedModel(?Model $related = null)

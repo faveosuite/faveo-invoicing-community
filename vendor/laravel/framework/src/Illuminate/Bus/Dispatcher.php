@@ -9,13 +9,22 @@ use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\PendingChain;
 use Illuminate\Pipeline\Pipeline;
+use Illuminate\Queue\Attributes\Connection;
+use Illuminate\Queue\Attributes\Delay;
+use Illuminate\Queue\Attributes\Queue as QueueAttribute;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Queue\Concerns\ResolvesQueueRoutes;
+use Illuminate\Support\Traits\ReadsClassAttributes;
 use RuntimeException;
+
+use function array_key_exists;
 
 class Dispatcher implements QueueingDispatcher
 {
+    use ReadsClassAttributes, ResolvesQueueRoutes;
+
     /**
      * The container implementation.
      *
@@ -134,6 +143,43 @@ class Dispatcher implements QueueingDispatcher
     }
 
     /**
+     * Dispatch multiple commands in bulk to their appropriate handlers on the queue.
+     *
+     * @param  iterable  $jobs
+     * @return void
+     */
+    public function bulk($jobs)
+    {
+        $groups = [];
+
+        foreach ($jobs as $job) {
+            if (! $this->queueResolver || ! $this->commandShouldBeQueued($job)) {
+                $this->dispatchNow($job);
+
+                continue;
+            }
+
+            $connection = $this->getAttributeValue($job, Connection::class, 'connection')
+                ?? $this->resolveConnectionFromQueueRoute($job)
+                ?? null;
+
+            $queue = $this->getAttributeValue($job, QueueAttribute::class, 'queue')
+                ?? $this->resolveQueueFromQueueRoute($job)
+                ?? null;
+
+            $groups[$connection.':'.$queue]['connection'] = $connection;
+            $groups[$connection.':'.$queue]['queue'] = $queue;
+            $groups[$connection.':'.$queue]['jobs'][] = $job;
+        }
+
+        foreach ($groups as $group) {
+            ($this->queueResolver)($group['connection'])->bulk(
+                $group['jobs'], '', $group['queue']
+            );
+        }
+    }
+
+    /**
      * Attempt to find the batch with the given ID.
      *
      * @return \Illuminate\Bus\Batch|null
@@ -176,7 +222,7 @@ class Dispatcher implements QueueingDispatcher
      */
     public function hasCommandHandler($command)
     {
-        return array_key_exists(get_class($command), $this->handlers);
+        return array_key_exists($command::class, $this->handlers);
     }
 
     /**
@@ -188,7 +234,7 @@ class Dispatcher implements QueueingDispatcher
     public function getCommandHandler($command)
     {
         if ($this->hasCommandHandler($command)) {
-            return $this->container->make($this->handlers[get_class($command)]);
+            return $this->container->make($this->handlers[$command::class]);
         }
 
         return false;
@@ -215,7 +261,9 @@ class Dispatcher implements QueueingDispatcher
      */
     public function dispatchToQueue($command)
     {
-        $connection = $command->connection ?? null;
+        $connection = $this->getAttributeValue($command, Connection::class, 'connection')
+            ?? $this->resolveConnectionFromQueueRoute($command)
+            ?? null;
 
         $queue = ($this->queueResolver)($connection);
 
@@ -239,11 +287,17 @@ class Dispatcher implements QueueingDispatcher
      */
     protected function pushCommandToQueue($queue, $command)
     {
-        if (isset($command->delay)) {
-            return $queue->later($command->delay, $command, queue: $command->queue ?? null);
+        $queueName = $this->getAttributeValue($command, QueueAttribute::class, 'queue')
+            ?? $this->resolveQueueFromQueueRoute($command)
+            ?? null;
+
+        $delay = $this->getAttributeValue($command, Delay::class, 'delay');
+
+        if (isset($delay)) {
+            return $queue->later($delay, $command, queue: $queueName);
         }
 
-        return $queue->push($command, queue: $command->queue ?? null);
+        return $queue->push($command, queue: $queueName);
     }
 
     /**
@@ -256,13 +310,15 @@ class Dispatcher implements QueueingDispatcher
     public function dispatchAfterResponse($command, $handler = null)
     {
         if (! $this->allowsDispatchingAfterResponses) {
-            $this->dispatchSync($command);
+            rescue(fn () => $this->dispatchSync($command), report: true);
 
             return;
         }
 
-        $this->container->terminating(function () use ($command, $handler) {
-            $this->dispatchSync($command, $handler);
+        $this->container->terminating(function () use ($command, $handler): void {
+            rescue(function () use ($command, $handler): void {
+                $this->dispatchSync($command, $handler);
+            }, report: true);
         });
     }
 

@@ -16,14 +16,15 @@ use function array_reverse;
 use function array_unique;
 use function assert;
 use function count;
-use function explode;
 use function ksort;
+use function preg_split;
 use function range;
 use function sprintf;
 use function str_starts_with;
 use function strlen;
 use function substr;
 use function trim;
+use function usort;
 use PHPUnit\Event\Code\Test;
 use PHPUnit\Event\Code\TestMethod;
 use PHPUnit\Event\Test\AfterLastTestMethodErrored;
@@ -46,6 +47,8 @@ use PHPUnit\Event\TestRunner\Issue as TestRunnerIssue;
 use PHPUnit\TestRunner\TestResult\Issues\Issue;
 use PHPUnit\TestRunner\TestResult\TestResult;
 use PHPUnit\TextUI\Output\Printer;
+use PHPUnit\TextUI\Output\TriggeringTestsSummary;
+use PHPUnit\Util\Sanitizer;
 
 /**
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
@@ -69,9 +72,17 @@ final class ResultPrinter
     private readonly bool $displayDetailsOnTestsThatTriggerNotices;
     private readonly bool $displayDetailsOnTestsThatTriggerWarnings;
     private readonly bool $displayDefectsInReverseOrder;
+
+    /**
+     * @var non-negative-int
+     */
+    private readonly int $triggeringTestsLimit;
     private bool $listPrinted = false;
 
-    public function __construct(Printer $printer, bool $displayPhpunitDeprecations, bool $displayPhpunitErrors, bool $displayPhpunitNotices, bool $displayPhpunitWarnings, bool $displayTestsWithErrors, bool $displayTestsWithFailedAssertions, bool $displayRiskyTests, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $displayDefectsInReverseOrder)
+    /**
+     * @param non-negative-int $triggeringTestsLimit
+     */
+    public function __construct(Printer $printer, bool $displayPhpunitDeprecations, bool $displayPhpunitErrors, bool $displayPhpunitNotices, bool $displayPhpunitWarnings, bool $displayTestsWithErrors, bool $displayTestsWithFailedAssertions, bool $displayRiskyTests, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $displayDefectsInReverseOrder, int $triggeringTestsLimit)
     {
         $this->printer                                      = $printer;
         $this->displayPhpunitDeprecations                   = $displayPhpunitDeprecations;
@@ -88,6 +99,7 @@ final class ResultPrinter
         $this->displayDetailsOnTestsThatTriggerNotices      = $displayDetailsOnTestsThatTriggerNotices;
         $this->displayDetailsOnTestsThatTriggerWarnings     = $displayDetailsOnTestsThatTriggerWarnings;
         $this->displayDefectsInReverseOrder                 = $displayDefectsInReverseOrder;
+        $this->triggeringTestsLimit                         = $triggeringTestsLimit;
     }
 
     public function print(TestResult $result, bool $stackTraceForDeprecations = false): void
@@ -127,6 +139,8 @@ final class ResultPrinter
         if ($this->displayRiskyTests) {
             $this->printRiskyTests($result);
         }
+
+        $this->printRetriedTests($result);
 
         if ($this->displayPhpunitNotices) {
             $this->printDetailsOnTestsThatTriggeredPhpunitNotices($result);
@@ -414,6 +428,31 @@ final class ResultPrinter
         $this->printList($elements['elements']);
     }
 
+    private function printRetriedTests(TestResult $result): void
+    {
+        if (!$result->hasRetriedTests()) {
+            return;
+        }
+
+        $elements = [];
+
+        foreach ($result->retriedTests() as $id => $failedAttempts) {
+            $plural = '';
+
+            if ($failedAttempts !== 1) {
+                $plural = 's';
+            }
+
+            $elements[] = [
+                'title' => $id,
+                'body'  => sprintf('%d failed attempt%s', $failedAttempts, $plural),
+            ];
+        }
+
+        $this->printListHeaderWithNumber(count($elements), 'retried test');
+        $this->printList($elements);
+    }
+
     private function printIncompleteTests(TestResult $result): void
     {
         if (!$result->hasTestMarkedIncompleteEvents()) {
@@ -502,6 +541,10 @@ final class ResultPrinter
             ),
         );
 
+        if ($this->triggeringTestsLimit > 0) {
+            usort($issues, static fn (Issue $a, Issue $b): int => $b->numberOfTimesTriggered() <=> $a->numberOfTimesTriggered());
+        }
+
         $i = 1;
 
         foreach ($issues as $issue) {
@@ -521,7 +564,15 @@ final class ResultPrinter
                 $body .= trim($issueStackTrace) . PHP_EOL . PHP_EOL;
             }
 
-            if (!$issue->triggeredInTest()) {
+            if (!$issue->triggeredInTest() && $this->triggeringTestsLimit > 0) {
+                $summary = TriggeringTestsSummary::from($issue, $this->triggeringTestsLimit);
+
+                $body .= $summary->description() . ':' . PHP_EOL;
+
+                foreach ($summary->entries() as $entry) {
+                    $body .= PHP_EOL . '* ' . $entry;
+                }
+            } elseif (!$issue->triggeredInTest()) {
                 $body .= 'Triggered by:';
 
                 $triggeringTests = $issue->triggeringTests();
@@ -621,7 +672,8 @@ final class ResultPrinter
 
     private function printListElement(int $number, string $title, string $body): void
     {
-        $body = trim($body);
+        $title = Sanitizer::sanitizeControlCharacters($title);
+        $body  = Sanitizer::sanitizeControlCharacters(trim($body));
 
         $this->printer->print(
             sprintf(
@@ -637,7 +689,8 @@ final class ResultPrinter
 
     private function printIssueListElement(int $number, string $title, string $body): void
     {
-        $body = trim($body);
+        $title = Sanitizer::sanitizeControlCharacters($title);
+        $body  = Sanitizer::sanitizeControlCharacters(trim($body));
 
         $this->printer->print(
             sprintf(
@@ -740,7 +793,10 @@ final class ResultPrinter
             return $message . PHP_EOL;
         }
 
-        $lines  = explode(PHP_EOL, $message);
+        $lines = preg_split('/\r\n|\r|\n/', $message);
+
+        assert($lines !== false && $lines !== []);
+
         $buffer = '* ' . $lines[0] . PHP_EOL;
 
         if (count($lines) > 1) {
@@ -766,6 +822,7 @@ final class ResultPrinter
             return '';
         }
 
+        // @codeCoverageIgnoreStart
         return sprintf(
             '%s%s:%d%s',
             $single ? '' : '  ',
@@ -773,5 +830,6 @@ final class ResultPrinter
             $reason->line(),
             PHP_EOL,
         );
+        // @codeCoverageIgnoreEnd
     }
 }

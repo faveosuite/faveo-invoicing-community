@@ -56,8 +56,7 @@ return [
     'products/*/versions/create' => ['title' => 'message.add_version', 'description' => 'Add a new version to this product.'],
     'products/*/versions/*/edit' => ['title' => 'message.edit_version', 'description' => 'Edit a product version.'],
     'products/plans' => ['title' => 'message.plans', 'description' => 'Manage pricing plans.'],
-    'products/plans/create' => ['title' => 'message.create_plan', 'description' => 'Create a new pricing plan.'],
-    'products/plans/*/edit' => ['title' => 'message.edit_plan', 'description' => 'Edit a pricing plan.'],
+    'products/*/pricing' => ['title' => 'message.pricing_edit', 'description' => 'A product\'s billing options, prices and features.'],
     'products/coupons' => ['title' => 'message.coupons', 'description' => 'Manage discount coupons.'],
     'products/coupons/create' => ['title' => 'message.create_new_coupon', 'description' => 'Create a new discount coupon.'],
     'products/coupons/*/edit' => ['title' => 'message.edit_coupon', 'description' => 'Edit a discount coupon.'],
@@ -72,8 +71,6 @@ return [
     'settings/company' => ['title' => 'message.company-settings', 'description' => 'Configure company details and branding.'],
     'settings/system' => ['title' => 'message.system-settings', 'description' => 'Configure system-wide settings.'],
     'settings/cron' => ['title' => 'message.cron-setting', 'description' => 'Configure scheduled tasks.'],
-    'settings/license-type' => ['title' => 'message.license_types', 'description' => 'Manage license types.'],
-    'settings/license-permissions' => ['title' => 'message.license_permission', 'description' => 'Configure license permissions.'],
     'settings/file-storage' => ['title' => 'message.file_system', 'description' => 'Configure file storage settings.'],
     'settings/payment-gateway' => ['title' => 'message.payment_gateways', 'description' => 'Manage payment gateways.'],
     'settings/payment-gateway/*/edit' => ['title' => 'message.edit_payment_gateway', 'description' => 'Edit a payment gateway.'],
@@ -100,9 +97,11 @@ return [
     'settings/logs/msg91' => ['title' => 'message.msg_reports', 'description' => 'View MSG91 SMS reports.'],
 
     'settings/email/settings' => ['title' => 'message.email_settings', 'description' => 'Configure email settings.'],
-    'settings/email/template-settings' => ['title' => 'message.template_settings', 'description' => 'Configure email template settings.'],
-    'settings/email/templates' => ['title' => 'message.email_templates', 'description' => 'Manage email templates.'],
-    'settings/email/templates/*/edit' => ['title' => 'message.edit_template', 'description' => 'Edit an email template.'],
+    'settings/email/alerts' => ['title' => 'message.notification_alerts', 'description' => 'Choose which emails are sent.'],
+    'settings/portal-branding' => ['title' => 'message.portal_branding', 'description' => 'The login page banner and home page guests see.'],
+    'settings/email/templates' => ['title' => 'message.email_templates', 'description' => 'Email template sets and the layout every email is sent in.'],
+    'settings/email/template-sets/*/templates' => ['title' => 'message.email_templates', 'description' => 'Email templates of a template set.'],
+    'settings/email/template-sets/*/templates/*/edit' => ['title' => 'message.edit_template', 'description' => 'Edit an email template.'],
 
     'settings/api/pipedrive' => ['title' => 'message.pipedrive', 'description' => 'Configure the Pipedrive integration.'],
     'settings/api/recaptcha' => ['title' => 'message.recaptcha', 'description' => 'Configure reCAPTCHA settings.'],
@@ -152,8 +151,7 @@ return [
     'installations/*/edit' => ['title' => 'message.edit_installation', 'description' => 'Edit an installation.'],
     'installations/*/view' => ['title' => 'message.installation_view', 'description' => 'View installation details.'],
 
-    'callbacks' => ['title' => 'message.callbacks', 'description' => 'View license server callback events.'],
-    'callbacks/list' => ['title' => 'message.callbacks', 'description' => 'View license server callback events.'],
+    'license-logs' => ['title' => 'message.license_logs', 'description' => 'See license checks, refusals and downloads made by customers\' installations.'],
 
     'banned-hosts' => ['title' => 'message.banned_hosts', 'description' => 'Manage banned hosts and IP restrictions.'],
     'banned-hosts/list' => ['title' => 'message.all_banned_hosts', 'description' => 'Manage banned hosts and IP restrictions.'],
@@ -164,12 +162,6 @@ return [
     'server' => ['title' => 'message.server_notifications', 'description' => 'Server notifications and update settings.'],
     'server/notifications' => ['title' => 'message.license_custom_notification', 'description' => 'Customize license server notifications.'],
     'server/update-notifications' => ['title' => 'message.update_custom_notification', 'description' => 'Customize update notifications.'],
-
-    'log-reports' => ['title' => 'Log Reports', 'description' => 'View license, update, and system log reports.'],
-    'log-reports/crack' => ['title' => 'Cracking Reports', 'description' => 'View license cracking reports.'],
-    'log-reports/license' => ['title' => 'License Reports', 'description' => 'View license usage reports.'],
-    'log-reports/update' => ['title' => 'Update Reports', 'description' => 'View update reports.'],
-    'log-reports/system' => ['title' => 'System Reports', 'description' => 'View system reports.'],
 
     // Client-only error routes — no server-rendered equivalent, but still
     // listed so the frontend never needs a hardcoded title/description either.

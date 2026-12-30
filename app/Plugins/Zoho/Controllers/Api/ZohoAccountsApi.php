@@ -54,7 +54,7 @@ class ZohoAccountsApi
 
     /**
      * @return array{
-     *     access_token: string,
+     *     access_token?: string,
      *     api_domain: string,
      *     token_type: string,
      *     expires_in: int,

@@ -9,19 +9,21 @@ use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
 
+use function in_array;
+
 abstract class Seeder
 {
     /**
      * The container instance.
      *
-     * @var \Illuminate\Contracts\Container\Container
+     * @var \Illuminate\Contracts\Container\Container|null
      */
     protected $container;
 
     /**
      * The console command instance.
      *
-     * @var \Illuminate\Console\Command
+     * @var \Illuminate\Console\Command|null
      */
     protected $command;
 
@@ -37,7 +39,6 @@ abstract class Seeder
      *
      * @param  array|string  $class
      * @param  bool  $silent
-     * @param  array  $parameters
      * @return $this
      */
     public function call($class, $silent = false, array $parameters = [])
@@ -47,7 +48,7 @@ abstract class Seeder
         foreach ($classes as $class) {
             $seeder = $this->resolve($class);
 
-            $name = get_class($seeder);
+            $name = $seeder::class;
 
             if ($silent === false && isset($this->command)) {
                 (new TwoColumnDetail($this->command->getOutput()))
@@ -77,7 +78,6 @@ abstract class Seeder
      * Run the given seeder class.
      *
      * @param  array|string  $class
-     * @param  array  $parameters
      * @return void
      */
     public function callWith($class, array $parameters = [])
@@ -89,7 +89,6 @@ abstract class Seeder
      * Silently run the given seeder class.
      *
      * @param  array|string  $class
-     * @param  array  $parameters
      * @return void
      */
     public function callSilent($class, array $parameters = [])
@@ -143,7 +142,6 @@ abstract class Seeder
     /**
      * Set the IoC container instance.
      *
-     * @param  \Illuminate\Contracts\Container\Container  $container
      * @return $this
      */
     public function setContainer(Container $container)
@@ -156,7 +154,6 @@ abstract class Seeder
     /**
      * Set the console command instance.
      *
-     * @param  \Illuminate\Console\Command  $command
      * @return $this
      */
     public function setCommand(Command $command)
@@ -169,7 +166,6 @@ abstract class Seeder
     /**
      * Run the database seeds.
      *
-     * @param  array  $parameters
      * @return mixed
      *
      * @throws \InvalidArgumentException
@@ -177,16 +173,14 @@ abstract class Seeder
     public function __invoke(array $parameters = [])
     {
         if (! method_exists($this, 'run')) {
-            throw new InvalidArgumentException('Method [run] missing from '.get_class($this));
+            throw new InvalidArgumentException('Method [run] missing from '.static::class);
         }
 
         $callback = fn () => isset($this->container)
             ? $this->container->call([$this, 'run'], $parameters)
             : $this->run(...$parameters);
 
-        $uses = array_flip(class_uses_recursive(static::class));
-
-        if (isset($uses[WithoutModelEvents::class])) {
+        if (isset(class_uses_recursive(static::class)[WithoutModelEvents::class])) {
             $callback = $this->withoutModelEvents($callback);
         }
 

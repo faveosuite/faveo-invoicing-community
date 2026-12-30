@@ -2,9 +2,11 @@
 
 namespace Tests\Unit\Backend\Http\Controllers\Auth;
 
+use App\Http\Controllers\Auth\RegisterController;
 use App\Model\Common\StatusSetting;
 use App\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Request;
 use phpmock\MockBuilder;
 use Tests\DBTestCase;
 
@@ -61,7 +63,7 @@ class RegistrationTest extends DBTestCase
             'password_confirmation' => $user->password,
         ]);
         $response->assertStatus(412);
-        $this->assertSame('Email is required.', $response->json('message.email'));
+        $this->assertSame(__('validation.profile_form.email.required'), $response->json('message.email'));
     }
 
     #[Group('postRegister')]
@@ -144,7 +146,7 @@ class RegistrationTest extends DBTestCase
             'zip' => $user->zip,
             'password' => $user->password,
             'password_confirmation' => $user->password,
-            'registerForm' => [
+            'honeypot' => [
                 'pot_field' => '',     // valid
                 'time_field' => encrypt(time() - 10), // valid
             ],
@@ -199,7 +201,7 @@ class RegistrationTest extends DBTestCase
             'zip' => $user->zip,
             'password' => $user->password,
             'password_confirmation' => $user->password,
-            'registerForm' => [
+            'honeypot' => [
                 'pot_field' => '',     // valid
                 'time_field' => encrypt(time() - 10), // valid
             ],
@@ -217,7 +219,7 @@ class RegistrationTest extends DBTestCase
         $user = User::factory()->create(['bussiness' => 'Accounting', 'mobile_code' => 91]);
         StatusSetting::where('id', 1)->update(['email_validation_status' => 0, 'mobile_validation_status' => 0]);
 
-        $response = $this->call('POST', 'auth/register', [
+        $response = $this->withSession(['signup_source' => ['traffic_source' => 'referral', 'ref_domain' => 'google.com', 'first_entry_page' => '/contact-us/']])->call('POST', 'auth/register', [
             'first_name' => $user->first_name,
             'last_name' => $user->last_name,
             'email' => 'santhanuchakrapani@gmail.com',
@@ -237,7 +239,7 @@ class RegistrationTest extends DBTestCase
             'password' => 'Santhanu@12',
             'password_confirmation' => 'Santhanu@12',
             'terms' => 'on',
-            'registerForm' => [
+            'honeypot' => [
                 'pot_field' => '',     // valid
                 'time_field' => encrypt(time() - 10), // valid
             ],
@@ -247,6 +249,36 @@ class RegistrationTest extends DBTestCase
 
         $content = $response->original;
         $this->assertEquals(expected: true, actual: $content['success']);
+
+        $saved = User::where('email', 'santhanuchakrapani@gmail.com')->firstOrFail();
+        $this->assertSame('google.com', $saved->referrer);
+        $this->assertSame('/contact-us/', $saved->signup_source['first_entry_page']);
+    }
+
+    #[Group('postRegister')]
+    public function test_post_register_without_company_address_country_defaults_country_from_location(): void
+    {
+        $this->withoutMiddleware();
+        $this->setUpServerVariable('192.168.12.12', 'someaddress', 'IN');
+        StatusSetting::where('id', 1)->update(['email_validation_status' => 0, 'mobile_validation_status' => 0]);
+
+        $response = $this->call('POST', 'auth/register', [
+            'first_name' => 'Noaddress',
+            'last_name' => 'User',
+            'email' => 'noaddress.user@example.com',
+            'mobile_code' => '91',
+            'mobile' => '9901541299',
+            'mobile_country_iso' => 'IN',
+            'password' => 'Santhanu@12',
+            'password_confirmation' => 'Santhanu@12',
+            'honeypot' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
+        ]);
+
+        $response->assertStatus(200);
+        $user = User::where('email', 'noaddress.user@example.com')->firstOrFail();
+        $this->assertSame('', $user->company);
+        $this->assertSame('', $user->address);
+        $this->assertSame(getLocation()['iso_code'], $user->country);
     }
 
     // -------------------------------------------------------------------------
@@ -255,7 +287,7 @@ class RegistrationTest extends DBTestCase
 
     public function test_email_verification_returns_true_when_provider_not_configured(): void
     {
-        $controller = new \App\Http\Controllers\Auth\RegisterController;
+        $controller = new RegisterController;
 
         // No EmailMobileValidationProviders row for 'reoon' → firstOrFail throws
         // The exception is caught → returns ['status' => true, 'id' => null]
@@ -272,9 +304,9 @@ class RegistrationTest extends DBTestCase
 
     public function test_get_user_details_returns_array_with_required_keys(): void
     {
-        $controller = new \App\Http\Controllers\Auth\RegisterController;
+        $controller = new RegisterController;
 
-        $request = new \Illuminate\Http\Request;
+        $request = new Request;
         $request->merge([
             'email' => 'test@example.com',
             'first_name' => 'Test',
@@ -302,7 +334,7 @@ class RegistrationTest extends DBTestCase
 
     public function test_log_activity_register_does_not_throw_for_valid_user(): void
     {
-        $controller = new \App\Http\Controllers\Auth\RegisterController;
+        $controller = new RegisterController;
         $user = User::factory()->create();
 
         $controller->logActivityRegister($user);
@@ -312,9 +344,9 @@ class RegistrationTest extends DBTestCase
 
     public function test_log_activity_register_returns_early_for_null_user(): void
     {
-        $controller = new \App\Http\Controllers\Auth\RegisterController;
+        $controller = new RegisterController;
 
-        $controller->logActivityRegister(null);
+        $controller->logActivityRegister(user: null);
 
         $this->assertTrue(true);
     }

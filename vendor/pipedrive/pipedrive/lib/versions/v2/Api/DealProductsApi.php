@@ -401,11 +401,11 @@ class DealProductsApi
             $headers['x-api-token'] = $apiKey;
         }
         // this endpoint requires OAuth (access token)
-        if ($this->config->getAccessToken() !== null) {
-            // If access token is expired
-            if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
-                $this->config->refreshToken();
-            }
+        // If access token is expired
+        if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
+            $this->config->refreshToken();
+        }
+        if ($this->config->getAccessToken() !== '') {
             $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
         }
 
@@ -708,11 +708,11 @@ class DealProductsApi
             $headers['x-api-token'] = $apiKey;
         }
         // this endpoint requires OAuth (access token)
-        if ($this->config->getAccessToken() !== null) {
-            // If access token is expired
-            if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
-                $this->config->refreshToken();
-            }
+        // If access token is expired
+        if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
+            $this->config->refreshToken();
+        }
+        if ($this->config->getAccessToken() !== '') {
             $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
         }
 
@@ -1024,11 +1024,11 @@ class DealProductsApi
             $headers['x-api-token'] = $apiKey;
         }
         // this endpoint requires OAuth (access token)
-        if ($this->config->getAccessToken() !== null) {
-            // If access token is expired
-            if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
-                $this->config->refreshToken();
-            }
+        // If access token is expired
+        if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
+            $this->config->refreshToken();
+        }
+        if ($this->config->getAccessToken() !== '') {
             $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
         }
 
@@ -1058,7 +1058,7 @@ class DealProductsApi
      * Delete many products from a deal
      *
      * @param  int $id The ID of the deal (required)
-     * @param  string|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
+     * @param  int[]|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
@@ -1076,7 +1076,7 @@ class DealProductsApi
      * Delete many products from a deal
      *
      * @param  int $id The ID of the deal (required)
-     * @param  string|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
+     * @param  int[]|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
@@ -1178,7 +1178,7 @@ class DealProductsApi
      * Delete many products from a deal
      *
      * @param  int $id The ID of the deal (required)
-     * @param  string|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
+     * @param  int[]|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
@@ -1199,7 +1199,7 @@ class DealProductsApi
      * Delete many products from a deal
      *
      * @param  int $id The ID of the deal (required)
-     * @param  string|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
+     * @param  int[]|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
@@ -1247,7 +1247,7 @@ class DealProductsApi
      * Create request for operation 'deleteManyDealProducts'
      *
      * @param  int $id The ID of the deal (required)
-     * @param  string|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
+     * @param  int[]|null $ids Comma-separated list of deal product IDs to delete. If not provided, all deal products will be deleted up to 100 items. Maximum 100 IDs allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return Request
@@ -1261,6 +1261,10 @@ class DealProductsApi
                 'Missing the required parameter $id when calling deleteManyDealProducts'
             );
         }
+        if ($ids !== null && count($ids) > 100) {
+            throw new \InvalidArgumentException('invalid value for "$ids" when calling DealProductsApi.deleteManyDealProducts, number of items must be less than or equal to 100.');
+        }
+
 
         $resourcePath = '/deals/{id}/products';
         $formParams = [];
@@ -1272,7 +1276,7 @@ class DealProductsApi
         // query params
         /* @phpstan-ignore-next-line */
         if (is_array($ids)) {
-            $ids = ObjectSerializer::serializeCollection($ids, '', true);
+            $ids = ObjectSerializer::serializeCollection($ids, 'form', true);
         }
         if ($ids !== null) {
             $queryParams['ids'] = $ids;
@@ -1333,11 +1337,11 @@ class DealProductsApi
             $headers['x-api-token'] = $apiKey;
         }
         // this endpoint requires OAuth (access token)
-        if ($this->config->getAccessToken() !== null) {
-            // If access token is expired
-            if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
-                $this->config->refreshToken();
-            }
+        // If access token is expired
+        if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
+            $this->config->refreshToken();
+        }
+        if ($this->config->getAccessToken() !== '') {
             $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
         }
 
@@ -1371,14 +1375,15 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
      * @return \Pipedrive\versions\v2\Model\DealsProductsResponse
      */
-    public function getDealProducts($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc')
+    public function getDealProducts($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null)
     {
-        list($response) = $this->getDealProductsWithHttpInfo($id, $cursor, $limit, $sort_by, $sort_direction);
+        list($response) = $this->getDealProductsWithHttpInfo($id, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
         return $response;
     }
 
@@ -1392,14 +1397,15 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
      * @return array<mixed> of \Pipedrive\versions\v2\Model\DealsProductsResponse, HTTP status code, HTTP response headers (array of strings)
      */
-    public function getDealProductsWithHttpInfo($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc')
+    public function getDealProductsWithHttpInfo($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null)
     {
-        $request = $this->getDealProductsRequest($id, $cursor, $limit, $sort_by, $sort_direction);
+        $request = $this->getDealProductsRequest($id, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
 
         try {
             $options = $this->createHttpClientOption();
@@ -1408,7 +1414,7 @@ class DealProductsApi
             } catch (RequestException $e) {
                 if ($e->getCode() === 401 && $this->config->isRefreshPossible()) {
                     $this->config->refreshToken();
-                    $request = $this->getDealProductsRequest($id, $cursor, $limit, $sort_by, $sort_direction);
+                    $request = $this->getDealProductsRequest($id, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
                     $response = $this->client->send($request, $options);
                 } else {
                     throw new ApiException(
@@ -1497,13 +1503,14 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getDealProductsAsync($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc'): PromiseInterface
+    public function getDealProductsAsync($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null): PromiseInterface
     {
-        return $this->getDealProductsAsyncWithHttpInfo($id, $cursor, $limit, $sort_by, $sort_direction)
+        return $this->getDealProductsAsyncWithHttpInfo($id, $cursor, $limit, $sort_by, $sort_direction, $custom_fields)
             ->then(
                 function ($response) {
                     return $response[0];
@@ -1521,14 +1528,15 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getDealProductsAsyncWithHttpInfo($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc'): PromiseInterface
+    public function getDealProductsAsyncWithHttpInfo($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null): PromiseInterface
     {
         $returnType = '\Pipedrive\versions\v2\Model\DealsProductsResponse';
-        $request = $this->getDealProductsRequest($id, $cursor, $limit, $sort_by, $sort_direction);
+        $request = $this->getDealProductsRequest($id, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
@@ -1572,11 +1580,12 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return Request
      */
-    public function getDealProductsRequest($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc'): Request
+    public function getDealProductsRequest($id, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null): Request
     {
         // verify the required parameter 'id' is set
         /* @phpstan-ignore-next-line */
@@ -1585,6 +1594,10 @@ class DealProductsApi
                 'Missing the required parameter $id when calling getDealProducts'
             );
         }
+        if ($custom_fields !== null && count($custom_fields) > 15) {
+            throw new \InvalidArgumentException('invalid value for "$custom_fields" when calling DealProductsApi.getDealProducts, number of items must be less than or equal to 15.');
+        }
+
 
         $resourcePath = '/deals/{id}/products';
         $formParams = [];
@@ -1624,6 +1637,14 @@ class DealProductsApi
         }
         if ($sort_direction !== null) {
             $queryParams['sort_direction'] = $sort_direction;
+        }
+        // query params
+        /* @phpstan-ignore-next-line */
+        if (is_array($custom_fields)) {
+            $custom_fields = ObjectSerializer::serializeCollection($custom_fields, 'form', true);
+        }
+        if ($custom_fields !== null) {
+            $queryParams['custom_fields'] = $custom_fields;
         }
 
 
@@ -1681,11 +1702,11 @@ class DealProductsApi
             $headers['x-api-token'] = $apiKey;
         }
         // this endpoint requires OAuth (access token)
-        if ($this->config->getAccessToken() !== null) {
-            // If access token is expired
-            if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
-                $this->config->refreshToken();
-            }
+        // If access token is expired
+        if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
+            $this->config->refreshToken();
+        }
+        if ($this->config->getAccessToken() !== '') {
             $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
         }
 
@@ -1719,14 +1740,15 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;deal_id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
      * @return \Pipedrive\versions\v2\Model\DealsProductsResponse
      */
-    public function getDealsProducts($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc')
+    public function getDealsProducts($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null)
     {
-        list($response) = $this->getDealsProductsWithHttpInfo($deal_ids, $cursor, $limit, $sort_by, $sort_direction);
+        list($response) = $this->getDealsProductsWithHttpInfo($deal_ids, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
         return $response;
     }
 
@@ -1740,14 +1762,15 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;deal_id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws ApiException on non-2xx response
      * @throws InvalidArgumentException|GuzzleException
      * @return array<mixed> of \Pipedrive\versions\v2\Model\DealsProductsResponse, HTTP status code, HTTP response headers (array of strings)
      */
-    public function getDealsProductsWithHttpInfo($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc')
+    public function getDealsProductsWithHttpInfo($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null)
     {
-        $request = $this->getDealsProductsRequest($deal_ids, $cursor, $limit, $sort_by, $sort_direction);
+        $request = $this->getDealsProductsRequest($deal_ids, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
 
         try {
             $options = $this->createHttpClientOption();
@@ -1756,7 +1779,7 @@ class DealProductsApi
             } catch (RequestException $e) {
                 if ($e->getCode() === 401 && $this->config->isRefreshPossible()) {
                     $this->config->refreshToken();
-                    $request = $this->getDealsProductsRequest($deal_ids, $cursor, $limit, $sort_by, $sort_direction);
+                    $request = $this->getDealsProductsRequest($deal_ids, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
                     $response = $this->client->send($request, $options);
                 } else {
                     throw new ApiException(
@@ -1845,13 +1868,14 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;deal_id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getDealsProductsAsync($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc'): PromiseInterface
+    public function getDealsProductsAsync($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null): PromiseInterface
     {
-        return $this->getDealsProductsAsyncWithHttpInfo($deal_ids, $cursor, $limit, $sort_by, $sort_direction)
+        return $this->getDealsProductsAsyncWithHttpInfo($deal_ids, $cursor, $limit, $sort_by, $sort_direction, $custom_fields)
             ->then(
                 function ($response) {
                     return $response[0];
@@ -1869,14 +1893,15 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;deal_id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return PromiseInterface
      */
-    public function getDealsProductsAsyncWithHttpInfo($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc'): PromiseInterface
+    public function getDealsProductsAsyncWithHttpInfo($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null): PromiseInterface
     {
         $returnType = '\Pipedrive\versions\v2\Model\DealsProductsResponse';
-        $request = $this->getDealsProductsRequest($deal_ids, $cursor, $limit, $sort_by, $sort_direction);
+        $request = $this->getDealsProductsRequest($deal_ids, $cursor, $limit, $sort_by, $sort_direction, $custom_fields);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
@@ -1920,11 +1945,12 @@ class DealProductsApi
      * @param  int|null $limit For pagination, the limit of entries to be returned. If not provided, 100 items will be returned. Please note that a maximum value of 500 is allowed. (optional)
      * @param  string|'id' $sort_by The field to sort by. Supported fields: &#x60;id&#x60;, &#x60;deal_id&#x60;, &#x60;add_time&#x60;, &#x60;update_time&#x60;, &#x60;order_nr&#x60;. (optional, default to 'id')
      * @param  string|'asc' $sort_direction The sorting direction. Supported values: &#x60;asc&#x60;, &#x60;desc&#x60;. (optional, default to 'asc')
+     * @param  string[]|null $custom_fields Optional comma separated string array of custom field keys to include in the response. Only keys (&#x60;field_code&#x60;) of custom fields that exist for this entity in the company are accepted; get them from the entity&#39;s fields endpoint. Use it to limit the response to specific custom fields. To get all custom fields, omit this parameter.&lt;br/&gt;A maximum of 15 keys is allowed. (optional)
      *
      * @throws InvalidArgumentException|OAuthProviderException
      * @return Request
      */
-    public function getDealsProductsRequest($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc'): Request
+    public function getDealsProductsRequest($deal_ids, $cursor = null, $limit = null, $sort_by = 'id', $sort_direction = 'asc', $custom_fields = null): Request
     {
         // verify the required parameter 'deal_ids' is set
         /* @phpstan-ignore-next-line */
@@ -1933,6 +1959,10 @@ class DealProductsApi
                 'Missing the required parameter $deal_ids when calling getDealsProducts'
             );
         }
+        if ($custom_fields !== null && count($custom_fields) > 15) {
+            throw new \InvalidArgumentException('invalid value for "$custom_fields" when calling DealProductsApi.getDealsProducts, number of items must be less than or equal to 15.');
+        }
+
 
         $resourcePath = '/deals/products';
         $formParams = [];
@@ -1980,6 +2010,14 @@ class DealProductsApi
         }
         if ($sort_direction !== null) {
             $queryParams['sort_direction'] = $sort_direction;
+        }
+        // query params
+        /* @phpstan-ignore-next-line */
+        if (is_array($custom_fields)) {
+            $custom_fields = ObjectSerializer::serializeCollection($custom_fields, 'form', true);
+        }
+        if ($custom_fields !== null) {
+            $queryParams['custom_fields'] = $custom_fields;
         }
 
 
@@ -2029,11 +2067,11 @@ class DealProductsApi
             $headers['x-api-token'] = $apiKey;
         }
         // this endpoint requires OAuth (access token)
-        if ($this->config->getAccessToken() !== null) {
-            // If access token is expired
-            if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
-                $this->config->refreshToken();
-            }
+        // If access token is expired
+        if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
+            $this->config->refreshToken();
+        }
+        if ($this->config->getAccessToken() !== '') {
             $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
         }
 
@@ -2356,11 +2394,11 @@ class DealProductsApi
             $headers['x-api-token'] = $apiKey;
         }
         // this endpoint requires OAuth (access token)
-        if ($this->config->getAccessToken() !== null) {
-            // If access token is expired
-            if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
-                $this->config->refreshToken();
-            }
+        // If access token is expired
+        if ($this->config->isRefreshPossible() && $this->config->getExpiresAt() <= time()) {
+            $this->config->refreshToken();
+        }
+        if ($this->config->getAccessToken() !== '') {
             $headers['Authorization'] = 'Bearer ' . $this->config->getAccessToken();
         }
 

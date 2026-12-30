@@ -59,15 +59,17 @@
                             />
                         </div>
 
-                        <!-- Plan (shows when product selected) -->
+                        <!-- Plan (shows when product selected): required, the order's license comes from it -->
                         <div v-if="form.product" class="col-md-4">
                             <DynamicSelect
                                 name="plan"
                                 :label="__('message.plan')"
+                                :required="true"
                                 :apiEndpoint="`${baseUrl}/dependency/product-plans?product_id=${productId}`"
                                 dataKey="plans"
                                 :value="form.plan"
                                 :onChange="onPlanChange"
+                                :error="errors.plan"
                             />
                         </div>
 
@@ -128,18 +130,41 @@
                                 :onChange="onChange"
                             />
                         </div>
-
-                        <!-- Agents (conditional: product allows agent modification) -->
-                        <div v-if="dynamic.show_agents" class="col-md-4">
-                            <NumberField
-                                name="agents"
-                                :label="__('message.agents')"
-                                :value="form.agents"
-                                :onChange="onChange"
-                            />
-                        </div>
-
                     </div>
+
+                    <!-- Add-ons the plan sells (Agents, Storage…): how many on top of what it includes -->
+                    <template v-if="dynamic.extras.length">
+                        <p class="fw-bold mb-2">{{ __('message.addons') }} <ToolTip :message="__('message.tt_invoice_addons')" size="small" /></p>
+                        <div class="table-responsive">
+                            <table class="table table-bordered align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>{{ __('message.extra_col_name') }}</th>
+                                        <th>{{ __('message.entitlement_included') }}</th>
+                                        <th>{{ __('message.extra_col_price') }}</th>
+                                        <th>{{ __('message.extra_col_add') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="extra in dynamic.extras" :key="extra.entitlement_id">
+                                        <td :id="`extra-${extra.entitlement_id}`">{{ extra.label }}</td>
+                                        <td>{{ extra.included ?? '—' }}</td>
+                                        <td>{{ extra.price_formatted }}{{ extra.type === 'number' ? ` ${__('message.extra_each')}` : '' }}</td>
+                                        <td>
+                                            <Switch v-if="extra.type === 'boolean'" :name="`extras.${extra.entitlement_id}`" :labelledby="`extra-${extra.entitlement_id}`"
+                                                    :value="form.extras[extra.entitlement_id]" :onChange="on => setExtra(extra, on ? 1 : 0)" />
+                                            <div v-else class="d-flex align-items-center gap-2">
+                                                <input type="number" class="form-control w-auto" :min="extra.min" :max="extra.max" step="1"
+                                                       :aria-labelledby="`extra-${extra.entitlement_id}`"
+                                                       :value="form.extras[extra.entitlement_id]" @change="onExtraInput(extra, $event)" />
+                                                <span v-if="extra.included !== null" class="text-muted">{{ __('message.extra_total_count', { count: extra.included + form.extras[extra.entitlement_id] }) }}</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </template>
                 </form>
             </div>
 
@@ -160,11 +185,15 @@ import { validateForm, extractId } from '@/helpers/formUtils.js'
 import { buildInvoiceCreateSchema } from '@/validations/admin/invoiceValidations'
 import TextField from '@/components/Reusable/FormField/TextField.vue'
 import NumberField from '@/components/Reusable/FormField/NumberField.vue'
+import Switch from '@/components/Reusable/FormField/Switch.vue'
+import ToolTip from '@/components/Reusable/Tooltip.vue'
 import TreeSelect from '@/components/Reusable/FormField/TreeSelect.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
+import { useFormKey } from '@/core/composables/useFormKey'
 
 const COMPONENT = 'invoices-create'
 const baseUrl = useBaseUrl()
+const once = useFormKey()
 
 const router = useRouter()
 const route  = useRoute()
@@ -182,7 +211,7 @@ const form = reactive({
     domain:       '',
     cloud_domain: '',
     quantity:     1,
-    agents:       null,
+    extras:       {}, // { <entitlement id>: quantity }
 })
 
 const dynamic = reactive({
@@ -190,7 +219,7 @@ const dynamic = reactive({
     is_cloud_product: false,
     cloud_domain_suffix: '',
     show_quantity: false,
-    show_agents: false,
+    extras: [],
 })
 
 const productId = computed(() => {
@@ -221,6 +250,17 @@ function onChange(val, name) {
     // price is user-specific, so switching the client must re-price the
     // already-picked plan instead of keeping the previous client's price.
     if (name === 'user' && form.plan) fetchPrice()
+}
+
+function setExtra(extra, quantity) {
+    form.extras[extra.entitlement_id] = quantity
+}
+
+// Whole number within what the plan allows; the box shows what will be sent.
+function onExtraInput(extra, event) {
+    const quantity = Math.min(extra.max, Math.max(extra.min, Math.trunc(Number(event.target.value)) || 0))
+    setExtra(extra, quantity)
+    event.target.value = quantity
 }
 
 function onProductChange(val) {
@@ -256,11 +296,11 @@ function resetDynamicFields() {
     dynamic.is_cloud_product = false
     dynamic.cloud_domain_suffix = ''
     dynamic.show_quantity = false
-    dynamic.show_agents = false
+    dynamic.extras = []
     form.domain = ''
     form.cloud_domain = ''
     form.quantity = 1
-    form.agents = null
+    form.extras = {}
 }
 
 async function fetchPrice() {
@@ -290,9 +330,8 @@ async function fetchPrice() {
         dynamic.show_quantity = !!qty.can_modify
         if (qty.can_modify) form.quantity = qty.quantity ?? 1
 
-        const agents = data.agents ?? {}
-        dynamic.show_agents = !!agents.can_modify
-        if (agents.can_modify) form.agents = agents.quantity ?? 0
+        dynamic.extras = data.extras ?? []
+        form.extras = Object.fromEntries(dynamic.extras.map(e => [e.entitlement_id, e.quantity]))
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
     }
@@ -307,28 +346,26 @@ async function submit() {
         user:         extractId(form.user),
         date:         form.date,
         product:      productId.value,
-        plan:         planId || null,
-        subscription: planId ? 'true' : 'false',
+        plan:         planId,
         price:        form.price,
         code:         form.code,
         domain:       dynamic.required_domain  ? form.domain       : null,
         cloud_domain: dynamic.is_cloud_product ? form.cloud_domain : null,
         quantity:     dynamic.show_quantity    ? form.quantity      : null,
-        agents:       dynamic.show_agents      ? form.agents        : null,
+        extras:       form.extras,
     }
 
     saving.value = true
     try {
-        const res = await http.post(`/generate/invoice`, payload)
+        const res = await http.post(`/generate/invoice`, payload, once)
         successHandler(res, COMPONENT)
         // came in from a contact -> go back to that contact's invoices tab,
         // not the global list where the new invoice is a needle in a haystack.
         const clientid = route.query.clientid
-        setTimeout(() => router.push(clientid ? `/users/${clientid}?tab=invoices` : '/invoices'), 2000)
+        setTimeout(() => router.push(clientid ? `/users/${clientid}?tab=invoices` : '/invoices'), 2000) // the button stays off until then: it is saved
     } catch (e) {
-        errorHandler(e, COMPONENT, { setErrors })
-    } finally {
         saving.value = false
+        errorHandler(e, COMPONENT, { setErrors })
     }
 }
 </script>

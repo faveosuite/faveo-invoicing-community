@@ -3,13 +3,12 @@
 declare(strict_types=1);
 
 use App\License\Controllers\Admin\BannedHostController;
-use App\License\Controllers\Admin\CallBackController;
 use App\License\Controllers\Admin\ClientController;
 use App\License\Controllers\Admin\InstallationController;
 use App\License\Controllers\Admin\LanguageController;
 use App\License\Controllers\Admin\LicenseController;
+use App\License\Controllers\Admin\LicenseLogController;
 use App\License\Controllers\Admin\NotificationsController;
-use App\License\Controllers\Admin\ReportsController;
 use App\License\Controllers\Admin\VersionsController;
 use App\License\Controllers\Admin\Views\InstallationViewController;
 use App\License\Controllers\Admin\Views\LicenseViewController;
@@ -18,6 +17,7 @@ use App\License\Controllers\AflCallbacks\ConnectionTestController;
 use App\License\Controllers\AflCallbacks\LicenseInstallController;
 use App\License\Controllers\AflCallbacks\LicenseSchemeController;
 use App\License\Controllers\AflCallbacks\LicenseVerifyController;
+use App\License\Controllers\AflCallbacks\UpdatesController;
 use App\License\Controllers\AfuCallbacks\DownloadFileController;
 use App\License\Controllers\AfuCallbacks\GetAllVersionsController;
 use App\License\Controllers\AfuCallbacks\GetVersionsController;
@@ -59,6 +59,7 @@ Route::middleware('throttle:60,1')->group(function (): void {
     Route::post('/api/getAllVersions', [GetAllVersionsController::class, 'getAllVersions']);
     Route::post('/api/licensedPlugins', [LicensedPluginsController::class, 'licensedPlugins']);
     Route::post('/api/plugin/verifyLicense', [VerifyPluginLicenseController::class, 'verify']);
+    Route::post('/api/updates', [UpdatesController::class, 'updates']); // one call: newer versions + installable add-ons
 });
 
 // File download routes — tighter limit to prevent bandwidth abuse
@@ -77,6 +78,7 @@ Route::middleware('throttle:120,1')->group(function (): void {
     Route::get('/api/IndividuallicenseInfo', [LicenseApiController::class, 'individualLicenseInfo']);
     Route::get('/api/getOrder', [LicenseApiController::class, 'getOrder']);
     Route::post('/api/LicenseReissue', [LicenseApiController::class, 'reissueLicenseCloud']);
+    Route::get('/api/license/public-key', [LicenseApiController::class, 'publicKey']);
 });
 
 // Language translations for Vue
@@ -94,14 +96,13 @@ Route::prefix('api/admin')->middleware(['web', 'auth', 'admin'])->group(function
     // ========================================================================
     Route::get('/viewClients', [ClientController::class, 'viewClients']);
     Route::get('/viewClients/{id}', [ClientController::class, 'viewClients']);
-    Route::get('/viewproducts', [ClientController::class, 'viewProducts']);
 
     // ========================================================================
     // VERSIONS
     // ========================================================================
     Route::get('/viewVersions', [VersionsController::class, 'show']);
-    Route::get('/versionView/{version_id}', [VersionsViewController::class, 'getVersionInfo']);
-    Route::get('/versionCallbacks/{version_id}', [VersionsViewController::class, 'getVersionCallbacks']);
+    Route::get('/versionView/{version_id}', [VersionsViewController::class, 'getVersionInfo'])->whereNumber('version_id');
+    Route::get('/versionInstallations/{version_id}', [VersionsViewController::class, 'getVersionInstallations'])->whereNumber('version_id');
 
     // ========================================================================
     // LICENSES
@@ -109,9 +110,9 @@ Route::prefix('api/admin')->middleware(['web', 'auth', 'admin'])->group(function
     Route::get('/viewLicenses', [LicenseController::class, 'show']);
     Route::get('/licenseView/{license_id}', [LicenseViewController::class, 'getLicenseDetails']);
     Route::get('/license/{license_id}', [LicenseController::class, 'edit']);
-    Route::get('/licenseInstallation/{license_id}', [LicenseViewController::class, 'getLicenseInstallations']);
-    Route::get('/licenseCallbacks/{license_id}', [LicenseViewController::class, 'getLicenseCallBacks']);
-    Route::get('/installationLogs/{id}', [LicenseViewController::class, 'getLicenseInstallationLogs']);
+    Route::get('/licenseInstallation/{license_id}', [LicenseViewController::class, 'getLicenseInstallations'])->whereNumber('license_id');
+    Route::get('/licenseChecks/{license_id}', [LicenseLogController::class, 'ofLicense'])->whereNumber('license_id');
+    Route::get('/licensePastInstallations/{license_id}', [LicenseViewController::class, 'getPastInstallations'])->whereNumber('license_id');
     Route::post('/license/add', [LicenseController::class, 'licenseAdd']);
     Route::post('/license/edit', [LicenseController::class, 'licenseUpdate']);
     Route::delete('/license/delete', [LicenseController::class, 'deleteLicense']);
@@ -122,23 +123,18 @@ Route::prefix('api/admin')->middleware(['web', 'auth', 'admin'])->group(function
     Route::get('/viewInstallations', [InstallationController::class, 'show']);
     Route::get('/installationView/{installation_id}', [InstallationViewController::class, 'getInstallation']);
     Route::get('/installation/{installation_id}', [InstallationController::class, 'edit']);
-    Route::get('/installationCallbacks/{installation_id}', [InstallationViewController::class, 'getInstallationCallBacks']);
+    Route::get('/installationChecks/{installation_id}', [LicenseLogController::class, 'ofInstallation'])->whereNumber('installation_id');
+    Route::get('/installationPlugins/{installation_id}', [InstallationViewController::class, 'getInstallationPlugins']);
     Route::post('/installations/edit', [InstallationController::class, 'installationUpdate']);
     Route::delete('/installations/delete', [InstallationController::class, 'deleteInstallations']);
 
     // ========================================================================
-    // CALLBACKS
+    // LICENSE LOGS
     // ========================================================================
-    Route::get('/showLicenseCallbacks', [CallBackController::class, 'licneseCallbacks']);
-    Route::get('/showUpdateCallbacks', [CallBackController::class, 'updateCallbacks']);
-
-    // ========================================================================
-    // REPORTS
-    // ========================================================================
-    Route::get('/reportLicense', [ReportsController::class, 'reportArrayLicense']);
-    Route::get('/reportCracking', [ReportsController::class, 'reportArrayCracking']);
-    Route::get('/reportSystem', [ReportsController::class, 'reportArraySystem']);
-    Route::get('/reportUpdate', [ReportsController::class, 'reportArrayUpdate']);
+    Route::get('/license-logs/check-ins', [LicenseLogController::class, 'checkIns']);
+    Route::get('/license-logs/refused', [LicenseLogController::class, 'refused']);
+    Route::get('/license-logs/reasons', [LicenseLogController::class, 'reasons']);
+    Route::get('/license-logs/downloads', [LicenseLogController::class, 'downloads']);
 
     // ========================================================================
     // BANNED HOSTS

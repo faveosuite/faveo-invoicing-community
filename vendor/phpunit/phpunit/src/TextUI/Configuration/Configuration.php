@@ -49,7 +49,7 @@ final readonly class Configuration
      * @var array<non-empty-string, non-empty-string>
      */
     private array $bootstrapForTestSuite;
-    private bool $cacheResult;
+    private bool $recordTestRunHistory;
 
     /**
      * @var ?non-empty-string
@@ -63,6 +63,7 @@ final readonly class Configuration
     private Source $source;
     private bool $pathCoverage;
     private bool $branchCoverage;
+    private ?string $coverageDriver;
 
     /**
      * @var ?non-empty-string
@@ -88,6 +89,8 @@ final readonly class Configuration
      * @var ?non-empty-string
      */
     private ?string $coverageHtml;
+    private bool $coverageHtmlClassView;
+    private bool $coverageHtmlFileView;
 
     /**
      * @var non-negative-int
@@ -197,6 +200,12 @@ final readonly class Configuration
     /**
      * @var ?non-empty-string
      */
+    private ?string $coverageJsonl;
+    private bool $coverageJsonlGapsOnly;
+
+    /**
+     * @var ?non-empty-string
+     */
     private ?string $coverageOpenClover;
 
     /**
@@ -220,12 +229,15 @@ final readonly class Configuration
     /**
      * @var non-empty-string
      */
-    private string $testResultCacheFile;
+    private string $testRunHistoryFile;
     private bool $ignoreDeprecatedCodeUnitsFromCodeCoverage;
     private bool $disableCodeCoverageIgnore;
     private bool $disableCoverageTargeting;
     private bool $failOnAllIssues;
     private bool $failOnDeprecation;
+    private bool $failOnSelfDeprecation;
+    private bool $failOnDirectDeprecation;
+    private bool $failOnIndirectDeprecation;
     private bool $failOnPhpunitDeprecation;
     private bool $failOnPhpunitNotice;
     private bool $failOnPhpunitWarning;
@@ -236,6 +248,9 @@ final readonly class Configuration
     private bool $failOnSkipped;
     private bool $failOnWarning;
     private bool $doNotFailOnDeprecation;
+    private bool $doNotFailOnSelfDeprecation;
+    private bool $doNotFailOnDirectDeprecation;
+    private bool $doNotFailOnIndirectDeprecation;
     private bool $doNotFailOnPhpunitDeprecation;
     private bool $doNotFailOnPhpunitNotice;
     private bool $doNotFailOnPhpunitWarning;
@@ -330,6 +345,11 @@ final readonly class Configuration
     private int $diffContext;
 
     /**
+     * @var non-negative-int
+     */
+    private int $triggeringTestsLimit;
+
+    /**
      * @var positive-int
      */
     private int $timeoutForSmallTests;
@@ -358,6 +378,9 @@ final readonly class Configuration
     private bool $displayDetailsOnTestsThatTriggerWarnings;
     private bool $reverseDefectList;
     private bool $requireCoverageMetadata;
+    private bool $requireCoverageMetadataOnSmallTests;
+    private bool $requireCoverageMetadataOnMediumTests;
+    private bool $requireCoverageMetadataOnLargeTests;
     private bool $requireSealedMockObjects;
     private bool $noProgress;
     private bool $noResults;
@@ -366,6 +389,11 @@ final readonly class Configuration
     private int $executionOrderDefects;
     private bool $resolveDependencies;
     private ?string $logfileTeamcity;
+
+    /**
+     * @var ?non-empty-string
+     */
+    private ?string $logfileJson;
     private ?string $logfileJunit;
 
     /**
@@ -402,6 +430,7 @@ final readonly class Configuration
      */
     private ?array $testsRequiringPhpExtension;
     private bool $compactOutput;
+    private bool $jsonOutput;
     private bool $teamCityOutput;
     private bool $testDoxOutput;
     private bool $testDoxOutputSummary;
@@ -431,7 +460,28 @@ final readonly class Configuration
     /**
      * @var positive-int
      */
-    private int $randomOrderSeed;
+    private int $randomSeed;
+    private bool $seedRandomNumberGenerators;
+
+    /**
+     * @var positive-int
+     */
+    private int $repeat;
+
+    /**
+     * @var positive-int
+     */
+    private int $retry;
+
+    /**
+     * @var non-negative-int
+     */
+    private int $timeout;
+
+    /**
+     * @var non-negative-int
+     */
+    private int $detailsLimit;
     private bool $includeUncoveredFiles;
     private TestSuiteCollection $testSuite;
     private string $includeTestSuite;
@@ -466,6 +516,8 @@ final readonly class Configuration
      * @var non-negative-int
      */
     private int $shortenArraysForExportThreshold;
+    private bool $warnWhenPhpIsNotConfiguredForDevelopment;
+    private bool $cacheTestIndex;
 
     /**
      * @param list<non-empty-string>                                                      $cliArguments
@@ -475,7 +527,7 @@ final readonly class Configuration
      * @param array<non-empty-string, non-empty-string>                                   $bootstrapForTestSuite
      * @param ?non-empty-string                                                           $cacheDirectory
      * @param ?non-empty-string                                                           $coverageCacheDirectory
-     * @param non-empty-string                                                            $testResultCacheFile
+     * @param non-empty-string                                                            $testRunHistoryFile
      * @param ?non-empty-string                                                           $coverageClover
      * @param ?non-empty-string                                                           $coverageCobertura
      * @param ?non-empty-string                                                           $coverageCrap4j
@@ -502,6 +554,7 @@ final readonly class Configuration
      * @param non-empty-string                                                            $coverageHtmlColorBreadcrumbs
      * @param non-empty-string                                                            $coverageHtmlColorBreadcrumbsDark
      * @param ?non-empty-string                                                           $coverageHtmlCustomCssFile
+     * @param ?non-empty-string                                                           $coverageJsonl
      * @param ?non-empty-string                                                           $coverageOpenClover
      * @param ?non-empty-string                                                           $coveragePhp
      * @param ?non-empty-string                                                           $coverageText
@@ -521,9 +574,11 @@ final readonly class Configuration
      * @param list<array{className: non-empty-string, parameters: array<string, string>}> $extensionBootstrappers
      * @param non-negative-int                                                            $defaultTimeLimit
      * @param positive-int                                                                $diffContext
+     * @param non-negative-int                                                            $triggeringTestsLimit
      * @param positive-int                                                                $timeoutForSmallTests
      * @param positive-int                                                                $timeoutForMediumTests
      * @param positive-int                                                                $timeoutForLargeTests
+     * @param ?non-empty-string                                                           $logfileJson
      * @param ?non-empty-string                                                           $logfileOtr
      * @param ?non-empty-string                                                           $logEventsText
      * @param ?non-empty-string                                                           $logEventsVerboseText
@@ -534,30 +589,38 @@ final readonly class Configuration
      * @param ?non-empty-string                                                           $testIdFilter
      * @param list<non-empty-string>                                                      $groups
      * @param list<non-empty-string>                                                      $excludeGroups
-     * @param positive-int                                                                $randomOrderSeed
+     * @param positive-int                                                                $randomSeed
+     * @param positive-int                                                                $repeat
+     * @param positive-int                                                                $retry
+     * @param non-negative-int                                                            $timeout
+     * @param non-negative-int                                                            $detailsLimit
      * @param ?non-empty-string                                                           $defaultTestSuite
      * @param non-empty-list<non-empty-string>                                            $testSuffixes
      * @param positive-int                                                                $numberOfTestsBeforeGarbageCollection
      * @param null|non-empty-string                                                       $generateBaseline
      * @param non-negative-int                                                            $shortenArraysForExportThreshold
+     *
+     * @internal This method is not covered by the backward compatibility promise for PHPUnit
      */
-    public function __construct(array $cliArguments, ?string $testFilesFile, ?string $configurationFile, ?string $bootstrap, array $bootstrapForTestSuite, bool $cacheResult, ?string $cacheDirectory, ?string $coverageCacheDirectory, Source $source, string $testResultCacheFile, ?string $coverageClover, ?string $coverageCobertura, ?string $coverageCrap4j, int $coverageCrap4jThreshold, ?string $coverageHtml, int $coverageHtmlLowUpperBound, int $coverageHtmlHighLowerBound, string $coverageHtmlColorSuccessLow, string $coverageHtmlColorSuccessLowDark, string $coverageHtmlColorSuccessMedium, string $coverageHtmlColorSuccessMediumDark, string $coverageHtmlColorSuccessHigh, string $coverageHtmlColorSuccessHighDark, string $coverageHtmlColorSuccessBar, string $coverageHtmlColorSuccessBarDark, string $coverageHtmlColorWarning, string $coverageHtmlColorWarningDark, string $coverageHtmlColorWarningBar, string $coverageHtmlColorWarningBarDark, string $coverageHtmlColorDanger, string $coverageHtmlColorDangerDark, string $coverageHtmlColorDangerBar, string $coverageHtmlColorDangerBarDark, string $coverageHtmlColorBreadcrumbs, string $coverageHtmlColorBreadcrumbsDark, ?string $coverageHtmlCustomCssFile, ?string $coverageOpenClover, ?string $coveragePhp, ?string $coverageText, bool $coverageTextShowUncoveredFiles, bool $coverageTextShowOnlySummary, ?string $coverageXml, bool $coverageXmlIncludeSource, bool $pathCoverage, bool $branchCoverage, bool $ignoreDeprecatedCodeUnitsFromCodeCoverage, bool $disableCodeCoverageIgnore, bool $disableCoverageTargeting, bool $failOnAllIssues, bool $failOnDeprecation, bool $failOnPhpunitDeprecation, bool $failOnPhpunitNotice, bool $failOnPhpunitWarning, bool $failOnEmptyTestSuite, bool $failOnIncomplete, bool $failOnNotice, bool $failOnRisky, bool $failOnSkipped, bool $failOnWarning, bool $doNotFailOnDeprecation, bool $doNotFailOnPhpunitDeprecation, bool $doNotFailOnPhpunitNotice, bool $doNotFailOnPhpunitWarning, bool $doNotFailOnEmptyTestSuite, bool $doNotFailOnIncomplete, bool $doNotFailOnNotice, bool $doNotFailOnRisky, bool $doNotFailOnSkipped, bool $doNotFailOnWarning, int $stopOnDefect, int $stopOnDeprecation, ?string $specificDeprecationToStopOn, int $stopOnError, int $stopOnFailure, int $stopOnIncomplete, int $stopOnNotice, int $stopOnRisky, int $stopOnSkipped, int $stopOnWarning, bool $outputToStandardErrorStream, int $columns, bool $noExtensions, ?string $pharExtensionDirectory, array $extensionBootstrappers, bool $backupGlobals, bool $backupStaticProperties, bool $beStrictAboutChangesToGlobalState, bool $colors, bool $processIsolation, bool $enforceTimeLimit, int $defaultTimeLimit, int $diffContext, int $timeoutForSmallTests, int $timeoutForMediumTests, int $timeoutForLargeTests, bool $reportUselessTests, bool $strictCoverage, bool $requireCoverageContribution, bool $disallowTestOutput, bool $displayDetailsOnAllIssues, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnPhpunitDeprecations, bool $displayDetailsOnPhpunitNotices, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $reverseDefectList, bool $requireCoverageMetadata, bool $requireSealedMockObjects, bool $noProgress, bool $noResults, bool $noOutput, int $executionOrder, int $executionOrderDefects, bool $resolveDependencies, ?string $logfileTeamcity, ?string $logfileJunit, ?string $logfileOtr, bool $includeGitInformation, bool $includeGitInformationInOtrLogfile, ?string $logfileTestdoxHtml, ?string $logfileTestdoxText, ?string $logEventsText, ?string $logEventsVerboseText, bool $compactOutput, bool $teamCityOutput, bool $testDoxOutput, bool $testDoxOutputSummary, ?array $testsCovering, ?array $testsUsing, ?array $testsRequiringPhpExtension, ?string $filter, ?string $excludeFilter, ?string $testIdFilterFile, ?string $testIdFilter, array $groups, array $excludeGroups, int $randomOrderSeed, bool $includeUncoveredFiles, TestSuiteCollection $testSuite, string $includeTestSuite, string $excludeTestSuite, ?string $defaultTestSuite, bool $ignoreTestSelectionInXmlConfiguration, array $testSuffixes, Php $php, bool $controlGarbageCollector, int $numberOfTestsBeforeGarbageCollection, ?string $generateBaseline, bool $debug, bool $withTelemetry, int $shortenArraysForExportThreshold)
+    public function __construct(array $cliArguments, ?string $testFilesFile, ?string $configurationFile, ?string $bootstrap, array $bootstrapForTestSuite, bool $recordTestRunHistory, ?string $cacheDirectory, ?string $coverageCacheDirectory, Source $source, string $testRunHistoryFile, ?string $coverageClover, ?string $coverageCobertura, ?string $coverageCrap4j, int $coverageCrap4jThreshold, ?string $coverageHtml, bool $coverageHtmlClassView, bool $coverageHtmlFileView, int $coverageHtmlLowUpperBound, int $coverageHtmlHighLowerBound, string $coverageHtmlColorSuccessLow, string $coverageHtmlColorSuccessLowDark, string $coverageHtmlColorSuccessMedium, string $coverageHtmlColorSuccessMediumDark, string $coverageHtmlColorSuccessHigh, string $coverageHtmlColorSuccessHighDark, string $coverageHtmlColorSuccessBar, string $coverageHtmlColorSuccessBarDark, string $coverageHtmlColorWarning, string $coverageHtmlColorWarningDark, string $coverageHtmlColorWarningBar, string $coverageHtmlColorWarningBarDark, string $coverageHtmlColorDanger, string $coverageHtmlColorDangerDark, string $coverageHtmlColorDangerBar, string $coverageHtmlColorDangerBarDark, string $coverageHtmlColorBreadcrumbs, string $coverageHtmlColorBreadcrumbsDark, ?string $coverageHtmlCustomCssFile, ?string $coverageJsonl, bool $coverageJsonlGapsOnly, ?string $coverageOpenClover, ?string $coveragePhp, ?string $coverageText, bool $coverageTextShowUncoveredFiles, bool $coverageTextShowOnlySummary, ?string $coverageXml, bool $coverageXmlIncludeSource, bool $pathCoverage, bool $branchCoverage, ?string $coverageDriver, bool $ignoreDeprecatedCodeUnitsFromCodeCoverage, bool $disableCodeCoverageIgnore, bool $disableCoverageTargeting, bool $failOnAllIssues, bool $failOnDeprecation, bool $failOnSelfDeprecation, bool $failOnDirectDeprecation, bool $failOnIndirectDeprecation, bool $failOnPhpunitDeprecation, bool $failOnPhpunitNotice, bool $failOnPhpunitWarning, bool $failOnEmptyTestSuite, bool $failOnIncomplete, bool $failOnNotice, bool $failOnRisky, bool $failOnSkipped, bool $failOnWarning, bool $doNotFailOnDeprecation, bool $doNotFailOnSelfDeprecation, bool $doNotFailOnDirectDeprecation, bool $doNotFailOnIndirectDeprecation, bool $doNotFailOnPhpunitDeprecation, bool $doNotFailOnPhpunitNotice, bool $doNotFailOnPhpunitWarning, bool $doNotFailOnEmptyTestSuite, bool $doNotFailOnIncomplete, bool $doNotFailOnNotice, bool $doNotFailOnRisky, bool $doNotFailOnSkipped, bool $doNotFailOnWarning, int $stopOnDefect, int $stopOnDeprecation, ?string $specificDeprecationToStopOn, int $stopOnError, int $stopOnFailure, int $stopOnIncomplete, int $stopOnNotice, int $stopOnRisky, int $stopOnSkipped, int $stopOnWarning, bool $outputToStandardErrorStream, int $columns, bool $noExtensions, ?string $pharExtensionDirectory, array $extensionBootstrappers, bool $backupGlobals, bool $backupStaticProperties, bool $beStrictAboutChangesToGlobalState, bool $colors, bool $processIsolation, bool $enforceTimeLimit, int $defaultTimeLimit, int $diffContext, int $triggeringTestsLimit, int $timeoutForSmallTests, int $timeoutForMediumTests, int $timeoutForLargeTests, bool $reportUselessTests, bool $strictCoverage, bool $requireCoverageContribution, bool $disallowTestOutput, bool $displayDetailsOnAllIssues, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnPhpunitDeprecations, bool $displayDetailsOnPhpunitNotices, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $reverseDefectList, bool $requireCoverageMetadata, bool $requireCoverageMetadataOnSmallTests, bool $requireCoverageMetadataOnMediumTests, bool $requireCoverageMetadataOnLargeTests, bool $requireSealedMockObjects, bool $noProgress, bool $noResults, bool $noOutput, int $executionOrder, int $executionOrderDefects, bool $resolveDependencies, ?string $logfileTeamcity, ?string $logfileJson, ?string $logfileJunit, ?string $logfileOtr, bool $includeGitInformation, bool $includeGitInformationInOtrLogfile, ?string $logfileTestdoxHtml, ?string $logfileTestdoxText, ?string $logEventsText, ?string $logEventsVerboseText, bool $compactOutput, bool $jsonOutput, bool $teamCityOutput, bool $testDoxOutput, bool $testDoxOutputSummary, ?array $testsCovering, ?array $testsUsing, ?array $testsRequiringPhpExtension, ?string $filter, ?string $excludeFilter, ?string $testIdFilterFile, ?string $testIdFilter, array $groups, array $excludeGroups, int $randomSeed, bool $seedRandomNumberGenerators, int $repeat, int $retry, int $timeout, int $detailsLimit, bool $includeUncoveredFiles, TestSuiteCollection $testSuite, string $includeTestSuite, string $excludeTestSuite, ?string $defaultTestSuite, bool $ignoreTestSelectionInXmlConfiguration, array $testSuffixes, Php $php, bool $controlGarbageCollector, int $numberOfTestsBeforeGarbageCollection, ?string $generateBaseline, bool $debug, bool $withTelemetry, int $shortenArraysForExportThreshold, bool $warnWhenPhpIsNotConfiguredForDevelopment, bool $cacheTestIndex)
     {
         $this->cliArguments                                 = $cliArguments;
         $this->testFilesFile                                = $testFilesFile;
         $this->configurationFile                            = $configurationFile;
         $this->bootstrap                                    = $bootstrap;
         $this->bootstrapForTestSuite                        = $bootstrapForTestSuite;
-        $this->cacheResult                                  = $cacheResult;
+        $this->recordTestRunHistory                         = $recordTestRunHistory;
         $this->cacheDirectory                               = $cacheDirectory;
         $this->coverageCacheDirectory                       = $coverageCacheDirectory;
         $this->source                                       = $source;
-        $this->testResultCacheFile                          = $testResultCacheFile;
+        $this->testRunHistoryFile                           = $testRunHistoryFile;
         $this->coverageClover                               = $coverageClover;
         $this->coverageCobertura                            = $coverageCobertura;
         $this->coverageCrap4j                               = $coverageCrap4j;
         $this->coverageCrap4jThreshold                      = $coverageCrap4jThreshold;
         $this->coverageHtml                                 = $coverageHtml;
+        $this->coverageHtmlClassView                        = $coverageHtmlClassView;
+        $this->coverageHtmlFileView                         = $coverageHtmlFileView;
         $this->coverageHtmlLowUpperBound                    = $coverageHtmlLowUpperBound;
         $this->coverageHtmlHighLowerBound                   = $coverageHtmlHighLowerBound;
         $this->coverageHtmlColorSuccessLow                  = $coverageHtmlColorSuccessLow;
@@ -579,6 +642,8 @@ final readonly class Configuration
         $this->coverageHtmlColorBreadcrumbs                 = $coverageHtmlColorBreadcrumbs;
         $this->coverageHtmlColorBreadcrumbsDark             = $coverageHtmlColorBreadcrumbsDark;
         $this->coverageHtmlCustomCssFile                    = $coverageHtmlCustomCssFile;
+        $this->coverageJsonl                                = $coverageJsonl;
+        $this->coverageJsonlGapsOnly                        = $coverageJsonlGapsOnly;
         $this->coverageOpenClover                           = $coverageOpenClover;
         $this->coveragePhp                                  = $coveragePhp;
         $this->coverageText                                 = $coverageText;
@@ -588,11 +653,15 @@ final readonly class Configuration
         $this->coverageXmlIncludeSource                     = $coverageXmlIncludeSource;
         $this->pathCoverage                                 = $pathCoverage;
         $this->branchCoverage                               = $branchCoverage;
+        $this->coverageDriver                               = $coverageDriver;
         $this->ignoreDeprecatedCodeUnitsFromCodeCoverage    = $ignoreDeprecatedCodeUnitsFromCodeCoverage;
         $this->disableCodeCoverageIgnore                    = $disableCodeCoverageIgnore;
         $this->disableCoverageTargeting                     = $disableCoverageTargeting;
         $this->failOnAllIssues                              = $failOnAllIssues;
         $this->failOnDeprecation                            = $failOnDeprecation;
+        $this->failOnSelfDeprecation                        = $failOnSelfDeprecation;
+        $this->failOnDirectDeprecation                      = $failOnDirectDeprecation;
+        $this->failOnIndirectDeprecation                    = $failOnIndirectDeprecation;
         $this->failOnPhpunitDeprecation                     = $failOnPhpunitDeprecation;
         $this->failOnPhpunitNotice                          = $failOnPhpunitNotice;
         $this->failOnPhpunitWarning                         = $failOnPhpunitWarning;
@@ -603,6 +672,9 @@ final readonly class Configuration
         $this->failOnSkipped                                = $failOnSkipped;
         $this->failOnWarning                                = $failOnWarning;
         $this->doNotFailOnDeprecation                       = $doNotFailOnDeprecation;
+        $this->doNotFailOnSelfDeprecation                   = $doNotFailOnSelfDeprecation;
+        $this->doNotFailOnDirectDeprecation                 = $doNotFailOnDirectDeprecation;
+        $this->doNotFailOnIndirectDeprecation               = $doNotFailOnIndirectDeprecation;
         $this->doNotFailOnPhpunitDeprecation                = $doNotFailOnPhpunitDeprecation;
         $this->doNotFailOnPhpunitNotice                     = $doNotFailOnPhpunitNotice;
         $this->doNotFailOnPhpunitWarning                    = $doNotFailOnPhpunitWarning;
@@ -635,6 +707,7 @@ final readonly class Configuration
         $this->enforceTimeLimit                             = $enforceTimeLimit;
         $this->defaultTimeLimit                             = $defaultTimeLimit;
         $this->diffContext                                  = $diffContext;
+        $this->triggeringTestsLimit                         = $triggeringTestsLimit;
         $this->timeoutForSmallTests                         = $timeoutForSmallTests;
         $this->timeoutForMediumTests                        = $timeoutForMediumTests;
         $this->timeoutForLargeTests                         = $timeoutForLargeTests;
@@ -653,6 +726,9 @@ final readonly class Configuration
         $this->displayDetailsOnTestsThatTriggerWarnings     = $displayDetailsOnTestsThatTriggerWarnings;
         $this->reverseDefectList                            = $reverseDefectList;
         $this->requireCoverageMetadata                      = $requireCoverageMetadata;
+        $this->requireCoverageMetadataOnSmallTests          = $requireCoverageMetadataOnSmallTests;
+        $this->requireCoverageMetadataOnMediumTests         = $requireCoverageMetadataOnMediumTests;
+        $this->requireCoverageMetadataOnLargeTests          = $requireCoverageMetadataOnLargeTests;
         $this->requireSealedMockObjects                     = $requireSealedMockObjects;
         $this->noProgress                                   = $noProgress;
         $this->noResults                                    = $noResults;
@@ -661,6 +737,7 @@ final readonly class Configuration
         $this->executionOrderDefects                        = $executionOrderDefects;
         $this->resolveDependencies                          = $resolveDependencies;
         $this->logfileTeamcity                              = $logfileTeamcity;
+        $this->logfileJson                                  = $logfileJson;
         $this->logfileJunit                                 = $logfileJunit;
         $this->logfileOtr                                   = $logfileOtr;
         $this->includeGitInformation                        = $includeGitInformation;
@@ -670,6 +747,7 @@ final readonly class Configuration
         $this->logEventsText                                = $logEventsText;
         $this->logEventsVerboseText                         = $logEventsVerboseText;
         $this->compactOutput                                = $compactOutput;
+        $this->jsonOutput                                   = $jsonOutput;
         $this->teamCityOutput                               = $teamCityOutput;
         $this->testDoxOutput                                = $testDoxOutput;
         $this->testDoxOutputSummary                         = $testDoxOutputSummary;
@@ -682,7 +760,12 @@ final readonly class Configuration
         $this->testIdFilter                                 = $testIdFilter;
         $this->groups                                       = $groups;
         $this->excludeGroups                                = $excludeGroups;
-        $this->randomOrderSeed                              = $randomOrderSeed;
+        $this->randomSeed                                   = $randomSeed;
+        $this->seedRandomNumberGenerators                   = $seedRandomNumberGenerators;
+        $this->repeat                                       = $repeat;
+        $this->retry                                        = $retry;
+        $this->timeout                                      = $timeout;
+        $this->detailsLimit                                 = $detailsLimit;
         $this->includeUncoveredFiles                        = $includeUncoveredFiles;
         $this->testSuite                                    = $testSuite;
         $this->includeTestSuite                             = $includeTestSuite;
@@ -697,6 +780,8 @@ final readonly class Configuration
         $this->debug                                        = $debug;
         $this->withTelemetry                                = $withTelemetry;
         $this->shortenArraysForExportThreshold              = $shortenArraysForExportThreshold;
+        $this->warnWhenPhpIsNotConfiguredForDevelopment     = $warnWhenPhpIsNotConfiguredForDevelopment;
+        $this->cacheTestIndex                               = $cacheTestIndex;
     }
 
     /**
@@ -789,9 +874,28 @@ final readonly class Configuration
         return $this->bootstrapForTestSuite;
     }
 
+    public function recordTestRunHistory(): bool
+    {
+        return $this->recordTestRunHistory;
+    }
+
+    /**
+     * @deprecated Use recordTestRunHistory() instead
+     *
+     * @codeCoverageIgnore
+     */
     public function cacheResult(): bool
     {
-        return $this->cacheResult;
+        return $this->recordTestRunHistory();
+    }
+
+    /**
+     * Whether PHPUnit maintains an index of the tests in a test file so that it
+     * does not have to load a file that cannot contribute a test to the run.
+     */
+    public function cacheTestIndex(): bool
+    {
+        return $this->cacheTestIndex;
     }
 
     /**
@@ -846,9 +950,21 @@ final readonly class Configuration
     /**
      * @return non-empty-string
      */
+    public function testRunHistoryFile(): string
+    {
+        return $this->testRunHistoryFile;
+    }
+
+    /**
+     * @deprecated Use testRunHistoryFile() instead
+     *
+     * @codeCoverageIgnore
+     *
+     * @return non-empty-string
+     */
     public function testResultCacheFile(): string
     {
-        return $this->testResultCacheFile;
+        return $this->testRunHistoryFile();
     }
 
     public function ignoreDeprecatedCodeUnitsFromCodeCoverage(): bool
@@ -876,12 +992,33 @@ final readonly class Configuration
         return $this->branchCoverage;
     }
 
+    /**
+     * @phpstan-assert-if-true !null $this->coverageDriver
+     */
+    public function hasCoverageDriver(): bool
+    {
+        return $this->coverageDriver !== null;
+    }
+
+    /**
+     * @throws CodeCoverageDriverNotConfiguredException
+     */
+    public function coverageDriver(): string
+    {
+        if (!$this->hasCoverageDriver()) {
+            throw new CodeCoverageDriverNotConfiguredException;
+        }
+
+        return $this->coverageDriver;
+    }
+
     public function hasCoverageReport(): bool
     {
         return $this->hasCoverageClover() ||
             $this->hasCoverageCobertura() ||
             $this->hasCoverageCrap4j() ||
             $this->hasCoverageHtml() ||
+            $this->hasCoverageJsonl() ||
             $this->hasCoverageOpenClover() ||
             $this->hasCoveragePhp() ||
             $this->hasCoverageText() ||
@@ -982,6 +1119,16 @@ final readonly class Configuration
         }
 
         return $this->coverageHtml;
+    }
+
+    public function coverageHtmlClassView(): bool
+    {
+        return $this->coverageHtmlClassView;
+    }
+
+    public function coverageHtmlFileView(): bool
+    {
+        return $this->coverageHtmlFileView;
     }
 
     /**
@@ -1167,6 +1314,33 @@ final readonly class Configuration
     }
 
     /**
+     * @phpstan-assert-if-true !null $this->coverageJsonl
+     */
+    public function hasCoverageJsonl(): bool
+    {
+        return $this->coverageJsonl !== null;
+    }
+
+    /**
+     * @throws CodeCoverageReportNotConfiguredException
+     *
+     * @return non-empty-string
+     */
+    public function coverageJsonl(): string
+    {
+        if (!$this->hasCoverageJsonl()) {
+            throw new CodeCoverageReportNotConfiguredException;
+        }
+
+        return $this->coverageJsonl;
+    }
+
+    public function coverageJsonlGapsOnly(): bool
+    {
+        return $this->coverageJsonlGapsOnly;
+    }
+
+    /**
      * @phpstan-assert-if-true !null $this->coverageOpenClover
      */
     public function hasCoverageOpenClover(): bool
@@ -1279,6 +1453,21 @@ final readonly class Configuration
         return $this->failOnDeprecation;
     }
 
+    public function failOnSelfDeprecation(): bool
+    {
+        return $this->failOnSelfDeprecation;
+    }
+
+    public function failOnDirectDeprecation(): bool
+    {
+        return $this->failOnDirectDeprecation;
+    }
+
+    public function failOnIndirectDeprecation(): bool
+    {
+        return $this->failOnIndirectDeprecation;
+    }
+
     public function failOnPhpunitDeprecation(): bool
     {
         return $this->failOnPhpunitDeprecation;
@@ -1327,6 +1516,21 @@ final readonly class Configuration
     public function doNotFailOnDeprecation(): bool
     {
         return $this->doNotFailOnDeprecation;
+    }
+
+    public function doNotFailOnSelfDeprecation(): bool
+    {
+        return $this->doNotFailOnSelfDeprecation;
+    }
+
+    public function doNotFailOnDirectDeprecation(): bool
+    {
+        return $this->doNotFailOnDirectDeprecation;
+    }
+
+    public function doNotFailOnIndirectDeprecation(): bool
+    {
+        return $this->doNotFailOnIndirectDeprecation;
     }
 
     public function doNotFailOnPhpunitDeprecation(): bool
@@ -1577,6 +1781,8 @@ final readonly class Configuration
     }
 
     /**
+     * @deprecated
+     *
      * @phpstan-assert-if-true !null $this->pharExtensionDirectory
      */
     public function hasPharExtensionDirectory(): bool
@@ -1585,6 +1791,8 @@ final readonly class Configuration
     }
 
     /**
+     * @deprecated
+     *
      * @throws NoPharExtensionDirectoryException
      *
      * @return non-empty-string
@@ -1650,6 +1858,14 @@ final readonly class Configuration
     public function diffContext(): int
     {
         return $this->diffContext;
+    }
+
+    /**
+     * @return non-negative-int
+     */
+    public function triggeringTestsLimit(): int
+    {
+        return $this->triggeringTestsLimit;
     }
 
     /**
@@ -1751,6 +1967,21 @@ final readonly class Configuration
         return $this->requireCoverageMetadata;
     }
 
+    public function requireCoverageMetadataOnSmallTests(): bool
+    {
+        return $this->requireCoverageMetadataOnSmallTests;
+    }
+
+    public function requireCoverageMetadataOnMediumTests(): bool
+    {
+        return $this->requireCoverageMetadataOnMediumTests;
+    }
+
+    public function requireCoverageMetadataOnLargeTests(): bool
+    {
+        return $this->requireCoverageMetadataOnLargeTests;
+    }
+
     public function requireSealedMockObjects(): bool
     {
         return $this->requireSealedMockObjects;
@@ -1804,6 +2035,28 @@ final readonly class Configuration
         }
 
         return $this->logfileTeamcity;
+    }
+
+    /**
+     * @phpstan-assert-if-true !null $this->logfileJson
+     */
+    public function hasLogfileJson(): bool
+    {
+        return $this->logfileJson !== null;
+    }
+
+    /**
+     * @throws LoggingNotConfiguredException
+     *
+     * @return non-empty-string
+     */
+    public function logfileJson(): string
+    {
+        if (!$this->hasLogfileJson()) {
+            throw new LoggingNotConfiguredException;
+        }
+
+        return $this->logfileJson;
     }
 
     /**
@@ -1945,6 +2198,11 @@ final readonly class Configuration
     public function outputIsCompact(): bool
     {
         return $this->compactOutput;
+    }
+
+    public function outputIsJson(): bool
+    {
+        return $this->jsonOutput;
     }
 
     public function outputIsTeamCity(): bool
@@ -2159,9 +2417,97 @@ final readonly class Configuration
     /**
      * @return positive-int
      */
+    public function randomSeed(): int
+    {
+        return $this->randomSeed;
+    }
+
+    /**
+     * Whether PHPUnit seeds the random number generators whose state is global
+     * to the PHP process, which it does when tests are run in random order or
+     * when the --random-seed CLI option is used.
+     */
+    public function seedRandomNumberGenerators(): bool
+    {
+        return $this->seedRandomNumberGenerators;
+    }
+
+    /**
+     * @deprecated Use randomSeed() instead
+     *
+     * @codeCoverageIgnore
+     *
+     * @return positive-int
+     */
     public function randomOrderSeed(): int
     {
-        return $this->randomOrderSeed;
+        return $this->randomSeed();
+    }
+
+    /**
+     * @return positive-int
+     */
+    public function repeat(): int
+    {
+        return $this->repeat;
+    }
+
+    /**
+     * @return positive-int
+     */
+    public function retry(): int
+    {
+        return $this->retry;
+    }
+
+    /**
+     * @phpstan-assert-if-true positive-int $this->timeout
+     */
+    public function hasTimeout(): bool
+    {
+        return $this->timeout > 0;
+    }
+
+    /**
+     * The time limit for the test run in seconds.
+     *
+     * @throws TimeoutNotConfiguredException
+     *
+     * @return positive-int
+     */
+    public function timeout(): int
+    {
+        if (!$this->hasTimeout()) {
+            throw new TimeoutNotConfiguredException;
+        }
+
+        return $this->timeout;
+    }
+
+    /**
+     * @phpstan-assert-if-true positive-int $this->detailsLimit
+     */
+    public function hasDetailsLimit(): bool
+    {
+        return $this->detailsLimit > 0;
+    }
+
+    /**
+     * The number of characters that each of the texts that are the details of
+     * what the compact output and the result of the test run in JSON format
+     * report is limited to.
+     *
+     * @throws DetailsLimitNotConfiguredException
+     *
+     * @return positive-int
+     */
+    public function detailsLimit(): int
+    {
+        if (!$this->hasDetailsLimit()) {
+            throw new DetailsLimitNotConfiguredException;
+        }
+
+        return $this->detailsLimit;
     }
 
     public function includeUncoveredFiles(): bool
@@ -2179,6 +2525,10 @@ final readonly class Configuration
      */
     public function includeTestSuites(): array
     {
+        if ($this->ignoreTestSelectionInXmlConfiguration) {
+            return [];
+        }
+
         if ($this->includeTestSuite === '') {
             return [];
         }
@@ -2196,6 +2546,10 @@ final readonly class Configuration
      */
     public function excludeTestSuites(): array
     {
+        if ($this->ignoreTestSelectionInXmlConfiguration) {
+            return [];
+        }
+
         if ($this->excludeTestSuite === '') {
             return [];
         }
@@ -2299,5 +2653,10 @@ final readonly class Configuration
     public function shortenArraysForExportThreshold(): int
     {
         return $this->shortenArraysForExportThreshold;
+    }
+
+    public function warnWhenPhpIsNotConfiguredForDevelopment(): bool
+    {
+        return $this->warnWhenPhpIsNotConfiguredForDevelopment;
     }
 }

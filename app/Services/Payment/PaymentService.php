@@ -4,11 +4,13 @@ namespace App\Services\Payment;
 
 use App\ApiKey;
 use App\Http\Controllers\Front\PaymentController;
+use App\Model\Common\Setting;
 use App\Plugins\Payment;
 use App\Plugins\Payment\Contracts\CardPaymentGateway;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
+use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Exceptions\SignatureVerificationException;
 use App\Plugins\Payment\Gateways\RazorpayGateway;
@@ -42,11 +44,12 @@ class PaymentService
                 (string) ($keys->stripe_secret ?? ''),
                 (string) ($keys->stripe_key ?? ''),
                 (string) ($keys->stripe_webhook_secret ?? ''),
+                (bool) config('services.stripe.dynamic_payment_methods'),
             ))
             ->register('Razorpay', fn (): RazorpayGateway => new RazorpayGateway(
                 (string) ($keys->rzp_key ?? ''),
                 (string) ($keys->rzp_secret ?? ''),
-                'Faveo Helpdesk',
+                (string) (Setting::value('company') ?: 'Payment'), // the seller's name on the checkout
                 (string) ($keys->razorpay_webhook_secret ?? ''),
             ));
     }
@@ -105,5 +108,53 @@ class PaymentService
     public function verifyWebhook(string $gateway, string $rawPayload, string $signature): bool
     {
         return $this->manager()->gateway($gateway)->verifyWebhook($rawPayload, $signature);
+    }
+
+    /** 'card_element' (card fields in our page) or 'hosted_checkout' (the gateway's own popup). */
+    public function checkoutFlow(string $gateway): string
+    {
+        $driver = $this->manager()->gateway($gateway);
+
+        return $driver instanceof GatewayDescriptor ? $driver->checkoutFlow() : 'hosted_checkout';
+    }
+
+    /**
+     * The gateway's id for a webhook event ('' when it gives none).
+     *
+     * @param  array<mixed>  $payload
+     */
+    public function webhookEventId(string $gateway, array $payload, ?string $headerValue): string
+    {
+        $driver = $this->manager()->gateway($gateway);
+
+        return $driver instanceof GatewayDescriptor ? $driver->webhookEventId($payload, $headerValue) : (string) $headerValue;
+    }
+
+    /**
+     * @param  array<mixed>  $event
+     * @return list<\App\Plugins\Payment\Dto\PaymentEvent|\App\Plugins\Payment\Dto\LegacySubscriptionCharge|\App\Plugins\Payment\Dto\ChargeResult|\App\Plugins\Payment\Dto\MethodEvent>
+     */
+    public function parseWebhook(string $gateway, array $event): array
+    {
+        return $this->manager()->gateway($gateway)->parseWebhook($event);
+    }
+
+    /** Reopen an existing gateway payment for the same request; null when the gateway can't. */
+    public function resumePayment(string $gateway, string $reference, PaymentRequest $request): ?PaymentSession
+    {
+        $driver = $this->manager()->gateway($gateway);
+
+        return method_exists($driver, 'resumePayment') ? $driver->resumePayment($reference, $request) : null;
+    }
+
+    public function fetchPayment(string $gateway, string $reference): PaymentResult
+    {
+        return $this->manager()->gateway($gateway)->fetchPayment($reference);
+    }
+
+    /** Refund a charge (Stripe PaymentIntent / Razorpay payment id); null amount = full refund. */
+    public function refund(string $gateway, string $reference, ?float $amount = null): PaymentResult
+    {
+        return $this->manager()->gateway($gateway)->refundPayment($reference, $amount);
     }
 }

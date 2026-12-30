@@ -2,6 +2,7 @@
 
 namespace PhpOffice\PhpSpreadsheet;
 
+use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 abstract class DefinedName
@@ -10,45 +11,33 @@ abstract class DefinedName
 
     /**
      * Name.
-     *
-     * @var string
      */
-    protected $name;
+    protected string $name;
 
     /**
      * Worksheet on which the defined name can be resolved.
-     *
-     * @var ?Worksheet
      */
-    protected $worksheet;
+    protected ?Worksheet $worksheet;
 
     /**
      * Value of the named object.
-     *
-     * @var string
      */
-    protected $value;
+    protected string $value;
 
     /**
      * Is the defined named local? (i.e. can only be used on $this->worksheet).
-     *
-     * @var bool
      */
-    protected $localOnly;
+    protected bool $localOnly;
 
     /**
      * Scope.
-     *
-     * @var ?Worksheet
      */
-    protected $scope;
+    protected ?Worksheet $scope;
 
     /**
      * Whether this is a named range or a named formula.
-     *
-     * @var bool
      */
-    protected $isFormula;
+    protected bool $isFormula;
 
     /**
      * Create a new Defined Name.
@@ -67,6 +56,12 @@ abstract class DefinedName
         // Set local members
         $this->name = $name;
         $this->worksheet = $worksheet;
+        $logical = mb_strtoupper($value ?? '', 'UTF-8');
+        if ($logical === 'TRUE' || $logical === Calculation::getTRUE()) {
+            $value = 'TRUE';
+        } elseif ($logical === 'FALSE' || $logical === Calculation::getFALSE()) {
+            $value = 'FALSE';
+        }
         $this->value = (string) $value;
         $this->localOnly = $localOnly;
         // If local only, then the scope will be set to worksheet unless a scope is explicitly set
@@ -76,6 +71,12 @@ abstract class DefinedName
         //      worksheet names
         //  then this is treated as a named formula, and not a named range
         $this->isFormula = self::testIfFormula($this->value);
+    }
+
+    public function __destruct()
+    {
+        $this->worksheet = null;
+        $this->scope = null;
     }
 
     /**
@@ -99,11 +100,11 @@ abstract class DefinedName
 
     public static function testIfFormula(string $value): bool
     {
-        if (substr($value, 0, 1) === '=') {
+        if (str_starts_with($value, '=')) {
             $value = substr($value, 1);
         }
 
-        if (is_numeric($value)) {
+        if (is_numeric($value) || $value === 'TRUE' || $value === 'FALSE') {
             return true;
         }
 
@@ -112,8 +113,8 @@ abstract class DefinedName
             //    Only test in alternate array entries (the non-quoted blocks)
             $segMatcher = $segMatcher === false;
             if (
-                $segMatcher &&
-                (preg_match('/' . self::REGEXP_IDENTIFY_FORMULA . '/miu', $subVal))
+                $segMatcher
+                && (preg_match('/' . self::REGEXP_IDENTIFY_FORMULA . '/miu', $subVal))
             ) {
                 return true;
             }

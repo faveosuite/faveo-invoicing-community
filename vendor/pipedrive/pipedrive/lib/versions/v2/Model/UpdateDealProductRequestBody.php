@@ -76,6 +76,7 @@ class UpdateDealProductRequestBody implements ModelInterface, ArrayAccess, JsonS
         'tax_method' => 'string',
         'discount_type' => 'string',
         'product_variation_id' => 'int',
+        'custom_fields' => 'array<string,object>',
         'billing_frequency' => '\Pipedrive\versions\v2\Model\BillingFrequency',
         'billing_frequency_cycles' => 'int',
         'billing_start_date' => '\DateTime'
@@ -99,6 +100,7 @@ class UpdateDealProductRequestBody implements ModelInterface, ArrayAccess, JsonS
         'tax_method' => null,
         'discount_type' => null,
         'product_variation_id' => null,
+        'custom_fields' => null,
         'billing_frequency' => null,
         'billing_frequency_cycles' => null,
         'billing_start_date' => 'date'
@@ -145,6 +147,7 @@ class UpdateDealProductRequestBody implements ModelInterface, ArrayAccess, JsonS
         'tax_method' => 'tax_method',
         'discount_type' => 'discount_type',
         'product_variation_id' => 'product_variation_id',
+        'custom_fields' => 'custom_fields',
         'billing_frequency' => 'billing_frequency',
         'billing_frequency_cycles' => 'billing_frequency_cycles',
         'billing_start_date' => 'billing_start_date'
@@ -166,6 +169,7 @@ class UpdateDealProductRequestBody implements ModelInterface, ArrayAccess, JsonS
         'tax_method' => 'setTaxMethod',
         'discount_type' => 'setDiscountType',
         'product_variation_id' => 'setProductVariationId',
+        'custom_fields' => 'setCustomFields',
         'billing_frequency' => 'setBillingFrequency',
         'billing_frequency_cycles' => 'setBillingFrequencyCycles',
         'billing_start_date' => 'setBillingStartDate'
@@ -187,6 +191,7 @@ class UpdateDealProductRequestBody implements ModelInterface, ArrayAccess, JsonS
         'tax_method' => 'getTaxMethod',
         'discount_type' => 'getDiscountType',
         'product_variation_id' => 'getProductVariationId',
+        'custom_fields' => 'getCustomFields',
         'billing_frequency' => 'getBillingFrequency',
         'billing_frequency_cycles' => 'getBillingFrequencyCycles',
         'billing_start_date' => 'getBillingStartDate'
@@ -305,6 +310,7 @@ class UpdateDealProductRequestBody implements ModelInterface, ArrayAccess, JsonS
         $this->container['tax_method'] = $data['tax_method'] ?? null;
         $this->container['discount_type'] = $data['discount_type'] ?? 'percentage';
         $this->container['product_variation_id'] = $data['product_variation_id'] ?? null;
+        $this->container['custom_fields'] = $data['custom_fields'] ?? null;
         $this->container['billing_frequency'] = $data['billing_frequency'] ?? null;
         $this->container['billing_frequency_cycles'] = $data['billing_frequency_cycles'] ?? null;
         $this->container['billing_start_date'] = $data['billing_start_date'] ?? null;
@@ -610,6 +616,30 @@ class UpdateDealProductRequestBody implements ModelInterface, ArrayAccess, JsonS
     public function setProductVariationId($product_variation_id): self
     {
         $this->container['product_variation_id'] = $product_variation_id;
+
+        return $this;
+    }
+
+    /**
+     * Gets custom_fields
+     *
+     * @return array<string,object>|null
+     */
+    public function getCustomFields()
+    {
+        return $this->container['custom_fields'];
+    }
+
+    /**
+     * Sets custom_fields
+     *
+     * @param array<string,object>|null $custom_fields An object where each key represents a custom field. All custom fields are referenced as randomly generated 40-character hashes. To clear a custom field value, set it to `null`. For multi-option fields (field type `set`), use `null` to clear the selection — sending an empty array `[]` is not supported and will result in a validation error.
+     *
+     * @return self
+     */
+    public function setCustomFields($custom_fields): self
+    {
+        $this->container['custom_fields'] = $custom_fields;
 
         return $this;
     }

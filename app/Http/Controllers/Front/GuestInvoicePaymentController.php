@@ -8,7 +8,7 @@ use App\Model\Helpdesk\InvoicePaymentLink;
 use App\Model\Order\Invoice;
 use App\Services\Helpdesk\PaymentLinkService;
 use App\Services\Payment\InvoicePaymentService;
-use App\Services\Payment\OpenPaymentService;
+use App\Services\Payment\WebhookInbox;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -25,7 +25,7 @@ class GuestInvoicePaymentController extends PaymentController
 
     public function __construct(
         InvoicePaymentService $invoices,
-        OpenPaymentService $webhooks,
+        WebhookInbox $webhooks,
         private readonly PaymentLinkService $links,
     ) {
         parent::__construct($invoices, $webhooks);
@@ -42,7 +42,7 @@ class GuestInvoicePaymentController extends PaymentController
         $body = $response->getData(true);
 
         if (is_array($body['data'] ?? null)) {
-            unset($body['data']['available_credit']);
+            unset($body['data']['available_credit'], $body['data']['auto_renew']);
             $body['data']['credit_allowed'] = false;
             $response->setData($body);
         }
@@ -87,7 +87,8 @@ class GuestInvoicePaymentController extends PaymentController
         }
 
         $message = $body['message'] ?? '';
-        $keep = [__('message.payment_declined_try_other_gateway'), __('message.payment_link_invalid'), __('message.invoice_not_found')];
+        $keep = [__('message.payment_declined_try_other_gateway'), __('message.payment_link_invalid'), __('message.invoice_not_found'),
+            __('message.payment_under_review_wait'), __('message.billing_charge_in_progress'), __('message.invoice_was_cancelled'), __('message.usage-of-code-completed')];
         if (is_string($message) && ! in_array($message, $keep, true)) {
             \Logger::exception(new \RuntimeException('Guest invoice payment failed: '.$message));
             $body['message'] = __('message.online_payment_unavailable');
@@ -109,6 +110,12 @@ class GuestInvoicePaymentController extends PaymentController
         // Credit belongs to the account, not to whoever holds the link.
         $request->merge(['use_credit' => false]);
         $this->link = $link;
+
+        // Nor is whoever pays through a link asked to renew: their card is never saved on the client's
+        // account. The client can turn auto-renewal on from the order.
+        if ($request->isMethod('POST') && ($invoice->metadata['auto_renew_opt_in'] ?? false)) {
+            $invoice->update(['metadata' => array_diff_key($invoice->metadata, ['auto_renew_opt_in' => true])]);
+        }
 
         return $invoice;
     }

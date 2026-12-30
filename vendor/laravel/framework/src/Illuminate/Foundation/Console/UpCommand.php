@@ -7,15 +7,17 @@ use Illuminate\Console\Command;
 use Illuminate\Foundation\Events\MaintenanceModeDisabled;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function sprintf;
+
 #[AsCommand(name: 'up')]
 class UpCommand extends Command
 {
     /**
-     * The console command name.
+     * The name and signature of the console command.
      *
      * @var string
      */
-    protected $name = 'up';
+    protected $signature = 'up';
 
     /**
      * The console command description.
@@ -35,7 +37,7 @@ class UpCommand extends Command
             if (! $this->laravel->maintenanceMode()->active()) {
                 $this->components->info('Application is already up.');
 
-                return 0;
+                return self::SUCCESS;
             }
 
             $this->laravel->maintenanceMode()->deactivate();
@@ -48,14 +50,16 @@ class UpCommand extends Command
 
             $this->components->info('Application is now live.');
         } catch (Exception $e) {
+            report($e);
+
             $this->components->error(sprintf(
                 'Failed to disable maintenance mode: %s.',
                 $e->getMessage(),
             ));
 
-            return 1;
+            return self::FAILURE;
         }
 
-        return 0;
+        return self::SUCCESS;
     }
 }

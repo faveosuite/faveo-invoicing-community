@@ -10,37 +10,38 @@ use App\Model\Common\Setting;
 use App\Model\Common\State;
 use App\Model\Common\Timezone;
 use App\Model\Payment\Currency;
-use App\Model\Payment\PlanPrice;
 use App\Model\Payment\TaxOption;
 use App\Model\Product\CloudProducts;
-use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
 use App\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterval;
 use GuzzleHttp\Client;
 use Illuminate\Auth\Access\Response as AccessResponse;
-use Illuminate\Cache\ArrayStore;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Mail\MailServiceProvider;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
 use Spatie\Activitylog\Support\ActivityLogger;
 use Spatie\Activitylog\Support\ActivityLogStatus;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-function getLocation(?string $ip = null): mixed
+/**
+ * Where the visitor (or $ip) is: two-letter country, state code, city and timezone, each '' when unknown.
+ *
+ * @return array{ip: string, iso_code: string, state: string, city: string, timezone: string}
+ */
+function getLocation(?string $ip = null): array
 {
-    try {
-        return GeoIP::getLocation($ip);
-    } catch (Exception $exception) {
-        Logger::exception($exception);
+    return resolve(App\Services\GeoLocation::class)->locate($ip);
+}
 
-        return Config::get('geoip.default_location');
-    }
+/** A signed-out visitor's currency: their country's, else the default. */
+function guestCurrency(): string
+{
+    return (string) getCurrencyForClient(getLocation()['iso_code']);
 }
 
 /**
@@ -85,7 +86,7 @@ function isInstall(): bool
  */
 function errorResponse(string|array $message, int $statusCode = 400, mixed $data = null): JsonResponse
 {
-    return response()->json(array_filter(['success' => false, 'message' => $message, 'data' => $data], fn ($v) => $v !== null), $statusCode);
+    return response()->json(array_filter(['success' => false, 'message' => $message, 'data' => $data], fn ($v): bool => $v !== null), $statusCode);
 }
 
 /**
@@ -172,6 +173,14 @@ function systemDateTimeFormat(): string
 }
 
 /**
+ * Returns the system-level date format from settings (cached), without the time.
+ */
+function systemDateFormat(): string
+{
+    return Cache::remember('system_date_format', 60, fn (): string => Setting::value('date_format') ?: 'd/m/Y');
+}
+
+/**
  * Returns the system-level timezone name from settings (cached).
  */
 function systemTimezone(): string
@@ -195,12 +204,14 @@ function userTimezone(): string
         if (! $tz) {
             continue;
         }
+
         // The timezones table still lists old names (US/Samoa, US/Pacific…) this PHP build
         // rejects — use their current name (Pacific/Pago_Pago, America/Los_Angeles) instead.
-        if (! in_array($tz, $valid, true) && class_exists(IntlTimeZone::class)) {
+        if (! in_array($tz, $valid, strict: true) && class_exists(IntlTimeZone::class)) {
             $tz = IntlTimeZone::getCanonicalID($tz) ?: $tz;
         }
-        if (in_array($tz, $valid, true)) {
+
+        if (in_array($tz, $valid, strict: true)) {
             return $tz;
         }
     }
@@ -230,16 +241,17 @@ function userDate(mixed $utc, string $format = 'Y-m-d'): string
 }
 
 /**
- * Gets date in a formatted HTML.
+ * A stored UTC date or time as a date in the settings' date format and the user's timezone
+ * (emails, PDFs and other text the SPA doesn't render). '--' when there is none.
  */
-function getDateHtml(?string $dateTimeString = null): string
+function getDateHtml(DateTimeInterface|string|null $dateTimeString = null): string
 {
     try {
         if (! $dateTimeString) {
             return '--';
         }
 
-        return getTimeInLoggedInUserTimeZone($dateTimeString, 'M j, Y');
+        return getTimeInLoggedInUserTimeZone(Date::parse($dateTimeString)->toDateTimeString(), systemDateFormat());
     } catch (Exception) {
         return '--';
     }
@@ -417,9 +429,9 @@ function getCountry(mixed $userid): mixed
         return User::where('id', $userid)->value('country');
     }
 
-    $location = cache()->remember('user_location', 60, fn (): mixed => getLocation());
+    $iso = getLocation()['iso_code'];
 
-    return $location['iso_code'] ? findCountryByGeoip($location['iso_code']) : null;
+    return $iso !== '' ? findCountryByGeoip($iso) : null;
 }
 
 /**
@@ -534,27 +546,6 @@ function rounding(mixed $price, ?string $currency = null): float
     return round((float) $price, 2);
 }
 
-function userCountryId(): mixed
-{
-    if (Auth::check()) {
-        $user = Auth::user();
-        if ($user) {
-            $country = Country::where('country_code_char2', $user->country)->first();
-
-            return $country ? $country->country_id : null;
-        }
-    }
-
-    $location = getLocation();
-    if (! empty($location['iso_code'])) {
-        $country = Country::where('country_code_char2', $location['iso_code'])->first();
-
-        return $country ? $country->country_id : null;
-    }
-
-    return null;
-}
-
 /**
  * sets mail config and reloads the config into the container
  * NOTE: this is getting used outside the class to set service config.
@@ -562,7 +553,7 @@ function userCountryId(): mixed
 function setServiceConfig(object $emailConfig): void
 {
     $sendingProtocol = isset($emailConfig->driver) ? (string) $emailConfig->driver : null;
-    if ($sendingProtocol && $sendingProtocol != 'smtp' && $sendingProtocol != 'mail') {
+    if ($sendingProtocol && $sendingProtocol !== 'smtp' && $sendingProtocol !== 'mail') {
         $services = Config::get('services.'.$sendingProtocol);
         $dynamicServiceConfig = [];
 
@@ -626,6 +617,7 @@ function getRootUrl(mixed $url, int $remove_scheme, int $remove_www, int $remove
     if (! is_array($url_array)) {
         return '';
     }
+
     $scheme = $url_array['scheme'] ?? '';
 
     $url = str_ireplace($scheme.'://', '', (string) $url); // make URL without scheme, so no :// is included when searching for first or last /
@@ -660,8 +652,12 @@ function getContactData(): array
     if (! $setting) {
         return ['logo' => '', 'contact' => ''];
     }
+
     $countryCode = Country::where('country_code_char2', $setting->country)->value('phonecode');
-    $logo = '<img style="max-width: 20%;height: auto;" src="'.$setting->logo.'" />';
+    $name = e($setting->company ?: $setting->title);
+    $logo = $setting->logo
+        ? '<img src="'.e($setting->logo).'" alt="'.$name.'" style="display:block;width:auto;height:auto;max-width:180px;max-height:38px;border:0;margin:0 0 24px;">'
+        : '<p style="margin:0 0 24px;font-size:18px;font-weight:700;">'.$name.'</p>';
     $billingContact = '
     <table border="0" width="100%" cellspacing="0" cellpadding="0" style="font-family: Arial, sans-serif; font-size: 11px; color: #333; padding-left: 25px;">
             <tr>
@@ -671,7 +667,7 @@ function getContactData(): array
             <td valign="top">
                 <p style="line-height: 20px;">'.$setting->company.'<br />
                 Email: <a href="mailto:'.$setting->company_email.'">'.$setting->company_email.'</a><br />
-                Website: <a href="https://www.faveohelpdesk.com">'.$setting->website.'</a><br />
+                Website: <a href="'.e(preg_match('#^https?://#i', (string) $setting->website) ? $setting->website : 'https://'.$setting->website).'">'.$setting->website.'</a><br />
                 Tel: +'.$countryCode.' '.$setting->phone.'</p>
             </td>
         </tr>
@@ -798,71 +794,6 @@ function downloadExternalFile(string $url, string $filename): StreamedResponse
 }
 
 /**
- * Apply rate limiting based on a unique key and IP address.
- *
- * @param  string  $key  The base key for rate limiting.
- * @param  int  $maxAttempts  Maximum number of allowed attempts.
- * @param  int  $decayMinutes  Time (in minutes) before the rate limit resets.
- * @param  string  $ip  The IP address of the client.
- * @return array<mixed> Returns an array with rate limit status and remaining time.
- */
-function rateLimitForKeyIp(string $key, int $maxAttempts, int $decayMinutes, string $ip): array
-{
-    $IpKey = $key.':'.$ip;
-    $decaySeconds = $decayMinutes * 60;
-
-    // Command 1: Check and handle non-persistent cache.
-    if (Cache::getStore() instanceof ArrayStore) {
-        return handleArrayStoreRateLimit($IpKey, $maxAttempts, $decaySeconds);
-    }
-
-    // Command 2: Handle persistent cache using RateLimiter.
-    if (! RateLimiter::attempt($IpKey, $maxAttempts, function (): void {
-        // Nothing to run: attempt() is used only to count the hit.
-    }, $decaySeconds)) {
-        $remainingTime = RateLimiter::availableIn($IpKey);
-
-        return ['status' => true, 'remainingTime' => formatDuration($remainingTime)];
-    }
-
-    return ['status' => false, 'remainingTime' => 0];
-}
-
-/**
- * Handle rate limiting for ArrayStore cache driver.
- *
- * @param  string  $IpKey  The unique key for rate limiting.
- * @param  int  $maxAttempts  Maximum number of allowed attempts.
- * @param  int  $decaySeconds  Time (in seconds) before the rate limit resets.
- * @return array<mixed> Returns an array with rate limit status and remaining time.
- */
-function handleArrayStoreRateLimit(string $IpKey, int $maxAttempts, int $decaySeconds): array
-{
-    $attempts = session()->get($IpKey, 0);
-    $lastAttemptTime = session()->get($IpKey.'_time', 0);
-    $elapsedTime = time() - $lastAttemptTime;
-
-    // Reset attempts if the decay time has passed.
-    if ($elapsedTime > $decaySeconds) {
-        session()->put($IpKey, 0);
-        session()->put($IpKey.'_time', time());
-        $attempts = 0;
-    }
-
-    if ($attempts >= $maxAttempts) {
-        $remainingTime = $decaySeconds - $elapsedTime;
-
-        return ['status' => true, 'remainingTime' => formatDuration(max($remainingTime, 0))];
-    }
-
-    // Increment attempts and update time.
-    session()->put($IpKey, $attempts + 1);
-    session()->put($IpKey.'_time', time());
-
-    return ['status' => false, 'remainingTime' => 0];
-}
-
-/**
  * Convert a time duration in seconds to a human-readable format.
  * If the time exceeds 60 minutes, return both hours and minutes.
  * Otherwise, return minutes only if the duration is below 60 minutes.
@@ -896,10 +827,12 @@ function getUrl(): string
     if (! is_string($host)) {
         $host = '';
     }
+
     $scriptName = Illuminate\Support\Facades\Request::server('SCRIPT_NAME');
     if (! is_string($scriptName)) {
         $scriptName = '';
     }
+
     $path = dirname($scriptName);
 
     return $protocol.'://'.$host.$path;
@@ -958,29 +891,6 @@ function createUrl(string $path): string
     $baseUrl = getUrl();
 
     return rtrim($baseUrl, '/').'/'.ltrim($path, '/');
-}
-
-function isAgentAllowed(mixed $productId, mixed $planId): bool
-{
-    $planAgents = PlanPrice::where('plan_id', $planId)
-        ->value('no_of_agents');
-
-    // No agents configured → immediately false
-    if (empty($planAgents)) {
-        return false;
-    }
-
-    // Cloud popup products are always allowed
-    if (in_array($productId, cloudPopupProducts(), strict: true)) {
-        return true;
-    }
-
-    $product = Product::find($productId);
-    if ($product instanceof Product) {
-        return (bool) $product->can_modify_agent;
-    }
-
-    return false;
 }
 
 /**
@@ -1186,7 +1096,7 @@ function throttleApiRequest(string $url, int $maxRequests = 60, int $perSeconds 
     $path = parse_url($url, PHP_URL_PATH);
     $identifier = $perSite
         ? (string) $host
-        : ((string) $host).((string) $path);
+        : ($host).$path;
 
     $key = 'api_rate_next_allowed_'.md5($identifier);
 
@@ -1287,7 +1197,7 @@ function commonSettings(string $option, string $optionField, string $returnColum
 function agentCount(mixed $agents): int
 {
     if (is_string($agents) && str_starts_with(trim($agents), '[')) {
-        $decoded = json_decode($agents, true);
+        $decoded = json_decode($agents, associative: true);
 
         return is_array($decoded) && $decoded !== [] ? (int) reset($decoded) : 0;
     }

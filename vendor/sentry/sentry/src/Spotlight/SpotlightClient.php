@@ -12,6 +12,9 @@ use Sentry\HttpClient\Response;
  */
 class SpotlightClient
 {
+    /**
+     * @param non-empty-string $url
+     */
     public static function sendRequest(Request $request, string $url): Response
     {
         if (!\extension_loaded('curl')) {
@@ -29,8 +32,8 @@ class SpotlightClient
         curl_setopt($curlHandle, \CURLOPT_HTTPHEADER, [
             'Content-Type: application/x-sentry-envelope',
         ]);
-        curl_setopt($curlHandle, \CURLOPT_TIMEOUT, 2.0);
-        curl_setopt($curlHandle, \CURLOPT_CONNECTTIMEOUT, 1.0);
+        curl_setopt($curlHandle, \CURLOPT_TIMEOUT, 2);
+        curl_setopt($curlHandle, \CURLOPT_CONNECTTIMEOUT, 1);
         curl_setopt($curlHandle, \CURLOPT_ENCODING, '');
         curl_setopt($curlHandle, \CURLOPT_POST, true);
         curl_setopt($curlHandle, \CURLOPT_POSTFIELDS, $requestData);

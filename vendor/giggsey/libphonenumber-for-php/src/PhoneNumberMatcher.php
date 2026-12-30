@@ -14,6 +14,7 @@ use function count;
 use function explode;
 use function in_array;
 use function is_numeric;
+use function mb_scrub;
 use function mb_strlen;
 use function mb_strpos;
 use function mb_substr;
@@ -21,6 +22,7 @@ use function preg_match;
 use function preg_split;
 use function str_contains;
 use function str_ends_with;
+use function str_starts_with;
 
 /**
  * A class that finds and extracts telephone numbers from $text.
@@ -215,6 +217,11 @@ class PhoneNumberMatcher implements Iterator
     protected AbstractLeniency $leniency;
 
     /**
+     * The text to search, as UTF-8.
+     */
+    protected readonly string $text;
+
+    /**
      * The maximum number of retires after matching an invalid number.
      */
     protected int $maxTries;
@@ -238,6 +245,24 @@ class PhoneNumberMatcher implements Iterator
     protected int $searchIndex = 0;
 
     /**
+     * The same position as $searchIndex, as a byte offset into the text.
+     */
+    private int $searchByteOffset = 0;
+
+    /**
+     * The end of the last match found, as a byte offset into the text.
+     */
+    private int $matchEndByteOffset = 0;
+
+    /**
+     * A known position in the text, as a byte offset and as the character offset that goes with it.
+     * See characterOffset().
+     */
+    private int $knownByteOffset = 0;
+
+    private int $knownCharacterOffset = 0;
+
+    /**
      * Creates a new instance. See the factory methods in PhoneNumberUtil on how to obtain a new instance.
      *
      * @param string|null $country The country to assume for phone numbers not written in international format.
@@ -251,7 +276,7 @@ class PhoneNumberMatcher implements Iterator
      */
     public function __construct(
         protected readonly PhoneNumberUtil $phoneUtil,
-        protected readonly string $text,
+        string $text,
         ?string $country,
         AbstractLeniency $leniency,
         int $maxTries,
@@ -259,6 +284,9 @@ class PhoneNumberMatcher implements Iterator
         if ($maxTries < 0) {
             throw new InvalidArgumentException();
         }
+        // Clean a text that is not valid UTF-8 once, with each malformed sequence replaced by "?".
+        // Searching it as it is would find nothing. See Matcher::searchSubject().
+        $this->text = preg_match('//u', $text) === 1 ? $text : mb_scrub($text, 'UTF-8');
         $this->preferredRegion = $country;
         $this->leniency = $leniency;
         $this->maxTries = $maxTries;
@@ -272,16 +300,16 @@ class PhoneNumberMatcher implements Iterator
      * Attempts to find the next subsequence in the searched sequence on or after {@code searchIndex}
      * that represents a phone number. Returns the next match, null if none was found.
      *
-     * @param int $index The search index to start searching at
+     * @param int $index The search index to start searching at, as a byte offset into the text
      * @return PhoneNumberMatch|null The Phone Number Match found, null if none can be found
+     * @internal
      */
     protected function find(int $index): ?PhoneNumberMatch
     {
         $matcher = new Matcher(static::$pattern, $this->text);
-        while (($this->maxTries > 0) && $matcher->find($index)) {
-            $start = $matcher->start();
-            $cutLength = $matcher->end() - $start;
-            $candidate = mb_substr($this->text, $start, $cutLength);
+        while (($this->maxTries > 0) && $matcher->findFromByteOffset($index)) {
+            $start = (int) $matcher->startByteOffset();
+            $candidate = substr($this->text, $start, (int) $matcher->endByteOffset() - $start);
 
             // Check for extra numbers at the end.
             // TODO: This is the place to start when trying to support extraction of multiple phone number
@@ -293,10 +321,9 @@ class PhoneNumberMatcher implements Iterator
                 return $match;
             }
 
-            $index = $start + mb_strlen($candidate);
+            $index = $start + strlen($candidate);
             $this->maxTries--;
         }
-
         return null;
     }
 
@@ -341,8 +368,9 @@ class PhoneNumberMatcher implements Iterator
      * Attempts to extract a match from a $candidate.
      *
      * @param string $candidate The candidate text that might contain a phone number
-     * @param int $offset The offset of $candidate within $this->text
+     * @param int $offset The offset of $candidate within $this->text, in bytes
      * @return PhoneNumberMatch|null The match found, null if none can be found
+     * @internal
      */
     protected function extractMatch(string $candidate, int $offset): ?PhoneNumberMatch
     {
@@ -355,7 +383,8 @@ class PhoneNumberMatcher implements Iterator
         // Skip potential time-stamps.
         $timeStampMatcher = new Matcher(static::$timeStamps, $candidate);
         if ($timeStampMatcher->find()) {
-            $followingText = mb_substr($this->text, $offset + mb_strlen($candidate));
+            // The suffix is ASCII only, so three bytes are enough to look at.
+            $followingText = substr($this->text, $offset + strlen($candidate), 3);
             $timeStampSuffixMatcher = new Matcher(static::$timeStampsSuffix, $followingText);
             if ($timeStampSuffixMatcher->lookingAt()) {
                 return null;
@@ -372,8 +401,9 @@ class PhoneNumberMatcher implements Iterator
      * match.
      *
      * @param string $candidate The candidate text that might contact a phone number
-     * @param int $offset The current offset of $candidate within $this->text
+     * @param int $offset The current offset of $candidate within $this->text, in bytes
      * @return PhoneNumberMatch|null The match found, null if none can be found
+     * @internal
      */
     protected function extractInnerMatch(string $candidate, int $offset): ?PhoneNumberMatch
     {
@@ -386,7 +416,7 @@ class PhoneNumberMatcher implements Iterator
                     // We should handle any group before this one too.
                     $group = static::trimAfterFirstMatch(
                         PhoneNumberUtil::UNWANTED_END_CHAR_PATTERN,
-                        mb_substr($candidate, 0, $groupMatcher->start())
+                        substr($candidate, 0, (int) $groupMatcher->startByteOffset())
                     );
 
                     $match = $this->parseAndVerify($group, $offset);
@@ -400,7 +430,7 @@ class PhoneNumberMatcher implements Iterator
                     PhoneNumberUtil::UNWANTED_END_CHAR_PATTERN,
                     $groupMatcher->group(1)
                 );
-                $match = $this->parseAndVerify($group, $offset + $groupMatcher->start(1));
+                $match = $this->parseAndVerify($group, $offset + (int) $groupMatcher->startByteOffset(1));
                 if ($match !== null) {
                     return $match;
                 }
@@ -416,8 +446,9 @@ class PhoneNumberMatcher implements Iterator
      * corresponding PhoneNumberMatch is returned, otherwise this method returns null.
      *
      * @param string $candidate The candidate match
-     * @param int $offset The offset of $candidate within $this->text
+     * @param int $offset The offset of $candidate within $this->text, in bytes
      * @return PhoneNumberMatch|null The parsed and validated phone number match, or null
+     * @internal
      */
     protected function parseAndVerify(string $candidate, int $offset): ?PhoneNumberMatch
     {
@@ -437,15 +468,15 @@ class PhoneNumberMatcher implements Iterator
                 // punctuation, check the previous character.
                 $leadClassMatcher = new Matcher(static::$leadClass, $candidate);
                 if ($offset > 0 && !$leadClassMatcher->lookingAt()) {
-                    $previousChar = mb_substr($this->text, $offset - 1, 1);
+                    $previousChar = $this->characterBefore($offset);
                     // We return null if it is a latin letter or an invalid punctuation symbol.
                     if (static::isInvalidPunctuationSymbol($previousChar) || static::isLatinLetter($previousChar)) {
                         return null;
                     }
                 }
-                $lastCharIndex = $offset + mb_strlen($candidate);
-                if ($lastCharIndex < mb_strlen($this->text)) {
-                    $nextChar = mb_substr($this->text, $lastCharIndex, 1);
+                $lastCharIndex = $offset + strlen($candidate);
+                if ($lastCharIndex < strlen($this->text)) {
+                    $nextChar = $this->characterAt($lastCharIndex);
                     if (static::isInvalidPunctuationSymbol($nextChar) || static::isLatinLetter($nextChar)) {
                         return null;
                     }
@@ -461,12 +492,59 @@ class PhoneNumberMatcher implements Iterator
                 $number->clearCountryCodeSource();
                 $number->clearRawInput();
                 $number->clearPreferredDomesticCarrierCode();
-                return new PhoneNumberMatch($offset, $candidate, $number);
+                $this->matchEndByteOffset = $offset + strlen($candidate);
+
+                return new PhoneNumberMatch($this->characterOffset($offset), $candidate, $number);
             }
         } catch (NumberParseException) {
             // ignore and continue
         }
         return null;
+    }
+
+    /**
+     * Converts a byte offset into the text to a character offset.
+     *
+     * Only the characters between the last position converted and this one are counted, so
+     * converting the offsets of the matches in order takes linear time in total.
+     */
+    private function characterOffset(int $byteOffset): int
+    {
+        if ($byteOffset >= $this->knownByteOffset) {
+            $characterOffset = $this->knownCharacterOffset
+                + mb_strlen(substr($this->text, $this->knownByteOffset, $byteOffset - $this->knownByteOffset));
+        } else {
+            $characterOffset = $this->knownCharacterOffset
+                - mb_strlen(substr($this->text, $byteOffset, $this->knownByteOffset - $byteOffset));
+        }
+
+        $this->knownByteOffset = $byteOffset;
+        $this->knownCharacterOffset = $characterOffset;
+
+        return $characterOffset;
+    }
+
+    /**
+     * The character that starts at the byte offset into the text.
+     */
+    private function characterAt(int $byteOffset): string
+    {
+        // A character takes up to four bytes.
+        return mb_substr(substr($this->text, $byteOffset, 4), 0, 1);
+    }
+
+    /**
+     * The character that ends just before the byte offset into the text.
+     */
+    private function characterBefore(int $byteOffset): string
+    {
+        // Step back over the continuation bytes (10xxxxxx) to the first byte of the character.
+        $start = $byteOffset - 1;
+        while ($start > 0 && (ord($this->text[$start]) & 0xC0) === 0x80 && $byteOffset - $start < 4) {
+            $start--;
+        }
+
+        return substr($this->text, $start, $byteOffset - $start);
     }
 
     /**
@@ -482,7 +560,10 @@ class PhoneNumberMatcher implements Iterator
         if ($number->getCountryCodeSource() !== CountryCodeSource::FROM_DEFAULT_COUNTRY) {
             // First skip the country code if the normalized candidate contained it.
             $countryCode = (string) $number->getCountryCode();
-            $fromIndex = (int) mb_strpos($normalizedCandidate, $countryCode) + mb_strlen($countryCode);
+            $countryCodeIndex = mb_strpos($normalizedCandidate, $countryCode);
+            if ($countryCodeIndex !== false) {
+                $fromIndex = $countryCodeIndex + mb_strlen($countryCode);
+            }
         }
 
         // Check each group of consecutive digits are not broken into separate groupings in the
@@ -511,10 +592,10 @@ class PhoneNumberMatcher implements Iterator
                     // accept the number if there is no formatting symbol at all in the number, except
                     // for extensions. This is only important for countries with national prefixes.
                     $nationalSignificantNumber = $util->getNationalSignificantNumber($number);
-                    return mb_substr(
+                    return str_starts_with(
                         mb_substr($normalizedCandidate, $fromIndex - mb_strlen($iValue)),
-                        mb_strlen($nationalSignificantNumber)
-                    ) === $nationalSignificantNumber;
+                        $nationalSignificantNumber
+                    );
                 }
             }
         }
@@ -697,7 +778,7 @@ class PhoneNumberMatcher implements Iterator
                     if ($util->isNumberMatch($number, mb_substr($candidate, $index)) !== MatchType::NSN_MATCH) {
                         return false;
                     }
-                } elseif (PhoneNumberUtil::normalizeDigitsOnly(mb_substr($candidate, $index)) !== $number->getExtension()) {
+                } elseif (PhoneNumberUtil::normalizeDigitsOnly(mb_substr($candidate, $index)) !== ($number->getExtension() ?? '')) {
                     // This is the extension sign case, in which the 'x' or 'X' should always precede the
                     // extension number
                     return false;
@@ -767,16 +848,15 @@ class PhoneNumberMatcher implements Iterator
 
     public function next(): void
     {
-        $this->lastMatch = $this->find($this->searchIndex);
+        $this->lastMatch = $this->find($this->searchByteOffset);
 
         if (!isset($this->lastMatch)) {
             $this->state = 'DONE';
         } else {
             $this->searchIndex = $this->lastMatch->end();
+            $this->searchByteOffset = $this->matchEndByteOffset;
             $this->state = 'READY';
         }
-
-        $this->searchIndex++;
     }
 
     public function key(): int
@@ -792,6 +872,7 @@ class PhoneNumberMatcher implements Iterator
     public function rewind(): void
     {
         $this->searchIndex = 0;
+        $this->searchByteOffset = 0;
         $this->next();
     }
 }

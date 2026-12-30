@@ -11,7 +11,6 @@ namespace SebastianBergmann\CodeCoverage\Report\Html;
 
 use function count;
 use function sprintf;
-use function str_repeat;
 use function usort;
 use SebastianBergmann\CodeCoverage\FileCouldNotBeWrittenException;
 use SebastianBergmann\CodeCoverage\Node\AbstractNode as Node;
@@ -24,6 +23,8 @@ use SebastianBergmann\Template\Template;
  * @internal This class is not covered by the backward compatibility promise for phpunit/php-code-coverage
  *
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for phpunit/php-code-coverage
+ *
+ * @phpstan-import-type CoverageItemData from \SebastianBergmann\CodeCoverage\Report\Html\Renderer
  */
 final class Directory extends Renderer
 {
@@ -33,7 +34,7 @@ final class Directory extends Renderer
 
         $this->setCommonTemplateVariables($template, $node);
 
-        $items = $this->renderItem($node, true);
+        $items = '';
 
         $directories = $node->directories();
 
@@ -59,8 +60,10 @@ final class Directory extends Renderer
 
         $template->setVar(
             [
-                'id'    => $node->id(),
-                'items' => $items,
+                'id'      => $node->id(),
+                'items'   => $items,
+                'summary' => $this->renderSummary($this->itemData($node), 'Functions and Methods', 'Classes and Traits'),
+                'legend'  => $this->thresholdsLegend(),
             ],
         );
 
@@ -75,9 +78,13 @@ final class Directory extends Renderer
         }
     }
 
-    private function renderItem(Node $node, bool $total = false): string
+    /**
+     * @return CoverageItemData
+     */
+    private function itemData(Node $node): array
     {
-        $data = [
+        return [
+            'name'                              => '',
             'numClasses'                        => $node->numberOfClassesAndTraits(),
             'numTestedClasses'                  => $node->numberOfTestedClassesAndTraits(),
             'numMethods'                        => $node->numberOfFunctionsAndMethods(),
@@ -99,48 +106,36 @@ final class Directory extends Renderer
             'testedClassesPercent'              => $node->percentageOfTestedClassesAndTraits()->asFloat(),
             'testedClassesPercentAsString'      => $node->percentageOfTestedClassesAndTraits()->asString(),
             'numFilesWithoutBranchCoverageData' => $node->numberOfFilesWithoutBranchCoverageData(),
+            'coverageDataJson'                  => $this->coverageDataJsonFor($node),
         ];
+    }
 
-        if ($total) {
-            $data['name'] = 'Total';
+    /**
+     * A directory that contains nothing but another directory, or nothing but
+     * a single file, is not worth a click: the item for such a directory is
+     * the item for what it contains, named with the path that leads there.
+     */
+    private function renderItem(Node $node): string
+    {
+        $name = $this->escapeHtml($node->name());
+
+        while ($node instanceof DirectoryNode && count($node->children()) === 1) {
+            $node = $node->children()[0];
+            $name .= '/' . $this->escapeHtml($node->name());
+        }
+
+        $data = $this->itemData($node);
+
+        if ($node instanceof DirectoryNode) {
+            $data['icon'] = '<span class="icon icon-directory" aria-hidden="true"></span>';
+            $data['name'] = sprintf('<a href="%s/index.html">%s</a>', $name, $name);
         } else {
-            $name         = $this->escapeHtml($node->name());
-            $up           = str_repeat('../', count($node->pathAsArray()) - 2);
-            $data['icon'] = sprintf('<img src="%s_icons/file-code.svg" class="octicon" />', $up);
-
-            if ($node instanceof DirectoryNode) {
-                $data['name'] = sprintf(
-                    '<a href="%s/index.html">%s</a>',
-                    $name,
-                    $name,
-                );
-                $data['icon'] = sprintf('<img src="%s_icons/file-directory.svg" class="octicon" />', $up);
-            } elseif ($this->hasPathCoverage) {
-                $data['name'] = sprintf(
-                    '%s <a class="small" href="%s.html">[line]</a> <a class="small" href="%s_branch.html">[branch]</a> <a class="small" href="%s_path.html">[path]</a>',
-                    $name,
-                    $name,
-                    $name,
-                    $name,
-                );
-            } elseif ($this->hasBranchCoverage) {
-                $data['name'] = sprintf(
-                    '%s <a class="small" href="%s.html">[line]</a> <a class="small" href="%s_branch.html">[branch]</a>',
-                    $node->name(),
-                    $node->name(),
-                    $node->name(),
-                );
-            } else {
-                $data['name'] = sprintf(
-                    '<a href="%s.html">%s</a>',
-                    $name,
-                    $name,
-                );
-            }
+            $data['icon'] = '<span class="icon icon-file" aria-hidden="true"></span>';
+            $data['name'] = sprintf('<a href="%s.html">%s</a>', $name, $name);
         }
 
         return $this->renderItemTemplate(
-            new Template($this->templateNameForTier('directory_item'), '{{', '}}'),
+            $this->template($this->templateNameForTier('directory_item')),
             $data,
         );
     }

@@ -22,15 +22,12 @@ Route::middleware(['installer'])->group(function (): void {
 
     Route::get('migrate', [InstallerController::class, 'migrate'])->name('migrate');
 
-    Route::get('getTimeZone', [InstallerController::class, 'getTimeZoneDropDown']);
-
     Route::post('accountcheck', [InstallerController::class, 'accountcheck'])->name('accountcheck');
 
     Route::post('lang', [InstallerController::class, 'getLang'])->withoutMiddleware(['isInstalled']);
 
     Route::get('language/settings', [InstallerController::class, 'languageList'])->withoutMiddleware(['isInstalled']);
     Route::post('/update/language', [InstallerController::class, 'storeLanguage'])->withoutMiddleware(['isInstalled']);
-    Route::get('/current-language', [InstallerController::class, 'getCurrentLang'])->withoutMiddleware(['isInstalled']);
     Route::get('final', [InstallerController::class, 'finalize'])->name('final')->withoutMiddleware(['isInstalled']);
     Route::post('/lang/update', [InstallerController::class, 'storeLanguageForUsers'])->withoutMiddleware(['isInstalled']);
 });

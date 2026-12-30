@@ -4,6 +4,10 @@ Changelog for Razorpay-PHP SDK. Follows [keepachangelog.com](https://keepachange
 
 ## Unreleased
 
+## [2.9.4] - 2026-12-17
+- Security fixes for PHP 8 compatibility
+- Improved input validation and error handling
+
 ## [2.9.3] - 2026-06-08
 - security: Fixed AES-GCM nonce reuse vulnerability in `generateOnboardingSignature` where the IV was statically derived from the encryption key. Now uses a cryptographically random nonce per call (NIST SP 800-38D compliant).
 

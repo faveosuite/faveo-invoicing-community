@@ -81,4 +81,27 @@ describe('EmailSettings.vue', () => {
 
         expect(successHandler).toHaveBeenCalled()
     })
+
+    it('sends the test email typed in the popup', async () => {
+        await flushPromises()
+        globalThis.mockHttp.onPost('/settings/email/test').reply(200, { message: 'sent' })
+        wrapper.vm.openTest()
+        Object.assign(wrapper.vm.test, { to: 'me@example.com', subject: 'Hi', message: 'Body' })
+        await wrapper.vm.sendTest()
+        await flushPromises()
+        expect(JSON.parse(globalThis.mockHttp.history.post[0].data)).toEqual({ to: 'me@example.com', subject: 'Hi', message: 'Body' })
+        expect(successHandler).toHaveBeenCalled()
+        expect(wrapper.vm.testing).toBe(false)
+    })
+
+    it('keeps the popup open and shows the error when the test fails', async () => {
+        await flushPromises()
+        globalThis.mockHttp.onPost('/settings/email/test').reply(400, { message: 'Connection refused' })
+        wrapper.vm.openTest()
+        wrapper.vm.test.to = 'me@example.com'
+        await wrapper.vm.sendTest()
+        await flushPromises()
+        expect(errorHandler).toHaveBeenCalledWith(expect.anything(), 'email-test-send', expect.anything())
+        expect(wrapper.vm.testing).toBe(true)
+    })
 })

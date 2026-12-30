@@ -673,7 +673,8 @@ return [
             'regex' => '只能使用字母、數字和連字號。',
         ],
         'plan' => [
-            'required_if' => '訂閱欄位必須填寫。',
+            'required' => '請選擇方案。',
+            'exists' => '此方案不適用於所選產品。',
         ],
         'price' => [
             'required' => '必須填寫價格欄位。',
@@ -837,7 +838,6 @@ return [
     ],
     'product_sku_unique' => '產品 SKU 必須是唯一的。',
     'product_name_unique' => '名稱必須是唯一的。',
-    'product_show_agent_required' => '選擇您的購物車頁面偏好。',
     'config_file_path_regex' => '必須是不帶 ../ 段的相對路徑。',
     'license_file_path_regex' => '必須是不帶 ../ 段的相對路徑。',
     'product_controller' => [
@@ -852,7 +852,6 @@ return [
         'image_max' => '圖片大小不能超過 2048 KB。',
         'product_sku_required' => '產品 SKU 是必需的。',
         'group_required' => '產品組別是必需的。',
-        'show_agent_required' => '選擇您的購物車頁面偏好。',
     ],
     'current_domain_required' => '當前域名是必需的。',
     'new_domain_required' => '新域名是必需的。',

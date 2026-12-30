@@ -2,19 +2,14 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Controller;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
-use App\Model\User\Password;
 use App\Rules\Honeypot;
+use App\Services\Notifier;
 use App\User;
 use Illuminate\Foundation\Auth\SendsPasswordResetEmails;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Password;
 
 class ForgotPasswordController extends Controller
 {
@@ -32,74 +27,42 @@ class ForgotPasswordController extends Controller
     use SendsPasswordResetEmails;
 
     /**
-     * Create a new controller instance.
-     */
-    public function __construct()
-    {
-        $this->middleware('guest');
-
-        $this->middleware(['recaptcha:forgot'])->only('sendResetLinkEmail');
-    }
-
-    /**
      * Send a reset link to the given user.
+     *
+     * Laravel's password broker creates and stores the (hashed) token, throttles repeat
+     * requests per email and evens out response timing; we only send our own mail template.
+     * The reply is the same whether or not the account exists (no account enumeration).
+     * Per-IP limit: the 'forgot-password' throttle on the route.
      */
     public function sendResetLinkEmail(Request $request): JsonResponse
     {
+        // No `exists` rule: the reply must not reveal whether an account exists.
         $this->validate($request,
-            ['email' => 'required|email|exists:users,email',
-                'forgot' => [new Honeypot],
+            ['email' => 'required|email',
+                'honeypot' => [new Honeypot],
             ],
             [
                 'email.required' => __('validation.custom_email.required'),
                 'email.email' => __('validation.custom_email.email'),
-                'email.exists' => __('validation.custom_email.exists'),
             ]);
 
         try {
-            $email = $request->email;
-
-            $rateLimit = rateLimitForKeyIp('forgot_password'.$email, 3, 360, (string) $request->ip());
-
-            if ($rateLimit['status']) {
-                return errorResponse(__('message.too_many_forgot_attempts', ['time' => $rateLimit['remainingTime']]));
-            }
-
-            $token = Str::random(40);
-            $password = new Password;
-            if ($password->where('email', $email)->first()) {
-                $password->where('email', $email)->delete();
-            }
-
-            $activate = $password->create(['email' => $email, 'token' => $token, 'created_at' => Date::now()]);
-            $token = $activate->token;
-
-            $url = route('password.reset', ['token' => $token]);
-
-            $user = new User;
-            $user = $user->where('email', $email)->firstOrFail();
-
-            // check in the settings
-            /** @var Setting $setting */
-            $setting = Setting::find(1);
-            // template
-            /** @var Template $template */
-            $template = TemplateType::getSelectedTemplate('forgot_password_mail');
-
-            $contact = getContactData();
-            $replace = ['name' => $user->first_name.' '.$user->last_name, 'url' => $url, 'contact_us' => $setting->website, 'contact' => $contact['contact'],
-                'logo' => $contact['logo'], 'reply_email' => $setting->company_email];
-            $type = $template->type()->value('name') ?? '';
-            if (emailSendingStatus()) {
-                $mail = new PhpMailController;
-                $mail->SendEmail($setting->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
-
-                return successResponse(__('validation.forgot_email_validation'));
-            }
-
-            return errorResponse(__('validation.forgot_email_validation'));
-        } catch (\Throwable) {
-            return successResponse(__('validation.forgot_email_validation'));
+            // A required email: it goes out even when email sending is switched off.
+            Password::broker()->sendResetLink(['email' => $request->input('email')], function (User $user, string $token): void {
+                $this->mailResetLink($user, $token);
+            });
+        } catch (\Throwable $throwable) {
+            \Logger::exception($throwable);
         }
+
+        return successResponse(__('validation.forgot_email_validation'));
+    }
+
+    private function mailResetLink(User $user, string $token): void
+    {
+        // Email in the link: tokens are stored hashed, so they're looked up by email.
+        $url = route('password.reset', ['token' => $token, 'email' => $user->email]);
+
+        Notifier::send('password_reset', $user, ['url' => $url, 'minutes' => (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60)]);
     }
 }

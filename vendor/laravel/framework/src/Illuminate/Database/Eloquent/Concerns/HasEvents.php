@@ -11,6 +11,11 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use ReflectionClass;
 
+use function func_get_args;
+use function is_array;
+use function is_null;
+use function is_object;
+
 trait HasEvents
 {
     /**
@@ -38,7 +43,11 @@ trait HasEvents
      */
     public static function bootHasEvents()
     {
-        static::whenBooted(fn () => static::observe(static::resolveObserveAttributes()));
+        static::whenBooted(function () {
+            if ($observers = static::resolveObserveAttributes()) {
+                static::observe($observers);
+            }
+        });
     }
 
     /**
@@ -113,7 +122,7 @@ trait HasEvents
     private function resolveObserverClassName($class)
     {
         if (is_object($class)) {
-            return get_class($class);
+            return $class::class;
         }
 
         if (class_exists($class)) {
@@ -255,7 +264,7 @@ trait HasEvents
     protected function filterModelEventResults($result)
     {
         if (is_array($result)) {
-            $result = array_filter($result, function ($response) {
+            $result = array_filter($result, function ($response): bool {
                 return ! is_null($response);
             });
         }
@@ -398,7 +407,7 @@ trait HasEvents
     /**
      * Get the event map for the model.
      *
-     * @return array
+     * @return array<string, class-string>
      */
     public function dispatchesEvents()
     {
@@ -418,7 +427,6 @@ trait HasEvents
     /**
      * Set the event dispatcher instance.
      *
-     * @param  \Illuminate\Contracts\Events\Dispatcher  $dispatcher
      * @return void
      */
     public static function setEventDispatcher(Dispatcher $dispatcher)
@@ -439,8 +447,10 @@ trait HasEvents
     /**
      * Execute a callback without firing any model events for any model type.
      *
-     * @param  callable  $callback
-     * @return mixed
+     * @template TReturn
+     *
+     * @param  callable(): TReturn  $callback
+     * @return TReturn
      */
     public static function withoutEvents(callable $callback)
     {

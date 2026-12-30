@@ -8,11 +8,17 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Larastan\Larastan\Reflection\AnnotationScopeMethodParameterReflection;
 use Larastan\Larastan\Reflection\DynamicWhereParameterReflection;
 use Larastan\Larastan\Reflection\EloquentBuilderMethodReflection;
+use Larastan\Larastan\Support\MacroHelper;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\String_;
+use PHPStan\Analyser\OutOfClassScope;
+use PHPStan\DependencyInjection\AutowiredParameter;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\MissingMethodFromReflectionException;
@@ -20,14 +26,19 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\Generic\GenericObjectType;
+use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
 
+use function array_filter;
 use function array_key_exists;
+use function array_keys;
+use function array_merge;
 use function array_shift;
 use function count;
 use function defined;
 use function in_array;
+use function ltrim;
 use function preg_split;
 use function substr;
 use function ucfirst;
@@ -35,6 +46,7 @@ use function version_compare;
 
 use const PREG_SPLIT_DELIM_CAPTURE;
 
+#[AutowiredService]
 class BuilderHelper
 {
     public const MODEL_RETRIEVAL_METHODS = ['first', 'find', 'findMany', 'findOrFail', 'firstOrFail', 'sole'];
@@ -47,23 +59,32 @@ class BuilderHelper
      * @var string[]
      */
     public array $passthru = [
+        'aggregate',
         'average',
         'avg',
         'count',
         'dd',
         'dump',
         'doesntExist',
+        'doesntExistOr',
         'exists',
+        'existsOr',
+        'explain',
         'getBindings',
         'getConnection',
         'getGrammar',
+        'getRawBindings',
+        'implode',
         'insert',
         'insertGetId',
         'insertOrIgnore',
+        'insertOrIgnoreUsing',
         'insertUsing',
         'max',
         'min',
+        'numericAggregate',
         'raw',
+        'rawValue',
         'sum',
         'toSql',
         'toRawSql',
@@ -71,18 +92,38 @@ class BuilderHelper
         'ddRawSql',
     ];
 
+    /** @var array<string, string> */
+    private array $builderNameCache = [];
+
     public function __construct(
         private ReflectionProvider $reflectionProvider,
+        #[AutowiredParameter(ref: '%checkModelProperties%')]
         private bool $checkProperties,
-        private MacroMethodsClassReflectionExtension $macroMethodsClassReflectionExtension,
+        private MacroHelper $macroHelper,
     ) {
-        // @phpstan-ignore-next-line
-        if (! defined('LARAVEL_VERSION') || version_compare(LARAVEL_VERSION, '12.15.0', '<')) {
-            return;
+    }
+
+    /**
+     * Methods added to the Eloquent builder's $passthru later, with the first Laravel version that has them.
+     */
+    private const VERSIONED_PASSTHRU = [
+        'getCountForPagination' => '12.15.0',
+        'insertOrIgnoreReturning' => '13.30.1',
+    ];
+
+    /** @return string[] */
+    public function getPassthru(): array
+    {
+        if (! defined('LARAVEL_VERSION')) {
+            return $this->passthru;
         }
 
-        // @phpstan-ignore-next-line
-        $this->passthru[] = 'getCountForPagination';
+        $added = array_filter(
+            self::VERSIONED_PASSTHRU,
+            static fn (string $version): bool => version_compare(LARAVEL_VERSION, $version, '>='),
+        );
+
+        return array_merge($this->passthru, array_keys($added));
     }
 
     public function dynamicWhere(
@@ -146,8 +187,10 @@ class BuilderHelper
     public function searchOnEloquentBuilder(ClassReflection $eloquentBuilder, string $methodName, Type $modelType): MethodReflection|null
     {
         // Check for macros first
-        if ($this->macroMethodsClassReflectionExtension->hasMethod($eloquentBuilder, $methodName)) {
-            return $this->macroMethodsClassReflectionExtension->getMethod($eloquentBuilder, $methodName);
+        $macroReflection = $this->macroHelper->findMacro($eloquentBuilder, $methodName);
+
+        if ($macroReflection !== null) {
+            return $macroReflection;
         }
 
         $scopeName = 'scope' . ucfirst($methodName);
@@ -157,6 +200,7 @@ class BuilderHelper
             if ($reflection->hasNativeMethod($methodName)) {
                 $methodReflection  = $reflection->getNativeMethod($methodName);
                 $hasScopeAttribute = false;
+
                 foreach ($methodReflection->getAttributes() as $attribute) {
                     // using string instead of class constant to avoid failing on older Laravel versions
                     if ($attribute->getName() === 'Illuminate\Database\Eloquent\Attributes\Scope') {
@@ -190,6 +234,7 @@ class BuilderHelper
                 $methodTag = $reflection->getMethodTags()[$scopeName];
 
                 $parameters = [];
+
                 foreach ($methodTag->getParameters() as $parameterName => $parameterTag) {
                     $parameters[] = new AnnotationScopeMethodParameterReflection(
                         $parameterName,
@@ -234,9 +279,9 @@ class BuilderHelper
             }
         }
 
-        $queryBuilderReflection = $this->reflectionProvider->getClass(QueryBuilder::class);
+        $queryBuilderReflection = $this->resolveQueryBuilderReflection($eloquentBuilder);
 
-        if (in_array($methodName, $this->passthru, true)) {
+        if (in_array($methodName, $this->getPassthru(), true)) {
             return $queryBuilderReflection->getNativeMethod($methodName);
         }
 
@@ -245,46 +290,146 @@ class BuilderHelper
         }
 
         // Check for query builder macros
-        if ($this->macroMethodsClassReflectionExtension->hasMethod($queryBuilderReflection, $methodName)) {
-            return $this->macroMethodsClassReflectionExtension->getMethod($queryBuilderReflection, $methodName);
+        $macroReflection = $this->macroHelper->findMacro($queryBuilderReflection, $methodName);
+
+        if ($macroReflection !== null) {
+            return $macroReflection;
         }
 
-        return $this->dynamicWhere($methodName, new GenericObjectType($eloquentBuilder->getName(), [$modelType]));
+        return $this->dynamicWhere($methodName, $this->getBuilderType($eloquentBuilder->getName(), $modelType));
+    }
+
+    /**
+     * Resolve the query builder class actually used by the given Eloquent builder.
+     *
+     * Custom Eloquent builders (e.g. from packages replacing the underlying query layer,
+     * such as mongodb/laravel-mongodb) commonly advertise this with their own
+     * `@method CustomQueryBuilder toBase()` PHPDoc tag, overriding the inherited native
+     * `toBase(): \Illuminate\Database\Query\Builder` declaration. `getMethod()` already
+     * resolves `@method` tags (which take precedence over, and are invisible to, native
+     * method reflection) as well as native methods, so methods that only exist on the
+     * custom query builder (and are forwarded to it via `__call`) can still be resolved.
+     */
+    public function resolveQueryBuilderReflection(ClassReflection $eloquentBuilder): ClassReflection
+    {
+        if ($eloquentBuilder->hasMethod('toBase')) {
+            $returnType = $eloquentBuilder->getMethod('toBase', new OutOfClassScope())->getVariants()[0]->getReturnType();
+            $classNames = $returnType->getObjectClassNames();
+
+            if (count($classNames) === 1) {
+                return $this->reflectionProvider->getClass($classNames[0]);
+            }
+        }
+
+        return $this->reflectionProvider->getClass(QueryBuilder::class);
+    }
+
+    public function getBuilderType(string $builderClassName, Type $modelType): ObjectType
+    {
+        if (! $this->reflectionProvider->getClass($builderClassName)->isGeneric()) {
+            return new ObjectType($builderClassName);
+        }
+
+        return new GenericObjectType($builderClassName, [$modelType]);
     }
 
     /**
      * @throws MissingMethodFromReflectionException
-     * @throws ShouldNotHappenException
+     * @throws InvalidArgumentException
      */
     public function determineBuilderName(string $modelClassName): string
     {
+        if (array_key_exists($modelClassName, $this->builderNameCache)) {
+            return $this->builderNameCache[$modelClassName];
+        }
+
         $modelReflection = $this->reflectionProvider->getClass($modelClassName);
-        $method          = $modelReflection->getNativeMethod('newEloquentBuilder');
+
+        if (! $modelReflection->is(Model::class)) {
+            throw new InvalidArgumentException($modelClassName . ' is not a Model.');
+        }
+
+        $method = $modelReflection->getNativeMethod('newEloquentBuilder');
 
         if ($method->getDeclaringClass()->getName() === Model::class) {
-            $attrs = $modelReflection->getNativeReflection()->getAttributes('Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder'); //@phpstan-ignore argument.type (Attribute class might not exist)
+            $builderClassName = $this->findUseEloquentBuilderClassName($modelReflection);
 
-            if ($attrs !== []) {
-                $expr =  $attrs[0]->getArgumentsExpressions()[0];
-
-                if ($expr instanceof ClassConstFetch && $expr->class instanceof Name) {
-                    return $expr->class->toString();
-                }
+            // Like Model::newEloquentBuilder(), ignore a class that is not an Eloquent builder.
+            if ($builderClassName !== null && $this->reflectionProvider->hasClass($builderClassName) && $this->reflectionProvider->getClass($builderClassName)->is(EloquentBuilder::class)) {
+                return $this->builderNameCache[$modelClassName] = $builderClassName;
             }
         }
 
         $returnType = $method->getVariants()[0]->getReturnType();
 
         if (in_array(EloquentBuilder::class, $returnType->getReferencedClasses(), true)) {
-            return EloquentBuilder::class;
+            return $this->builderNameCache[$modelClassName] = EloquentBuilder::class;
         }
 
         $classNames = $returnType->getObjectClassNames();
 
         if (count($classNames) === 1) {
-            return $classNames[0];
+            return $this->builderNameCache[$modelClassName] = $classNames[0];
         }
 
-        return $returnType->describe(VerbosityLevel::value());
+        return $this->builderNameCache[$modelClassName] = $returnType->describe(VerbosityLevel::value());
+    }
+
+    /**
+     * Mirrors Model::resolveCustomBuilderClass(). It instantiates the attribute, so the argument may also be named.
+     * Since Laravel 13.31, it also reads the model's traits, then each parent class and its traits, nearest first.
+     */
+    private function findUseEloquentBuilderClassName(ClassReflection $modelReflection): string|null
+    {
+        $classReflections = [$modelReflection];
+
+        // @phpstan-ignore if.alwaysTrue, if.alwaysFalse
+        if (version_compare(LARAVEL_VERSION, '13.31.0', '>=')) {
+            $classReflections = [];
+
+            foreach ([$modelReflection, ...$modelReflection->getParents()] as $classReflection) {
+                $classReflections[] = $classReflection;
+
+                foreach ($classReflection->getTraits() as $traitReflection) {
+                    $classReflections[] = $traitReflection;
+                }
+            }
+        }
+
+        foreach ($classReflections as $classReflection) {
+            $attributes = $classReflection->getNativeReflection()->getAttributes('Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder'); //@phpstan-ignore argument.type (Attribute class might not exist)
+
+            if ($attributes === []) {
+                continue;
+            }
+
+            $arguments = $attributes[0]->getArgumentsExpressions();
+            $expr      = $arguments[0] ?? $arguments['builderClass'] ?? null;
+
+            if ($expr instanceof ClassConstFetch && $expr->class instanceof Name) {
+                return $expr->class->toString();
+            }
+
+            if ($expr instanceof String_) {
+                return ltrim($expr->value, '\\');
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
+    public function determineBuilderClass(string $modelClassName, Type $modelType): Type|null
+    {
+        try {
+            $builderClassName = $this->determineBuilderName($modelClassName);
+        } catch (InvalidArgumentException) {
+            return null;
+        } catch (MissingMethodFromReflectionException) {
+            $builderClassName = EloquentBuilder::class;
+        }
+
+        return $this->getBuilderType($builderClassName, $modelType);
     }
 }

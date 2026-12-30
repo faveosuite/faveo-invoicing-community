@@ -12,26 +12,37 @@ use Maatwebsite\Excel\Exceptions\RowSkippedException;
 class RowValidator
 {
     /**
-     * @var Factory
+     * Rules that have only column names as parameters.
      */
-    private $validator;
+    private const array RULES_WITH_COLUMNS = [
+        'required_with',
+        'required_with_all',
+        'required_without',
+        'required_without_all',
+    ];
 
     /**
-     * @param  Factory  $validator
+     * Rules that have a column name as the first parameter.
      */
-    public function __construct(Factory $validator)
-    {
-        $this->validator = $validator;
+    private const array RULES_WITH_COLUMN_FIRST = [
+        'required_if',
+        'required_if_accepted',
+        'required_if_declined',
+        'required_unless',
+    ];
+
+    public function __construct(
+        private readonly Factory $validator,
+    ) {
     }
 
     /**
-     * @param  array  $rows
-     * @param  WithValidation  $import
+     * @param  array<int, array<array-key, mixed>>  $rows
      *
      * @throws ValidationException
      * @throws RowSkippedException
      */
-    public function validate(array $rows, WithValidation $import)
+    public function validate(array $rows, WithValidation $import): void
     {
         $rules      = $this->rules($import);
         $messages   = $this->messages($import);
@@ -48,7 +59,7 @@ class RowValidator
         } catch (IlluminateValidationException $e) {
             $failures = [];
             foreach ($e->errors() as $attribute => $messages) {
-                $row           = strtok($attribute, '.');
+                $row           = (int) strtok($attribute, '.');
                 $attributeName = strtok('');
                 $attributeName = $attributes['*.' . $attributeName] ?? $attributeName;
 
@@ -73,8 +84,7 @@ class RowValidator
     }
 
     /**
-     * @param  WithValidation  $import
-     * @return array
+     * @return array<string, mixed>
      */
     private function messages(WithValidation $import): array
     {
@@ -84,8 +94,7 @@ class RowValidator
     }
 
     /**
-     * @param  WithValidation  $import
-     * @return array
+     * @return array<string, mixed>
      */
     private function attributes(WithValidation $import): array
     {
@@ -95,8 +104,7 @@ class RowValidator
     }
 
     /**
-     * @param  WithValidation  $import
-     * @return array
+     * @return array<string, mixed>
      */
     private function rules(WithValidation $import): array
     {
@@ -104,12 +112,12 @@ class RowValidator
     }
 
     /**
-     * @param  array  $elements
-     * @return array
+     * @param  array<array-key, mixed>  $elements
+     * @return array<string, mixed>
      */
     private function formatKey(array $elements): array
     {
-        return collect($elements)->mapWithKeys(function ($rule, $attribute) {
+        return collect($elements)->mapWithKeys(function (string|object|callable|array $rule, $attribute): array {
             $attribute = Str::startsWith($attribute, '*.') ? $attribute : '*.' . $attribute;
 
             return [$attribute => $this->formatRule($rule)];
@@ -117,14 +125,16 @@ class RowValidator
     }
 
     /**
-     * @param  string|object|callable|array  $rules
-     * @return string|array
+     * @param  string|object|callable|array<array-key, mixed>  $rules
+     * @return string|object|callable|array<array-key, mixed>
      */
-    private function formatRule($rules)
+    private function formatRule(string|object|callable|array $rules): string|object|callable|array
     {
         if (is_array($rules)) {
             foreach ($rules as $rule) {
-                $formatted[] = $this->formatRule($rule);
+                $formatted[] = is_string($rule)
+                    ? $this->prefixColumns($rule)
+                    : $this->formatRule($rule);
             }
 
             return $formatted ?? [];
@@ -134,20 +144,33 @@ class RowValidator
             return $rules;
         }
 
-        if (Str::contains($rules, 'required_without') && preg_match('/(.*?):(.*)/', $rules, $matches)) {
-            $column = array_map(function ($match) {
-                return Str::startsWith($match, '*.') ? $match : '*.' . $match;
-            }, explode(',', $matches[2]));
+        return implode('|', array_map($this->prefixColumns(...), explode('|', $rules)));
+    }
 
-            return $matches[1] . ':' . implode(',', $column);
+    /**
+     * Point the column names of the `required_*` rules to the row that is being validated.
+     */
+    private function prefixColumns(string $rule): string
+    {
+        // A rule without parameters, e.g. the name in ['required_if', 'type', 'a']
+        if (!str_contains($rule, ':')) {
+            return $rule;
         }
 
-        if (Str::contains($rules, 'required_') && preg_match('/(.*?):(.*),(.*)/', $rules, $matches)) {
-            $column = Str::startsWith($matches[2], '*.') ? $matches[2] : '*.' . $matches[2];
+        [$name, $parameters] = explode(':', $rule, 2) + [1 => ''];
+        // Laravel trims the rule name, e.g. in 'nullable | required_with:name'
+        $name = trim($name);
 
-            return $matches[1] . ':' . $column . ',' . $matches[3];
+        $prefix = fn (string $column): string => Str::startsWith($column, '*.') ? $column : '*.' . $column;
+
+        if (in_array($name, self::RULES_WITH_COLUMNS, true)) {
+            return $name . ':' . implode(',', array_map($prefix, explode(',', $parameters)));
         }
 
-        return $rules;
+        if (in_array($name, self::RULES_WITH_COLUMN_FIRST, true)) {
+            return $name . ':' . $prefix($parameters);
+        }
+
+        return $rule;
     }
 }

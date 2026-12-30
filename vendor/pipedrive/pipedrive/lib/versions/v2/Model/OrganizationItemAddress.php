@@ -38,6 +38,7 @@ use Pipedrive\versions\v2\ObjectSerializer;
  * OrganizationItemAddress Class Doc Comment
  *
  * @category Class
+ * @description The address of the organization
  * @package  Pipedrive\versions\v2
  * @author   OpenAPI Generator team
  * @link     https://openapi-generator.tech
@@ -295,7 +296,7 @@ class OrganizationItemAddress implements ModelInterface, ArrayAccess, JsonSerial
     /**
      * Sets value
      *
-     * @param string|null $value The full address of the organization
+     * @param string|null $value The full address of the organization. Send `value` with the full address whenever you set an address; the components are optional, but they are rejected when `value` is missing or `null`.
      *
      * @return self
      */

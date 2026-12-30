@@ -7,6 +7,11 @@ use DateTimeInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 
+use function array_slice;
+use function count;
+use function is_array;
+use function is_null;
+
 class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProviderInterface, PrunableFailedJobProvider
 {
     /**
@@ -26,7 +31,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
     /**
      * The lock provider resolver.
      *
-     * @var \Closure
+     * @var \Closure|null
      */
     protected $lockProviderResolver;
 
@@ -35,7 +40,6 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
      *
      * @param  string  $path
      * @param  int  $limit
-     * @param  \Closure|null  $lockProviderResolver
      */
     public function __construct($path, $limit = 100, ?Closure $lockProviderResolver = null)
     {
@@ -51,7 +55,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
      * @param  string  $queue
      * @param  string  $payload
      * @param  \Throwable  $exception
-     * @return int|null
+     * @return string|int|null
      */
     public function log($connection, $queue, $payload, $exception)
     {
@@ -82,7 +86,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
      * Get the IDs of all of the failed jobs.
      *
      * @param  string|null  $queue
-     * @return array
+     * @return list<string|int>
      */
     public function ids($queue = null)
     {
@@ -95,7 +99,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
     /**
      * Get a list of all of the failed jobs.
      *
-     * @return array
+     * @return list<object>
      */
     public function all()
     {
@@ -111,7 +115,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
     public function find($id)
     {
         return (new Collection($this->read()))
-            ->first(fn ($job) => $job->id === $id);
+            ->first(fn ($job): bool => $job->id === $id);
     }
 
     /**
@@ -122,9 +126,9 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
      */
     public function forget($id)
     {
-        return $this->lock(function () use ($id) {
+        return $this->lock(function () use ($id): bool {
             $this->write($pruned = (new Collection($jobs = $this->read()))
-                ->reject(fn ($job) => $job->id === $id)
+                ->reject(fn ($job): bool => $job->id === $id)
                 ->values()
                 ->all());
 
@@ -133,20 +137,29 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
     }
 
     /**
-     * Flush all of the failed jobs from storage.
+     * Flush the failed jobs from storage.
      *
      * @param  int|null  $hours
+     * @param  string|null  $queue
      * @return void
      */
-    public function flush($hours = null)
+    public function flush($hours = null, $queue = null)
     {
-        $this->prune(Date::now()->subHours($hours ?: 0));
+        $before = Date::now()->subHours($hours ?: 0)->getTimestamp();
+
+        $this->lock(function () use ($before, $queue): void {
+            $this->write((new Collection($this->read()))
+                ->reject(fn ($job): bool => $job->failed_at_timestamp <= $before
+                    && (is_null($queue) || $job->queue === $queue))
+                ->values()
+                ->all()
+            );
+        });
     }
 
     /**
      * Prune all of the entries older than the given date.
      *
-     * @param  \DateTimeInterface  $before
      * @return int
      */
     public function prune(DateTimeInterface $before)
@@ -155,7 +168,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
             $jobs = $this->read();
 
             $this->write($prunedJobs = (new Collection($jobs))
-                ->reject(fn ($job) => $job->failed_at_timestamp <= $before->getTimestamp())
+                ->reject(fn ($job): bool => $job->failed_at_timestamp <= $before->getTimestamp())
                 ->values()
                 ->all()
             );
@@ -167,8 +180,10 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
     /**
      * Execute the given callback while holding a lock.
      *
-     * @param  \Closure  $callback
-     * @return mixed
+     * @template TReturn
+     *
+     * @param  (\Closure(): TReturn)  $callback
+     * @return TReturn
      */
     protected function lock(Closure $callback)
     {
@@ -208,7 +223,6 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
     /**
      * Write the given array of jobs to the failed jobs file.
      *
-     * @param  array  $jobs
      * @return void
      */
     protected function write(array $jobs)
@@ -233,7 +247,7 @@ class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProv
         }
 
         return (new Collection($this->read()))
-            ->filter(fn ($job) => $job->connection === ($connection ?? $job->connection) && $job->queue === ($queue ?? $job->queue))
+            ->filter(fn ($job): bool => $job->connection === ($connection ?? $job->connection) && $job->queue === ($queue ?? $job->queue))
             ->count();
     }
 }

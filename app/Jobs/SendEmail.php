@@ -6,6 +6,7 @@ use App\BillingLog\Model\MailLog;
 use App\Http\Controllers\Common\PhpMailController;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class SendEmail implements ShouldQueue
 {
@@ -23,16 +24,31 @@ class SendEmail implements ShouldQueue
     public function backoff(): array
     {
         return array_map(
-            fn ($base) => $base + random_int(0, (int) ($base * 0.25)),
+            fn (int $base): int => $base + random_int(0, (int) ($base * 0.25)),
             [30, 60, 120, 300, 600]
         );
     }
 
     /**
-     * Create a new job instance.
+     * @param  array<string, mixed>  $replace
+     * @param  list<string|array{address: string, name?: string}>  $bcc
+     * @param  list<string|array{address: string, name?: string}>  $cc
+     * @param  list<string|array{path: string, options?: array<string, mixed>}>  $attach
      */
-    public function __construct(protected mixed $from, protected mixed $to, protected mixed $template_data, protected mixed $template_name, protected mixed $replace = [], protected mixed $type = '', protected mixed $bcc = [], protected mixed $fromname = '', protected mixed $toname = '', protected mixed $cc = [], protected mixed $attach = [], protected mixed $logIdentifier = null, protected mixed $auto_reply = false)
-    {
+    public function __construct(
+        protected string $from,
+        protected string $to,
+        protected string $content,
+        protected string $subject,
+        protected array $replace = [],
+        protected array $bcc = [],
+        protected string $fromName = '',
+        protected string $toName = '',
+        protected array $cc = [],
+        protected array $attach = [],
+        protected ?int $logIdentifier = null,
+        protected bool $toAdmin = false,
+    ) {
     }
 
     /**
@@ -46,20 +62,30 @@ class SendEmail implements ShouldQueue
             return;
         }
 
-        $phpMailController->mailing(
-            $this->from,
-            $this->to,
-            $this->template_data,
-            $this->template_name,
-            $this->replace,
-            $this->type,
-            $this->bcc,
-            $this->fromname,
-            $this->toname,
-            $this->cc,
-            $this->attach,
-            $this->logIdentifier,
-            $this->auto_reply
-        );
+        try {
+            $phpMailController->mailing(
+                $this->from,
+                $this->to,
+                $this->content,
+                $this->subject,
+                $this->replace,
+                $this->bcc,
+                $this->fromName,
+                $this->toName,
+                $this->cc,
+                $this->attach,
+                $this->logIdentifier ?? 0,
+                $this->toAdmin,
+            );
+        } catch (TransportExceptionInterface $e) {
+            // A 5xx reply is final (no such mailbox, sender rejected): retrying only repeats it.
+            if ($e->getCode() >= 500 && $e->getCode() < 600) {
+                $this->fail($e);
+
+                return;
+            }
+
+            throw $e;
+        }
     }
 }

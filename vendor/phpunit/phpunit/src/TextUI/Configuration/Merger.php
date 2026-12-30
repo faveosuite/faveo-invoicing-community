@@ -24,7 +24,7 @@ use function realpath;
 use function sprintf;
 use function time;
 use LogicException;
-use PHPUnit\Event\Facade as EventFacade;
+use PHPUnit\Event\Emitter;
 use PHPUnit\Runner\TestSuiteSorter;
 use PHPUnit\TextUI\CliArguments\Configuration as CliConfiguration;
 use PHPUnit\TextUI\CliArguments\Exception;
@@ -44,6 +44,13 @@ use SebastianBergmann\Invoker\Invoker;
  */
 final readonly class Merger
 {
+    private Emitter $emitter;
+
+    public function __construct(Emitter $emitter)
+    {
+        $this->emitter = $emitter;
+    }
+
     /**
      * @throws \PHPUnit\TextUI\XmlConfiguration\Exception
      * @throws Exception
@@ -73,39 +80,50 @@ final readonly class Merger
             $bootstrap = $xmlConfiguration->phpunit()->bootstrap();
         }
 
-        if ($cliConfiguration->hasCacheResult()) {
-            $cacheResult = $cliConfiguration->cacheResult();
+        if ($cliConfiguration->hasRecordTestRunHistory()) {
+            $recordTestRunHistory = $cliConfiguration->recordTestRunHistory();
         } else {
-            $cacheResult = $xmlConfiguration->phpunit()->cacheResult();
+            $recordTestRunHistory = $xmlConfiguration->phpunit()->recordTestRunHistory();
+        }
+
+        if ($cliConfiguration->hasCacheTestIndex()) {
+            $cacheTestIndex = $cliConfiguration->cacheTestIndex();
+        } else {
+            $cacheTestIndex = $xmlConfiguration->phpunit()->cacheTestIndex();
+        }
+
+        if ($cliConfiguration->hasWarnWhenPhpIsNotConfiguredForDevelopment()) {
+            $warnWhenPhpIsNotConfiguredForDevelopment = $cliConfiguration->warnWhenPhpIsNotConfiguredForDevelopment();
+        } else {
+            $warnWhenPhpIsNotConfiguredForDevelopment = $xmlConfiguration->phpunit()->warnWhenPhpIsNotConfiguredForDevelopment();
         }
 
         $cacheDirectory         = null;
         $coverageCacheDirectory = null;
 
-        if ($cliConfiguration->hasCacheDirectory() && Filesystem::createDirectory($cliConfiguration->cacheDirectory())) {
-            $cacheDirectory = realpath($cliConfiguration->cacheDirectory());
-        } elseif ($xmlConfiguration->phpunit()->hasCacheDirectory() && Filesystem::createDirectory($xmlConfiguration->phpunit()->cacheDirectory())) {
-            $cacheDirectory = realpath($xmlConfiguration->phpunit()->cacheDirectory());
-        }
-
-        if ($cacheDirectory === false) {
-            $cacheDirectory = null;
+        // an empty value does not configure a cache directory
+        if ($cliConfiguration->hasCacheDirectory() && $cliConfiguration->cacheDirectory() !== '') {
+            $cacheDirectory = $this->cacheDirectory($cliConfiguration->cacheDirectory());
+        } elseif ($xmlConfiguration->phpunit()->hasCacheDirectory() && $xmlConfiguration->phpunit()->cacheDirectory() !== '') {
+            $cacheDirectory = $this->cacheDirectory($xmlConfiguration->phpunit()->cacheDirectory());
         }
 
         if ($cacheDirectory !== null) {
             $coverageCacheDirectory = $cacheDirectory . DIRECTORY_SEPARATOR . 'code-coverage';
-            $testResultCacheFile    = $cacheDirectory . DIRECTORY_SEPARATOR . 'test-results';
+            $testRunHistoryFile     = $cacheDirectory . DIRECTORY_SEPARATOR . 'test-run-history';
         }
 
-        if (!isset($testResultCacheFile)) {
+        if (!isset($testRunHistoryFile)) {
             if ($xmlConfiguration->wasLoadedFromFile()) {
                 $configurationFileRealpath = realpath($xmlConfiguration->filename());
 
                 if ($configurationFileRealpath !== false) {
-                    $testResultCacheFile = dirname($configurationFileRealpath) . DIRECTORY_SEPARATOR . '.phpunit.result.cache';
+                    $testRunHistoryFile = dirname($configurationFileRealpath) . DIRECTORY_SEPARATOR . '.phpunit.result.cache';
+                    // @codeCoverageIgnoreStart
                 } else {
-                    $testResultCacheFile = '.phpunit.result.cache';
+                    $testRunHistoryFile = '.phpunit.result.cache';
                 }
+                // @codeCoverageIgnoreEnd
             } else {
                 $phpSelf = null;
 
@@ -120,9 +138,9 @@ final readonly class Merger
                 }
 
                 if ($candidate !== false) {
-                    $testResultCacheFile = dirname($candidate) . DIRECTORY_SEPARATOR . '.phpunit.result.cache';
+                    $testRunHistoryFile = dirname($candidate) . DIRECTORY_SEPARATOR . '.phpunit.result.cache';
                 } else {
-                    $testResultCacheFile = '.phpunit.result.cache';
+                    $testRunHistoryFile = '.phpunit.result.cache';
                 }
             }
         }
@@ -149,6 +167,24 @@ final readonly class Merger
             $failOnDeprecation = $cliConfiguration->failOnDeprecation();
         } else {
             $failOnDeprecation = $xmlConfiguration->phpunit()->failOnDeprecation();
+        }
+
+        if ($cliConfiguration->hasFailOnSelfDeprecation()) {
+            $failOnSelfDeprecation = $cliConfiguration->failOnSelfDeprecation();
+        } else {
+            $failOnSelfDeprecation = $xmlConfiguration->phpunit()->failOnSelfDeprecation();
+        }
+
+        if ($cliConfiguration->hasFailOnDirectDeprecation()) {
+            $failOnDirectDeprecation = $cliConfiguration->failOnDirectDeprecation();
+        } else {
+            $failOnDirectDeprecation = $xmlConfiguration->phpunit()->failOnDirectDeprecation();
+        }
+
+        if ($cliConfiguration->hasFailOnIndirectDeprecation()) {
+            $failOnIndirectDeprecation = $cliConfiguration->failOnIndirectDeprecation();
+        } else {
+            $failOnIndirectDeprecation = $xmlConfiguration->phpunit()->failOnIndirectDeprecation();
         }
 
         if ($cliConfiguration->hasFailOnPhpunitDeprecation()) {
@@ -213,6 +249,24 @@ final readonly class Merger
             $doNotFailOnDeprecation = $cliConfiguration->doNotFailOnDeprecation();
         }
 
+        $doNotFailOnSelfDeprecation = false;
+
+        if ($cliConfiguration->hasDoNotFailOnSelfDeprecation()) {
+            $doNotFailOnSelfDeprecation = $cliConfiguration->doNotFailOnSelfDeprecation();
+        }
+
+        $doNotFailOnDirectDeprecation = false;
+
+        if ($cliConfiguration->hasDoNotFailOnDirectDeprecation()) {
+            $doNotFailOnDirectDeprecation = $cliConfiguration->doNotFailOnDirectDeprecation();
+        }
+
+        $doNotFailOnIndirectDeprecation = false;
+
+        if ($cliConfiguration->hasDoNotFailOnIndirectDeprecation()) {
+            $doNotFailOnIndirectDeprecation = $cliConfiguration->doNotFailOnIndirectDeprecation();
+        }
+
         $doNotFailOnPhpunitDeprecation = false;
 
         if ($cliConfiguration->hasDoNotFailOnPhpunitDeprecation()) {
@@ -265,6 +319,72 @@ final readonly class Merger
 
         if ($cliConfiguration->hasDoNotFailOnWarning()) {
             $doNotFailOnWarning = $cliConfiguration->doNotFailOnWarning();
+        }
+
+        if ($failOnAllIssues) {
+            if ($xmlConfiguration->phpunit()->hasFailOnDeprecation() && !$xmlConfiguration->phpunit()->failOnDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnDeprecation', 'failOnAllIssues', '--do-not-fail-on-deprecation');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnSelfDeprecation() && !$xmlConfiguration->phpunit()->failOnSelfDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnSelfDeprecation', 'failOnAllIssues', '--do-not-fail-on-self-deprecation');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnDirectDeprecation() && !$xmlConfiguration->phpunit()->failOnDirectDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnDirectDeprecation', 'failOnAllIssues', '--do-not-fail-on-direct-deprecation');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnIndirectDeprecation() && !$xmlConfiguration->phpunit()->failOnIndirectDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnIndirectDeprecation', 'failOnAllIssues', '--do-not-fail-on-indirect-deprecation');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnPhpunitDeprecation() && !$xmlConfiguration->phpunit()->failOnPhpunitDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnPhpunitDeprecation', 'failOnAllIssues', '--do-not-fail-on-phpunit-deprecation');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnPhpunitNotice() && !$xmlConfiguration->phpunit()->failOnPhpunitNotice()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnPhpunitNotice', 'failOnAllIssues', '--do-not-fail-on-phpunit-notice');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnPhpunitWarning() && !$xmlConfiguration->phpunit()->failOnPhpunitWarning()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnPhpunitWarning', 'failOnAllIssues', '--do-not-fail-on-phpunit-warning');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnEmptyTestSuite() && !$xmlConfiguration->phpunit()->failOnEmptyTestSuite()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnEmptyTestSuite', 'failOnAllIssues', '--do-not-fail-on-empty-test-suite');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnIncomplete() && !$xmlConfiguration->phpunit()->failOnIncomplete()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnIncomplete', 'failOnAllIssues', '--do-not-fail-on-incomplete');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnNotice() && !$xmlConfiguration->phpunit()->failOnNotice()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnNotice', 'failOnAllIssues', '--do-not-fail-on-notice');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnRisky() && !$xmlConfiguration->phpunit()->failOnRisky()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnRisky', 'failOnAllIssues', '--do-not-fail-on-risky');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnSkipped() && !$xmlConfiguration->phpunit()->failOnSkipped()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnSkipped', 'failOnAllIssues', '--do-not-fail-on-skipped');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnWarning() && !$xmlConfiguration->phpunit()->failOnWarning()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnWarning', 'failOnAllIssues', '--do-not-fail-on-warning');
+            }
+        } elseif ($failOnDeprecation && !$doNotFailOnDeprecation) {
+            if ($xmlConfiguration->phpunit()->hasFailOnSelfDeprecation() && !$xmlConfiguration->phpunit()->failOnSelfDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnSelfDeprecation', 'failOnDeprecation', '--do-not-fail-on-self-deprecation');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnDirectDeprecation() && !$xmlConfiguration->phpunit()->failOnDirectDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnDirectDeprecation', 'failOnDeprecation', '--do-not-fail-on-direct-deprecation');
+            }
+
+            if ($xmlConfiguration->phpunit()->hasFailOnIndirectDeprecation() && !$xmlConfiguration->phpunit()->failOnIndirectDeprecation()) {
+                $this->warnAboutFailOnSettingThatHasNoEffect('failOnIndirectDeprecation', 'failOnDeprecation', '--do-not-fail-on-indirect-deprecation');
+            }
         }
 
         if ($cliConfiguration->hasStopOnDefect()) {
@@ -346,7 +466,7 @@ final readonly class Merger
         if ($columns < 16) {
             $columns = 16;
 
-            EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
+            $this->emitter->testRunnerTriggeredPhpunitWarning(
                 'Less than 16 columns requested, number of columns set to 16',
             );
         }
@@ -370,7 +490,7 @@ final readonly class Merger
         if ($cliConfiguration->hasExtensions()) {
             foreach ($cliConfiguration->extensions() as $extension) {
                 if (array_key_exists($extension, $extensionBootstrappers)) {
-                    EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
+                    $this->emitter->testRunnerTriggeredPhpunitWarning(
                         sprintf(
                             'Extension "%s" is configured more than once on the command line',
                             $extension,
@@ -387,7 +507,7 @@ final readonly class Merger
 
         foreach ($xmlConfiguration->extensions() as $extension) {
             if (array_key_exists($extension->className(), $extensionBootstrappers)) {
-                EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
+                $this->emitter->testRunnerTriggeredPhpunitWarning(
                     sprintf(
                         'Extension "%s" is configured more than once',
                         $extension->className(),
@@ -413,6 +533,12 @@ final readonly class Merger
             $branchCoverage = $xmlConfiguration->codeCoverage()->branchCoverage();
         }
 
+        $coverageDriver = null;
+
+        if ($xmlConfiguration->codeCoverage()->hasDriver()) {
+            $coverageDriver = $xmlConfiguration->codeCoverage()->driver();
+        }
+
         $defaultColors     = Colors::default();
         $defaultThresholds = Thresholds::default();
 
@@ -421,6 +547,8 @@ final readonly class Merger
         $coverageCrap4j                     = null;
         $coverageCrap4jThreshold            = 30;
         $coverageHtml                       = null;
+        $coverageHtmlClassView              = true;
+        $coverageHtmlFileView               = true;
         $coverageHtmlLowUpperBound          = $defaultThresholds->lowUpperBound();
         $coverageHtmlHighLowerBound         = $defaultThresholds->highLowerBound();
         $coverageHtmlColorSuccessLow        = $defaultColors->successLow();
@@ -442,6 +570,8 @@ final readonly class Merger
         $coverageHtmlColorBreadcrumbs       = $defaultColors->breadcrumbs();
         $coverageHtmlColorBreadcrumbsDark   = $defaultColors->breadcrumbsDark();
         $coverageHtmlCustomCssFile          = null;
+        $coverageJsonl                      = null;
+        $coverageJsonlGapsOnly              = false;
         $coverageOpenClover                 = null;
         $coveragePhp                        = null;
         $coverageText                       = null;
@@ -514,6 +644,39 @@ final readonly class Merger
             $coverageHtml = $cliConfiguration->coverageHtml();
         } elseif ($coverageFromXmlConfiguration && $xmlConfiguration->codeCoverage()->hasHtml() && $xmlConfiguration->codeCoverage()->html()->hasTarget()) {
             $coverageHtml = $xmlConfiguration->codeCoverage()->html()->target()->path();
+        }
+
+        if ($cliConfiguration->hasWithoutClassView()) {
+            $coverageHtmlClassView = !$cliConfiguration->withoutClassView();
+        } elseif ($xmlConfiguration->codeCoverage()->hasHtml()) {
+            $coverageHtmlClassView = $xmlConfiguration->codeCoverage()->html()->classView();
+        }
+
+        if ($cliConfiguration->hasWithoutFileView()) {
+            $coverageHtmlFileView = !$cliConfiguration->withoutFileView();
+        } elseif ($xmlConfiguration->codeCoverage()->hasHtml()) {
+            $coverageHtmlFileView = $xmlConfiguration->codeCoverage()->html()->fileView();
+        }
+
+        if (!$coverageHtmlClassView && !$coverageHtmlFileView) {
+            $this->emitter->testRunnerTriggeredPhpunitWarning(
+                'The class view and the file view of the code coverage report in HTML format cannot both be disabled, rendering both',
+            );
+
+            $coverageHtmlClassView = true;
+            $coverageHtmlFileView  = true;
+        }
+
+        if ($cliConfiguration->hasCoverageJsonl()) {
+            $coverageJsonl = $cliConfiguration->coverageJsonl();
+        } elseif ($coverageFromXmlConfiguration && $xmlConfiguration->codeCoverage()->hasJsonl()) {
+            $coverageJsonl = $xmlConfiguration->codeCoverage()->jsonl()->target()->path();
+        }
+
+        if ($cliConfiguration->hasGapsOnly()) {
+            $coverageJsonlGapsOnly = $cliConfiguration->gapsOnly();
+        } elseif ($coverageFromXmlConfiguration && $xmlConfiguration->codeCoverage()->hasJsonl()) {
+            $coverageJsonlGapsOnly = $xmlConfiguration->codeCoverage()->jsonl()->gapsOnly();
         }
 
         if ($cliConfiguration->hasCoverageOpenClover()) {
@@ -590,7 +753,7 @@ final readonly class Merger
         }
 
         if ($enforceTimeLimit && !(new Invoker)->canInvokeWithTimeout()) {
-            EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
+            $this->emitter->testRunnerTriggeredPhpunitWarning(
                 'The pcntl extension is required for enforcing time limits',
             );
         }
@@ -605,6 +768,12 @@ final readonly class Merger
             $diffContext = $cliConfiguration->diffContext();
         } else {
             $diffContext = $xmlConfiguration->phpunit()->diffContext();
+        }
+
+        if ($cliConfiguration->hasTriggeringTestsLimit()) {
+            $triggeringTestsLimit = $cliConfiguration->triggeringTestsLimit();
+        } else {
+            $triggeringTestsLimit = $xmlConfiguration->phpunit()->triggeringTestsLimit();
         }
 
         $timeoutForSmallTests  = $xmlConfiguration->phpunit()->timeoutForSmallTests();
@@ -695,21 +864,32 @@ final readonly class Merger
             $reverseDefectList = $xmlConfiguration->phpunit()->reverseDefectList();
         }
 
-        $requireCoverageMetadata  = $xmlConfiguration->phpunit()->requireCoverageMetadata();
-        $requireSealedMockObjects = $xmlConfiguration->phpunit()->requireSealedMockObjects();
+        $requireCoverageMetadata              = $xmlConfiguration->phpunit()->requireCoverageMetadata();
+        $requireCoverageMetadataOnSmallTests  = $xmlConfiguration->phpunit()->requireCoverageMetadataOnSmallTests();
+        $requireCoverageMetadataOnMediumTests = $xmlConfiguration->phpunit()->requireCoverageMetadataOnMediumTests();
+        $requireCoverageMetadataOnLargeTests  = $xmlConfiguration->phpunit()->requireCoverageMetadataOnLargeTests();
+        $requireSealedMockObjects             = $xmlConfiguration->phpunit()->requireSealedMockObjects();
 
-        if ($cliConfiguration->hasExecutionOrder()) {
-            $executionOrder = $cliConfiguration->executionOrder();
-        } else {
-            $executionOrder = $xmlConfiguration->phpunit()->executionOrder();
-        }
-
+        // An order that is configured on the command line replaces the order
+        // that is configured in the XML configuration file as a whole, so that
+        // "defects" from one is not combined with the order from the other
+        $executionOrder        = TestSuiteSorter::ORDER_DEFAULT;
         $executionOrderDefects = TestSuiteSorter::ORDER_DEFAULT;
 
-        if ($cliConfiguration->hasExecutionOrderDefects()) {
-            $executionOrderDefects = $cliConfiguration->executionOrderDefects();
-        } elseif ($xmlConfiguration->phpunit()->defectsFirst()) {
-            $executionOrderDefects = TestSuiteSorter::ORDER_DEFECTS_FIRST;
+        if ($cliConfiguration->hasExecutionOrder() || $cliConfiguration->hasExecutionOrderDefects()) {
+            if ($cliConfiguration->hasExecutionOrder()) {
+                $executionOrder = $cliConfiguration->executionOrder();
+            }
+
+            if ($cliConfiguration->hasExecutionOrderDefects()) {
+                $executionOrderDefects = $cliConfiguration->executionOrderDefects();
+            }
+        } else {
+            $executionOrder = $xmlConfiguration->phpunit()->executionOrder();
+
+            if ($xmlConfiguration->phpunit()->defectsFirst()) {
+                $executionOrderDefects = TestSuiteSorter::ORDER_DEFECTS_FIRST;
+            }
         }
 
         if ($cliConfiguration->hasResolveDependencies()) {
@@ -734,6 +914,7 @@ final readonly class Merger
         }
 
         $logfileTeamcity             = null;
+        $logfileJson                 = null;
         $logfileJunit                = null;
         $logfileOtr                  = null;
         $logfileTestdoxHtml          = null;
@@ -748,6 +929,12 @@ final readonly class Merger
             $logfileTeamcity = $cliConfiguration->teamcityLogfile();
         } elseif ($loggingFromXmlConfiguration && $xmlConfiguration->logging()->hasTeamCity()) {
             $logfileTeamcity = $xmlConfiguration->logging()->teamCity()->target()->path();
+        }
+
+        if ($cliConfiguration->hasJsonLogfile()) {
+            $logfileJson = $cliConfiguration->jsonLogfile();
+        } elseif ($loggingFromXmlConfiguration && $xmlConfiguration->logging()->hasJson()) {
+            $logfileJson = $xmlConfiguration->logging()->json()->target()->path();
         }
 
         if ($cliConfiguration->hasJunitLogfile()) {
@@ -802,6 +989,12 @@ final readonly class Merger
             $compactOutput = true;
         } elseif (getenv('PHPUNIT_COMPACT_OUTPUT') === '1') {
             $compactOutput = true;
+        }
+
+        $jsonOutput = false;
+
+        if ($cliConfiguration->hasJsonPrinter() && $cliConfiguration->jsonPrinter()) {
+            $jsonOutput = true;
         }
 
         $teamCityOutput = false;
@@ -906,19 +1099,48 @@ final readonly class Merger
 
         $excludeGroups = array_diff($excludeGroups, $groups);
 
-        if ($cliConfiguration->hasRandomOrderSeed()) {
-            $randomOrderSeed = $cliConfiguration->randomOrderSeed();
+        $seedRandomNumberGenerators = $executionOrder === TestSuiteSorter::ORDER_RANDOMIZED;
+
+        if ($cliConfiguration->hasRandomSeed()) {
+            $randomSeed                 = $cliConfiguration->randomSeed();
+            $seedRandomNumberGenerators = true;
+        } elseif ($cliConfiguration->hasRandomOrderSeed()) {
+            $randomSeed = $cliConfiguration->randomOrderSeed();
         } else {
-            $randomOrderSeed = time();
+            $randomSeed = time();
+        }
+
+        $repeat = 1;
+
+        if ($cliConfiguration->hasRepeat()) {
+            $repeat = $cliConfiguration->repeat();
+        }
+
+        $retry = 1;
+
+        if ($cliConfiguration->hasRetry()) {
+            $retry = $cliConfiguration->retry();
+        }
+
+        $timeout = 0;
+
+        if ($cliConfiguration->hasTimeout()) {
+            $timeout = $cliConfiguration->timeout();
+        }
+
+        $detailsLimit = 0;
+
+        if ($cliConfiguration->hasDetailsLimit()) {
+            $detailsLimit = $cliConfiguration->detailsLimit();
         }
 
         if ($xmlConfiguration->wasLoadedFromFile() && $xmlConfiguration->hasValidationErrors()) {
             if ((new SchemaDetector)->detect($xmlConfiguration->filename())->detected()) {
-                EventFacade::emitter()->testRunnerTriggeredPhpunitDeprecation(
+                $this->emitter->testRunnerTriggeredPhpunitDeprecation(
                     'Your XML configuration validates against a deprecated schema. Migrate your XML configuration using "--migrate-configuration"!',
                 );
             } else {
-                EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
+                $this->emitter->testRunnerTriggeredPhpunitWarning(
                     "Test results may not be as expected because the XML configuration file did not pass validation:\n" .
                     $xmlConfiguration->validationErrors(),
                 );
@@ -1015,6 +1237,18 @@ final readonly class Merger
             $displayDetailsOnTestsThatTriggerDeprecations = true;
         }
 
+        if ($failOnSelfDeprecation && !$doNotFailOnSelfDeprecation) {
+            $displayDetailsOnTestsThatTriggerDeprecations = true;
+        }
+
+        if ($failOnDirectDeprecation && !$doNotFailOnDirectDeprecation) {
+            $displayDetailsOnTestsThatTriggerDeprecations = true;
+        }
+
+        if ($failOnIndirectDeprecation && !$doNotFailOnIndirectDeprecation) {
+            $displayDetailsOnTestsThatTriggerDeprecations = true;
+        }
+
         if ($failOnPhpunitDeprecation && !$doNotFailOnPhpunitDeprecation) {
             $displayDetailsOnPhpunitDeprecations = true;
         }
@@ -1042,7 +1276,7 @@ final readonly class Merger
         $issueTriggerIdentificationNeeded = $xmlConfiguration->source()->ignoreSelfDeprecations() || $xmlConfiguration->source()->ignoreDirectDeprecations() || $xmlConfiguration->source()->ignoreIndirectDeprecations();
 
         if ($issueTriggerIdentificationNeeded && !$xmlConfiguration->source()->identifyIssueTrigger()) {
-            EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
+            $this->emitter->testRunnerTriggeredPhpunitWarning(
                 'The identification of issue triggers is disabled. However, ignoring self-deprecations, direct deprecations, or indirect deprecations is requested.',
             );
         }
@@ -1073,6 +1307,7 @@ final readonly class Merger
         $coverageHtmlColorDangerBarDark     = $this->requireNonEmptyString($coverageHtmlColorDangerBarDark, 'coverage HTML color "danger bar dark"');
         $coverageHtmlColorBreadcrumbs       = $this->requireNonEmptyString($coverageHtmlColorBreadcrumbs, 'coverage HTML color "breadcrumbs"');
         $coverageHtmlColorBreadcrumbsDark   = $this->requireNonEmptyString($coverageHtmlColorBreadcrumbsDark, 'coverage HTML color "breadcrumbs dark"');
+        $coverageJsonl                      = $this->nullableNonEmptyString($coverageJsonl);
         $coverageOpenClover                 = $this->nullableNonEmptyString($coverageOpenClover);
         $coveragePhp                        = $this->nullableNonEmptyString($coveragePhp);
         $coverageText                       = $this->nullableNonEmptyString($coverageText);
@@ -1088,19 +1323,22 @@ final readonly class Merger
         $stopOnSkipped                      = $this->clampNonNegativeInt($stopOnSkipped);
         $stopOnWarning                      = $this->clampNonNegativeInt($stopOnWarning);
         $defaultTimeLimit                   = $this->clampNonNegativeInt($defaultTimeLimit);
+        $logfileJson                        = $this->nullableNonEmptyString($logfileJson);
         $logfileOtr                         = $this->nullableNonEmptyString($logfileOtr);
         $logEventsText                      = $this->nullableNonEmptyString($logEventsText);
         $logEventsVerboseText               = $this->nullableNonEmptyString($logEventsVerboseText);
         $testIdFilterFile                   = $this->nullableNonEmptyString($testIdFilterFile);
         $testIdFilter                       = $this->nullableNonEmptyString($testIdFilter);
-        $randomOrderSeed                    = $this->clampPositiveInt($randomOrderSeed);
+        $randomSeed                         = $this->clampPositiveInt($randomSeed);
 
         $normalizedGroups = [];
 
         foreach ($groups as $group) {
+            // @codeCoverageIgnoreStart
             if ($group === '') {
                 continue;
             }
+            // @codeCoverageIgnoreEnd
 
             $normalizedGroups[] = $group;
         }
@@ -1110,9 +1348,11 @@ final readonly class Merger
         $normalizedExcludeGroups = [];
 
         foreach ($excludeGroups as $excludeGroup) {
+            // @codeCoverageIgnoreStart
             if ($excludeGroup === '') {
                 continue;
             }
+            // @codeCoverageIgnoreEnd
 
             $normalizedExcludeGroups[] = $excludeGroup;
         }
@@ -1125,7 +1365,7 @@ final readonly class Merger
             $configurationFile,
             $bootstrap,
             $xmlConfiguration->phpunit()->bootstrapForTestSuite(),
-            $cacheResult,
+            $recordTestRunHistory,
             $cacheDirectory,
             $coverageCacheDirectory,
             new Source(
@@ -1150,13 +1390,16 @@ final readonly class Merger
                 $xmlConfiguration->source()->ignoreIndirectDeprecations(),
                 $xmlConfiguration->source()->identifyIssueTrigger(),
                 $xmlConfiguration->source()->issueTriggerResolvers(),
+                $xmlConfiguration->source()->deprecationFilters(),
             ),
-            $testResultCacheFile,
+            $testRunHistoryFile,
             $coverageClover,
             $coverageCobertura,
             $coverageCrap4j,
             $coverageCrap4jThreshold,
             $coverageHtml,
+            $coverageHtmlClassView,
+            $coverageHtmlFileView,
             $coverageHtmlLowUpperBound,
             $coverageHtmlHighLowerBound,
             $coverageHtmlColorSuccessLow,
@@ -1178,6 +1421,8 @@ final readonly class Merger
             $coverageHtmlColorBreadcrumbs,
             $coverageHtmlColorBreadcrumbsDark,
             $coverageHtmlCustomCssFile,
+            $coverageJsonl,
+            $coverageJsonlGapsOnly,
             $coverageOpenClover,
             $coveragePhp,
             $coverageText,
@@ -1187,11 +1432,15 @@ final readonly class Merger
             $coverageXmlIncludeSource,
             $pathCoverage,
             $branchCoverage,
+            $coverageDriver,
             $xmlConfiguration->codeCoverage()->ignoreDeprecatedCodeUnits(),
             $disableCodeCoverageIgnore,
             $disableCoverageTargeting,
             $failOnAllIssues,
             $failOnDeprecation,
+            $failOnSelfDeprecation,
+            $failOnDirectDeprecation,
+            $failOnIndirectDeprecation,
             $failOnPhpunitDeprecation,
             $failOnPhpunitNotice,
             $failOnPhpunitWarning,
@@ -1202,6 +1451,9 @@ final readonly class Merger
             $failOnSkipped,
             $failOnWarning,
             $doNotFailOnDeprecation,
+            $doNotFailOnSelfDeprecation,
+            $doNotFailOnDirectDeprecation,
+            $doNotFailOnIndirectDeprecation,
             $doNotFailOnPhpunitDeprecation,
             $doNotFailOnPhpunitNotice,
             $doNotFailOnPhpunitWarning,
@@ -1234,6 +1486,7 @@ final readonly class Merger
             $enforceTimeLimit,
             $defaultTimeLimit,
             $diffContext,
+            $triggeringTestsLimit,
             $timeoutForSmallTests,
             $timeoutForMediumTests,
             $timeoutForLargeTests,
@@ -1252,6 +1505,9 @@ final readonly class Merger
             $displayDetailsOnTestsThatTriggerWarnings,
             $reverseDefectList,
             $requireCoverageMetadata,
+            $requireCoverageMetadataOnSmallTests,
+            $requireCoverageMetadataOnMediumTests,
+            $requireCoverageMetadataOnLargeTests,
             $requireSealedMockObjects,
             $noProgress,
             $noResults,
@@ -1260,6 +1516,7 @@ final readonly class Merger
             $executionOrderDefects,
             $resolveDependencies,
             $logfileTeamcity,
+            $logfileJson,
             $logfileJunit,
             $logfileOtr,
             $includeGitInformation,
@@ -1269,6 +1526,7 @@ final readonly class Merger
             $logEventsText,
             $logEventsVerboseText,
             $compactOutput,
+            $jsonOutput,
             $teamCityOutput,
             $testDoxOutput,
             $testDoxOutputSummary,
@@ -1281,7 +1539,12 @@ final readonly class Merger
             $testIdFilter,
             $groups,
             $excludeGroups,
-            $randomOrderSeed,
+            $randomSeed,
+            $seedRandomNumberGenerators,
+            $repeat,
+            $retry,
+            $timeout,
+            $detailsLimit,
             $includeUncoveredFiles,
             $xmlConfiguration->testSuite(),
             $includeTestSuite,
@@ -1308,6 +1571,8 @@ final readonly class Merger
             $cliConfiguration->debug(),
             $cliConfiguration->withTelemetry(),
             $xmlConfiguration->phpunit()->shortenArraysForExportThreshold(),
+            $warnWhenPhpIsNotConfiguredForDevelopment,
+            $cacheTestIndex,
         );
     }
 
@@ -1330,9 +1595,11 @@ final readonly class Merger
      */
     private function requireNonEmptyString(string $value, string $context): string
     {
+        // @codeCoverageIgnoreStart
         if ($value === '') {
             throw new LogicException(sprintf('"%s" must not be empty', $context));
         }
+        // @codeCoverageIgnoreEnd
 
         return $value;
     }
@@ -1388,5 +1655,50 @@ final readonly class Merger
         }
 
         return false;
+    }
+
+    /**
+     * The directory is created so that its canonical path is known.
+     *
+     * A directory that cannot be created is not treated as a directory that
+     * is not configured: it is kept as it is configured, and the test runner
+     * does not start a test run with a cache directory it cannot write to.
+     *
+     * @param non-empty-string $directory
+     *
+     * @return non-empty-string
+     */
+    private function cacheDirectory(string $directory): string
+    {
+        if (!Filesystem::createDirectory($directory)) {
+            return $directory;
+        }
+
+        $canonicalDirectory = realpath($directory);
+
+        // @codeCoverageIgnoreStart
+        if ($canonicalDirectory === false) {
+            return $directory;
+        }
+        // @codeCoverageIgnoreEnd
+
+        return $canonicalDirectory;
+    }
+
+    /**
+     * @param non-empty-string $attribute
+     * @param non-empty-string $enablingSetting
+     * @param non-empty-string $cliOption
+     */
+    private function warnAboutFailOnSettingThatHasNoEffect(string $attribute, string $enablingSetting, string $cliOption): void
+    {
+        $this->emitter->testRunnerTriggeredPhpunitWarning(
+            sprintf(
+                '%s="false" has no effect because %s is enabled. Use the %s CLI option instead',
+                $attribute,
+                $enablingSetting,
+                $cliOption,
+            ),
+        );
     }
 }

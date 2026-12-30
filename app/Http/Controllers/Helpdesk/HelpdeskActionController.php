@@ -8,9 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Helpdesk\Concerns\HelpdeskResponses;
 use App\Http\Controllers\Helpdesk\Concerns\ValidationRules;
 use App\Http\Controllers\Order\InvoiceController;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Helpdesk\InvoicePaymentLink;
+use App\Model\Notify\NotifyTemplate;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Product\Subscription;
@@ -44,10 +43,7 @@ class HelpdeskActionController extends Controller
     public function __construct(
         private readonly PaymentLinkService $paymentLinks,
         private readonly InvoicePaymentService $payments,
-    ) {
-        $this->middleware('auth');
-        $this->middleware('admin');
-    }
+    ) {}
 
     /**
      * POST helpdesk/invoices/{id}/send {to?, note?}
@@ -363,7 +359,7 @@ class HelpdeskActionController extends Controller
 
     private function ensureMailConfigured(): void
     {
-        if (! emailSendingStatus() || ! TemplateType::getSelectedTemplate('invoice_mail') instanceof Template) {
+        if (! emailSendingStatus() || ! NotifyTemplate::for('invoice_created')?->draft?->active) {
             throw new HelpdeskActionException('mail_not_configured', __('helpdesk.mail_not_configured'));
         }
     }
@@ -372,7 +368,7 @@ class HelpdeskActionController extends Controller
     {
         $this->ensureMailConfigured();
 
-        $sent = resolve(InvoiceController::class)->sendInvoiceMail((int) $invoice->user_id, (string) $invoice->number, (float) $invoice->grand_total, (int) $invoice->id, $to, $url);
+        $sent = resolve(InvoiceController::class)->sendMail((int) $invoice->user_id, (int) $invoice->id, $to, $url);
         if (! $sent) {
             throw new HelpdeskActionException('mail_not_configured', __('helpdesk.mail_not_configured'));
         }

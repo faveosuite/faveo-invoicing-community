@@ -1,0 +1,1 @@
+import{k as e,t}from"./vue.esm-bundler-6bLuFpa-.js";import{a as n}from"./extraLogics-SMFvhvLe.js";t();var r={active:`badge bg-success`,inactive:`badge bg-secondary`,blocked:`badge bg-danger`},i=t=>e(`span`,{class:r[t]??r.inactive},n(t??`inactive`));export{i as t};

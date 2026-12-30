@@ -22,7 +22,6 @@ class OrganizationRecordController extends OrganizationBaseController
 {
     public function __construct(private readonly OrganizationRollup $rollup)
     {
-        parent::__construct();
     }
 
     /**

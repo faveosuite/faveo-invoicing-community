@@ -6,6 +6,10 @@ jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRout
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import CartPage from '@/pages/client/cart/CartPage.vue'
+import SummaryRow from '@/pages/client/cart/components/SummaryRow.vue'
+
+const MatIcon = { props: ['icon'], template: '<i :class="icon" />' }
+const discountRows = w => w.findAllComponents(SummaryRow).filter(r => r.props('kind') === 'discount')
 
 // Cart store state shape: { cart: <cart-object|null>, loading, error }
 // Getters (items, subtotal, etc.) derive from state.cart.
@@ -54,7 +58,7 @@ function createWrapper(cartState = emptyCartState, authState = { user: null, isA
                     },
                 }),
             ],
-            stubs: ['loader', 'cart-item-row', 'router-link'],
+            stubs: { 'reuse-loader': true, 'cart-item-row': true, 'router-link': true, 'mat-icon': MatIcon },
         },
     })
 }
@@ -78,35 +82,28 @@ describe('CartPage.vue', () => {
         expect(wrapper.find('.fa-shopping-cart').exists()).toBeTruthy()
     })
 
-    it('shows cart table when items are present', async () => {
+    it('shows the cart card when items are present', async () => {
         wrapper = createWrapper(cartWithItem)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('table.shop_table').exists()).toBeTruthy()
+        expect(wrapper.find('#cart-h').exists()).toBeTruthy()
     })
 
     it('shows coupon discount row when couponDiscount is greater than 0', async () => {
         wrapper = createWrapper(cartWithCoupon)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('.cart-discount').exists()).toBeTruthy()
+        expect(discountRows(wrapper)).toHaveLength(1)
     })
 
     it('does not show coupon discount row when couponDiscount is 0', async () => {
         wrapper = createWrapper(cartWithItem)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('.cart-discount').exists()).toBeFalsy()
-    })
-
-    it('clear cart button is disabled when cartStore is loading', async () => {
-        wrapper = createWrapper({ ...cartWithItem, loading: true })
-        await wrapper.vm.$nextTick()
-        const clearBtn = wrapper.find('button.btn-light')
-        expect(clearBtn.attributes('disabled')).toBeDefined()
+        expect(discountRows(wrapper)).toHaveLength(0)
     })
 
     it('checkout button is present when items exist', async () => {
         wrapper = createWrapper(cartWithItem)
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('button.checkout').exists()).toBeTruthy()
+        expect(wrapper.find('[data-checkout]').exists()).toBeTruthy()
     })
 
     it('calls fetchCart on mount', async () => {
@@ -125,15 +122,48 @@ describe('CartPage.vue', () => {
         wrapper = mount(CartPage, {
             global: {
                 plugins: [createTestingPinia({ initialState: { cart: state, auth: { user: { id: 1 }, isAuthenticated: true }, alert: {} } })],
-                stubs: ['loader', 'cart-item-row', 'router-link', 'CartDomainModal'],
+                stubs: { 'reuse-loader': true, 'cart-item-row': true, 'router-link': true, CartDomainModal: true },
             },
         })
         const modal = () => wrapper.findComponent({ name: 'CartDomainModal' })
         expect(modal().props('show')).toBe(false)
 
-        await wrapper.find('button.checkout').trigger('click')
+        await wrapper.find('[data-checkout]').trigger('click')
 
         expect(modal().props('show')).toBe(true)
         expect(modal().props('items')).toHaveLength(1)
+    })
+
+    it('asks before removing a plan, and removes it only on confirm', async () => {
+        wrapper = createWrapper(cartWithItem)
+        const { useCartStore } = await import('@/core/stores/cart')
+        const store = useCartStore()
+        wrapper.findComponent({ name: 'CartItemRow' }).vm.$emit('remove', 1)
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.removing?.name).toBe('Product A')
+        expect(store.removeItem).not.toHaveBeenCalled()
+
+        await wrapper.vm.confirmRemove()
+        expect(store.removeItem).toHaveBeenCalledWith(1)
+        expect(wrapper.vm.removing).toBeNull()
+    })
+
+
+    it('keeps the domain modal open with the error when a domain is refused', async () => {
+        const state = { ...cartWithItem, cart: { ...cartWithItem.cart, items: [{ ...cartWithItem.cart.items[0], require_domain: true, domain: null }] } }
+        wrapper = mount(CartPage, {
+            global: {
+                plugins: [createTestingPinia({ initialState: { cart: state, auth: { user: { id: 1 }, isAuthenticated: true }, alert: {} } })],
+                stubs: { 'reuse-loader': true, 'cart-item-row': true, 'router-link': true, CartDomainModal: true },
+            },
+        })
+        const { useCartStore } = await import('@/core/stores/cart')
+        const store = useCartStore()
+        store.updateItem.mockImplementation(async () => { store.error = 'Domain not allowed' })
+        wrapper.vm.showDomainModal = true
+        await wrapper.vm.saveDomains({ 1: 'bad' })
+        expect(wrapper.vm.domainError).toBe('Domain not allowed')
+        expect(wrapper.vm.showDomainModal).toBe(true)
+        expect(store.error).toBeNull() // the cart stays on screen
     })
 })

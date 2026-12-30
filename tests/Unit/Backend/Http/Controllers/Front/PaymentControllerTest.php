@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Front;
 
+use App\Model\Order\Invoice;
+use App\Model\Order\InvoiceItem;
+use App\Model\Order\Order;
+use App\Model\Order\OrderInvoiceRelation;
+use App\Model\Order\Payment;
+use App\Model\Product\Product;
 use App\Services\Payment\InvoicePaymentService;
 use App\Services\Payment\OpenPaymentService;
+use App\Services\Payment\WebhookInbox;
+use App\User;
 use Mockery;
 use Tests\DBTestCase;
 
@@ -24,25 +32,49 @@ class PaymentControllerTest extends DBTestCase
         parent::tearDown();
     }
 
-    public function test_stripe_webhook_returns_non_500_for_invalid_signature(): void
+    public function test_stripe_webhook_stores_through_the_inbox_and_answers_200(): void
     {
-        // The webhook route is at /pay/webhook/stripe
-        $webhookMock = Mockery::mock(OpenPaymentService::class);
-        $webhookMock->shouldReceive('handleWebhook')
-            ->withAnyArgs()
-            ->andReturn(false);
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->once()
+            ->with('Stripe', Mockery::type('string'), 'good-sig', null)
+            ->andReturn(true);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
 
-        $invoiceMock = Mockery::mock(InvoicePaymentService::class);
+        $this->postJson('/pay/webhook/stripe', ['id' => 'evt_1'], ['Stripe-Signature' => 'good-sig'])->assertStatus(200);
+    }
 
-        $this->app->instance(InvoicePaymentService::class, $invoiceMock);
-        $this->app->instance(OpenPaymentService::class, $webhookMock);
+    public function test_razorpay_webhook_passes_signature_and_event_id_headers(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->once()
+            ->with('Razorpay', Mockery::type('string'), 'rzp-sig', 'evt_rzp_1')
+            ->andReturn(true);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
 
-        $response = $this->postJson('/pay/webhook/stripe', [], [
-            'Stripe-Signature' => 'invalid_signature',
-        ]);
+        $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], ['X-Razorpay-Signature' => 'rzp-sig', 'X-Razorpay-Event-Id' => 'evt_rzp_1'])
+            ->assertStatus(200);
+    }
 
-        // 400 = invalid signature, or 405/404 if route not found
-        $this->assertContains($response->status(), [200, 400, 404, 405]);
+    public function test_webhook_for_unknown_gateway_is_404(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldNotReceive('receive');
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
+
+        $this->postJson('/pay/webhook/paypal', [])->assertStatus(404);
+    }
+
+    public function test_stripe_webhook_returns_400_for_invalid_signature(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->andReturn(false);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
+
+        $this->postJson('/pay/webhook/stripe', [], ['Stripe-Signature' => 'invalid_signature'])->assertStatus(400);
     }
 
     public function test_pay_init_returns_error_for_nonexistent_invoice(): void
@@ -71,7 +103,7 @@ class PaymentControllerTest extends DBTestCase
         $this->app->instance(InvoicePaymentService::class, $invoiceMock);
         $this->app->instance(OpenPaymentService::class, Mockery::mock(OpenPaymentService::class));
 
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $invoice = Invoice::factory()->create([
             'user_id' => $this->user->id,
             'currency' => 'USD',
             'grand_total' => 100.00,
@@ -97,7 +129,7 @@ class PaymentControllerTest extends DBTestCase
         $this->app->instance(InvoicePaymentService::class, $invoiceMock);
         $this->app->instance(OpenPaymentService::class, Mockery::mock(OpenPaymentService::class));
 
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $invoice = Invoice::factory()->create([
             'user_id' => $this->user->id,
             'currency' => 'USD',
             'grand_total' => 100.00,
@@ -120,17 +152,17 @@ class PaymentControllerTest extends DBTestCase
         $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class)->makePartial());
         $this->app->instance(OpenPaymentService::class, Mockery::mock(OpenPaymentService::class));
 
-        $product = \App\Model\Product\Product::create(['name' => 'PaySuccess '.uniqid()]);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $product = Product::create(['name' => 'PaySuccess '.uniqid()]);
+        $invoice = Invoice::factory()->create([
             'user_id' => $this->user->id, 'currency' => 'INR', 'grand_total' => 9321.62, 'status' => 'success',
         ]);
-        \App\Model\Order\InvoiceItem::create(['invoice_id' => $invoice->id, 'product_id' => $product->id,
+        InvoiceItem::create(['invoice_id' => $invoice->id, 'product_id' => $product->id,
             'product_name' => $product->name, 'regular_price' => 7707, 'quantity' => 1, 'subtotal' => 7707]);
-        $order = \App\Model\Order\Order::create(['client' => $this->user->id, 'product' => $product->id,
+        $order = Order::create(['client' => $this->user->id, 'product' => $product->id,
             'order_status' => 'executed', 'number' => (string) random_int(10000000, 99999999), 'price_override' => 15413.6, 'qty' => 1]);
-        \App\Model\Order\OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
+        OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
         foreach (['Credit Balance' => '2026-10-18 10:00:00', 'Razorpay' => '2026-10-18 10:00:05'] as $method => $at) {
-            $payment = \App\Model\Order\Payment::create(['user_id' => $this->user->id, 'amount' => 1,
+            $payment = Payment::create(['user_id' => $this->user->id, 'amount' => 1,
                 'payment_method' => $method, 'payment_status' => 'success', 'created_at' => $at]);
             $payment->invoices()->attach($invoice->id, ['amount' => 1]);
         }
@@ -150,8 +182,8 @@ class PaymentControllerTest extends DBTestCase
         $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
         $this->app->instance(OpenPaymentService::class, Mockery::mock(OpenPaymentService::class));
 
-        $otherUser = \App\User::factory()->create(['email' => 'other-pay-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $otherUser = User::factory()->create(['email' => 'other-pay-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $otherUser->id,
             'currency' => 'USD',
             'grand_total' => 50.00,
@@ -172,8 +204,8 @@ class PaymentControllerTest extends DBTestCase
         $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
         $this->app->instance(OpenPaymentService::class, Mockery::mock(OpenPaymentService::class));
 
-        $otherUser = \App\User::factory()->create(['email' => 'stripe-pay-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $otherUser = User::factory()->create(['email' => 'stripe-pay-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $otherUser->id,
             'currency' => 'USD',
             'status' => 'pending',
@@ -190,32 +222,62 @@ class PaymentControllerTest extends DBTestCase
 
     public function test_razorpay_webhook_returns_400_for_invalid_signature(): void
     {
-        $webhookMock = Mockery::mock(OpenPaymentService::class);
-        $webhookMock->shouldReceive('handleWebhook')
-            ->with('Razorpay', Mockery::any(), Mockery::any())
-            ->andReturn(false);
-
-        $this->app->instance(OpenPaymentService::class, $webhookMock);
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->with('Razorpay', Mockery::any(), 'bad-sig', Mockery::any())->andReturn(false);
+        $this->app->instance(WebhookInbox::class, $inbox);
         $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
 
-        $response = $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], [
-            'X-Razorpay-Signature' => 'bad-sig',
-        ]);
+        $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], ['X-Razorpay-Signature' => 'bad-sig'])->assertStatus(400);
+    }
 
-        $this->assertContains($response->status(), [200, 400, 404, 405]);
+    public function test_razorpay_webhook_passes_the_event_id_header_to_the_inbox(): void
+    {
+        $inbox = Mockery::mock(WebhookInbox::class);
+        $inbox->shouldReceive('receive')->once()->with('Razorpay', Mockery::any(), 'sig', 'evt_rzp_7')->andReturn(true);
+        $this->app->instance(WebhookInbox::class, $inbox);
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
+
+        $this->postJson('/pay/webhook/razorpay', ['event' => 'payment.captured'], [
+            'X-Razorpay-Signature' => 'sig', 'X-Razorpay-Event-Id' => 'evt_rzp_7',
+        ])->assertStatus(200);
     }
 
     // =========================================================================
     // razorpayConfirm — forbidden for unowned invoice, fulfils an owned one
     // =========================================================================
 
+    public function test_every_payment_endpoint_refuses_another_customers_invoice(): void
+    {
+        $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class)); // any call would fail
+        $invoice = Invoice::factory()->create(['user_id' => User::factory()->create()->id, 'currency' => 'USD', 'status' => 'pending']);
+
+        foreach (['apply-credit', 'stripe/session', 'stripe/confirm', 'razorpay/order', 'razorpay/confirm'] as $action) {
+            $this->postJson("/invoice/{$invoice->id}/{$action}")->assertForbidden();
+        }
+        foreach (['pay-init', 'pay-success'] as $page) {
+            $this->getJson("/invoice/{$invoice->id}/{$page}")->assertForbidden();
+        }
+    }
+
+    public function test_a_payment_under_review_says_so_and_a_gateway_error_is_not_shown(): void
+    {
+        $invoice = Invoice::factory()->create(['user_id' => $this->user->id, 'currency' => 'USD', 'grand_total' => 50, 'status' => 'pending']);
+        $service = Mockery::mock(InvoicePaymentService::class);
+        $service->shouldReceive('confirm')->andReturnUsing(fn () => throw new \App\Services\Payment\PaymentUnderReview(__('message.payment_under_review')));
+        $service->shouldReceive('start')->andThrow(new \RuntimeException('Invalid API Key provided: sk_live_x'));
+        $this->app->instance(InvoicePaymentService::class, $service);
+
+        $this->postJson("/invoice/{$invoice->id}/stripe/confirm", ['payment_intent' => 'pi_1'])->assertStatus(409)->assertJsonPath('data.under_review', true);
+        $this->postJson("/invoice/{$invoice->id}/stripe/session")->assertStatus(400)->assertJsonPath('message', __('message.payment_could_not_start'));
+    }
+
     public function test_razorpay_confirm_returns_403_for_unowned_invoice(): void
     {
         $this->app->instance(InvoicePaymentService::class, Mockery::mock(InvoicePaymentService::class));
         $this->app->instance(OpenPaymentService::class, Mockery::mock(OpenPaymentService::class));
 
-        $otherUser = \App\User::factory()->create(['email' => 'razorpay-pay-'.uniqid().'@test.local']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $otherUser = User::factory()->create(['email' => 'razorpay-pay-'.uniqid().'@test.local']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $otherUser->id,
             'currency' => 'USD',
             'status' => 'pending',
@@ -230,13 +292,13 @@ class PaymentControllerTest extends DBTestCase
     {
         $invoiceMock = Mockery::mock(InvoicePaymentService::class);
         $invoiceMock->shouldReceive('confirm')
-            ->withArgs(fn ($model, $gateway, $payload) => $gateway === 'Razorpay'
+            ->withArgs(fn ($model, $gateway, $payload): bool => $gateway === 'Razorpay'
                 && $payload['razorpay_payment_id'] === 'pay_test123')
             ->andReturn(true);
         $this->app->instance(InvoicePaymentService::class, $invoiceMock);
         $this->app->instance(OpenPaymentService::class, Mockery::mock(OpenPaymentService::class));
 
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $invoice = Invoice::factory()->create([
             'user_id' => $this->user->id,
             'currency' => 'USD',
             'status' => 'pending',

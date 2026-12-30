@@ -148,6 +148,18 @@ describe('DynamicSelect.vue', () => {
         expect(wrapper.props('createOption')).toBe(createOption)
     })
 
+    it('names a label-less select for screen readers', () => {
+        wrapper = mountDynamic({ label: '', ariaLabel: 'Currency' })
+        expect(wrapper.find('label.visually-hidden').text()).toBe('Currency')
+    })
+
+    it('keeps its bottom margin unless classname sets one', () => {
+        expect(mountDynamic({}).classes()).toContain('mb-3')
+        const inline = mountDynamic({ classname: 'mb-0 w-100' })
+        expect(inline.classes()).toEqual(expect.arrayContaining(['mb-0', 'w-100']))
+        expect(inline.classes()).not.toContain('mb-3')
+    })
+
     it('keeps the search results when the first page answers after the search', async () => {
         let releaseFirstPage
         globalThis.mockHttp.onGet('/api/staff').reply((config) => {

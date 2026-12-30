@@ -50,6 +50,15 @@ class VerifyPluginLicenseControllerTest extends LicenseTestCase
 
     #[Test]
     #[Group('license-callbacks')]
+    public function the_code_from_before_a_change_of_agents_is_still_accepted(): void
+    {
+        $this->mainLicense->update(['license_code' => 'QWERTYUIOPAS0010']);
+
+        $this->verify(['license' => 'QWERTYUIOPAS0005'])->assertOk()->assertJson(['data' => ['product_key' => 'ADDONKEY']]);
+    }
+
+    #[Test]
+    #[Group('license-callbacks')]
     public function the_helpdesk_licence_code_is_not_accepted_as_the_add_on_code(): void
     {
         $this->verify(['plugin_license' => $this->mainLicense->license_code])

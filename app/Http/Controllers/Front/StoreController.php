@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Front;
 use App\Http\Controllers\Controller;
 use App\Model\CloudDataCenters;
 use App\Model\Payment\Currency;
+use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
+use App\Services\Payment\FreeTrialService;
 use App\Services\Seo\SeoTemplateFormatter;
 use App\User;
 use Auth;
@@ -65,19 +67,20 @@ class StoreController extends Controller
                     'id' => $dc->id,
                     'name' => implode(', ', array_filter([$dc->cloud_city, $dc->cloud_state, $dc->cloud_countries])),
                 ])->values(),
-            'products' => $this->storeProducts($groupId, $currency),
+            ...$this->storeCatalog($groupId, $currency),
         ]);
     }
 
     /**
-     * A group's product cards in one currency, exactly as the store shows them. The marketing (WordPress) site's
-     * pricing feed (HomeController::getPricingData) is built from this too, so both always list the same thing.
+     * A group's product cards and term selector in one currency, exactly as the store shows them. The
+     * marketing (WordPress) site's pricing feed (HomeController::getPricingData) is built from this too,
+     * so both always list the same thing.
      *
-     * @return Collection<int, array<mixed>>
+     * @return array{products: Collection<int, array<mixed>>, terms: list<string>, default_term: string|null, term_savings: array<string, array{pct: int, up_to: bool}>}
      */
-    public function storeProducts(int $groupId, string $currency): Collection
+    public function storeCatalog(int $groupId, string $currency): array
     {
-        return Product::with([
+        $products = Product::with([
             'planRelation' => fn ($q) => $q
                 ->where('status', 1)
                 ->with([
@@ -94,15 +97,19 @@ class StoreController extends Controller
             ->orderBy('id')
             ->get()
             // Cheapest plan (after offer) first, so a free product like Freelancer stays first
-            // even once a paid plan is added to it; ties (cloud products all carry a free
-            // trial) are broken by the cheapest PAID plan. Contact-sales products go last.
+            // even once a paid plan is added to it; ties are broken by the cheapest PAID plan.
+            // Free trials don't count: they are a button, not a price. Contact-sales products go last.
             ->sortBy([
-                fn ($a, $b): int => ($a->add_to_contact == 1) <=> ($b->add_to_contact == 1),
-                fn ($a, $b): int => $this->storePrices($a)->min() <=> $this->storePrices($b)->min(),
-                fn ($a, $b): int => ($this->storePrices($a)->filter()->min() ?? 0) <=> ($this->storePrices($b)->filter()->min() ?? 0),
+                fn (Product $a, Product $b): int => ($a->add_to_contact == 1) <=> ($b->add_to_contact == 1),
+                fn (Product $a, Product $b): int => $this->storePrices($a)->min() <=> $this->storePrices($b)->min(),
+                fn (Product $a, Product $b): int => ($this->storePrices($a)->filter()->min() ?? 0) <=> ($this->storePrices($b)->filter()->min() ?? 0),
             ])
-            ->values()
-            ->map(fn (Product $p): array => $this->transformProduct($p, $currency));
+            ->values();
+
+        return [
+            'products' => $products->map(fn (Product $p): array => $this->transformProduct($p, $currency))->values(),
+            ...$this->terms($products, $currency),
+        ];
     }
 
     /**
@@ -113,6 +120,7 @@ class StoreController extends Controller
     private function storePrices(Product $product): Collection
     {
         return $product->planRelation
+            ->reject(fn (Plan $pl): bool => $pl->is_trial)
             ->flatMap(fn ($pl) => $pl->planPrice)
             ->map(fn ($pp): float => (float) $pp->add_price * (1 - (float) ($pp->offer_price ?? 0) / 100));
     }
@@ -126,10 +134,7 @@ class StoreController extends Controller
             return getCurrencyForClient($authUser->country);
         }
 
-        $ip = request()->ip();
-        $iso = cache()->remember('user_location_'.$ip, 60, fn (): mixed => getLocation($ip)['iso_code'] ?? null);
-
-        return getCurrencyForClient($iso ? (string) findCountryByGeoip($iso) : '');
+        return guestCurrency();
     }
 
     public function getCurrencySymbol(string $currency): string
@@ -143,20 +148,12 @@ class StoreController extends Controller
     private function transformProduct(Product $product, string $currency): array
     {
         $highlighted = (bool) $product->highlight;
-        $btnClass = $highlighted ? 'btn-primary' : 'btn-dark';
 
-        $plans = $this->getProductPlans($product, $currency);
-        $default = collect($plans)->firstWhere('is_default', operator: true);
-        $isFree = ($default['price_raw'] ?? 0) == 0;
-
-        // No default plan counts as free too.
-        $displayPrice = __('message.free');
-        $displayLabel = strtoupper(__('message.free'));
-
-        if ($default && ! $isFree) {
-            $displayPrice = currencyFormat($default['price_raw'], $currency);
-            $displayLabel = strtoupper((string) ($default['description'] ?? ''));
-        }
+        // The free trial is its own button, not a plan to choose
+        $plans = $product->planRelation->reject(fn (Plan $plan): bool => $plan->is_trial)
+            ->map(fn (Plan $plan): ?array => $plan->offer($currency, withFirstAgent: true))
+            ->filter()->sortBy('term_order')->values();
+        $trial = $product->planRelation->first(fn (Plan $plan): bool => $plan->is_trial);
 
         return [
             'id' => $product->id,
@@ -165,79 +162,106 @@ class StoreController extends Controller
             'description' => $product->description,
             'highlighted' => $highlighted,
             'is_cloud' => in_array($product->id, cloudPopupProducts(), strict: true),
-            'display_price' => $displayPrice,
-            'display_label' => $displayLabel,
             'plans' => $plans,
-            'button' => $this->buildButton($product, $btnClass),
+            'trial_days' => $trial ? (int) $trial->days : null,
+            'trial_used' => $trial && Auth::check() && FreeTrialService::used((int) Auth::id(), $product->id),
+            // The plan the card opens on when the page has no term to follow: its cheapest (a free one first)
+            'fallback_plan_id' => $plans->sortBy('price_raw')->first()['id'] ?? null,
+            'button' => $this->buildButton($product, $highlighted ? 'btn-primary' : 'btn-dark'),
         ];
     }
 
     /**
-     * @return array<mixed>
-     */
-    private function getProductPlans(Product $product, string $currency): array
-    {
-        $result = [];
-        $minCost = PHP_INT_MAX;
-        $defaultId = null;
-
-        foreach ($product->planRelation->sortByDesc('id') as $plan) {
-            $planPrice = $plan->planPrice->first();
-            if (! $planPrice) {
-                continue;
-            }
-
-            $option = $this->planOption($plan, $planPrice, $currency);
-            $result[] = $option;
-
-            if ($option['price_raw'] < $minCost) {
-                $minCost = $option['price_raw'];
-                $defaultId = $plan->id;
-            }
-        }
-
-        foreach ($result as &$p) {
-            $p['is_default'] = ($p['id'] === $defaultId);
-        }
-
-        return $result;
-    }
-
-    /**
-     * One plan as the store shows it: offer price, per-month price, original price.
+     * The page's term selector: the paid terms every product sells, shortest first, and the one it
+     * opens on — the longest of them (usually "1 Year"). Empty when the products share none.
      *
-     * @return array<string, mixed>
+     * @param  Collection<int, Product>  $products
+     * @return array{terms: list<string>, default_term: string|null, term_savings: array<string, array{pct: int, up_to: bool}>}
      */
-    private function planOption(mixed $plan, mixed $planPrice, string $currency): array
+    private function terms(Collection $products, string $currency): array
     {
-        $rawCost = (float) ($planPrice->add_price ?? 0);
-        $offerPct = (float) ($planPrice->offer_price ?? 0);
-        $hasOffer = $offerPct > 0;
-        $finalCost = $hasOffer ? $rawCost * (1 - $offerPct / 100) : $rawCost;
-        $isFree = $finalCost == 0;
+        $order = [];   // term => its sort key
+        $sellers = []; // term => how many products sell it
+        $paid = 0;     // products with a paid plan: the ones a page-wide term must fit
+        foreach ($products as $product) {
+            $seen = [];
+            foreach ($product->planRelation as $plan) {
+                $offer = $plan->offer($currency, withFirstAgent: true);
+                // The free trial is its own button, not a billing term; a free plan (Freelancer's One Time) is one
+                if ($plan->is_trial || $offer === null || isset($seen[$offer['term']])) {
+                    continue;
+                }
+                $seen[$offer['term']] = true;
+                $order[$offer['term']] = $offer['term_order'];
+                $sellers[$offer['term']] = ($sellers[$offer['term']] ?? 0) + 1;
+            }
+            $paid += $seen === [] ? 0 : 1;
+        }
+        // Only terms every product sells: a page-wide button must change every card to a price that
+        // is really for sale. Where products differ, each card picks its own period instead.
+        $order = array_filter($order, fn ($term): bool => $sellers[$term] === $paid, ARRAY_FILTER_USE_KEY);
+        asort($order);
+        $terms = array_map(strval(...), array_keys($order));
+        $default = null;
+        foreach ($terms as $term) { // later (longer) terms win ties
+            if ($default === null || $sellers[$term] >= $sellers[$default]) {
+                $default = $term;
+            }
+        }
 
-        $period = $plan->periods->first();
-        $periodName = $period->name ?? '';
-        $description = $planPrice->price_description ?? $periodName;
+        return ['terms' => $terms, 'default_term' => $default, 'term_savings' => $this->termSavings($products, $currency, $terms)];
+    }
 
-        $months = max(1, (int) round((int) ($period->days ?? 30) / 30));
-        $amount = fn (float $cost): string => currencyFormat($cost, $currency, includeSymbol: false);
+    /**
+     * How much cheaper each longer term is a month than the shortest one (usually "1 Month"), on
+     * each product's real price after offers: term => {pct, up_to}. up_to when the products save
+     * different amounts (pct is then the most any saves). A term that saves nothing is left out.
+     *
+     * @param  Collection<int, Product>  $products
+     * @param  list<string>  $terms
+     * @return array<string, array{pct: int, up_to: bool}>
+     */
+    private function termSavings(Collection $products, string $currency, array $terms): array
+    {
+        $saved = []; // term => each product's saving, in %
+        foreach ($products as $product) {
+            $monthly = $this->monthlyPrices($product, $currency, $terms);
+            $base = $monthly[$terms[0] ?? ''] ?? null;
+            foreach ($monthly as $term => $perMonth) {
+                if ($base > 0 && $term !== $terms[0]) {
+                    $saved[$term][] = (int) round((1 - $perMonth / $base) * 100);
+                }
+            }
+        }
 
-        $formattedFinal = $isFree ? __('message.free') : currencyFormat($finalCost, $currency);
+        $savings = [];
+        foreach ($saved as $term => $pcts) {
+            if (max($pcts) > 0) {
+                $savings[$term] = ['pct' => max($pcts), 'up_to' => min($pcts) !== max($pcts)];
+            }
+        }
 
-        return [
-            'id' => $plan->id,
-            'option_label' => trim($formattedFinal.($description ? ' '.$description : '')),
-            'price_raw' => $finalCost,
-            'price_display' => $isFree ? null : $amount($finalCost),
-            'price_per_month' => $isFree ? null : $amount($finalCost / $months),
-            'original_price_raw' => $hasOffer ? $rawCost : null,
-            'original_display' => $hasOffer ? $amount($rawCost) : null,
-            'original_price_per_month' => $hasOffer ? $amount($rawCost / $months) : null,
-            'description' => $description,
-            'period' => $periodName,
-            'is_default' => false,
-        ];
+        return $savings;
+    }
+
+    /**
+     * What the product costs a month on each of $terms: term => price. One-time and free plans have none.
+     *
+     * @param  list<string>  $terms
+     * @return array<string, float>
+     */
+    private function monthlyPrices(Product $product, string $currency, array $terms): array
+    {
+        $monthly = [];
+        foreach ($product->planRelation as $plan) {
+            $offer = $plan->offer($currency, withFirstAgent: true);
+            $months = $offer === null || $offer['one_time'] || $offer['free'] ? 0 : intdiv($offer['term_order'], 30);
+            if ($months > 0 && in_array($offer['term'], $terms, true)) {
+                $monthly[$offer['term']] = $offer['price_raw'] / $months;
+            }
+        }
+
+        return $monthly;
     }
 
     /**
@@ -256,7 +280,7 @@ class StoreController extends Controller
         }
 
         return [
-            'label' => __('message.order_now'),
+            'label' => __('message.store_choose_plan'),
             'class' => $btnClass,
             'type' => 'order',
             'product_id' => $product->id,

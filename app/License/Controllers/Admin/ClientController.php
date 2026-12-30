@@ -2,7 +2,6 @@
 
 namespace App\License\Controllers\Admin;
 
-use App\Model\Product\Product;
 use App\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,23 +28,16 @@ class ClientController extends Controller
 
         $paginated->getCollection()->transform(fn ($u): array => [
             'client_id' => $u->id,
-            'full_name' => trim($u->first_name.' '.$u->last_name),
+            'full_name' => self::label($u),
             'email' => $u->email,
         ]);
 
         return successResponse('', $paginated);
     }
 
-    public function viewProducts(): JsonResponse
+    /** Many clients share a name; the email tells them apart. */
+    public static function label(User $user): string
     {
-        $products = Product::select('id', 'name')
-            ->orderBy('name')
-            ->get()
-            ->map(fn ($p): array => [
-                'product_id' => $p->id,
-                'product_title' => $p->name,
-            ]);
-
-        return response()->json(['data' => ['data' => $products]]);
+        return trim($user->first_name.' '.$user->last_name).' ('.$user->email.')';
     }
 }

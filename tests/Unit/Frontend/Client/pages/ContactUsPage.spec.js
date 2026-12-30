@@ -21,6 +21,7 @@ import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import { validateForm } from '@/helpers/formUtils.js'
 import ContactUsPage from '@/pages/client/pages/ContactUsPage.vue'
+import { store } from '@/themes/client/store.js'
 
 const contactInfoFixture = {
     address: '123 Main St',
@@ -47,9 +48,9 @@ describe('ContactUsPage.vue', () => {
                 plugins: [createTestingPinia()],
                 stubs: [
                     'alert',
-                    'phone-field',
+                    'phone-with-country-code',
                     'recaptcha-field',
-                    'loader',
+                    'custom-loader',
                     'router-link',
                 ],
             },
@@ -98,7 +99,7 @@ describe('ContactUsPage.vue', () => {
         const w = mount(ContactUsPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['alert', 'phone-field', 'recaptcha-field', 'loader', 'router-link'],
+                stubs: ['alert', 'phone-with-country-code', 'recaptcha-field', 'custom-loader', 'router-link'],
             },
         })
         await flushPromises()
@@ -136,6 +137,36 @@ describe('ContactUsPage.vue', () => {
         expect(axiosMock.history.post.some(r => r.url.includes('contact-us'))).toBe(true)
     })
 
+    it('replaces the form with the sent message, and can start another', async () => {
+        validateForm.mockResolvedValueOnce(true)
+        axiosMock.onPost('contact-us').reply(200, { message: 'Thanks, we will reply soon.' })
+        await flushPromises()
+        await wrapper.find('form').trigger('submit')
+        await flushPromises()
+
+        expect(wrapper.find('form').exists()).toBe(false)
+        expect(wrapper.find('.contact-sent').text()).toContain('Thanks, we will reply soon.')
+        await wrapper.find('.contact-sent button').trigger('click')
+        expect(wrapper.find('form').exists()).toBe(true)
+    })
+
+    it('starts with the logged-in name and email filled in', async () => {
+        const w = mount(ContactUsPage, {
+            global: {
+                plugins: [createTestingPinia({ initialState: { auth: { user: { first_name: 'Asha', last_name: 'Rao', email: 'asha@example.com' } } } })],
+                stubs: ['alert', 'phone-with-country-code', 'recaptcha-field', 'custom-loader', 'router-link'],
+            },
+        })
+        expect(w.vm.form.name).toBe('Asha Rao')
+        expect(w.vm.form.email).toBe('asha@example.com')
+    })
+
+    it('makes email and phone tappable', async () => {
+        await flushPromises()
+        expect(wrapper.find('a[href="mailto:info@example.com"]').exists()).toBe(true)
+        expect(wrapper.find('a[href="tel:+15555555"]').exists()).toBe(true)
+    })
+
     it('onMobileInput strips non-digit characters', () => {
         wrapper.vm.onMobileInput('+1 (555) 555-5555')
         expect(wrapper.vm.form.mobile).toMatch(/^\d+$/)
@@ -144,5 +175,14 @@ describe('ContactUsPage.vue', () => {
     it('onCountryChange sets the country_code with leading plus', () => {
         wrapper.vm.onCountryChange({ dialCode: '44' })
         expect(wrapper.vm.form.country_code).toBe('+44')
+    })
+
+    it('hands the mobile error to the theme store for the phone field', async () => {
+        wrapper.vm.setErrors({ mobile: 'Mobile is required' })
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({ Mobile: 'Mobile is required' })
+        wrapper.vm.onMobileInput('5')
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({})
     })
 })

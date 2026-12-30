@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Sentry\State;
 
+use Sentry\Attachment\Attachment;
 use Sentry\Breadcrumb;
 use Sentry\Event;
 use Sentry\EventHint;
+use Sentry\EventType;
 use Sentry\Options;
+use Sentry\SentrySdk;
 use Sentry\Severity;
 use Sentry\Tracing\DynamicSamplingContext;
 use Sentry\Tracing\PropagationContext;
@@ -42,6 +45,11 @@ class Scope
      * @var UserDataBag|null The user data associated to this scope
      */
     private $user;
+
+    /**
+     * @var (callable(): (UserDataBag|null))|null The callable that resolves the user each time it is read
+     */
+    private $userResolver;
 
     /**
      * @var array<string, array<string, mixed>> The list of contexts associated to this scope
@@ -88,6 +96,11 @@ class Scope
     private $span;
 
     /**
+     * @var Attachment[]
+     */
+    private $attachments = [];
+
+    /**
      * @var callable[] List of event processors
      *
      * @phpstan-var array<callable(Event, EventHint): ?Event>
@@ -128,7 +141,7 @@ class Scope
      */
     public function setTags(array $tags): self
     {
-        $this->tags = array_merge($this->tags, $tags);
+        $this->tags = array_replace($this->tags, $tags);
 
         return $this;
     }
@@ -231,7 +244,7 @@ class Scope
      */
     public function setExtras(array $extras): self
     {
-        $this->extra = array_merge($this->extra, $extras);
+        $this->extra = array_replace($this->extra, $extras);
 
         return $this;
     }
@@ -241,7 +254,58 @@ class Scope
      */
     public function getUser(): ?UserDataBag
     {
-        return $this->user;
+        if ($this->userResolver === null) {
+            return $this->user;
+        }
+
+        $userResolver = $this->userResolver;
+        // unset the callback to prevent recursion in case getUser is called in the callback
+        $this->userResolver = null;
+
+        try {
+            $resolvedUser = $userResolver();
+        } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
+            $resolvedUser = null;
+        } finally {
+            $this->userResolver = $userResolver;
+        }
+
+        if ($resolvedUser === null) {
+            return $this->user;
+        }
+
+        if ($this->user === null) {
+            return clone $resolvedUser;
+        }
+
+        $user = clone $this->user;
+        $user->setId($user->getId() ?? $resolvedUser->getId());
+        $user->setEmail($user->getEmail() ?? $resolvedUser->getEmail());
+        $user->setUsername($user->getUsername() ?? $resolvedUser->getUsername());
+        $user->setIpAddress($user->getIpAddress() ?? $resolvedUser->getIpAddress());
+        $user->setSegment($user->getSegment() ?? $resolvedUser->getSegment());
+
+        return (clone $resolvedUser)->merge($user);
+    }
+
+    /**
+     * Sets a callable that resolves the user each time it is read, which
+     * happens for every event, log and metric, so it should be cheap. The
+     * data set on the scope takes precedence over the data it returns.
+     *
+     * @param callable(): (UserDataBag|null) $userResolver
+     *
+     * @return $this
+     */
+    public function setUserResolver(callable $userResolver): self
+    {
+        $this->userResolver = $userResolver;
+
+        return $this;
     }
 
     /**
@@ -278,6 +342,7 @@ class Scope
     public function removeUser(): self
     {
         $this->user = null;
+        $this->userResolver = null;
 
         return $this;
     }
@@ -320,10 +385,29 @@ class Scope
      */
     public function addBreadcrumb(Breadcrumb $breadcrumb, int $maxBreadcrumbs = 100): self
     {
+        if ($maxBreadcrumbs <= 0) {
+            $this->breadcrumbs = [];
+
+            return $this;
+        }
+
         $this->breadcrumbs[] = $breadcrumb;
-        $this->breadcrumbs = \array_slice($this->breadcrumbs, -$maxBreadcrumbs);
+
+        if (\count($this->breadcrumbs) > $maxBreadcrumbs) {
+            $this->breadcrumbs = \array_slice($this->breadcrumbs, -$maxBreadcrumbs);
+        }
 
         return $this;
+    }
+
+    /**
+     * Gets the breadcrumbs.
+     *
+     * @return Breadcrumb[]
+     */
+    public function getBreadcrumbs(): array
+    {
+        return $this->breadcrumbs;
     }
 
     /**
@@ -387,6 +471,10 @@ class Scope
         try {
             $context = $callback();
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             return null;
         }
 
@@ -419,6 +507,7 @@ class Scope
     public function clear(): self
     {
         $this->user = null;
+        $this->userResolver = null;
         $this->level = null;
         $this->span = null;
         $this->fingerprint = [];
@@ -427,6 +516,7 @@ class Scope
         $this->flags = [];
         $this->extra = [];
         $this->contexts = [];
+        $this->attachments = [];
 
         return $this;
     }
@@ -450,7 +540,7 @@ class Scope
         }
 
         if (!empty($this->tags)) {
-            $event->setTags(array_merge($this->tags, $event->getTags()));
+            $event->setTags(array_replace($this->tags, $event->getTags()));
         }
 
         if (!empty($this->flags)) {
@@ -465,16 +555,18 @@ class Scope
         }
 
         if (!empty($this->extra)) {
-            $event->setExtra(array_merge($this->extra, $event->getExtra()));
+            $event->setExtra(array_replace($this->extra, $event->getExtra()));
         }
 
-        if ($this->user !== null) {
+        $scopeUser = $this->getUser();
+
+        if ($scopeUser !== null) {
             $user = $event->getUser();
 
             if ($user === null) {
-                $user = $this->user;
+                $user = $scopeUser;
             } else {
-                $user = $this->user->merge($user);
+                $user = $scopeUser->merge($user);
             }
 
             $event->setUser($user);
@@ -499,22 +591,28 @@ class Scope
             $event->setContext('trace', $traceContext);
         }
 
-        if ($this->span !== null) {
-            // Apply the dynamic sampling context to errors if there is a Transaction on the Scope
-            $transaction = $this->span->getTransaction();
-            if ($transaction !== null) {
-                $event->setSdkMetadata('dynamic_sampling_context', $transaction->getDynamicSamplingContext());
+        // Do not override a dynamic sampling context already present, a transaction sets its own when it finishes
+        if ($event->getSdkMetadata('dynamic_sampling_context') === null) {
+            if ($this->span !== null) {
+                // Apply the dynamic sampling context to errors if there is a Transaction on the Scope
+                $transaction = $this->span->getTransaction();
+                if ($transaction !== null) {
+                    $event->setSdkMetadata('dynamic_sampling_context', $transaction->getDynamicSamplingContext());
+                }
+            } elseif ($externalPropagationContext === null) {
+                $dynamicSamplingContext = $this->propagationContext->getDynamicSamplingContext();
+                if ($dynamicSamplingContext === null && $options !== null) {
+                    $dynamicSamplingContext = DynamicSamplingContext::fromOptions($options, $this);
+                }
+                $event->setSdkMetadata('dynamic_sampling_context', $dynamicSamplingContext);
             }
-        } elseif ($externalPropagationContext === null) {
-            $dynamicSamplingContext = $this->propagationContext->getDynamicSamplingContext();
-            if ($dynamicSamplingContext === null && $options !== null) {
-                $dynamicSamplingContext = DynamicSamplingContext::fromOptions($options, $this);
-            }
-            $event->setSdkMetadata('dynamic_sampling_context', $dynamicSamplingContext);
         }
 
-        foreach (array_merge($this->contexts, $event->getContexts()) as $name => $data) {
-            $event->setContext($name, $data);
+        // PHP stores a numeric context name like "404" as an integer array key. array_replace() keeps
+        // such a key, whereas array_merge() would renumber it.
+        foreach (array_replace($this->contexts, $event->getContexts()) as $name => $data) {
+            /** @mago-ignore analysis:redundant-cast */
+            $event->setContext((string) $name, $data);
         }
 
         // We create a empty `EventHint` instance to allow processors to always receive a `EventHint` instance even if there wasn't one
@@ -522,8 +620,26 @@ class Scope
             $hint = new EventHint();
         }
 
+        if ($event->getType() === EventType::event() || $event->getType() === EventType::transaction()) {
+            if (empty($event->getAttachments())) {
+                $event->setAttachments($this->attachments);
+            }
+        }
+
         foreach (array_merge(self::$globalEventProcessors, $this->eventProcessors) as $processor) {
-            $event = $processor($event, $hint);
+            try {
+                $event = $processor($event, $hint);
+            } catch (\Throwable $exception) {
+                if (SentrySdk::isCancellation($exception)) {
+                    throw $exception;
+                }
+
+                if ($options !== null) {
+                    $options->getLoggerOrNullLogger()->error(\sprintf('The event processor failed with exception: "%s".', $exception->getMessage()));
+                }
+
+                return null;
+            }
 
             if ($event === null) {
                 return null;
@@ -618,5 +734,19 @@ class Scope
         if ($this->propagationContext !== null) {
             $this->propagationContext = clone $this->propagationContext;
         }
+    }
+
+    public function addAttachment(Attachment $attachment): self
+    {
+        $this->attachments[] = $attachment;
+
+        return $this;
+    }
+
+    public function clearAttachments(): self
+    {
+        $this->attachments = [];
+
+        return $this;
     }
 }

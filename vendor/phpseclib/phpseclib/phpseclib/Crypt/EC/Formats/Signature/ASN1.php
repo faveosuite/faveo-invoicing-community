@@ -3,22 +3,25 @@
 /**
  * ASN1 Signature Handler
  *
- * PHP version 5
+ * PHP version 8.1+
  *
  * Handles signatures in the format described in
  * https://tools.ietf.org/html/rfc3279#section-2.2.3
  *
  * @author    Jim Wigginton <terrafrost@php.net>
- * @copyright 2016 Jim Wigginton
+ * @copyright 2016-2026 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
- * @link      http://phpseclib.sourceforge.net
+ * @link      https://phpseclib.com/
  */
 
-namespace phpseclib3\Crypt\EC\Formats\Signature;
+declare(strict_types=1);
 
-use phpseclib3\File\ASN1 as Encoder;
-use phpseclib3\File\ASN1\Maps\EcdsaSigValue;
-use phpseclib3\Math\BigInteger;
+namespace phpseclib4\Crypt\EC\Formats\Signature;
+
+use phpseclib4\Crypt\EC\BaseCurves\Base as BaseCurve;
+use phpseclib4\File\ASN1 as Encoder;
+use phpseclib4\File\ASN1\Maps\EcdsaSigValue;
+use phpseclib4\Math\BigInteger;
 
 /**
  * ASN1 Signature Handler
@@ -30,33 +33,24 @@ abstract class ASN1
     /**
      * Loads a signature
      *
-     * @param string $sig
-     * @return array
+     * @return array{
+     *     r?: \phpseclib4\File\ASN1\Types\Integer|\phpseclib4\File\ASN1\MalformedData,
+     *     s?: \phpseclib4\File\ASN1\Types\Integer|\phpseclib4\File\ASN1\MalformedData,
+     * }
      */
-    public static function load($sig)
+    public static function load(string $sig, ?BaseCurve $curve = null): array
     {
-        if (!is_string($sig)) {
-            return false;
-        }
-
         $decoded = Encoder::decodeBER($sig);
-        if (empty($decoded)) {
-            return false;
-        }
-        $components = Encoder::asn1map($decoded[0], EcdsaSigValue::MAP);
+        $components = Encoder::map($decoded, EcdsaSigValue::MAP);
 
-        return $components;
+        return $components->toArray(); // @phpstan-ignore method.notFound
     }
 
     /**
      * Returns a signature in the appropriate format
-     *
-     * @param BigInteger $r
-     * @param BigInteger $s
-     * @return string
      */
-    public static function save(BigInteger $r, BigInteger $s)
+    public static function save(BigInteger $r, BigInteger $s): string
     {
-        return Encoder::encodeDER(compact('r', 's'), EcdsaSigValue::MAP);
+        return Encoder::encodeDER(['r' => $r, 's' => $s], EcdsaSigValue::MAP);
     }
 }

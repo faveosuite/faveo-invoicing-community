@@ -3,19 +3,28 @@
 namespace App\Http\Controllers\Front;
 
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\License\LicensePermissionsController;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceTaxLine;
 use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Payment\Currency;
+use App\Model\Payment\Plan;
 use App\Model\Payment\TaxOption;
 use App\Model\Product\Product;
+use App\Model\Product\Subscription;
+use App\Services\EntitlementSalesService;
+use App\Services\EntitlementService;
+use App\Plugins\Payment\Contracts\GatewayDescriptor;
 use App\Services\Payment\InvoicePaymentService;
-use App\Services\Payment\OpenPaymentService;
+use App\Services\Payment\PaymentService;
+use App\Services\Payment\PaymentUnderReview;
 use App\Services\Payment\ProcessingFee;
+use App\Services\Payment\WebhookInbox;
+use Carbon\CarbonImmutable;
+use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -31,14 +40,13 @@ use Throwable;
  *  - stripeConfirm   : authoritatively confirm a completed Stripe session + fulfil.
  *  - razorpayOrder   : create a Razorpay Order for the invoice (Checkout config).
  *  - razorpayConfirm : authoritatively verify a completed Razorpay payment + fulfil.
- *  - stripeWebhook   : gateway webhook — handles all Stripe payment types.
- *  - razorpayWebhook : gateway webhook — handles all Razorpay payment types.
+ *  - webhook         : gateway webhook — one entry point for every gateway.
  */
 class PaymentController extends Controller
 {
     public function __construct(
         private readonly InvoicePaymentService $invoices,
-        private readonly OpenPaymentService $webhooks,
+        private readonly WebhookInbox $webhooks,
     ) {
     }
 
@@ -71,8 +79,12 @@ class PaymentController extends Controller
             ],
             'items' => $items->map(function ($item) use ($model) {
                 $data = $item->toArray();
-                $data['agents'] = agentCount($item->agents);
-                $data['image'] = Product::find($item->product_id)?->image;
+                $product = Product::find($item->product_id);
+                // Only per-agent plans show an agent count (not extras lines or flat-price plans).
+                $data['agents'] = $model->type === EntitlementSalesService::INVOICE_TYPE || ! EntitlementService::perAgent(Plan::find($item->plan_id))
+                    ? null
+                    : agentCount($item->agents);
+                $data['image'] = $product?->image;
                 $data['subtotal'] = currencyFormat($item->subtotal, $model->currency, includeSymbol: false);
 
                 return $data;
@@ -86,7 +98,25 @@ class PaymentController extends Controller
             'currency_symbol' => Currency::where('code', $model->currency)->value('symbol'),
             'gateways' => $gateways,
             'stripe_key' => $this->invoices->publishableKey(),
+            'auto_renew' => $this->autoRenewNote($model),
         ]);
+    }
+
+    /**
+     * Auto-renewal was chosen for this purchase: the page says so, with the first renewal charge's date when it is known.
+     *
+     * @return array{date: string|null}|null
+     */
+    private function autoRenewNote(Invoice $invoice): ?array
+    {
+        if (! ($invoice->metadata['auto_renew_opt_in'] ?? false)) {
+            return null;
+        }
+        $end = Subscription::whereIn('order_id', $invoice->orders()->pluck('orders.id'))->min('current_period_end');
+        $months = $invoice->invoiceItem()->get()->map(fn ($item): ?int => Plan::find($item->plan_id)?->intervalMonths())->filter()->min();
+        $from = $end !== null ? CarbonImmutable::parse((string) $end)->addDay() : CarbonImmutable::today();
+
+        return ['date' => $months !== null ? $from->max(CarbonImmutable::today())->addMonthsNoOverflow($months)->toDateString() : null];
     }
 
     /**
@@ -105,7 +135,7 @@ class PaymentController extends Controller
 
             return successResponse(__('message.payment_updated_succcessfully'), $result);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -114,7 +144,7 @@ class PaymentController extends Controller
      * invoice_tax_lines (every invoice — cart, admin, renewal, and historical
      * via backfill — has these). Grouped per tax label.
      *
-     * @return array{subtotal: float, taxes: array<int, array{label:string, amount:float}>, tax_total: float, grand_total: float}
+     * @return array{subtotal: mixed, subtotal_ex_tax: mixed, prices_include_tax: bool, tax_label: string, taxes: array<int, array{label: string|null, rate: float, amount: mixed}>, tax_total: mixed, discount: mixed, coupon_code: string|null, processing_fee: mixed, processing_fee_rate: string|null, grand_total: mixed}
      */
     private function invoiceSummary(Invoice $model, mixed $items): array
     {
@@ -140,17 +170,24 @@ class PaymentController extends Controller
             $taxLines
         );
 
+        $subtotalExTax = $pricesIncludeTax ? $subtotal - $taxTotal : $subtotal;
+        // The gateway's fee is added to grand_total once paid (applyProcessingFee); it's
+        // whatever the total holds beyond the other rows, so the summary adds up.
+        $processingFee = $model->processing_fee
+            ? max(0.0, (float) $model->grand_total - ($subtotalExTax + $taxTotal - (float) $model->discount))
+            : 0.0;
+
         return [
             'subtotal' => currencyFormat($subtotal, $currency, includeSymbol: false),
-            'subtotal_ex_tax' => $pricesIncludeTax
-                ? currencyFormat($subtotal - $taxTotal, $currency, includeSymbol: false)
-                : currencyFormat($subtotal, $currency, includeSymbol: false),
+            'subtotal_ex_tax' => currencyFormat($subtotalExTax, $currency, includeSymbol: false),
             'prices_include_tax' => $pricesIncludeTax,
             'tax_label' => collect($taxLines)->pluck('label')->unique()->implode(' + '),
             'taxes' => $taxes,
             'tax_total' => currencyFormat($taxTotal, $currency, includeSymbol: false),
             'discount' => currencyFormat($model->discount, $currency, includeSymbol: false),
             'coupon_code' => $model->coupon_code,
+            'processing_fee' => currencyFormat($processingFee, $currency, includeSymbol: false),
+            'processing_fee_rate' => $processingFee > 0.005 ? $model->processing_fee : null,
             'grand_total' => currencyFormat($model->grand_total, $currency, includeSymbol: false),
         ];
     }
@@ -169,26 +206,21 @@ class PaymentController extends Controller
         // This invoice's own line price — the order's price_override is the original purchase
         // price, so a renewal at a different price showed the wrong amount.
         $linePrices = $model->invoiceItem()->pluck('subtotal', 'product_id');
-        $orderIds = OrderInvoiceRelation::where('invoice_id', $model->id)->pluck('order_id');
-        $permissions = resolve(LicensePermissionsController::class);
+        // An extras purchase adds to an order already bought; listing it would read as buying the product again.
+        $orderIds = $model->isExtrasPurchase() ? [] : OrderInvoiceRelation::where('invoice_id', $model->id)->pluck('order_id');
         $cloudProducts = cloudPopupProducts();
 
-        $orders = Order::whereIn('id', $orderIds)->get()->map(function ($order) use ($permissions, $cloudProducts, $model, $linePrices): array {
-            $product = Product::select('id', 'name', 'type')->find($order->product);
+        $orders = Order::whereIn('id', $orderIds)->get()->map(function ($order) use ($cloudProducts, $model, $linePrices): array {
+            $product = Product::select('id', 'name', 'image', 'downloadable')->find($order->product);
 
-            $downloadable = false;
-            try {
-                $downloadable = $product
-                    && ! in_array($product->id, $cloudProducts)
-                    && ($permissions->getPermissionsForProduct((int) $order->product)['downloadPermission'] ?? 0) == 1;
-            } catch (Throwable) {
-                $downloadable = false;
-            }
+            $downloadable = $product && ! in_array($product->id, $cloudProducts) && $product->downloadable;
 
             return [
+                'id' => $order->id,
                 'number' => $order->number,
                 'product_id' => $product?->id,
                 'product_name' => $product?->name,
+                'image' => $product?->image,
                 'qty' => $order->qty,
                 'price' => currencyFormat($linePrices[$order->product] ?? $order->price_override, $model->currency, includeSymbol: false),
                 'downloadable' => $downloadable,
@@ -198,6 +230,7 @@ class PaymentController extends Controller
 
         return successResponse('', [
             'invoice' => [
+                'id' => $model->id,
                 'number' => $model->number,
                 'grand_total' => currencyFormat($model->grand_total, $model->currency, includeSymbol: false),
                 'currency' => $model->currency,
@@ -207,6 +240,7 @@ class PaymentController extends Controller
             ],
             'payment_method' => $paymentMethods ?: null,
             'orders' => $orders,
+            'summary' => $this->invoiceSummary($model, $model->invoiceItem()->get()),
         ]);
     }
 
@@ -224,7 +258,7 @@ class PaymentController extends Controller
         try {
             return successResponse('', $this->invoices->start($model, 'Stripe', $request->boolean('use_credit'))->clientConfig);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -243,8 +277,10 @@ class PaymentController extends Controller
             return $paid
                 ? successResponse('success', [])
                 : errorResponse(__('message.payment_declined_try_other_gateway'));
+        } catch (PaymentUnderReview $e) {
+            return errorResponse($e->getMessage(), 409, ['under_review' => true]);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -259,7 +295,7 @@ class PaymentController extends Controller
         try {
             return successResponse('', ['razorpay' => $this->invoices->start($model, 'Razorpay', $request->boolean('use_credit'))->clientConfig]);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
@@ -282,22 +318,30 @@ class PaymentController extends Controller
             return $paid
                 ? successResponse('success', [])
                 : errorResponse(__('message.payment_declined_try_other_gateway'));
+        } catch (PaymentUnderReview $e) {
+            return errorResponse($e->getMessage(), 409, ['under_review' => true]);
         } catch (Throwable $throwable) {
-            return errorResponse($throwable->getMessage());
+            return $this->failed($throwable, $model);
         }
     }
 
     /**
-     * Stripe webhook — entry point for all Stripe payment events.
-     * Handles purchases, renewals, agent alterations, upgrade/downgrades,
-     * open payments, and subscription auto-renewals.
+     * Gateway webhook — one entry point for every gateway and every event (purchases, renewals,
+     * open payments, refunds, saved-method updates). The gateway says which headers it signs with.
      */
-    public function stripeWebhook(Request $request): JsonResponse
+    public function webhook(Request $request, string $gateway): JsonResponse
     {
-        $processed = $this->webhooks->handleWebhook(
-            'Stripe',
+        $manager = resolve(PaymentService::class)->manager();
+        abort_unless($manager->has($gateway), 404);
+        $driver = $manager->gateway($gateway);
+        abort_unless($driver instanceof GatewayDescriptor, 404);
+        $idHeader = $driver->webhookEventIdHeader();
+
+        $processed = $this->webhooks->receive(
+            $driver->name(),
             $request->getContent(),
-            (string) $request->header('Stripe-Signature'),
+            (string) $request->header($driver->webhookSignatureHeader()),
+            $idHeader !== null ? $request->header($idHeader) : null,
         );
 
         return $processed
@@ -306,19 +350,17 @@ class PaymentController extends Controller
     }
 
     /**
-     * Razorpay webhook — entry point for all Razorpay payment events.
+     * Our own refusals (a used-up coupon, a cancelled invoice) are written for the customer; a gateway's or the
+     * database's error is not: it goes to the log.
      */
-    public function razorpayWebhook(Request $request): JsonResponse
+    private function failed(Throwable $e, Invoice $invoice): JsonResponse
     {
-        $processed = $this->webhooks->handleWebhook(
-            'Razorpay',
-            $request->getContent(),
-            (string) $request->header('X-Razorpay-Signature'),
-        );
+        if ($e::class === Exception::class) {
+            return errorResponse($e->getMessage());
+        }
+        Log::error('Invoice payment failed', ['invoice' => $invoice->id, 'exception' => $e]);
 
-        return $processed
-            ? successResponse('Webhook processed')
-            : errorResponse('Invalid signature', 400);
+        return errorResponse(__('message.payment_could_not_start'));
     }
 
     protected function authorizedInvoice(Request $request, int $invoiceId): Invoice

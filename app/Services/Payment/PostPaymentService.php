@@ -2,26 +2,25 @@
 
 namespace App\Services\Payment;
 
-use App\Auto_renewal;
+use App\Billing\Subscriptions\SubscriptionActions;
+use App\Model\Product\Subscription;
+use App\Billing\Subscriptions\PeriodAdvancer;
 use App\Events\OrderPlacedEvent;
-use App\Http\Controllers\Order\InvoiceController;
 use App\Http\Controllers\Order\OrderController;
 use App\Http\Controllers\Order\RenewController;
-use App\Http\Controllers\Subscription\SubscriptionController;
 use App\Http\Controllers\Tenancy\CloudExtraActivities;
 use App\Http\Controllers\Tenancy\TenantController;
+use App\License\Models\License;
 use App\Model\Cart\Cart;
 use App\Model\Common\FaveoCloud;
-use App\Model\Common\StatusSetting;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
 use App\Model\Payment\Plan;
-use App\Model\Product\Product;
+use App\Services\EntitlementSalesService;
+use App\Services\EntitlementService;
 use App\Services\Webhooks\HelpdeskWebhooks;
-use App\Model\Product\Subscription;
-use App\Plugins\Payment\Dto\SubscriptionRequest;
 use App\Traits\Payment\PostPaymentHandle;
 use App\Traits\TaxCalculation;
 use App\User;
@@ -38,33 +37,29 @@ class PostPaymentService
     use PostPaymentHandle;
     use TaxCalculation;
 
-    public function __construct(
-        private readonly AutoRenewalActivationService $autoRenewal,
-    ) {
-    }
-
     /**
      * @return array<mixed>
      */
-    public function handle(Invoice $invoice, string $gateway): array
+    public function handle(Invoice $invoice, string $gateway, ?string $gatewayReference = null): array
     {
         $this->clearCart($invoice);
-        $this->recordPayment($invoice, $gateway);
+        $payment = $this->recordPayment($invoice, $gateway, $gatewayReference);
 
         $metadata = $invoice->metadata ?? [];
 
         $result = match ($invoice->type) {
-            'agent_alteration' => $this->handleAgentAlteration($invoice, $metadata),
+            'agent_alteration' => $this->creditOldAgentChange($invoice, $metadata),
             'upgrade_downgrade' => $this->handleUpgradeDowngrade($invoice, $metadata),
             'renewal' => $this->handleRenewal($invoice),
-            default => $this->handlePurchase($invoice, $gateway),
+            EntitlementSalesService::INVOICE_TYPE => $this->handleEntitlementPurchase($invoice),
+            default => $this->handlePurchase($invoice),
         };
 
-        if ($invoice->grand_total && emailSendingStatus()) {
-            /** @var User $user */
+        // After fulfilment, so the receipt shows the new end dates.
+        if ($payment) {
+            PaymentReceipt::send($payment);
             $user = User::find($invoice->user_id);
-            $productNames = $invoice->invoiceItem()->pluck('product_name')->implode(', ');
-            self::sendPaymentSuccessMailtoAdmin($invoice, (float) $invoice->grand_total, $user, $productNames);
+            $user && self::sendPaymentSuccessMailtoAdmin($invoice, (float) $payment->amount, $user, $invoice->invoiceItem()->pluck('product_name')->implode(', '));
         }
 
         return $result;
@@ -85,7 +80,7 @@ class PostPaymentService
     /**
      * @return array<mixed>
      */
-    private function handlePurchase(Invoice $invoice, string $gateway): array
+    private function handlePurchase(Invoice $invoice): array
     {
         $this->executeOrders($invoice);
 
@@ -101,8 +96,6 @@ class PostPaymentService
                 $this->provisionCloudTenantAfterCommit($invoice, (string) $orderNumber);
             }
         }
-
-        $this->activateRazorpayAutoRenewalOptIn($invoice, $gateway);
 
         return ['status' => 'success'];
     }
@@ -138,76 +131,54 @@ class PostPaymentService
     }
 
     /**
-     * Activation (including immediately creating the real Razorpay
-     * subscription and sending the authorization email) is handled by
-     * {@see AutoRenewalActivationService::activate()} — shared with the
-     * order-page "Enable Auto Renewal" flow so both behave identically.
-     *
-     * Never lets a failure here fail the purchase itself — auto-renewal is a
-     * bonus, not a requirement of a successful purchase.
-     */
-    private function activateRazorpayAutoRenewalOptIn(Invoice $invoice, string $gateway): void
-    {
-        // Re-checked here, not just trusted from the flag captured at checkout
-        // time — an admin could disable auto-renewal (globally or for this
-        // gateway) in the time between checkout and the payment completing.
-        if (strtolower($gateway) !== 'razorpay'
-            || ! ($invoice->metadata['auto_renew_opt_in'] ?? false)
-            || ! StatusSetting::autoRenewalEnabledFor('razorpay')) {
-            return;
-        }
-
-        $orders = $invoice->orders()->whereHas('subscription')->get();
-        $user = $orders->isNotEmpty() ? User::find($invoice->user_id) : null;
-
-        if (! $user) {
-            return;
-        }
-
-        foreach ($orders as $order) {
-            try {
-                $this->autoRenewal->activate($order, $user, 'razorpay', 'invoice_'.$invoice->id);
-            } catch (Throwable $throwable) {
-                Logger::exception($throwable);
-            }
-        }
-    }
-
-    /**
      * @return array<mixed>
      */
     private function handleRenewal(Invoice $invoice): array
     {
+        // Paid after its order was replaced (a cloud plan change): extending the dead order would
+        // lose the money, so it goes to the customer's credit.
+        if ($invoice->orders()->where('order_status', 'Terminated')->exists()) {
+            resolve(EntitlementSalesService::class)->creditInstead($invoice, $invoice->metadata ?? [], 'message.renewal_order_terminated_credited');
+
+            return ['status' => 'success'];
+        }
+
+        // A billing engine renewal invoice (any way it was paid: card on file, pay link, credit): its period is the renewal.
+        $sub = $invoice->billing_reason === 'renewal' && $invoice->subscription_id !== null ? Subscription::find($invoice->subscription_id) : null;
+        if ($sub instanceof Subscription) {
+            resolve(PeriodAdvancer::class)->advance($sub, $invoice);
+
+            return ['status' => 'success'];
+        }
+
         new RenewController()->successRenew($invoice);
 
         return ['status' => 'success'];
     }
 
     /**
+     * Extras bought for an existing order. The renewal price is worked out when each renewal is
+     * invoiced, so an active auto-renewal needs nothing here.
+     *
+     * @return array<mixed>
+     */
+    private function handleEntitlementPurchase(Invoice $invoice): array
+    {
+        resolve(EntitlementSalesService::class)->fulfil($invoice);
+
+        return ['status' => 'success'];
+    }
+
+    /**
+     * An agent-change invoice raised before agents became an extra. That flow is gone (agents are
+     * bought as an Agents extra now), so its payment goes to the customer's credit instead.
+     *
      * @param  array<mixed>  $metadata
      * @return array<mixed>
      */
-    private function handleAgentAlteration(Invoice $invoice, array $metadata): array
+    private function creditOldAgentChange(Invoice $invoice, array $metadata): array
     {
-        $cloud = new CloudExtraActivities(new Client, new FaveoCloud);
-
-        if ($metadata['agent_increase_date'] ?? false) {
-            new RenewController()->successRenew($invoice);
-        }
-
-        // The tenant verifies the new license code against billing on a separate
-        // connection, so the rewrite must be committed first — same reason as
-        // provisionCloudTenantAfterCommit(). Otherwise it sees "license not found"
-        // and the change is reverted.
-        DB::afterCommit(fn () => $cloud->doTheAgentAltering(
-            $metadata['new_agents'],
-            $metadata['old_license'],
-            $metadata['order_id'],
-            $metadata['installation_path'],
-            $metadata['product_id'],
-        ));
-
-        $this->updateSubscriptionPriceIfNeeded($metadata['order_id'], $invoice);
+        resolve(EntitlementSalesService::class)->creditInstead($invoice, $metadata, 'message.extra_invoice_stale_credited');
 
         return ['status' => 'success'];
     }
@@ -236,7 +207,7 @@ class PostPaymentService
         $installationPath = (string) $metadata['installation_path'];
         $discount = isset($metadata['discount']) ? (float) $metadata['discount'] : null;
 
-        $this->executeOrders($invoice);
+        $this->executeOrders($invoice, notify: false); // the plan-change email goes out instead
 
         $newActiveOrderId = (int) OrderInvoiceRelation::where('invoice_id', $invoice->id)
             ->latest()->value('order_id');
@@ -251,6 +222,18 @@ class PostPaymentService
         $licenseCode = $newOrder->serial_key;
         $productId = (int) $newOrder->product;
 
+        // Admin overrides on the old order carry over to the new one.
+        $fromLicense = License::where('license_code', $oldLicense)->first();
+        $toLicense = License::where('license_order_number', $newOrder->number)->first();
+        if ($fromLicense && $toLicense) {
+            resolve(EntitlementService::class)->carryOverrides($fromLicense, $toLicense);
+        }
+        // Bought extras move too (except on/off ones the new plan already includes).
+        $terminatedOrder = Order::find($terminatedOrderId);
+        if ($terminatedOrder) {
+            resolve(EntitlementSalesService::class)->carryExtras($terminatedOrder, $newOrder, resolve(EntitlementService::class));
+        }
+
         $cloud = new CloudExtraActivities(new Client, new FaveoCloud);
         $cloud->doTheProductUpgradeDowngrade(
             $licenseCode,
@@ -263,12 +246,12 @@ class PostPaymentService
             $invoice->currency,
         );
 
-        $this->moveAutoRenewalToNewOrder($newActiveOrderId, $invoice);
+        $this->moveAutoRenewalToNewOrder($newActiveOrderId);
 
         return ['status' => 'success'];
     }
 
-    private function executeOrders(Invoice $invoice): void
+    private function executeOrders(Invoice $invoice, bool $notify = true): void
     {
         $alreadyExecuted = Order::whereIn(
             'id',
@@ -276,19 +259,20 @@ class PostPaymentService
         )->exists();
 
         if (! $alreadyExecuted) {
-            new OrderController()->executeOrder($invoice->id);
+            new OrderController()->executeOrder($invoice->id, $notify);
         }
     }
 
     /** Record the invoice's outstanding amount as paid via $gateway and mark it paid. Also used by admin renew. */
-    public function recordPayment(Invoice $invoice, string $gateway): void
+    public function recordPayment(Invoice $invoice, string $gateway, ?string $gatewayReference = null): ?Payment
     {
         $outstanding = $invoice->outstanding();
+        $payment = null;
 
         if ($outstanding > 0) {
             $amount = rounding($outstanding, $invoice->currency);
 
-            Payment::create([
+            $payment = Payment::create([
                 'invoice_id' => 0,
                 'parent_id' => 0,
                 'user_id' => $invoice->user_id,
@@ -297,7 +281,9 @@ class PostPaymentService
                 'payment_status' => 'success',
                 'created_at' => Date::now(),
                 'currency' => $invoice->currency,
-            ])->invoices()->attach($invoice->id, ['amount' => $amount]);
+                'gateway_reference' => $gatewayReference,
+            ]);
+            $payment->invoices()->attach($invoice->id, ['amount' => $amount]);
         }
 
         // Asserted, not derived: the gateway has been paid in full, and
@@ -309,125 +295,27 @@ class PostPaymentService
         // The invoice may already read "success" (a gateway claim sets it first), so the model
         // observer does not see a change; report the payment here. Sent once per invoice.
         resolve(HelpdeskWebhooks::class)->invoiceStatusChanged($invoice);
+
+        return $payment;
     }
 
     /**
-     * After an upgrade/downgrade, carry the old order's auto-renewal over to the new order
-     * and take it off the terminated one.
+     * After an upgrade/downgrade the new order renews the way the old one did: a customer who was
+     * charged automatically stays so, with the same saved method. The old order stops billing.
      */
-    private function moveAutoRenewalToNewOrder(int $newActiveOrderId, Invoice $invoice): void
+    private function moveAutoRenewalToNewOrder(int $newActiveOrderId): void
     {
-        // Transfer subscription from terminated order to new order
         $termOrderId = DB::table('terminated_order_upgrade')
             ->where('upgraded_order_id', $newActiveOrderId)->value('terminated_order_id');
-        /** @var Order|null $terminatedOrder */
-        $terminatedOrder = Order::find($termOrderId);
-        if ($terminatedOrder) {
-            $oldSub = Subscription::where('order_id', $terminatedOrder->id)->first();
-            if ($terminatedOrder->order_status === 'Terminated' && $oldSub?->subscribe_id) {
-                Subscription::where('order_id', $newActiveOrderId)->update([
-                    'subscribe_id' => $oldSub->subscribe_id,
-                    'is_subscribed' => $oldSub->is_subscribed,
-                    'autoRenew_status' => $oldSub->autoRenew_status,
-                    'rzp_subscription' => $oldSub->rzp_subscription,
-                ]);
-                Auto_renewal::where('order_id', $terminatedOrder->id)->update(['order_id' => $newActiveOrderId]);
-                $this->updateSubscriptionPriceIfNeeded($newActiveOrderId, $invoice); // @phpstan-ignore argument.type
-            } elseif ($oldSub && (int) $oldSub->is_subscribed === 1) {
-                Subscription::where('order_id', $newActiveOrderId)->update([
-                    'is_subscribed' => $oldSub->is_subscribed,
-                    'autoRenew_status' => $oldSub->autoRenew_status,
-                    'rzp_subscription' => $oldSub->rzp_subscription,
-                ]);
-                Auto_renewal::where('order_id', $terminatedOrder->id)->update(['order_id' => $newActiveOrderId]);
-            }
-
-            // Auto-renewal now lives on the new order only. Left on the terminated one too, both
-            // rows share the gateway subscription id and the renewal webhook (which takes the
-            // first match) could extend the dead order while the new one expires. Query builder,
-            // as in AutoRenewalActivationService::deactivate(): these columns aren't fillable.
-            if ($terminatedOrder->order_status === 'Terminated' && $oldSub) {
-                DB::table('subscriptions')->where('id', $oldSub->id)->update([
-                    'subscribe_id' => '', 'is_subscribed' => 0, 'autoRenew_status' => 0, 'rzp_subscription' => 0,
-                ]);
-            }
-        }
-    }
-
-    /**
-     * Check and update the subscription price if necessary.
-     *
-     * @param  string  $orderId  The order ID associated with the subscription.
-     * @param  Invoice  $invoice  The invoice object for the subscription.
-     */
-    private function updateSubscriptionPriceIfNeeded($orderId, Invoice $invoice): void
-    {
-        $subscription = Subscription::where('order_id', $orderId)->first();
-
-        if (! $subscription) {
-            return; // No subscription found
-        }
-
-        /** @var Order $order */
-        $order = Order::find($orderId);
-        /** @var Product $product */
-        $product = Product::find($subscription->product_id);
-
-        if ($subscription->is_subscribed != '1') {
-            return; // Subscription not active
-        }
-
-        if ($subscription->rzp_subscription != '3' && $subscription->autoRenew_status != '3') {
-            return; // Subscription not eligible for price check/update
-        }
-
-        /** @var Plan $plan */
-        $plan = Plan::find($subscription->plan_id);
-        /** @var User $invoiceUser */
-        $invoiceUser = User::find($invoice->user_id);
-
-        if (! $subscription->subscribe_id) {
+        $old = Subscription::where('order_id', $termOrderId)->first();
+        $new = Subscription::where('order_id', $newActiveOrderId)->first();
+        if (! $old instanceof Subscription || ! $new instanceof Subscription) {
             return;
         }
-
-        $gateway = $subscription->rzp_subscription == '3' ? 'Razorpay' : 'Stripe';
-
-        // The same recurring amount the renewal cron and activation charge (SubscriptionController
-        // ::calculateRenewalCost → processing fee → tax). The old inline version multiplied the
-        // plan's whole renew_price by the licence's agents (5× for a 5-agent plan) and, for an
-        // unlimited licence (serial …0000 → 0 agents), repriced the subscription to 0.
-        $planDetails = userCurrencyAndPrice($invoiceUser->id, $plan);
-        if (empty($planDetails['plan'])) {
-            return;
+        if ($old->collection === 'auto' && $old->payment_method_id !== null && $new->current_period_end !== null) {
+            $new->update(['collection' => 'auto', 'payment_method_id' => $old->payment_method_id]);
         }
-        $cost = resolve(SubscriptionController::class)->calculateRenewalCost($subscription, $planDetails, $order);
-        $cost = ProcessingFee::addTo($cost, strtolower($gateway));
-        $tax = $this->calculateTax($subscription->product_id, (string) $invoiceUser->state, (string) $invoiceUser->country);
-        $amount = rounding((new InvoiceController)->calculateTotal($tax['value'], $cost));
-        $renewPrice = intval(calculateUnitCost($invoice->currency, (float) $amount));
-
-        // The gateway driver fetches the live subscription, skips the update when
-        // the price/interval already matches or the subscription is inactive, and
-        // (Stripe) cancels + flags raw['cancelled'] if the change deactivates it.
-        try {
-            $result = resolve(SubscriptionService::class)->updateSubscriptionPrice(
-                $gateway,
-                $subscription->subscribe_id,
-                new SubscriptionRequest(
-                    amountMinor: $renewPrice,
-                    currency: $invoice->currency,
-                    intervalDays: (int) $plan->days,
-                    planName: $product->name,
-                )
-            );
-
-            if (($result->raw['cancelled'] ?? false) === true) {
-                // Already cancelled at Stripe — reset locally the standard way (incl. the
-                // Auto_renewal row, so a later re-enable isn't silently ignored).
-                $this->autoRenewal->deactivate($subscription, cancelAtGateway: false);
-            }
-        } catch (Throwable $e) {
-            Logger::exception($e);
-        }
+        $order = Order::find($termOrderId);
+        $order instanceof Order && resolve(SubscriptionActions::class)->closeForOrder($order);
     }
 }

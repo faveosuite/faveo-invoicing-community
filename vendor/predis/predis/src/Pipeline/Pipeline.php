@@ -12,7 +12,6 @@
 
 namespace Predis\Pipeline;
 
-use Exception;
 use InvalidArgumentException;
 use Predis\ClientContextInterface;
 use Predis\ClientException;
@@ -68,6 +67,40 @@ class Pipeline implements ClientContextInterface
         $this->recordCommand($command);
 
         return $this;
+    }
+
+    /**
+     * Reads entries from one or multiple streams.
+     *
+     * @deprecated Use xread_v4() instead. Public API will be changed in the next major version.
+     *
+     * @param  int|null   $count   Maximum number of entries per stream
+     * @param  int|null   $block   Milliseconds to block waiting for new entries
+     * @param  array|null $streams Stream keys to read from
+     * @param  string     ...$id   Last-seen ID per stream
+     * @return $this
+     */
+    public function xread($count = null, $block = null, ?array $streams = null, ...$id)
+    {
+        return $this->__call('xread', func_get_args());
+    }
+
+    /**
+     * Reads entries from one or multiple streams as part of a consumer group.
+     *
+     * @deprecated Use xreadgroup_claim() instead. Public API will be changed in the next major version.
+     *
+     * @param  string   $group      Consumer-group name
+     * @param  string   $consumer   Consumer name
+     * @param  int|null $count      Maximum number of entries per stream
+     * @param  int|null $blockMs    Milliseconds to block waiting for new entries
+     * @param  bool     $noAck      Do not add entries to the pending entries list
+     * @param  string   ...$keyOrId Stream keys followed by one ID per stream
+     * @return $this
+     */
+    public function xreadgroup($group, $consumer, $count = null, $blockMs = null, $noAck = false, ...$keyOrId)
+    {
+        return $this->__call('xreadgroup', func_get_args());
     }
 
     /**
@@ -274,7 +307,22 @@ class Pipeline implements ClientContextInterface
     public function flushPipeline($send = true)
     {
         if ($send && !$this->pipeline->isEmpty()) {
-            $responses = $this->executePipeline($this->getConnection(), $this->pipeline);
+            $connection = $this->getConnection();
+
+            try {
+                $responses = $this->executePipeline($connection, $this->pipeline);
+            } catch (Throwable $exception) {
+                $this->pipeline = new SplQueue();
+
+                try {
+                    if ($connection->isConnected()) {
+                        $connection->disconnect();
+                    }
+                } finally {
+                    throw $exception;
+                }
+            }
+
             $this->responses = array_merge($this->responses, $responses);
         } else {
             $this->pipeline = new SplQueue();
@@ -305,7 +353,7 @@ class Pipeline implements ClientContextInterface
      * @param mixed $callable Optional callback for execution.
      *
      * @return array
-     * @throws Exception
+     * @throws Throwable
      * @throws InvalidArgumentException
      */
     public function execute($callable = null)
@@ -314,7 +362,6 @@ class Pipeline implements ClientContextInterface
             throw new InvalidArgumentException('The argument must be a callable object.');
         }
 
-        $exception = null;
         $this->setRunning(true);
 
         try {
@@ -323,14 +370,12 @@ class Pipeline implements ClientContextInterface
             }
 
             $this->flushPipeline();
-        } catch (Exception $exception) {
-            // NOOP
-        }
+        } catch (Throwable $exception) {
+            $this->pipeline = new SplQueue();
 
-        $this->setRunning(false);
-
-        if ($exception) {
             throw $exception;
+        } finally {
+            $this->setRunning(false);
         }
 
         return $this->responses;
