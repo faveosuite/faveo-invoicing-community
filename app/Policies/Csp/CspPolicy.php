@@ -110,6 +110,7 @@ class CspPolicy implements Preset
                 'googleads.g.doubleclick.net',
                 '*.google-analytics.com',
                 'gravatar.com',             // Pulse dashboard
+                'www.gravatar.com',         // profile pictures of users without a photo
                 '*.tile.openstreetmap.org', // Leaflet map
                 'unpkg.com',                // Leaflet map pins
                 'www.faveohelpdesk.com',    // older product descriptions
