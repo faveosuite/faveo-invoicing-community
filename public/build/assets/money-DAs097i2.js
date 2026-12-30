@@ -1,0 +1,1 @@
+function e(e,t,n){let r=Number.parseFloat(e)||0;if(t)try{return new Intl.NumberFormat(n,{style:`currency`,currency:t}).format(r)}catch{}return`${t??``} ${r.toFixed(2)}`.trim()}export{e as t};
