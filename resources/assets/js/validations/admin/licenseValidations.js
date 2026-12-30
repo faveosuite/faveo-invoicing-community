@@ -2,14 +2,15 @@ import * as yup from 'yup'
 
 export const licenseSchema = yup.object({
     product:              yup.string().required(() => __('validation.license.product.required')),
-    client:               yup.string().nullable(),
-    license_code:         yup.string().required(() => __('validation.license.license_code.required')),
+    license_limit:        yup.string().when('has_limit', ([hasLimit], schema) => hasLimit
+        ? schema.nullable().test('limit', () => __('validation.license.license_limit.required'), value => Number(value) >= 1)
+        : schema.nullable()),
     // The three expiry dates are optional: empty means it never expires (lifetime licenses).
 })
 
 // IPv4 (octet-bounded) or IPv6 (loose, backend does the strict check via Laravel's `ip` rule)
 const OCTET = /(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)/.source
-const IPV4_REGEX = new RegExp(`^(?:${OCTET}\\.){3}${OCTET}$`)
+const IPV4_REGEX = new RegExp(String.raw`^(?:${OCTET}\.){3}${OCTET}$`)
 const IPV6_REGEX = /^(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$/
 const isIpAddress = value => !value || IPV4_REGEX.test(value) || IPV6_REGEX.test(value)
 

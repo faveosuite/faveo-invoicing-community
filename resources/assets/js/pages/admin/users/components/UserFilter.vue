@@ -256,10 +256,10 @@ function apply() {
     const params = {}
     Object.entries(form).forEach(([k, v]) => {
         if (v !== '' && v !== null) {
-            if (typeof v !== 'object') {
-                params[k] = v
-            } else {
+            if (typeof v === 'object') {
                 params[k] = k === 'country' ? v.code : v.id
+            } else {
+                params[k] = v
             }
         }
     })

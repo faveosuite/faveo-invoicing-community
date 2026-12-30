@@ -4,15 +4,18 @@ namespace Tests\Unit\Backend\Http\Controllers\Common;
 
 use App\ApiKey;
 use App\Http\Controllers\Common\SettingsController;
+use App\Model\Common\CommonSettings;
+use App\Model\Common\Setting;
 use App\Model\Common\StatusSetting;
+use App\Model\Mailjob\Condition;
 use App\Model\Payment\Currency;
 use App\Model\Payment\Plan;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
+use App\Payment_log;
 use App\User;
 use Illuminate\Http\Request;
-use Mockery;
-use Spatie\Html\Html;
+use Illuminate\Support\Facades\Http;
 use Tests\DBTestCase;
 
 class SettingsControllerTest extends DBTestCase
@@ -22,9 +25,6 @@ class SettingsControllerTest extends DBTestCase
         parent::setUp();
         $this->classObject = new SettingsController;
         $this->request = resolve(Request::class);
-        $this->html = Mockery::mock(Html::class, [$this->request])->makePartial();
-        $this->html->shouldReceive('token')->andReturn('mocked-token');
-        $this->app->instance(Html::class, $this->html);
     }
 
     public function test_validation_when_company_not_given(): void
@@ -108,8 +108,8 @@ class SettingsControllerTest extends DBTestCase
         $user = User::factory()->create(['role' => 'admin']);
         $this->actingAs($user);
         $this->withoutMiddleware();
-        \Illuminate\Support\Facades\Http::fake([
-            'emailverifier.reoon.com/*' => \Illuminate\Support\Facades\Http::response(['status' => 'error'], 200),
+        Http::fake([
+            'emailverifier.reoon.com/*' => Http::response(['status' => 'error'], 200),
         ]);
         $response = $this->postJson('email-settings-save', ['apikey' => 'dummy_api_key']);
         $response->assertJson(['success' => false]);
@@ -150,31 +150,15 @@ class SettingsControllerTest extends DBTestCase
         ]);
     }
 
-    public function test_free_trial_status_updating(): void
-    {
-        $user = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($user);
-        $this->withoutMiddleware();
-        $status = 1;
-        $product = Product::factory()->create([]);
-        $plan = Plan::factory()->create();
-        $cloud = CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => 12345]);
-        $response = $this->post('update-trial-status', ['id' => $cloud->id, 'status' => $status]);
-        $content = $response->json();
-        $this->assertEquals(expected: true, actual: $content['success']);
-        $cloud1 = CloudProducts::where('id', $cloud->id)->first();
-        $this->assertEquals(1, $cloud1->trial_status);
-    }
-
     public function test_free_product_receiving(): void
     {
         $user = User::factory()->create(['role' => 'admin']);
         $this->actingAs($user);
         $this->withoutMiddleware();
         $product = Product::factory()->create(['name' => 'good', 'hidden' => 0]);
-        $plan = Plan::factory()->create();
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id, 'cloud_product_key' => 12345, 'trial_status' => 1]);
-        $response = $this->getJson('store/cloud-products');
+        Plan::factory()->create(['product' => $product->id, 'is_trial' => true, 'status' => 1, 'days' => 14]);
+        CloudProducts::create(['cloud_product' => $product->id, 'cloud_product_key' => 12345]);
+        $response = $this->getJson('store/trial-products');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
         $response->assertJsonStructure(['data' => ['products']]);
@@ -193,40 +177,11 @@ class SettingsControllerTest extends DBTestCase
         $response->assertJson(['success' => true]);
     }
 
-    public function test_settings_template_get_returns_200(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $response = $this->getJson('/settings/template');
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-    }
-
-    public function test_settings_template_post_with_empty_mappings_returns_200(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        // postSettingsTemplate accepts any request (no validation) — empty mappings = 200
-        $response = $this->patchJson('/settings/template', ['mappings' => []]);
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-    }
-
-    public function test_get_error_settings_returns_200(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        \App\Model\Common\Setting::create(['company' => 'Test', 'website' => 'http://test.com']);
-        $response = $this->getJson('/settings/error');
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
-    }
-
     public function test_get_system_settings_returns_200(): void
     {
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
-        \App\Model\Common\Setting::create(['company' => 'Test', 'website' => 'http://test.com']);
+        Setting::create(['company' => 'Test', 'website' => 'http://test.com']);
         $response = $this->getJson('/settings/system-data');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
@@ -351,6 +306,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/module-settings');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('data', $data);
         $this->assertArrayHasKey('total', $data);
@@ -367,6 +323,7 @@ class SettingsControllerTest extends DBTestCase
         $this->withoutMiddleware();
         $response = $this->getJson('/module-settings?search-query=github');
         $response->assertStatus(200);
+
         $data = $response->json('data.data');
         foreach ($data as $item) {
             $this->assertStringContainsStringIgnoringCase('github', $item['name'].$item['description']);
@@ -380,6 +337,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/get-activity-api?limit=5');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('data', $data);
         $this->assertArrayHasKey('next_page_url', $data);
@@ -437,6 +395,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/get-payment-log-api?limit=5');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('data', $data);
     }
@@ -484,8 +443,8 @@ class SettingsControllerTest extends DBTestCase
         // A stray leading space in a name must not move it to the top of A→Z.
         $tag = 'srt'.uniqid();
         foreach ([' Zed', 'Abe'] as $first) {
-            $user = \App\User::factory()->create(['first_name' => $first, 'last_name' => $tag]);
-            \App\Payment_log::insert(['date' => now(), 'from' => $user->email, 'status' => 'success', 'payment_method' => '[]', 'order' => '', 'amount' => '₹1']);
+            $user = User::factory()->create(['first_name' => $first, 'last_name' => $tag]);
+            Payment_log::insert(['date' => now(), 'from' => $user->email, 'status' => 'success', 'payment_method' => '[]', 'order' => '', 'amount' => '₹1']);
         }
 
         $rows = $this->getJson('/get-payment-log-api?sort-field=user&sort-order=asc&search-query='.$tag)->assertOk()->json('data.data');
@@ -525,12 +484,15 @@ class SettingsControllerTest extends DBTestCase
     {
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
+        $before = \App\Model\Mailjob\Condition::where('job', 'expiryMail')->value('value');
         $response = $this->patchJson('/settings/cron-data', [
-            'tasks' => ['expiryMail' => ['active' => true, 'value' => 'daily']],
+            'tasks' => ['deleteLogs' => ['active' => true, 'value' => 'weekly'],
+                'expiryMail' => ['active' => true, 'value' => 'yearly']], // billing: set in Renewals & reminders, ignored here
         ]);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
-        $this->assertDatabaseHas('conditions', ['job' => 'expiryMail', 'active' => true]);
+        $this->assertDatabaseHas('conditions', ['job' => 'deleteLogs', 'active' => true, 'value' => 'weekly']);
+        $this->assertSame($before, \App\Model\Mailjob\Condition::where('job', 'expiryMail')->value('value'));
     }
 
     public function test_update_cron_days_persists_to_database(): void
@@ -538,12 +500,12 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
         $response = $this->patchJson('/settings/cron-days', [
-            'days' => ['expiryMail' => [7, 14], 'invoice' => 30],
+            'days' => ['deleteLogs' => 30, 'licenseVersionsCleanup' => 15], // clean-ups: billing days are saved on Renewals & reminders
         ]);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
-        $this->assertSame(30, \App\Model\Mailjob\Condition::dayCount('invoice'));
-        $this->assertSame([7, 14], \App\Model\Mailjob\Condition::dayList('expiryMail'));
+        $this->assertSame(30, Condition::dayCount('deleteLogs'));
+        $this->assertSame(15, Condition::dayCount('licenseVersionsCleanup'));
     }
 
     public function test_update_pipedrive_settings_with_invalid_token(): void
@@ -559,19 +521,6 @@ class SettingsControllerTest extends DBTestCase
         $this->assertArrayHasKey('success', $response->json());
     }
 
-    public function test_post_settings_error_updates_setting(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $response = $this->patchJson('/settings/error', [
-            'error_log' => 1,
-        ]);
-        $this->assertContains($response->status(), [200, 422]);
-        if ($response->status() === 200) {
-            $response->assertJson(['success' => true]);
-        }
-    }
-
     public function test_debug_settings_returns_boolean_fields(): void
     {
         $this->getLoggedInUser('admin');
@@ -579,6 +528,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/debugg');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('debug', $data);
         $this->assertArrayHasKey('pulse_enabled', $data);
@@ -600,7 +550,7 @@ class SettingsControllerTest extends DBTestCase
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
         // Verify actual DB update
-        $debugSetting = \App\Model\Common\CommonSettings::where('option_name', 'debugging')
+        $debugSetting = CommonSettings::where('option_name', 'debugging')
             ->where('optional_field', 'app_debug')->value('option_value');
         $this->assertSame('0', $debugSetting);
     }
@@ -619,7 +569,7 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
         // Create a payment log to delete
-        $log = \App\Payment_log::create([
+        $log = Payment_log::create([
             'date' => now()->toDateString(),
             'subject' => 'Test delete',
             'body' => 'test body',
@@ -638,6 +588,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/settings/email-validation-logs?limit=5');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('data', $data);
         $this->assertArrayHasKey('total', $data);
@@ -711,12 +662,11 @@ class SettingsControllerTest extends DBTestCase
             'time_format' => 'H:i',
             'language' => 'en',
             'default_currency' => 'USD',
-            'autorenewal_status' => 1,
         ]);
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
         // Verify DB update
-        $this->assertDatabaseHas('settings', ['timezone_id' => 1, 'date_format' => 'd-m-Y', 'default_currency' => 'USD', 'autorenewal_status' => 1]);
+        $this->assertDatabaseHas('settings', ['timezone_id' => 1, 'date_format' => 'd-m-Y', 'default_currency' => 'USD']);
     }
 
     public function test_update_datetime_settings_rejects_disabled_default_currency(): void
@@ -765,13 +715,14 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/settings/cron-data');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         // Assert actual fields in response
         $this->assertArrayHasKey('tasks', $data);
         $this->assertArrayHasKey('cron_path', $data);
         $this->assertArrayHasKey('exec_enabled', $data);
-        $this->assertArrayHasKey('expiryMail', $data['tasks']);
-        $this->assertArrayHasKey('days', $data['tasks']['expiryMail']);
+        $this->assertArrayHasKey('deleteLogs', $data['tasks']);
+        $this->assertArrayHasKey('days', $data['tasks']['deleteLogs']);
     }
 
     public function test_get_system_settings_returns_full_structure(): void
@@ -781,6 +732,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/settings/system-data');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('settings', $data);
         $this->assertArrayHasKey('countries', $data);
@@ -862,6 +814,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/settings/index-data');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('is_debug_mode', $data);
         $this->assertArrayHasKey('is_pulse_enabled', $data);
@@ -879,8 +832,8 @@ class SettingsControllerTest extends DBTestCase
         $this->withoutMiddleware();
 
         // Fake the reoon API to return success
-        \Illuminate\Support\Facades\Http::fake([
-            'emailverifier.reoon.com/*' => \Illuminate\Support\Facades\Http::response(
+        Http::fake([
+            'emailverifier.reoon.com/*' => Http::response(
                 ['status' => 'success', 'credits_available' => 100],
                 200
             ),
@@ -903,8 +856,8 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
 
-        \Illuminate\Support\Facades\Http::fake([
-            'emailverifier.reoon.com/*' => \Illuminate\Support\Facades\Http::response(
+        Http::fake([
+            'emailverifier.reoon.com/*' => Http::response(
                 ['status' => 'success'],
                 200
             ),
@@ -930,8 +883,8 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
 
-        \Illuminate\Support\Facades\Http::fake([
-            'rest.nexmo.com/*' => \Illuminate\Support\Facades\Http::response(['message' => 'Unauthorized'], 401),
+        Http::fake([
+            'rest.nexmo.com/*' => Http::response(['message' => 'Unauthorized'], 401),
         ]);
 
         $response = $this->postJson('/mobile-settings-save', [
@@ -949,8 +902,8 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
 
-        \Illuminate\Support\Facades\Http::fake([
-            'rest.nexmo.com/*' => \Illuminate\Support\Facades\Http::response(
+        Http::fake([
+            'rest.nexmo.com/*' => Http::response(
                 ['value' => 10.5, 'autoReload' => false],
                 200
             ),
@@ -972,8 +925,8 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
 
-        \Illuminate\Support\Facades\Http::fake([
-            'phonevalidation.abstractapi.com/*' => \Illuminate\Support\Facades\Http::response(
+        Http::fake([
+            'phonevalidation.abstractapi.com/*' => Http::response(
                 ['error' => ['message' => 'Invalid key']],
                 401
             ),
@@ -993,8 +946,8 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
 
-        \Illuminate\Support\Facades\Http::fake([
-            'phonevalidation.abstractapi.com/*' => \Illuminate\Support\Facades\Http::response(
+        Http::fake([
+            'phonevalidation.abstractapi.com/*' => Http::response(
                 ['valid' => true, 'phone' => '+14155552671'],
                 200
             ),
@@ -1034,6 +987,7 @@ class SettingsControllerTest extends DBTestCase
         // but calling with date_from and date_till directly covers all branches
         $response = $this->getJson('/get-payment-log-api?date_from=2024-01-01&date_till=2025-12-31');
         $response->assertStatus(200);
+
         $data = $response->json('data.data');
         $this->assertIsArray($data);
     }
@@ -1047,8 +1001,8 @@ class SettingsControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
 
-        \Illuminate\Support\Facades\Http::fake([
-            'emailverifier.reoon.com/*' => \Illuminate\Support\Facades\Http::response(
+        Http::fake([
+            'emailverifier.reoon.com/*' => Http::response(
                 ['status' => 'success'],
                 200
             ),
@@ -1067,25 +1021,6 @@ class SettingsControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // postSettingsError – successful update path
-    // =========================================================================
-
-    public function test_post_settings_error_with_valid_data_succeeds(): void
-    {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-        $response = $this->patchJson('/settings/error', [
-            'error_log' => 0,
-            'error_email' => 'errors@example.com',
-        ]);
-        $this->assertContains($response->status(), [200, 422]);
-        if ($response->status() === 200) {
-            $response->assertJson(['success' => true]);
-            $this->assertDatabaseHas('settings', ['error_log' => 0]);
-        }
-    }
-
-    // =========================================================================
     // getPipedriveSettings – covers response data structure
     // =========================================================================
 
@@ -1096,6 +1031,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/settings/pipedrive');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertIsArray($data);
     }
@@ -1111,6 +1047,7 @@ class SettingsControllerTest extends DBTestCase
         $response = $this->getJson('/settings/cloud-details');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+
         $data = $response->json('data');
         $this->assertArrayHasKey('products', $data);
         $this->assertArrayHasKey('countries', $data);
@@ -1166,5 +1103,20 @@ class SettingsControllerTest extends DBTestCase
         ]);
 
         $this->assertContains($response->status(), [200, 302, 400, 412, 500]);
+    }
+
+    public function test_the_inactive_days_are_saved_and_used_at_once(): void
+    {
+        $this->getLoggedInUser('admin');
+        $this->withoutMiddleware();
+        \App\License\Models\Installation::activeSince(); // cached
+        $save = fn (mixed $days) => $this->patchJson('/settings/datetime-data', [
+            'timezone_id' => 1, 'date_format' => 'd-m-Y', 'time_format' => 'H:i', 'language' => 'en', 'default_currency' => 'USD', 'installation_inactive_days' => $days,
+        ]);
+
+        $save(1)->assertStatus(412); // installations check in about once a day
+        $save(20)->assertOk();
+
+        $this->assertSame(20, (int) round(\App\License\Models\Installation::activeSince()->diffInDays(now())));
     }
 }

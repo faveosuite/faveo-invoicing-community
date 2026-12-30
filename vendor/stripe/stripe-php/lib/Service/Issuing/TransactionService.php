@@ -16,15 +16,20 @@ class TransactionService extends \Stripe\Service\AbstractService
      * sorted in descending order by creation date, with the most recently created
      * object appearing first.
      *
-     * @param null|array{card?: string, cardholder?: string, created?: array|int, ending_before?: string, expand?: string[], limit?: int, starting_after?: string, type?: string} $params
+     * @param null|array{card?: string, cardholder?: string, created?: array{gt?: int, gte?: int, lt?: int, lte?: int}|int, ending_before?: string, expand?: string[], limit?: int, starting_after?: string, type?: string} $params
      * @param null|RequestOptionsArray|\Stripe\Util\RequestOptions $opts
      *
      * @return \Stripe\Collection<\Stripe\Issuing\Transaction>
      *
      * @throws \Stripe\Exception\ApiErrorException if the request fails
      */
-    public function all($params = null, $opts = null)
-    {
+    public function all(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = \Stripe\Util\RequestOptions::protect($opts);
+
         return $this->requestCollection('get', '/v1/issuing/transactions', $params, $opts);
     }
 
@@ -39,8 +44,14 @@ class TransactionService extends \Stripe\Service\AbstractService
      *
      * @throws \Stripe\Exception\ApiErrorException if the request fails
      */
-    public function retrieve($id, $params = null, $opts = null)
-    {
+    public function retrieve(
+        $id,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = \Stripe\Util\RequestOptions::protect($opts);
+
         return $this->request('get', $this->buildPath('/v1/issuing/transactions/%s', $id), $params, $opts);
     }
 
@@ -57,8 +68,14 @@ class TransactionService extends \Stripe\Service\AbstractService
      *
      * @throws \Stripe\Exception\ApiErrorException if the request fails
      */
-    public function update($id, $params = null, $opts = null)
-    {
+    public function update(
+        $id,
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = \Stripe\Util\RequestOptions::protect($opts);
+
         return $this->request('post', $this->buildPath('/v1/issuing/transactions/%s', $id), $params, $opts);
     }
 }

@@ -3,8 +3,13 @@
 namespace App\Console;
 
 use App\BillingLog\Console\Commands\DeleteLogs;
-use App\Console\Commands\AutorenewalExpirymail;
+use App\Console\Commands\BillingDispatchEvents;
+use App\Console\Commands\BillingMoveLegacy;
+use App\Console\Commands\BillingNotCharged;
+use App\Console\Commands\BillingReconcile;
+use App\Console\Commands\BillingRun;
 use App\Console\Commands\CleanupActivityLogs;
+use App\Console\Commands\CleanupReleaseFiles;
 use App\Console\Commands\CleanupMsg91Reports;
 use App\Console\Commands\DropTables;
 use App\Console\Commands\ExpiryCron;
@@ -17,15 +22,20 @@ use App\Console\Commands\Inspire;
 use App\Console\Commands\Install;
 use App\Console\Commands\InstallDB;
 use App\Console\Commands\invoiceDeletion;
+use App\Console\Commands\InvoiceReminders;
 use App\Console\Commands\moveImages;
+use App\Console\Commands\PaymentsHealthSummary;
+use App\Console\Commands\RefreshOrderFeatures;
 use App\Console\Commands\PostExpiryCron;
-use App\Console\Commands\RenewalCron;
+use App\Console\Commands\ReconcilePayments;
 use App\Console\Commands\ReoonLogsDeletion;
-use App\Console\Commands\SendCloudInstanceEmails;
+use App\Console\Commands\ReplayGatewayEvents;
+use App\Console\Commands\SendCloudEvents;
 use App\Console\Commands\SetupTestEnv;
 use App\Console\Commands\SuggestOrganizations;
 use App\Console\Commands\SyncDatabaseToLatestVersion;
 use App\Jobs\DeleteExpiredCloudInstances;
+use App\Console\Commands\UpdateGeoDatabase;
 use App\Model\Mailjob\Condition;
 use File;
 use Illuminate\Console\Scheduling\Schedule;
@@ -37,15 +47,24 @@ class Kernel extends ConsoleKernel
 {
     /** @var array<mixed> */
     protected $commands = [
+        UpdateGeoDatabase::class,
         Inspire::class,
+        ReplayGatewayEvents::class,
+        ReconcilePayments::class,
+        BillingDispatchEvents::class,
+        BillingReconcile::class,
+        BillingRun::class,
+        BillingNotCharged::class,
+        BillingMoveLegacy::class,
+        PaymentsHealthSummary::class,
+        RefreshOrderFeatures::class,
+        InvoiceReminders::class,
         Install::class,
         DropTables::class,
         InstallDB::class,
         ExpiryCron::class,
         SetupTestEnv::class,
         SyncDatabaseToLatestVersion::class,
-        RenewalCron::class,
-        AutorenewalExpirymail::class,
         PostExpiryCron::class,
         moveImages::class,
         invoiceDeletion::class,
@@ -55,23 +74,36 @@ class Kernel extends ConsoleKernel
         FailedMessageDelivery::class,
         GenerateSeoFiles::class,
         CleanupActivityLogs::class,
-        SendCloudInstanceEmails::class,
         SuggestOrganizations::class,
         HelpdeskWebhooksDeliver::class,
         HelpdeskSubscriptionExpiryEvents::class,
         HelpdeskPrune::class,
+        CleanupReleaseFiles::class,
+        SendCloudEvents::class,
     ];
 
     #[Override]
     protected function schedule(Schedule $schedule): void
     {
-        // Overlapping runs created two Stripe subscriptions for one renewal.
-        $schedule->command('renewal:cron')->everyFiveMinutes()->withoutOverlapping(60)->onOneServer();
+        // Checkout payments left unfinished (closed tab, missed webhook) are re-checked with the gateway.
+        $schedule->command('payments:reconcile')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
+        $schedule->command('payments:health')->dailyAt('06:00')->onOneServer();
+        // Billing outbox: deliver recorded events (emails, license sync, alerts) each minute.
+        $schedule->command('billing:dispatch-events')->everyMinute()->withoutOverlapping(10)->onOneServer();
+        $schedule->command('billing:reconcile')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+        // Hourly so a gateway's lead time (Razorpay debits after a 36 h notice) is never missed by a day; repeats do nothing new.
+        $schedule->command('billing:run')->hourly()->withoutOverlapping(55)->onOneServer();
+        $schedule->command('payments:replay --failed')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer();
         $schedule->command('app:failed-message-delivery')->hourly();
         $schedule->command('seo:generate-files')->hourly();
+        // A no-op until a MaxMind key is saved (Settings → Third-Party Integrations → Geolocation)
+        $schedule->command('geo:update-database')->weekly()->onOneServer();
 
-        // Background: each domain check can take up to 10s and must not hold up the tasks after it.
-        $schedule->command('cloud:send-instance-emails')->everyFiveMinutes()->withoutOverlapping(60)->runInBackground();
+        // Faveo Cloud outbox: send what's due each minute; once a day resend every cloud license.
+        $schedule->command('cloud:events')->everyMinute()->withoutOverlapping(10)->onOneServer()->runInBackground();
+        $schedule->command('cloud:events --reconcile')->dailyAt('02:30')->onOneServer();
+        // The order list's feature filter: catches what changes with time alone (an admin change running out).
+        $schedule->command('orders:refresh-features')->dailyAt('03:00')->withoutOverlapping(120)->onOneServer();
 
         // Helpdesk integration: webhook retries, expiry events, housekeeping.
         $schedule->command('helpdesk:webhooks-deliver')->everyMinute()->withoutOverlapping(10)->onOneServer();
@@ -98,7 +130,8 @@ class Kernel extends ConsoleKernel
                 continue;
             }
 
-            $this->getCondition($event, $task->frequency());
+            // Billing tasks (reminders, deleting what ended) look for what falls on one exact day: always daily.
+            $this->getCondition($event, in_array($task->job, Condition::BILLING_JOBS, true) ? ['condition' => 'daily', 'at' => ''] : $task->frequency());
 
             if ($task->is_background) {
                 $event->runInBackground();

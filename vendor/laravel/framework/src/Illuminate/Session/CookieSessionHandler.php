@@ -4,8 +4,12 @@ namespace Illuminate\Session;
 
 use Illuminate\Contracts\Cookie\QueueingFactory as CookieJar;
 use Illuminate\Support\InteractsWithTime;
+use RuntimeException;
 use SessionHandlerInterface;
 use Symfony\Component\HttpFoundation\Request;
+
+use function is_array;
+use function is_null;
 
 class CookieSessionHandler implements SessionHandlerInterface
 {
@@ -26,37 +30,21 @@ class CookieSessionHandler implements SessionHandlerInterface
     protected $request;
 
     /**
-     * The number of minutes the session should be valid.
-     *
-     * @var int
-     */
-    protected $minutes;
-
-    /**
-     * Indicates whether the session should be expired when the browser closes.
-     *
-     * @var bool
-     */
-    protected $expireOnClose;
-
-    /**
      * Create a new cookie driven handler instance.
      *
-     * @param  \Illuminate\Contracts\Cookie\QueueingFactory  $cookie
-     * @param  int  $minutes
-     * @param  bool  $expireOnClose
+     * @param  int  $minutes  The number of minutes the session should be valid.
+     * @param  bool  $expireOnClose  Indicates whether the session should be expired when the browser closes.
      */
-    public function __construct(CookieJar $cookie, $minutes, $expireOnClose = false)
-    {
+    public function __construct(
+        CookieJar $cookie,
+        protected $minutes,
+        protected $expireOnClose = false,
+    ) {
         $this->cookie = $cookie;
-        $this->minutes = $minutes;
-        $this->expireOnClose = $expireOnClose;
     }
 
     /**
      * {@inheritdoc}
-     *
-     * @return bool
      */
     public function open($savePath, $sessionName): bool
     {
@@ -65,8 +53,6 @@ class CookieSessionHandler implements SessionHandlerInterface
 
     /**
      * {@inheritdoc}
-     *
-     * @return bool
      */
     public function close(): bool
     {
@@ -75,8 +61,22 @@ class CookieSessionHandler implements SessionHandlerInterface
 
     /**
      * {@inheritdoc}
-     *
-     * @return string|false
+     */
+    public function create_sid(): string
+    {
+        return session_create_id() ?: throw new RuntimeException('Unable to create a session ID.');
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function validateId($id): bool
+    {
+        return $this->request->cookies->has($id);
+    }
+
+    /**
+     * {@inheritdoc}
      */
     public function read($sessionId): string|false
     {
@@ -92,8 +92,6 @@ class CookieSessionHandler implements SessionHandlerInterface
 
     /**
      * {@inheritdoc}
-     *
-     * @return bool
      */
     public function write($sessionId, $data): bool
     {
@@ -107,8 +105,6 @@ class CookieSessionHandler implements SessionHandlerInterface
 
     /**
      * {@inheritdoc}
-     *
-     * @return bool
      */
     public function destroy($sessionId): bool
     {
@@ -119,8 +115,6 @@ class CookieSessionHandler implements SessionHandlerInterface
 
     /**
      * {@inheritdoc}
-     *
-     * @return int
      */
     public function gc($lifetime): int
     {
@@ -130,7 +124,6 @@ class CookieSessionHandler implements SessionHandlerInterface
     /**
      * Set the request instance.
      *
-     * @param  \Symfony\Component\HttpFoundation\Request  $request
      * @return void
      */
     public function setRequest(Request $request)

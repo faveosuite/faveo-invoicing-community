@@ -33,11 +33,7 @@ class HelpdeskContextController extends Controller
     public function __construct(
         private readonly CustomerContextService $context,
         private readonly HelpdeskSearch $searcher,
-    ) {
-        // The signed PDF link is opened by the agent's browser without a login.
-        $this->middleware('auth')->except('signedPdf');
-        $this->middleware('admin')->except('signedPdf');
-    }
+    ) {}
 
     /**
      * GET helpdesk/customer-context?email=|mobile=|client_id=

@@ -1,0 +1,1 @@
+import{mt as e,t}from"./vue.esm-bundler-6bLuFpa-.js";t();var n=e(``),r=e(`success`),i=e(!1),a=null;function o(){return{message:n,type:r,visible:i,notify:function(e,t=`success`,o=7e3){n.value=e,r.value=t,i.value=!0,clearTimeout(a),a=setTimeout(()=>{i.value=!1},o)},dismiss:function(){clearTimeout(a),i.value=!1}}}export{o as t};

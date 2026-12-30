@@ -18,6 +18,7 @@ use App\Model\Order\OrderInvoiceRelation;
 use App\Model\Order\Payment;
 use App\Model\Organization\Organization;
 use App\Model\Product\Subscription;
+use App\Services\AccountEmails;
 use App\Traits\SystemActivityLogsTrait;
 use DB;
 use Gravatar;
@@ -82,10 +83,12 @@ use Spatie\Activitylog\Models\Activity;
  * @property int $email_verified
  * @property string|null $position
  * @property string|null $skype
+ * @property string|null $microsoft_teams_id
  * @property User|null $manager
  * @property string|null $currency_symbol
  * @property string|null $account_manager
  * @property string|null $referrer
+ * @property array<string, string>|null $signup_source
  * @property string|null $google2fa_secret
  * @property string|null $google2fa_activation_date
  * @property int $is_2fa_enabled
@@ -99,7 +102,6 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read User|null $accountManager
  * @property-read Collection<int, Activity> $activitiesAsSubject
  * @property-read int|null $activities_as_subject_count
- * @property-read Collection<int, Auto_renewal> $auto_renewal
  * @property-read int|null $auto_renewal_count
  * @property-read Collection<int, Client> $clients
  * @property-read int|null $clients_count
@@ -223,7 +225,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'state', 'town', 'mobile', 'mobile_country_iso',
         'email', 'password', 'profile_pic',
         'address', 'country', 'currency', 'currency_symbol', 'timezone_id', 'mobile_code', 'bussiness',
-        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'skype', 'currency_symbol', 'referrer', 'google2fa_secret', 'is_2fa_enabled', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
+        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'skype', 'microsoft_teams_id', 'currency_symbol', 'referrer', 'signup_source', 'google2fa_secret', 'is_2fa_enabled', 'google2fa_activation_date', 'backup_code', 'code_usage_count', 'gstin', 'language'];
 
     protected string $logName = 'user';
 
@@ -236,7 +238,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
         'state', 'town', 'mobile', 'mobile_country_iso',
         'email', 'role', 'active', 'profile_pic',
         'address', 'country', 'currency', 'timezone_id', 'mobile_code', 'bussiness',
-        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'google2fa_activation_date', 'code_usage_count', 'gstin', 'language'];
+        'company_type', 'company_size', 'ip', 'mobile_verified', 'email_verified', 'position', 'skype', 'microsoft_teams_id', 'google2fa_activation_date', 'code_usage_count', 'gstin', 'language'];
 
     /**
      * @var array<mixed>
@@ -264,6 +266,8 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
             ->withPivot(['role', 'is_primary', 'added_by'])
             ->withTimestamps();
     }
+
+    protected $casts = ['signup_source' => 'array'];
 
     /**
      * @return HasMany<Order, $this>
@@ -323,14 +327,6 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
     }
 
     /**
-     * @return HasMany<Auto_renewal, $this>
-     */
-    public function auto_renewal(): HasMany
-    {
-        return $this->hasMany(Auto_renewal::class, 'user_id');
-    }
-
-    /**
      * @return HasMany<ExportDetail, $this>
      */
     public function export_details(): HasMany
@@ -363,7 +359,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
             $email = (string) ($this->attributes['email'] ?? '');
 
             // Same rule Gravatar::get() validates with, so it can never throw here.
-            $valid = Validator::make(['email' => $email], ['email' => 'required|email'])->passes();
+            $valid = Validator::make(['email' => $email], ['email' => ['required', 'email']])->passes();
 
             return Gravatar::get($valid ? $email : 'unknown@example.com');
         });
@@ -452,18 +448,36 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
             ->value('id');
     }
 
+    /**
+     * A client with no billing details yet (sign-up doesn't ask for them): after
+     * login they're sent to /account-setup first. Invoices print these details.
+     */
+    public function needsAccountSetup(): bool
+    {
+        return $this->role === 'user'
+            && (trim((string) $this->company) === '' || trim((string) $this->address) === '');
+    }
+
+    #[Override]
+    protected static function booted(): void
+    {
+        static::updated(AccountEmails::changed(...));
+    }
+
     #[Override]
     public function save(array $options = []): bool
     {
         $changed = $this->isDirty() ? $this->getDirty() : false;
         $result = parent::save($options);
         $role = $this->role;
-        if ($changed && $role == 'user' && emailSendingStatus()) {
+        // A changed manager only: a new account gets the welcome email instead.
+        if ($changed && $role == 'user' && ! $this->wasRecentlyCreated) {
             if (checkArray('manager', $changed) && $this->manager) {
-                NotifyManagerChange::dispatch([$this->id], 'manager', (int) $this->getRawOriginal('manager'));
+                dispatch(new NotifyManagerChange([$this->id], 'manager', (int) $this->getRawOriginal('manager')));
             }
+
             if (checkArray('account_manager', $changed) && $this->account_manager) {
-                NotifyManagerChange::dispatch([$this->id], 'account_manager', (int) $this->getRawOriginal('account_manager'));
+                dispatch(new NotifyManagerChange([$this->id], 'account_manager', (int) $this->getRawOriginal('account_manager')));
             }
         }
 
@@ -512,6 +526,7 @@ class User extends Model implements AuthenticatableContract, CanResetPasswordCon
                 },
             ],
             'skype' => ['Skype', fn ($value) => $value],
+            'microsoft_teams_id' => ['Microsoft Teams ID', fn ($value) => $value],
             'google2fa_activation_date' => ['2FA activation date', fn ($value) => Date::parse($value)->toDateTimeString()],
             'code_usage_count' => ['Code usage count', fn ($value) => $value],
             'language' => ['Language', fn ($value) => $value],

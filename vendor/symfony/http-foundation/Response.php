@@ -105,13 +105,15 @@ class Response
         'etag' => true,
     ];
 
-    public ResponseHeaderBag $headers;
+    public ResponseHeaderBag $headers {
+        set {
+            if (!self::$writingHeaders) {
+                trigger_deprecation('symfony/http-foundation', '8.1', 'Directly setting property "headers" of "%s" is deprecated; pass the header bag as a constructor argument instead.', static::class);
+            }
 
-    protected string $content;
-    protected string $version;
-    protected int $statusCode;
-    protected string $statusText;
-    protected ?string $charset = null;
+            $this->headers = $value;
+        }
+    }
 
     /**
      * Status codes translation table.
@@ -189,19 +191,30 @@ class Response
         511 => 'Network Authentication Required',                             // RFC6585
     ];
 
+    protected string $content;
+    protected string $version;
+    protected int $statusCode;
+    protected string $statusText;
+    protected ?string $charset = null;
+
     /**
      * Tracks headers already sent in informational responses.
      */
     private array $sentHeaders;
+
+    private static bool $writingHeaders = false;
 
     /**
      * @param int $status The HTTP status code (200 "OK" by default)
      *
      * @throws \InvalidArgumentException When the HTTP status code is not valid
      */
-    public function __construct(?string $content = '', int $status = 200, array $headers = [])
+    public function __construct(?string $content = '', int $status = 200, array|ResponseHeaderBag $headers = [])
     {
-        $this->headers = new ResponseHeaderBag($headers);
+        $headers = $headers instanceof ResponseHeaderBag ? $headers : new ResponseHeaderBag($headers);
+        self::$writingHeaders = true;
+        $this->headers = $headers;
+        self::$writingHeaders = false;
         $this->setContent($content);
         $this->setStatusCode($status);
         $this->setProtocolVersion('1.0');
@@ -229,7 +242,10 @@ class Response
      */
     public function __clone()
     {
-        $this->headers = clone $this->headers;
+        $headers = clone $this->headers;
+        self::$writingHeaders = true;
+        $this->headers = $headers;
+        self::$writingHeaders = false;
     }
 
     /**
@@ -319,8 +335,7 @@ class Response
         if (headers_sent()) {
             if (!\in_array(\PHP_SAPI, ['cli', 'phpdbg', 'embed'], true)) {
                 $statusCode ??= $this->statusCode;
-                trigger_deprecation('symfony/http-foundation', '7.4', 'Trying to use "%s::sendHeaders()" after headers have already been sent is deprecated and will throw a PHP warning in 8.0. Use a "StreamedResponse" instead.', static::class);
-                // header(\sprintf('HTTP/%s %s %s', $this->version, $statusCode, $this->statusText), true, $statusCode);
+                header(\sprintf('HTTP/%s %s %s', $this->version, $statusCode, $this->statusText), true, $statusCode);
             }
 
             return $this;
@@ -481,13 +496,7 @@ class Response
             throw new \InvalidArgumentException(\sprintf('The HTTP status code "%s" is not valid.', $code));
         }
 
-        if (null === $text) {
-            $this->statusText = self::$statusTexts[$code] ?? 'unknown status';
-
-            return $this;
-        }
-
-        $this->statusText = $text;
+        $this->statusText = $text ?? self::$statusTexts[$code] ?? 'unknown status';
 
         return $this;
     }
@@ -545,7 +554,7 @@ class Response
      */
     public function isCacheable(): bool
     {
-        if (!\in_array($this->statusCode, [200, 203, 300, 301, 302, 404, 410], true)) {
+        if (!\in_array($this->statusCode, [200, 203, 300, 301, 302, 308, 404, 410], true)) {
             return false;
         }
 
@@ -579,6 +588,27 @@ class Response
     public function isValidateable(): bool
     {
         return $this->headers->has('Last-Modified') || $this->headers->has('ETag');
+    }
+
+    /**
+     * Returns the cache directives addressed to one cache, as defined by RFC 9213.
+     *
+     * The cache identifying itself as the given target reads them instead of
+     * "Cache-Control", so it can be told to keep the response much longer than
+     * the browser is:
+     *
+     *     $response->setMaxAge(0)->setPrivate();
+     *     $response->cacheControl('CDN')->setMaxAge(3600);
+     *
+     * @param string $target The cache the directives are addressed to, e.g. "CDN"
+     *
+     * @throws \InvalidArgumentException When the target is not a valid token
+     *
+     * @final
+     */
+    public function cacheControl(string $target): TargetedCacheControl
+    {
+        return new TargetedCacheControl($this->headers, $target);
     }
 
     /**
@@ -697,7 +727,9 @@ class Response
             return (int) $age;
         }
 
-        return max(time() - (int) $this->getDate()->format('U'), 0);
+        $date = $this->getDate();
+
+        return max(time() - (\PHP_INT_SIZE >= 8 ? $date->getTimestamp() : (int) $date->format('U')), 0);
     }
 
     /**
@@ -726,7 +758,7 @@ class Response
             return $this->headers->getDate('Expires');
         } catch (\RuntimeException) {
             // according to RFC 2616 invalid date formats (e.g. "0" and "-1") must be treated as in the past
-            return \DateTimeImmutable::createFromFormat('U', time() - 172800);
+            return \DateTimeImmutable::createFromTimestamp(time() - 172800);
         }
     }
 
@@ -774,7 +806,8 @@ class Response
         }
 
         if (null !== $expires = $this->getExpires()) {
-            $maxAge = (int) $expires->format('U') - (int) $this->getDate()->format('U');
+            $date = $this->getDate();
+            $maxAge = \PHP_INT_SIZE >= 8 ? $expires->getTimestamp() - $date->getTimestamp() : (int) $expires->format('U') - (int) $date->format('U');
 
             return max($maxAge, 0);
         }

@@ -1,0 +1,81 @@
+name: Release bot PR
+
+# When api-docs labels its bot PR php-version-patch|minor|major: merges master into the PR,
+# runs .github/scripts/prepare_release.py (CHANGELOG + user agent), pushes "Release vX.Y.Z",
+# squash merges the PR and pushes the annotated tag X.Y.Z, which Packagist picks up.
+# Anything refused (conflicts, workflow changes from master, repeated or empty notes, an
+# existing tag, a refused merge) fails the run with the reason. Fix it, then retry by
+# removing the label and adding it again.
+# Two checkouts: master (release-tools), which the script always runs from, and the PR
+# branch (pr), which is only touched through git and the script's edits: nothing in it runs.
+# Uses pull_request, not pull_request_target (GitHub blocks it on public repos by default); the if: limits it to the bot's same-repo PRs.
+
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: release-php
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    if: >-
+      startsWith(github.event.label.name, 'php-version-') &&
+      github.event.pull_request.user.login == 'pipedrive-github-actions-bot[bot]' &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.base.ref == 'master' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash --noprofile --norc -euo pipefail {0}
+        working-directory: pr
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      TITLE: ${{ github.event.pull_request.title }}
+      LABEL: ${{ github.event.label.name }}
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - name: Check out master (release tools)
+        uses: actions/checkout@v4
+        with: { ref: master, path: release-tools, persist-credentials: false }
+      - name: Check out the PR branch
+        uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.ref }}", path: pr, fetch-depth: 0 }
+      - name: Check the PR head
+        run: '[ "$(git rev-parse HEAD)" = "$HEAD_SHA" ] || { echo "::error::$HEAD_REF moved after the label was added, re-label the PR"; exit 1; }'
+      - name: Merge master
+        run: git merge --no-ff --no-edit origin/master || { echo "::error::$HEAD_REF conflicts with master, merge it by hand, then re-label the PR"; exit 1; }
+      - name: Refuse workflow changes from master
+        run: git diff --quiet "$HEAD_SHA" HEAD -- .github/workflows || { echo "::error::Merging master brings .github/workflows changes, which GITHUB_TOKEN cannot push. Merge master into $HEAD_REF by hand, then re-label the PR"; exit 1; }
+      - name: Prepare the release
+        run: 'python3 "$GITHUB_WORKSPACE/release-tools/.github/scripts/prepare_release.py" "${LABEL#php-version-}"'
+      - name: Commit and push
+        run: git diff --quiet || git commit -qam "Release v$VERSION"; git push origin HEAD
+      - name: Squash merge
+        run: |
+          for _ in $(seq 20); do [ "$(gh pr view "$PR" --json headRefOid -q .headRefOid)" = "$(git rev-parse HEAD)" ] && break; sleep 3; done
+          gh pr merge "$PR" --squash --match-head-commit "$(git rev-parse HEAD)" --subject "Release v$VERSION" --body "$TITLE (#$PR)" \
+            || { echo "::error::GitHub refused to merge #$PR, nothing was tagged. Fix it, then re-label the PR"; exit 1; }
+      - name: Tag the squash commit
+        run: |
+          sha=$(gh pr view "$PR" --json mergeCommit -q .mergeCommit.oid)
+          git fetch -q origin master
+          git tag -a "$VERSION" -m "Release v$VERSION" "$sha"
+          git push origin "$VERSION"
+      - name: Summary
+        run: >-
+          echo "Released $VERSION from #$PR, tag https://github.com/$GH_REPO/releases/tag/$VERSION, Packagist https://packagist.org/packages/pipedrive/pipedrive" >> "$GITHUB_STEP_SUMMARY"

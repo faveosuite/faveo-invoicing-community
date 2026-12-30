@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Model\Common\Language;
 use App\Model\Common\Setting;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Validation\ValidationException;
 
 class LanguageController extends Controller
 {
@@ -17,7 +20,6 @@ class LanguageController extends Controller
         // getLanguageFile serves the public translation strings (window.translator)
         // consumed by every SPA page, including the guest login/register/verify
         // pages — so it must not require auth/admin.
-        $this->middleware(['auth', 'admin'], ['except' => ['getLanguageFile']]);
     }
 
     /**
@@ -26,14 +28,20 @@ class LanguageController extends Controller
      */
     public const ADMIN_ONLY_GROUPS = ['organizations', 'helpdesk', 'webhooks'];
 
-    public function getLanguageFile(): void
+    public function getLanguageFile(Request $request): Response
     {
         $languageArray = $this->translatorArray(auth()->user()?->role === 'admin');
 
-        header('Content-Type: text/javascript');
-        header('Cache-Control: no-store');
-        echo 'translator = '.json_encode($languageArray).';';
-        exit;
+        // Every page loads this large file: the browser keeps its copy and asks each time whether it
+        // changed (another language, an edited text), so an unchanged one costs an empty 304.
+        $script = 'translator = '.json_encode($languageArray).';';
+        $response = response($script, 200, ['Content-Type' => 'text/javascript', 'Cache-Control' => 'private, no-cache'])
+            ->setEtag(hash('sha256', $script));
+        // Apache's gzip adds "-gzip" to the tag it sends out, so the browser returns it that way.
+        $request->headers->set('If-None-Match', str_replace('-gzip"', '"', (string) $request->headers->get('If-None-Match')));
+        $response->isNotModified($request);
+
+        return $response;
     }
 
     /**
@@ -174,9 +182,9 @@ class LanguageController extends Controller
             $language->save();
 
             return successResponse(__('message.language_status_updated_successfully'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
-        } catch (\Illuminate\Validation\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             return errorResponse($exception->getMessage());
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -196,9 +204,9 @@ class LanguageController extends Controller
             $setting->save();
 
             return successResponse(__('message.language_set_as_default'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
-        } catch (\Illuminate\Validation\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             return errorResponse($exception->getMessage());
         } catch (Exception $exception) {
             \Logger::exception($exception);

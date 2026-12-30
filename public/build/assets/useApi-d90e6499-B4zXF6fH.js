@@ -1,0 +1,1 @@
+import{M as e,t}from"./vue.esm-bundler-6bLuFpa-.js";import{f as n,p as r}from"./injectionSymbols-2bf5de2c-DB_Nkb1d.js";t();function i(){return e(r)}function a(t){return e(n)}export{i as n,a as t};

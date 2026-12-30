@@ -34,10 +34,9 @@ describe('RenewModal.vue', () => {
             global: {
                 plugins: [createTestingPinia()],
                 stubs: [
-                    'app-modal',
-                    'select-field',
-                    'action-button',
-                    'loader',
+                    'modal',
+                    'dynamic-select',
+                    'alert',
                     'router-link',
                 ],
             },
@@ -153,5 +152,59 @@ describe('RenewModal.vue', () => {
         await flushPromises()
 
         expect(errorHandler).toHaveBeenCalled()
+    })
+
+    it('says so when there is no plan to renew onto, instead of a blank window', async () => {
+        axiosMock.onGet('/renew-popup-details/10').reply(200, { data: { plans: [] } })
+        wrapper = mount(RenewModal, {
+            props: { show: false, order: defaultOrder },
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: { modal: { template: '<div><slot name="fields" /></div>' }, 'reuse-loader': true, alert: true, RouterLink: { template: '<a><slot /></a>' } },
+            },
+        })
+        await wrapper.setProps({ show: true })
+        await flushPromises()
+        expect(wrapper.find('output').text()).toContain('message.renew_no_plans')
+    })
+
+    it('shows what the total is made of, line by line, with the one plan in a read-only box', async () => {
+        axiosMock.onGet('/renew-popup-details/10').reply(200, { data: { plans: [{ id: 5, name: 'Pro 1 year' }] } })
+        axiosMock.onGet('/get-renew-cost').reply(200, { data: { formatted_price: '₹130.00', lines: [
+            { label: 'Pro 1 year', quantity: 1, amount: '₹100.00' },
+            { label: 'Agents', quantity: 3, amount: '₹30.00' },
+        ] } })
+        wrapper = mount(RenewModal, {
+            props: { show: false, order: defaultOrder },
+            global: {
+                plugins: [createTestingPinia()],
+                stubs: {
+                    modal: { template: '<div><slot name="fields" /><slot name="controls" /></div>' },
+                    'mat-icon': true, 'reuse-loader': true, alert: true,
+                },
+            },
+        })
+        await wrapper.setProps({ show: true })
+        await flushPromises()
+
+        expect(wrapper.find('select').exists()).toBe(false)
+        expect(wrapper.find('[role="textbox"]').text()).toBe('Pro 1 year')
+        const rows = wrapper.findAll('ul li').map(li => li.findAll('span').map(s => s.text()))
+        expect(rows).toEqual([['Pro 1 year', '₹100.00'], ['Agents × 3', '₹30.00']])
+        expect(wrapper.text()).toContain('₹130.00')
+    })
+
+    it('a price that fails to load leaves no old price behind and cannot be continued with', async () => {
+        axiosMock.onGet('/renew-popup-details/10').reply(200, { data: { plans: [{ id: 1, name: 'Pro' }, { id: 2, name: 'Max' }] } })
+        axiosMock.onGet('/get-renew-cost').replyOnce(200, { data: { formatted_price: '$99', lines: [{ label: 'Pro', quantity: 1, amount: '$99' }] } })
+        await wrapper.setProps({ show: true })
+        await flushPromises()
+        expect(wrapper.vm.price).toBe('$99')
+
+        axiosMock.onGet('/get-renew-cost').reply(500)
+        await wrapper.vm.onPlanChange({ id: 2, name: 'Max' })
+        expect([wrapper.vm.price, wrapper.vm.lines]).toEqual(['', []])
+        await wrapper.vm.submit()
+        expect(axiosMock.history.post).toHaveLength(0)
     })
 })

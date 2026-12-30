@@ -46,7 +46,7 @@ class BannedHostService
                 ['comments' => sprintf('Auto-banned: %d failed licensing attempts reached.', $limit)]
             );
             if ($ban->wasRecentlyCreated) {
-                LicenseHelper::logAdminReport(sprintf('Host %s auto-banned (maximum failed licensing attempts (%d) reached).', $ip, $limit), 1);
+                LicenseHelper::logAdminAction('created', sprintf('Host %s auto-banned: %d failed license checks', $ip, $limit));
             }
         }
     }

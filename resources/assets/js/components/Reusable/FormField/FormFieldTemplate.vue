@@ -1,10 +1,10 @@
 <template>
-    <div class="mb-3"
-         :class="[classname, 'form-group', 'form-field-template', { 'row': isInlineForm }]"
+    <div :class="[{ 'mb-3': !/\bmb-\d/.test(classname ?? '') }, classname, 'form-group', 'form-field-template', { 'row': isInlineForm }]"
          :id="label">
 
-        <div :class="{ 'col-md-2 flex break': isInlineForm }">
-            <!-- Tied to the field when the field passes its input id; screen readers then read the label, not the placeholder. -->
+        <!-- No label line when there is nothing to show in it (e.g. a field inside a table cell). -->
+        <div v-if="label || required || hint || showNewButton || showPreview || isInlineForm || $slots['word-limit-counter']"
+             :class="{ 'col-md-2 flex break': isInlineForm }">
             <label class="form-label" :for="inputId || label" :style="labelStyle">{{ label }}</label>
             <span class="is-danger d-inline-block fw-semibold" :style="[{ marginBottom: '5px' }, labelStyle]" v-if="required">*</span>
             <ToolTip v-if="hint !== '' && !tipRule" :message="getHint(hint)" size="small" />
@@ -36,7 +36,7 @@
                 </div>
             </template>
             <!-- Announced as it appears, and named by the input's aria-describedby (see TextField). -->
-            <div v-if="error" :id="inputId ? `${inputId}-error` : undefined" class="invalid-feedback d-block" role="alert">{{ error }}</div>
+            <div v-if="error" :id="inputId ? `${inputId}-error` : undefined" class="invalid-feedback d-block" role="alert" aria-live="polite">{{ error }}</div>
             <button v-if="actionBtn" class="btn btn-light form-field-action-button"
                     @click="() => actionBtn.action()">
                 <span>{{ lang(actionBtn.text) }}</span>
@@ -68,7 +68,7 @@ const props = defineProps({
     tipRule:       { type: [Number, Boolean],                    default: false },
     newBtnName:    { type: String,                               default: '' },
     error:         { type: String,                               default: undefined },
-    // id of the input this label names (falls back to the label text, as before).
+    // The control's id, so the label focuses it and its error can be linked to it
     inputId:       { type: String,                               default: '' },
 })
 

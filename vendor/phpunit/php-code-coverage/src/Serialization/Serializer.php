@@ -12,12 +12,12 @@ namespace SebastianBergmann\CodeCoverage\Serialization;
 use const PHP_EOL;
 use function preg_replace_callback;
 use function serialize;
-use function str_starts_with;
 use DateTimeImmutable;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Util\Filesystem;
 use SebastianBergmann\CodeCoverage\Util\PathReducer;
+use SebastianBergmann\CodeCoverage\Util\Phar;
 use SebastianBergmann\CodeCoverage\Version;
 use SebastianBergmann\Environment\Runtime;
 use SebastianBergmann\GitState\Builder as GitStateBuilder;
@@ -37,6 +37,7 @@ use SebastianBergmann\GitState\Builder as GitStateBuilder;
  *             driverInformation: array{
  *                 name: non-empty-string,
  *                 version: non-empty-string,
+ *                 granularity?: 'Line'|'LineAndBranch'|'LineBranchAndPath',
  *             },
  *         },
  *         git?: array{
@@ -56,7 +57,7 @@ use SebastianBergmann\GitState\Builder as GitStateBuilder;
  */
 final readonly class Serializer
 {
-    public const int SERIALIZATION_FORMAT = 1;
+    public const int SERIALIZATION_FORMAT = 6;
 
     /**
      * @param non-empty-string $target
@@ -96,18 +97,34 @@ final readonly class Serializer
         }
 
         $coverageData = clone $codeCoverage->getData();
-        $basePath     = (new PathReducer)->reduce($coverageData);
+        $basePath     = (new PathReducer)->reduce($coverageData, $codeCoverage->filter()->files());
 
-        $data = [
-            'buildInformation' => $buildInformation,
-            'basePath'         => $basePath,
-            'codeCoverage'     => $coverageData,
-            'testResults'      => $codeCoverage->getTests(),
-        ];
+        $this->write(
+            $target,
+            [
+                'buildInformation' => $buildInformation,
+                'basePath'         => $basePath,
+                'codeCoverage'     => $coverageData,
+                'testResults'      => $codeCoverage->getTests(),
+            ],
+        );
+    }
 
+    /**
+     * Writes code coverage data that already is in the structure that is serialized,
+     * such as the data returned by Merger::merge(), to a file that can be read using
+     * Unserializer::unserialize().
+     *
+     * @param non-empty-string   $target
+     * @param SerializedCoverage $data
+     *
+     * @throws PharPrefixCouldNotBeStrippedException
+     */
+    public function write(string $target, array $data): void
+    {
         $serializedData = serialize($data);
 
-        if (str_starts_with(self::class, 'PHPUnitPHAR\\')) {
+        if (Phar::isBundled()) {
             // @codeCoverageIgnoreStart
             $serializedData = $this->stripPharPrefix($serializedData);
             // @codeCoverageIgnoreEnd

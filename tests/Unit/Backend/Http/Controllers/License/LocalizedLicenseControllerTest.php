@@ -3,7 +3,6 @@
 namespace Tests\Unit\Backend\Http\Controllers\License;
 
 use App\License\Models\License;
-use App\License\Models\LicensePlugin;
 use App\License\Services\Ed25519SigningService;
 use App\Model\Order\Order;
 use App\Model\Product\Product;
@@ -19,9 +18,9 @@ class LocalizedLicenseControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
     }
 
-    private function createProduct(): Product
+    private function createProduct(array $attributes = []): Product
     {
-        return Product::factory()->create();
+        return Product::factory()->create($attributes);
     }
 
     private function createOrder(int $clientId, array $overrides = []): Order
@@ -70,10 +69,20 @@ class LocalizedLicenseControllerTest extends DBTestCase
     public function test_download_file_returns_404_when_no_license(): void
     {
         $this->getLoggedInUser('user');
-        $order = $this->createOrder($this->user->id);
+        $product = $this->createProduct(['issues_license' => true]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
 
         $response = $this->get('/downloadLicenseFile?orderNo='.$order->number);
         $response->assertStatus(404);
+    }
+
+    public function test_download_file_is_refused_for_a_service_order(): void
+    {
+        $this->getLoggedInUser('user');
+        $product = $this->createProduct(['issues_license' => false]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
+
+        $this->get('/downloadLicenseFile?orderNo='.$order->number)->assertStatus(400);
     }
 
     public function test_download_file_returns_signed_file_when_owned(): void
@@ -86,7 +95,8 @@ class LocalizedLicenseControllerTest extends DBTestCase
         $response = $this->get('/downloadLicenseFile?orderNo='.$order->number);
 
         $response->assertStatus(200);
-        $file = json_decode($response->streamedContent(), true);
+
+        $file = json_decode($response->streamedContent(), associative: true);
         $this->assertArrayHasKey('license', $file);
         $this->assertArrayHasKey('signature', $file);
         $this->assertTrue(
@@ -100,7 +110,8 @@ class LocalizedLicenseControllerTest extends DBTestCase
 
     public function test_download_file_admin_returns_404_when_no_license(): void
     {
-        $order = $this->createOrder($this->user->id);
+        $product = $this->createProduct(['issues_license' => true]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
 
         $this->get('/LocalizedLicense/downloadLicense/'.$order->number)->assertStatus(404);
     }
@@ -141,7 +152,8 @@ class LocalizedLicenseControllerTest extends DBTestCase
         $response = $this->get('/LocalizedLicense/downloadLicense/'.$order->number);
 
         $response->assertStatus(200);
-        $file = json_decode($response->streamedContent(), true);
+
+        $file = json_decode($response->streamedContent(), associative: true);
         $this->assertArrayHasKey('license', $file);
         $this->assertArrayHasKey('signature', $file);
     }
@@ -247,7 +259,8 @@ class LocalizedLicenseControllerTest extends DBTestCase
 
     public function test_plugins_for_order_returns_404_when_no_license(): void
     {
-        $order = $this->createOrder($this->user->id);
+        $product = $this->createProduct(['issues_license' => true]);
+        $order = $this->createOrder($this->user->id, ['product' => $product->id]);
 
         $response = $this->get('/LocalizedLicense/'.$order->number.'/plugins');
         $response->assertStatus(404);
@@ -259,7 +272,7 @@ class LocalizedLicenseControllerTest extends DBTestCase
         $addon = $this->createProduct();
         $order = $this->createOrder($this->user->id, ['product' => $product->id]);
         $license = $this->createLicense($order->number, $product->id);
-        LicensePlugin::create(['license_id' => $license->id, 'product_id' => $addon->id]);
+        $this->grantPlugin($license, $addon);
 
         $response = $this->get('/LocalizedLicense/'.$order->number.'/plugins');
 
@@ -286,6 +299,7 @@ class LocalizedLicenseControllerTest extends DBTestCase
         $response = $this->getJson('/localized-license/orders');
 
         $response->assertStatus(200);
+
         $numbers = collect($response->json('data.data'))->pluck('number');
         $this->assertContains((int) $fileModeOrder->number, $numbers);
     }
@@ -306,6 +320,7 @@ class LocalizedLicenseControllerTest extends DBTestCase
         $response = $this->getJson('/localized-license/orders?search-query='.$matchingProduct->name);
 
         $response->assertStatus(200);
+
         $numbers = collect($response->json('data.data'))->pluck('number');
         $this->assertContains((int) $match->number, $numbers);
         $this->assertNotContains((int) $otherProduct->id, $numbers);

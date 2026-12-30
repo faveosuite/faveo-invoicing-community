@@ -1,0 +1,19 @@
+/**
+ * Tailwind entry for the client panel (client-app.css). Class scanning is limited
+ * to the client theme and client pages, so admin code never feeds this build.
+ */
+@import 'tailwindcss' source(none);
+
+@source "../../js/themes/client/";
+@source "../../js/pages/client/";
+/* Font Awesome comes from the client blade's <link> (shared with admin). */
+
+@import './tokens.css';
+@import './base.css';
+@import './sidebar.css';
+@import './topnav.css';
+@import './components.css';
+@import './refine.css';
+@import './color-scheme.css';
+@import './dark.css';
+@import './rtl.css';

@@ -7,6 +7,8 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Events as DatabaseEvents;
 use Illuminate\Routing\Events as RoutingEvents;
 use RuntimeException;
+use Sentry\DataCollection\DatabaseDataCollector;
+use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\Laravel\Features\Concerns\ResolvesEventOrigin;
 use Sentry\Laravel\Integration;
 use Sentry\SentrySdk;
@@ -22,7 +24,7 @@ class EventHandler
     /**
      * Map event handlers to events.
      *
-     * @var array
+     * @var array<class-string, string>
      */
     protected static $eventHandlerMap = [
         RoutingEvents\RouteMatched::class => 'routeMatched',
@@ -63,13 +65,6 @@ class EventHandler
     private $traceSqlQueryOriginTreshHoldMs;
 
     /**
-     * Indicates if we should trace queue job spans.
-     *
-     * @var bool
-     */
-    private $traceQueueJobs;
-
-    /**
      * Indicates if we should trace queue jobs as separate transactions.
      *
      * @var bool
@@ -100,7 +95,6 @@ class EventHandler
         $this->traceSqlQueryOrigin = ($config['sql_origin'] ?? true) === true;
         $this->traceSqlQueryOriginTreshHoldMs = $config['sql_origin_threshold_ms'] ?? 100;
 
-        $this->traceQueueJobs = ($config['queue_jobs'] ?? false) === true;
         $this->traceQueueJobsAsTransactions = ($config['queue_job_transactions'] ?? false) === true;
     }
 
@@ -118,6 +112,11 @@ class EventHandler
     public function subscribe(Dispatcher $dispatcher): void
     {
         foreach (static::$eventHandlerMap as $eventName => $handler) {
+            // Some database drivers only do extra work when there is a listener for this event
+            if ($eventName === DatabaseEvents\QueryExecuted::class && !$this->traceSqlQueries) {
+                continue;
+            }
+
             $dispatcher->listen($eventName, [$this, $handler]);
         }
     }
@@ -126,7 +125,9 @@ class EventHandler
      * Pass through the event and capture any errors.
      *
      * @param string $method
-     * @param array $arguments
+     * @param array<mixed> $arguments
+     *
+     * @return void
      */
     public function __call(string $method, array $arguments)
     {
@@ -184,11 +185,16 @@ class EventHandler
 
         $context->setEndTimestamp($context->getStartTimestamp() + $query->time / 1000);
 
-        if ($this->traceSqlBindings) {
+        $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
+
+        // The data collection options replace the `sql_bindings` option
+        if ($this->traceSqlBindings && $policy->isLegacyMode()) {
             $context->setData(array_merge($context->getData(), [
                 'db.sql.bindings' => $query->bindings
             ]));
         }
+
+        $context->setData(array_merge($context->getData(), DatabaseDataCollector::collectQueryData($policy, $query->bindings)));
 
         if ($this->traceSqlQueryOrigin && $query->time >= $this->traceSqlQueryOriginTreshHoldMs) {
             $queryOrigin = $this->resolveEventOrigin();

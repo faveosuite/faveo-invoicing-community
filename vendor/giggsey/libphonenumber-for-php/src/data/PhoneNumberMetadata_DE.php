@@ -31,11 +31,11 @@ class PhoneNumberMetadata_DE extends PhoneMetadata
     public function __construct()
     {
         $this->generalDesc = (new PhoneNumberDesc())
-            ->setNationalNumberPattern('[2579]\d{5,14}|49(?:[34]0|69|8\d)\d\d?|49(?:37|49|60|7[089]|9\d)\d{1,3}|49(?:2[024-9]|3[2-689]|7[1-7])\d{1,8}|(?:1|[368]\d|4[0-8])\d{3,13}|49(?:[015]\d|2[13]|31|[46][1-8])\d{1,9}')
+            ->setNationalNumberPattern('[2579]\d{5,14}|490[579]\d{1,4}|49(?:01|[34]0|69|8\d)\d\d?|49(?:0[468]|37|49|60|7[089]|9\d)\d{1,3}|49(?:0[023]|2[024-9]|3[2-689]|7[1-7])\d{1,8}|(?:1|[368]\d|4[0-8])\d{3,13}|49(?:[15]\d|2[13]|31|[46][1-8])\d{1,9}')
             ->setPossibleLengthLocalOnly([2, 3])
             ->setPossibleLength([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
         $this->mobile = (new PhoneNumberDesc())
-            ->setNationalNumberPattern('1(?:6[023]|7\d)\d{7,8}|15(?:[0-25-9]\d\d|3(?:10|33))\d{6}')
+            ->setNationalNumberPattern('1(?:6[023]|7\d)\d{7,8}|15(?:[0-25-9]\d\d|3(?:10|33)|410)\d{6}')
             ->setExampleNumber('15123456789')
             ->setPossibleLength([10, 11]);
         $this->premiumRate = (new PhoneNumberDesc())
@@ -140,7 +140,7 @@ class PhoneNumberMetadata_DE extends PhoneMetadata
             (new NumberFormat())
                 ->setPattern('(\d{5})(\d{6})')
                 ->setFormat('$1 $2')
-                ->setLeadingDigitsPattern(['15[03568]', '15(?:[0568]|3[13])'])
+                ->setLeadingDigitsPattern(['15[03-68]', '15(?:[0568]|3[13]|41)'])
                 ->setNationalPrefixFormattingRule('0$1')
                 ->setNationalPrefixOptionalWhenFormatting(false),
             (new NumberFormat())
@@ -282,7 +282,7 @@ class PhoneNumberMetadata_DE extends PhoneMetadata
             (new NumberFormat())
                 ->setPattern('(\d{5})(\d{6})')
                 ->setFormat('$1 $2')
-                ->setLeadingDigitsPattern(['15[03568]', '15(?:[0568]|3[13])'])
+                ->setLeadingDigitsPattern(['15[03-68]', '15(?:[0568]|3[13]|41)'])
                 ->setNationalPrefixFormattingRule('0$1')
                 ->setNationalPrefixOptionalWhenFormatting(false),
             (new NumberFormat())

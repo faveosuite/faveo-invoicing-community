@@ -11,61 +11,83 @@
  * and subtraction become the same operation as XOR.
  * eg. 1 + 1 + 1 == 3 % 2 == 1 or 0 - 1 == -1 % 2 == 1
  *
- * PHP version 5 and 7
+ * PHP version 8.1+
  *
  * @author    Jim Wigginton <terrafrost@php.net>
- * @copyright 2017 Jim Wigginton
+ * @copyright 2018-2026 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
  */
 
-namespace phpseclib3\Math\BinaryField;
+declare(strict_types=1);
 
-use phpseclib3\Common\Functions\Strings;
-use phpseclib3\Math\BigInteger;
-use phpseclib3\Math\BinaryField;
-use phpseclib3\Math\Common\FiniteField\Integer as Base;
+namespace phpseclib4\Math\BinaryField;
+
+use phpseclib4\Common\Functions\Strings;
+use phpseclib4\Exception\InvalidArgumentException;
+use phpseclib4\Math\{BigInteger, BinaryField};
+use phpseclib4\Math\Common\FiniteField\Integer as Base;
 
 /**
  * Binary Finite Fields
  *
  * @author  Jim Wigginton <terrafrost@php.net>
+ * @phpstan-consistent-constructor
  */
 class Integer extends Base
 {
     /**
      * Holds the BinaryField's value
-     *
-     * @var string
      */
-    protected $value;
+    protected string $value;
 
     /**
      * Keeps track of current instance
-     *
-     * @var int
      */
-    protected $instanceID;
+    protected int $instanceID;
+
+    /**
+     * Weak references to the live BinaryFields, by instance ID
+     *
+     * Integer's constructor gets its BinaryField from here. They're weak so that this array doesn't keep
+     * the BinaryFields alive; the Integers' own (strong) references in $field do that.
+     *
+     * @var array<int, \WeakReference<BinaryField>>
+     */
+    protected static array $fields = [];
+
+    /**
+     * The BinaryField this Integer belongs to
+     *
+     * Held so that the BinaryField (and, with it, the static per-instance caches that its destructor
+     * clears) lives at least as long as any of its elements.
+     */
+    protected readonly BinaryField $field;
 
     /**
      * Holds the PrimeField's modulo
      *
      * @var array<int, string>
      */
-    protected static $modulo;
+    protected static array $modulo = [];
 
     /**
      * Holds a pre-generated function to perform modulo reductions
      *
      * @var callable[]
      */
-    protected static $reduce;
+    protected static array $reduce = [];
 
     /**
      * Default constructor
      */
-    public function __construct($instanceID, $num = '')
+    public function __construct(int $instanceID, string $num = '')
     {
         $this->instanceID = $instanceID;
+        $field = (static::$fields[$instanceID] ?? null)?->get();
+        if (!isset($field)) {
+            throw new InvalidArgumentException("There's no BinaryField with an instance ID of $instanceID");
+        }
+        $this->field = $field;
         if (!strlen($num)) {
             $this->value = '';
         } else {
@@ -75,11 +97,17 @@ class Integer extends Base
     }
 
     /**
-     * Set the modulo for a given instance
-     * @param int $instanceID
-     * @param string $modulo
+     * Register the BinaryField for a given instance
      */
-    public static function setModulo($instanceID, $modulo)
+    public static function setField(int $instanceID, BinaryField $field): void
+    {
+        static::$fields[$instanceID] = \WeakReference::create($field);
+    }
+
+    /**
+     * Set the modulo for a given instance
+     */
+    public static function setModulo(int $instanceID, string $modulo): void
     {
         static::$modulo[$instanceID] = $modulo;
     }
@@ -87,9 +115,21 @@ class Integer extends Base
     /**
      * Set the modulo for a given instance
      */
-    public static function setRecurringModuloFunction($instanceID, callable $function)
+    public static function setRecurringModuloFunction(int $instanceID, callable $function): void
     {
         static::$reduce[$instanceID] = $function;
+    }
+
+    /**
+     * Delete the modulo for a given instance
+     */
+    public static function cleanupCache(int $instanceID): void
+    {
+        unset(
+            static::$fields[$instanceID],
+            static::$modulo[$instanceID],
+            static::$reduce[$instanceID]
+        );
     }
 
     /**
@@ -97,33 +137,29 @@ class Integer extends Base
      *
      * Throws an exception if the incorrect class is being utilized
      */
-    private static function checkInstance(self $x, self $y)
+    private static function checkInstance(self $x, self $y): void
     {
         if ($x->instanceID != $y->instanceID) {
-            throw new \UnexpectedValueException('The instances of the two BinaryField\Integer objects do not match');
+            throw new InvalidArgumentException('The instances of the two BinaryField\Integer objects do not match');
         }
     }
 
     /**
      * Tests the equality of two numbers.
-     *
-     * @return bool
      */
-    public function equals(self $x)
+    public function equals(self $x): bool
     {
-        static::checkInstance($this, $x);
+        self::checkInstance($this, $x);
 
         return $this->value == $x->value;
     }
 
     /**
      * Compares two numbers.
-     *
-     * @return int
      */
-    public function compare(self $x)
+    public function compare(self $x): int
     {
-        static::checkInstance($this, $x);
+        self::checkInstance($this, $x);
 
         $a = $this->value;
         $b = $x->value;
@@ -138,11 +174,8 @@ class Integer extends Base
 
     /**
      * Returns the degree of the polynomial
-     *
-     * @param string $x
-     * @return int
      */
-    private static function deg($x)
+    private static function deg(string $x): int
     {
         $x = ltrim($x, "\0");
         $xbit = decbin(ord($x[0]));
@@ -160,22 +193,22 @@ class Integer extends Base
      * @return string[]
      * @link https://en.wikipedia.org/wiki/Polynomial_greatest_common_divisor#Euclidean_division
      */
-    private static function polynomialDivide($x, $y)
+    private static function polynomialDivide(string $x, string $y): array
     {
         // in wikipedia's description of the algorithm, lc() is the leading coefficient. over a binary field that's
         // always going to be 1.
 
         $q = chr(0);
-        $d = static::deg($y);
+        $d = self::deg($y);
         $r = $x;
-        while (($degr = static::deg($r)) >= $d) {
+        while (($degr = self::deg($r)) >= $d) {
             $s = '1' . str_repeat('0', $degr - $d);
             $s = BinaryField::base2ToBase256($s);
             $length = max(strlen($s), strlen($q));
-            $q = !isset($q) ? $s :
+            $q =
                 str_pad($q, $length, "\0", STR_PAD_LEFT) ^
                 str_pad($s, $length, "\0", STR_PAD_LEFT);
-            $s = static::polynomialMultiply($s, $y);
+            $s = self::polynomialMultiply($s, $y);
             $length = max(strlen($r), strlen($s));
             $r = str_pad($r, $length, "\0", STR_PAD_LEFT) ^
                  str_pad($s, $length, "\0", STR_PAD_LEFT);
@@ -187,10 +220,9 @@ class Integer extends Base
     /**
      * Perform polynomial multiplation in the traditional way
      *
-     * @return string
      * @link https://en.wikipedia.org/wiki/Finite_field_arithmetic#Multiplication
      */
-    private static function regularPolynomialMultiply($x, $y)
+    private static function regularPolynomialMultiply(string $x, string $y): string
     {
         $precomputed = [ltrim($x, "\0")];
         $x = strrev(BinaryField::base256ToBase2($x));
@@ -226,10 +258,9 @@ class Integer extends Base
      *
      * Uses karatsuba multiplication to reduce x-bit multiplications to a series of 32-bit multiplications
      *
-     * @return string
      * @link https://en.wikipedia.org/wiki/Karatsuba_algorithm
      */
-    private static function polynomialMultiply($x, $y)
+    private static function polynomialMultiply(string $x, string $y): string
     {
         if (strlen($x) == strlen($y)) {
             $length = strlen($x);
@@ -277,12 +308,9 @@ class Integer extends Base
      * Perform polynomial multiplication on 2x 32-bit numbers, returning
      * a 64-bit number
      *
-     * @param string $x
-     * @param string $y
-     * @return string
      * @link https://www.bearssl.org/constanttime.html#ghash-for-gcm
      */
-    private static function subMultiply($x, $y)
+    private static function subMultiply(string $x, string $y): string
     {
         $x = unpack('N', $x)[1];
         $y = unpack('N', $y)[1];
@@ -314,12 +342,8 @@ class Integer extends Base
 
     /**
      * Adds two numbers
-     *
-     * @param string $x
-     * @param string $y
-     * @return string
      */
-    private static function subAdd2($x, $y)
+    private static function subAdd2(string $x, string $y): string
     {
         $length = max(strlen($x), strlen($y));
         $x = str_pad($x, $length, "\0", STR_PAD_LEFT);
@@ -329,12 +353,8 @@ class Integer extends Base
 
     /**
      * Adds three numbers
-     *
-     * @param string $x
-     * @param string $y
-     * @return string
      */
-    private static function subAdd3($x, $y, $z)
+    private static function subAdd3(string $x, string $y, $z): string
     {
         $length = max(strlen($x), strlen($y), strlen($z));
         $x = str_pad($x, $length, "\0", STR_PAD_LEFT);
@@ -345,12 +365,10 @@ class Integer extends Base
 
     /**
      * Adds two BinaryFieldIntegers.
-     *
-     * @return static
      */
-    public function add(self $y)
+    public function add(self $y): self
     {
-        static::checkInstance($this, $y);
+        self::checkInstance($this, $y);
 
         $length = strlen(static::$modulo[$this->instanceID]);
 
@@ -362,32 +380,26 @@ class Integer extends Base
 
     /**
      * Subtracts two BinaryFieldIntegers.
-     *
-     * @return static
      */
-    public function subtract(self $x)
+    public function subtract(self $x): self
     {
         return $this->add($x);
     }
 
     /**
      * Multiplies two BinaryFieldIntegers.
-     *
-     * @return static
      */
-    public function multiply(self $y)
+    public function multiply(self $y): self
     {
-        static::checkInstance($this, $y);
+        self::checkInstance($this, $y);
 
-        return new static($this->instanceID, static::polynomialMultiply($this->value, $y->value));
+        return new static($this->instanceID, self::polynomialMultiply($this->value, $y->value));
     }
 
     /**
      * Returns the modular inverse of a BinaryFieldInteger
-     *
-     * @return static
      */
-    public function modInverse()
+    public function modInverse(): self
     {
         $remainder0 = static::$modulo[$this->instanceID];
         $remainder1 = $this->value;
@@ -399,13 +411,13 @@ class Integer extends Base
         $aux0 = "\0";
         $aux1 = "\1";
         while ($remainder1 != "\1") {
-            list($q, $r) = static::polynomialDivide($remainder0, $remainder1);
+            [$q, $r] = self::polynomialDivide($remainder0, $remainder1);
             $remainder0 = $remainder1;
             $remainder1 = $r;
             // the auxiliary in row n is given by the sum of the auxiliary in
             // row n-2 and the product of the quotient and the auxiliary in row
             // n-1
-            $temp = static::polynomialMultiply($aux1, $q);
+            $temp = self::polynomialMultiply($aux1, $q);
             $aux = str_pad($aux0, strlen($temp), "\0", STR_PAD_LEFT) ^
                    str_pad($temp, strlen($aux0), "\0", STR_PAD_LEFT);
             $aux0 = $aux1;
@@ -419,12 +431,10 @@ class Integer extends Base
 
     /**
      * Divides two PrimeFieldIntegers.
-     *
-     * @return static
      */
-    public function divide(self $x)
+    public function divide(self $x): self
     {
-        static::checkInstance($this, $x);
+        self::checkInstance($this, $x);
 
         $x = $x->modInverse();
         return $this->multiply($x);
@@ -435,10 +445,8 @@ class Integer extends Base
      *
      * A negative number can be written as 0-12. With modulos, 0 is the same thing as the modulo
      * so 0-12 is the same thing as modulo-12
-     *
-     * @return object
      */
-    public function negate()
+    public function negate(): self
     {
         $x = str_pad($this->value, strlen(static::$modulo[$this->instanceID]), "\0", STR_PAD_LEFT);
 
@@ -447,40 +455,32 @@ class Integer extends Base
 
     /**
      * Returns the modulo
-     *
-     * @return string
      */
-    public static function getModulo($instanceID)
+    public static function getModulo(int $instanceID): string
     {
         return static::$modulo[$instanceID];
     }
 
     /**
      * Converts an Integer to a byte string (eg. base-256).
-     *
-     * @return string
      */
-    public function toBytes()
+    public function toBytes(): string
     {
         return str_pad($this->value, strlen(static::$modulo[$this->instanceID]), "\0", STR_PAD_LEFT);
     }
 
     /**
      * Converts an Integer to a hex string (eg. base-16).
-     *
-     * @return string
      */
-    public function toHex()
+    public function toHex(): string
     {
         return Strings::bin2hex($this->toBytes());
     }
 
     /**
      * Converts an Integer to a bit string (eg. base-2).
-     *
-     * @return string
      */
-    public function toBits()
+    public function toBits(): string
     {
         //return str_pad(BinaryField::base256ToBase2($this->value), strlen(static::$modulo[$this->instanceID]), '0', STR_PAD_LEFT);
         return BinaryField::base256ToBase2($this->value);
@@ -488,28 +488,24 @@ class Integer extends Base
 
     /**
      * Converts an Integer to a BigInteger
-     *
-     * @return string
      */
-    public function toBigInteger()
+    public function toBigInteger(): BigInteger
     {
         return new BigInteger($this->value, 256);
     }
 
     /**
      *  __toString() magic method
-     *
      */
-    public function __toString()
+    public function __toString(): string
     {
         return (string) $this->toBigInteger();
     }
 
     /**
      *  __debugInfo() magic method
-     *
      */
-    public function __debugInfo()
+    public function __debugInfo(): array
     {
         return ['value' => $this->toHex()];
     }

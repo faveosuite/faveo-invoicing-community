@@ -12,6 +12,7 @@ jest.mock('@/validations/admin/productValidations', () => ({ productSchema: {} }
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import ProductEdit from '@/pages/admin/products/ProductEdit'
+import DeliveryCard from '@/pages/admin/products/components/DeliveryCard.vue'
 import { successHandler, errorHandler } from '@/helpers/responseHandler'
 
 const STUBS = [
@@ -45,6 +46,9 @@ describe('ProductEdit.vue', () => {
             data: { tax_classes: [{ id: 1, name: 'Standard' }] },
         })
         globalThis.mockHttp.onGet(/\/product\/0/).reply(200, productResponse)
+        globalThis.mockHttp.onGet('/entitlements').reply(200, {
+            data: { entitlements: [{ code: 'updates', label: 'Updates', type: 'date', is_active: true }, { code: 'sla', label: 'SLA', type: 'boolean', is_active: true }] },
+        })
         globalThis.mockHttp.onGet(/\/dependency\/product-plans/).reply(200, { data: { data: [], total: 0 } })
         globalThis.mockHttp.onGet(/\/product\/uploads\/0/).reply(200, { data: { data: [], total: 0 } })
         globalThis.mockHttp.onPost(/\/product\/0/).reply(200, { data: { id: 1 } })
@@ -77,6 +81,19 @@ describe('ProductEdit.vue', () => {
         const urls = globalThis.mockHttp.history.get.map(r => r.url)
         expect(urls.some(u => /\/dependency\/tax-classes/.test(u))).toBe(true)
         expect(urls.some(u => /\/product\/0/.test(u))).toBe(true)
+    })
+
+    it('offers the date features as the download limit, plus no limit', async () => {
+        await flushPromises()
+        // The Delivery card offers them, in its Downloads part
+        const card = wrapper.findComponent(DeliveryCard)
+        expect(card.vm.$.setupState.dates.map(o => o.id)).toEqual(['updates'])
+    })
+
+    it('opens the pricing page from its header, with no Plans tab', async () => {
+        await flushPromises()
+        expect(wrapper.find('.card-tools').html()).toContain('/products/0/pricing')
+        expect(wrapper.findAll('.nav-link').map(t => t.text())).not.toContain('message.plans')
     })
 
     it('populates form with fetched product data', async () => {
@@ -118,29 +135,10 @@ describe('ProductEdit.vue', () => {
         expect(mockPush).toHaveBeenCalledWith('/products')
     })
 
-    it('onChange sets form.type and typeObj for type field', async () => {
-        await flushPromises()
-        wrapper.vm.onChange({ id: 'cloud' }, 'type')
-        expect(wrapper.vm.form.type).toBe('cloud')
-        expect(wrapper.vm.form.typeObj).toEqual({ id: 'cloud' })
-    })
-
-    it('onChange sets form.type to null when val is null', async () => {
-        await flushPromises()
-        wrapper.vm.onChange(null, 'type')
-        expect(wrapper.vm.form.type).toBeNull()
-    })
-
     it('onChange sets form.group for group field', async () => {
         await flushPromises()
         wrapper.vm.onChange({ id: 5 }, 'group')
         expect(wrapper.vm.form.group).toBe(5)
-    })
-
-    it('onChange sets form.parent for parent field', async () => {
-        await flushPromises()
-        wrapper.vm.onChange({ id: 3 }, 'parent')
-        expect(wrapper.vm.form.parent).toBe(3)
     })
 
     it('onChange sets arbitrary form field', async () => {
@@ -190,11 +188,10 @@ describe('ProductEdit.vue', () => {
     })
 
     const FIELDS = {
-        name: 'P', type: 'x', product_type: 'product', config_file_path: null, license_file_path: 'l', product_path: 'pp',
-        group: null, parent: 4, description: 'd', short_description: 's', product_description: 'pd', product_sku: 'SKU',
-        show_agent: 0, highlight: true, add_to_contact: false, can_modify_agent: 1, can_modify_quantity: null,
+        name: 'P', product_type: 'product', config_file_path: null, license_file_path: 'l', product_path: 'pp',
+        group: null, description: 'd', short_description: 's', product_description: 'pd', product_sku: 'SKU',
+        highlight: true, add_to_contact: false, can_modify_quantity: null,
         require_domain: true, hidden: 0, invoice_hidden: 1, whatsapp_integration: false, tax_status: 0, tax_class_id: 7,
-        shoping_cart_link: 'cart',
     }
 
     async function submittedEntries(extra) {
@@ -206,19 +203,19 @@ describe('ProductEdit.vue', () => {
     }
 
     const COMMON = [
-        ['name', 'P'], ['type', 'x'], ['product_type', 'product'], ['config_file_path', ''], ['license_file_path', 'l'],
-        ['product_path', ''], ['group', ''], ['parent', '4'], ['description', 'd'], ['short_description', 's'],
+        ['name', 'P'], ['product_type', 'product'], ['downloads_limited_by', ''], ['config_file_path', ''], ['license_file_path', 'l'],
+        ['product_path', ''], ['group', ''], ['description', 'd'], ['short_description', 's'],
         ['product_description', 'pd'], ['product_sku', 'SKU'],
-        ['show_agent', '0'], ['highlight', '1'], ['add_to_contact', '0'], ['can_modify_agent', '1'],
+        ['highlight', '1'], ['add_to_contact', '0'],
         ['can_modify_quantity', '0'], ['require_domain', '1'], ['hidden', '0'], ['invoice_hidden', '1'],
-        ['whatsapp_integration', '0'], ['tax_status', '0'],
+        ['whatsapp_integration', '0'], ['tax_status', '0'], ['downloadable', '1'], ['keep_old_downloads', '1'], ['issues_license', '1'],
     ]
 
     it('sends every field in a fixed order, with GitHub details for a GitHub source', async () => {
         expect(await submittedEntries({ file_source: 'github', github_owner: 'o', github_repository: 'r' })).toEqual([
             ...COMMON,
             ['github_owner', 'o'], ['github_repository', 'r'],
-            ['shoping_cart_link', 'cart'], ['_method', 'PATCH'],
+            ['_method', 'PATCH'],
         ])
     })
 
@@ -232,7 +229,7 @@ describe('ProductEdit.vue', () => {
             }),
             ['tax_class_id', '7'],
             ['github_owner', ''], ['github_repository', ''],
-            ['shoping_cart_link', 'cart'], ['_method', 'PATCH'],
+            ['_method', 'PATCH'],
         ])
     })
 })

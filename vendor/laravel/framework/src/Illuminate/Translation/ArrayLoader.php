@@ -56,7 +56,6 @@ class ArrayLoader implements Loader
      *
      * @param  string  $locale
      * @param  string  $group
-     * @param  array  $messages
      * @param  string|null  $namespace
      * @return $this
      */
@@ -72,7 +71,7 @@ class ArrayLoader implements Loader
     /**
      * Get an array of all the registered namespaces.
      *
-     * @return array
+     * @return array<string, string>
      */
     public function namespaces()
     {

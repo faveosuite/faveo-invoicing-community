@@ -1,67 +1,62 @@
-jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
-jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
-jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
+const mockRoute = { params: {}, query: {} }
+jest.mock('@/helpers/responseHandler.js', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
+jest.mock('@/plugins/axios', () => ({ __esModule: true, default: { get: jest.fn(() => Promise.resolve({ data: { data: {} } })), delete: jest.fn() } }))
 jest.mock('vue-router', () => ({
-    useRouter: () => ({ push: jest.fn() }),
-    useRoute: () => ({ params: {}, query: {} }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+    useRoute: () => mockRoute,
     RouterLink: { template: '<a><slot /></a>' },
 }))
 
+import mitt from 'mitt'
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import InvoiceIndex from '@/pages/client/invoices/InvoiceIndex.vue'
 
-// AppCard and DataTable are globally registered by theme plugins (not imported
-// locally), so they must be explicitly stubbed as PascalCase objects.
+// The theme's components are registered globally by the client app, so they are stubbed here.
 const globalStubs = {
-    AppCard: { template: '<div class="app-card"><slot /></div>' },
-    DataTable: { template: '<div class="data-table" :url="url" :data-columns="dataColumns"></div>', props: ['url', 'dataColumns', 'option'] },
-    'action-button': true,
-    'router-link': { template: '<a><slot /></a>' },
+    'data-table': { template: '<div class="data-table" :url="url"></div>', props: ['url', 'dataColumns', 'option'] },
+    'dynamic-select': true,
+    'date-time-picker': true,
+    'text-field': true,
+    'mat-icon': true,
+    alert: true,
+    modal: true,
 }
+const directives = { tooltip: {} }
+
+const mountPage = () => mount(InvoiceIndex, {
+    global: { plugins: [createTestingPinia()], stubs: globalStubs, directives },
+})
 
 describe('InvoiceIndex.vue', () => {
-    let wrapper
+    beforeAll(() => { globalThis.emitter = mitt() })
+    afterEach(() => { mockRoute.query = {}; jest.clearAllMocks() })
 
-    beforeEach(() => {
-        wrapper = mount(InvoiceIndex, {
-            global: {
-                plugins: [createTestingPinia()],
-                stubs: globalStubs,
-            },
-        })
+    it('renders All / Unpaid / Partly paid / Paid tabs', () => {
+        expect(mountPage().findAll('button[aria-pressed]')).toHaveLength(4)
     })
 
-    afterEach(() => {
-        jest.clearAllMocks()
+    it('points the table at get-my-invoices', () => {
+        expect(mountPage().find('.data-table').attributes('url')).toBe('get-my-invoices')
     })
 
-    it('is a vue instance', () => {
-        expect(wrapper.exists()).toBeTruthy()
+    it('sends several types and products as array params', () => {
+        mockRoute.query = { type: 'purchase,renewal', product: '3', status: 'unpaid' }
+        const url = decodeURIComponent(mountPage().find('.data-table').attributes('url'))
+        expect(url).toContain('status=unpaid')
+        expect(url).toContain('type[]=purchase&type[]=renewal')
+        expect(url).toContain('product[]=3')
     })
 
-    it('renders the AppCard wrapper', () => {
-        expect(wrapper.find('.app-card').exists()).toBeTruthy()
+    it('shows a refund pill instead of Paid on a refunded invoice', () => {
+        const opts = mountPage().find('.data-table').element.__vueParentComponent.props.option
+        const pill = row => opts.templates.status(null, row).children
+        expect(pill({ status: 'Paid', refund_status: 'refunded' })).toBe('message.invoice_refunded')
+        expect(pill({ status: 'Paid', refund_status: 'partially refunded' })).toBe('message.invoice_partly_refunded')
+        expect(pill({ status: 'Paid', refund_status: null })).toBe('message.account_filter_paid')
     })
 
-    it('renders the DataTable component', () => {
-        expect(wrapper.find('.data-table').exists()).toBeTruthy()
-    })
-
-    it('passes an apiUrl containing /get-my-invoices to DataTable', () => {
-        const table = wrapper.find('.data-table')
-        expect(table.attributes('url')).toContain('/get-my-invoices')
-    })
-
-    it('navigates to /checkout?invoice=:id when goToPay is called', async () => {
-        // goToPay calls router.push; we verify it executes without throwing
-        wrapper.vm.goToPay(7)
-        await flushPromises()
-        expect(wrapper.exists()).toBeTruthy()
-    })
-
-    it('does not make any HTTP calls on mount (data-table handles its own fetching)', () => {
-        // InvoiceIndex has no onMounted HTTP call — DataTable handles API calls internally
-        expect(wrapper.exists()).toBeTruthy()
+    it('links Pay now to /checkout?invoice=:id', () => {
+        expect(mountPage().vm.payLink(7)).toEqual({ path: '/checkout', query: { invoice: 7 } })
     })
 })

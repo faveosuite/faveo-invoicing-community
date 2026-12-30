@@ -141,12 +141,13 @@ class TimeDataCollector extends DataCollector implements Renderable, Resettable
             'start' => $start,
             'relative_start' => $start - $this->requestStartTime,
             'end' => $end,
-            'relative_end' => $end - $this->requestEndTime,
+            'relative_end' => $end - $this->requestStartTime,
             'duration' => $end - $start,
             'duration_str' => $this->getDataFormatter()->formatDuration($end - $start),
             'memory' => $memory ?? 0,
             'memory_str' => $this->getDataFormatter()->formatBytes($memory ?? 0),
             'params' => array_map([$this->getDataFormatter(), 'formatVar'], $params),
+            'params_html' => $this->isHtmlVarDumperUsed(),
             'collector' => $collector,
             'group' => $group,
         ];
@@ -179,7 +180,7 @@ class TimeDataCollector extends DataCollector implements Renderable, Resettable
      */
     public function measure(string $label, \Closure $closure, ?string $collector = null, ?string $group = null): mixed
     {
-        $name = spl_object_hash($closure);
+        $name = '#' . spl_object_id($closure);
         $this->startMeasure($name, $label, $collector, $group);
         $result = $closure();
         $params = is_array($result) ? $result : [];

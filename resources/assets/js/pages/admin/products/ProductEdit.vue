@@ -4,6 +4,10 @@
         <div class="card card-light">
             <div class="card-header">
                 <h4 class="card-title">{{ __('message.edit_product') }}</h4>
+                <!-- Billing options, prices, the trial and features all live on the pricing page -->
+                <div class="card-tools">
+                    <router-link :to="`/products/${route.params.id}/pricing`" class="btn btn-tool"><i class="fas fa-tags me-1" aria-hidden="true"></i>{{ __('message.pricing_edit') }}</router-link>
+                </div>
             </div>
 
             <div v-if="loading" class="row justify-content-center py-3"><loader /></div>
@@ -14,11 +18,6 @@
                         <li class="nav-item">
                             <a class="nav-link" :class="{ active: tab === 'details' }" href="#" @click.prevent="tab = 'details'">
                                 <i class="fas fa-circle-info me-1"></i>{{ __('message.details') }}
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" :class="{ active: tab === 'plans' }" href="#" @click.prevent="tab = 'plans'">
-                                <i class="fas fa-list me-1"></i>{{ __('message.plans') }}
                             </a>
                         </li>
                         <li class="nav-item">
@@ -49,27 +48,15 @@
                                         <div class="card-body">
                                             <!-- Basic Information fields -->
                                             <div class="row">
-                                                <div class="col-md-6 mb-3">
+                                                <div class="col-md-6">
                                                     <TextField name="name" :label="__('message.name')" :required="true" :value="form.name" :onChange="onChange" :error="errors.name" />
                                                 </div>
-                                                <div class="col-md-6 mb-3">
+                                                <div class="col-md-6">
                                                     <TextField name="product_sku" :label="__('message.product_sku')" :required="true" :value="form.product_sku" :onChange="onChange" :error="errors.product_sku" />
                                                 </div>
                                             </div>
                                             <div class="row">
-                                                <div class="col-md-6 mb-3">
-                                                    <DynamicSelect
-                                                        name="type"
-                                                        :label="__('message.license-type')"
-                                                        :required="true"
-                                                        :apiEndpoint="`${baseUrl}/dependency/license-types`"
-                                                        dataKey="license_types"
-                                                        :value="form.typeObj"
-                                                        :onChange="onChange"
-                                                        :error="errors.type"
-                                                    />
-                                                </div>
-                                                <div class="col-md-6 mb-3">
+                                                <div class="col-md-12">
                                                     <DynamicSelect
                                                         name="group"
                                                         :label="__('message.group')"
@@ -82,111 +69,36 @@
                                                     />
                                                 </div>
                                             </div>
-                                            <div class="row">
-                                                <div class="col-md-6 mb-3">
-                                                    <DynamicSelect
-                                                        name="parent"
-                                                        :label="__('message.parent')"
-                                                        :apiEndpoint="`${baseUrl}/dependency/all-products`"
-                                                        dataKey="products"
-                                                        :value="form.parentObj"
-                                                        :onChange="onChange"
-                                                    />
-                                                </div>
-                                                <div class="col-md-6 mb-3">
-                                                    <RadioButton
-                                                        name="product_type"
-                                                        :label="__('message.product_category') || 'Product Category'"
-                                                        :options="[{ name: __('message.independent') || 'Independent', value: 'independent' }, { name: __('message.addon') || 'Addon / Plugin', value: 'addon' }]"
-                                                        :value="form.product_type"
-                                                        :onChange="onChange"
-                                                        classname="mb-0"
-                                                    />
-                                                </div>
-                                            </div>
-                                            <div class="row">
-                                                <div class="col-md-6 mb-3">
-                                                    <TextField name="config_file_path" :label="__('message.config_file_path') || 'Config File Path'"
-                                                        :hint="__('message.config_file_path_hint') || 'Where inside a shared build to write this product\'s identity. Leave blank to not write one.'"
-                                                        :value="form.config_file_path" :onChange="onChange" :error="errors.config_file_path" />
-                                                </div>
-                                                <div class="col-md-6 mb-3">
-                                                    <TextField name="license_file_path" :label="__('message.license_file_path') || 'License File Path'"
-                                                        :hint="__('message.license_file_path_hint') || 'Where inside a shared build to attach this product\'s signed license file. Leave blank to not attach one.'"
-                                                        :value="form.license_file_path" :onChange="onChange" :error="errors.license_file_path" />
-                                                </div>
-                                            </div>
-                                            <div class="row" v-if="form.product_type === 'addon'">
-                                                <div class="col-md-6 mb-3">
-                                                    <TextField name="product_path" :label="__('message.product_path') || 'Plugin Folder'"
-                                                        :hint="__('message.product_path_hint') || 'Folder this add-on installs into on the client, e.g. Calendar for app/Plugins/Calendar.'"
-                                                        :value="form.product_path" :onChange="onChange" :error="errors.product_path" />
-                                                </div>
-                                            </div>
-
                                             <!-- Content fields -->
-                                            <div class="mb-3">
-                                                <TinyMCE name="description" :label="__('message.description')" :required="true" id="editor-description" :value="form.description" :onChange="onChange" :error="errors.description" />
-                                            </div>
-                                            <div class="mb-3">
-                                                <TinyMCE name="short_description" :label="__('message.short_description')" :required="true" id="editor-short-description" :value="form.short_description" :onChange="onChange" :error="errors.short_description" />
-                                            </div>
-                                            <div class="mb-3">
-                                                <TinyMCE name="product_description" :label="__('message.product_description')" :required="true" id="editor-product-description" :value="form.product_description" :onChange="onChange" :error="errors.product_description" />
-                                            </div>
+                                            <TinyMCE name="description" :height="280" :label="__('message.description')" :required="true" id="editor-description" :value="form.description" :onChange="onChange" :error="errors.description" />
+                                            <TinyMCE name="short_description" :height="150" :label="__('message.short_description')" :required="true" id="editor-short-description" :value="form.short_description" :onChange="onChange" :error="errors.short_description" />
+                                            <TinyMCE name="product_description" :height="170" :label="__('message.product_description')" :required="true" id="editor-product-description" :value="form.product_description" :onChange="onChange" :error="errors.product_description" />
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Right Column (Secondary Settings/Media) -->
                                 <div class="col-lg-5">
-                                    <!-- Product Image & File Source -->
+                                    <!-- Product image -->
                                     <div class="card card-light mb-4">
                                         <div class="card-header">
                                             <h4 class="card-title">
-                                                <i class="fas fa-image text-muted me-2"></i>{{ __('message.product_image_source') }}
+                                                <i class="fas fa-image text-muted me-2" aria-hidden="true"></i>{{ __('message.product_image') }}
                                             </h4>
                                         </div>
                                         <div class="card-body">
-                                            <div class="mb-4">
-                                                <ImageField
-                                                    name="image"
-                                                    :label="__('message.product_image')"
-                                                    :value="form.currentImage"
-                                                    :componentName="COMPONENT"
-                                                    :onChange="onImageChange"
-                                                />
-                                            </div>
-
-                                            <div class="mb-3" v-if="githubEnabled">
-                                                <DynamicSelect
-                                                    name="file_source"
-                                                    :label="__('message.where_retrieve_files') || 'File Source'"
-                                                    :elements="fileSourceOptions"
-                                                    :value="fileSourceValue"
-                                                    :onChange="(val) => form.file_source = val?.id ?? 'filesystem'"
-                                                    :clearable="false"
-                                                    :searchable="false"
-                                                />
-
-                                                <!-- GitHub Sync configuration card -->
-                                                <div v-if="form.file_source === 'github'" class="mt-3 p-3 border rounded-3 bg-white">
-                                                    <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
-                                                        <i class="fab fa-github text-dark fs-5"></i>
-                                                        <h6 class="fw-bold mb-0 text-dark github-section-title">{{ __('message.github_repository_integration') }}</h6>
-                                                    </div>
-                                                    <div class="row g-2">
-                                                        <div class="col-md-12 mb-2">
-                                                            <TextField name="github_owner" :label="__('message.github-owner')" :required="true" :value="form.github_owner" :onChange="onChange" :error="errors.github_owner" />
-                                                        </div>
-                                                        <div class="col-md-12 mb-2">
-                                                            <TextField name="github_repository" :label="__('message.github-repository-name')" :required="true" :value="form.github_repository" :onChange="onChange" :error="errors.github_repository" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                            <ImageField
+                                                name="image"
+                                                :label="__('message.product_image')"
+                                                :value="form.currentImage"
+                                                :componentName="COMPONENT"
+                                                :onChange="onImageChange"
+                                            />
                                         </div>
                                     </div>
+
+                                    <!-- What customers get: license, files, downloads -->
+                                    <DeliveryCard :form="form" :errors="errors" :onChange="onChange" :githubEnabled="githubEnabled" :dateFeatures="dateFeatures" />
 
                                     <!-- Tax -->
                                     <div class="card card-light mb-4">
@@ -226,111 +138,8 @@
                                         </div>
                                     </div>
 
-                                    <!-- Cart & Display -->
-                                    <div class="card card-light mb-4">
-                                        <div class="card-header">
-                                            <h4 class="card-title">
-                                                <i class="fas fa-shopping-cart text-muted me-2"></i>{{ __('message.cart_display') }}
-                                            </h4>
-                                        </div>
-                                        <div class="card-body">
-                                            <div class="mb-3">
-                                                <RadioButton
-                                                    name="show_agent"
-                                                    :label="__('message.show_cart_page')"
-                                                    :options="[{ name: __('message.agents'), value: 1 }, { name: __('message.product_quantity'), value: 0 }]"
-                                                    :value="form.show_agent ? 1 : 0"
-                                                    :onChange="(val) => form.show_agent = !!val"
-                                                    classname="mb-2"
-                                                />
-                                            </div>
-
-                                            <div class="mb-3">
-                                                <div v-show="form.show_agent" class="ms-1">
-                                                    <Checkbox name="can_modify_agent" :label="__('message.allow_multiple_agents_quantity')" :value="form.can_modify_agent" :onChange="(val) => form.can_modify_agent = val" />
-                                                </div>
-                                                <div v-show="!form.show_agent" class="ms-1">
-                                                    <Checkbox name="can_modify_quantity" :label="__('message.allow_multiple_product_quantity')" :value="form.can_modify_quantity" :onChange="(val) => form.can_modify_quantity = val" />
-                                                </div>
-                                            </div>
-
-                                            <div class="mb-2">
-                                                <TextField
-                                                    name="shoping_cart_link"
-                                                    :label="__('message.shoping-cart-link')"
-                                                    :value="form.shoping_cart_link"
-                                                    :required="true"
-                                                    :onChange="onChange"
-                                                    :error="errors.shoping_cart_link"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Visibility & Behavior -->
-                                    <div class="card card-light mb-4">
-                                        <div class="card-header">
-                                            <h4 class="card-title">
-                                                <i class="fas fa-sliders-h text-muted me-2"></i>{{ __('message.visibility_behavior') }}
-                                            </h4>
-                                        </div>
-                                        <div class="card-body">
-                                            <div class="mb-3 d-flex align-items-center gap-1">
-                                                <Checkbox name="hidden" :label="__('message.hidden_pricing_page')" :value="form.hidden" :onChange="(val) => form.hidden = val" />
-                                                <Tooltip :message="__('message.tick-to-hide-from-order-form')" />
-                                            </div>
-
-                                            <div class="mb-3 d-flex align-items-center gap-1">
-                                                <Checkbox name="invoice_hidden" :label="__('message.hidden_admin_dropdown')" :value="form.invoice_hidden" :onChange="(val) => form.invoice_hidden = val" />
-                                                <Tooltip :message="__('message.tick-to-hide-from-invoice')" />
-                                            </div>
-
-                                            <div class="mb-3 d-flex align-items-center gap-1">
-                                                <Checkbox name="require_domain" :label="__('message.require_domain')" :value="form.require_domain" :onChange="(val) => form.require_domain = val" />
-                                                <Tooltip :message="__('message.tick-to-show-domain-registration-options')" />
-                                            </div>
-
-                                            <div class="mb-3 d-flex align-items-center gap-1">
-                                                <Checkbox name="highlight" :label="__('message.highlight')" :value="form.highlight" :onChange="(val) => form.highlight = val" />
-                                                <Tooltip :message="__('message.tick-to-highlight-product')" />
-                                            </div>
-
-                                            <div class="mb-3 d-flex align-items-center gap-1">
-                                                <Checkbox name="add_to_contact" :label="__('message.contact_to_sales')" :value="form.add_to_contact" :onChange="(val) => form.add_to_contact = val" />
-                                                <Tooltip :message="__('message.tick-to-add_to_contact-product')" />
-                                            </div>
-
-                                            <div class="mb-2 d-flex align-items-center gap-1">
-                                                <Checkbox name="whatsapp_integration" :label="__('message.whatsapp_product_heading')" :value="form.whatsapp_integration" :onChange="(val) => form.whatsapp_integration = val" />
-                                                <Tooltip :message="__('message.whatsapp_product_explanation')" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Plans Tab -->
-                        <div v-show="tab === 'plans'">
-                            <div class="card card-light">
-                                <div class="card-header">
-                                    <h4 class="card-title">{{ __('message.plans') }}</h4>
-                                    <div class="card-tools">
-                                        <router-link
-                                            to="/products/plans/create"
-                                            class="btn btn-tool"
-                                            v-tooltip="__('message.create_product_plan')"
-                                        >
-                                            <i class="fas fa-plus"></i>
-                                        </router-link>
-                                    </div>
-                                </div>
-                                <div class="card-body">
-                                    <DataTable
-                                        :url="plansApiUrl"
-                                        :dataColumns="planColumns"
-                                        :option="planTableOptions"
-                                    />
+                                    <!-- Where it's sold and how it's bought -->
+                                    <StoreCard :form="form" />
                                 </div>
                             </div>
                         </div>
@@ -377,14 +186,11 @@
             </template>
         </div>
 
-        <DeleteModal
+        <VersionDeleteModal
             v-if="pendingDeleteVersions"
-            :showModal="true"
+            :ids="pendingDeleteVersions"
+            :url="baseUrl"
             :onClose="() => pendingDeleteVersions = null"
-            :deleteUrl="versionDeleteUrl"
-            :deleteData="pendingDeleteVersions"
-            :title="__('message.Delete')"
-            :message="__('message.delete_selected_versions_confirm', { count: pendingDeleteVersions.select.length })"
             componentName="products-edit"
             @deleted="() => { pendingDeleteVersions = null; selectedVersions = []; dtVersionRef?.refresh() }"
         />
@@ -393,19 +199,18 @@
 
 <script setup>
 import { h, reactive, ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter, RouterLink } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
 import http from '@/plugins/axios'
 import { successHandler, errorHandler } from '@/helpers/responseHandler.js'
 import { validateForm } from '@/helpers/formUtils.js'
 import { productSchema } from '@/validations/admin/productValidations'
-import Checkbox from '@/components/Reusable/FormField/Checkbox.vue'
-import RadioButton from '@/components/Reusable/FormField/RadioButton.vue'
-import Tooltip from '@/components/Reusable/Tooltip.vue'
 import ImageField from '@/components/Reusable/FormField/ImageField.vue'
 import VersionTableActions from './components/VersionTableActions.vue'
 import ProductPluginMapping from './components/ProductPluginMapping.vue'
-import DeleteModal from '@/components/Reusable/DeleteModal.vue'
+import DeliveryCard from './components/DeliveryCard.vue'
+import StoreCard from './components/StoreCard.vue'
+import VersionDeleteModal from '@/components/Reusable/VersionDeleteModal.vue'
 import BulkActionIcons from '@/components/Reusable/BulkActionIcons.vue'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import { makeRequestAdapter } from '@/helpers/tableUtils'
@@ -423,31 +228,17 @@ const loading = ref(true)
 const saving = ref(false)
 const selectedImage = ref(null)
 const taxClasses = ref([])
+const dateFeatures = ref([])
 const tab = ref(route.query.tab === 'versions' ? 'versions' : 'details')
 const githubEnabled = ref(false)
 
 const isPluginProduct = computed(() => form.product_type === 'addon')
-
-const fileSourceOptions = computed(() => {
-    const list = [
-        { id: 'filesystem', name: __('message.filesystem') || 'Local Filesystem' }
-    ]
-    if (githubEnabled.value) {
-        list.push({ id: 'github', name: __('message.github_heading') || 'GitHub Integration' })
-    }
-    return list
-})
-
-const fileSourceValue = computed(() => {
-    return fileSourceOptions.value.find(o => o.id === form.file_source) ?? fileSourceOptions.value[0]
-})
 
 // ── Versions (product uploads) ─────────────────────────────────────────────
 const versionsApiUrl = `/product/uploads/${route.params.id}`
 const dtVersionRef = ref(null)
 const selectedVersions = ref([])
 const pendingDeleteVersions = ref(null)
-const versionDeleteUrl = `/product/upload`
 
 const allVersionsSelected = computed(() => {
     const data = dtVersionRef.value?.tableData ?? []
@@ -473,7 +264,7 @@ function toggleAllVersions(e) {
 
 function confirmBulkDeleteVersions() {
     if (!selectedVersions.value.length) return
-    pendingDeleteVersions.value = { select: [...selectedVersions.value] }
+    pendingDeleteVersions.value = [...selectedVersions.value]
 }
 
 const releaseTypeBadges = {
@@ -527,93 +318,42 @@ const taxStatusOptions = [
     { id: 0, name: __('message.none') },
 ]
 
-const plansApiUrl = `/dependency/product-plans?product_id=${route.params.id}`
-
-const planColumns = ['name', 'period', 'action']
-
-const planTableOptions = reactive({
-    headings: {
-        name:   __('message.name'),
-        period: __('message.period'),
-        action: __('message.action'),
-    },
-    columnsClasses: {
-        name:   'dt-name',
-        period: 'dt-code',
-        action: 'dt-action',
-    },
-    templates: {
-        // Same label as the plan list (Plan::periodLabel on the server).
-        period: (f, row) => row.period || '—',
-        action: (f, row) => h(RouterLink, { to: `/products/plans/${row.id}/edit`, class: 'btn btn-light table_btn', title: __('message.edit') }, () => h('i', { class: 'fas fa-edit' })),
-    },
-    sortable: ['name'],
-    filterable: true,
-    requestAdapter(data) {
-        return {
-            'sort-field':   data.orderBy ?? 'name',
-            'sort-order':   data.orderBy && data.ascending ? 'asc' : 'desc',
-            'search-query': (data.query ?? '').trim(),
-            page:           data.page,
-            limit:          data.limit,
-            paginate:       1,
-        }
-    },
-    responseAdapter({ data }) {
-        const res = data?.data
-        return {
-            data:  res?.data ?? [],
-            count: res?.total ?? 0,
-        }
-    },
-    orderBy: { column: 'name', ascending: true },
-})
-
 const form = reactive({
     name: '',
-    type: null,
-    typeObj: null,
     product_type: 'independent',
     config_file_path: '',
     license_file_path: '',
     product_path: '',
     group: null,
     groupObj: null,
-    parent: null,
-    parentObj: null,
     description: '',
     short_description: '',
     product_description: '',
     product_sku: '',
     currentImage: null,
-    show_agent: true,
     highlight: false,
     add_to_contact: false,
-    can_modify_agent: false,
     can_modify_quantity: false,
     require_domain: false,
     hidden: false,
     invoice_hidden: false,
+    downloadable: true,
+    keep_old_downloads: true,
+    issues_license: true,
     whatsapp_integration: false,
     tax_status: 1,
     tax_class_id: '',
     file_source: 'filesystem',
     github_owner: '',
+    downloads_limited_by: '',
     github_repository: '',
-    shoping_cart_link: '',
 })
 
 function onChange(val, name) {
     setFieldError(name, undefined)
-    if (name === 'type') {
-        form.typeObj = val
-        form.type = val?.id ?? null
-    } else if (name === 'group') {
+    if (name === 'group') {
         form.groupObj = val
         form.group = val?.id ?? null
-    } else if (name === 'parent') {
-        form.parentObj = val
-        form.parent = val?.id ?? null
     } else {
         form[name] = val
     }
@@ -626,6 +366,10 @@ function onImageChange(value) {
 
 onMounted(async () => {
     try {
+        // The date features list only fills the Downloads dropdown: its failure mustn't block the page.
+        http.get('/entitlements')
+            .then(res => { dateFeatures.value = (res.data?.data?.entitlements ?? []).filter(f => f.type === 'date' && f.is_active) })
+            .catch(() => {})
         const [taxRes, productRes] = await Promise.all([
             http.get(`/dependency/tax-classes`, { params: { limit: 'all' } }),
             http.get(`/product/${route.params.id}`),
@@ -645,42 +389,36 @@ onMounted(async () => {
         form.short_description    = p.short_description ?? ''
         form.product_description  = p.product_description ?? ''
         form.currentImage         = p.image ?? null
-        form.show_agent           = Boolean(p.show_agent)
         // highlight/add_to_contact/whatsapp_integration are string columns
         // ("0"/"1") — Boolean("0") is true in JS, so these three need an
         // actual value check rather than a truthy check like the others.
         form.highlight            = String(p.highlight) === '1'
         form.add_to_contact       = String(p.add_to_contact) === '1'
-        form.can_modify_agent     = Boolean(p.can_modify_agent)
         form.can_modify_quantity  = Boolean(p.can_modify_quantity)
         form.require_domain       = Boolean(p.require_domain)
         form.hidden               = Boolean(p.hidden)
+        form.downloadable         = p.downloadable ?? true
+        form.keep_old_downloads   = p.keep_old_downloads ?? true
+        form.issues_license       = p.issues_license ?? true
         form.invoice_hidden       = Boolean(p.invoice_hidden)
         form.whatsapp_integration = String(p.whatsapp_integration) === '1'
         // type/group stay null if the linked record was deleted, so the empty
         // dropdown fails validation instead of silently resubmitting a dead id.
-        form.type                 = (p.license_type ?? p.licenseType) ? p.type : null
         form.product_type         = p.product_type ?? 'independent'
         form.group                = (p.group_relation ?? p.groupRelation) ? p.group : null
-        form.parent               = p.parent || null // 0 = no parent
         // Tax status is driven by whether the product has a tax class assigned.
         const assigned = (p.taxes ?? [])
         form.tax_status   = assigned.length ? 1 : 0
         const standard    = taxClasses.value.find(c => c.name === 'Standard') ?? taxClasses.value[0]
         form.tax_class_id = assigned[0]?.id ?? standard?.id ?? ''
         form.github_owner         = p.github_owner ?? ''
+        form.downloads_limited_by = p.downloads_limited_by ?? ''
         form.github_repository    = p.github_repository ?? ''
         form.file_source          = p.github_owner ? 'github' : 'filesystem'
-        form.shoping_cart_link    = p.shoping_cart_link || `${baseUrl}/pricing?id=${route.params.id}`
-
-        const lt = p.license_type ?? p.licenseType
-        if (lt) form.typeObj = { id: p.type, name: lt.name }
 
         const gr = p.group_relation ?? p.groupRelation
         if (gr) form.groupObj = { id: p.group, name: gr.name }
 
-        const pr = p.parent_relation ?? p.parentRelation
-        if (pr) form.parentObj = { id: p.parent, name: pr.name }
     } catch (e) {
         errorHandler(e, COMPONENT, { setErrors })
     } finally {
@@ -690,8 +428,9 @@ onMounted(async () => {
 
 // On/off fields, sent as '1' / '0'.
 const SWITCH_FIELDS = [
-    'show_agent', 'highlight', 'add_to_contact', 'can_modify_agent', 'can_modify_quantity',
+    'highlight', 'add_to_contact', 'can_modify_quantity',
     'require_domain', 'hidden', 'invoice_hidden', 'whatsapp_integration', 'tax_status',
+    'downloadable', 'keep_old_downloads', 'issues_license',
 ]
 
 async function submit() {
@@ -701,13 +440,12 @@ async function submit() {
     try {
         const fd = new FormData()
         fd.append('name', form.name)
-        fd.append('type', form.type ?? '')
         fd.append('product_type', form.product_type)
+        fd.append('downloads_limited_by', form.downloads_limited_by ?? '')
         fd.append('config_file_path', form.config_file_path ?? '')
         fd.append('license_file_path', form.license_file_path ?? '')
         fd.append('product_path', form.product_type === 'addon' ? (form.product_path ?? '') : '')
         fd.append('group', form.group ?? '')
-        fd.append('parent', form.parent ?? '')
         fd.append('description', form.description)
         fd.append('short_description', form.short_description)
         fd.append('product_description', form.product_description)
@@ -723,7 +461,6 @@ async function submit() {
             fd.append('github_repository', '')
         }
 
-        fd.append('shoping_cart_link', form.shoping_cart_link)
         fd.append('_method', 'PATCH')
         const res = await http.post(`/product/${route.params.id}`, fd, {
             headers: { 'Content-Type': 'multipart/form-data' },
@@ -738,7 +475,3 @@ async function submit() {
 }
 </script>
 
-
-<style scoped>
-.github-section-title { font-size: 13px; }
-</style>

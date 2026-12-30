@@ -12,6 +12,11 @@ use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Routing\Matcher\CompiledUrlMatcher;
 use Symfony\Component\Routing\RequestContext;
 
+use function array_slice;
+use function count;
+use function is_null;
+use function is_string;
+
 class CompiledRouteCollection extends AbstractRouteCollection
 {
     /**
@@ -57,10 +62,21 @@ class CompiledRouteCollection extends AbstractRouteCollection
     protected $nameCache = [];
 
     /**
-     * Create a new CompiledRouteCollection instance.
+     * A cache of route names grouped by the HTTP method they respond to, built from the route attributes.
      *
-     * @param  array  $compiled
-     * @param  array  $attributes
+     * @var array<string, array<int, string>>|null
+     */
+    protected $routeNamesByMethod;
+
+    /**
+     * A cache of route names keyed by their controller action, built from the route attributes.
+     *
+     * @var array<string, string>|null
+     */
+    protected $routeNameByAction;
+
+    /**
+     * Create a new CompiledRouteCollection instance.
      */
     public function __construct(array $compiled, array $attributes)
     {
@@ -72,7 +88,6 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Add a Route instance to the collection.
      *
-     * @param  \Illuminate\Routing\Route  $route
      * @return \Illuminate\Routing\Route
      */
     public function add(Route $route)
@@ -107,7 +122,6 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Find the first route matching a given request.
      *
-     * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Routing\Route
      *
      * @throws \Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException
@@ -127,11 +141,13 @@ class CompiledRouteCollection extends AbstractRouteCollection
             if ($result = $matcher->matchRequest($trimmedRequest)) {
                 $route = $this->getByName($result['_route']);
             }
-        } catch (ResourceNotFoundException|MethodNotAllowedException) {
+        } catch (ResourceNotFoundException|MethodNotAllowedException $e) {
             try {
                 return $this->routes->match($request);
-            } catch (NotFoundHttpException) {
-                //
+            } catch (NotFoundHttpException $notFound) {
+                if ($e instanceof ResourceNotFoundException) {
+                    throw $notFound;
+                }
             }
         }
 
@@ -153,7 +169,6 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Get a cloned instance of the given request without any trailing slash on the URI.
      *
-     * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Request
      */
     protected function requestWithoutTrailingSlash(Request $request)
@@ -162,8 +177,14 @@ class CompiledRouteCollection extends AbstractRouteCollection
 
         $parts = explode('?', $request->server->get('REQUEST_URI'), 2);
 
+        $uri = rtrim($parts[0], '/');
+
+        if ($uri !== '' && $uri === rtrim($request->getBaseUrl(), '/')) {
+            $uri .= '/';
+        }
+
         $trimmedRequest->server->set(
-            'REQUEST_URI', rtrim($parts[0], '/').(isset($parts[1]) ? '?'.$parts[1] : '')
+            'REQUEST_URI', $uri.(isset($parts[1]) ? '?'.$parts[1] : '')
         );
 
         return $trimmedRequest;
@@ -177,7 +198,20 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function get($method = null)
     {
-        return $this->getRoutesByMethod()[$method] ?? [];
+        if (is_null($method)) {
+            return $this->getRoutes();
+        }
+
+        $routes = (new Collection($this->routeNamesByMethod()[$method] ?? []))
+            ->mapWithKeys(function ($name): array {
+                $route = $this->getByName($name);
+
+                return [$route->getDomain().$route->uri => $route];
+            })
+            ->all();
+
+        // Dynamically added routes take precedence over cached routes with the same URI...
+        return $this->routes->get($method) + $routes;
     }
 
     /**
@@ -218,16 +252,8 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function getByAction($action)
     {
-        $attributes = (new Collection($this->attributes))->first(function (array $attributes) use ($action) {
-            if (isset($attributes['action']['controller'])) {
-                return trim($attributes['action']['controller'], '\\') === $action;
-            }
-
-            return $attributes['action']['uses'] === $action;
-        });
-
-        if ($attributes) {
-            return $this->newRoute($attributes);
+        if ($name = $this->routeNameByAction()[$action] ?? null) {
+            return $this->getByName($name);
         }
 
         return $this->routes->getByAction($action);
@@ -256,15 +282,11 @@ class CompiledRouteCollection extends AbstractRouteCollection
      */
     public function getRoutesByMethod()
     {
-        return (new Collection($this->getRoutes()))
-            ->groupBy(function (Route $route) {
-                return $route->methods();
-            })
-            ->map(function (Collection $routes) {
-                return $routes->mapWithKeys(function (Route $route) {
-                    return [$route->getDomain().$route->uri => $route];
-                })->all();
-            })
+        return (new Collection($this->routeNamesByMethod()))
+            ->keys()
+            ->merge(array_keys($this->routes->getRoutesByMethod()))
+            ->unique()
+            ->mapWithKeys(fn ($method): array => [$method => $this->get($method)])
             ->all();
     }
 
@@ -283,9 +305,46 @@ class CompiledRouteCollection extends AbstractRouteCollection
     }
 
     /**
+     * Get the cached route names grouped by the HTTP method they respond to.
+     *
+     * @return array<string, array<int, string>>
+     */
+    protected function routeNamesByMethod()
+    {
+        if (! is_null($this->routeNamesByMethod)) {
+            return $this->routeNamesByMethod;
+        }
+
+        return $this->routeNamesByMethod = (new Collection($this->attributes))
+            ->groupBy(fn (array $attributes) => $attributes['methods'], preserveKeys: true)
+            ->map(fn (Collection $group) => $group->keys()->all())
+            ->all();
+    }
+
+    /**
+     * Get the cached route names keyed by their controller action.
+     *
+     * @return array<string, string>
+     */
+    protected function routeNameByAction()
+    {
+        if (! is_null($this->routeNameByAction)) {
+            return $this->routeNameByAction;
+        }
+
+        return $this->routeNameByAction = (new Collection($this->attributes))
+            ->map(fn (array $attributes) => isset($attributes['action']['controller'])
+                ? trim($attributes['action']['controller'], '\\')
+                : ($attributes['action']['uses'] ?? null))
+            ->filter(fn ($action) => is_string($action))
+            ->reverse()
+            ->flip()
+            ->all();
+    }
+
+    /**
      * Resolve an array of attributes to a Route instance.
      *
-     * @param  array  $attributes
      * @return \Illuminate\Routing\Route
      */
     protected function newRoute(array $attributes)
@@ -315,7 +374,6 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Set the router instance on the route.
      *
-     * @param  \Illuminate\Routing\Router  $router
      * @return $this
      */
     public function setRouter(Router $router)
@@ -328,7 +386,6 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Set the container instance on the route.
      *
-     * @param  \Illuminate\Container\Container  $container
      * @return $this
      */
     public function setContainer(Container $container)

@@ -142,23 +142,5 @@ export const formatDateTime = (dateTime) => {
     return useDateTime().formatDateTime(dateTime)
 };
 
-/**
- * Using third party api to get client location by their IP
- * https://about.ip2c.org/#about
- * Using `fetch` to bypassing cors errors
- * https://github.com/axios/axios/issues/1358
- */
-export const getCountry = () => {
-    return fetch('https://ip2c.org/s')
-        .then((response) => response.text())
-        .then((response) => {
-            const result = (response || '').toString();
-            if (!result.startsWith('1')) {
-                throw new Error('unable to fetch the country');
-            }
-            return result.substr(2, 2);
-        });
-}
-
 /** Whether a value is an http(s) address, so safe to use as a link's href. */
 export const isHttpUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url)

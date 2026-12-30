@@ -7,6 +7,8 @@ import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import InstallationsIndex from '../../../../../Resources/js/Pages/Installations/InstallationsIndex.vue'
 
+const refresh = jest.fn()
+
 describe('InstallationsIndex.vue', () => {
     let wrapper
     let axiosMock
@@ -16,7 +18,10 @@ describe('InstallationsIndex.vue', () => {
         wrapper = mount(InstallationsIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['AppAlert', 'DataTable', 'table-actions', 'inline-loader', 'delete-modal'],
+                stubs: {
+                    AppAlert: true, ColumnSelector: true, 'table-actions': true, 'action-button': true,
+                    DataTable: { template: '<data-table-stub />', methods: { refresh } },
+                },
             },
         })
     })
@@ -56,9 +61,9 @@ describe('InstallationsIndex.vue', () => {
         expect(result.page).toBe(3)
     })
 
-    it('requestAdapter falls back to id when orderBy empty', () => {
+    it('requestAdapter falls back to the last check-in when orderBy empty', () => {
         const result = wrapper.vm.options.requestAdapter({ orderBy: '', ascending: true, query: '', limit: 10, page: 1 })
-        expect(result['sort-field']).toBe('id')
+        expect(result['sort-field']).toBe('last_check_in')
     })
 
     it('responseAdapter maps rows with edit_url, view_url, keyVal, idVal', () => {
@@ -108,14 +113,12 @@ describe('InstallationsIndex.vue', () => {
         expect(result.props).toBeDefined()
     })
 
-    it('template client_email returns em dash when null', () => {
-        expect(wrapper.vm.options.templates.client_email(null, { client_email: null })).toBe('—')
-    })
-
-    it('template client_email returns vnode when present', () => {
-        const result = wrapper.vm.options.templates.client_email(null, { client_email: 'user@test.com', client_id: 2 })
-        expect(result).toBeTruthy()
-        expect(result.props).toBeDefined()
+    it('links the order and its customer, each in its own column', () => {
+        const { order_number, client_email, installation_ip } = wrapper.vm.options.templates
+        const row = { order_id: 3, order_number: '123', client_email: 'user@test.com', client_id: 2 }
+        expect(order_number(null, row).props.to).toBe('/orders/3')
+        expect(client_email(null, row).props.to).toBe('/users/2')
+        expect([order_number, client_email, installation_ip].map(cell => cell(null, {}))).toEqual(['—', '—', '—'])
     })
 
     it('template installation_domain returns em dash when null', () => {
@@ -127,18 +130,34 @@ describe('InstallationsIndex.vue', () => {
         expect(result.props.href).toContain('site.com')
     })
 
-    it('template installation_status returns success badge', () => {
-        const result = wrapper.vm.options.templates.installation_status(null, { installation_status: 1 })
+    it('template activity returns success badge', () => {
+        const result = wrapper.vm.options.templates.activity(null, { activity: 'active' })
         expect(result.props.class).toContain('bg-success')
     })
 
-    it('template installation_status returns danger badge', () => {
-        const result = wrapper.vm.options.templates.installation_status(null, { installation_status: 0 })
+    it('template activity returns danger badge', () => {
+        const result = wrapper.vm.options.templates.activity(null, { activity: 'blocked' })
         expect(result.props.class).toContain('bg-danger')
     })
 
     it('headings defines all expected labels', () => {
         expect(wrapper.vm.options.headings.product_title).toBe('product')
-        expect(wrapper.vm.options.headings.installation_status).toBe('status')
+        expect(wrapper.vm.options.headings.activity).toBe('status')
+    })
+
+    it('counts the plugins on the row and warns that delete takes them too', () => {
+        const [row] = wrapper.vm.options.responseAdapter({ data: { data: { data: [{ id: 7, product_id: 1, product_title: 'A', plugins_count: 6, deletes_plugins: true }], total: 1 } } }).data
+        expect(row.modalMessage).toBe('installation_delete_confirm')
+        expect(wrapper.vm.options.templates.product_title(null, row).children).toHaveLength(2)
+    })
+
+    it('sends only the chosen filters, and reset clears them', () => {
+        wrapper.vm.onProduct({ id: 5, name: 'A' })
+        wrapper.vm.form.activity = { id: 'blocked', name: 'Blocked' }
+        wrapper.vm.apply()
+        expect(wrapper.vm.filters).toEqual({ product_id: 5, activity: 'blocked' })
+        expect(refresh).toHaveBeenCalledTimes(1)
+        wrapper.vm.reset()
+        expect(wrapper.vm.filters).toEqual({})
     })
 })

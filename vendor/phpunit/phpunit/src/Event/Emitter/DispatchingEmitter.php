@@ -31,6 +31,7 @@ use PHPUnit\Event\TestSuite\TestSuite;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Metadata\IgnorePhpunitWarnings;
 use PHPUnit\Metadata\Parser\Registry;
+use PHPUnit\Runner\Receipt\Outcome;
 use PHPUnit\TextUI\Configuration\Configuration;
 use SebastianBergmann\Comparator\Comparator;
 
@@ -209,10 +210,12 @@ final class DispatchingEmitter implements Emitter
     }
 
     /**
+     * @param list<non-empty-string> $pipeline
+     *
      * @throws InvalidArgumentException
      * @throws UnknownEventTypeException
      */
-    public function testSuiteSorted(int $executionOrder, int $executionOrderDefects, bool $resolveDependencies): void
+    public function testSuiteSorted(int $executionOrder, int $executionOrderDefects, bool $resolveDependencies, array $pipeline): void
     {
         $this->dispatcher->dispatch(
             new TestSuiteSorted(
@@ -220,6 +223,7 @@ final class DispatchingEmitter implements Emitter
                 $executionOrder,
                 $executionOrderDefects,
                 $resolveDependencies,
+                $pipeline,
             ),
         );
     }
@@ -273,27 +277,42 @@ final class DispatchingEmitter implements Emitter
         );
     }
 
-    public function childProcessStarted(): void
+    public function childProcessStarted(TestRunner\ChildProcessReason $reason): void
     {
         $this->dispatcher->dispatch(
-            new TestRunner\ChildProcessStarted($this->telemetryInfo()),
+            new TestRunner\ChildProcessStarted(
+                $this->telemetryInfo(),
+                $reason,
+            ),
         );
     }
 
-    public function childProcessErrored(): void
+    /**
+     * @param non-empty-string $message
+     */
+    public function childProcessErrored(TestRunner\ChildProcessReason $reason, string $message, ?int $exitCode, ?int $signal): void
     {
         $this->dispatcher->dispatch(
-            new TestRunner\ChildProcessErrored($this->telemetryInfo()),
+            new TestRunner\ChildProcessErrored(
+                $this->telemetryInfo(),
+                $reason,
+                $message,
+                $exitCode,
+                $signal,
+            ),
         );
     }
 
-    public function childProcessFinished(string $stdout, string $stderr): void
+    public function childProcessFinished(TestRunner\ChildProcessReason $reason, string $stdout, string $stderr, ?int $exitCode, ?int $signal): void
     {
         $this->dispatcher->dispatch(
             new TestRunner\ChildProcessFinished(
                 $this->telemetryInfo(),
+                $reason,
                 $stdout,
                 $stderr,
+                $exitCode,
+                $signal,
             ),
         );
     }
@@ -724,6 +743,39 @@ final class DispatchingEmitter implements Emitter
      * @throws InvalidArgumentException
      * @throws UnknownEventTypeException
      */
+    public function testAttemptErrored(Code\Test $test, Throwable $throwable, Telemetry\Duration $duration): void
+    {
+        $this->dispatcher->dispatch(
+            new Test\AttemptErrored(
+                $this->telemetryInfo(),
+                $test,
+                $throwable,
+                $duration,
+            ),
+        );
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     * @throws UnknownEventTypeException
+     */
+    public function testAttemptFailed(Code\Test $test, Throwable $throwable, ?ComparisonFailure $comparisonFailure, Telemetry\Duration $duration): void
+    {
+        $this->dispatcher->dispatch(
+            new Test\AttemptFailed(
+                $this->telemetryInfo(),
+                $test,
+                $throwable,
+                $comparisonFailure,
+                $duration,
+            ),
+        );
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     * @throws UnknownEventTypeException
+     */
     public function testPassed(Code\Test $test): void
     {
         $this->dispatcher->dispatch(
@@ -745,6 +797,23 @@ final class DispatchingEmitter implements Emitter
                 $this->telemetryInfo(),
                 $test,
                 $message,
+            ),
+        );
+    }
+
+    /**
+     * @param positive-int $timeLimit
+     *
+     * @throws InvalidArgumentException
+     * @throws UnknownEventTypeException
+     */
+    public function testExceededTimeLimit(Code\Test $test, int $timeLimit): void
+    {
+        $this->dispatcher->dispatch(
+            new Test\TimeLimitExceeded(
+                $this->telemetryInfo(),
+                $test,
+                $timeLimit,
             ),
         );
     }
@@ -835,7 +904,7 @@ final class DispatchingEmitter implements Emitter
      * @throws InvalidArgumentException
      * @throws UnknownEventTypeException
      */
-    public function testTriggeredPhpDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, IssueTrigger $trigger): void
+    public function testTriggeredPhpDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, bool $ignoredByFilter, IssueTrigger $trigger): void
     {
         $this->dispatcher->dispatch(
             new Test\PhpDeprecationTriggered(
@@ -847,6 +916,7 @@ final class DispatchingEmitter implements Emitter
                 $suppressed,
                 $ignoredByBaseline,
                 $ignoredByTest,
+                $ignoredByFilter,
                 $trigger,
             ),
         );
@@ -861,7 +931,7 @@ final class DispatchingEmitter implements Emitter
      * @throws InvalidArgumentException
      * @throws UnknownEventTypeException
      */
-    public function testTriggeredDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, IssueTrigger $trigger, string $stackTrace): void
+    public function testTriggeredDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, bool $ignoredByFilter, IssueTrigger $trigger, string $stackTrace): void
     {
         $this->dispatcher->dispatch(
             new Test\DeprecationTriggered(
@@ -873,6 +943,7 @@ final class DispatchingEmitter implements Emitter
                 $suppressed,
                 $ignoredByBaseline,
                 $ignoredByTest,
+                $ignoredByFilter,
                 $trigger,
                 $stackTrace,
             ),
@@ -1486,7 +1557,7 @@ final class DispatchingEmitter implements Emitter
      * @throws InvalidArgumentException
      * @throws UnknownEventTypeException
      */
-    public function testRunnerTriggeredPhpDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, IssueTrigger $trigger): void
+    public function testRunnerTriggeredPhpDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByFilter, IssueTrigger $trigger): void
     {
         $this->dispatcher->dispatch(
             new TestRunner\PhpDeprecationTriggered(
@@ -1496,6 +1567,7 @@ final class DispatchingEmitter implements Emitter
                 $line,
                 $suppressed,
                 $ignoredByBaseline,
+                $ignoredByFilter,
                 $trigger,
             ),
         );
@@ -1510,7 +1582,7 @@ final class DispatchingEmitter implements Emitter
      * @throws InvalidArgumentException
      * @throws UnknownEventTypeException
      */
-    public function testRunnerTriggeredDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, IssueTrigger $trigger, string $stackTrace): void
+    public function testRunnerTriggeredDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByFilter, IssueTrigger $trigger, string $stackTrace): void
     {
         $this->dispatcher->dispatch(
             new TestRunner\Issue\DeprecationTriggered(
@@ -1520,6 +1592,7 @@ final class DispatchingEmitter implements Emitter
                 $line,
                 $suppressed,
                 $ignoredByBaseline,
+                $ignoredByFilter,
                 $trigger,
                 $stackTrace,
             ),
@@ -1592,15 +1665,28 @@ final class DispatchingEmitter implements Emitter
     }
 
     /**
+     * @param positive-int $timeLimit
+     *
      * @throws InvalidArgumentException
      * @throws UnknownEventTypeException
      */
-    public function applicationFinished(int $shellExitCode): void
+    public function testRunnerTimeLimitExceeded(int $timeLimit): void
+    {
+        $this->dispatcher->dispatch(
+            new TestRunner\TimeLimitExceeded($this->telemetryInfo(), $timeLimit),
+        );
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     * @throws UnknownEventTypeException
+     */
+    public function applicationFinished(Outcome $outcome): void
     {
         $this->dispatcher->dispatch(
             new Application\Finished(
                 $this->telemetryInfo(),
-                $shellExitCode,
+                $outcome,
             ),
         );
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sentry;
 
+use Sentry\DataCollection\KeyValueDataFilter;
 use Sentry\Serializer\RepresentationSerializerInterface;
 use Sentry\Util\PrefixStripper;
 
@@ -58,6 +59,8 @@ final class FrameBuilder
      */
     public function buildFromBacktraceFrame(string $file, int $line, array $backtraceFrame): Frame
     {
+        $matches = [];
+
         // The filename can be in any of these formats:
         //   - </path/to/filename>
         //   - </path/to/filename>(<line number>) : eval()'d code
@@ -92,7 +95,7 @@ final class FrameBuilder
         }
 
         // Starting with PHP 8.4 a closure function call is reported as "{closure:filename:line}" instead of just "{closure}", properly strip the prefixes from that format
-        if (\PHP_VERSION_ID >= 80400 && $functionName !== null && $this->options->getPrefixes()) {
+        if (\PHP_VERSION_ID >= 80400 && $functionName !== null && $this->options->getPrefixes() !== []) {
             $prefixStrippedFunctionName = preg_replace_callback('/^\{closure:(.*?):(\d+)}$/', function (array $matches) {
                 return '{closure:' . $this->stripPrefixFromFilePath($this->options, $matches[1]) . ':' . $matches[2] . '}';
             }, $functionName);
@@ -131,11 +134,16 @@ final class FrameBuilder
 
         $excludedAppPaths = $this->options->getInAppExcludedPaths();
         $includedAppPaths = $this->options->getInAppIncludedPaths();
+
+        if ($excludedAppPaths === [] && $includedAppPaths === []) {
+            return true;
+        }
+
         $absoluteFilePath = @realpath($file) ?: $file;
         $isInApp = true;
 
         foreach ($excludedAppPaths as $excludedAppPath) {
-            if (mb_substr($absoluteFilePath, 0, mb_strlen($excludedAppPath)) === $excludedAppPath) {
+            if (strncmp($absoluteFilePath, $excludedAppPath, \strlen($excludedAppPath)) === 0) {
                 $isInApp = false;
 
                 break;
@@ -143,7 +151,7 @@ final class FrameBuilder
         }
 
         foreach ($includedAppPaths as $includedAppPath) {
-            if (mb_substr($absoluteFilePath, 0, mb_strlen($includedAppPath)) === $includedAppPath) {
+            if (strncmp($absoluteFilePath, $includedAppPath, \strlen($includedAppPath)) === 0) {
                 $isInApp = true;
 
                 break;
@@ -165,6 +173,13 @@ final class FrameBuilder
     private function getFunctionArguments(array $backtraceFrame): array
     {
         if (!isset($backtraceFrame['function'], $backtraceFrame['args'])) {
+            return [];
+        }
+
+        $dataCollection = $this->options->getDataCollection();
+        $filter = $dataCollection === null ? null : new KeyValueDataFilter($dataCollection->getStackFrameVariables());
+
+        if ($filter !== null && !$filter->isEnabled()) {
             return [];
         }
 
@@ -191,16 +206,16 @@ final class FrameBuilder
         if ($reflectionFunction !== null) {
             $argumentValues = $this->getFunctionArgumentValues($reflectionFunction, $backtraceFrame['args']);
         } else {
-            foreach ($backtraceFrame['args'] as $parameterPosition => $parameterValue) {
-                $argumentValues['param' . $parameterPosition] = $parameterValue;
+            foreach (array_keys($backtraceFrame['args']) as $parameterPosition) {
+                $argumentValues['param' . $parameterPosition] = $backtraceFrame['args'][$parameterPosition];
             }
         }
 
-        foreach ($argumentValues as $argumentName => $argumentValue) {
-            $argumentValues[$argumentName] = $this->representationSerializer->representationSerialize($argumentValue);
+        if ($filter !== null) {
+            return $filter->filterKeyValueData($argumentValues, [$this->representationSerializer, 'representationSerialize']) ?? [];
         }
 
-        return $argumentValues;
+        return array_map([$this->representationSerializer, 'representationSerialize'], $argumentValues);
     }
 
     /**

@@ -5,12 +5,13 @@ namespace Illuminate\Redis\Connections;
 use Predis\Command\Redis\FLUSHDB;
 use Predis\Command\ServerFlushDatabase;
 
+use function func_get_args;
+
 class PredisClusterConnection extends PredisConnection
 {
     /**
      * Get the keys that match the given pattern.
      *
-     * @param  string  $pattern
      * @return array
      */
     public function keys(string $pattern)
@@ -38,5 +39,16 @@ class PredisClusterConnection extends PredisConnection
         foreach ($this->client as $node) {
             $node->executeCommand(tap(new $command)->setArguments(func_get_args()));
         }
+    }
+
+    /**
+     * Determine if the connection is a cluster connection.
+     *
+     * @return bool
+     */
+    #[\Override]
+    public function isCluster()
+    {
+        return true;
     }
 }

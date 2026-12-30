@@ -6,6 +6,7 @@ namespace Larastan\Larastan\Types;
 
 use Illuminate\Database\Eloquent\Collection;
 use PHPStan\Analyser\NameScope;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\PhpDoc\TypeNodeResolver;
 use PHPStan\PhpDoc\TypeNodeResolverExtension;
 use PHPStan\PhpDocParser\Ast\Type\ArrayTypeNode;
@@ -32,6 +33,7 @@ use function count;
  *
  * Now IDE's can benefit from auto-completion, and we can benefit from the correct type passed to the generic collection
  */
+#[AutowiredService]
 class GenericEloquentCollectionTypeNodeResolverExtension implements TypeNodeResolverExtension
 {
     public function __construct(private TypeNodeResolver $typeNodeResolver)
@@ -46,6 +48,7 @@ class GenericEloquentCollectionTypeNodeResolverExtension implements TypeNodeReso
 
         $arrayTypeNode      = null;
         $identifierTypeNode = null;
+
         foreach ($typeNode->types as $innerTypeNode) {
             if ($innerTypeNode instanceof ArrayTypeNode) {
                 $arrayTypeNode = $innerTypeNode;
@@ -64,11 +67,13 @@ class GenericEloquentCollectionTypeNodeResolverExtension implements TypeNodeReso
         }
 
         $identifierTypeName = $nameScope->resolveStringName($identifierTypeNode->name);
+
         if ($identifierTypeName !== Collection::class) {
             return null;
         }
 
         $innerArrayTypeNode = $arrayTypeNode->type;
+
         if (! $innerArrayTypeNode instanceof IdentifierTypeNode) {
             return null;
         }

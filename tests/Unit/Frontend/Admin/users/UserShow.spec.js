@@ -63,6 +63,36 @@ describe('UserShow.vue', () => {
         expect(wrapper.vm.user.email).toBe('jane@example.com')
     })
 
+    it('always lists Skype and Teams, with a dash when empty', async () => {
+        await flushPromises()
+        const row = label => wrapper.findAll('li.list-group-item').find(li => li.text().includes(label))
+        expect(row('skype').text()).toContain('—')
+        expect(row('microsoft_teams_id').text()).toContain('—')
+    })
+
+    it('offers to copy Skype and Teams only when filled in', async () => {
+        await flushPromises()
+        const row = label => wrapper.findAll('li.list-group-item').find(li => li.text().includes(label))
+        expect(row('skype').find('.fa-copy').exists()).toBe(false)
+        wrapper.vm.user = { ...userFixture, skype: 'jane.skype', microsoft_teams_id: 'jane@teams.test' }
+        await wrapper.vm.$nextTick()
+        const writeText = jest.fn()
+        Object.assign(navigator, { clipboard: { writeText } })
+        await row('skype').find('a').trigger('click')
+        await row('microsoft_teams_id').find('a').trigger('click')
+        expect(writeText.mock.calls).toEqual([['jane.skype'], ['jane@teams.test']])
+    })
+
+    it('shows the signup source only when one was saved', async () => {
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('signup_source')
+        wrapper.vm.user = { ...userFixture, signup_source: { name: 'google.com', first_entry_page: '/contact-us/' } }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.text()).toContain('google.com')
+        expect(wrapper.text()).toContain('/contact-us/')
+        expect(wrapper.text()).not.toContain('signup_source_campaign')
+    })
+
     it('sets loading to false after fetch', async () => {
         await flushPromises()
         expect(wrapper.vm.loading).toBe(false)

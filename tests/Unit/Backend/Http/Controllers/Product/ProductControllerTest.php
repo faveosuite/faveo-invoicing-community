@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Tests\Unit\Backend\Http\Controllers\Product;
 
 use App\Facades\Attach;
+use App\Http\Middleware\Install;
+use App\Model\Payment\Plan;
+use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
+use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
@@ -18,7 +22,7 @@ class ProductControllerTest extends DBTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\App\Http\Middleware\Install::class);
+        $this->withoutMiddleware(Install::class);
     }
 
     // --- GET /products ---
@@ -71,9 +75,10 @@ class ProductControllerTest extends DBTestCase
         $response = $this->postJson('/product', []);
 
         $response->assertStatus(412);
+
         $errors = $response->json('message');
 
-        foreach (['name', 'type', 'group'] as $field) {
+        foreach (['name', 'group'] as $field) {
             $this->assertArrayHasKey($field, $errors, "Expected '$field' in product errors");
         }
     }
@@ -149,7 +154,7 @@ class ProductControllerTest extends DBTestCase
     public function test_get_existing_product_returns_200(): void
     {
         $this->getLoggedInUser('admin');
-        $product = \App\Model\Product\Product::factory()->create();
+        $product = Product::factory()->create();
         $response = $this->getJson("/product/{$product->id}");
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
@@ -205,18 +210,15 @@ class ProductControllerTest extends DBTestCase
         // Covers lines 423+: productCreate
         $this->getLoggedInUser('admin');
 
-        $product = Product::factory()->make();
+        Product::factory()->make();
         $response = $this->postJson('/product', [
             'name' => 'Test Product '.uniqid(),
-            'type' => \App\Model\License\LicenseType::factory()->create()->id,
             'product_type' => 'independent',
-            'group' => \App\Model\Product\ProductGroup::factory()->create()->id,
+            'group' => ProductGroup::factory()->create()->id,
             'require_domain' => 0,
             'description' => 'Test description',
             'product_description' => 'Full description',
             'product_sku' => 'SKU-'.uniqid(),
-            'show_agent' => 0,
-            'can_modify_agent' => 0,
             'can_modify_quantity' => 0,
         ]);
         $response->assertStatus(200);
@@ -231,15 +233,12 @@ class ProductControllerTest extends DBTestCase
 
         $response = $this->patchJson('/product/'.$product->id, [
             'name' => 'Updated Product',
-            'type' => \App\Model\License\LicenseType::factory()->create()->id,
             'product_type' => 'independent',
-            'group' => \App\Model\Product\ProductGroup::factory()->create()->id,
+            'group' => ProductGroup::factory()->create()->id,
             'require_domain' => 0,
             'description' => 'Updated description',
             'product_description' => 'Updated full description',
             'product_sku' => 'SKU-UPDT-'.uniqid(),
-            'show_agent' => 0,
-            'can_modify_agent' => 0,
             'can_modify_quantity' => 0,
         ]);
         $response->assertStatus(200);
@@ -280,76 +279,6 @@ class ProductControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // getProductDropdown — direct call (no HTTP route)
-    // =========================================================================
-
-    public function test_get_product_dropdown_returns_paginated_products(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $controller = new \App\Http\Controllers\Product\ProductController($this->app->make(\App\License\Services\ProductBundleStampingService::class));
-        $request = new \Illuminate\Http\Request;
-        $request->merge(['limit' => 10, 'page' => 1]);
-
-        $response = $controller->getProductDropdown($request);
-        $body = json_decode($response->getContent(), true);
-
-        $this->assertTrue($body['success']);
-        $this->assertArrayHasKey('data', $body['data']);
-    }
-
-    public function test_get_product_dropdown_filters_by_search(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $controller = new \App\Http\Controllers\Product\ProductController($this->app->make(\App\License\Services\ProductBundleStampingService::class));
-        $request = new \Illuminate\Http\Request;
-        $request->merge(['search-query' => '__no_match_xyzzy__', 'limit' => 10]);
-
-        $response = $controller->getProductDropdown($request);
-        $body = json_decode($response->getContent(), true);
-
-        $this->assertTrue($body['success']);
-        $this->assertEmpty($body['data']['data']);
-    }
-
-    // =========================================================================
-    // getProductPlans — direct call
-    // =========================================================================
-
-    public function test_get_product_plans_returns_empty_for_unknown_product(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $controller = new \App\Http\Controllers\Product\ProductController($this->app->make(\App\License\Services\ProductBundleStampingService::class));
-        $request = new \Illuminate\Http\Request;
-        $request->merge(['limit' => 10]);
-
-        $response = $controller->getProductPlans($request, 999999);
-        $body = json_decode($response->getContent(), true);
-
-        $this->assertTrue($body['success']);
-        $this->assertEmpty($body['data']['data']);
-    }
-
-    public function test_get_product_plans_with_search_query(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
-
-        $controller = new \App\Http\Controllers\Product\ProductController($this->app->make(\App\License\Services\ProductBundleStampingService::class));
-        $request = new \Illuminate\Http\Request;
-        $request->merge(['search-query' => '__no_plan_xyzzy__', 'limit' => 10]);
-
-        $response = $controller->getProductPlans($request, $product->id);
-        $body = json_decode($response->getContent(), true);
-
-        $this->assertTrue($body['success']);
-        $this->assertEmpty($body['data']['data']);
-    }
-
-    // =========================================================================
     // updateProduct — PATCH /product/{productId}
     // =========================================================================
 
@@ -383,6 +312,7 @@ class ProductControllerTest extends DBTestCase
         $response = $this->postJson("/product/upload/{$product->id}", []);
 
         $response->assertStatus(412);
+
         $errors = $response->json('message');
         foreach (['producttitle', 'version', 'dependencies'] as $field) {
             $this->assertArrayHasKey($field, $errors, "Expected '$field' validation error");
@@ -470,7 +400,7 @@ class ProductControllerTest extends DBTestCase
     public function test_update_product_upload_with_valid_data_returns_200(): void
     {
         $this->getLoggedInUser('admin');
-        $upload = \App\Model\Product\ProductUpload::factory()->create();
+        $upload = ProductUpload::factory()->create();
 
         $response = $this->patchJson("/product/upload/{$upload->id}", [
             'title' => 'Updated Title',
@@ -489,7 +419,7 @@ class ProductControllerTest extends DBTestCase
     public function test_update_product_upload_missing_required_fields_returns_422(): void
     {
         $this->getLoggedInUser('admin');
-        $upload = \App\Model\Product\ProductUpload::factory()->create();
+        $upload = ProductUpload::factory()->create();
 
         $response = $this->patchJson("/product/upload/{$upload->id}", [
             // 'title' missing — required; 'dependencies' and 'release_type' also required
@@ -506,7 +436,7 @@ class ProductControllerTest extends DBTestCase
     public function test_update_product_upload_with_new_filename_updates_file_field(): void
     {
         $this->getLoggedInUser('admin');
-        $upload = \App\Model\Product\ProductUpload::factory()->create();
+        $upload = ProductUpload::factory()->create();
 
         $response = $this->patchJson("/product/upload/{$upload->id}", [
             'title' => 'Renamed Release',
@@ -535,7 +465,7 @@ class ProductControllerTest extends DBTestCase
     public function test_get_product_upload_returns_200_for_existing(): void
     {
         $this->getLoggedInUser('admin');
-        $upload = \App\Model\Product\ProductUpload::factory()->create();
+        $upload = ProductUpload::factory()->create();
 
         $response = $this->getJson("/product/upload/{$upload->id}");
 
@@ -587,6 +517,7 @@ class ProductControllerTest extends DBTestCase
         $response = $this->getJson("/product/{$product->id}");
 
         $response->assertStatus(200);
+
         $productData = $response->json('data.product');
         $this->assertEquals($product->id, $productData['id']);
         $this->assertEquals($product->name, $productData['name']);
@@ -600,7 +531,7 @@ class ProductControllerTest extends DBTestCase
     {
         $this->getLoggedInUser('admin');
         $product = Product::factory()->create();
-        \App\Model\Product\ProductUpload::factory()->create([
+        ProductUpload::factory()->create([
             'product_id' => $product->id,
             'title' => 'My Special Release',
         ]);
@@ -637,16 +568,6 @@ class ProductControllerTest extends DBTestCase
     // getAllProducts — sort field whitelist
     // =========================================================================
 
-    public function test_get_all_products_with_license_type_sort_returns_200(): void
-    {
-        $this->getLoggedInUser('admin');
-
-        $response = $this->getJson('/products?sort-field=license_type&sort-order=asc');
-
-        $response->assertStatus(200)
-            ->assertJson(['success' => true]);
-    }
-
     public function test_get_all_products_with_group_sort_returns_200(): void
     {
         $this->getLoggedInUser('admin');
@@ -665,6 +586,7 @@ class ProductControllerTest extends DBTestCase
         $response = $this->getJson('/products?limit=5');
 
         $response->assertStatus(200);
+
         $data = $response->json('data.data');
         $this->assertNotEmpty($data);
         $this->assertArrayHasKey('id', $data[0]);
@@ -708,11 +630,12 @@ class ProductControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $product = Product::factory()->create();
         foreach (['v9.4.3', 'v10.0.0', 'v10.1.0'] as $version) {
-            \App\Model\Product\ProductUpload::create([
+            ProductUpload::create([
                 'product_id' => $product->id, 'title' => $version, 'version' => $version,
                 'file' => 'x.zip', 'is_private' => 0, 'release_type' => 'official',
             ]);
         }
+
         $versions = fn (string $query) => collect($this->getJson("/product/uploads/{$product->id}{$query}")->json('data.data'))->pluck('version')->all();
 
         $this->assertSame(['v10.1.0', 'v10.0.0', 'v9.4.3'], $versions(''));
@@ -726,7 +649,7 @@ class ProductControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         Attach::shouldReceive('exists')->with('products/core-build.zip')->andReturn(true);
         $product = Product::factory()->create();
-        $payload = fn (string $type) => [
+        $payload = fn (string $type): array => [
             'filename' => 'core-build.zip', 'dependencies' => ['core'], 'description' => 'Bulk apply',
             'release_type' => $type, 'products' => [['id' => $product->id, 'version' => '1.0.0']],
         ];
@@ -788,17 +711,33 @@ class ProductControllerTest extends DBTestCase
     {
         return array_merge([
             'name' => 'Test Product '.uniqid(),
-            'type' => \App\Model\License\LicenseType::factory()->create()->id,
             'product_type' => 'independent',
-            'group' => \App\Model\Product\ProductGroup::factory()->create()->id,
+            'group' => ProductGroup::factory()->create()->id,
             'require_domain' => 0,
             'description' => 'Test description',
             'product_description' => 'Full description',
             'product_sku' => 'SKU-'.uniqid(),
-            'show_agent' => 0,
-            'can_modify_agent' => 0,
             'can_modify_quantity' => 0,
         ], $overrides);
+    }
+
+    public function test_the_add_product_page_learns_whether_files_can_come_from_github(): void
+    {
+        $this->getLoggedInUser('admin');
+        \App\Model\Common\StatusSetting::query()->update(['github_status' => 1]);
+
+        $this->getJson('/product/create-options')->assertOk()->assertJsonPath('data.github_status', true);
+    }
+
+    public function test_more_than_one_per_order_is_kept_only_for_a_service(): void
+    {
+        $this->getLoggedInUser('admin');
+
+        $this->postJson('/product', $this->productCreatePayload(['name' => 'Licensed '.uniqid(), 'can_modify_quantity' => 1, 'issues_license' => 1]))->assertOk();
+        $this->assertSame(0, (int) Product::latest('id')->value('can_modify_quantity')); // a licensed order makes one license
+
+        $this->postJson('/product', $this->productCreatePayload(['name' => 'Service '.uniqid(), 'can_modify_quantity' => 1, 'issues_license' => 0, 'downloadable' => 0]))->assertOk();
+        $this->assertSame(1, (int) Product::latest('id')->value('can_modify_quantity'));
     }
 
     public function test_product_create_stores_config_and_license_file_paths(): void
@@ -832,13 +771,55 @@ class ProductControllerTest extends DBTestCase
     public function test_deleting_a_product_removes_its_plans_and_cloud_setting(): void
     {
         $this->getLoggedInUser('admin');
-        $product = \App\Model\Product\Product::factory()->create();
-        $plan = \App\Model\Payment\Plan::create(['name' => 'Gone '.uniqid(), 'product' => $product->id, 'days' => 30]);
-        \App\Model\Product\CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        $product = Product::factory()->create();
+        $plan = Plan::create(['name' => 'Gone '.uniqid(), 'product' => $product->id, 'days' => 30]);
+        CloudProducts::create(['cloud_product' => $product->id]);
 
         $this->deleteJson('/products', ['product_ids' => [$product->id]])->assertOk();
 
         $this->assertDatabaseMissing('plans', ['id' => $plan->id]);
         $this->assertDatabaseMissing('cloud_products', ['cloud_product' => $product->id]);
+    }
+
+    public function test_a_product_with_orders_is_kept_with_its_licenses_and_the_reason_is_given(): void
+    {
+        $this->getLoggedInUser('admin');
+        $sold = Product::factory()->create(['name' => 'Sold Desk']);
+        $unused = Product::factory()->create(['name' => 'Unused Desk']);
+        \App\Model\Order\Order::factory()->count(2)->create(['product' => $sold->id]);
+
+        $message = $this->deleteJson('/products', ['product_ids' => [$sold->id, $unused->id]])->assertStatus(400)->json('message');
+
+        $this->assertStringContainsString('Sold Desk (2 orders)', $message);
+        $this->assertStringNotContainsString('Unused Desk', $message);
+        $this->assertSame(2, Product::whereIn('id', [$sold->id, $unused->id])->count()); // all or nothing
+    }
+
+    public function test_a_product_on_an_invoice_is_kept(): void
+    {
+        $this->getLoggedInUser('admin');
+        $product = Product::factory()->create(['name' => 'Billed Desk']);
+        \App\Model\Order\InvoiceItem::factory()->create(['product_id' => $product->id]);
+
+        $this->assertStringContainsString('Billed Desk (1 invoice)', $this->deleteJson('/products', ['product_ids' => [$product->id]])->assertStatus(400)->json('message'));
+    }
+
+    public function test_the_list_filters_by_group_type_and_store_together_with_the_search(): void
+    {
+        $this->getLoggedInUser('admin');
+        $group = ProductGroup::factory()->create();
+        $make = fn (string $name, array $set) => tap(Product::factory()->create(['name' => $name, 'group' => $group->id]), fn (Product $p) => Product::whereKey($p->id)->toBase()->update($set));
+        $make('Zq Software', ['issues_license' => 1, 'hidden' => 0]);
+        $make('Zq Service', ['issues_license' => 0, 'hidden' => 1]);
+        $cloud = $make('Zq Cloud', ['issues_license' => 1, 'hidden' => 0]);
+        CloudProducts::create(['cloud_product' => $cloud->id, 'cloud_product_key' => 'zq']);
+        $names = fn (string $query) => collect($this->getJson("/products?group={$group->id}&sort-field=name&sort-order=asc&{$query}")->assertOk()->json('data.data'))->pluck('name')->all();
+
+        $this->assertSame(['Zq Cloud', 'Zq Service', 'Zq Software'], $names(''));
+        $this->assertSame(['Zq Software'], $names('kind=self_hosted'));
+        $this->assertSame(['Zq Service'], $names('kind=service'));
+        $this->assertSame(['Zq Cloud'], $names('kind=cloud'));
+        $this->assertSame(['Zq Service'], $names('store=hidden'));
+        $this->assertSame([], $names('store=hidden&search-query=Software'));
     }
 }

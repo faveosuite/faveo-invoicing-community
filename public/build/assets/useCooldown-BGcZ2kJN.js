@@ -1,0 +1,1 @@
+import{H as e,mt as t,t as n}from"./vue.esm-bundler-6bLuFpa-.js";n();function r(n=120){let r=t(0),i=null;return e(()=>clearInterval(i)),{cooldown:r,start:function(e=n){r.value=Math.max(0,Math.round(Number(e)||0)),r.value&&(clearInterval(i),i=setInterval(()=>{r.value--,r.value<=0&&clearInterval(i)},1e3))},stop:function(){clearInterval(i),r.value=0}}}export{r as t};

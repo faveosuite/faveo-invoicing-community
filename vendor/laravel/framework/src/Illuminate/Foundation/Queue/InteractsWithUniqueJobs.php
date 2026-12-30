@@ -2,6 +2,7 @@
 
 namespace Illuminate\Foundation\Queue;
 
+use Illuminate\Bus\Queueable;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Support\Facades\Context;
@@ -12,7 +13,6 @@ trait InteractsWithUniqueJobs
      * Store unique job information in the context in case we can't resolve the job on the queue side.
      *
      * @param  mixed  $job
-     * @return void
      */
     public function addUniqueJobInformationToContext($job): void
     {
@@ -20,6 +20,9 @@ trait InteractsWithUniqueJobs
             Context::addHidden([
                 'laravel_unique_job_cache_store' => $this->getUniqueJobCacheStore($job),
                 'laravel_unique_job_key' => UniqueLock::getKey($job),
+                'laravel_unique_job_lock_owner' => isset(class_uses_recursive($job)[Queueable::class])
+                    ? ($job->uniqueLockOwner ?? '')
+                    : '',
             ]);
         }
     }
@@ -28,7 +31,6 @@ trait InteractsWithUniqueJobs
      * Remove the unique job information from the context.
      *
      * @param  mixed  $job
-     * @return void
      */
     public function removeUniqueJobInformationFromContext($job): void
     {
@@ -36,6 +38,7 @@ trait InteractsWithUniqueJobs
             Context::forgetHidden([
                 'laravel_unique_job_cache_store',
                 'laravel_unique_job_key',
+                'laravel_unique_job_lock_owner',
             ]);
         }
     }
@@ -44,7 +47,6 @@ trait InteractsWithUniqueJobs
      * Determine the cache store used by the unique job to acquire locks.
      *
      * @param  mixed  $job
-     * @return string|null
      */
     protected function getUniqueJobCacheStore($job): ?string
     {

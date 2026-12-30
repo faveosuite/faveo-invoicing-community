@@ -2,6 +2,7 @@
 
 namespace Laravel\Ui\Tests\AuthBackend;
 
+use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Events\Attempting;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
@@ -20,7 +21,7 @@ use PHPUnit\Framework\Attributes\Test;
 #[WithMigration]
 class AuthenticatesUsersTest extends TestCase
 {
-    use AuthenticatesUsers, RefreshDatabase;
+    use RefreshDatabase;
 
     protected function tearDown(): void
     {
@@ -44,7 +45,7 @@ class AuthenticatesUsersTest extends TestCase
         ]);
 
         $response = $this->handleRequestUsing($request, function ($request) {
-            return $this->login($request);
+            return (new LoginController)->login($request);
         })->assertStatus(204);
 
         Event::assertDispatched(function (Attempting $event) {
@@ -66,7 +67,7 @@ class AuthenticatesUsersTest extends TestCase
         ]);
 
         $response = $this->handleRequestUsing(
-            $request, fn ($request) => $this->logout($request)
+            $request, fn ($request) => (new LoginController)->logout($request)
         )->assertStatus(204);
 
         Event::assertDispatched(fn (Logout $event) => $user->is($event->user));
@@ -88,7 +89,7 @@ class AuthenticatesUsersTest extends TestCase
         ]);
 
         $response = $this->handleRequestUsing($request, function ($request) {
-            return $this->login($request);
+            return (new LoginController)->login($request);
         })->assertStatus(204);
 
         Event::assertDispatched(function (Attempting $event) {
@@ -112,7 +113,7 @@ class AuthenticatesUsersTest extends TestCase
         ]);
 
         $response = $this->handleRequestUsing($request, function ($request) {
-            return $this->login($request);
+            return (new LoginController)->login($request);
         })->assertStatus(204);
 
         Event::assertDispatched(function (Attempting $event) {
@@ -133,7 +134,7 @@ class AuthenticatesUsersTest extends TestCase
         ]);
 
         $response = $this->handleRequestUsing($request, function ($request) {
-            return $this->login($request);
+            return (new LoginController)->login($request);
         })->assertUnprocessable();
 
         $this->assertInstanceOf(ValidationException::class, $response->exception);
@@ -155,7 +156,7 @@ class AuthenticatesUsersTest extends TestCase
         ]);
 
         $response = $this->handleRequestUsing($request, function ($request) {
-            return $this->login($request);
+            return (new LoginController)->login($request);
         })->assertUnprocessable();
 
         $this->assertInstanceOf(ValidationException::class, $response->exception);
@@ -164,6 +165,34 @@ class AuthenticatesUsersTest extends TestCase
                 'These credentials do not match our records.',
             ],
         ], $response->exception->errors());
+    }
+
+    #[Test]
+    public function it_throttles_login_attempts_by_the_resolved_user()
+    {
+        Auth::provider('normalizing', fn ($app, $config) => new NormalizingUserProvider($app['hash'], $config['model']));
+        config(['auth.providers.users.driver' => 'normalizing']);
+
+        $user = UserFactory::new()->create(['email' => 'taylor@laravel.com']);
+
+        $login = function ($email, $password) {
+            $request = Request::create('/login', 'POST', [
+                'email' => $email,
+                'password' => $password,
+            ], [], [], [
+                'HTTP_ACCEPT' => 'application/json',
+            ]);
+
+            return $this->handleRequestUsing($request, fn ($request) => (new LoginController)->login($request));
+        };
+
+        foreach (range(1, 5) as $i) {
+            $login('taylor'.str_repeat("\u{200B}", $i).'@laravel.com', 'invalid-password')->assertUnprocessable();
+        }
+
+        $login("taylor\u{200B}\u{200B}\u{200B}\u{200B}\u{200B}\u{200B}@laravel.com", 'invalid-password')->assertTooManyRequests();
+        $login("taylor\u{200B}\u{200B}\u{200B}\u{200B}\u{200B}\u{200B}\u{200B}@laravel.com", 'password')->assertTooManyRequests();
+        $this->assertGuest();
     }
 
     /**
@@ -183,5 +212,18 @@ class AuthenticatesUsersTest extends TestCase
                 ])
                 ->then($callback)
         );
+    }
+}
+
+class LoginController
+{
+    use AuthenticatesUsers;
+}
+
+class NormalizingUserProvider extends EloquentUserProvider
+{
+    public function retrieveByCredentials(array $credentials)
+    {
+        return parent::retrieveByCredentials(str_replace("\u{200B}", '', $credentials));
     }
 }

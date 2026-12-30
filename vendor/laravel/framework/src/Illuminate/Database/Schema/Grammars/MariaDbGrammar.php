@@ -5,8 +5,39 @@ namespace Illuminate\Database\Schema\Grammars;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Fluent;
 
+use function in_array;
+use function sprintf;
+
 class MariaDbGrammar extends MySqlGrammar
 {
+    /**
+     * Compile the query to determine the columns.
+     *
+     * MariaDB stores JSON columns as LONGTEXT with a JSON_VALID check constraint.
+     *
+     * @param  string|null  $schema
+     * @param  string  $table
+     * @return string
+     */
+    public function compileColumns($schema, $table)
+    {
+        $isJson = "c.data_type = 'longtext' and exists (select 1 from information_schema.check_constraints k "
+            .'where k.constraint_schema = %1$s and k.table_name = %2$s '
+            ."and k.check_clause = concat('json_valid(`', replace(c.column_name, '`', '``'), '`)'))";
+
+        return sprintf(
+            "select c.column_name as `name`, if({$isJson}, 'json', c.data_type) as `type_name`, "
+            ."if({$isJson}, 'json', c.column_type) as `type`, "
+            .'c.collation_name as `collation`, c.is_nullable as `nullable`, '
+            .'c.column_default as `default`, c.column_comment as `comment`, '
+            .'c.generation_expression as `expression`, c.extra as `extra` '
+            .'from information_schema.columns c where c.table_schema = %1$s and c.table_name = %2$s '
+            .'order by c.ordinal_position asc',
+            $schema ? $this->quoteString($schema) : 'schema()',
+            $this->quoteString($table)
+        );
+    }
+
     /** @inheritDoc */
     public function compileRenameColumn(Blueprint $blueprint, Fluent $command)
     {
@@ -20,7 +51,6 @@ class MariaDbGrammar extends MySqlGrammar
     /**
      * Create the column definition for a uuid type.
      *
-     * @param  \Illuminate\Support\Fluent  $column
      * @return string
      */
     protected function typeUuid(Fluent $column)
@@ -35,7 +65,6 @@ class MariaDbGrammar extends MySqlGrammar
     /**
      * Create the column definition for a spatial Geometry type.
      *
-     * @param  \Illuminate\Support\Fluent  $column
      * @return string
      */
     protected function typeGeometry(Fluent $column)
@@ -50,6 +79,34 @@ class MariaDbGrammar extends MySqlGrammar
             $subtype ?? 'geometry',
             $column->srid ? ' ref_system_id='.$column->srid : ''
         );
+    }
+
+    /**
+     * Compile a vector index key command.
+     *
+     * @return string
+     */
+    public function compileVectorIndex(Blueprint $blueprint, Fluent $command)
+    {
+        return sprintf(
+            'alter table %s add %s %s(%s) %s%s',
+            $this->wrapTable($blueprint),
+            'vector index',
+            $this->wrap($command->index),
+            $this->columnize($command->columns),
+            $command->operatorClass ?? '',
+            $command->lock ? ', lock='.$command->lock : ''
+        );
+    }
+
+    /**
+     * Compile a drop vector index command.
+     *
+     * @return string
+     */
+    public function compileDropVectorIndex(Blueprint $blueprint, Fluent $command)
+    {
+        return $this->compileDropIndex($blueprint, $command);
     }
 
     /**

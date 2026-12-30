@@ -31,7 +31,6 @@ use Spatie\Activitylog\Models\Activity;
  * @property int $domain_check
  * @property int $stripe_auto_renewal
  * @property int $razorpay_auto_renewal
- * @property string $cloud_button
  * @property int $whatsapp_status
  * @property int $open_payment_status
  * @property-read Collection<int, Activity> $activitiesAsSubject
@@ -94,7 +93,7 @@ class StatusSetting extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['stripe_auto_renewal', 'razorpay_auto_renewal', 'github_status', 'mailchimp_status', 'twitter_status', 'msg91_status', 'mobileverification_status', 'emailverification_status', 'recaptcha_status', 'update_status', 'zoho_status', 'rzp_status', 'mailchimp_product_status', 'mailchimp_ispaid_status', 'terms', 'pipedrive_status', 'domain_check', 'email_validation_status', 'cloud_button', 'whatsapp_status'];
+    protected $fillable = ['stripe_auto_renewal', 'razorpay_auto_renewal', 'auto_renewal_grace_days', 'auto_renewal_approval_days', 'github_status', 'mailchimp_status', 'twitter_status', 'msg91_status', 'mobileverification_status', 'emailverification_status', 'recaptcha_status', 'update_status', 'zoho_status', 'rzp_status', 'mailchimp_product_status', 'mailchimp_ispaid_status', 'terms', 'pipedrive_status', 'domain_check', 'email_validation_status', 'whatsapp_status'];
 
     protected string $logName = 'api_key';
 
@@ -120,7 +119,6 @@ class StatusSetting extends Model
         'pipedrive_status',
         'domain_check',
         'email_validation_status',
-        'cloud_button',
     ];
 
     /**
@@ -152,7 +150,6 @@ class StatusSetting extends Model
             'pipedrive_status' => ['Pipedrive Status', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
             'domain_check' => ['Domain Check', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
             'email_validation_status' => ['Email Validation Status', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
-            'cloud_button' => ['Cloud Free Trial', fn ($value): array|string => (int) $value === 1 ? __('message.enable') : __('message.disable')],
         ];
     }
 
@@ -173,13 +170,35 @@ class StatusSetting extends Model
             return false;
         }
 
-        $status = static::first(['stripe_auto_renewal', 'razorpay_auto_renewal']);
+        // Each gateway keeps its own switch in a "<gateway>_auto_renewal" column; a gateway without one is off.
+        return (bool) static::first()?->getAttribute(strtolower($gateway).'_auto_renewal');
+    }
 
-        return match (strtolower($gateway)) {
-            'stripe' => (bool) $status?->stripe_auto_renewal,
-            'razorpay' => (bool) $status?->razorpay_auto_renewal,
-            default => false,
-        };
+    /**
+     * The gateways that can renew automatically in this currency right now: switched on (globally and for the
+     * gateway), able to keep a card or mandate, and supporting the currency.
+     *
+     * @return list<string>
+     */
+    public static function autoRenewalGateways(string $currency): array
+    {
+        $manager = resolve(\App\Services\Payment\PaymentService::class)->manager();
+
+        return array_values(array_filter($manager->recurring(), fn (string $name): bool => static::autoRenewalEnabledFor($name)
+            && ($driver = $manager->gateway($name)) instanceof \App\Plugins\Payment\Contracts\RecurringPaymentGateway
+            && in_array(strtoupper($currency), $driver->recurringCapabilities()->currencies, true)));
+    }
+
+    /** Days a live auto-renewal keeps access after the period ends while the gateway retries. Never below 8. */
+    public static function autoRenewalGraceDays(): int
+    {
+        return max(8, (int) static::value('auto_renewal_grace_days'));
+    }
+
+    /** Days a customer has to approve a new auto-renewal before it is cancelled. Never below 1. */
+    public static function autoRenewalApprovalDays(): int
+    {
+        return max(1, (int) (static::value('auto_renewal_approval_days') ?? 7));
     }
 
     /**
@@ -194,14 +213,9 @@ class StatusSetting extends Model
     public function getLogUrl(mixed $id = null): ?string
     {
         $fields = ['emailverification_status', 'mobileverification_status'];
-        $cloud = ['cloud_button'];
 
         if ($this->wasChanged($fields)) {
             return url('admin/settings/contact-options');
-        }
-
-        if ($this->wasChanged($cloud)) {
-            return url('admin/settings/cloud-details');
         }
 
         return url('admin/settings/api/third-party');
@@ -210,14 +224,9 @@ class StatusSetting extends Model
     public function getLogName(): string
     {
         $fields = ['emailverification_status', 'mobileverification_status'];
-        $cloud = ['cloud_button'];
 
         if ($this->wasChanged($fields)) {
             return 'contact_options';
-        }
-
-        if ($this->wasChanged($cloud)) {
-            return 'cloud';
         }
 
         return 'api_key';

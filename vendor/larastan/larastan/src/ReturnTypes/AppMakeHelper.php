@@ -9,6 +9,7 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\ObjectType;
@@ -18,6 +19,7 @@ use Throwable;
 
 use function count;
 
+#[AutowiredService]
 final class AppMakeHelper
 {
     use HasContainer;
@@ -25,6 +27,7 @@ final class AppMakeHelper
     public function resolveTypeFromCall(FuncCall|MethodCall|StaticCall $call, Scope $scope): Type
     {
         $args = $call->getArgs();
+
         if (count($args) === 0) {
             return new ErrorType();
         }
@@ -35,6 +38,7 @@ final class AppMakeHelper
 
         if (count($constantStrings) > 0) {
             $types = [];
+
             foreach ($constantStrings as $constantString) {
                 try {
                     /** @var object|null $resolved */

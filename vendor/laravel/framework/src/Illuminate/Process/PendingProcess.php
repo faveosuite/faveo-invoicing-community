@@ -2,19 +2,25 @@
 
 namespace Illuminate\Process;
 
+use Carbon\CarbonInterval;
 use Closure;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Support\Traits\Conditionable;
+use Illuminate\Support\Traits\Macroable;
 use LogicException;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimeoutException;
 use Symfony\Component\Process\Process;
 
+use function is_array;
+use function is_int;
+use function is_string;
+
 class PendingProcess
 {
-    use Conditionable;
+    use Conditionable, Macroable;
 
     /**
      * The process factory instance.
@@ -40,14 +46,14 @@ class PendingProcess
     /**
      * The maximum number of seconds the process may run.
      *
-     * @var int|null
+     * @var int|float|null
      */
     public $timeout = 60;
 
     /**
      * The maximum number of seconds the process may go without returning output.
      *
-     * @var int
+     * @var int|float|null
      */
     public $idleTimeout;
 
@@ -80,6 +86,13 @@ class PendingProcess
     public $tty = false;
 
     /**
+     * Indicates if the process should inherit the standard streams of the current process.
+     *
+     * @var bool
+     */
+    public $inheritStdio = false;
+
+    /**
      * The options that will be passed to "proc_open".
      *
      * @var array
@@ -95,8 +108,6 @@ class PendingProcess
 
     /**
      * Create a new pending process instance.
-     *
-     * @param  \Illuminate\Process\Factory  $factory
      */
     public function __construct(Factory $factory)
     {
@@ -119,7 +130,6 @@ class PendingProcess
     /**
      * Specify the working directory of the process.
      *
-     * @param  string  $path
      * @return $this
      */
     public function path(string $path)
@@ -132,12 +142,11 @@ class PendingProcess
     /**
      * Specify the maximum number of seconds the process may run.
      *
-     * @param  int  $timeout
      * @return $this
      */
-    public function timeout(int $timeout)
+    public function timeout(CarbonInterval|int $timeout)
     {
-        $this->timeout = $timeout;
+        $this->timeout = $timeout instanceof CarbonInterval ? $timeout->totalSeconds : $timeout;
 
         return $this;
     }
@@ -145,12 +154,11 @@ class PendingProcess
     /**
      * Specify the maximum number of seconds a process may go without returning output.
      *
-     * @param  int  $timeout
      * @return $this
      */
-    public function idleTimeout(int $timeout)
+    public function idleTimeout(CarbonInterval|int $timeout)
     {
-        $this->idleTimeout = $timeout;
+        $this->idleTimeout = $timeout instanceof CarbonInterval ? $timeout->totalSeconds : $timeout;
 
         return $this;
     }
@@ -170,7 +178,6 @@ class PendingProcess
     /**
      * Set the additional environment variables for the process.
      *
-     * @param  array  $environment
      * @return $this
      */
     public function env(array $environment)
@@ -208,7 +215,6 @@ class PendingProcess
     /**
      * Enable TTY mode for the process.
      *
-     * @param  bool  $tty
      * @return $this
      */
     public function tty(bool $tty = true)
@@ -219,9 +225,20 @@ class PendingProcess
     }
 
     /**
+     * Make the process inherit the standard input, output, and error streams of the current process.
+     *
+     * @return $this
+     */
+    public function inheritStdio(bool $inheritStdio = true)
+    {
+        $this->inheritStdio = $inheritStdio;
+
+        return $this;
+    }
+
+    /**
      * Set the "proc_open" options that should be used when invoking the process.
      *
-     * @param  array  $options
      * @return $this
      */
     public function options(array $options)
@@ -235,7 +252,6 @@ class PendingProcess
      * Run the process.
      *
      * @param  array<array-key, string>|string|null  $command
-     * @param  callable|null  $output
      * @return \Illuminate\Contracts\Process\ProcessResult
      *
      * @throws \Illuminate\Process\Exceptions\ProcessTimedOutException
@@ -243,22 +259,22 @@ class PendingProcess
      */
     public function run(array|string|null $command = null, ?callable $output = null)
     {
-        $this->command = $command ?: $this->command;
+        $this->command = $command ?? $this->command;
 
         $process = $this->toSymfonyProcess($command);
 
         try {
             if ($fake = $this->fakeFor($command = $process->getCommandline())) {
-                return tap($this->resolveSynchronousFake($command, $fake), function ($result) {
+                return tap($this->resolveSynchronousFake($command, $fake), function ($result): void {
                     $this->factory->recordIfRecording($this, $result);
                 });
             } elseif ($this->factory->isRecording() && $this->factory->preventingStrayProcesses()) {
                 throw new RuntimeException('Attempted process ['.$command.'] without a matching fake.');
             }
 
-            return new ProcessResult(tap($process)->run($output));
+            return new ProcessResult(tap($this->withInheritedStdio($process))->run($output));
         } catch (SymfonyTimeoutException $e) {
-            throw new ProcessTimedOutException($e, new ProcessResult($process));
+            throw ProcessTimedOutException::make($e, new ProcessResult($process));
         }
     }
 
@@ -266,26 +282,25 @@ class PendingProcess
      * Start the process in the background.
      *
      * @param  array<array-key, string>|string|null  $command
-     * @param  callable|null  $output
-     * @return \Illuminate\Process\InvokedProcess
+     * @return \Illuminate\Process\InvokedProcess|\Illuminate\Process\FakeInvokedProcess
      *
      * @throws \RuntimeException
      */
     public function start(array|string|null $command = null, ?callable $output = null)
     {
-        $this->command = $command ?: $this->command;
+        $this->command = $command ?? $this->command;
 
         $process = $this->toSymfonyProcess($command);
 
         if ($fake = $this->fakeFor($command = $process->getCommandline())) {
-            return tap($this->resolveAsynchronousFake($command, $output, $fake), function (FakeInvokedProcess $process) {
+            return tap($this->resolveAsynchronousFake($command, $output, $fake), function (FakeInvokedProcess $process): void {
                 $this->factory->recordIfRecording($this, $process->predictProcessResult());
             });
         } elseif ($this->factory->isRecording() && $this->factory->preventingStrayProcesses()) {
             throw new RuntimeException('Attempted process ['.$command.'] without a matching fake.');
         }
 
-        return new InvokedProcess(tap($process)->start($output));
+        return new InvokedProcess(tap($this->withInheritedStdio($process))->start($output));
     }
 
     /**
@@ -296,7 +311,7 @@ class PendingProcess
      */
     protected function toSymfonyProcess(array|string|null $command)
     {
-        $command = $command ?? $this->command;
+        $command ??= $this->command;
 
         $process = is_iterable($command)
             ? new Process($command, null, $this->environment)
@@ -329,6 +344,26 @@ class PendingProcess
     }
 
     /**
+     * Make the given Symfony process inherit the standard streams, if requested.
+     *
+     * @return \Symfony\Component\Process\Process
+     *
+     * @throws \LogicException
+     */
+    protected function withInheritedStdio(Process $process)
+    {
+        if (! $this->inheritStdio) {
+            return $process;
+        }
+
+        if (! method_exists($process, 'inheritStdio')) {
+            throw new LogicException('Inheriting the standard streams requires symfony/process 8.2 or later.');
+        }
+
+        return $process->inheritStdio();
+    }
+
+    /**
      * Determine whether TTY is supported on the current operating system.
      *
      * @return bool
@@ -341,7 +376,6 @@ class PendingProcess
     /**
      * Specify the fake process result handlers for the pending process.
      *
-     * @param  array  $fakeHandlers
      * @return $this
      */
     public function withFakeHandlers(array $fakeHandlers)
@@ -354,21 +388,21 @@ class PendingProcess
     /**
      * Get the fake handler for the given command, if applicable.
      *
-     * @param  string  $command
      * @return \Closure|null
      */
     protected function fakeFor(string $command)
     {
         return (new Collection($this->fakeHandlers))
-            ->first(fn ($handler, $pattern) => $pattern === '*' || Str::is($pattern, $command));
+            ->first(fn ($handler, $pattern): bool => $pattern === '*' || Str::is($pattern, $command));
     }
 
     /**
      * Resolve the given fake handler for a synchronous process.
      *
-     * @param  string  $command
-     * @param  \Closure  $fake
      * @return mixed
+     *
+     * @throws \LogicException
+     * @throws \Throwable
      */
     protected function resolveSynchronousFake(string $command, Closure $fake)
     {
@@ -395,16 +429,18 @@ class PendingProcess
     /**
      * Resolve the given fake handler for an asynchronous process.
      *
-     * @param  string  $command
-     * @param  callable|null  $output
-     * @param  \Closure  $fake
      * @return \Illuminate\Process\FakeInvokedProcess
      *
      * @throws \LogicException
+     * @throws \Throwable
      */
     protected function resolveAsynchronousFake(string $command, ?callable $output, Closure $fake)
     {
         $result = $fake($this);
+
+        if (is_int($result)) {
+            $result = new FakeProcessResult(exitCode: $result);
+        }
 
         if (is_string($result) || is_array($result)) {
             $result = new FakeProcessResult(output: $result);
@@ -432,6 +468,8 @@ class PendingProcess
             return (new FakeInvokedProcess($command, $result))->withOutputHandler($output);
         } elseif ($result instanceof FakeProcessSequence) {
             return $this->resolveAsynchronousFake($command, $output, fn () => $result());
+        } elseif ($result instanceof \Throwable) {
+            throw $result;
         }
 
         throw new LogicException('Unsupported asynchronous process fake result provided.');

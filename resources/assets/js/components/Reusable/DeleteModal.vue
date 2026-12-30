@@ -28,6 +28,7 @@
                         <div class="modal-body">
                             <AppAlert :componentName="modalAlertName" />
                             <p class="mb-0">{{ message }}</p>
+                            <slot />
                         </div>
 
                         <div class="modal-footer">

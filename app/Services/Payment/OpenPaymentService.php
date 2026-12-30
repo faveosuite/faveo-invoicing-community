@@ -2,17 +2,16 @@
 
 namespace App\Services\Payment;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Payment\OpenPaymentOrder;
+use App\Model\Payment\PaymentAttempt;
 use App\Plugins\Payment\Dto\Customer;
 use App\Plugins\Payment\Dto\PaymentRequest;
 use App\Plugins\Payment\Dto\PaymentResult;
 use App\Plugins\Payment\Dto\PaymentSession;
 use App\Plugins\Payment\Exceptions\PaymentException;
 use App\Plugins\Payment\Support\Money;
+use App\Services\EmailLayout;
+use App\Services\Notifier;
 use Exception;
 use Logger;
 
@@ -26,8 +25,9 @@ use Logger;
  * package {@see PaymentRequest}, opens / verifies the payment through the same
  * gateways the rest of the app uses, and updates the order's status.
  *
- * The order id is threaded through the gateway metadata so an asynchronous
- * webhook can later locate and settle the same order.
+ * Each gateway session is recorded as a {@see PaymentAttempt}, which is how an
+ * asynchronous webhook finds the order; the order id in the gateway metadata lets
+ * the browser callback check that a payment is for this order.
  */
 class OpenPaymentService
 {
@@ -51,9 +51,11 @@ class OpenPaymentService
      */
     public function start(OpenPaymentOrder $order): PaymentSession
     {
-        $session = $this->payments->start($order->gateway, $this->orderRequest($order));
+        $request = $this->orderRequest($order);
+        $session = $this->payments->start($order->gateway, $request);
 
         $order->update(['gateway_transaction_id' => $session->id]);
+        $this->recordAttempt($order, $request, $session);
 
         return $session;
     }
@@ -67,9 +69,11 @@ class OpenPaymentService
      */
     public function startCardPayment(OpenPaymentOrder $order): PaymentSession
     {
-        $session = $this->payments->startCardPayment($order->gateway, $this->orderRequest($order));
+        $request = $this->orderRequest($order);
+        $session = $this->payments->startCardPayment($order->gateway, $request);
 
         $order->update(['gateway_transaction_id' => $session->id]);
+        $this->recordAttempt($order, $request, $session);
 
         return $session;
     }
@@ -107,8 +111,7 @@ class OpenPaymentService
         }
 
         if (! $result->paid) {
-            $order->update(['payment_status' => 'failed']);
-            $this->sendFailureEmail($order);
+            $order->update(['payment_status' => 'failed']); // the payer sees the error on the payment page
 
             return false;
         }
@@ -122,7 +125,9 @@ class OpenPaymentService
             return false;
         }
 
-        $this->markPaid($order, $result->reference);
+        // The paid session: Razorpay's order (on the payment, or the fetched order itself), Stripe's PaymentIntent
+        $session = $result->raw['order_id'] ?? $result->raw['id'] ?? $result->reference;
+        $this->markPaid($order, $result->reference, is_string($session) ? $session : null);
 
         return true;
     }
@@ -140,182 +145,94 @@ class OpenPaymentService
         $raw = $result->raw;
         $captured = $raw['amount_received'] ?? $raw['amount_paid'] ?? $raw['amount_total'] ?? null;
 
-        return $captured !== null
-            && strtoupper((string) ($raw['currency'] ?? '')) === strtoupper((string) $order->currency)
-            && (int) $captured >= Money::toMinor((float) $order->amount, (string) $order->currency);
+        return $captured !== null && $this->mismatch($order, (int) $captured, (string) ($raw['currency'] ?? '')) === null;
+    }
+
+    /** Why this much money does not pay the order, or null when it does. The browser and webhook paths share this check. */
+    public function mismatch(OpenPaymentOrder $order, int $receivedMinor, string $currency): ?string
+    {
+        return match (true) {
+            strtoupper($currency) !== strtoupper((string) $order->currency) => 'currency_mismatch',
+            $receivedMinor < Money::toMinor((float) $order->amount, (string) $order->currency) => 'amount_short',
+            default => null,
+        };
     }
 
     /**
-     * Authenticate and process a gateway webhook for open payments.
-     *
-     * Returns true when the webhook was genuine and processed; false when the
-     * signature could not be verified. Signature verification is delegated to the
-     * package; the verified payload is then parsed for the order it settles.
+     * Mark an order paid, recording the gateway's transaction reference, and send emails. Only the attempt
+     * of the gateway session that was paid ($sessionReference) succeeds: another session the payer opened stays as it is.
+     * True only for the caller that actually moved the order to paid (browser and webhook race).
      */
-    public function handleWebhook(string $gateway, string $rawPayload, string $signature): bool
+    public function markPaid(OpenPaymentOrder $order, ?string $gatewayReference, ?string $sessionReference): bool
     {
-        if (! $this->payments->verifyWebhook($gateway, $rawPayload, $signature)) {
-            return false;
+        if ((string) $sessionReference !== '') {
+            PaymentAttempt::where('payable_type', OpenPaymentOrder::class)->where('payable_id', $order->id)
+                ->where('gateway_reference', $sessionReference)->where('status', PaymentAttempt::STARTED)
+                ->update(['status' => PaymentAttempt::SUCCEEDED, 'gateway_charge_id' => $gatewayReference]);
         }
 
-        $event = json_decode($rawPayload, associative: true) ?: [];
-
-        strtolower($gateway) === 'stripe'
-            ? $this->handleStripeEvent($event)
-            : $this->handleRazorpayEvent($event);
-
-        return true;
-    }
-
-    /**
-     * @param  array<mixed>  $event
-     */
-    private function handleStripeEvent(array $event): void
-    {
-        WebhookDispatcher::stripe()->dispatch($event['type'] ?? '', $event);
-    }
-
-    /**
-     * @param  array<mixed>  $event
-     */
-    private function handleRazorpayEvent(array $event): void
-    {
-        WebhookDispatcher::razorpay()->dispatch($event['event'] ?? '', $event);
-    }
-
-    /** Mark an order paid, recording the gateway's transaction reference, and send emails. */
-    public function markPaid(OpenPaymentOrder $order, ?string $gatewayReference): void
-    {
-        $order->update([
+        $claimed = OpenPaymentOrder::whereKey($order->id)->where('payment_status', '!=', 'completed')->update([
             'payment_status' => 'completed',
             'gateway_transaction_id' => $gatewayReference ?: $order->gateway_transaction_id,
             'paid_at' => now(),
         ]);
+        if (! $claimed) {
+            return false;
+        }
 
         /** @var OpenPaymentOrder $freshOrder */
         $freshOrder = $order->fresh() ?? $order;
         $this->sendSuccessEmails($freshOrder);
+
+        return true;
     }
 
-    /** Send payment failure notification to client. */
-    public function notifyFailure(OpenPaymentOrder $order): void
-    {
-        $this->sendFailureEmail($order);
-    }
-
-    /** Send success email to client + admin notification. */
+    /** Receipt to the payer and an alert to the admin. */
     private function sendSuccessEmails(OpenPaymentOrder $order): void
     {
-        if (! emailSendingStatus()) {
-            return;
-        }
-
-        $setting = Setting::find(1);
-        $fromEmail = $setting->email ?? config('mail.from.address');
-        $adminEmail = $setting->company_email ?? $fromEmail;
         $date = $order->paid_at?->format(self::DISPLAY_DATETIME) ?? now()->format(self::DISPLAY_DATETIME);
-        $contact = getContactData();
+        $amount = currencyFormat($order->amount, $order->currency);
 
-        // Client success email
-        $clientTemplate = TemplateType::getSelectedTemplate('open_payment_success');
-        if ($clientTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'transaction_id' => $order->transaction_id,
-                'amount' => currencyFormat($order->amount, $order->currency),
-                'gateway' => $order->gateway,
-                'date' => $date,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $order->email,
-                $clientTemplate->data, $clientTemplate->name,
-                'open_payment_success', $replace, 'open_payment_success',
-                [], '', $order->name
-            );
-        }
+        Notifier::send('open_payment_success', $order->email, [
+            'name' => e((string) $order->name),
+            'transaction_id' => e((string) $order->transaction_id),
+            'amount' => $amount,
+            'gateway' => e((string) $order->gateway),
+            'date' => $date,
+            'details' => EmailLayout::details([
+                __('message.date') => $date,
+                __('message.email_paid_with') => $order->gateway,
+                __('message.email_reference') => $order->transaction_id,
+            ]),
+        ], ['to_name' => (string) $order->name]);
 
-        // Admin notification email
-        $adminTemplate = TemplateType::getSelectedTemplate('open_payment_admin_success');
-        if ($adminTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'company' => $order->company,
-                'email' => $order->email,
-                'base_amount' => currencyFormat($order->base_amount, $order->currency),
-                'processing_fee' => currencyFormat($order->processing_fee, $order->currency),
-                'fee_rate' => $order->processing_fee_rate,
-                'amount' => currencyFormat($order->amount, $order->currency),
-                'gateway' => $order->gateway,
-                'transaction_id' => $order->transaction_id,
-                'date' => $date,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $adminEmail,
-                $adminTemplate->data, $adminTemplate->name,
-                'open_payment_admin_success', $replace, 'open_payment_admin_success',
-                [], '', 'Admin'
-            );
-        }
-    }
-
-    /** Send payment failure emails to client and admin. */
-    private function sendFailureEmail(OpenPaymentOrder $order): void
-    {
-        if (! emailSendingStatus()) {
-            return;
-        }
-
-        $setting = Setting::find(1);
-        $fromEmail = $setting->email ?? config('mail.from.address');
-        $adminEmail = $setting->company_email ?? $fromEmail;
-        $date = now()->format(self::DISPLAY_DATETIME);
-        $contact = getContactData();
-
-        // Client failure email
-        $clientTemplate = TemplateType::getSelectedTemplate('open_payment_failed');
-        if ($clientTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'amount' => currencyFormat($order->base_amount, $order->currency),
-                'gateway' => $order->gateway,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $order->email,
-                $clientTemplate->data, $clientTemplate->name,
-                'open_payment_failed', $replace, 'open_payment_failed',
-                [], '', $order->name
-            );
-        }
-
-        // Admin failure notification
-        $adminTemplate = TemplateType::getSelectedTemplate('open_payment_admin_failed');
-        if ($adminTemplate instanceof Template) {
-            $replace = [
-                'name' => $order->name,
-                'company' => $order->company,
-                'email' => $order->email,
-                'amount' => currencyFormat($order->base_amount, $order->currency),
-                'gateway' => $order->gateway,
-                'date' => $date,
-                'logo' => $contact['logo'],
-                'contact' => $contact['contact'],
-            ];
-            (new PhpMailController)->sendEmail(
-                $fromEmail, $adminEmail,
-                $adminTemplate->data, $adminTemplate->name,
-                'open_payment_admin_failed', $replace, 'open_payment_admin_failed',
-                [], '', 'Admin'
-            );
-        }
+        $rows = [
+            'Customer' => trim($order->name.' ('.$order->email.')'.($order->company ? ', '.$order->company : '')),
+            'Amount' => $amount.' (fee '.currencyFormat($order->processing_fee, $order->currency).')',
+            'Gateway' => (string) $order->gateway,
+            'Transaction' => (string) $order->transaction_id,
+        ];
+        Notifier::send('admin_payment_alert', null, [
+            'heading' => 'Open payment received',
+            'message' => EmailLayout::details($rows),
+        ], ['category' => 'payment-success']);
     }
 
     /** Build the package payment request for an open-payment order. */
+    private function recordAttempt(OpenPaymentOrder $order, PaymentRequest $request, PaymentSession $session): void
+    {
+        // A repeated request can get the same gateway session back: keep its one attempt row
+        PaymentAttempt::createOrFirst([
+            'gateway' => strtolower((string) $order->gateway),
+            'gateway_reference' => $session->id,
+        ], [
+            'payable_type' => OpenPaymentOrder::class,
+            'payable_id' => $order->id,
+            'amount_minor' => Money::toMinor($request->amount, $request->currency),
+            'currency' => $request->currency,
+        ]);
+    }
+
     private function orderRequest(OpenPaymentOrder $order): PaymentRequest
     {
         return new PaymentRequest(

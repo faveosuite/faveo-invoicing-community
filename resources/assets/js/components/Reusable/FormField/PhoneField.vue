@@ -1,12 +1,14 @@
 <template>
     <div class="mb-3">
         <label v-if="label" class="form-label fw-bold" :for="name">
-            {{ label }}<span v-if="required" class="text-danger ms-1">*</span>
+            {{ label }}<span v-if="required && !hideRequiredMark" class="text-danger ms-1">*</span>
         </label>
         <input
             ref="phoneRef"
             :id="name"
+            :name="name"
             type="tel"
+            autocomplete="tel-national"
             :class="['form-control', { 'is-invalid': fieldError }]"
             :value="value"
             @input="onInput"
@@ -18,8 +20,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, inject } from 'vue'
+
+// Hidden where every field is required (auth pages, see AuthLayout).
+const hideRequiredMark = inject('hideRequiredMark', false)
 import intlTelInput from 'intl-tel-input/intlTelInputWithUtils'
+import http from '@/plugins/axios'
 
 const props = defineProps({
     name:           { type: String, required: true },
@@ -88,10 +94,10 @@ onMounted(() => {
         strictRejectAnimation: false,
     }
     if (!options.initialCountry) {
+        // Billing looks the country up from the IP: the browser sends it to no third party
         options.initialCountryLookup = () =>
-            fetch('https://ipapi.co/json')
-                .then(r => r.json())
-                .then(d => d.country_code)
+            http.get('/detect-country')
+                .then(({ data }) => data?.data?.country?.code || 'IN')
                 .catch(() => 'IN')
     }
     iti = intlTelInput(phoneRef.value, options)

@@ -14,7 +14,7 @@ class UpdateCartItemRequestTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->req = new UpdateCartItemRequest();
+        $this->req = new UpdateCartItemRequest;
     }
 
     public function test_authorize_returns_true(): void
@@ -39,12 +39,6 @@ class UpdateCartItemRequestTest extends TestCase
     {
         $v = validator(['quantity' => 1], $this->req->rules());
         $this->assertArrayNotHasKey('quantity', $v->errors()->toArray());
-    }
-
-    public function test_agents_zero_fails(): void
-    {
-        $v = validator(['agents' => 0], $this->req->rules());
-        $this->assertArrayHasKey('agents', $v->errors()->toArray());
     }
 
     public function test_domain_max_255_enforced(): void

@@ -9,19 +9,20 @@ use Tests\TestCase;
 
 class InvoiceRequestTest extends TestCase
 {
+    /** The plan's own rule asks the database; AdminInvoice tests cover it. */
     private function rules(): array
     {
-        return (new InvoiceRequest())->rules();
+        return ['plan' => ['required']] + new InvoiceRequest()->rules();
     }
 
     private function valid(): array
     {
-        return ['user' => 1, 'date' => '2025-01-15', 'price' => 99.99, 'product' => 1];
+        return ['user' => 1, 'date' => '2025-01-15', 'price' => 99.99, 'product' => 1, 'plan' => 1];
     }
 
     public function test_authorize_returns_true(): void
     {
-        $this->assertTrue((new InvoiceRequest())->authorize());
+        $this->assertTrue(new InvoiceRequest()->authorize());
     }
 
     public function test_validation_passes_with_valid_data(): void
@@ -72,6 +73,6 @@ class InvoiceRequestTest extends TestCase
 
     public function test_messages_returns_non_empty_array(): void
     {
-        $this->assertNotEmpty((new InvoiceRequest())->messages());
+        $this->assertNotEmpty(new InvoiceRequest()->messages());
     }
 }

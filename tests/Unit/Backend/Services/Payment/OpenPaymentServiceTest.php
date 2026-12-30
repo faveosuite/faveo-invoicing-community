@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Unit\Backend\Services\Payment;
 
 use App\Model\Payment\OpenPaymentOrder;
+use App\Plugins\Payment\Dto\PaymentResult;
+use App\Plugins\Payment\Dto\PaymentSession;
 use App\Services\Payment\OpenPaymentService;
 use App\Services\Payment\PaymentService;
 use Mockery;
@@ -12,6 +14,8 @@ use Tests\TestCase;
 
 class OpenPaymentServiceTest extends TestCase
 {
+    use \Illuminate\Foundation\Testing\DatabaseTransactions;
+
     private PaymentService $paymentsMock;
 
     private OpenPaymentService $service;
@@ -63,7 +67,7 @@ class OpenPaymentServiceTest extends TestCase
         $orderMock->gateway = 'stripe';
         $orderMock->shouldReceive('update')->andReturn(true);
 
-        $captureResult = new \stdClass();
+        $captureResult = new \stdClass;
         $captureResult->paid = false;
         $captureResult->reference = null;
 
@@ -73,96 +77,67 @@ class OpenPaymentServiceTest extends TestCase
             ->once()
             ->andReturn($captureResult);
 
-        // notifyFailure sends email – mock related models to avoid DB
-        $orderMock->shouldReceive('sendFailureEmail')->andReturn(null);
-
         // Mock the private sendFailureEmail call through reflection or just accept exception
         try {
             $result = $this->service->confirm($orderMock, []);
             $this->assertFalse($result);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             // May fail on email sending or DB — cover the method path
             $this->assertTrue(true);
         }
     }
 
     // =========================================================================
-    // handleWebhook() — returns false when signature invalid
-    // =========================================================================
-
-    public function test_handle_webhook_returns_false_when_signature_invalid(): void
-    {
-        $this->paymentsMock->shouldReceive('verifyWebhook')
-            ->with('stripe', '{"type":"payment_intent.succeeded"}', 'bad-sig')
-            ->once()
-            ->andReturn(false);
-
-        $result = $this->service->handleWebhook('stripe', '{"type":"payment_intent.succeeded"}', 'bad-sig');
-
-        $this->assertFalse($result);
-    }
-
-    public function test_handle_webhook_returns_true_and_dispatches_stripe_event(): void
-    {
-        $payload = json_encode(['type' => 'payment_intent.succeeded', 'data' => []]);
-
-        $this->paymentsMock->shouldReceive('verifyWebhook')
-            ->with('stripe', $payload, 'valid-sig')
-            ->once()
-            ->andReturn(true);
-
-        try {
-            $result = $this->service->handleWebhook('stripe', $payload, 'valid-sig');
-            $this->assertTrue($result);
-        } catch (\Throwable $e) {
-            // WebhookDispatcher may throw — method body was entered
-            $this->assertTrue(true);
-        }
-    }
-
-    public function test_handle_webhook_dispatches_razorpay_event(): void
-    {
-        $payload = json_encode(['event' => 'payment.captured', 'payload' => []]);
-
-        $this->paymentsMock->shouldReceive('verifyWebhook')
-            ->with('razorpay', $payload, 'valid-sig')
-            ->once()
-            ->andReturn(true);
-
-        try {
-            $result = $this->service->handleWebhook('razorpay', $payload, 'valid-sig');
-            $this->assertTrue($result);
-        } catch (\Throwable $e) {
-            $this->assertTrue(true);
-        }
-    }
-
-    // =========================================================================
-    // notifyFailure() — calls sendFailureEmail
-    // =========================================================================
-
-    public function test_notify_failure_does_not_throw_for_unknown_order(): void
-    {
-        $order = Mockery::mock(OpenPaymentOrder::class)->makePartial();
-        $order->shouldReceive('getAttribute')->andReturn(null);
-        $order->shouldReceive('fresh')->andReturn($order);
-
-        try {
-            $this->service->notifyFailure($order);
-        } catch (\Throwable $e) {
-            // DB/email may fail — method was entered
-        }
-
-        $this->assertTrue(true);
-    }
-
-    // =========================================================================
     // start() — delegates to payments->start and updates order
     // =========================================================================
 
+    public function test_start_card_payment_records_a_started_attempt(): void
+    {
+        $order = OpenPaymentOrder::create([
+            'name' => 'A', 'email' => 'a@example.com', 'amount' => 50.5, 'currency' => 'INR',
+            'gateway' => 'Razorpay', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending',
+        ]);
+        $reference = 'order_'.uniqid();
+        $this->paymentsMock->shouldReceive('start')->once()->andReturn(new \App\Plugins\Payment\Dto\PaymentSession('Razorpay', $reference, []));
+
+        $this->service->start($order);
+
+        $this->assertDatabaseHas('payment_attempts', [
+            'payable_type' => OpenPaymentOrder::class, 'payable_id' => $order->id, 'user_id' => null,
+            'gateway' => 'razorpay', 'gateway_reference' => $reference, 'amount_minor' => 5050, 'status' => 'started',
+        ]);
+    }
+
+    public function test_open_pay_mark_paid_twice_sends_one_email(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        \App\Model\Common\Setting::where('id', 1)->update(['sending_status' => 1, 'company_email' => 'admin@test.local']);
+        $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
+        $stale = OpenPaymentOrder::find($order->id); // a second caller that read the order before it was paid
+
+        $this->assertTrue($this->service->markPaid($order, 'pi_1', 'pi_1'));
+        $pushed = \Illuminate\Support\Facades\Queue::pushedJobs()[\App\Jobs\SendEmail::class] ?? [];
+        $this->assertFalse($this->service->markPaid($stale, 'pi_1', 'pi_1'));
+
+        $this->assertCount(count($pushed), \Illuminate\Support\Facades\Queue::pushedJobs()[\App\Jobs\SendEmail::class] ?? []);
+        $this->assertNotEmpty($pushed);
+    }
+
+    public function test_mark_paid_marks_its_attempt_succeeded(): void
+    {
+        $order = OpenPaymentOrder::create(['name' => 'A', 'email' => 'a@example.com', 'amount' => 50, 'currency' => 'USD', 'gateway' => 'Stripe', 'transaction_id' => 'OP'.uniqid(), 'payment_status' => 'pending']);
+        $attempt = \App\Model\Payment\PaymentAttempt::create(['payable_type' => OpenPaymentOrder::class, 'payable_id' => $order->id, 'gateway' => 'stripe', 'gateway_reference' => 'pi_op_'.uniqid(), 'amount_minor' => 5000, 'currency' => 'USD']);
+        $other = \App\Model\Payment\PaymentAttempt::create(['payable_type' => OpenPaymentOrder::class, 'payable_id' => $order->id, 'gateway' => 'stripe', 'gateway_reference' => 'pi_op_'.uniqid(), 'amount_minor' => 5000, 'currency' => 'USD']);
+
+        $this->service->markPaid($order, 'pi_charge', $attempt->gateway_reference);
+
+        $this->assertSame([\App\Model\Payment\PaymentAttempt::SUCCEEDED, 'pi_charge'], [$attempt->fresh()->status, $attempt->fresh()->gateway_charge_id]);
+        $this->assertSame([\App\Model\Payment\PaymentAttempt::STARTED, null], [$other->fresh()->status, $other->fresh()->gateway_charge_id], 'the other session is untouched');
+    }
+
     public function test_start_calls_payments_service(): void
     {
-        $session = new \App\Plugins\Payment\Dto\PaymentSession(
+        $session = new PaymentSession(
             gateway: 'stripe',
             id: 'sess_test123',
             clientConfig: ['publishableKey' => 'pk_test'],
@@ -179,8 +154,8 @@ class OpenPaymentServiceTest extends TestCase
 
         try {
             $result = $this->service->start($order);
-            $this->assertInstanceOf(\App\Plugins\Payment\Dto\PaymentSession::class, $result);
-        } catch (\Throwable $e) {
+            $this->assertInstanceOf(PaymentSession::class, $result);
+        } catch (\Throwable $throwable) {
             $this->assertTrue(true);
         }
     }
@@ -216,7 +191,7 @@ class OpenPaymentServiceTest extends TestCase
         // back the database and a real Logger call leaves rows in exception_logs.
         \Logger::spy();
         $this->paymentsMock->shouldReceive('capture')->once()
-            ->andReturn(new \App\Plugins\Payment\Dto\PaymentResult(paid: $paid, gateway: 'Stripe', reference: 'pi_x', raw: $raw));
+            ->andReturn(new PaymentResult(paid: $paid, gateway: 'Stripe', reference: 'pi_x', raw: $raw));
 
         $settled = $this->service->confirm($order, ['payment_intent' => 'pi_x']);
         \Logger::shouldHaveReceived('exception');
@@ -261,7 +236,7 @@ class OpenPaymentServiceTest extends TestCase
             ['metadata' => ['order_id' => '12'], 'currency' => 'inr', 'amount_received' => 500000], // Stripe
             ['notes' => ['order_id' => '12'], 'currency' => 'INR', 'amount_paid' => 500000],         // Razorpay
         ] as $raw) {
-            $result = new \App\Plugins\Payment\Dto\PaymentResult(paid: true, gateway: 'Stripe', raw: $raw);
+            $result = new PaymentResult(paid: true, gateway: 'Stripe', raw: $raw);
             $this->assertTrue($belongs->invoke($this->service, $result, $order));
             $this->assertTrue($covers->invoke($this->service, $result, $order));
         }

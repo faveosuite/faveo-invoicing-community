@@ -16,6 +16,8 @@ use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function in_array;
+use function is_callable;
 use function Laravel\Prompts\suggest;
 
 #[AsCommand(name: 'docs')]
@@ -79,10 +81,8 @@ class DocsCommand extends Command
 
     /**
      * Configure the current command.
-     *
-     * @return void
      */
-    protected function configure()
+    protected function configure(): void
     {
         parent::configure();
 
@@ -94,9 +94,9 @@ class DocsCommand extends Command
     /**
      * Execute the console command.
      *
-     * @param  \Illuminate\Http\Client\Factory  $http
-     * @param  \Illuminate\Contracts\Cache\Repository  $cache
      * @return int
+     *
+     * @throws \Symfony\Component\Process\Exception\ProcessFailedException
      */
     public function handle(Http $http, Cache $cache)
     {
@@ -115,7 +115,7 @@ class DocsCommand extends Command
 
         $this->refreshDocs();
 
-        return Command::SUCCESS;
+        return self::SUCCESS;
     }
 
     /**
@@ -234,7 +234,7 @@ class DocsCommand extends Command
         $choice = suggest(
             label: 'Which page would you like to open?',
             options: fn ($value) => $this->pages()
-                ->mapWithKeys(fn ($option) => [
+                ->mapWithKeys(fn ($option): array => [
                     Str::lower($option['title']) => $option['title'],
                 ])
                 ->filter(fn ($title) => str_contains(Str::lower($title), Str::lower($value)))
@@ -243,7 +243,7 @@ class DocsCommand extends Command
         );
 
         return $this->pages()->filter(
-            fn ($page) => $page['title'] === $choice || Str::lower($page['title']) === $choice
+            fn ($page): bool => $page['title'] === $choice || Str::lower($page['title']) === $choice
         )->keys()->first() ?: $this->guessPage($choice);
     }
 
@@ -262,10 +262,10 @@ class DocsCommand extends Command
                 Str::slug($page['title'], ' '),
                 Str::slug($search, ' '),
             ))
-            ->filter(fn ($score) => $score >= min(3, Str::length($search)))
+            ->filter(fn ($score): bool => $score >= min(3, Str::length($search)))
             ->sortDesc()
             ->keys()
-            ->sortByDesc(fn ($slug) => Str::contains(
+            ->sortByDesc(fn ($slug): int => Str::contains(
                 Str::slug($this->pages()[$slug]['title'], ' '),
                 Str::slug($search, ' ')
             ) ? 1 : 0)
@@ -311,10 +311,10 @@ class DocsCommand extends Command
                 Str::slug($section['title'], ' '),
                 Str::slug($this->argument('section'), ' '),
             ))
-            ->filter(fn ($score) => $score >= min(3, Str::length($this->argument('section'))))
+            ->filter(fn ($score): bool => $score >= min(3, Str::length($this->argument('section'))))
             ->sortDesc()
             ->keys()
-            ->sortByDesc(fn ($slug) => Str::contains(
+            ->sortByDesc(fn ($slug): int => Str::contains(
                 Str::slug($this->sectionsFor($page)[$slug]['title'], ' '),
                 Str::slug($this->argument('section'), ' ')
             ) ? 1 : 0)
@@ -329,7 +329,7 @@ class DocsCommand extends Command
      */
     protected function open($url)
     {
-        ($this->urlOpener ?? function ($url) {
+        ($this->urlOpener ?? function ($url): void {
             if (Env::get('ARTISAN_DOCS_OPEN_STRATEGY')) {
                 $this->openViaCustomStrategy($url);
             } elseif (in_array($this->systemOsFamily, ['Darwin', 'Windows', 'Linux'])) {
@@ -368,6 +368,8 @@ class DocsCommand extends Command
      *
      * @param  string  $url
      * @return void
+     *
+     * @throws \Symfony\Component\Process\Exception\ProcessFailedException
      */
     protected function openViaBuiltInStrategy($url)
     {
@@ -384,7 +386,7 @@ class DocsCommand extends Command
         $binary = (new Collection(match ($this->systemOsFamily) {
             'Darwin' => ['open'],
             'Linux' => ['xdg-open', 'wslview'],
-        }))->first(fn ($binary) => (new ExecutableFinder)->find($binary) !== null);
+        }))->first(fn ($binary): bool => (new ExecutableFinder)->find($binary) !== null);
 
         if ($binary === null) {
             $this->components->warn('Unable to open the URL on your system. You will need to open it yourself or create a custom opener for your system.');

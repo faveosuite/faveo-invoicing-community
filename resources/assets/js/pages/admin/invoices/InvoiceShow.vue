@@ -6,6 +6,9 @@
             <div class="card-header">
                 <h4 class="card-title">{{ __('message.invoice') }} #{{ invoice?.number }}</h4>
                 <div class="card-tools">
+                    <router-link v-if="invoice?.has_balance" :to="`/users/${to.id}/payments/create?invoice=${invoiceId}`" class="btn btn-tool" v-tooltip="__('message.create-payment')" :aria-label="__('message.create-payment')">
+                        <i class="fas fa-credit-card"></i>
+                    </router-link>
                     <!-- Fetched (not a plain link) so a failed PDF shows as an alert instead of raw JSON -->
                     <button type="button" class="btn btn-tool" v-tooltip="__('message.download_pdf')" :disabled="!!downloadingUrl" @click="downloadFile(pdfUrl, `${__('message.invoice')} #${invoice?.number ?? ''}`)">
                         <i :class="downloadingUrl ? 'fas fa-spinner fa-spin' : 'fas fa-download'"></i>
@@ -30,6 +33,7 @@
                         <div class="col-sm-6 text-end">
                             <p class="mb-1 text-muted">{{ __('message.date') }}: <strong class="text-dark">{{ formatDate(invoice?.date) }}</strong></p>
                             <span class="badge" :class="statusBadgeClass">{{ capitalize(invoice?.status) }}</span>
+                            <span v-if="invoice?.refund_status" class="badge bg-secondary ms-1">{{ __(invoice.refund_status === 'refunded' ? 'message.invoice_refunded' : 'message.invoice_partly_refunded') }}: {{ invoice.refunded_formatted }}</span>
                         </div>
                     </div>
 
@@ -76,8 +80,8 @@
                                 <tr>
                                     <th>{{ __('message.order_no') }}</th>
                                     <th>{{ __('message.product') }}</th>
+                                    <th>{{ __('message.plan') }}</th>
                                     <th class="text-end">{{ __('message.price') }}</th>
-                                    <th class="text-center">{{ __('message.agents') }}</th>
                                     <th class="text-center">{{ __('message.qty') }}</th>
                                     <th class="text-end">{{ __('message.sub_total') }}</th>
                                 </tr>
@@ -88,9 +92,13 @@
                                         <router-link v-if="item.order" :to="`/orders/${item.order.id}`">#{{ item.order.number }}</router-link>
                                         <span v-else>—</span>
                                     </td>
-                                    <td>{{ item.product_name }}</td>
+                                    <td>
+                                        {{ item.product_name }}
+                                        <!-- Add-ons charged on this line, one per line -->
+                                        <div v-for="e in (item.extras || [])" :key="e.entitlement_id" class="small text-muted">{{ e.label }}<template v-if="e.quantity > 1"> × {{ e.quantity }}</template></div>
+                                    </td>
+                                    <td>{{ item.plan?.name || '—' }}</td>
                                     <td class="text-end">{{ formatCurrency(item.regular_price) }}</td>
-                                    <td class="text-center">{{ item.agents || __('message.unlimited') }}</td>
                                     <td class="text-center">{{ item.quantity }}</td>
                                     <td class="text-end">{{ formatCurrency(item.subtotal) }}</td>
                                 </tr>

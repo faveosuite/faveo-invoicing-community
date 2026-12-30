@@ -3,9 +3,11 @@
 namespace Illuminate\Console\Concerns;
 
 use Illuminate\Console\PromptValidationException;
+use Laravel\Prompts\AutoCompletePrompt;
 use Laravel\Prompts\ConfirmPrompt;
 use Laravel\Prompts\MultiSearchPrompt;
 use Laravel\Prompts\MultiSelectPrompt;
+use Laravel\Prompts\NumberPrompt;
 use Laravel\Prompts\PasswordPrompt;
 use Laravel\Prompts\PausePrompt;
 use Laravel\Prompts\Prompt;
@@ -17,12 +19,17 @@ use Laravel\Prompts\TextPrompt;
 use stdClass;
 use Symfony\Component\Console\Input\InputInterface;
 
+use function defined;
+use function in_array;
+use function is_array;
+use function is_callable;
+use function is_string;
+
 trait ConfiguresPrompts
 {
     /**
      * Configure the prompt fallbacks.
      *
-     * @param  \Symfony\Component\Console\Input\InputInterface  $input
      * @return void
      */
     protected function configurePrompts(InputInterface $input)
@@ -43,6 +50,16 @@ trait ConfiguresPrompts
 
         TextareaPrompt::fallbackUsing(fn (TextareaPrompt $prompt) => $this->promptUntilValid(
             fn () => $this->components->ask($prompt->label, $prompt->default ?: null, multiline: true) ?? '',
+            $prompt->required,
+            $prompt->validate
+        ));
+
+        NumberPrompt::fallbackUsing(fn (NumberPrompt $prompt) => $this->promptUntilValid(
+            function () use ($prompt) {
+                $answer = $this->components->ask($prompt->label, $prompt->default ?: null) ?? '';
+
+                return is_numeric($answer) ? (int) $answer : $answer;
+            },
             $prompt->required,
             $prompt->validate
         ));
@@ -87,6 +104,12 @@ trait ConfiguresPrompts
             $prompt->validate
         ));
 
+        AutoCompletePrompt::fallbackUsing(fn (AutoCompletePrompt $prompt) => $this->promptUntilValid(
+            fn () => $this->components->askWithCompletion($prompt->label, $prompt->options, $prompt->default ?: null) ?? '',
+            $prompt->required,
+            $prompt->validate
+        ));
+
         SearchPrompt::fallbackUsing(fn (SearchPrompt $prompt) => $this->promptUntilValid(
             function () use ($prompt) {
                 $query = $this->components->ask($prompt->label);
@@ -121,13 +144,15 @@ trait ConfiguresPrompts
      * @param  bool|string  $required
      * @param  (\Closure(PResult): mixed)|null  $validate
      * @return PResult
+     *
+     * @throws \Illuminate\Console\PromptValidationException
      */
     protected function promptUntilValid($prompt, $required, $validate)
     {
         while (true) {
             $result = $prompt();
 
-            if ($required && ($result === '' || $result === [] || $result === false)) {
+            if ($required && in_array($result, ['', [], false], true)) {
                 $this->components->error(is_string($required) ? $required : 'Required.');
 
                 if ($this->laravel->runningUnitTests()) {
@@ -139,7 +164,7 @@ trait ConfiguresPrompts
 
             $error = is_callable($validate) ? $validate($result) : $this->validatePrompt($result, $validate);
 
-            if (is_string($error) && strlen($error) > 0) {
+            if (is_string($error) && $error !== '') {
                 $this->components->error($error);
 
                 if ($this->laravel->runningUnitTests()) {
@@ -189,8 +214,6 @@ trait ConfiguresPrompts
      * @param  mixed  $field
      * @param  mixed  $value
      * @param  mixed  $rules
-     * @param  array  $messages
-     * @param  array  $attributes
      * @return \Illuminate\Validation\Validator
      */
     protected function getPromptValidatorInstance($field, $value, $rules, array $messages = [], array $attributes = [])
@@ -198,8 +221,8 @@ trait ConfiguresPrompts
         return $this->laravel['validator']->make(
             [$field => $value],
             [$field => $rules],
-            empty($messages) ? $this->validationMessages() : $messages,
-            empty($attributes) ? $this->validationAttributes() : $attributes,
+            $messages === [] ? $this->validationMessages() : $messages,
+            $attributes === [] ? $this->validationAttributes() : $attributes,
         );
     }
 
@@ -270,9 +293,7 @@ trait ConfiguresPrompts
                 ? ['None', ...$options]
                 : ['' => 'None'] + $options;
 
-            if ($default === null) {
-                $default = 'None';
-            }
+            $default ??= 'None';
         }
 
         $answers = $this->components->choice($label, $options, $default, null, true);
@@ -283,8 +304,8 @@ trait ConfiguresPrompts
 
         if ($required === false) {
             return array_is_list($options)
-                ? array_values(array_filter($answers, fn ($value) => $value !== 'None'))
-                : array_filter($answers, fn ($value) => $value !== '');
+                ? array_values(array_filter($answers, fn ($value): bool => $value !== 'None'))
+                : array_filter($answers, fn ($value): bool => $value !== '');
         }
 
         return $answers;

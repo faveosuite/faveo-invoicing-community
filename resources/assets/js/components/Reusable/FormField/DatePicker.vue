@@ -1,5 +1,5 @@
 <template>
-    <div class="mb-3 position-relative">
+    <div class="position-relative" :class="classname">
         <label v-if="label" class="form-label fw-bold" :for="name">
             {{ label }}<span v-if="required" class="text-danger ms-1">*</span>
         </label>
@@ -14,8 +14,8 @@
             :range="range"
             :editable="editable"
             :confirm="confirm"
-            :append-to-body="false"
-            :popup-style="{ top: '100%', left: 0 }"
+            :append-to-body="appendToBody"
+            :popup-style="appendToBody ? {} : { top: '100%', left: 0 }"
             v-bind="disabledDate ? { 'disabled-date': disabledDate } : {}"
             :input-class="['form-control mx-input', { 'is-invalid': fieldError }]"
             :input-attr="{ required: required, id: name }"
@@ -47,6 +47,9 @@ const props = defineProps({
     disabledDate: { type: Function, default: null },
     required:     { type: Boolean, default: false },
     error:        { type: String, default: undefined },
+    classname:    { type: String, default: 'mb-3' },
+    // Open the calendar on top of the page, so a parent that scrolls (e.g. a table) can't cut it off
+    appendToBody: { type: Boolean, default: false },
 })
 
 const fieldError = computed(() => props.error ?? '')
@@ -61,8 +64,8 @@ watch(() => props.value, (val) => { selectedValue.value = val ?? null })
 </script>
 
 <style>
-.mx-datepicker       { width: 100%; }
-.mx-datepicker-range { width: 100%; }
+/* Two classes, to beat the library's own width (210px) whichever stylesheet the build loads last */
+.position-relative > .mx-datepicker { width: 100%; }
 
 /* Fix Bootstrap 5 reboot overriding table styles inside the calendar */
 .mx-table { border-collapse: separate !important; }

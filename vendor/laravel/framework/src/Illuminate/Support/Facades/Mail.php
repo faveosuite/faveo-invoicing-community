@@ -5,13 +5,13 @@ namespace Illuminate\Support\Facades;
 use Illuminate\Support\Testing\Fakes\MailFake;
 
 /**
- * @method static \Illuminate\Contracts\Mail\Mailer mailer(string|null $name = null)
- * @method static \Illuminate\Mail\Mailer driver(string|null $driver = null)
+ * @method static \Illuminate\Contracts\Mail\Mailer mailer(\UnitEnum|string|null $name = null)
+ * @method static \Illuminate\Mail\Mailer driver(\UnitEnum|string|null $driver = null)
  * @method static \Illuminate\Mail\Mailer build(array $config)
  * @method static \Symfony\Component\Mailer\Transport\TransportInterface createSymfonyTransport(array $config)
  * @method static string getDefaultDriver()
- * @method static void setDefaultDriver(string $name)
- * @method static void purge(string|null $name = null)
+ * @method static void setDefaultDriver(\UnitEnum|string $name)
+ * @method static void purge(\UnitEnum|string|null $name = null)
  * @method static \Illuminate\Mail\MailManager extend(string $driver, \Closure $callback)
  * @method static \Illuminate\Contracts\Foundation\Application getApplication()
  * @method static \Illuminate\Mail\MailManager setApplication(\Illuminate\Contracts\Foundation\Application $app)
@@ -31,7 +31,6 @@ use Illuminate\Support\Testing\Fakes\MailFake;
  * @method static \Illuminate\Mail\SentMessage|null sendNow(\Illuminate\Contracts\Mail\Mailable|string|array $mailable, array $data = [], \Closure|string|null $callback = null)
  * @method static mixed queue(\Illuminate\Contracts\Mail\Mailable $view, \BackedEnum|string|null $queue = null)
  * @method static mixed onQueue(\BackedEnum|string|null $queue, \Illuminate\Contracts\Mail\Mailable $view)
- * @method static mixed queueOn(string $queue, \Illuminate\Contracts\Mail\Mailable $view)
  * @method static mixed later(\DateTimeInterface|\DateInterval|int $delay, \Illuminate\Contracts\Mail\Mailable $view, string|null $queue = null)
  * @method static mixed laterOn(string $queue, \DateTimeInterface|\DateInterval|int $delay, \Illuminate\Contracts\Mail\Mailable $view)
  * @method static \Symfony\Component\Mailer\Transport\TransportInterface getSymfonyTransport()
@@ -44,11 +43,14 @@ use Illuminate\Support\Testing\Fakes\MailFake;
  * @method static void flushMacros()
  * @method static void assertSent(string|\Closure $mailable, callable|array|string|int|null $callback = null)
  * @method static void assertSentTimes(string $mailable, int $times = 1)
+ * @method static void assertSentOnce(string $mailable)
  * @method static void assertNotOutgoing(string|\Closure $mailable, callable|null $callback = null)
  * @method static void assertNotSent(string|\Closure $mailable, callable|array|string|null $callback = null)
  * @method static void assertNothingOutgoing()
  * @method static void assertNothingSent()
  * @method static void assertQueued(string|\Closure $mailable, callable|array|string|int|null $callback = null)
+ * @method static void assertQueuedTimes(string $mailable, int $times = 1)
+ * @method static void assertQueuedOnce(string $mailable)
  * @method static void assertNotQueued(string|\Closure $mailable, callable|array|string|null $callback = null)
  * @method static void assertNothingQueued()
  * @method static void assertSentCount(int $count)
@@ -58,6 +60,8 @@ use Illuminate\Support\Testing\Fakes\MailFake;
  * @method static bool hasSent(string $mailable)
  * @method static \Illuminate\Support\Collection queued(string|\Closure $mailable, callable|null $callback = null)
  * @method static bool hasQueued(string $mailable)
+ * @method static \Illuminate\Support\Testing\Fakes\MailFake|mixed when(\Closure|mixed|null $value = null, callable|null $callback = null, callable|null $default = null)
+ * @method static \Illuminate\Support\Testing\Fakes\MailFake|mixed unless(\Closure|mixed|null $value = null, callable|null $callback = null, callable|null $default = null)
  *
  * @see \Illuminate\Mail\MailManager
  * @see \Illuminate\Support\Testing\Fakes\MailFake
@@ -75,7 +79,7 @@ class Mail extends Facade
             ? static::getFacadeRoot()->manager
             : static::getFacadeRoot();
 
-        return tap(new MailFake($actualMailManager), function ($fake) {
+        return tap(new MailFake($actualMailManager), function ($fake): void {
             static::swap($fake);
         });
     }

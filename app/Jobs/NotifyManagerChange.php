@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
-use App\Http\Controllers\Common\PhpMailController;
-use App\Model\Common\Setting;
-use App\Model\Common\Template;
+use App\Services\Notifier;
 use App\User;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -27,58 +25,30 @@ class NotifyManagerChange implements ShouldQueue
     ) {
     }
 
-    public function handle(PhpMailController $mailer): void
+    public function handle(): void
     {
         $isAccount = $this->managerColumn === 'account_manager';
         $templateType = $isAccount ? 'account_manager_email' : 'sales_manager_email';
         $categoryName = $isAccount ? 'account-manager-mail' : 'sales-manager-mail';
 
-        $setting = Setting::first();
-        if (! $setting) {
-            return;
-        }
-
-        $template = Template::join('template_types', 'templates.type', '=', 'template_types.id')
-            ->where('template_types.name', $templateType)
-            ->select('templates.data', 'templates.name', 'template_types.name as type_name')
-            ->first();
-        if (! $template) {
-            return;
-        }
-
-        $newManager = User::select('first_name', 'last_name', 'email', 'mobile_code', 'mobile', 'skype')
+        $newManager = User::select('first_name', 'last_name', 'email', 'mobile_code', 'mobile', 'skype', 'microsoft_teams_id')
             ->find($this->newManagerId);
         if (! $newManager) {
             return;
         }
 
-        $contact = getContactData();
+        $manager = [
+            'manager_first_name' => e((string) $newManager->first_name),
+            'manager_last_name' => e((string) $newManager->last_name),
+            'manager_email' => e((string) $newManager->email),
+            'manager_code' => '+'.$newManager->mobile_code,
+            'manager_mobile' => $newManager->mobile,
+            'manager_skype' => $newManager->skype,
+            'manager_teams' => e((string) $newManager->microsoft_teams_id),
+        ];
 
         User::whereIn('id', $this->userIds)
             ->cursor()
-            ->each(function (User $user) use ($setting, $template, $newManager, $contact, $mailer, $categoryName): void {
-                $replace = [
-                    'name' => $user->first_name.' '.$user->last_name,
-                    'manager_first_name' => $newManager->first_name,
-                    'manager_last_name' => $newManager->last_name,
-                    'manager_email' => $newManager->email,
-                    'manager_code' => '+'.$newManager->mobile_code,
-                    'manager_mobile' => $newManager->mobile,
-                    'manager_skype' => $newManager->skype,
-                    'contact' => $contact['contact'],
-                    'logo' => $contact['logo'],
-                    'reply_email' => $setting->company_email,
-                ];
-
-                $mailer->sendEmail(
-                    $setting->email,
-                    $user->email,
-                    $template->data,
-                    $template->name,
-                    $categoryName,
-                    $replace,
-                    $template->type_name // @phpstan-ignore property.notFound
-                );
-            });
+            ->each(fn (User $user) => Notifier::send($templateType, $user, $manager, ['category' => $categoryName]));
     }
 }

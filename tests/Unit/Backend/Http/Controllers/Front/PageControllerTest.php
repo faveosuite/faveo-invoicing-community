@@ -2,7 +2,11 @@
 
 namespace Tests\Unit\Backend\Http\Controllers\Front;
 
+use App\DefaultPage;
+use App\Model\Common\CommonSettings;
+use App\Model\Common\Setting;
 use App\Model\Front\FrontendPage;
+use App\Services\Seo\SeoTemplateFormatter;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\DBTestCase;
 
@@ -139,7 +143,7 @@ class PageControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
         $this->withoutMiddleware();
 
-        $page = \App\Model\Front\FrontendPage::create([
+        $page = FrontendPage::create([
             'name' => 'Test Page',
             'slug' => 'test-page-'.uniqid(),
             'content' => '<p>Hello</p>',
@@ -160,15 +164,15 @@ class PageControllerTest extends DBTestCase
 
     public function test_page_by_slug_falls_back_to_the_bare_name_when_page_has_no_own_meta(): void
     {
-        \App\Model\Common\Setting::find(1)->update(['company' => 'Acme Inc', 'favicon_title_client' => '']);
-        \App\Model\Common\CommonSettings::where('option_name', 'seo')->where('optional_field', 'general_description')->delete();
+        Setting::find(1)->update(['company' => 'Acme Inc', 'favicon_title_client' => '']);
+        CommonSettings::where('option_name', 'seo')->where('optional_field', 'general_description')->delete();
         // SeoTemplateFormatter is bound as a singleton (AppServiceProvider)
         // and caches Setting/CommonSettings at construction — forget it so
         // the values just set above are actually picked up when the
         // controller resolves it fresh for this request.
-        $this->app->forgetInstance(\App\Services\Seo\SeoTemplateFormatter::class);
+        $this->app->forgetInstance(SeoTemplateFormatter::class);
 
-        $page = \App\Model\Front\FrontendPage::create([
+        $page = FrontendPage::create([
             'name' => 'Refund Policy',
             'slug' => 'refund-policy-'.uniqid(),
             'content' => '<p>...</p>',
@@ -188,18 +192,19 @@ class PageControllerTest extends DBTestCase
     /** Sets the company + General SEO OG values, then makes the formatter singleton re-read them. */
     private function seoSettings(string $ogTitle, string $ogDescription): void
     {
-        \App\Model\Common\Setting::find(1)->update(['company' => 'Acme Inc', 'favicon_title_client' => '']);
-        \App\Model\Common\CommonSettings::where('option_name', 'seo')->whereIn('optional_field', ['general_description', 'general_og_title', 'general_og_description'])->delete();
+        Setting::find(1)->update(['company' => 'Acme Inc', 'favicon_title_client' => '']);
+        CommonSettings::where('option_name', 'seo')->whereIn('optional_field', ['general_description', 'general_og_title', 'general_og_description'])->delete();
         foreach (['general_og_title' => $ogTitle, 'general_og_description' => $ogDescription] as $field => $value) {
-            \App\Model\Common\CommonSettings::create(['option_name' => 'seo', 'optional_field' => $field, 'option_value' => $value]);
+            CommonSettings::create(['option_name' => 'seo', 'optional_field' => $field, 'option_value' => $value]);
         }
-        $this->app->forgetInstance(\App\Services\Seo\SeoTemplateFormatter::class);
+
+        $this->app->forgetInstance(SeoTemplateFormatter::class);
     }
 
     /** @param  array<string, string|null>  $meta */
-    private function publishedPage(array $meta): \App\Model\Front\FrontendPage
+    private function publishedPage(array $meta): FrontendPage
     {
-        return \App\Model\Front\FrontendPage::create([
+        return FrontendPage::create([
             'name' => 'Refund Policy',
             'slug' => 'refund-policy-'.uniqid(),
             'content' => '<p>...</p>',
@@ -272,100 +277,66 @@ class PageControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // getPriceDescription — direct call, unknown product → empty string
+    // Default page — where a client lands after login
     // =========================================================================
 
-    public function test_get_price_description_returns_empty_for_unknown_product(): void
+    private function pickDefaultPage(?int $pageId): void
     {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
-
-        $controller = new \App\Http\Controllers\Front\PageController;
-        $result = $controller->getPriceDescription(999999);
-
-        $this->assertSame('', $result);
+        $this->postJson('/page-settings', ['status' => 0, 'default_page_id' => $pageId])->assertOk();
     }
 
-    public function test_get_price_description_for_known_product_returns_string(): void
+    public function test_default_content_page_lands_on_its_own_address(): void
     {
-        $this->getLoggedInUser('admin');
-        $this->withoutMiddleware();
+        $page = FrontendPage::factory()->create(['url' => '', 'type' => '', 'publish' => 1]);
 
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $this->pickDefaultPage($page->id);
 
-        $controller = new \App\Http\Controllers\Front\PageController;
-        $result = $controller->getPriceDescription($product->id);
-
-        $this->assertIsString($result);
+        $this->assertSame(url('/pages/'.$page->slug), DefaultPage::landingUrl());
+        $this->assertSame($page->id, $this->getJson('/page-settings')->json('data.default_page_id'));
     }
 
-    /** Product with one active plan of $days days priced $price (null = no price row). */
-    private function pricedProduct(array $product, int $days, ?float $price, ?int $agents = null, ?string $description = 'One Time'): \App\Model\Product\Product
+    public function test_default_page_follows_a_later_url_change(): void
     {
-        $product = \App\Model\Product\Product::create($product + ['name' => 'Price '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::create(['name' => 'P'.uniqid(), 'product' => $product->id, 'days' => $days, 'status' => 1]);
-        if ($price !== null) {
-            \App\Model\Payment\PlanPrice::create(['plan_id' => $plan->id, 'currency' => 'USD', 'add_price' => $price, 'renew_price' => $price, 'no_of_agents' => $agents, 'price_description' => $description]);
-        }
+        $page = FrontendPage::factory()->create(['url' => url('/store'), 'type' => '']);
+        $this->pickDefaultPage($page->id);
 
-        return $product;
+        $page->update(['url' => url('/my-orders')]);
+
+        $this->assertSame(url('/my-orders'), DefaultPage::landingUrl());
     }
 
-    private function priceDescription(\App\Model\Product\Product $product, array $days = [365, 366]): string
+    public function test_hidden_or_deleted_default_page_falls_back_to_my_invoices(): void
     {
-        return (new \App\Http\Controllers\Front\PageController)->getPriceDescription($product->id, $days);
+        $page = FrontendPage::factory()->create(['url' => '', 'type' => '', 'publish' => 1]);
+        $this->pickDefaultPage($page->id);
+
+        $page->update(['publish' => 0]);
+
+        $this->assertSame(url('my-invoices'), DefaultPage::landingUrl());
+        $this->assertNull($this->getJson('/page-settings')->json('data.default_page_id'));
+
+        $page->delete();
+        $this->assertSame(url('my-invoices'), DefaultPage::landingUrl());
     }
 
-    public function test_get_price_description_for_an_active_product(): void
+    public function test_page_settings_offer_every_page_a_client_can_open(): void
     {
-        $this->assertSame('free', $this->priceDescription($this->pricedProduct(['status' => 1], 365, 0)));
-        $this->assertSame('per month', $this->priceDescription($this->pricedProduct(['status' => 1], 366, 10)));
-        $this->assertSame('per month for <strong>5 agent</strong>', $this->priceDescription($this->pricedProduct(['status' => 1], 365, 10, agents: 5)));
-        $this->assertSame('per month', $this->priceDescription($this->pricedProduct(['status' => 1], 30, 10), [30, 31]));
+        $open = FrontendPage::factory()->count(11)->create(['url' => '', 'type' => '', 'publish' => 1]);
+        $hidden = FrontendPage::factory()->create(['url' => '', 'type' => '', 'publish' => 0]);
+
+        $ids = array_column($this->getJson('/page-settings')->json('data.pages'), 'id');
+
+        $this->assertEmpty($open->pluck('id')->diff($ids));
+        $this->assertNotContains($hidden->id, $ids);
+        $this->postJson('/page-settings', ['status' => 0, 'default_page_id' => $hidden->id])->assertStatus(412);
     }
 
-    public function test_get_price_description_for_an_inactive_product_uses_the_plans_own_text(): void
+    public function test_page_settings_save_when_the_default_page_row_is_missing(): void
     {
-        $this->assertSame('One Time', $this->priceDescription($this->pricedProduct(['status' => 0], 365, 10)));
-        // No plan of the asked length: falls back to the first plan's text.
-        $this->assertSame('Per Hour', $this->priceDescription($this->pricedProduct(['status' => 0], 30, 10, description: 'Per Hour')));
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 0], 30, null)));
-    }
+        DefaultPage::query()->delete();
 
-    public function test_get_price_description_is_empty_for_contact_sales_or_no_matching_plan(): void
-    {
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1, 'add_to_contact' => 1], 365, 10)));
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1], 30, 10)));
-        $this->assertSame('', $this->priceDescription($this->pricedProduct(['status' => 1], 365, null)));
-    }
+        $this->pickDefaultPage(null);
 
-    // =========================================================================
-    // transform / keyArray / valueArray — pure logic, no DB
-    // =========================================================================
-
-    public function test_transform_returns_empty_string_for_empty_transform_array(): void
-    {
-        $controller = new \App\Http\Controllers\Front\PageController;
-        $result = $controller->transform('invoice', 'test data', []);
-
-        $this->assertSame('', $result);
-    }
-
-    public function test_key_array_returns_array_of_keys(): void
-    {
-        $controller = new \App\Http\Controllers\Front\PageController;
-        $result = $controller->keyArray(['key1' => 'val1', 'key2' => 'val2']);
-
-        $this->assertIsArray($result);
-        $this->assertEquals(['key1', 'key2'], $result);
-    }
-
-    public function test_value_array_returns_array_of_values(): void
-    {
-        $controller = new \App\Http\Controllers\Front\PageController;
-        $result = $controller->valueArray(['key1' => 'val1', 'key2' => 'val2']);
-
-        $this->assertIsArray($result);
-        $this->assertEquals(['val1', 'val2'], $result);
+        $this->assertSame(url('my-invoices'), DefaultPage::landingUrl());
     }
 }

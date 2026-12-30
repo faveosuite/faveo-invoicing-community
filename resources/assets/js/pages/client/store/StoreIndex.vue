@@ -1,31 +1,45 @@
 <template>
     <div>
-        <div v-if="loadingGroups" class="row justify-content-center py-3"><loader /></div>
+        <template v-if="!loadingGroups">
+            <!-- Every product group, to switch here instead of only from the Store menu -->
+            <nav v-if="groups.length > 1" class="mx-auto mb-6 flex flex-wrap justify-center gap-2" :aria-label="__('message.store_product_groups')">
+                <RouterLink v-for="g in groups" :key="g.id" :to="`/store/${g.id}`"
+                            class="rounded-full border border-solid px-[18px] py-2.5 text-[14px] font-semibold no-underline transition-colors"
+                            :class="g.id === selectedGroupId ? 'border-ink-1 bg-ink-1 text-white' : 'border-rule bg-surface text-ink-1 hover:border-portal-header hover:text-portal-header'"
+                            :aria-current="g.id === selectedGroupId ? 'page' : undefined">{{ g.name }}</RouterLink>
+            </nav>
 
-        <template v-else>
             <!-- Tagline only — the group heading is shown in the page header via setPageTitle() -->
-            <div v-if="currentGroup?.tagline" class="text-center mb-5">
-                <p class="text-muted">{{ currentGroup.tagline }}</p>
-            </div>
-
-            <!-- Products -->
-            <div v-if="loadingProducts" class="row justify-content-center py-3"><loader /></div>
-            <div v-else-if="products.length === 0" class="text-center text-muted py-5">
-                {{ __('message.no_records_found') }}
-            </div>
-            <PricingTable
-                v-else
-                :products="products"
-                :currencySymbol="currencySymbol"
-                :cloudSubdomain="cloudSubdomain"
-                :dataCenters="dataCenters"
-                :switcher="currentGroup?.status === true"
-            />
+            <p v-if="currentGroup?.tagline" class="m-0 mb-8 text-center text-ink-3">{{ currentGroup.tagline }}</p>
         </template>
+
+        <!-- loading: a row of plan cards in grey -->
+        <Skeleton v-if="loadingGroups || loadingProducts" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div v-for="n in 4" :key="n" class="client-panel-card flex flex-col gap-3">
+                <span class="skel skel-lg" style="width: 60%"></span><span class="skel" style="width: 85%"></span>
+                <span class="skel skel-xl my-3" style="width: 45%"></span><span class="skel skel-box !min-h-10"></span>
+                <span v-for="l in 5" :key="l" class="skel" :style="{ width: `${90 - l * 8}%` }"></span>
+            </div>
+        </Skeleton>
+        <p v-else-if="products.length === 0" class="m-0 py-12 text-center text-ink-3">
+            {{ __('message.no_products_in_group') }}
+        </p>
+        <PricingTable
+            v-else
+            :products="products"
+            :currencySymbol="currencySymbol"
+            :cloudSubdomain="cloudSubdomain"
+            :dataCenters="dataCenters"
+            :terms="terms"
+            :defaultTerm="defaultTerm"
+            :termSavings="termSavings"
+        />
     </div>
 </template>
 
 <script setup>
+import Skeleton from '@/pages/client/components/Skeleton.vue'
+import PricingTable from './components/PricingTable.vue'
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/plugins/axios'
@@ -46,6 +60,9 @@ const cloudSubdomain  = ref('')
 const dataCenters     = ref([])
 const loadingGroups   = ref(true)
 const loadingProducts = ref(false)
+const terms           = ref([])
+const defaultTerm     = ref(null)
+const termSavings     = ref({})
 
 async function loadGroups() {
     try {
@@ -78,9 +95,11 @@ async function loadGroups() {
 async function selectGroup(groupId) {
     selectedGroupId.value = groupId
     loadingProducts.value = true
+    const replaced = () => selectedGroupId.value !== groupId // another group was picked while this one loaded
 
     try {
         const res  = await http.get(`/store/${groupId}/products`)
+        if (replaced()) return
         const data = res.data?.data ?? {}
 
         currentGroup.value    = data.group ?? null
@@ -88,6 +107,9 @@ async function selectGroup(groupId) {
         currencySymbol.value  = data.currency_symbol ?? '$'
         cloudSubdomain.value  = data.cloud_subdomain ?? ''
         dataCenters.value     = data.data_centers ?? []
+        terms.value           = data.terms ?? []
+        defaultTerm.value     = data.default_term ?? null
+        termSavings.value     = data.term_savings ?? {}
 
         // heading = headline, falling back to name (resolved server-side).
         setPageTitle(data.group?.heading)
@@ -104,9 +126,9 @@ async function selectGroup(groupId) {
             router.replace({ path: `/store/${groupId}` })
         }
     } catch (e) {
-        errorHandler(e, 'client-page')
+        if (!replaced()) errorHandler(e, 'client-page')
     } finally {
-        loadingProducts.value = false
+        if (!replaced()) loadingProducts.value = false
     }
 }
 

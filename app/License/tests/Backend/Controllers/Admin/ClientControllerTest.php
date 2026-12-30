@@ -36,20 +36,7 @@ class ClientControllerTest extends LicenseTestCase
         $row = $json['data']['data'][0];
 
         $this->assertSame($user->id, $row['client_id']);
-        $this->assertSame('License SearchClient', $row['full_name']);
+        $this->assertSame("License SearchClient ({$email})", $row['full_name']);
         $this->assertSame($email, $row['email']);
-    }
-
-    #[Test]
-    #[Group('license-admin')]
-    public function view_products_returns_product_select_payload(): void
-    {
-        $product = $this->createProduct(['name' => 'Selectable Product '.uniqid()]);
-
-        $response = $this->controller->viewProducts();
-        $json = $this->jsonContent($response);
-        $ids = collect($json['data']['data'])->pluck('product_id');
-
-        $this->assertTrue($ids->contains($product->id));
     }
 }

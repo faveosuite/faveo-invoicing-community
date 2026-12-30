@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\ApiKey;
 use App\Events\UserRegisteredEvent;
+use App\Http\Middleware\CaptureSignupSource;
 use App\Model\Common\ManagerSetting;
 use App\Model\Common\StatusSetting;
 use App\Rules\PhoneNumber;
@@ -11,7 +12,6 @@ use App\SocialAccount;
 use App\SocialLogin;
 use App\User;
 use Exception;
-use Facades\Spatie\Referer\Referer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,11 +44,6 @@ class SocialAuthController extends BaseAuthController
 
     /** LinkedIn retired its old API; apps created now only get "Sign In with LinkedIn using OpenID Connect". */
     private const DRIVERS = ['linkedin' => 'linkedin-openid'];
-
-    public function __construct()
-    {
-        $this->middleware('guest');
-    }
 
     public function redirect(Request $request, string $provider): JsonResponse
     {
@@ -98,7 +93,6 @@ class SocialAuthController extends BaseAuthController
             'provider' => $signup['provider'],
             'terms' => (int) StatusSetting::value('terms'),
             'terms_url' => ApiKey::value('terms_url'),
-            'location' => getLocation(),
         ]);
     }
 
@@ -115,11 +109,12 @@ class SocialAuthController extends BaseAuthController
             'first_name' => ['required', 'min:2', 'max:30'],
             'last_name' => ['required', 'max:30'],
             'email' => ['required', 'email', 'unique:users', 'unique:users,user_name', 'unique:settings,email', 'unique:settings,company_email'],
-            'company' => ['required', 'max:50'],
+            // Company/address/country aren't asked at sign-up (same as the register form); still validated if sent.
+            'company' => ['nullable', 'max:50'],
             'mobile' => ['required', 'unique:users', new PhoneNumber($request->input('mobile_country_iso'))],
             'mobile_code' => ['required'],
-            'address' => ['required', 'string', 'regex:/^[^<>]*$/'],
-            'country' => ['required', 'exists:countries,country_code_char2'],
+            'address' => ['nullable', 'string', 'regex:/^[^<>]*$/'],
+            'country' => ['nullable', 'exists:countries,country_code_char2'],
             'terms' => [StatusSetting::value('terms') ? 'accepted' : 'sometimes'],
         ]);
 
@@ -138,7 +133,7 @@ class SocialAuthController extends BaseAuthController
     {
         $provider = strtolower($provider);
 
-        $details = in_array($provider, self::PROVIDERS, true)
+        $details = in_array($provider, self::PROVIDERS, strict: true)
             ? SocialLogin::where('type', $provider)->where('status', 1)->first()
             : null;
 
@@ -205,6 +200,7 @@ class SocialAuthController extends BaseAuthController
         if ($email && User::onlyTrashed()->where('email', $email)->exists()) {
             return $this->errorUrl('inactive');
         }
+
         if ($email && (User::where('user_name', $email)->exists()
             || DB::table('settings')->where('email', $email)->orWhere('company_email', $email)->exists())) {
             return $this->errorUrl('email_taken');
@@ -241,7 +237,7 @@ class SocialAuthController extends BaseAuthController
     private function createUser(Request $request, array $signup): User
     {
         $location = getLocation();
-        $state = getStateByCode((string) ($location['iso_code'] ?? ''), (string) ($location['state'] ?? ''));
+        $state = getStateByCode($location['iso_code'], $location['state']);
         $managerSettings = ManagerSetting::whereIn('manager_role', ['account', 'sales'])->pluck('auto_assign', 'manager_role');
 
         $user = new User;
@@ -252,15 +248,15 @@ class SocialAuthController extends BaseAuthController
             'user_name' => strip_tags((string) $request->input('email')),
             'company' => strip_tags((string) $request->input('company')),
             'address' => strip_tags((string) $request->input('address')),
-            'country' => $request->input('country'),
+            'country' => $request->input('country') ?: $location['iso_code'],
             'mobile' => ltrim((string) $request->input('mobile'), '0'),
             'mobile_code' => $request->input('mobile_code'),
             'mobile_country_iso' => $request->input('mobile_country_iso'),
             'state' => $state['id'],
-            'town' => $location['city'] ?? null,
-            'ip' => $location['ip'] ?? $request->ip(),
-            'timezone_id' => (int) getTimezoneByName($location['timezone'] ?? ''),
-            'referrer' => Referer::get(),
+            'town' => $location['city'],
+            'ip' => $location['ip'],
+            'timezone_id' => (int) getTimezoneByName($location['timezone']),
+            ...CaptureSignupSource::forNewUser(),
             'profile_pic' => '',
             // No password: the user signs in through the provider, or uses "forgot password" to set one.
             'password' => Hash::make(Str::random(40)),
@@ -310,10 +306,7 @@ class SocialAuthController extends BaseAuthController
         Auth::login($user);
         Session::regenerate();
 
-        $login = resolve(LoginController::class);
-        $login->logActivityLogin($user);
-
-        return (string) $login->redirectPath(); // @phpstan-ignore cast.string
+        return (string) resolve(LoginController::class)->redirectPath(); // @phpstan-ignore cast.string
     }
 
     private function errorUrl(string $reason): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Model\Front\FrontendPage;
 use App\Traits\SystemActivityLogsTrait;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -55,6 +56,25 @@ class DefaultPage extends Model
     protected array $logUrl = [
         'segments' => ['admin', 'pages', 'settings'],
     ];
+
+    /** The page picked in Page Settings; null means My Invoices (nothing picked, or it no longer opens). */
+    public static function page(): ?FrontendPage
+    {
+        return FrontendPage::openable()->find((int) self::value('page_id'));
+    }
+
+    /**
+     * Where a client lands after login. Worked out from the page itself, not the saved
+     * page_url (kept for the activity log), so editing or hiding the page takes effect.
+     */
+    public static function landingUrl(): string
+    {
+        if (! self::exists()) {
+            return url('/');
+        }
+
+        return self::page()?->link() ?? url('my-invoices');
+    }
 
     /**
      * @return array<mixed>

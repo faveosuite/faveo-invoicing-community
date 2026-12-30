@@ -3,10 +3,18 @@
 namespace Tests\Unit\Backend\Http\Controllers\Order;
 
 use App\Http\Controllers\Order\RenewController;
+use App\Model\Order\Invoice;
+use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
+use App\Model\Order\OrderEntitlement;
+use App\Model\Order\OrderInvoiceRelation;
+use App\Model\Payment\Plan;
+use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
+use App\Services\EntitlementService;
 use App\User;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\DBTestCase;
 
@@ -22,24 +30,6 @@ class RenewControllerTest extends DBTestCase
         $this->withoutMiddleware();
         $this->getLoggedInUser('admin');
         $this->controller = new RenewController;
-    }
-
-    // -------------------------------------------------------------------------
-    // getProductById
-    // -------------------------------------------------------------------------
-
-    public function test_get_product_by_id_returns_product_when_found(): void
-    {
-        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
-
-        $result = $this->controller->getProductById($product->id);
-        $this->assertInstanceOf(Product::class, $result);
-    }
-
-    public function test_get_product_by_id_returns_null_when_not_found(): void
-    {
-        $result = $this->controller->getProductById(999999);
-        $this->assertNull($result);
     }
 
     // -------------------------------------------------------------------------
@@ -66,83 +56,19 @@ class RenewControllerTest extends DBTestCase
     public function test_create_order_invoice_relation_creates_record(): void
     {
         $order = Order::first();
-        $invoice = \App\Model\Order\Invoice::first();
+        $invoice = Invoice::first();
 
         if (! $order) {
-            $order = \App\Model\Order\Order::create(['client' => $this->user->id, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
+            $order = Order::create(['client' => $this->user->id, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999)]);
         }
+
         if (! $invoice) {
-            $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $this->user->id]);
+            $invoice = Invoice::factory()->create(['user_id' => $this->user->id]);
         }
 
         // Should not throw; wrapped in try-catch internally
         $this->controller->createOrderInvoiceRelation($order->id, $invoice->id);
         $this->assertTrue(true);
-    }
-
-    // -------------------------------------------------------------------------
-    // setSession
-    // -------------------------------------------------------------------------
-
-    public function test_set_session_stores_values(): void
-    {
-        $this->controller->setSession(5, 10);
-
-        $this->assertEquals(5, session('subscription_id'));
-        $this->assertEquals(10, session('plan_id'));
-    }
-
-    // -------------------------------------------------------------------------
-    // getExpiryDate / getUpdatesExpiryDate / getSupportExpiryDate
-    // -------------------------------------------------------------------------
-
-    public function test_get_expiry_date_returns_empty_when_days_zero(): void
-    {
-        $sub = new Subscription(['ends_at' => now()->toDateString()]);
-        $result = $this->controller->getExpiryDate(1, $sub, 0);
-        $this->assertEquals('', $result);
-    }
-
-    public function test_get_expiry_date_returns_empty_when_permissions_zero(): void
-    {
-        $sub = new Subscription(['ends_at' => now()->toDateString()]);
-        $result = $this->controller->getExpiryDate(0, $sub, 30);
-        $this->assertEquals('', $result);
-    }
-
-    public function test_get_expiry_date_adds_days_when_permissions_set(): void
-    {
-        $sub = new Subscription(['ends_at' => now()->toDateString()]);
-        $result = $this->controller->getExpiryDate(1, $sub, 30);
-        $this->assertNotEmpty($result);
-    }
-
-    public function test_get_updates_expiry_date_returns_empty_when_days_zero(): void
-    {
-        $sub = new Subscription(['update_ends_at' => now()->toDateString()]);
-        $result = $this->controller->getUpdatesExpiryDate(1, $sub, 0);
-        $this->assertEquals('', $result);
-    }
-
-    public function test_get_updates_expiry_date_adds_days(): void
-    {
-        $sub = new Subscription(['update_ends_at' => now()->toDateString()]);
-        $result = $this->controller->getUpdatesExpiryDate(1, $sub, 15);
-        $this->assertNotEmpty($result);
-    }
-
-    public function test_get_support_expiry_date_returns_empty_when_permissions_zero(): void
-    {
-        $sub = new Subscription(['support_ends_at' => now()->toDateString()]);
-        $result = $this->controller->getSupportExpiryDate(0, $sub, 30);
-        $this->assertEquals('', $result);
-    }
-
-    public function test_get_support_expiry_date_adds_days(): void
-    {
-        $sub = new Subscription(['support_ends_at' => now()->toDateString()]);
-        $result = $this->controller->getSupportExpiryDate(1, $sub, 7);
-        $this->assertNotEmpty($result);
     }
 
     // -------------------------------------------------------------------------
@@ -168,7 +94,7 @@ class RenewControllerTest extends DBTestCase
     {
         $sub = Subscription::factory()->create(['user_id' => $this->user->id]); // their own
         Subscription::where('id', $sub->id)->update(['is_deleted' => 1]);
-        \App\Model\Order\Order::where('id', $sub->order_id)->update(['client' => $this->user->id, 'order_status' => 'executed']);
+        Order::where('id', $sub->order_id)->update(['client' => $this->user->id, 'order_status' => 'executed']);
 
         $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id])
             ->assertStatus(400)
@@ -177,10 +103,10 @@ class RenewControllerTest extends DBTestCase
         $this->assertDatabaseMissing('invoices', ['user_id' => $sub->user_id, 'is_renewed' => 1]);
     }
 
-    private function linkInvoice(Subscription $sub, string $status): \App\Model\Order\Invoice
+    private function linkInvoice(Subscription $sub, string $status): Invoice
     {
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $sub->user_id, 'status' => $status]);
-        \App\Model\Order\OrderInvoiceRelation::create(['order_id' => $sub->order_id, 'invoice_id' => $invoice->id]);
+        $invoice = Invoice::factory()->create(['user_id' => $sub->user_id, 'status' => $status]);
+        OrderInvoiceRelation::create(['order_id' => $sub->order_id, 'invoice_id' => $invoice->id]);
 
         return $invoice;
     }
@@ -278,11 +204,11 @@ class RenewControllerTest extends DBTestCase
 
     public function test_get_product_by_product_id_returns_product_when_found(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $result = $this->controller->getProductByProductId($product->id);
 
-        $this->assertInstanceOf(\App\Model\Product\Product::class, $result);
+        $this->assertInstanceOf(Product::class, $result);
     }
 
     // -------------------------------------------------------------------------
@@ -291,7 +217,7 @@ class RenewControllerTest extends DBTestCase
 
     public function test_success_renew_throws_when_subscription_not_found(): void
     {
-        $invoice = new \App\Model\Order\Invoice;
+        $invoice = new Invoice;
         $invoice->id = 999999;
         $invoice->status = 'unpaid';
         $invoice->grand_total = 0;
@@ -310,11 +236,28 @@ class RenewControllerTest extends DBTestCase
 
         $this->adminRenew($sub)->assertOk();
 
-        $renewal = \App\Model\Order\Invoice::whereHas('orders', fn ($q) => $q->whereKey($sub->order_id))
+        $renewal = Invoice::whereHas('orders', fn (Builder $q) => $q->whereKey($sub->order_id))
             ->where('is_renewed', 1)->latest('id')->firstOrFail();
         $this->assertSame('success', strtolower((string) $renewal->status)); // not left pending
         $this->assertSame(0.0, $renewal->outstanding());
         $this->assertSame(1, $renewal->payments()->where('payment_method', 'cash')->count());
+    }
+
+    public function test_admin_renew_records_the_orders_agents_not_the_purchase_lines(): void
+    {
+        $sub = Subscription::factory()->create();
+        $original = $this->linkInvoice($sub, 'Success');
+        $line = InvoiceItem::factory()->create(['invoice_id' => $original->id, 'product_id' => $sub->product_id, 'agents' => 5]);
+        Order::whereKey($sub->order_id)->update(['invoice_item_id' => $line->id]);
+        $agents = EntitlementService::agents();
+        Plan::findOrFail($sub->plan_id)->entitlements()->attach($agents->id, ['value' => '5']);
+        OrderEntitlement::create(['order_id' => $sub->order_id, 'entitlement_id' => $agents->id, 'quantity' => 2, 'unit_price' => 10, 'currency' => 'USD']);
+
+        $this->adminRenew($sub)->assertOk();
+
+        $renewal = Invoice::whereHas('orders', fn (Builder $q) => $q->whereKey($sub->order_id))
+            ->where('is_renewed', 1)->latest('id')->firstOrFail();
+        $this->assertSame(7, (int) $renewal->invoiceItem()->value('agents')); // 5 included + 2 bought
     }
 
     public function test_a_client_cannot_renew_someone_elses_subscription(): void
@@ -332,9 +275,9 @@ class RenewControllerTest extends DBTestCase
         $client = User::factory()->create(['country' => 'US']);
         $sub = Subscription::factory()->create(['user_id' => $client->id]);
         Order::whereKey($sub->order_id)->update(['client' => $client->id]);
-        \App\Model\Payment\PlanPrice::where('plan_id', $sub->plan_id)->delete();
+        PlanPrice::where('plan_id', $sub->plan_id)->delete();
         foreach (['USD' => 50, 'INR' => 4000] as $currency => $price) {
-            \App\Model\Payment\PlanPrice::factory()->create(['plan_id' => $sub->plan_id, 'currency' => $currency, 'renew_price' => $price, 'no_of_agents' => 0]);
+            PlanPrice::factory()->create(['plan_id' => $sub->plan_id, 'currency' => $currency, 'renew_price' => $price]);
         }
 
         return [$client, $sub];
@@ -364,22 +307,22 @@ class RenewControllerTest extends DBTestCase
     {
         $sub = Subscription::factory()->create();
         $original = $this->linkInvoice($sub, 'Success');
-        \App\Model\Order\InvoiceItem::factory()->create(['invoice_id' => $original->id, 'product_id' => $sub->product_id]);
+        InvoiceItem::factory()->create(['invoice_id' => $original->id, 'product_id' => $sub->product_id]);
         Order::whereKey($sub->order_id)->update(['invoice_item_id' => 0, 'order_status' => 'executed']); // like the 145 pre-pivot orders
 
         $this->postJson("/admin/renew/{$sub->order_id}", ['plan' => $sub->plan_id, 'payment_method' => 'cash', 'cost' => 10])
             ->assertOk()->assertJson(['success' => true]);
 
-        $this->assertSame(1, \App\Model\Order\Invoice::whereHas('orders', fn ($q) => $q->whereKey($sub->order_id))->where('is_renewed', 1)->count());
+        $this->assertSame(1, Invoice::whereHas('orders', fn (Builder $q) => $q->whereKey($sub->order_id))->where('is_renewed', 1)->count());
     }
 
     // ── Batch 3 #2/#3: one open renewal per order; agent-change invoices are not renewals ──
 
-    private function pendingOn(Subscription $sub, int $planId, ?array $metadata = null): \App\Model\Order\Invoice
+    private function pendingOn(Subscription $sub, int $planId, ?array $metadata = null): Invoice
     {
-        $invoice = \App\Model\Order\Invoice::factory()->create(['user_id' => $sub->user_id, 'status' => 'pending', 'is_renewed' => 1, 'metadata' => $metadata]);
-        \App\Model\Order\InvoiceItem::factory()->create(['invoice_id' => $invoice->id, 'plan_id' => $planId, 'product_id' => $sub->product_id]);
-        \App\Model\Order\OrderInvoiceRelation::create(['order_id' => $sub->order_id, 'invoice_id' => $invoice->id]);
+        $invoice = Invoice::factory()->create(['user_id' => $sub->user_id, 'status' => 'pending', 'is_renewed' => 1, 'metadata' => $metadata]);
+        InvoiceItem::factory()->create(['invoice_id' => $invoice->id, 'plan_id' => $planId, 'product_id' => $sub->product_id]);
+        OrderInvoiceRelation::create(['order_id' => $sub->order_id, 'invoice_id' => $invoice->id]);
 
         return $invoice;
     }
@@ -387,9 +330,45 @@ class RenewControllerTest extends DBTestCase
     private function ownSubscription(): Subscription
     {
         $sub = Subscription::factory()->create(['user_id' => $this->user->id]);
-        Order::whereKey($sub->order_id)->update(['client' => $this->user->id, 'order_status' => 'executed']);
+        Order::whereKey($sub->order_id)->update(['client' => $this->user->id, 'order_status' => 'executed', 'product' => $sub->product_id]);
+        $this->makeRenewable($sub->plan_id, $sub->product_id);
 
         return $sub;
+    }
+
+    /** A plan the client may renew onto: active, not a trial, priced in their currency. */
+    private function makeRenewable(int $planId, int $productId): void
+    {
+        Plan::whereKey($planId)->update(['product' => $productId, 'status' => 1, 'days' => 365]);
+        PlanPrice::where('plan_id', $planId)->delete();
+        PlanPrice::factory()->create(['plan_id' => $planId, 'currency' => getCurrencyForClient($this->user->country), 'renew_price' => 50]);
+    }
+
+    // ── A client can renew only onto a plan the renew popup offers ──
+
+    public function test_a_client_cannot_renew_onto_another_products_plan(): void
+    {
+        $sub = $this->ownSubscription();
+        $cheap = Plan::factory()->create();
+        $this->makeRenewable($cheap->id, Product::factory()->create()->id); // valid plan, wrong product
+        $before = Invoice::count();
+
+        $this->postJson("/client/renew/{$sub->id}", ['plan' => $cheap->id])->assertStatus(422);
+        $this->assertSame($before, Invoice::count());
+    }
+
+    public function test_a_client_cannot_renew_onto_an_inactive_or_unpriced_plan(): void
+    {
+        $sub = $this->ownSubscription();
+        $inactive = Plan::factory()->create();
+        $this->makeRenewable($inactive->id, $sub->product_id);
+        Plan::whereKey($inactive->id)->update(['status' => 0]);
+        $free = Plan::factory()->create();
+        $this->makeRenewable($free->id, $sub->product_id);
+        PlanPrice::where('plan_id', $free->id)->update(['renew_price' => 0]);
+
+        $this->postJson("/client/renew/{$sub->id}", ['plan' => $inactive->id])->assertStatus(422);
+        $this->postJson("/client/renew/{$sub->id}", ['plan' => $free->id])->assertStatus(422);
     }
 
     public function test_renewing_again_on_the_same_plan_returns_the_open_invoice(): void
@@ -401,16 +380,29 @@ class RenewControllerTest extends DBTestCase
             ->assertOk()->assertJsonPath('data.invoice_id', $open->id);
     }
 
+    public function test_the_auto_renewal_choice_is_saved_on_an_open_renewal_invoice_too(): void
+    {
+        $sub = $this->ownSubscription();
+        $open = $this->pendingOn($sub, $sub->plan_id, ['kept' => 1]);
+
+        $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id, 'auto_renew_opt_in' => true])->assertOk()->assertJsonPath('data.invoice_id', $open->id);
+        $this->assertSame(['kept' => 1, 'auto_renew_opt_in' => true], (array) $open->fresh()->metadata);
+
+        $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id, 'auto_renew_opt_in' => false])->assertOk();
+        $this->assertFalse($open->fresh()->metadata['auto_renew_opt_in']);
+    }
+
     public function test_renewing_on_another_plan_while_one_is_unpaid_is_refused(): void
     {
         $sub = $this->ownSubscription();
         $open = $this->pendingOn($sub, $sub->plan_id);
-        $otherPlan = \App\Model\Payment\Plan::factory()->create(['product' => $sub->product_id]);
-        $before = \App\Model\Order\Invoice::count();
+        $otherPlan = Plan::factory()->create();
+        $this->makeRenewable($otherPlan->id, $sub->product_id);
+        $before = Invoice::count();
 
         $this->postJson("/client/renew/{$sub->id}", ['plan' => $otherPlan->id])
             ->assertStatus(400)->assertJson(['message' => __('message.renew_blocked_unpaid_invoice', ['number' => $open->number])]);
-        $this->assertSame($before, \App\Model\Order\Invoice::count()); // no second renewal invoice
+        $this->assertSame($before, Invoice::count()); // no second renewal invoice
     }
 
     public function test_an_unpaid_agent_change_invoice_is_not_handed_back_as_the_renewal(): void
@@ -424,6 +416,16 @@ class RenewControllerTest extends DBTestCase
         $response->assertStatus(400)->assertJson(['message' => __('message.renew_blocked_unpaid_invoice', ['number' => $agentChange->number])]);
     }
 
+    public function test_an_auto_renewal_payment_never_settles_an_agent_change_invoice(): void
+    {
+        $sub = $this->ownSubscription();
+        $this->pendingOn($sub, $sub->plan_id, ['type' => 'agent_alteration']);
+        $this->assertNull(Invoice::openRenewalFor($sub->order_id, $sub->product_id)); // a new renewal invoice gets made instead
+
+        $renewal = $this->pendingOn($sub, $sub->plan_id);
+        $this->assertSame($renewal->id, Invoice::openRenewalFor($sub->order_id, $sub->product_id)?->id);
+    }
+
     public function test_a_terminated_order_cannot_be_renewed(): void
     {
         $sub = $this->ownSubscription();
@@ -434,17 +436,45 @@ class RenewControllerTest extends DBTestCase
 
     // ── Batch 3 #1: the renew popup prices the order's real agent count, like the invoice ──
 
-    public function test_the_popup_price_uses_the_orders_agents_after_a_plan_switch(): void
+    public function test_the_popup_price_is_the_new_plan_price_plus_the_orders_extras(): void
     {
         $sub = $this->ownSubscription();
         $this->user->update(['country' => 'US']);
         $original = $this->linkInvoice($sub, 'Success');
-        \App\Model\Order\InvoiceItem::factory()->create(['invoice_id' => $original->id, 'plan_id' => $sub->plan_id, 'agents' => 10]); // 10 agents, on plan P1
-        $p2 = \App\Model\Payment\Plan::factory()->create(['product' => $sub->product_id]);
-        \App\Model\Payment\PlanPrice::factory()->create(['plan_id' => $p2->id, 'currency' => 'USD', 'renew_price' => 50, 'no_of_agents' => 5]);
+        InvoiceItem::factory()->create(['invoice_id' => $original->id, 'plan_id' => $sub->plan_id, 'agents' => 10]); // not priced from
+        $p2 = Plan::factory()->create(['product' => $sub->product_id]);
+        PlanPrice::factory()->create(['plan_id' => $p2->id, 'currency' => 'USD', 'renew_price' => 50]);
+        OrderEntitlement::create(['order_id' => $sub->order_id, 'entitlement_id' => EntitlementService::agents()->id,
+            'quantity' => 5, 'unit_price' => 10, 'currency' => 'USD', 'period_id' => $p2->periodId()]);
 
         $data = $this->getJson("/get-renew-cost?plan={$p2->id}&order={$sub->order_id}")->assertOk()->json('data');
 
-        $this->assertSame(currencyFormat(100, 'USD'), $data['formatted_price']); // 50 / 5 × 10 — was 50
+        $this->assertSame(currencyFormat(100, 'USD'), $data['formatted_price']); // 50 + 5 × 10
+    }
+
+    public function test_the_popup_shows_what_its_price_is_made_of(): void
+    {
+        $sub = $this->ownSubscription();
+        $this->user->update(['country' => 'US']);
+        $p2 = Plan::factory()->create(['product' => $sub->product_id, 'name' => 'Pro 1 year']);
+        PlanPrice::factory()->create(['plan_id' => $p2->id, 'currency' => 'USD', 'renew_price' => 50]);
+        OrderEntitlement::create(['order_id' => $sub->order_id, 'entitlement_id' => EntitlementService::agents()->id,
+            'quantity' => 5, 'unit_price' => 10, 'currency' => 'USD', 'period_id' => $p2->periodId()]);
+
+        $lines = $this->getJson("/get-renew-cost?plan={$p2->id}&order={$sub->order_id}")->assertOk()->json('data.lines');
+
+        $this->assertSame([
+            ['label' => 'Pro 1 year', 'quantity' => 1, 'amount' => currencyFormat(50, 'USD')],
+            ['label' => EntitlementService::agents()->label, 'quantity' => 5, 'amount' => currencyFormat(50, 'USD')],
+        ], $lines);
+    }
+
+    public function test_renew_by_client_stamps_opt_in(): void
+    {
+        $sub = $this->ownSubscription();
+
+        $invoiceId = $this->postJson("/client/renew/{$sub->id}", ['plan' => $sub->plan_id, 'auto_renew_opt_in' => true])->assertOk()->json('data.invoice_id');
+
+        $this->assertTrue((bool) (\App\Model\Order\Invoice::findOrFail($invoiceId)->metadata['auto_renew_opt_in'] ?? false));
     }
 }

@@ -12,7 +12,6 @@ class CloudJob extends SqsJob
     /**
      * Create a new job instance.
      *
-     * @param  array  $job
      * @param  string  $connectionName
      * @param  string  $queue
      * @param  callable(string, int|null): void  $reporter
@@ -24,8 +23,9 @@ class CloudJob extends SqsJob
         $connectionName,
         $queue,
         protected $reporter,
+        array $overflowStorage = [],
     ) {
-        parent::__construct($container, $sqs, $job, $connectionName, $queue);
+        parent::__construct($container, $sqs, $job, $connectionName, $queue, $overflowStorage);
     }
 
     /**
@@ -39,6 +39,9 @@ class CloudJob extends SqsJob
         Job::delete();
 
         $this->report('processed');
+
+        // Only reached once the agent has accepted the outcome (report() throws otherwise)...
+        $this->deleteOverflowPayload();
     }
 
     /**

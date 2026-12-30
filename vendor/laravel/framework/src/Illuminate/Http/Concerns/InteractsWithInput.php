@@ -3,12 +3,17 @@
 namespace Illuminate\Http\Concerns;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Image\Image;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Fluent;
 use Illuminate\Support\Traits\Dumpable;
 use Illuminate\Support\Traits\InteractsWithData;
 use SplFileInfo;
 use Symfony\Component\HttpFoundation\InputBag;
+
+use function func_get_args;
+use function is_array;
+use function is_null;
 
 trait InteractsWithInput
 {
@@ -85,7 +90,9 @@ trait InteractsWithInput
      */
     public function all($keys = null)
     {
-        $input = array_replace_recursive($this->input(), $this->allFiles());
+        $input = $this->input();
+
+        $input = $this->mergeFilesWithInput($input, $this->allFiles());
 
         if (! $keys) {
             return $input;
@@ -98,6 +105,76 @@ trait InteractsWithInput
         }
 
         return $results;
+    }
+
+    /**
+     * Recursively merge files into input, keeping non-empty input values
+     * but allowing empty input values to be replaced by files.
+     *
+     * @param  array  $input
+     * @param  array  $files
+     * @return array
+     */
+    protected function mergeFilesWithInput($input, $files)
+    {
+        foreach ($files as $key => $value) {
+            if (isset($input[$key])) {
+                $inputValue = $input[$key];
+                // If input value is blank (empty, null, etc.),
+                // let the file win. Otherwise keep the input value.
+                if (blank($inputValue)) {
+                    $input[$key] = $value;
+                } elseif (is_array($inputValue) && is_array($value)) {
+                    // Recursively merge nested arrays
+                    $input[$key] = $this->mergeFilesWithInput($inputValue, $value);
+                } elseif (is_array($value)) {
+                    // Nested files must still be validated
+                    $input[$key] = $value;
+                }
+            } else {
+                $input[$key] = $value;
+            }
+        }
+
+        return $input;
+    }
+
+    /**
+     * Get the keys of non-empty input values that collide with uploaded files.
+     *
+     * Because only one of the colliding values is validated, the values that
+     * are returned by "input()" or "file()" may not have been validated.
+     *
+     * @return list<string>
+     */
+    public function inputFileCollisions()
+    {
+        return $this->findInputFileCollisions($this->input(), $this->allFiles());
+    }
+
+    /**
+     * Recursively find non-empty input values that collide with uploaded files.
+     *
+     * @param  array  $input
+     * @param  array  $files
+     * @param  string  $prefix
+     * @return list<string>
+     */
+    protected function findInputFileCollisions($input, $files, $prefix = '')
+    {
+        $collisions = [];
+
+        foreach ($files as $key => $value) {
+            if (! isset($input[$key]) || blank($input[$key]) || blank(array_filter(Arr::flatten(Arr::wrap($value))))) {
+                continue;
+            }
+
+            $collisions = is_array($input[$key]) && is_array($value)
+                ? [...$collisions, ...$this->findInputFileCollisions($input[$key], $value, $prefix.$key.'.')]
+                : [...$collisions, $prefix.$key];
+        }
+
+        return $collisions;
     }
 
     /**
@@ -118,7 +195,6 @@ trait InteractsWithInput
      * Retrieve input from the request as a Fluent object instance.
      *
      * @param  array|string|null  $key
-     * @param  array  $default
      * @return \Illuminate\Support\Fluent
      */
     public function fluent($key = null, array $default = [])
@@ -184,7 +260,7 @@ trait InteractsWithInput
     {
         $files = $this->files->all();
 
-        return $this->convertedFiles = $this->convertedFiles ?? $this->convertUploadedFiles($files);
+        return $this->convertedFiles ??= $this->convertUploadedFiles($files);
     }
 
     /**
@@ -218,13 +294,7 @@ trait InteractsWithInput
             $files = [$files];
         }
 
-        foreach ($files as $file) {
-            if ($this->isValidFile($file)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($files, fn ($file) => $this->isValidFile($file));
     }
 
     /**
@@ -248,6 +318,20 @@ trait InteractsWithInput
     public function file($key = null, $default = null)
     {
         return data_get($this->allFiles(), $key, $default);
+    }
+
+    /**
+     * Retrieve a file from the request as an image instance.
+     */
+    public function image(string $key): ?Image
+    {
+        $file = $this->file($key);
+
+        if (! $file instanceof UploadedFile) {
+            return null;
+        }
+
+        return new Image(fn () => $file->getContent(), $file);
     }
 
     /**
@@ -293,7 +377,7 @@ trait InteractsWithInput
     {
         $keys = is_array($keys) ? $keys : func_get_args();
 
-        dump(count($keys) > 0 ? $this->only($keys) : $this->all());
+        dump($keys !== [] ? $this->only($keys) : $this->all());
 
         return $this;
     }

@@ -17,9 +17,6 @@ class QueueController extends Controller
 
     public function __construct()
     {
-        $this->middleware('auth');
-        $this->middleware('admin');
-
         $this->queue = new QueueService;
     }
 
@@ -111,13 +108,6 @@ class QueueController extends Controller
         } catch (Exception) {
             return errorResponse(__('message.something_went_wrong'), 500);
         }
-    }
-
-    public function getForm(Request $request): JsonResponse
-    {
-        $queueid = $request->input('queueid');
-
-        return $this->getFormById($queueid);
     }
 
     public function activate(Request $request, int $queue): JsonResponse

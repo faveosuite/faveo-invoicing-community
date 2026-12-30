@@ -3,76 +3,69 @@
 /**
  * Curve methods common to all curves
  *
- * PHP version 5 and 7
+ * PHP version 8.1+
  *
  * @author    Jim Wigginton <terrafrost@php.net>
- * @copyright 2017 Jim Wigginton
+ * @copyright 2018-2026 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
- * @link      http://pear.php.net/package/Math_BigInteger
+ * @link      https://phpseclib.com/
  */
 
-namespace phpseclib3\Crypt\EC\BaseCurves;
+declare(strict_types=1);
 
-use phpseclib3\Math\BigInteger;
+namespace phpseclib4\Crypt\EC\BaseCurves;
+
+use phpseclib4\Exception\{InvalidStateException, UnexpectedValueException};
+use phpseclib4\Math\BigInteger;
+use phpseclib4\Math\Common\FiniteField\Integer;
 
 /**
  * Base
  *
  * @author  Jim Wigginton <terrafrost@php.net>
+ *
+ * @method array getBasePoint()
  */
 abstract class Base
 {
     /**
      * The Order
-     *
-     * @var BigInteger
      */
-    protected $order;
-
-    /**
-     * Finite Field Integer factory
-     *
-     * @var FiniteField\Integer
-     */
-    protected $factory;
+    protected BigInteger $order;
 
     /**
      * Returns a random integer
-     *
-     * @return object
      */
-    public function randomInteger()
+    public function randomInteger(): Integer
     {
+        // @phpstan-ignore property.notFound ($factory belongs to the concrete curve subclass)
         return $this->factory->randomInteger();
     }
 
     /**
-     * Converts a BigInteger to a FiniteField\Integer integer
-     *
-     * @return object
+     * Converts a BigInteger to a \phpseclib4\Math\FiniteField\Integer integer
      */
-    public function convertInteger(BigInteger $x)
+    public function convertInteger(BigInteger $x): Integer
     {
+        // @phpstan-ignore property.notFound ($factory belongs to the concrete curve subclass)
         return $this->factory->newInteger($x);
     }
 
     /**
      * Returns the length, in bytes, of the modulo
-     *
-     * @return integer
      */
-    public function getLengthInBytes()
+    public function getLengthInBytes(): int
     {
+        // @phpstan-ignore property.notFound ($factory belongs to the concrete curve subclass)
         return $this->factory->getLengthInBytes();
     }
 
     /**
      * Returns the length, in bits, of the modulo
-     *
-     * @return integer
      */
-    public function getLength()
+    public function getLength(): int
     {
+        // @phpstan-ignore property.notFound ($factory belongs to the concrete curve subclass)
         return $this->factory->getLength();
     }
 
@@ -83,10 +76,8 @@ abstract class Base
      *
      * https://en.wikipedia.org/wiki/Elliptic_curve_point_multiplication#Montgomery_ladder
      * https://github.com/phpecc/phpecc/issues/16#issuecomment-59176772
-     *
-     * @return array
      */
-    public function multiplyPoint(array $p, BigInteger $d)
+    public function multiplyPoint(array $p, #[\SensitiveParameter] BigInteger $d): array
     {
         $alreadyInternal = isset($p[2]);
         $r = $alreadyInternal ?
@@ -96,7 +87,9 @@ abstract class Base
         $d = $d->toBits();
         for ($i = 0; $i < strlen($d); $i++) {
             $d_i = (int) $d[$i];
+            // @phpstan-ignore method.notFound (Prime/Binary and named Edwards curves supply addPoint(); Montgomery curves override this scalar-multiplication path.)
             $r[1 - $d_i] = $this->addPoint($r[0], $r[1]);
+            // @phpstan-ignore method.notFound (Prime/Binary and named Edwards curves supply doublePoint(); Montgomery curves override this scalar-multiplication path.)
             $r[$d_i] = $this->doublePoint($r[$d_i]);
         }
 
@@ -105,15 +98,11 @@ abstract class Base
 
     /**
      * Creates a random scalar multiplier
-     *
-     * @return BigInteger
      */
-    public function createRandomMultiplier()
+    public function createRandomMultiplier(): BigInteger
     {
         static $one;
-        if (!isset($one)) {
-            $one = new BigInteger(1);
-        }
+        $one ??= new BigInteger(1);
 
         return BigInteger::randomRange($one, $this->order->subtract($one));
     }
@@ -121,36 +110,32 @@ abstract class Base
     /**
      * Performs range check
      */
-    public function rangeCheck(BigInteger $x)
+    public function rangeCheck(BigInteger $x): void
     {
         static $zero;
-        if (!isset($zero)) {
-            $zero = new BigInteger();
-        }
+        $zero ??= new BigInteger();
 
         if (!isset($this->order)) {
-            throw new \RuntimeException('setOrder needs to be called before this method');
+            throw new InvalidStateException('setOrder needs to be called before this method');
         }
         // n * G is the point at infinity, like 0 * G
         if ($x->compare($this->order) >= 0 || $x->compare($zero) <= 0) {
-            throw new \RangeException('x must be between 1 and the order of the curve minus 1');
+            throw new UnexpectedValueException('x must be between 1 and the order of the curve minus 1');
         }
     }
 
     /**
      * Sets the Order
      */
-    public function setOrder(BigInteger $order)
+    public function setOrder(BigInteger $order): void
     {
         $this->order = $order;
     }
 
     /**
      * Returns the Order
-     *
-     * @return BigInteger
      */
-    public function getOrder()
+    public function getOrder(): BigInteger
     {
         return $this->order;
     }
@@ -158,43 +143,38 @@ abstract class Base
     /**
      * Use a custom defined modular reduction function
      *
-     * @return object
+     * Only curves over prime fields support custom reductions
      */
-    public function setReduction(callable $func)
+    public function setReduction(\Closure $func): void
     {
+        // @phpstan-ignore property.notFound ($factory belongs to the concrete curve subclass)
         $this->factory->setReduction($func);
     }
 
     /**
      * Returns the affine point
-     *
-     * @return object[]
      */
-    public function convertToAffine(array $p)
+    public function convertToAffine(array $p): array
     {
         return $p;
     }
 
     /**
      * Converts an affine point to a jacobian coordinate
-     *
-     * @return object[]
      */
-    public function convertToInternal(array $p)
+    public function convertToInternal(array $p): array
     {
         return $p;
     }
 
     /**
      * Negates a point
-     *
-     * @return object[]
      */
-    public function negatePoint(array $p)
+    public function negatePoint(array $p): array
     {
         $temp = [
             $p[0],
-            $p[1]->negate()
+            $p[1]->negate(),
         ];
         if (isset($p[2])) {
             $temp[] = $p[2];
@@ -204,15 +184,14 @@ abstract class Base
 
     /**
      * Multiply and Add Points
-     *
-     * @return int[]
      */
-    public function multiplyAddPoints(array $points, array $scalars)
+    public function multiplyAddPoints(array $points, array $scalars): array
     {
         $p1 = $this->convertToInternal($points[0]);
         $p2 = $this->convertToInternal($points[1]);
-        $p1 = $this->multiplyPoint($p1, $scalars[0]);
-        $p2 = $this->multiplyPoint($p2, $scalars[1]);
+        $p1 = $this->multiplyPoint($p1, $scalars[0]->toBigInteger());
+        $p2 = $this->multiplyPoint($p2, $scalars[1]->toBigInteger());
+        // @phpstan-ignore method.notFound (the curves that use this define addPoint(); Montgomery curves can't and override this to throw an exception)
         $r = $this->addPoint($p1, $p2);
         return $this->convertToAffine($r);
     }

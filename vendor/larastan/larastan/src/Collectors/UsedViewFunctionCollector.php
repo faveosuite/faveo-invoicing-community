@@ -5,15 +5,23 @@ declare(strict_types=1);
 namespace Larastan\Larastan\Collectors;
 
 use Illuminate\View\ViewName;
+use Larastan\Larastan\Support\CallArgumentsHelper;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
+use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Reflection\ReflectionProvider;
 
 use function count;
 
 /** @implements Collector<Node\Expr\FuncCall, string> */
+#[AutowiredService]
 final class UsedViewFunctionCollector implements Collector
 {
+    public function __construct(private ReflectionProvider $reflectionProvider, private CallArgumentsHelper $callArgumentsHelper)
+    {
+    }
+
     public function getNodeType(): string
     {
         return Node\Expr\FuncCall::class;
@@ -28,24 +36,34 @@ final class UsedViewFunctionCollector implements Collector
             return null;
         }
 
-        $funcName = $scope->resolveName($funcName);
-
-        if ($funcName !== 'view') {
+        if ($this->reflectionProvider->resolveFunctionName($funcName, $scope) !== 'view') {
             return null;
         }
 
-        // TODO: maybe make sure this function is coming from Laravel
+        $args = $this->callArgumentsHelper->ofFunctionCall($node, $scope);
 
-        if (count($node->getArgs()) < 1) {
+        if (! isset($args[0])) {
             return null;
         }
 
-        $template = $node->getArgs()[0]->value;
+        $template = $args[0]->value;
 
-        if (! $template instanceof Node\Scalar\String_) {
-            return null;
+        if ($template instanceof Node\Scalar\String_) {
+            return ViewName::normalize($template->value);
         }
 
-        return ViewName::normalize($template->value);
+        if ($template instanceof Node\Expr\BinaryOp\Concat) {
+            $template = $scope->getType($template);
+
+            $constantStrings = $template->getConstantStrings();
+
+            if (count($constantStrings) !== 1) {
+                return null;
+            }
+
+            return ViewName::normalize($constantStrings[0]->getValue());
+        }
+
+        return null;
     }
 }

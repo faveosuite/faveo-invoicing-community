@@ -50,13 +50,13 @@ done
 
 # Both required — see the header note. There is no optional third member in
 # this cast, so the actual seed script has no 'required' flag at all: it just
-# calls env_required() directly for each of the two members, which IS the
+# calls envRequired() directly for each of the two members, which IS the
 # "always required" behaviour, expressed the simplest way it can be for a
 # two-member cast.
 t "admin is required"  "yes" \
-  "$(grep -qE "env_required\('QA_ADMIN_EMAIL'\)" "$seed" && echo yes || echo no)"
+  "$(grep -qE "envRequired\('QA_ADMIN_EMAIL'\)" "$seed" && echo yes || echo no)"
 t "client is required" "yes" \
-  "$(grep -qE "env_required\('QA_CLIENT_EMAIL'\)" "$seed" && echo yes || echo no)"
+  "$(grep -qE "envRequired\('QA_CLIENT_EMAIL'\)" "$seed" && echo yes || echo no)"
 
 # "At least once", not exactly once: the members are named in the cast table and
 # again in the prose that explains which to reach for. Pinning the count would fail

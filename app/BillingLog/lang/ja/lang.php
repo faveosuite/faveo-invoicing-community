@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'default' => 'デフォルト',
     'cloud-instance-created' => 'クラウドインスタンスが作成されました',
@@ -97,7 +99,6 @@ return [
     'confirm_old_email' => '古いメールを確認してください',
     'confirm_mobile_number_change' => '携帯番号の変更を確認してください',
     'logs:delete' => 'システムログを削除',
-    'cloud:send-instance-emails' => 'クラウドインスタンスのメールを送信',
     'activity-logs:cleanup' => 'アクティビティログのクリーンアップ',
     'app:crack-callback-cleanup' => 'クラッキングコールバックのクリーンアップ',
     'app:crack-reports-cleanup' => 'クラッキングレポートのクリーンアップ',

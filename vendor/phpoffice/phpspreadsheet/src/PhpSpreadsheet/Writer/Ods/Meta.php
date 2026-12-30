@@ -2,6 +2,7 @@
 
 namespace PhpOffice\PhpSpreadsheet\Writer\Ods;
 
+use Composer\Pcre\Preg;
 use PhpOffice\PhpSpreadsheet\Document\Properties;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Shared\XMLWriter;
@@ -41,8 +42,9 @@ class Meta extends WriterPart
 
         $objWriter->startElement('office:meta');
 
-        $objWriter->writeElement('meta:initial-creator', $spreadsheet->getProperties()->getCreator());
-        $objWriter->writeElement('dc:creator', $spreadsheet->getProperties()->getCreator());
+        $creator = self::sanitize($spreadsheet->getProperties()->getCreator());
+        $objWriter->writeElement('meta:initial-creator', $creator);
+        $objWriter->writeElement('dc:creator', $creator);
         $created = $spreadsheet->getProperties()->getCreated();
         $date = Date::dateTimeFromTimestamp("$created");
         $date->setTimeZone(Date::getDefaultOrLocalTimeZone());
@@ -51,10 +53,13 @@ class Meta extends WriterPart
         $date = Date::dateTimeFromTimestamp("$created");
         $date->setTimeZone(Date::getDefaultOrLocalTimeZone());
         $objWriter->writeElement('dc:date', $date->format(DATE_W3C));
-        $objWriter->writeElement('dc:title', $spreadsheet->getProperties()->getTitle());
-        $objWriter->writeElement('dc:description', $spreadsheet->getProperties()->getDescription());
-        $objWriter->writeElement('dc:subject', $spreadsheet->getProperties()->getSubject());
-        $objWriter->writeElement('meta:keyword', $spreadsheet->getProperties()->getKeywords());
+        $objWriter->writeElement('dc:title', self::sanitize($spreadsheet->getProperties()->getTitle()));
+        $objWriter->writeElement('dc:description', self::sanitize($spreadsheet->getProperties()->getDescription()));
+        $objWriter->writeElement('dc:subject', self::sanitize($spreadsheet->getProperties()->getSubject()));
+        $objWriter->writeElement('meta:keyword', self::sanitize($spreadsheet->getProperties()->getKeywords()));
+        if ($spreadsheet->getProperties()->getLanguage() !== '') {
+            $objWriter->writeElement('dc:language', self::sanitize($spreadsheet->getProperties()->getLanguage()));
+        }
         // Don't know if this changed over time, but the keywords are all
         //  in a single declaration now.
         //$keywords = explode(' ', $spreadsheet->getProperties()->getKeywords());
@@ -65,12 +70,12 @@ class Meta extends WriterPart
         //<meta:document-statistic meta:table-count="XXX" meta:cell-count="XXX" meta:object-count="XXX"/>
         $objWriter->startElement('meta:user-defined');
         $objWriter->writeAttribute('meta:name', 'Company');
-        $objWriter->writeRaw($spreadsheet->getProperties()->getCompany());
+        $objWriter->writeRawData(self::sanitize($spreadsheet->getProperties()->getCompany()));
         $objWriter->endElement();
 
         $objWriter->startElement('meta:user-defined');
         $objWriter->writeAttribute('meta:name', 'category');
-        $objWriter->writeRaw($spreadsheet->getProperties()->getCategory());
+        $objWriter->writeRawData(self::sanitize($spreadsheet->getProperties()->getCategory()));
         $objWriter->endElement();
 
         self::writeDocPropsCustom($objWriter, $spreadsheet);
@@ -82,21 +87,31 @@ class Meta extends WriterPart
         return $objWriter->getData();
     }
 
+    /**
+     * Control characters are not permitted in XML 1.0. A meta.xml which
+     * contains them cannot be read back, so they are left out, as they are
+     * in content.xml.
+     */
+    private static function sanitize(string $value): string
+    {
+        return Preg::replace(Content::INVALID_XML_CHARACTERS, '', $value);
+    }
+
     private static function writeDocPropsCustom(XMLWriter $objWriter, Spreadsheet $spreadsheet): void
     {
         $customPropertyList = $spreadsheet->getProperties()->getCustomProperties();
-        foreach ($customPropertyList as $key => $customProperty) {
+        foreach ($customPropertyList as $customProperty) {
             $propertyValue = $spreadsheet->getProperties()->getCustomPropertyValue($customProperty);
             $propertyType = $spreadsheet->getProperties()->getCustomPropertyType($customProperty);
 
             $objWriter->startElement('meta:user-defined');
-            $objWriter->writeAttribute('meta:name', $customProperty);
+            $objWriter->writeAttribute('meta:name', self::sanitize($customProperty));
 
             switch ($propertyType) {
                 case Properties::PROPERTY_TYPE_INTEGER:
                 case Properties::PROPERTY_TYPE_FLOAT:
                     $objWriter->writeAttribute('meta:value-type', 'float');
-                    $objWriter->writeRawData($propertyValue);
+                    $objWriter->writeRawData((string) $propertyValue);
 
                     break;
                 case Properties::PROPERTY_TYPE_BOOLEAN:
@@ -106,12 +121,12 @@ class Meta extends WriterPart
                     break;
                 case Properties::PROPERTY_TYPE_DATE:
                     $objWriter->writeAttribute('meta:value-type', 'date');
-                    $dtobj = Date::dateTimeFromTimestamp($propertyValue ?? 0);
+                    $dtobj = Date::dateTimeFromTimestamp((string) ($propertyValue ?? 0));
                     $objWriter->writeRawData($dtobj->format(DATE_W3C));
 
                     break;
                 default:
-                    $objWriter->writeRawData($propertyValue);
+                    $objWriter->writeRawData(self::sanitize((string) $propertyValue));
 
                     break;
             }

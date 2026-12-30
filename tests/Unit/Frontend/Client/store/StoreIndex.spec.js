@@ -48,7 +48,7 @@ describe('StoreIndex.vue', () => {
                         auth: { user: { id: 1, first_name: 'John', email: 'john@example.com' }, isAuthenticated: true },
                     },
                 })],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
     })
@@ -126,7 +126,7 @@ describe('StoreIndex.vue', () => {
         mount(StoreIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
         await flushPromises()
@@ -142,7 +142,7 @@ describe('StoreIndex.vue', () => {
         mount(StoreIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
         await flushPromises()
@@ -157,7 +157,7 @@ describe('StoreIndex.vue', () => {
         const w = mount(StoreIndex, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['loader', 'pricing-table', 'app-alert'],
+                stubs: ['reuse-loader', 'PricingTable'],
             },
         })
         await flushPromises()
@@ -191,5 +191,19 @@ describe('StoreIndex.vue', () => {
 
         const reqs = axiosMock.history.get.filter(r => r.url === '/store/2/products')
         expect(reqs.length).toBeGreaterThan(0)
+    })
+
+    it('a slow reply for the group left behind does not replace the one now open', async () => {
+        await flushPromises()
+        let answerSlow
+        axiosMock.onGet('/store/1/products').reply(() => new Promise(r => { answerSlow = () => r([200, { data: productsFixture }]) }))
+        axiosMock.onGet('/store/2/products').reply(200, { data: { group: { id: 2, name: 'Domains' }, products: [] } })
+        const slow = wrapper.vm.selectGroup(1)
+        await flushPromises()
+        await wrapper.vm.selectGroup(2)
+        answerSlow()
+        await slow
+        expect(wrapper.vm.currentGroup.id).toBe(2)
+        expect(wrapper.vm.products).toHaveLength(0)
     })
 })

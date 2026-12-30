@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
 final class RecordPresenter
 {
     /** Eager loads needed by order(). */
-    public const ORDER_WITH = ['productRelation:id,name', 'subscription.plan:id,name', 'user:id,first_name,last_name,email'];
+    public const ORDER_WITH = ['productRelation:id,name', 'subscription.plan:id,name', 'subscription.dateGrants', 'user:id,first_name,last_name,email'];
 
     /** Eager loads needed by payment(). */
     public const PAYMENT_WITH = ['allocations.invoice:id,number,currency'];
@@ -64,13 +64,13 @@ final class RecordPresenter
 
         return [
             'ends_at' => $endsAt?->toJSON(),
-            'update_ends_at' => $subscription->update_ends_at ? Carbon::parse($subscription->update_ends_at)->toJSON() : null,
-            'support_ends_at' => $subscription->support_ends_at ? Carbon::parse($subscription->support_ends_at)->toJSON() : null,
+            'update_ends_at' => SubscriptionActions::date($subscription, 'update_ends_at')?->toJSON(),
+            'support_ends_at' => SubscriptionActions::date($subscription, 'support_ends_at')?->toJSON(),
             'days_left' => $daysLeft,
-            'auto_renew_state' => $subscription->autoRenewState(),
+            'auto_renew_state' => SubscriptionActions::autoRenewState($subscription),
             'expiring' => $daysLeft !== null && $daysLeft >= 0 && $daysLeft <= 30,
             'expired' => $daysLeft !== null && $daysLeft < 0,
-            // the dates the helpdesk's Extend may move for this product (its licence type decides)
+            // the dates the helpdesk's Extend may move for this order
             'extendable' => SubscriptionActions::extendable($subscription),
         ];
     }

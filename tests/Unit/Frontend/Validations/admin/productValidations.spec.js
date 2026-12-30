@@ -3,14 +3,12 @@ import { productSchema } from '@/validations/admin/productValidations'
 describe('productSchema', () => {
     const valid = {
         name:                'My Product',
-        type:                { id: 1, name: 'Software' },
         product_type:        'independent',
         group:               { id: 2, name: 'Cloud' },
         description:         'A full description',
         short_description:   'Short desc',
         product_sku:         'SKU-001',
         product_description: 'Product details',
-        shoping_cart_link:   'https://example.com/cart',
     }
 
     it('passes with valid data (no github)', async () => {
@@ -24,10 +22,6 @@ describe('productSchema', () => {
     it('fails when name is missing', async () => {
         const { name: _o, ...rest } = valid // NOSONAR
         await expect(productSchema.validate(rest)).rejects.toThrow()
-    })
-
-    it('fails when type is null', async () => {
-        await expect(productSchema.validate({ ...valid, type: null })).rejects.toThrow()
     })
 
     it('fails when group is null', async () => {

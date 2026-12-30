@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Events\Organization\OrganizationChanged;
 use App\Events\OrderPlacedEvent;
 use App\Events\UserRegisteredEvent;
+use App\Listeners\LogSuccessfulLogin;
 use App\Listeners\MergeGuestCartOnLogin;
 use App\Listeners\QueueHelpdeskWebhooks;
 use App\Model\Order\Invoice;
@@ -15,8 +16,12 @@ use App\Observers\WebhookUserObserver;
 use App\Services\Webhooks\WebhookDispatcher;
 use App\User;
 use App\Listeners\SyncUserToPipedrive;
+use App\Services\AccountEmails;
+use App\Services\JobFailedAlert;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Event;
 use Override;
 
 class EventServiceProvider extends ServiceProvider
@@ -27,6 +32,7 @@ class EventServiceProvider extends ServiceProvider
     protected $listen = [
         Login::class => [
             MergeGuestCartOnLogin::class,
+            LogSuccessfulLogin::class,
         ],
         UserRegisteredEvent::class => [
             SyncUserToPipedrive::class,
@@ -50,6 +56,9 @@ class EventServiceProvider extends ServiceProvider
 
         Invoice::observe(WebhookInvoiceObserver::class);
         User::observe(WebhookUserObserver::class);
+
+        Event::listen(UserRegisteredEvent::class, [AccountEmails::class, 'registered']);
+        Event::listen(JobFailed::class, [JobFailedAlert::class, 'handle']);
     }
 
     /**

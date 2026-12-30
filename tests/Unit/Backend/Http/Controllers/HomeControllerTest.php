@@ -4,14 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers;
 
+use App\Http\Controllers\BaseHomeController;
+use App\Http\Controllers\HomeController;
+use App\License\Models\Installation;
 use App\License\Models\License;
 use App\License\Models\LicensePlugin;
+use App\License\Services\LicenseService;
 use App\Model\Configure\PluginCompatibleWithProducts;
 use App\Model\Order\Order;
+use App\Model\Payment\Period;
+use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
+use App\Model\Product\Subscription;
 use App\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Tests\DBTestCase;
 
 /**
@@ -20,6 +29,7 @@ use Tests\DBTestCase;
  */
 class HomeControllerTest extends DBTestCase
 {
+    use \Tests\Concerns\GrantsFeatureDates;
     use DatabaseTransactions;
 
     protected function setUp(): void
@@ -57,6 +67,18 @@ class HomeControllerTest extends DBTestCase
         $this->assertTrue($response->status() >= 200);
     }
 
+    public function test_is_new_version_available_lists_the_public_versions_newest_first(): void
+    {
+        $product = Product::factory()->create();
+        foreach (['v5.0.0' => 0, 'v6.0.0' => 0, 'v7.0.0' => 1] as $version => $private) {
+            ProductUpload::create(['product_id' => $product->id, 'version' => $version, 'title' => $product->name, 'release_type' => 'official', 'is_private' => $private]);
+        }
+        $call = fn (string $version) => $this->getJson("/new-version-available?title=x&id={$product->id}&version={$version}")->assertOk();
+
+        $call('v5.0.0')->assertExactJson(['status' => 'true', 'message' => 'new-version-available', 'versions' => ['v6.0.0', 'v5.0.0']]);
+        $call('v6.0.0')->assertExactJson(['status' => '', 'message' => 'no-new-version-available', 'versions' => ['v6.0.0', 'v5.0.0']]);
+    }
+
     public function test_is_new_version_available_missing_title(): void
     {
         $response = $this->getJson('/new-version-available');
@@ -72,6 +94,7 @@ class HomeControllerTest extends DBTestCase
     {
         $response = $this->getJson('/api/billingInfo?order=NONEXISTENT12345');
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertIsArray($data);
     }
@@ -116,12 +139,13 @@ class HomeControllerTest extends DBTestCase
         ]);
         LicensePlugin::create(['license_id' => $independentLicense->id, 'product_id' => $independentProduct->id]);
 
-        // The caller presents its own (core) licence, which belongs to the named client.
-        $coreOrder = Order::factory()->create(['client' => $user->id, 'product' => $coreProduct->id, 'serial_key' => 'CORESERIAL'.uniqid()]);
+        // the helpdesk's own licence identifies the customer (the email alone no longer does)
+        $main = License::create(['product_id' => $coreProduct->id, 'user_id' => $user->id, 'license_code' => 'MAIN'.uniqid(), 'license_status' => 1]);
+        $this->assertSame('[]', $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license=none&product_id='.$coreProduct->id)->getContent());
 
-        $response = $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license='.$coreOrder->serial_key.'&product_id='.$coreProduct->id);
+        $response = $this->get('/api/pluginInfo?client=plugin-client@test.invalid&license='.$main->license_code.'&product_id='.$coreProduct->id);
 
-        $products = json_decode((string) $response->getContent(), true);
+        $products = json_decode((string) $response->getContent(), associative: true);
         $productIds = array_column($products, 'product_id');
 
         $this->assertContains($addonProduct->id, $productIds);
@@ -132,7 +156,7 @@ class HomeControllerTest extends DBTestCase
     {
         $coreProduct = Product::factory()->create();
         $bundledAddon = Product::factory()->create(['product_type' => 'addon', 'product_key' => 'BUNDLEDKEY']);
-        $compatibleAddon = Product::factory()->create(['product_type' => 'addon', 'product_key' => 'SECRETKEY', 'shoping_cart_link' => 'https://store.test/cart/compatible']);
+        $compatibleAddon = Product::factory()->create(['product_type' => 'addon', 'product_key' => 'SECRETKEY']);
         $unrelatedAddon = Product::factory()->create(['product_type' => 'addon']);
 
         foreach ([$bundledAddon, $compatibleAddon, $unrelatedAddon] as $addon) {
@@ -144,7 +168,7 @@ class HomeControllerTest extends DBTestCase
         PluginCompatibleWithProducts::create(['product_id' => $coreProduct->id, 'plugin_id' => $compatibleAddon->id]);
 
         $mainLicense = License::create(['product_id' => $coreProduct->id, 'license_code' => 'MAINLIC'.uniqid(), 'license_status' => 1]);
-        LicensePlugin::create(['license_id' => $mainLicense->id, 'product_id' => $bundledAddon->id]);
+        $this->grantPlugin($mainLicense, $bundledAddon);
 
         $response = $this->get('/api/pluginInfo?with_compatible=1&license='.$mainLicense->license_code.'&product_id='.$coreProduct->id);
         $rows = collect(json_decode((string) $response->getContent(), true))->keyBy('product_id');
@@ -158,7 +182,7 @@ class HomeControllerTest extends DBTestCase
         $this->assertSame('compatible', $rows[$compatibleAddon->id]['type']);
         $this->assertNull($rows[$compatibleAddon->id]['license_code']);
         $this->assertNull($rows[$compatibleAddon->id]['product_key']);
-        $this->assertSame('https://store.test/cart/compatible', $rows[$compatibleAddon->id]['shoping_cart_link']);
+        $this->assertSame($compatibleAddon->storeUrl(), $rows[$compatibleAddon->id]['shoping_cart_link']);
         $this->assertSame('1.0.0', $rows[$compatibleAddon->id]['version']);
     }
 
@@ -177,7 +201,7 @@ class HomeControllerTest extends DBTestCase
         $user = User::factory()->create(['email' => 'old-faveo@test.invalid']);
 
         $mainLicense = License::create(['product_id' => $coreProduct->id, 'user_id' => $user->id, 'license_code' => 'MAINLIC'.uniqid(), 'license_status' => 1]);
-        LicensePlugin::create(['license_id' => $mainLicense->id, 'product_id' => $bundledAddon->id]);
+        $this->grantPlugin($mainLicense, $bundledAddon);
 
         // bought separately by the same customer: older Faveo installs it with its own code
         $boughtOrder = Order::factory()->create(['client' => $user->id, 'product' => $boughtAddon->id, 'serial_key' => 'BOUGHT'.uniqid()]);
@@ -207,20 +231,6 @@ class HomeControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // serial – POST /serial
-    // =========================================================================
-
-    public function test_serial_post_returns_valid_response(): void
-    {
-        $response = $this->postJson('/serial', [
-            'faveo_name' => 'Faveo Test',
-            'faveo_version' => '1.0.0',
-            'domain' => 'https://test.example.com',
-        ]);
-        $this->assertTrue($response->status() >= 200);
-    }
-
-    // =========================================================================
     // v1/checkUpdatesExpiry – POST
     // =========================================================================
 
@@ -229,20 +239,6 @@ class HomeControllerTest extends DBTestCase
         $response = $this->postJson('/v1/checkUpdatesExpiry', [
             'faveo_name' => 'Faveo Test',
             'faveo_version' => '1.0.0',
-        ]);
-        $this->assertTrue($response->status() >= 200);
-    }
-
-    // =========================================================================
-    // v2/serial – POST
-    // =========================================================================
-
-    public function test_serial_v2_post_returns_response(): void
-    {
-        $response = $this->postJson('/v2/serial', [
-            'faveo_name' => 'Faveo Test',
-            'faveo_version' => '1.0.0',
-            'domain' => 'test.example.com',
         ]);
         $this->assertTrue($response->status() >= 200);
     }
@@ -273,9 +269,9 @@ class HomeControllerTest extends DBTestCase
 
     public function test_download_for_faveo_matches_encrypted_serial_key(): void
     {
-        $user = \App\User::factory()->create();
-        $product = \App\Model\Product\Product::create(['name' => 'Test Product']);
-        $order = \App\Model\Order\Order::create([
+        $user = User::factory()->create();
+        $product = Product::create(['name' => 'Test Product']);
+        $order = Order::create([
             'client' => $user->id,
             'order_status' => 'executed',
             'product' => $product->id,
@@ -300,17 +296,74 @@ class HomeControllerTest extends DBTestCase
     {
         $response = $this->getJson('/api/billingInfo?order=NONEXISTENT12345');
         $response->assertStatus(200);
+
         $data = $response->json();
         // Should be empty array (no order found)
         $this->assertIsArray($data);
         $this->assertEmpty($data);
     }
 
+    public function test_billing_info_for_a_license_has_everything_the_subscription_page_shows(): void
+    {
+        [$order, $license, $plan] = $this->licensedOrder();
+
+        // As the helpdesk does it: getOrder with its license code, then billingInfo with the answer.
+        $token = $this->getJson('/api/getOrder?license_code='.$license->license_code)->assertOk()->json('data');
+        $this->assertStringNotContainsString((string) $order->number, $token);
+        $info = fn () => $this->getJson('/api/billingInfo?'.http_build_query(['order' => $token]))->assertOk();
+
+        $info()->assertExactJson([
+            'billing_client_email' => User::find($order->client)->email,
+            'company' => 'Acme Corp',
+            'plan_name' => $plan->name,
+            'billing_cycle' => '1 Year',
+            'subscription_status' => 'active',
+            'start_date' => $order->fresh()->created_at->toDateTimeString(),
+            'next_billing_date' => '2030-05-01 00:00:00',
+            'order_url' => url('my-order/'.$order->id),
+        ]);
+
+        Subscription::where('order_id', $order->id)->update(['ends_at' => '2020-05-01 00:00:00']);
+        $info()->assertJson(['subscription_status' => 'expired', 'next_billing_date' => '2020-05-01 00:00:00']);
+
+        Order::whereKey($order->id)->update(['order_status' => 'Terminated']);
+        $info()->assertJson(['subscription_status' => 'inactive', 'next_billing_date' => '']);
+    }
+
+    public function test_billing_info_gives_only_the_email_for_a_license_code_and_nothing_for_an_order_number(): void
+    {
+        [$order, $license] = $this->licensedOrder();
+        $email = ['billing_client_email' => User::find($order->client)->email];
+        $token = $this->getJson('/api/getOrder?license_code='.$license->license_code)->json('data');
+
+        $this->getJson('/api/billingInfo?order='.$order->number)->assertOk()->assertExactJson([]);
+        $this->getJson('/api/billingInfo?order='.$order->number.'&license_code='.$license->license_code)->assertOk()->assertExactJson($email);
+
+        $this->travel(2)->hours();
+        $this->getJson('/api/billingInfo?'.http_build_query(['order' => $token]))->assertOk()->assertExactJson([]);
+        $this->getJson('/api/getOrder?license_code=unknown')->assertOk()->assertExactJson(['success' => true, 'data' => null]);
+    }
+
+    /** @return array{Order, License, Plan} */
+    private function licensedOrder(): array
+    {
+        $user = User::factory()->create(['company' => 'Acme Corp']);
+        $product = Product::factory()->create();
+        $plan = Plan::factory()->create(['product' => $product->id, 'days' => 365]);
+        $plan->periods()->sync([Period::firstOrCreate(['name' => '1 Year'], ['days' => 365])->id]);
+        $order = Order::create(['client' => $user->id, 'order_status' => 'executed', 'product' => $product->id, 'number' => mt_rand(10000000, 99999999)]);
+        Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'plan_id' => $plan->id, 'user_id' => $user->id, 'ends_at' => '2030-05-01 00:00:00']);
+        $license = new License;
+        $license->forceFill(['license_code' => strtoupper(bin2hex(random_bytes(8))), 'license_order_number' => $order->number, 'product_id' => $product->id, 'user_id' => $user->id, 'license_status' => 1])->save();
+
+        return [$order, $license, $plan];
+    }
+
     public function test_get_detailed_billing_info_with_real_order_returns_email(): void
     {
-        $user = \App\User::factory()->create(['email' => 'billing-info-'.uniqid().'@test.local']);
-        $product = \App\Model\Product\Product::create(['name' => 'Test Product']);
-        $order = \App\Model\Order\Order::create([
+        $user = User::factory()->create(['email' => 'billing-info-'.uniqid().'@test.local']);
+        $product = Product::create(['name' => 'Test Product']);
+        $order = Order::create([
             'client' => $user->id,
             'order_status' => 'executed',
             'product' => $product->id,
@@ -321,6 +374,7 @@ class HomeControllerTest extends DBTestCase
 
         $response = $this->getJson('/api/billingInfo?order='.$order->number.'&license_code='.$order->serial_key);
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertArrayHasKey('billing_client_email', $data);
         $this->assertSame($user->email, $data['billing_client_email']);
@@ -436,49 +490,41 @@ class HomeControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // BaseHomeController::getDomain – pure string parsing
-    // =========================================================================
-
-    public function test_get_domain_with_subdomain_strips_properly(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController();
-        $result = $controller->getDomain('https://support.example.co.uk/help');
-        $this->assertSame('example.co.uk', $result);
-    }
-
-    // =========================================================================
     // isNewVersionAvailable — with product by ID using 'pre_release' param
     // =========================================================================
 
     public function test_is_new_version_available_with_pre_release_param(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $response = $this->getJson('/new-version-available?title=test&id='.$product->id.'&version=0.0.1&is_pre_release=1');
 
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertArrayHasKey('message', $data);
     }
 
     public function test_is_new_version_available_with_beta_release_type(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $response = $this->getJson('/new-version-available?title=test&id='.$product->id.'&version=0.0.1&release_type=beta');
 
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertArrayHasKey('message', $data);
     }
 
     public function test_is_new_version_available_with_pre_release_type(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $response = $this->getJson('/new-version-available?title=test&id='.$product->id.'&version=999.0.0&release_type=pre_release');
 
         $response->assertStatus(200);
+
         $data = $response->json();
         // No version > 999.0.0 → no new version available
         $this->assertSame('no-new-version-available', $data['message']);
@@ -490,22 +536,24 @@ class HomeControllerTest extends DBTestCase
 
     public function test_latest_version_with_product_found_by_id_and_version_param(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $response = $this->getJson('/version/latest?title=test&id='.$product->id.'&version=0.0.1');
 
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertArrayHasKey('version', $data);
     }
 
     public function test_latest_version_with_pre_release_flag(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $response = $this->getJson('/version/latest?title=test&id='.$product->id.'&version=0.0.1&is_pre_release=1');
 
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertArrayHasKey('version', $data);
     }
@@ -519,7 +567,7 @@ class HomeControllerTest extends DBTestCase
     {
         $product = Product::create(['name' => 'LV Product '.uniqid()]);
         foreach ($uploads as $upload) {
-            \App\Model\Product\ProductUpload::factory()->create([
+            ProductUpload::factory()->create([
                 'product_id' => $product->id,
                 'version' => $upload[0],
                 'release_type' => $upload[1],
@@ -602,9 +650,9 @@ class HomeControllerTest extends DBTestCase
 
     public function test_get_product_release_with_known_license(): void
     {
-        $order = \App\Model\Order\Order::whereNotNull('serial_key')->first();
+        $order = Order::whereNotNull('serial_key')->first();
         if (! $order) {
-            $order = \App\Model\Order\Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999), 'serial_key' => '1234567890120000']);
+            $order = Order::create(['client' => 1, 'order_status' => 'executed', 'number' => mt_rand(10000000, 99999999), 'serial_key' => '1234567890120000']);
         }
 
         $response = $this->getJson('/api/billingRelease?licenseCode='.$order->serial_key);
@@ -638,8 +686,8 @@ class HomeControllerTest extends DBTestCase
 
     public function test_get_detailed_billing_info_returns_email_for_existing_order(): void
     {
-        $user = \App\User::factory()->create(['email' => 'billing-info-'.uniqid().'@test.local']);
-        $order = \App\Model\Order\Order::create([
+        $user = User::factory()->create(['email' => 'billing-info-'.uniqid().'@test.local']);
+        $order = Order::create([
             'client' => $user->id,
             'order_status' => 'executed',
             'number' => 'BILLING-'.uniqid(),
@@ -649,6 +697,7 @@ class HomeControllerTest extends DBTestCase
         $response = $this->getJson('/api/billingInfo?order='.$order->number.'&license_code='.$order->serial_key);
 
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertArrayHasKey('billing_client_email', $data);
         $this->assertEquals($user->email, $data['billing_client_email']);
@@ -660,12 +709,13 @@ class HomeControllerTest extends DBTestCase
 
     public function test_is_new_version_available_uses_title_lookup_without_id(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         // Passing title without id — exercises changeProductName + mapOldBoys branch
         $response = $this->getJson('/new-version-available?title='.$product->name.'&version=0.0.1');
 
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertArrayHasKey('message', $data);
     }
@@ -676,11 +726,12 @@ class HomeControllerTest extends DBTestCase
 
     public function test_latest_version_without_version_param_for_product(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $response = $this->getJson('/version/latest?title=test&id='.$product->id);
 
         $response->assertStatus(200);
+
         $data = $response->json();
         // Either 'version' key (found) or 'error' key (not found)
         $this->assertTrue(
@@ -694,11 +745,11 @@ class HomeControllerTest extends DBTestCase
 
     public function test_check_updates_expiry_returns_success_when_order_found_and_not_expired(): void
     {
-        $user = \App\User::factory()->create();
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::where('product', $product->id)->first() ?? \App\Model\Payment\Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
+        $user = User::factory()->create();
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
+        $plan = Plan::where('product', $product->id)->first() ?? Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
 
-        $order = \App\Model\Order\Order::create([
+        $order = Order::create([
             'client' => $user->id,
             'order_status' => 'executed',
             'product' => $product->id,
@@ -706,13 +757,12 @@ class HomeControllerTest extends DBTestCase
         ]);
 
         // subscription with future expiry
-        \App\Model\Product\Subscription::create([
+        $this->featureDates(Subscription::create([
             'order_id' => $order->id,
             'product_id' => $product->id,
             'plan_id' => $plan->id,
-            'update_ends_at' => now()->addYear()->toDateTimeString(),
             'version' => '1.0.0',
-        ]);
+        ]), ['updates' => now()->addYear()]);
 
         $response = $this->postJson('/v1/checkUpdatesExpiry', [
             'order_number' => $order->number,
@@ -727,24 +777,23 @@ class HomeControllerTest extends DBTestCase
 
     public function test_check_updates_expiry_with_license_code_found(): void
     {
-        $user = \App\User::factory()->create();
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::where('product', $product->id)->first() ?? \App\Model\Payment\Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
+        $user = User::factory()->create();
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
+        $plan = Plan::where('product', $product->id)->first() ?? Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
         $licenseCode = 'TEST-'.uniqid();
-        $order = \App\Model\Order\Order::create([
+        $order = Order::create([
             'client' => $user->id,
             'order_status' => 'executed',
             'product' => $product->id,
             'number' => 'LC-'.uniqid(),
             'serial_key' => $licenseCode,
         ]);
-        \App\Model\Product\Subscription::create([
+        $this->featureDates(Subscription::create([
             'order_id' => $order->id,
             'product_id' => $product->id,
             'plan_id' => $plan->id,
-            'update_ends_at' => now()->addYear()->toDateTimeString(),
             'version' => '1.0.0',
-        ]);
+        ]), ['updates' => now()->addYear()]);
 
         $response = $this->postJson('/v1/checkUpdatesExpiry', [
             'license_code' => $licenseCode,
@@ -773,8 +822,8 @@ class HomeControllerTest extends DBTestCase
      */
     private function orderWithUpdatesEnding(string $updateEnds, ?string $serialKey = null): Order
     {
-        $product = Product::create(['name' => 'CUE Product '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::create(['name' => 'CUE Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
+        $product = Product::create(['name' => 'CUE Product '.uniqid(), 'downloads_limited_by' => 'updates']);
+        $plan = Plan::create(['name' => 'CUE Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
         $order = Order::create([
             'client' => User::factory()->create()->id,
             'order_status' => 'executed',
@@ -782,18 +831,18 @@ class HomeControllerTest extends DBTestCase
             'number' => (string) random_int(10000000, 99999999),
             'serial_key' => $serialKey,
         ]);
-        if ($serialKey) {
-            License::create(['product_id' => $product->id, 'license_code' => $serialKey, 'license_order_number' => $order->number]);
-        }
-        \App\Model\Product\Subscription::create([
+
+        $this->featureDates(Subscription::create([
             'order_id' => $order->id,
             'product_id' => $product->id,
             'plan_id' => $plan->id,
-            'update_ends_at' => $updateEnds,
-            'support_ends_at' => '2031-01-01 00:00:00',
             'ends_at' => '2032-01-01 00:00:00',
             'version' => 'v1.2.3',
-        ]);
+        ]), ['updates' => $updateEnds, 'support' => '2031-01-01']);
+        if ($serialKey) { // after the subscription: the license's grants belong to its order
+            $license = License::create(['product_id' => $product->id, 'license_code' => $serialKey, 'license_order_number' => $order->number]);
+            resolve(\App\Services\EntitlementService::class)->writeDates($license, ['updates' => $updateEnds, 'support' => '2031-01-01']);
+        }
 
         return $order;
     }
@@ -808,7 +857,7 @@ class HomeControllerTest extends DBTestCase
                 'message' => 'New version available',
                 'data' => [
                     'product' => Product::find($order->product)->name,
-                    'plan' => \App\Model\Payment\Plan::where('product', $order->product)->value('name'),
+                    'plan' => Plan::where('product', $order->product)->value('name'),
                     'update_ends' => '2099-01-01 00:00:00',
                     'version' => 'v1.2.3',
                     'support_end' => '2031-01-01 00:00:00',
@@ -836,20 +885,52 @@ class HomeControllerTest extends DBTestCase
             ->assertJsonPath('data.product', Product::find($order->product)->name);
     }
 
-    public function test_update_license_code_renames_the_license_instead_of_adding_one(): void
+    /** An order whose license code is $code, on a plan with $agents. */
+    private function orderWithAgents(string $code, string $agents): Order
     {
-        $code = 'ULC'.random_int(100000000, 999999999).'0000';
         $order = $this->orderWithUpdatesEnding('2099-01-01 00:00:00', \Crypt::encrypt($code));
         License::where('license_order_number', $order->number)->delete();
         License::create(['product_id' => $order->product, 'license_code' => $code, 'license_order_number' => $order->number]);
-        $newCode = substr($code, 0, 12).'0005';
+        Plan::where('product', $order->product)->firstOrFail()->entitlements()
+            ->syncWithoutDetaching([\App\Services\EntitlementService::agents()->id => ['value' => $agents]]);
 
-        $this->post('update/lic-code', ['licenseCode' => $code, 'product' => 'Faveo Startup'])
-            ->assertJsonPath('updatedLicenseCode', $newCode);
+        return $order;
+    }
+
+    public function test_update_license_code_takes_the_agents_from_the_order_not_the_request(): void
+    {
+        $code = 'ULC'.random_int(100000000, 999999999).'WXYZ';
+        $order = $this->orderWithAgents($code, '5');
+        $newCode = substr($code, 0, 12).'0005';
+        $site = ['product_id' => $order->product, 'license_code' => $code];
+        $blocked = Installation::create($site + ['installation_domain' => 'blocked.test', 'installation_status' => 0]);
+        Installation::create($site + ['installation_domain' => 'open.test', 'installation_status' => 1]);
+
+        $this->post('update/lic-code', ['licenseCode' => $code, 'product' => 'Faveo Enterprise'])
+            ->assertExactJson(['status' => 'success', 'updatedLicenseCode' => $newCode]);
 
         $this->assertFalse(License::where('license_code', $code)->exists());
         $this->assertSame(1, License::where('license_code', $newCode)->count());
         $this->assertSame($newCode, $order->fresh()->serial_key);
+        $this->assertSame([$blocked->id], Installation::where('license_code', $newCode)->pluck('id')->all(), 'a block outlives the new code');
+    }
+
+    public function test_update_license_code_never_makes_a_counted_license_unlimited(): void
+    {
+        $code = 'ULC'.random_int(100000000, 999999999).'0005';
+        $order = $this->orderWithAgents($code, '0'); // no count to write
+
+        $this->post('update/lic-code', ['licenseCode' => $code, 'product' => 'Faveo Enterprise'])->assertJsonPath('updatedLicenseCode', $code);
+
+        $this->assertSame($code, $order->fresh()->serial_key);
+    }
+
+    public function test_an_old_code_still_finds_its_order_after_a_change_of_agents(): void
+    {
+        $code = 'ULC'.random_int(100000000, 999999999).'0007';
+        $this->orderWithAgents($code, '7');
+
+        $this->postJson('/v1/checkUpdatesExpiry', ['license_code' => substr($code, 0, 12).'0005'])->assertJsonPath('status', 'success');
     }
 
     public function test_check_updates_expiry_by_license_code_fails_when_updates_expired(): void
@@ -883,18 +964,13 @@ class HomeControllerTest extends DBTestCase
 
     public function test_get_data_returns_product_and_plan_when_not_expired(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::where('product', $product->id)->first() ?? \App\Model\Payment\Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
+        $product = Product::create(['name' => 'Test Product '.uniqid(), 'downloads_limited_by' => 'updates']);
+        $plan = Plan::where('product', $product->id)->first() ?? Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
 
-        $subscription = new \App\Model\Product\Subscription;
-        $subscription->product_id = $product->id;
-        $subscription->plan_id = $plan->id;
-        $subscription->update_ends_at = now()->addYear()->toDateTimeString();
-        $subscription->version = '5.0.0';
-        $subscription->support_ends_at = null;
-        $subscription->ends_at = null;
+        $subscription = Subscription::create(['product_id' => $product->id, 'plan_id' => $plan->id, 'version' => '5.0.0', 'ends_at' => null]);
+        $this->featureDates($subscription, ['updates' => now()->addYear(), 'support' => null]);
 
-        $controller = new \App\Http\Controllers\BaseHomeController;
+        $controller = new BaseHomeController;
         $result = $controller->getData($subscription);
 
         $this->assertNotNull($result);
@@ -906,113 +982,16 @@ class HomeControllerTest extends DBTestCase
 
     public function test_get_data_returns_null_when_subscription_expired(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::where('product', $product->id)->first() ?? \App\Model\Payment\Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
+        $product = Product::create(['name' => 'Test Product '.uniqid(), 'downloads_limited_by' => 'updates']);
+        $plan = Plan::where('product', $product->id)->first() ?? Plan::create(['name' => 'Plan '.uniqid(), 'product' => $product->id, 'days' => 30]);
 
-        $subscription = new \App\Model\Product\Subscription;
-        $subscription->product_id = $product->id;
-        $subscription->plan_id = $plan->id;
-        $subscription->update_ends_at = now()->subYear()->toDateTimeString();
-        $subscription->version = '4.0.0';
+        $subscription = Subscription::create(['product_id' => $product->id, 'plan_id' => $plan->id, 'version' => '4.0.0']);
+        $this->featureDates($subscription, ['updates' => now()->subYear()]);
 
-        $controller = new \App\Http\Controllers\BaseHomeController;
+        $controller = new BaseHomeController;
         $result = $controller->getData($subscription);
 
         $this->assertNull($result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::checkDomain — domain found and not found
-    // =========================================================================
-
-    public function test_check_domain_returns_null_when_not_found(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->checkDomain('nonexistent-domain-xyzzy-99999.test');
-        $this->assertNull($result);
-    }
-
-    public function test_check_domain_returns_domain_when_found(): void
-    {
-        $user = \App\User::factory()->create();
-        $order = \App\Model\Order\Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'DOM-'.uniqid(),
-            'domain' => 'checkabledomain-'.uniqid().'.test',
-        ]);
-
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->checkDomain($order->domain);
-        $this->assertSame($order->domain, $result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::checkSerialKey — with order found (match + mismatch)
-    // =========================================================================
-
-    public function test_check_serial_key_returns_key_when_matches(): void
-    {
-        $user = \App\User::factory()->create();
-        $order = \App\Model\Order\Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'SER-'.uniqid(),
-            'serial_key' => 'MYKEY12345',
-        ]);
-
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->checkSerialKey('MYKEY12345', $order->number);
-        $this->assertSame('MYKEY12345', $result);
-    }
-
-    public function test_check_serial_key_returns_null_when_mismatch(): void
-    {
-        $user = \App\User::factory()->create();
-        $order = \App\Model\Order\Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'SER2-'.uniqid(),
-            'serial_key' => 'REALKEY99',
-        ]);
-
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->checkSerialKey('WRONGKEY', $order->number);
-        $this->assertNull($result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::verificationResult — with valid order
-    // =========================================================================
-
-    public function test_verification_result_returns_success_for_existing_order(): void
-    {
-        $user = \App\User::factory()->create();
-        $order = \App\Model\Order\Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'number' => 'VER-'.uniqid(),
-        ]);
-
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->verificationResult($order->number, 'any-key');
-        $this->assertArrayHasKey('status', $result);
-        $this->assertSame('success', $result['status']);
-        $this->assertSame($order->number, $result['order_number']);
-    }
-
-    public function test_verification_result_returns_fails_for_missing_order(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->verificationResult('NONEXISTENT-'.uniqid(), 'any-key');
-        $this->assertSame('fails', $result['status']);
-    }
-
-    public function test_verification_result_returns_fails_when_inputs_empty(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->verificationResult('', '');
-        $this->assertSame('fails', $result['status']);
     }
 
     // =========================================================================
@@ -1021,7 +1000,7 @@ class HomeControllerTest extends DBTestCase
 
     public function test_get_product_release_with_product_id_returns_product_info(): void
     {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
+        $product = Product::first() ?? Product::create(['name' => 'Test Product '.uniqid()]);
 
         $response = $this->getJson('/api/billingRelease?product_id='.$product->id.'&version=1.0.0');
         $this->assertTrue($response->status() >= 200);
@@ -1029,108 +1008,26 @@ class HomeControllerTest extends DBTestCase
         $this->assertIsArray($data);
         // Should have product key (may be null if no product upload)
         $this->assertArrayHasKey('product', $data);
+        $this->assertSame($product->storeUrl(), $data['product']['shoping_cart_link']); // generated, never typed
+        $this->assertSame(['name', 'description', 'product_description', 'shoping_cart_link'], array_keys($data['product']));
     }
 
     // =========================================================================
-    // HomeController::checkFaveoDetails — pure method call
+    // BaseHomeController::getLicenseExpiryDate
     // =========================================================================
 
-    public function test_check_faveo_details_returns_fails_when_order_not_found(): void
+    public function test_get_license_expiry_date_for_order_without_subscription(): void
     {
-        $controller = new \App\Http\Controllers\HomeController;
-        $result = $controller->checkFaveoDetails('NONEXISTENT-'.uniqid(), 'Faveo', '1.0.0');
-        $this->assertSame('fails', $result['status']);
-    }
-
-    public function test_check_faveo_details_returns_success_when_order_has_product(): void
-    {
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'Test Product '.uniqid()]);
-        $user = \App\User::factory()->create();
-        $order = \App\Model\Order\Order::create([
-            'client' => $user->id,
-            'order_status' => 'executed',
-            'product' => $product->id,
-            'number' => 'CFD-'.uniqid(),
-        ]);
-
-        $controller = new \App\Http\Controllers\HomeController;
-        $result = $controller->checkFaveoDetails($order->number, 'Faveo', '1.0.0');
-        $this->assertSame('success', $result['status']);
-        $this->assertArrayHasKey('version', $result);
-    }
-
-    // =========================================================================
-    // BaseHomeController::getLastFourDigitsOfLicenseCode
-    // =========================================================================
-
-    public function test_get_last_four_digits_enterprise_returns_0000(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk Enterprise');
-        $this->assertSame('0000', $result);
-    }
-
-    public function test_get_last_four_digits_startup_returns_0005(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk Startup');
-        $this->assertSame('0005', $result);
-    }
-
-    public function test_get_last_four_digits_sme_returns_0010(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk SME');
-        $this->assertSame('0010', $result);
-    }
-
-    public function test_get_last_four_digits_freelancer_returns_0002(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->getLastFourDigistsOfLicenseCode('HelpDesk Freelancer');
-        $this->assertSame('0002', $result);
-    }
-
-    public function test_get_last_four_digits_unknown_throws_exception(): void
-    {
-        $this->expectException(\Exception::class);
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $controller->getLastFourDigistsOfLicenseCode('Unknown Product XYZ');
-    }
-
-    // =========================================================================
-    // BaseHomeController::getTotalSales
-    // =========================================================================
-
-    public function test_get_total_sales_returns_numeric(): void
-    {
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $result = $controller->getTotalSales();
-        $this->assertTrue(is_numeric($result));
-    }
-
-    // =========================================================================
-    // BaseHomeController::getUpdatesExpiryDate / getLicenseExpiryDate / getSupportExpiryDate
-    // =========================================================================
-
-    public function test_get_expiry_dates_return_values_for_order_without_subscription(): void
-    {
-        $user = \App\User::factory()->create();
-        $order = \App\Model\Order\Order::create([
+        $user = User::factory()->create();
+        $order = Order::create([
             'client' => $user->id,
             'order_status' => 'executed',
             'number' => 'EXP-'.uniqid(),
         ]);
 
-        $controller = new \App\Http\Controllers\BaseHomeController;
-        $upd = $controller->getUpdatesExpiryDate($order);
-        $lic = $controller->getLicenseExpiryDate($order);
-        $sup = $controller->getSupportExpiryDate($order);
+        $lic = (new BaseHomeController)->getLicenseExpiryDate($order);
 
-        // All return either empty string or a Carbon instance
-        $this->assertTrue($upd === '' || $upd instanceof \Illuminate\Support\Carbon);
-        $this->assertTrue($lic === '' || $lic instanceof \Illuminate\Support\Carbon);
-        $this->assertTrue($sup === '' || $sup instanceof \Illuminate\Support\Carbon);
+        $this->assertTrue($lic === '' || $lic instanceof Carbon); // empty string or a Carbon instance
     }
 
     // =========================================================================
@@ -1139,7 +1036,7 @@ class HomeControllerTest extends DBTestCase
 
     public function test_get_user_ip_returns_string_or_null(): void
     {
-        $controller = new \App\Http\Controllers\BaseHomeController;
+        $controller = new BaseHomeController;
         $ip = $controller->getUserIP();
         $this->assertTrue(is_null($ip) || is_string($ip));
     }
@@ -1150,14 +1047,14 @@ class HomeControllerTest extends DBTestCase
 
     public function test_update_license_code_returns_null_when_license_not_found(): void
     {
-        $request = new \Illuminate\Http\Request;
+        $request = new Request;
         $request->merge([
             'licenseCode' => 'NONEXISTENT-LICENSE-'.uniqid(),
             'product' => 'HelpDesk Enterprise',
         ]);
 
-        $controller = new \App\Http\Controllers\HomeController;
-        $result = $controller->updateLicenseCode($request, app(\App\License\Services\LicenseService::class));
+        $controller = new HomeController;
+        $result = $controller->updateLicenseCode($request, resolve(LicenseService::class));
         $this->assertNull($result);
     }
 
@@ -1175,32 +1072,13 @@ class HomeControllerTest extends DBTestCase
     }
 
     // =========================================================================
-    // BaseHomeController::checkUpdate — order not found
-    // =========================================================================
-
-    public function test_check_update_returns_fails_when_order_or_domain_null(): void
-    {
-        $controller = new \App\Http\Controllers\HomeController;
-        $result = $controller->checkUpdate(null, null, null, 'Faveo', '1.0.0');
-        $this->assertSame('fails', $result['status']);
-    }
-
-    public function test_check_update_returns_fails_when_order_number_given_but_not_found(): void
-    {
-        $controller = new \App\Http\Controllers\HomeController;
-        $result = $controller->checkUpdate('NONEXISTENT', 'BADKEY', 'example.com', 'Faveo', '1.0.0');
-        // verifyOrder returns null → returns fails
-        $this->assertArrayHasKey('status', $result);
-    }
-
-    // =========================================================================
     // HomeController::getDetailedBillingInfo — user not found for order client
     // =========================================================================
 
     public function test_get_detailed_billing_info_returns_empty_when_client_has_no_user(): void
     {
         // Create order with a client ID that has no matching user
-        $order = \App\Model\Order\Order::create([
+        $order = Order::create([
             'client' => 999999,
             'order_status' => 'executed',
             'number' => 'NOBILL-'.uniqid(),
@@ -1208,6 +1086,7 @@ class HomeControllerTest extends DBTestCase
 
         $response = $this->getJson('/api/billingInfo?order='.$order->number);
         $response->assertStatus(200);
+
         $data = $response->json();
         $this->assertEmpty($data);
     }

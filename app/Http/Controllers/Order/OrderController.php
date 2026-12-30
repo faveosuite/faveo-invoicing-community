@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Order;
 
 use App\Enums\OrderAbility;
 use App\Events\UserOrderDelete;
-use App\Http\Controllers\License\LicensePermissionsController;
 use App\Jobs\ReportExport;
+use App\License\Models\InstallationLog;
+use App\License\Models\License;
 use App\License\Services\LicenseService;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Invoice;
@@ -19,14 +20,17 @@ use App\Model\Product\Product;
 use App\Model\Product\ProductGroup;
 use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
-use App\Payment_log;
 use App\Policies\OrderPolicy;
 use App\Services\Helpdesk\LicenceMask;
 use App\Services\Helpdesk\RecordPresenter;
+use App\Services\OrderEmails;
+use App\Services\OrderListPresenter;
 use App\User;
 use Auth;
 use Exception;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Contracts\Routing\UrlGenerator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -83,9 +87,6 @@ class OrderController extends BaseOrderController
 
     public function __construct()
     {
-        $this->middleware('auth');
-        $this->middleware('admin');
-
         $order = new Order;
         $this->order = $order;
 
@@ -126,7 +127,7 @@ class OrderController extends BaseOrderController
             $limit = $request->input('limit', 10);
 
             $allowedSorts = [
-                'created_at', 'number', 'order_status', 'update_ends_at',
+                'created_at', 'number', 'update_ends_at',
                 'client', 'email', 'mobile', 'country', 'product_name', 'group', 'plan',
             ];
             if (! in_array($sortField, $allowedSorts, strict: true)) {
@@ -140,8 +141,8 @@ class OrderController extends BaseOrderController
             // These columns aren't on `orders` itself — the list is eager-loaded (`with`),
             // not joined, so sort each via a correlated subquery instead.
             $relatedSort = match ($sortField) {
-                // Displayed expiry is subscription->ends_at (see the transform below) — must sort the same column.
-                'update_ends_at' => Subscription::select('ends_at')->whereColumn('subscriptions.order_id', 'orders.id')->limit(1),
+                // The "Expiry" column: when the term ends (see the transform below), sorted the same way.
+                'update_ends_at' => Subscription::selectRaw(Subscription::termEndSql())->whereColumn('subscriptions.order_id', 'orders.id')->limit(1),
                 // withTrashed: the list shows soft-deleted customers too, so they must sort by their
                 // name, not as blanks. TRIM: many names have stray spaces the list trims on display.
                 'client' => User::withTrashed()->selectRaw("TRIM(CONCAT(TRIM(first_name), ' ', TRIM(last_name)))")->whereColumn('users.id', 'orders.client')->limit(1),
@@ -167,51 +168,25 @@ class OrderController extends BaseOrderController
             $paginated = $query->paginate($limit);
 
             $includeSubscription = in_array('subscription', explode(',', (string) $request->input('include', '')), true);
+            $presenter = new OrderListPresenter;
+            $presenter->prime($paginated->getCollection());
 
-            $paginated->getCollection()->transform(function (Order $order) use ($includeSubscription): array {
+            $paginated->getCollection()->transform(function (Order $order) use ($presenter, $includeSubscription): array {
                 $user = $order->user;
                 if ($user && $user->country) {
                     $name = getCountryByCode($user->country) ?? $user->country;
                     $user->setRawAttributes(array_merge($user->getAttributes(), ['country' => $name]), sync: true);
                 }
 
-                $threshold = now()->subDays(OrderSearchController::ACTIVE_INSTALL_DAYS);
-                // Installs that never reported a version (cloud license installs) still count —
-                // the installation filters do — so they show as "—" rather than vanishing.
-                $versions = $order->installationLogs
-                    ->sortByDesc('installation_last_active_date')
-                    ->unique(fn ($log) => (string) $log->version_number)
-                    ->values()
-                    ->map(fn ($log) => [
-                        'version' => $log->version_number ?: '—',
-                        'active' => $log->installation_last_active_date && $log->installation_last_active_date >= $threshold,
-                    ])
-                    ->all();
-
-                $licenseAgents = substr((string) $order->serial_key, 12, 16) === '0000'
-                    ? 'Unlimited'
-                    : intval(substr((string) $order->serial_key, 12, 16), 10);
-
                 return [
-                    'id' => $order->id,
-                    'number' => $order->number,
-                    'order_status' => ucfirst((string) $order->order_status),
-                    'product_name' => $order->productRelation?->name,
-                    'product_id' => $order->product,
-                    'group' => $order->productRelation?->groupRelation?->name,
-                    'group_id' => $order->productRelation?->group,
-                    'plan' => $order->subscription?->plan?->name,
-                    'plan_id' => $order->subscription?->plan?->id,
-                    'versions' => $versions,
-                    'agents' => $licenseAgents,
-                    'installed' => $order->installationLogs->isNotEmpty(),
-                    'order_date' => $order->created_at,
-                    'update_ends_at' => strtotime((string) $order->subscription?->ends_at) > 1 ? $order->subscription?->ends_at : null,
-                    'subscription_updated_at' => $order->subscription?->updated_at,
-                    'subscription_id' => $order->subscription?->id,
+                    ...$presenter->row($order),
                     // ponytail: one invoice query per row — fine at page sizes; batch it if lists grow.
                     ...$this->renewFlags($order),
                     'user' => $user,
+                    // Kept for API callers of the list (the Faveo Helpdesk app); the page itself uses state and installs.
+                    'order_status' => ucfirst((string) $order->order_status),
+                    'agents' => (int) substr((string) $order->serial_key, 12, 16),
+                    'installed' => $order->licensedInstallations->isNotEmpty(),
                     // Recognisable but unusable: the full code is only on order/{id} for licence-rights callers.
                     'licence_code_masked' => LicenceMask::mask($order->serial_key),
                     ...($includeSubscription ? ['subscription' => self::presentSubscription($order)] : []),
@@ -220,7 +195,7 @@ class OrderController extends BaseOrderController
 
             return successResponse('', $paginated);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -268,19 +243,6 @@ class OrderController extends BaseOrderController
             return errorResponse(__('message.user_suspended_restore_to_view'), 403);
         }
 
-        $subscription = $order->subscription;
-
-        $expiryDates = [
-            'subscription_end' => $subscription && strtotime((string) $subscription->ends_at) > 1 ? getExpiryLabel((string) $subscription->ends_at) : null,
-            'update_end' => $subscription && strtotime((string) $subscription->update_ends_at) > 1 ? getExpiryLabel((string) $subscription->update_ends_at) : null,
-            'support_end' => $subscription && strtotime((string) $subscription->support_ends_at) > 1 ? getExpiryLabel((string) $subscription->support_ends_at) : null,
-        ];
-
-        $paymentLog = Payment_log::where('order', $order->number)
-            ->where('payment_type', 'Payment method updated')
-            ->orderBy('id', 'desc')
-            ->first(['payment_method', 'date']);
-
         $license = $licenseService->findByCode($order->serial_key);
 
         // Integrations without licence rights (and ?mask_licence=1) get only the masked code.
@@ -289,67 +251,102 @@ class OrderController extends BaseOrderController
         if ($maskLicence) {
             $order->makeHidden('serial_key');
         }
+        $installs = $order->currentInstalls();
 
         return successResponse('', [
             'order' => $order,
             'license_details' => [
                 'licence_code' => $maskLicence ? null : $licenceCode,
                 'licence_code_masked' => LicenceMask::mask($licenceCode),
-                'expiry_dates' => $expiryDates,
-                // Last four digits of the license, 0 meaning unlimited — same
-                // derivation the orders list column uses.
-                'agents' => (int) substr((string) $order->serial_key, 12, 16),
                 'installation_limit' => $license?->license_limit,
                 'license_domain' => $license?->license_domain,
                 'license_ip' => $license?->license_ip,
                 'license_machine_id' => $license?->license_machine_id,
             ],
-            // Lets the edit-license-details UI hide/disable date fields this
-            // product's license type isn't permitted to change (see
-            // SubscriptionRenewalService::setDate — the write side of the
-            // same permission check).
-            'permissions' => LicensePermissionsController::getPermissionsForProduct((int) $order->product),
+            'has_license' => $license !== null,
+            'state' => $order->state(),
+            'kind' => $kind = $order->kind(),
+            // The product issues licenses, yet this order has none: broken data, not a service.
+            'license_missing' => $kind !== 'service' && ! License::where('license_order_number', $order->number)->exists(),
+            'cloud_domain' => $kind === 'cloud' ? $order->installedDomains()->first() : null,
             'is_subscribed' => $order->subscription?->is_subscribed,
-            'auto_renew_state' => $order->subscription?->autoRenewState() ?? 'inactive',
+            'renewal' => ($sub = \App\Model\Product\Subscription::where('order_id', $order->id)->first())?->current_period_end !== null
+                ? resolve(\App\Http\Controllers\Front\BillingSubscriptionController::class)->summary($sub) + ['dunning_exempt' => (bool) $sub->dunning_exempt, 'needs_attention_at' => $sub->needs_attention_at?->toDateTimeString()]
+                : null,
             ...$this->renewFlags($order),
             'is_cloud' => in_array($order->getRawOriginal('product'), cloudPopupProducts()),
             'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),
-            'payment_log' => $paymentLog,
+            'installations' => $installs,
+            'installation_inactive_days' => (int) round(\App\License\Models\Installation::activeSince()->diffInDays(now())),
+            'billing' => $this->billingSummary($order),
         ]);
     }
 
-    public function getInstallationDetails(int $orderId): JsonResponse
+    /**
+     * What is still owed on the order's open invoices.
+     *
+     * @return array{unpaid: string|null, unpaid_count: int}
+     */
+    private function billingSummary(Order $order): array
     {
-        try {
-            $logs = Order::find($orderId)->installationLogs ?? collect();
+        $invoices = $order->invoices()->get(['invoices.id', 'invoices.grand_total', 'invoices.currency', 'invoices.status']);
+        // ponytail: one currency per order (the first invoice's); split by currency if orders ever mix them
+        $currency = (string) ($invoices->first()->currency ?? '');
+        $open = $invoices->filter(fn (Invoice $i): bool => in_array(strtolower((string) $i->status), ['pending', 'partially paid'], true) && $i->outstanding() > 0);
 
-            // Same rule as the orders list (Version column, Active / Inactive installation
-            // filters): checked in within the last ACTIVE_INSTALL_DAYS days. now()->diffInDays()
-            // is signed since Carbon 3, so a past date gave a negative number and every
-            // installation, however old, showed as Active.
-            $threshold = now()->subDays(OrderSearchController::ACTIVE_INSTALL_DAYS);
+        return [
+            'unpaid' => $open->isEmpty() ? null : currencyFormat($open->sum(fn (Invoice $i): float => $i->outstanding()), $currency),
+            'unpaid_count' => $open->count(),
+        ];
+    }
 
-            $installationDetails = $logs->map(function ($log) use ($threshold): array {
-                $lastActive = $log->installation_last_active_date;
-                $isActive = $lastActive && $lastActive->greaterThanOrEqualTo($threshold);
-
-                return [
-                    'path' => $log->installation_domain,
-                    'ip' => $log->installation_ip,
-                    'version' => $log->version_number,
-                    'status' => $isActive ? 'Active' : 'Inactive',
-                    'last_active_date' => $lastActive,
-                ];
-            })->values()->all();
-
-            // Always a list: successResponse() drops an empty "data", and API callers (the
-            // Faveo Helpdesk app reads $.data) then got null instead of "no installations".
-            return response()->json(['success' => true, 'data' => $installationDetails]);
-        } catch (Exception $exception) {
-            \Logger::exception($exception);
-
-            return errorResponse(__('message.sorry_something_wrong'));
+    /**
+     * Frees one slot: removes the install, and the plugin installs on the same server,
+     * so the license can be activated somewhere else. The install log stays as history.
+     */
+    public function unbindInstallation(int $orderId, int $installationId): JsonResponse
+    {
+        $install = Order::findOrFail($orderId)->removeInstall($installationId);
+        if (! $install) {
+            return errorResponse(__('message.record_not_found'), 404);
         }
+
+        return successResponse(__('message.order_install_unbound', ['host' => $install->installation_domain ?: $install->installation_ip]));
+    }
+
+    /**
+     * Every server that ever checked in for this order, most recently seen first. Paged when the caller
+     * asks for a page; without `limit` or `page` it is the plain list the Faveo Helpdesk app reads.
+     */
+    public function getInstallationDetails(Request $request, int $orderId): JsonResponse
+    {
+        $order = Order::find($orderId);
+        $paged = $request->hasAny(['limit', 'page']);
+        if (! $order) {
+            // Not successResponse(): it drops an empty list, and API callers read $.data.
+            return response()->json(['success' => true, 'data' => $paged ? ['data' => [], 'total' => 0] : []]);
+        }
+
+        $logs = $order->installationLogs()->orderByDesc('installation_logs.installation_last_active_date');
+
+        if (! $paged) {
+            return response()->json(['success' => true, 'data' => $logs->get()->map(fn (InstallationLog $log): array => [
+                'path' => $log->installation_domain,
+                'ip' => $log->installation_ip,
+                'version' => $log->version_number,
+                'status' => $log->isActive() ? 'Active' : 'Inactive',
+                'last_active_date' => $log->installation_last_active_date,
+            ])->all()]);
+        }
+
+        return successResponse('', $logs->paginate((int) $request->input('limit', 10))
+            ->through(fn (InstallationLog $log): array => [
+                'domain' => $log->installation_domain,
+                'ip' => $log->installation_ip,
+                'version' => $log->version_number,
+                'active' => $log->isActive(),
+                'last_active' => $log->installation_last_active_date,
+            ]));
     }
 
     public function deleteBulkOrders(Request $request): JsonResponse
@@ -365,8 +362,8 @@ class OrderController extends BaseOrderController
 
             // Only cloud orders have a tenant to tear down — and not ones already torn down.
             $tenants = $orders->whereIn('product', cloudPopupProducts())
-                ->reject(fn (Order $order) => (bool) $order->subscription?->is_deleted)
-                ->flatMap(fn (Order $order) => $order->installedDomains()->map(fn ($domain) => [$domain, $order->id]))
+                ->reject(fn (Order $order): bool => (bool) $order->subscription?->is_deleted)
+                ->flatMap(fn (Order $order) => $order->installedDomains()->map(fn ($domain): array => [$domain, $order->id]))
                 ->all();
 
             foreach ($tenants as [$domain, $orderId]) {
@@ -375,10 +372,11 @@ class OrderController extends BaseOrderController
 
             // Per model, so Order::delete() also removes its subscription, invoice links and license.
             $orders->each->delete();
+            $orders->each(fn (Order $order): bool => OrderEmails::send('order_cancelled', $order));
 
             return successResponse(__('message.deleted-successfully'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -399,24 +397,6 @@ class OrderController extends BaseOrderController
         }
     }
 
-    public function checkInvoiceStatusByOrderId(int $orderid): string
-    {
-        try {
-            $status = 'pending';
-            $order = $this->order->find($orderid);
-            if ($order) {
-                $invoice = $order->invoices()->latest()->first();
-                if ($invoice && $invoice->status == 'Success') {
-                    $status = 'success';
-                }
-            }
-
-            return $status;
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
-        }
-    }
-
     public function subscription(int $orderid): ?Subscription
     {
         return $this->subscription->where('order_id', $orderid)->first();
@@ -424,12 +404,7 @@ class OrderController extends BaseOrderController
 
     public function expiry(int $orderid): ?string
     {
-        $sub = $this->subscription($orderid);
-        if ($sub instanceof Subscription) {
-            return $sub->update_ends_at;
-        }
-
-        return '';
+        return $this->subscription($orderid)?->termEndsAt()?->toDateTimeString() ?? '';
     }
 
     public function renew(int $orderid): UrlGenerator|string
@@ -445,9 +420,9 @@ class OrderController extends BaseOrderController
             $selectedColumns = $request->input('selected_columns', []);
 
             $searchParams = $request->only([
-                'order_no', 'product_id', 'expiry', 'expiryTill', 'from', 'till',
-                'sub_from', 'sub_till', 'ins_not_ins', 'domain', 'p_un', 'act_ins',
-                'renewal', 'inact_ins', 'version',
+                'order_no', 'product_id', 'plan_id', 'from', 'till', 'domain', 'act_ins', 'version',
+                'auto_renewal', 'auto_renewal_gateway', 'state', 'kind', 'country', 'ends_from', 'ends_till',
+                'cancelling', 'trial', 'license_mode', 'feature_filter',
             ]);
 
             /** @var User $authUser */
@@ -467,7 +442,7 @@ class OrderController extends BaseOrderController
                 ->onQueue('reports');
 
             return successResponse(__('message.system_generating_report'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             Logger::exception($exception);
@@ -484,14 +459,11 @@ class OrderController extends BaseOrderController
             $sortField = $request->input('sort-field', 'created_at');
             $limit = $request->input('limit', 10);
 
-            $order = Order::with([
-                'user:id,first_name,last_name,email',
-                'invoices',
-            ])->findOrFail($orderId);
+            $order = Order::with('user:id,first_name,last_name,email')->findOrFail($orderId);
 
-            $invoiceIds = $order->invoices->pluck('id')->toArray();
+            $invoiceIds = $order->invoices()->pluck('invoices.id')->toArray();
 
-            $payments = Payment::whereHas('invoices', fn ($q) => $q->whereIn('invoices.id', $invoiceIds))
+            $payments = Payment::whereHas('invoices', fn (Builder $q) => $q->whereIn('invoices.id', $invoiceIds))
                 ->with('invoices:id,number,currency')
                 ->select(['id', 'currency', 'user_id', 'amount', 'payment_method', 'payment_status', 'created_at'])
                 ->when($searchQuery, function ($query) use ($searchQuery): void {
@@ -524,10 +496,10 @@ class OrderController extends BaseOrderController
             ]);
 
             return successResponse('', $payments);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }

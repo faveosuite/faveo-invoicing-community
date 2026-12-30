@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Common;
 
+use App\Model\Common\Language;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\DBTestCase;
 
@@ -18,6 +19,18 @@ class LanguageControllerTest extends DBTestCase
         $this->getLoggedInUser('admin');
 
         $this->withoutMiddleware();
+    }
+
+    public function test_language_file_is_sent_once_then_answered_with_304(): void
+    {
+        $first = $this->get('js/lang')->assertOk();
+        $this->assertStringStartsWith('translator = {', (string) $first->getContent());
+
+        $etag = str_replace('"', '', (string) $first->headers->get('ETag'));
+        foreach ([$etag, $etag.'-gzip'] as $tag) { // Apache's gzip adds the suffix
+            $this->get('js/lang', ['If-None-Match' => '"'.$tag.'"'])->assertStatus(304);
+        }
+        $this->get('js/lang', ['If-None-Match' => '"old"'])->assertOk();
     }
 
     public function test_get_languages_success(): void
@@ -129,9 +142,9 @@ class LanguageControllerTest extends DBTestCase
     {
         $this->getLoggedInUser('admin');
 
-        $lang = \App\Model\Common\Language::first();
+        $lang = Language::first();
         if (! $lang) {
-            $lang = \App\Model\Common\Language::create(['name' => 'Test Language', 'locale' => 'tl-'.uniqid(), 'status' => 1]);
+            $lang = Language::create(['name' => 'Test Language', 'locale' => 'tl-'.uniqid(), 'status' => 1]);
         }
 
         $response = $this->postJson('/language-set-default', [

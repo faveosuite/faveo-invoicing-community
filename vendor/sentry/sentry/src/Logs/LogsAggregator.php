@@ -6,11 +6,14 @@ namespace Sentry\Logs;
 
 use Sentry\Attributes\Attribute;
 use Sentry\Client;
+use Sentry\ClientReport\ClientReportAggregator;
+use Sentry\ClientReport\Reason;
 use Sentry\Event;
 use Sentry\EventId;
 use Sentry\SentrySdk;
 use Sentry\State\HubInterface;
 use Sentry\State\Scope;
+use Sentry\Transport\DataCategory;
 use Sentry\Util\Arr;
 use Sentry\Util\Str;
 use Sentry\Util\TelemetryStorage;
@@ -51,16 +54,6 @@ final class LogsAggregator
         $options = $client->getOptions();
         $sdkLogger = $options->getLogger();
 
-        if (!$options->getEnableLogs()) {
-            if ($sdkLogger !== null) {
-                $sdkLogger->info(
-                    'Log will be discarded because "enable_logs" is "false".'
-                );
-            }
-
-            return;
-        }
-
         $formattedMessage = Str::vsprintfOrNull($message, $values);
 
         if ($formattedMessage === null) {
@@ -80,10 +73,14 @@ final class LogsAggregator
         $parentSpanId = $traceData['parent_span_id'];
 
         $log = (new Log($timestamp, $traceId, $level, $formattedMessage))
-            ->setAttribute('sentry.release', $options->getRelease())
             ->setAttribute('sentry.environment', $options->getEnvironment() ?? Event::DEFAULT_ENVIRONMENT)
             ->setAttribute('server.address', $options->getServerName())
             ->setAttribute('sentry.trace.parent_span_id', $parentSpanId);
+
+        $release = $options->getRelease();
+        if ($release !== null) {
+            $log->setAttribute('sentry.release', $release);
+        }
 
         if ($client instanceof Client) {
             $log->setAttribute('sentry.sdk.name', $client->getSdkIdentifier());
@@ -141,7 +138,18 @@ final class LogsAggregator
             $log->setAttribute($key, $attribute);
         }
 
-        $log = ($options->getBeforeSendLogCallback())($log);
+        try {
+            $log = ($options->getBeforeSendLogCallback())($log);
+        } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
+            $options->getLoggerOrNullLogger()->error(\sprintf('The "before_send_log" callback failed with exception: "%s".', $exception->getMessage()));
+            ClientReportAggregator::getInstance()->add(DataCategory::logItem(), Reason::beforeSend(), 1);
+
+            return;
+        }
 
         if ($log === null) {
             if ($sdkLogger !== null) {
@@ -150,6 +158,8 @@ final class LogsAggregator
                     ['log' => $log]
                 );
             }
+
+            ClientReportAggregator::getInstance()->add(DataCategory::logItem(), Reason::beforeSend(), 1);
 
             return;
         }
@@ -161,7 +171,13 @@ final class LogsAggregator
         $logFlushThreshold = $options->getLogFlushThreshold();
         $logs = $this->getStorage($logFlushThreshold);
 
+        $logCount = \count($logs);
         $logs->push($log);
+
+        // A full bounded buffer drops its oldest log on push, so the count stays the same
+        if (\count($logs) === $logCount) {
+            ClientReportAggregator::getInstance()->add(DataCategory::logItem(), Reason::bufferOverflow(), 1);
+        }
 
         if ($logFlushThreshold !== null && \count($logs) >= $logFlushThreshold) {
             $this->flush($hub);

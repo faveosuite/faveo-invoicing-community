@@ -18,6 +18,13 @@ export function phpToLuxon(phpFormat) {
 export function utcToZone(utcString, timezone = 'UTC') {
     if (!utcString) return null
 
+    // A plain date (2027-01-11: an expiry, a next charge) is a calendar day, not a moment:
+    // keep that day, or a timezone behind UTC would show the day before
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(utcString))) {
+        const day = DateTime.fromISO(String(utcString), { zone: timezone })
+        return day.isValid ? day : null
+    }
+
     // Try ISO format first (e.g. 2018-12-13T00:00:00Z)
     let dt = DateTime.fromISO(utcString, { zone: 'utc' })
 

@@ -6,6 +6,8 @@ export function buildInvoiceCreateSchema(dynamic) {
         user:    reqSelect(() => __('validation.invoice.user.required')),
         date:    yup.string().required(() => __('validation.invoice.date.required')),
         product: reqSelect(() => __('validation.invoice.product.required')),
+        // Every order needs a plan: without one, executing the order can't create the license
+        plan:    reqSelect(() => __('validation.invoice.plan.required')),
         price:   yup.string().required(() => __('validation.invoice.price.required')),
         ...(dynamic.required_domain  && { domain:       yup.string().required(() => __('validation.invoice.domain.required')) }),
         ...(dynamic.is_cloud_product && {

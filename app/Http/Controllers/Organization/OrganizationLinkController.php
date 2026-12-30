@@ -23,7 +23,6 @@ class OrganizationLinkController extends OrganizationBaseController
         private readonly OrganizationService $service,
         private readonly OrganizationMatcher $matcher,
     ) {
-        parent::__construct();
     }
 
     /**
@@ -43,6 +42,7 @@ class OrganizationLinkController extends OrganizationBaseController
             'keep_existing' => ['nullable', 'boolean'],
         ]);
 
+        /** @var array{external_id: string, external_url?: string|null, meta?: array<string, mixed>|null, replace?: bool|null, keep_existing?: bool|null} $data */
         try {
             $ref = $this->service->setExternalRef($organization, $system, $data, $this->linkedBy($request));
         } catch (ExternalRefTakenException $e) {

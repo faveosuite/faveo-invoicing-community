@@ -11,8 +11,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Str;
 use Laravel\Passport\Database\Factories\ClientFactory;
 
+/**
+ * @property string[] $redirect_uris
+ * @property string[] $grant_types
+ * @property ?string $secret
+ * @property-read ?string $plain_secret
+ */
 class Client extends Model
 {
     /** @use \Illuminate\Database\Eloquent\Factories\HasFactory<\Laravel\Passport\Database\Factories\ClientFactory> */
@@ -67,7 +74,7 @@ class Client extends Model
     /**
      * Initialize the trait.
      */
-    public function initializeHasUniqueStringIds(): void
+    public function initializeHasUniqueStringIds()
     {
         $this->usesUniqueIds = Passport::$clientUuids;
     }
@@ -181,11 +188,25 @@ class Client extends Model
      */
     public function firstParty(): bool
     {
+        if ($this->stateless()) {
+            return false;
+        }
+
         if (array_key_exists('user_id', $this->attributes)) {
             return empty($this->user_id);
         }
 
         return empty($this->owner_id);
+    }
+
+    /**
+     * Determine if the client is a stateless client.
+     */
+    public function stateless(): bool
+    {
+        $key = $this->attributes[$this->getKeyName()] ?? null;
+
+        return $this->usesUniqueIds() && is_string($key) && Str::isUuid($key) && $key[14] === '5';
     }
 
     /**
@@ -227,7 +248,7 @@ class Client extends Model
      */
     public function getConnectionName(): ?string
     {
-        return $this->connection ?? config('passport.connection');
+        return parent::getConnectionName() ?? config('passport.connection');
     }
 
     /**

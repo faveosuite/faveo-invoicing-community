@@ -23,7 +23,7 @@ class PhoneNumberMetadata_CR extends PhoneMetadata
     protected const ID = 'CR';
     protected const COUNTRY_CODE = 506;
 
-    protected ?string $nationalPrefixForParsing = '(19(?:0[0-2468]|1[09]|20|66|77|99))';
+    protected ?string $nationalPrefixForParsing = '(19(?:0[01589]|1[129]|20|5[45]|6[56]|75|88|99))';
     protected ?string $internationalPrefix = '00';
 
     public function __construct()
@@ -40,7 +40,7 @@ class PhoneNumberMetadata_CR extends PhoneMetadata
             ->setExampleNumber('9001234567')
             ->setPossibleLength([10]);
         $this->fixedLine = (new PhoneNumberDesc())
-            ->setNationalNumberPattern('210[7-9]\d{4}|2(?:[024-7]\d|1[1-9])\d{5}')
+            ->setNationalNumberPattern('2(?:010|1(?:0[7-9]|[1-9]\d)|[24-7]\d\d)\d{4}')
             ->setExampleNumber('22123456')
             ->setPossibleLength([8]);
         $this->numberFormat = [
@@ -64,7 +64,7 @@ class PhoneNumberMetadata_CR extends PhoneMetadata
         $this->sharedCost = PhoneNumberDesc::empty();
         $this->personalNumber = PhoneNumberDesc::empty();
         $this->voip = (new PhoneNumberDesc())
-            ->setNationalNumberPattern('(?:210[0-6]|4\d{3}|5100)\d{4}')
+            ->setNationalNumberPattern('(?:2(?:00[0-3]|10[0-6])|4\d{3}|5100)\d{4}')
             ->setExampleNumber('40001234')
             ->setPossibleLength([8]);
         $this->pager = PhoneNumberDesc::empty();

@@ -6,6 +6,7 @@ namespace Sentry\Integration;
 
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\Event;
 use Sentry\Frame;
 use Sentry\SentrySdk;
@@ -24,6 +25,15 @@ final class FrameContextifierIntegration implements IntegrationInterface
      * @var LoggerInterface A PSR-3 logger
      */
     private $logger;
+
+    /**
+     * @var array<string, array{
+     *     pre_context: string[],
+     *     context_line: string|null,
+     *     post_context: string[]
+     * }> The excerpts read while processing the current event, keyed by "file:line"
+     */
+    private $excerptCache = [];
 
     /**
      * Creates a new instance of this integration.
@@ -47,23 +57,29 @@ final class FrameContextifierIntegration implements IntegrationInterface
                 return $event;
             }
 
-            $maxContextLines = $client->getOptions()->getContextLines();
+            $maxContextLines = DataCollectionPolicy::fromOptions($client->getOptions())->getFrameContextLines();
             $integration = $client->getIntegration(self::class);
 
             if ($integration === null || $maxContextLines === null) {
                 return $event;
             }
 
-            $stacktrace = $event->getStacktrace();
+            try {
+                $stacktrace = $event->getStacktrace();
 
-            if ($stacktrace !== null) {
-                $integration->addContextToStacktraceFrames($maxContextLines, $stacktrace);
-            }
-
-            foreach ($event->getExceptions() as $exception) {
-                if ($exception->getStacktrace() !== null) {
-                    $integration->addContextToStacktraceFrames($maxContextLines, $exception->getStacktrace());
+                if ($stacktrace !== null) {
+                    $integration->addContextToStacktraceFrames($maxContextLines, $stacktrace);
                 }
+
+                foreach ($event->getExceptions() as $exception) {
+                    $exceptionStacktrace = $exception->getStacktrace();
+
+                    if ($exceptionStacktrace !== null) {
+                        $integration->addContextToStacktraceFrames($maxContextLines, $exceptionStacktrace);
+                    }
+                }
+            } finally {
+                $integration->excerptCache = [];
             }
 
             return $event;
@@ -94,11 +110,12 @@ final class FrameContextifierIntegration implements IntegrationInterface
      */
     private function addContextToStacktraceFrame(int $maxContextLines, Frame $frame): void
     {
-        if ($frame->getAbsoluteFilePath() === null) {
+        $absoluteFilePath = $frame->getAbsoluteFilePath();
+        if ($absoluteFilePath === null) {
             return;
         }
 
-        $sourceCodeExcerpt = $this->getSourceCodeExcerpt($maxContextLines, $frame->getAbsoluteFilePath(), $frame->getLine());
+        $sourceCodeExcerpt = $this->getSourceCodeExcerpt($maxContextLines, $absoluteFilePath, $frame->getLine());
 
         $frame->setPreContext($sourceCodeExcerpt['pre_context']);
         $frame->setContextLine($sourceCodeExcerpt['context_line']);
@@ -122,6 +139,12 @@ final class FrameContextifierIntegration implements IntegrationInterface
      */
     private function getSourceCodeExcerpt(int $maxContextLines, string $filePath, int $lineNumber): array
     {
+        $cacheKey = $filePath . ':' . $lineNumber;
+
+        if (isset($this->excerptCache[$cacheKey])) {
+            return $this->excerptCache[$cacheKey];
+        }
+
         $frame = [
             'pre_context' => [],
             'context_line' => null,
@@ -136,8 +159,14 @@ final class FrameContextifierIntegration implements IntegrationInterface
             $file->seek($target);
 
             while (!$file->eof()) {
-                /** @var string $line */
+                /** @var string|false $line */
                 $line = $file->current();
+
+                // Past the last line PHP < 8.6 returns an empty string and PHP >= 8.6 returns false
+                if ($line === false || $line === '') {
+                    break;
+                }
+
                 $line = rtrim($line, "\r\n");
 
                 if ($currentLineNumber === $lineNumber) {
@@ -156,7 +185,13 @@ final class FrameContextifierIntegration implements IntegrationInterface
 
                 $file->next();
             }
+
+            $this->excerptCache[$cacheKey] = $frame;
         } catch (\Throwable $exception) {
+            if (SentrySdk::isCancellation($exception)) {
+                throw $exception;
+            }
+
             $this->logger->warning(
                 \sprintf('Failed to get the source code excerpt for the file "%s".', $filePath),
                 ['exception' => $exception]

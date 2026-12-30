@@ -4,8 +4,12 @@ namespace Illuminate\Database\Migrations;
 
 use Closure;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+
+use function dirname;
+use function is_null;
 
 class MigrationCreator
 {
@@ -31,9 +35,15 @@ class MigrationCreator
     protected $postCreate = [];
 
     /**
+     * The path given to the create method.
+     *
+     * @var string|null
+     */
+    protected $currentMigrationPath;
+
+    /**
      * Create a new migration creator instance.
      *
-     * @param  \Illuminate\Filesystem\Filesystem  $files
      * @param  string  $customStubPath
      */
     public function __construct(Filesystem $files, $customStubPath)
@@ -62,7 +72,7 @@ class MigrationCreator
         // various place-holders, save the file, and run the post create event.
         $stub = $this->getStub($table, $create);
 
-        $path = $this->getPath($name, $path);
+        $path = $this->getCollisionFreePath($name, $path);
 
         $this->files->ensureDirectoryExists(dirname($path));
 
@@ -174,6 +184,24 @@ class MigrationCreator
     }
 
     /**
+     * Get the full path to the migration.
+     *
+     * @param  string  $name
+     * @param  string  $path
+     * @return string
+     */
+    protected function getCollisionFreePath($name, $path)
+    {
+        $this->currentMigrationPath = $path;
+
+        $path = $this->getPath($name, $path);
+
+        $this->currentMigrationPath = null;
+
+        return $path;
+    }
+
+    /**
      * Fire the registered post create hooks.
      *
      * @param  string|null  $table
@@ -205,7 +233,19 @@ class MigrationCreator
      */
     protected function getDatePrefix()
     {
-        return date('Y_m_d_His');
+        $path = $this->currentMigrationPath;
+
+        if ($path === null) {
+            return date('Y_m_d_His');
+        }
+
+        $date = Date::now();
+
+        while ($this->files->glob($path.'/'.$date->format('Y_m_d_His').'_*.php')) {
+            $date = $date->addSecond();
+        }
+
+        return $date->format('Y_m_d_His');
     }
 
     /**

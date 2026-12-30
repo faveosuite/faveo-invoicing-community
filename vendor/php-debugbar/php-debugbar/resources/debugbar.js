@@ -4,6 +4,10 @@ window.PhpDebugBar = window.PhpDebugBar || {};
     const PhpDebugBar = window.PhpDebugBar;
     PhpDebugBar.utils = PhpDebugBar.utils || {};
 
+    if (PhpDebugBar.instance) {
+        return;
+    }
+
     /**
      * Returns the value from an object property.
      * Using dots in the key, it is possible to retrieve nested property values.
@@ -1409,6 +1413,22 @@ window.PhpDebugBar = window.PhpDebugBar || {};
         }
 
         /**
+         * Attach the debug bar to an element
+         *
+         * @this {DebugBar}
+         */
+        appendTo(el) {
+            el.appendChild(this.el);
+            if (this.openHandler) {
+                el.appendChild(this.openHandler.el);
+                el.appendChild(this.openHandler.overlay);
+            }
+            if (this.datasetSwitcherWidget) {
+                el.appendChild(this.datasetSwitcherWidget.panel);
+            }
+        }
+
+        /**
          * Recomputes the margin-bottom css property of the body so
          * that the debug bar never hides any content
          */
@@ -1807,7 +1827,15 @@ window.PhpDebugBar = window.PhpDebugBar || {};
             if (response instanceof Response) {
                 return response.headers.get(header);
             } else if (response instanceof XMLHttpRequest) {
-                return response.getResponseHeader(header);
+                // Reading a header that a cross-origin response does not expose makes
+                // the browser log "Refused to get unsafe header", so only read headers
+                // that getAllResponseHeaders() reports as available.
+                const name = `${header.toLowerCase()}:`;
+                const exposed = response.getAllResponseHeaders()
+                    .toLowerCase()
+                    .split('\r\n')
+                    .some(line => line.startsWith(name));
+                return exposed ? response.getResponseHeader(header) : null;
             }
             return null;
         }

@@ -1,0 +1,326 @@
+<template>
+  <form-field-template :classname="classname" :label="lang(labelName)" :labelFor="name" :name="name" :hideLabel="hideLabel" :required="required">
+
+        <div :dir="isRtlLayout ? 'rtl' : 'ltr'" class="intl-tel-input allow-dropdown separate-dial-code iti-sdc-3 telephone-input" :class="from === 'bot-builder' ? 'bot-builder' : ''">
+
+          <!-- same input recipe as TextField's baseInputClass. `form-control` drew
+               nothing here, so this field rendered as bare text next to the flag.
+               intl-tel-input sets padding-inline-start inline to clear the flag,
+               which wins over the px-3 below. -->
+          <input class="telephone-input-field w-full rounded-[4px] border border-[#d1d5dc] bg-white px-3 py-2 text-[13px] text-[#0a0a0a] outline-none transition-colors placeholder:text-[#9ca3af] focus:border-sky-400 disabled:cursor-not-allowed disabled:bg-[#f1f5f9]"
+                 ref="phoneInput" :class="{mob_align : isRtlLayout, 'has-error': showError}"
+                 type="tel" v-model="changedValue" v-on:input="onChange(changedValue, name)" @keypress="isNumber" @paste="onPaste" :style="inputStyle" :id="name"/>
+
+          <div v-if="showError" class="error-block is-danger mt-1 block text-xs text-[#b91c1c]">{{lang(errorMsg)}}</div>
+        </div>
+  </form-field-template>
+</template>
+
+<script setup>
+import intlTelInput from "intl-tel-input/intlTelInputWithUtils"
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import FormFieldTemplate from "./FieldTemplate.vue";
+import {findObjectByKey} from "../../helpers/common";
+import http from "@/plugins/axios";
+import {getIntlTelInputLocale} from "../../helpers/intlTelInputLocale";
+
+defineOptions({ name: 'PhoneWithCountryCode' })
+
+const props = defineProps({
+    // Label name for the form field
+    labelName: {type: String, default: 'mobile_number'},
+
+    // Class name for the form field
+    classname: {type: String, default: ''},
+
+    // Value of the phone number input
+    value: {type: [String, Number, null], required: true},
+
+    // Name of the form field
+    name: {type: String, required: true},
+
+    // Function to call when the phone number input changes
+    onChange: {type: Function, required: true},
+
+    // ISO code of the country for the phone number input
+    countryIso: {type: String, default: ''},
+
+    // Country code for the phone number input
+    countryCode: {type: [Number, String ,null], required: true},
+
+    // Style object for the phone number input
+    inputStyle: { type: Object, default: () => ({}) },
+
+    /**
+     * Default field type is FIXED_LINE_OR_MOBILE and field type can be one of the following like
+     * FIXED_LINE, MOBILE, FIXED_LINE_OR_MOBILE, TOLL_FREE, PREMIUM_RATE, SHARED_COST, VOIP, PERSONAL_NUMBER, PAGER, UAN, VOICEMAIL
+     **/
+
+    fieldType: {type: String, default: 'FIXED_LINE_OR_MOBILE'},
+
+    hideLabel: {type: Boolean, default: false},
+
+    // Shows the required marker beside the label (validation itself stays with the page that owns the form)
+    required: {type: Boolean, default: false},
+
+    from : { type: String, default: '' },
+
+    // Fallback country ISO2 when no countryIso/countryCode is set and GeoIP is unavailable.
+    // Accepts any valid intl-tel-input ISO2 code (e.g. 'in', 'us').  Defaults to 'us'.
+    defaultCountry: { type: String, default: 'auto' },
+})
+
+const emit = defineEmits(['validPhoneNumber', 'countCode', 'countIso'])
+
+const phoneInput = ref(null)
+
+// Instance of intl-tel-input
+let iti = null
+// Changed value of the phone number input
+const changedValue = ref(props.value)
+// Error message to display when the phone number is invalid
+const errorMsg = ref('')
+// Flag to show or hide the error message
+const showError = ref(false)
+// The first country is known; from then on a change is the user's
+let ready = false
+
+let pasting = false
+
+// Update the phone number input when the country changes
+function updatePhone() {
+    // Clear the number when the user picks another country, on the page that owns the form too:
+    // else it saves the old number with the new country's code
+    if(ready && !pasting && changedValue.value){
+        changedValue.value = '';
+        // the picker sends an input event right after this one: the box must be empty by then
+        phoneInput.value.value = '';
+        props.onChange('', props.name);
+    }
+    emitCountry();
+}
+
+// Validate if the input is a number
+function isNumber(evt) {
+    evt = evt || window.event;
+    let charCode = evt.which || evt.keyCode;
+    if (charCode > 31 && (charCode < 48 || charCode > 57)) {
+        evt.preventDefault();
+    } else {
+        return true;
+    }
+}
+
+function onPaste(evt) {
+    let clipboardData = evt.clipboardData || globalThis.clipboardData;
+    let pastedData = clipboardData.getData('Text');
+
+    evt.preventDefault();
+    const cleanData = pastedData.replace(/\D/g, ''); // "(044) 2345-678" -> digits
+    const input = evt.target;
+
+    if (cleanData && /^\s*\+/.test(pastedData)) {
+        // A whole international number: it picks the country, the box keeps the rest
+        pasting = true;
+        iti.setNumber(`+${cleanData}`);
+        pasting = false;
+        changedValue.value = input.value.replace(/\D/g, '');
+        emitCountry();
+        props.onChange(changedValue.value, props.name);
+    } else if (cleanData) {
+        const startPos = input.selectionStart;
+        const endPos = input.selectionEnd;
+        const originalValue = input.value;
+        const newValue = originalValue.substring(0, startPos) + cleanData + originalValue.substring(endPos);
+        changedValue.value = newValue;
+        props.onChange(newValue, props.name);
+        nextTick(() => {
+            input.setSelectionRange(startPos + cleanData.length, startPos + cleanData.length);
+        });
+    }
+}
+
+//Fetch the default country code based on the user's IP address — billing looks it up
+//(GET detect-country), so the visitor's IP goes to no third party from the browser.
+function fetchGeoIpCountryCode() {
+    // 'auto' is the geo-mode sentinel, not a real country — when the geo lookup
+    // itself fails there is no geo answer to fall back to, so use a concrete 'us'.
+    // An explicitly configured country (e.g. 'gb') is still honoured.
+    const fallback = (props.defaultCountry && props.defaultCountry !== 'auto') ? props.defaultCountry : 'us';
+    return http.get('/detect-country')
+        .then(({ data }) => {
+            const code = data?.data?.country?.code
+            if (!code) throw new Error('unknown country')
+            return code.toUpperCase()
+        })
+        .catch(() => fallback)
+        .then(code => code.toLowerCase());
+}
+
+function getIsoByCountryCode(countryCode) {
+    const countryData = intlTelInput.getAllCountries();
+
+    let country = findObjectByKey(countryData, 'dialCode', countryCode);
+
+    return country ? country.iso2 : 'auto';
+}
+
+function emitCountry() {
+    // Emit the country code and ISO code when the country changes
+    const selectedCountry = iti?.getSelectedCountry();
+    if (!selectedCountry) return;
+
+    emit('countCode', selectedCountry.dialCode);
+    emit('countIso', selectedCountry.iso2);
+}
+
+// Watcher for the value prop to validate the phone number
+watch(() => props.value, (newVal) => {
+    changedValue.value = newVal;
+
+    nextTick(() => {
+        if (!iti?.isValidNumber) return;
+        // ensure newVal is a string
+        const valStr = newVal == null ? '' : String(newVal);
+        // true only if valStr contains one or more digits and nothing else
+        const isDigitsOnly = /^\d+$/.test(valStr);
+        // valid when empty or when it's digits-only and intl-tel-input says it's valid
+        const isValid = valStr === '' || (isDigitsOnly && iti.isValidNumber());
+
+        emit('validPhoneNumber', props.name, isValid);
+        showError.value = !isValid;
+        errorMsg.value = isValid ? '' : 'invalid_phone_number';
+    });
+})
+
+onMounted(() => { //NOSONAR
+
+    // Initialize the intl-tel-input instance
+    const input = phoneInput.value;
+
+    if(input) {
+        let resolvedInitial = 'auto';
+        if (props.countryIso) {
+            resolvedInitial = props.countryIso;
+        } else if (props.countryCode) {
+            resolvedInitial = getIsoByCountryCode(props.countryCode);
+        }
+
+        const isAutoCountry = resolvedInitial === 'auto';
+        iti = intlTelInput(input, {
+            initialCountry: isAutoCountry ? '' : resolvedInitial,
+
+            initialCountryLookup: isAutoCountry ? fetchGeoIpCountryCode : null,
+
+            allowedNumberTypes: [props.fieldType],
+
+            countrySelectorMode: 'DROPDOWN',
+
+            separateDialCode: true,
+
+            ...getIntlTelInputLocale(document.documentElement.lang.toLowerCase()),
+
+            showFlags: true,
+
+            formatAsYouType: false,
+
+            // the library otherwise re-displays a saved number as "95005 75755"; the digits-only
+            // check in the value watcher then flags it "Invalid phone number" after the first keystroke
+            numberDisplayFormat: 'E164',
+
+            excludeCountries: ['ax'],
+
+            placeholderNumberType: props.fieldType,
+
+            customPlaceholder: (selectedCountryPlaceholder) => {
+                return selectedCountryPlaceholder;
+            },
+        });
+
+        input.addEventListener('countrychange', updatePhone);
+        iti.promise?.then(() => { ready = true; });
+
+        // The geo lookup is async, so the country is only known once the instance settles
+        if (isAutoCountry) {
+            iti.promise.then(emitCountry);
+        }
+    }
+})
+
+onBeforeUnmount(() => {
+    // Destroy the intl-tel-input instance before the component is unmounted
+    iti?.destroy();
+    iti = null;
+})
+</script>
+
+<style>
+
+@import 'intl-tel-input/styles';
+
+.iti--has-country-selector {
+  width: 100% !important;
+}
+
+.telephone-input {
+  width: 100%;
+}
+
+/* UNSCOPED and !important, so it paints the flag chip of EVERY phone field in the
+   app (MobileField included). The literal #F2F2F2 therefore left a white chip in
+   dark mode that no dark.css rule could outrank — the token themes it instead
+   (light #f1f5f9, dark #2e3442). Keep the !important: the vendor's
+   `.iti__selected-country { background: none }` ships in a chunk whose load order
+   relative to this one is not guaranteed. */
+.iti__selected-country {
+  padding: 5px !important;
+  background-color: var(--c-hover) !important;
+  outline: none !important;
+  border-radius: 5% !important;
+}
+
+.iti__selected-country-primary:hover {
+  background-color: var(--c-hover) !important;
+}
+
+/* the list spans the whole field (left:0 from the vendor sheet, right:0 here) at the form's 13px text, instead of a fixed 270-355px box in the vendor's 16px with full-size flags */
+.iti--inline-country-selector .iti__country-selector {
+  --iti-flag-width: 16px;
+  right: 0;
+  max-width: none !important;
+  min-width: 0 !important;
+  font-size: 13px;
+}
+
+.iti--inline-country-selector .iti__country {
+  padding-block: 6px;
+}
+
+.iti .iti__selected-dial-code {
+  margin-right: 4px;
+}
+
+/* the dial code inherited the page's 16px while the number beside it is 13px, so "+91" read as a heading next to the placeholder; match the input's text size */
+.telephone-input .iti__selected-dial-code {
+  font-size: 13px;
+  line-height: 19.5px;
+}
+
+/* keep the vertical rhythm but preserve the plugin's 30px start / 28px end
+   padding — those clear its own search icon and clear button. The previous
+   blanket `padding: 12px 9px` overrode them, so the placeholder sat on top of
+   the magnifier. Logical props so RTL works without the plugin's [dir] rule. */
+.iti__search-input {
+  font-size: 13px;
+  padding-block: 12px 6px !important;
+  padding-inline: 30px 28px !important;
+}
+
+.iti__arrow {
+  margin-right: 5px !important;
+}
+
+.bot-builder .iti--inline-country-selector .iti__country-selector {
+  bottom: 100% !important;
+}
+</style>

@@ -4,15 +4,12 @@ namespace App\Http\Controllers\User;
 
 use App\Comment;
 use App\ExportDetail;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Requests\User\ClientRequest;
 use App\Jobs\AddUserToExternalService;
 use App\Jobs\ReportExport;
 use App\Model\Common\Bussiness;
 use App\Model\Common\Country;
-use App\Model\Common\Setting;
 use App\Model\Common\State;
-use App\Model\Common\TemplateType;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\CreditTransaction;
 use App\Model\Order\Invoice;
@@ -26,6 +23,7 @@ use App\Model\User\AccountActivate;
 use App\ReportColumn;
 use App\Services\Helpdesk\HelpdeskActor;
 use App\Services\Helpdesk\HelpdeskScopes;
+use App\Services\Notifier;
 use App\Services\Organization\DomainNormalizer;
 use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\UnappliedPaymentService;
@@ -39,9 +37,11 @@ use Exception;
 use Hash;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Password;
 use Log;
 use Logger;
 use RecursiveDirectoryIterator;
@@ -74,8 +74,6 @@ class ClientController extends AdvanceSearchController
 
     public function __construct()
     {
-        $this->middleware('auth');
-        $this->middleware('admin');
         $user = new User;
         $this->user = $user;
 
@@ -84,39 +82,6 @@ class ClientController extends AdvanceSearchController
 
         $product = new Product;
         $this->product = $product;
-    }
-
-    public function sendWelcomeMail(User $user, string $password): void
-    {
-        // Retrieve necessary data
-        $contact = getContactData();
-        $settings = Setting::find(1);
-        $template = TemplateType::getSelectedTemplate('registration_mail');
-
-        // Check if settings or template is missing
-        if (! $settings || ! $template) {
-            return;
-        }
-
-        // Prepare dynamic data for email template
-        $replace = [
-            'name' => $user->first_name.' '.$user->last_name,
-            'username' => $user->email,
-            'password' => e($password), // template is raw HTML; symbols like '<' would hide the rest
-            'website_url' => url('/'),
-            'contact' => $contact['contact'] ?? '',
-            'logo' => $contact['logo'] ?? '',
-            'company_email' => $settings->company_email,
-            'reply_email' => $settings->company_email,
-        ];
-
-        // Get template type name
-
-        $type = $template->type ? TemplateType::find($template->type)->name : ''; // @phpstan-ignore property.notFound
-
-        // Send the email
-        $mail = new PhpMailController;
-        $mail->SendEmail($settings->email, $user->email, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
     }
 
     public function exportUsers(Request $request): JsonResponse
@@ -143,7 +108,7 @@ class ClientController extends AdvanceSearchController
                 ->onQueue('reports');
 
             return successResponse(__('message.system_generating_report'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             Logger::exception($exception);
@@ -174,7 +139,7 @@ class ClientController extends AdvanceSearchController
             }
 
             return response()->download($zipFilePath, $zipFileName)->deleteFileAfterSend(shouldDelete: true);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             Log::error('Report Export Failure'.$exception->getMessage());
@@ -337,7 +302,7 @@ class ClientController extends AdvanceSearchController
         $users->getCollection()->transform(function ($user) use ($organizations, $withOrganizations) {
             if ($user->country) {
                 $name = getCountryByCode($user->country) ?? $user->country;
-                $user->setRawAttributes(array_merge($user->getAttributes(), ['country' => $name]), true);
+                $user->setRawAttributes(array_merge($user->getAttributes(), ['country' => $name]), sync: true);
             }
             if ($withOrganizations) {
                 $user->setAttribute('organizations', $organizations[(int) $user->id] ?? []);
@@ -405,7 +370,21 @@ class ClientController extends AdvanceSearchController
             ]));
         }
 
-        User::whereIn('id', $ids)->get()->each->delete();
+        // A deleted customer must not keep being charged: close each order's auto-renewal first.
+        Order::whereIn('client', $ids)->get()->each(function (Order $order): void {
+            try {
+                resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->closeForOrder($order); // the deletion sends its own email
+            } catch (\Throwable $throwable) {
+                \Logger::exception($throwable);
+            }
+        });
+
+        User::whereIn('id', $ids)->get()->each(function (User $user): void {
+            $user->delete();
+            if ($user->role === 'user') {
+                Notifier::send('account_deleted', $user);
+            }
+        });
 
         return successResponse(__('message.user-suspend-successfully'));
     }
@@ -425,7 +404,7 @@ class ClientController extends AdvanceSearchController
                 'user_name', 'first_name', 'last_name', 'email', 'company',
                 'bussiness', 'role', 'position', 'mobile_country_iso',
                 'company_type', 'company_size', 'address', 'town', 'state',
-                'zip', 'timezone_id', 'mobile', 'skype', 'manager', 'account_manager',
+                'zip', 'timezone_id', 'mobile', 'skype', 'microsoft_teams_id', 'manager', 'account_manager',
             ]);
 
             // A Helpdesk connection (scoped token) creates clients only (ClientRequest refuses
@@ -440,7 +419,7 @@ class ClientController extends AdvanceSearchController
                 'mobile_verified' => $trusted && $request->boolean('mobile_verified'),
                 'country' => strtoupper((string) $request->input('country')),
                 'mobile_code' => $mobile_code,
-                'ip' => $location['ip'] ?? null,
+                'ip' => $location['ip'],
             ]);
             if (! $trusted) {
                 $userData['role'] = 'user';
@@ -451,15 +430,16 @@ class ClientController extends AdvanceSearchController
             $user = (new User)->forceFill($userData);
             $user->save();
 
-            if (emailSendingStatus()) {
-                $this->sendWelcomeMail($user, $plainPassword);
-            }
+            // A link to choose their own password: the random one is never sent or shown.
+            Notifier::send('account_created_by_admin', $user, [
+                'url' => route('password.reset', ['token' => Password::broker()->createToken($user), 'email' => $user->email]),
+            ]);
 
             dispatch(new AddUserToExternalService($user));
 
             return successResponse(__('message.user-create-successfully'), $user);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -543,8 +523,10 @@ class ClientController extends AdvanceSearchController
             'mobile_code' => $user->mobile_code ?? '',
             'mobile_country_iso' => $user->mobile_country_iso ?? '',
             'skype' => $user->skype ?? '',
+            'microsoft_teams_id' => $user->microsoft_teams_id ?? '',
             'manager' => $managerObj,
             'account_manager' => $accountManagerObj,
+            'signup_source' => $user->signup_source ? ['name' => $user->referrer] + $user->signup_source : null,
         ]);
     }
 
@@ -563,12 +545,13 @@ class ClientController extends AdvanceSearchController
                 'first_name', 'last_name', 'user_name', 'company', 'zip', 'state', 'town',
                 'mobile', 'mobile_country_iso', 'email', 'address', 'timezone_id',
                 'mobile_code', 'bussiness', 'company_type', 'company_size',
-                'mobile_verified', 'email_verified', 'skype',
+                'mobile_verified', 'email_verified', 'skype', 'microsoft_teams_id',
             ]));
 
             if ($request->filled('country')) {
                 $user->country = strtoupper((string) $request->input('country'));
             }
+
             $user->role = $request->input('role');
             $user->position = $request->input('position');
             $user->manager = $request->input('manager');
@@ -578,7 +561,7 @@ class ClientController extends AdvanceSearchController
 
             return successResponse(__('message.updated-successfully'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -606,7 +589,7 @@ class ClientController extends AdvanceSearchController
                 // Summed across every currency the client holds credit in, to
                 // match the tiles beside it (which also total mixed-currency
                 // invoices). The Credits tab shows the honest per-currency split.
-                'credit_balance' => app(CreditBalanceService::class)->balance($id),
+                'credit_balance' => resolve(CreditBalanceService::class)->balance($id),
                 'credit_balances' => UserCreditBalance::where('user_id', $id)
                     ->orderBy('currency')
                     ->get()
@@ -614,15 +597,15 @@ class ClientController extends AdvanceSearchController
                     ->values(),
                 // Kept apart from credit on purpose: this is the client's own
                 // money waiting to be allocated, not something we granted them.
-                'unapplied_balance' => app(UnappliedPaymentService::class)->balance($id),
-                'unapplied_balances' => app(UnappliedPaymentService::class)->balances($id),
+                'unapplied_balance' => resolve(UnappliedPaymentService::class)->balance($id),
+                'unapplied_balances' => resolve(UnappliedPaymentService::class)->balances($id),
                 'invoice_count' => $invoices->count(),
                 'payment_count' => Payment::where('user_id', $id)->count(),
                 'order_count' => Order::where('client', $id)->count(),
                 'credit_count' => CreditTransaction::where('user_id', $id)->count(),
             ]);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -644,9 +627,11 @@ class ClientController extends AdvanceSearchController
 
             $invoices = Invoice::where('user_id', $id)
                 ->withCount('orderRelation')
+                ->with(['orders' => fn ($q) => $q->select('orders.id', 'orders.number')])
                 ->when($searchQuery, function ($query, $search): void {
                     $query->where(function ($q) use ($search): void {
                         $q->where('number', 'like', likePattern($search))
+                            ->orWhereHas('orders', fn ($o) => $o->where('orders.number', 'like', likePattern($search)))
                             ->orWhere('status', 'like', likePattern($search))
                             ->orWhere('currency', 'like', likePattern($search));
                     });
@@ -658,6 +643,7 @@ class ClientController extends AdvanceSearchController
                 return [
                     'id' => $invoice->id,
                     'number' => $invoice->number,
+                    'orders' => $invoice->orders->map(fn ($order): array => ['id' => $order->id, 'number' => $order->number])->values(),
                     'date' => $invoice->date,
                     'grand_total' => $invoice->grand_total,
                     'paid' => $invoice->paidTotal(),
@@ -673,7 +659,7 @@ class ClientController extends AdvanceSearchController
 
             return successResponse('', $invoices);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -722,7 +708,7 @@ class ClientController extends AdvanceSearchController
 
             return successResponse('', $transactions);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -787,7 +773,7 @@ class ClientController extends AdvanceSearchController
 
             return successResponse('', $payments);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -811,7 +797,7 @@ class ClientController extends AdvanceSearchController
 
             return successResponse('', $comments);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -859,7 +845,7 @@ class ClientController extends AdvanceSearchController
                 'author' => HelpdeskActor::noteAuthor(trim(auth()->user() instanceof User ? auth()->user()->first_name.' '.auth()->user()->last_name : ''), $comment->meta),
             ]);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -876,10 +862,10 @@ class ClientController extends AdvanceSearchController
             $comment->save();
 
             return successResponse(__('message.updated-successfully'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -891,10 +877,10 @@ class ClientController extends AdvanceSearchController
             Comment::where('id', $commentId)->where('user_id', $id)->firstOrFail()->delete();
 
             return successResponse(__('message.deleted-successfully'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }

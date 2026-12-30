@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Sentry\Monolog;
 
-use Monolog\Handler\AbstractHandler;
+use Monolog\Handler\AbstractProcessingHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
@@ -15,8 +15,11 @@ use Sentry\State\Scope;
 /**
  * This Monolog handler will collect monolog events and send them to sentry.
  */
-class ExceptionToSentryIssueHandler extends AbstractHandler
+class ExceptionToSentryIssueHandler extends AbstractProcessingHandler
 {
+    use CompatibilityProcessingHandlerTrait;
+    use SentryContextFlagTrait;
+
     /**
      * @var HubInterface
      */
@@ -37,11 +40,24 @@ class ExceptionToSentryIssueHandler extends AbstractHandler
      */
     public function handle($record): bool
     {
-        $exception = $this->getExceptionFromRecord($record);
-
         /** @phpstan-ignore-next-line */
-        if ($exception === null || !$this->isHandling($record)) {
+        if (!$this->isHandling($record) || self::isSentryIssueDisabled($record) || $this->getExceptionFromRecord($record) === null) {
             return false;
+        }
+
+        /** @phpstan-ignore argument.type */
+        return parent::handle($record);
+    }
+
+    /**
+     * @param array<string, mixed>|LogRecord $record
+     */
+    protected function doWrite($record): void
+    {
+        // A processor may have removed the exception from the context
+        $exception = $this->getExceptionFromRecord($record);
+        if ($exception === null) {
+            return;
         }
 
         $this->hub->withScope(function (Scope $scope) use ($record, $exception): void {
@@ -63,8 +79,6 @@ class ExceptionToSentryIssueHandler extends AbstractHandler
 
             $this->hub->captureException($exception);
         });
-
-        return $this->bubble === false;
     }
 
     /**

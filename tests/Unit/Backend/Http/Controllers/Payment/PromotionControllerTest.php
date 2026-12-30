@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Payment;
 
+use App\Http\Controllers\Payment\PromotionController;
+use App\Http\Middleware\Install;
+use App\Model\Order\Invoice;
+use App\Model\Payment\PromoProductRelation;
 use App\Model\Payment\Promotion;
 use App\Model\Payment\PromotionType;
 use App\Model\Product\Product;
+use App\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\DBTestCase;
 
@@ -17,7 +22,7 @@ class PromotionControllerTest extends DBTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\App\Http\Middleware\Install::class);
+        $this->withoutMiddleware(Install::class);
     }
 
     private function validPromoPayload(string $suffix = ''): array
@@ -101,6 +106,7 @@ class PromotionControllerTest extends DBTestCase
         $response = $this->postJson('/promotionCreate', []);
 
         $response->assertStatus(412);
+
         $errors = $response->json('message');
 
         foreach (['code', 'type', 'applied', 'uses', 'start', 'expiry', 'value'] as $field) {
@@ -179,7 +185,7 @@ class PromotionControllerTest extends DBTestCase
         foreach (['Zzz Coupon Product', 'Aaa Coupon Product'] as $i => $name) {
             $product = Product::factory()->create(['name' => $name]);
             $promo = Promotion::create(['code' => 'SORTPROD'.$i, 'type' => $type->id, 'value' => '5', 'uses' => 1, 'start' => '2025-01-01', 'expiry' => '2025-12-31']);
-            \App\Model\Payment\PromoProductRelation::create(['promotion_id' => $promo->id, 'product_id' => $product->id]);
+            PromoProductRelation::create(['promotion_id' => $promo->id, 'product_id' => $product->id]);
         }
 
         $names = collect($this->getJson('/promotions?search-query=SORTPROD&sort-field=products&sort-order=asc')->json('data.data'))
@@ -216,6 +222,21 @@ class PromotionControllerTest extends DBTestCase
         $response->assertJson(['success' => true]);
     }
 
+    public function test_a_fixed_amount_coupon_needs_a_currency_and_keeps_it(): void
+    {
+        $this->getLoggedInUser('admin');
+        $fixed = ['type' => 2, 'value' => 5] + $this->validPromoPayload();
+
+        $this->postJson('/promotionCreate', $fixed)->assertStatus(412)->assertJsonValidationErrors(['currency'], 'message');
+
+        $this->postJson('/promotionCreate', $fixed + ['currency' => 'USD'])->assertOk();
+        $this->assertSame('USD', Promotion::where('code', $fixed['code'])->value('currency'));
+
+        $percent = $this->validPromoPayload();                  // percentage: no currency, even if one is sent
+        $this->postJson('/promotionCreate', $percent + ['currency' => 'USD'])->assertOk();
+        $this->assertNull(Promotion::where('code', $percent['code'])->value('currency'));
+    }
+
     public function test_update_promotion_code_updates_promotion(): void
     {
         // Covers lines 212-244: updatePromotionCode
@@ -242,7 +263,7 @@ class PromotionControllerTest extends DBTestCase
 
     public function test_check_number_of_uses_enforces_single_use_and_multi_use_limits(): void
     {
-        $controller = resolve(\App\Http\Controllers\Payment\PromotionController::class);
+        $controller = resolve(PromotionController::class);
         $type = PromotionType::first() ?? PromotionType::create(['name' => 'Percent']);
 
         // Single-use coupon
@@ -260,8 +281,8 @@ class PromotionControllerTest extends DBTestCase
         $this->assertSame('success', $controller->checkNumberOfUses($codeSingle));
 
         // An unpaid invoice with this code is only a reservation — the coupon is still usable
-        $client = \App\User::factory()->create(['role' => 'user']);
-        $invoice = \App\Model\Order\Invoice::factory()->create([
+        $client = User::factory()->create(['role' => 'user']);
+        $invoice = Invoice::factory()->create([
             'user_id' => $client->id,
             'coupon_code' => $codeSingle,
             'grand_total' => 50.0,
@@ -276,7 +297,7 @@ class PromotionControllerTest extends DBTestCase
 
     public function test_check_expiry_validates_dates_accurately(): void
     {
-        $controller = resolve(\App\Http\Controllers\Payment\PromotionController::class);
+        $controller = resolve(PromotionController::class);
         $type = PromotionType::first() ?? PromotionType::create(['name' => 'Percent']);
 
         $codeActive = 'ACTIVE'.uniqid();
@@ -302,5 +323,25 @@ class PromotionControllerTest extends DBTestCase
         ]);
 
         $this->assertNotSame('success', $controller->checkExpiry($codeExpired));
+    }
+
+    public function test_the_list_filters_by_type_product_and_status(): void
+    {
+        $this->getLoggedInUser('admin');
+        $product = Product::factory()->create();
+        $make = function (string $code, mixed $start, mixed $expiry, int $type = 1) use ($product): void {
+            $promotion = Promotion::create(['code' => $code, 'type' => $type, 'uses' => 5, 'value' => 10, 'start' => $start, 'expiry' => $expiry]);
+            PromoProductRelation::create(['promotion_id' => $promotion->id, 'product_id' => $product->id]);
+        };
+        $make('ZQ-OPEN', now()->subDay(), now()->addDay());
+        $make('ZQ-NODATES', null, null, 2);
+        $make('ZQ-SOON', now()->addDay(), now()->addWeek());
+        $make('ZQ-OVER', now()->subWeek(), now()->subDay());
+        $rows = fn (string $query) => collect($this->getJson("/promotions?product_id={$product->id}&sort-field=code&sort-order=asc&{$query}")->assertOk()->json('data.data'))->pluck('state', 'code')->all();
+
+        $this->assertSame(['ZQ-NODATES' => 'active', 'ZQ-OPEN' => 'active'], $rows('state=active'));
+        $this->assertSame(['ZQ-SOON' => 'upcoming'], $rows('state=upcoming'));
+        $this->assertSame(['ZQ-OVER' => 'expired'], $rows('state=expired'));
+        $this->assertSame(['ZQ-NODATES' => 'active'], $rows('type=2'));
     }
 }

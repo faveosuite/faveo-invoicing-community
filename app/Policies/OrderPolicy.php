@@ -3,13 +3,12 @@
 namespace App\Policies;
 
 use App\Enums\OrderAbility;
-use App\Http\Controllers\License\LicensePermissionsController;
 use App\Model\Common\Setting;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
-use App\Services\Payment\AutoRenewalActivationService;
+use App\Services\EntitlementService;
 use App\User;
 use Illuminate\Auth\Access\Response;
 
@@ -23,6 +22,22 @@ class OrderPolicy
 {
     /** Refusal code on adminRenew: the order is renewable, just not right now — show the reason. */
     public const RENEW_BLOCKED = 'renew_blocked';
+
+    /**
+     * Billing actions on an order's subscription (auto-renew, cancel/undo, renew now, billing view):
+     * the order's customer (or an admin), on a live order whose subscription the billing engine runs.
+     */
+    public function manageBilling(User $user, Order $order): Response
+    {
+        if ($user->role !== 'admin' && (int) $order->client !== (int) $user->id) {
+            return Response::denyWithStatus(403, __('message.unauthorized_action'));
+        }
+        if ($order->order_status === 'Terminated' || Subscription::where('order_id', $order->id)->value('current_period_end') === null) {
+            return Response::denyWithStatus(422, __('message.billing_not_renewable'));
+        }
+
+        return Response::allow();
+    }
 
     public function renew(User $user, Order $order): Response
     {
@@ -59,34 +74,21 @@ class OrderPolicy
         return $reason === null ? Response::allow() : Response::deny($reason, self::RENEW_BLOCKED);
     }
 
-    /** Turn on auto-renewal: the renew rule, with a gateway this customer is actually offered. */
-    public function enableAutoRenew(User $user, Order $order, string $gateway): Response
-    {
-        $renew = $this->renew($user, $order);
-        if ($renew->denied()) {
-            return $renew;
-        }
-
-        return in_array($gateway, AutoRenewalActivationService::gatewaysFor((string) $user->country), true)
-            ? Response::allow()
-            : Response::deny(__('message.no_permission_for_action'));
-    }
-
     /** Downloads for the order as a whole; which releases fall inside them is {@see downloadVersion}. */
     public function download(User $user, Order $order): Response
     {
-        $permissions = LicensePermissionsController::permissionsFor($order->productRelation);
+        $product = $order->productRelation;
 
         return match (true) {
             ! $this->owns($user, $order) && $user->role !== 'admin' => Response::denyWithStatus(403, __('message.no_permission_for_action')),
             $this->isTerminated($order) => Response::deny(__('message.no_permission_for_action')),
             // Cloud is hosted for the client; the self-hosted build is never theirs to download,
-            // whatever the product's download permission says.
+            // whatever the product's Downloadable setting says.
             $this->isCloud($order) => Response::deny(__('message.no_permission_for_action')),
-            ($permissions['downloadPermission'] ?? 0) != 1 => Response::deny(__('message.no_permission_for_action')),
+            ! $product?->downloadable => Response::deny(__('message.no_permission_for_action')),
             ! $order->subscription instanceof Subscription => Response::deny(__('message.no_order_exists_invoice')),
             // "Keep old downloads" off: everything stops once the updates period is over.
-            $this->updatesEnded($order) && ! ($permissions['allowDownloadTillExpiry'] ?? 0) => Response::deny(__('message.renew_subscription_download')),
+            $this->updatesEnded($order) && ! $product->keep_old_downloads => Response::deny(__('message.renew_subscription_download')),
             default => Response::allow(),
         };
     }
@@ -114,7 +116,7 @@ class OrderPolicy
         }
 
         // A plugin isn't a standalone app — it goes on top of an install, so there's nothing to deploy.
-        if (strcasecmp(trim((string) $order->productRelation?->licenseType?->name), 'plugin') === 0) {
+        if ($order->productRelation?->product_type === 'addon') {
             return Response::deny(__('message.no_permission_for_action'));
         }
 
@@ -134,7 +136,8 @@ class OrderPolicy
 
     /**
      * Reissue the license (frees it for a new domain/server). Never for cloud — the license is
-     * bound to the cloud instance, so moving it would cut the instance off. Otherwise admins
+     * bound to the cloud instance, so moving it would cut the instance off — nor for a service
+     * order, which has no license to free. Otherwise admins
      * may for any order; a customer only for their own live order.
      */
     public function reissue(User $user, Order $order): Response
@@ -143,14 +146,14 @@ class OrderPolicy
 
         return match (true) {
             ! $admin && ! $this->owns($user, $order) => Response::denyWithStatus(403, __('message.reissue_license_invalid_modification_data')),
-            $this->isCloud($order), ! $admin && $this->isTerminated($order) => Response::deny(__('message.no_permission_for_action')),
+            $order->kind() !== 'self_hosted', ! $admin && $this->isTerminated($order) => Response::deny(__('message.no_permission_for_action')),
             default => Response::allow(),
         };
     }
 
     /**
-     * The offline license file — download, server binding, add-on files. Only for self-hosted
-     * orders set to file mode; the owner (not once terminated) or an admin acting for them.
+     * The offline license file — download, server binding, add-on files. Only for licensed
+     * self-hosted orders set to file mode; the owner (not once terminated) or an admin acting for them.
      */
     public function useLicenseFile(User $user, Order $order): Response
     {
@@ -158,7 +161,7 @@ class OrderPolicy
 
         return match (true) {
             ! $admin && ! $this->owns($user, $order) => Response::denyWithStatus(403, __('message.access_denied')),
-            $order->license_mode !== 'File', $this->isCloud($order) => Response::deny(__('message.no_permission_for_action')),
+            $order->license_mode !== 'File', $order->kind() !== 'self_hosted' => Response::deny(__('message.no_permission_for_action')),
             ! $admin && $this->isTerminated($order) => Response::deny(__('message.no_permission_for_action')),
             default => Response::allow(),
         };
@@ -179,7 +182,7 @@ class OrderPolicy
     /** Switch to another plan — only one the client's plan list offers ({@see Plan::cloudPlanChangeOptions}). */
     public function changeCloudPlan(User $user, Order $order, int $planId): Response
     {
-        $base = $this->changeCloudAgents($user, $order);
+        $base = $this->changeCloud($user, $order);
         if ($base->denied()) {
             return $base;
         }
@@ -191,7 +194,8 @@ class OrderPolicy
             : Response::deny(__('message.no_permission_for_action'));
     }
 
-    public function changeCloudAgents(User $user, Order $order): Response
+    /** A live cloud order with no unpaid change invoice — one change at a time. */
+    public function changeCloud(User $user, Order $order): Response
     {
         $base = $this->manageCloud($user, $order);
         if ($base->denied()) {
@@ -199,10 +203,16 @@ class OrderPolicy
         }
 
         $pending = $order->pendingCloudChangeInvoice();
+        if ($pending !== null) {
+            return Response::deny(__('message.order_change_invoice_pending', ['number' => $pending]));
+        }
 
-        return $pending === null
+        // An unpaid renewal paid after the change would land on the replaced order.
+        $unpaid = $order->latestUnpaidInvoice();
+
+        return $unpaid === null
             ? Response::allow()
-            : Response::deny(__('message.order_change_invoice_pending', ['number' => $pending]));
+            : Response::deny(__('message.order_renewal_invoice_pending', ['number' => $unpaid->number]));
     }
 
     private function owns(User $user, Order $order): bool
@@ -220,12 +230,20 @@ class OrderPolicy
         return strcasecmp((string) $order->order_status, 'Terminated') === 0;
     }
 
-    /** The updates end date, or null when updates never end. */
+    /** @var \WeakMap<Order, string|null>|null downloads end per loaded order: a release list checks the same order once per row */
+    private static ?\WeakMap $updatesEnds = null;
+
+    /** When downloads stop (the end of the date the product limits them by), or null for no limit or while in the auto-renewal grace. */
     private function updatesEnd(Order $order): ?string
     {
-        $end = (string) $order->subscription?->update_ends_at;
+        self::$updatesEnds ??= new \WeakMap;
+        if (! self::$updatesEnds->offsetExists($order)) {
+            self::$updatesEnds[$order] = resolve(EntitlementService::class)->downloadsEndAt($order)?->toDateTimeString();
+        }
+        $end = self::$updatesEnds[$order];
 
-        return $end !== '' && $end !== '0000-00-00 00:00:00' ? $end : null;
+        // Past the date but the auto-renewal charge is on its way: same rule as the other download paths.
+        return $end !== null && strtotime($end) < time() && $order->subscription?->inAutoRenewalGrace() ? null : $end;
     }
 
     private function updatesEnded(Order $order): bool

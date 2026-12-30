@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'default' => '默认',
     'cloud-instance-created' => '云实例已创建',
@@ -97,7 +99,6 @@ return [
     'confirm_old_email' => '确认旧邮箱',
     'confirm_mobile_number_change' => '确认更改手机号',
     'logs:delete' => '删除系统日志',
-    'cloud:send-instance-emails' => '发送云实例邮件',
     'activity-logs:cleanup' => '清理活动日志',
     'app:crack-callback-cleanup' => '清理破解回调',
     'app:crack-reports-cleanup' => '清理破解报告',

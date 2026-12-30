@@ -8,6 +8,8 @@ use Illuminate\Queue\ListenerOptions;
 use Illuminate\Support\Stringable;
 use Symfony\Component\Console\Attribute\AsCommand;
 
+use function sprintf;
+
 #[AsCommand(name: 'queue:listen')]
 class ListenCommand extends Command
 {
@@ -45,8 +47,6 @@ class ListenCommand extends Command
 
     /**
      * Create a new queue listen command.
-     *
-     * @param  \Illuminate\Queue\Listener  $listener
      */
     public function __construct(Listener $listener)
     {
@@ -109,21 +109,20 @@ class ListenCommand extends Command
             memory: $this->option('memory'),
             timeout: $this->option('timeout'),
             sleep: $this->option('sleep'),
-            rest: $this->option('rest'),
             maxTries: $this->option('tries'),
-            force: $this->option('force')
+            force: $this->option('force'),
+            rest: $this->option('rest')
         );
     }
 
     /**
      * Set the options on the queue listener.
      *
-     * @param  \Illuminate\Queue\Listener  $listener
      * @return void
      */
     protected function setOutputHandler(Listener $listener)
     {
-        $listener->setOutputHandler(function ($type, $line) {
+        $listener->setOutputHandler(function ($type, $line): void {
             $this->output->write($line);
         });
     }

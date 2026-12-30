@@ -55,6 +55,10 @@ class GuestCart
                 if (! $quantityLocked) {
                     $cart['items'][$id]['quantity'] += (int) ($data['quantity'] ?? 1);
                 }
+                if (filled($data['domain'] ?? null)) {
+                    $cart['items'][$id]['domain'] = $data['domain'];
+                }
+
                 $this->write($cart);
 
                 return;
@@ -67,7 +71,6 @@ class GuestCart
             'product_id' => (int) $data['product_id'],
             'plan_id' => $planId,
             'quantity' => $quantityLocked ? 1 : (int) ($data['quantity'] ?? 1),
-            'agents' => (int) ($data['agents'] ?? 1),
             'domain' => $data['domain'] ?? null,
             'billing_cycle' => $data['billing_cycle'] ?? 'monthly',
         ];
@@ -90,12 +93,12 @@ class GuestCart
             $cart['items'][$id]['quantity'] = (int) $data['quantity'];
         }
 
-        if (isset($data['agents'])) {
-            $cart['items'][$id]['agents'] = (int) $data['agents'];
-        }
-
         if (array_key_exists('domain', $data)) {
             $cart['items'][$id]['domain'] = $data['domain'];
+        }
+
+        if (isset($data['plan_id'])) {
+            $cart['items'][$id]['plan_id'] = (int) $data['plan_id'];
         }
 
         $this->write($cart);
@@ -111,6 +114,12 @@ class GuestCart
     public function clear(): void
     {
         Session::forget(self::KEY);
+    }
+
+    /** The guest cart's currency; $fallback until something is added. */
+    public function currency(string $fallback): string
+    {
+        return $this->read()['currency'] ?? $fallback;
     }
 
     /** @return array<int, array<string, mixed>> raw item rows (for merge-on-login) */
@@ -158,6 +167,7 @@ class GuestCart
         // Same rule as the DB cart: a line that would be charged 0 leaves the cart.
         $unavailable = $items->reject(fn (CartItem $item): bool => $item->isAvailable($currency));
         $unavailable->each(fn (CartItem $item) => $this->remove((int) $item->id));
+
         $cart->itemsRemoved = $unavailable->isNotEmpty();
 
         $cart->setRelation('items', $items->filter(fn (CartItem $item): bool => $item->isAvailable($currency))->values());

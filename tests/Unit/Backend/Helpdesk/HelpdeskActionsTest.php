@@ -9,16 +9,14 @@ use App\Jobs\SendEmail;
 use App\Model\Common\Setting;
 use App\Model\Helpdesk\IdempotencyKey;
 use App\Model\Helpdesk\InvoicePaymentLink;
-use App\Model\License\LicensePermission;
-use App\Model\License\LicenseType;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Organization\Organization;
 use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
+use App\Services\EntitlementService;
 use App\Services\Helpdesk\HelpdeskScopes;
-use App\Services\Payment\AutoRenewalActivationService;
 use App\User;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -266,7 +264,7 @@ class HelpdeskActionsTest extends DBTestCase
         $sub = Subscription::factory()->create(['user_id' => $this->client->id, 'is_deleted' => 0]);
         Order::whereKey($sub->order_id)->update(['client' => $this->client->id, 'order_status' => 'executed']);
         PlanPrice::where('plan_id', $sub->plan_id)->delete();
-        PlanPrice::factory()->create(['plan_id' => $sub->plan_id, 'currency' => 'USD', 'renew_price' => 50, 'no_of_agents' => 0]);
+        PlanPrice::factory()->create(['plan_id' => $sub->plan_id, 'currency' => 'USD', 'renew_price' => 50]);
 
         return [Order::findOrFail($sub->order_id), $sub];
     }
@@ -307,17 +305,10 @@ class HelpdeskActionsTest extends DBTestCase
 
     // ── Cancel subscription ────────────────────────────────────────────────────
 
-    public function test_cancel_at_end_of_term_stops_renewal_at_the_gateway(): void
+    public function test_cancel_at_end_of_term_turns_auto_renewal_off(): void
     {
         [$order, $sub] = $this->renewableOrder();
-        Subscription::whereKey($sub->id)->update(['is_subscribed' => 1, 'autoRenew_status' => 3, 'subscribe_id' => 'sub_test_1']);
-
-        $autoRenewal = Mockery::mock(AutoRenewalActivationService::class);
-        $autoRenewal->shouldReceive('deactivate')->once()->withArgs(fn (Subscription $s, bool $cancelAtGateway): bool => $s->id === $sub->id && $cancelAtGateway)
-            ->andReturnUsing(function (Subscription $s): void {
-                Subscription::whereKey($s->id)->update(['is_subscribed' => 0, 'autoRenew_status' => 0]);
-            });
-        $this->app->instance(AutoRenewalActivationService::class, $autoRenewal);
+        Subscription::whereKey($sub->id)->update(['collection' => 'auto']);
 
         $this->action("/v3/helpdesk/orders/{$order->id}/cancel-subscription", ['when' => 'end_of_term', 'reason' => 'moved_to_cloud'])
             ->assertOk()
@@ -325,6 +316,7 @@ class HelpdeskActionsTest extends DBTestCase
             ->assertJsonPath('data.access_until', \Illuminate\Support\Carbon::parse($sub->ends_at)->toJSON());
 
         $this->assertStringContainsString('moved_to_cloud', (string) Comment::where('user_id', $this->client->id)->latest('id')->value('description'));
+        $this->assertSame('manual', $sub->fresh()?->collection);
         $this->action("/v3/helpdesk/orders/{$order->id}/cancel-subscription", ['when' => 'end_of_term'])
             ->assertStatus(422)->assertJsonPath('code', 'already_cancelled');
     }
@@ -339,6 +331,7 @@ class HelpdeskActionsTest extends DBTestCase
         config(['helpdesk.allow_immediate_cancel' => true]);
         $this->action("/v3/helpdesk/orders/{$order->id}/cancel-subscription", ['when' => 'now'])->assertOk();
         $this->assertTrue(\Illuminate\Support\Carbon::parse(Subscription::where('order_id', $order->id)->value('ends_at'))->lte(now()));
+        $this->assertSame('cancelled', DB::table('subscriptions')->where('order_id', $order->id)->value('billing_status'));
     }
 
     public function test_cancel_validates_when(): void
@@ -351,35 +344,36 @@ class HelpdeskActionsTest extends DBTestCase
     // ── Extend ─────────────────────────────────────────────────────────────────
 
     /**
-     * @param  list<string>  $permissions
+     * @param  list<string>  $features  date features the order has, besides the subscription end
+     * @return array{0: Order, 1: Subscription}
      */
-    private function licensedOrder(array $permissions): array
+    private function orderWithDates(array $features = []): array
     {
-        $type = LicenseType::factory()->create();
-        foreach ($permissions as $name) {
-            $type->permissions()->attach(LicensePermission::firstOrCreate(['permissions' => $name])->id);
-        }
-        $product = Product::factory()->create(['type' => $type->id]);
+        $product = Product::factory()->create();
         $order = Order::factory()->create(['product' => $product->id, 'client' => $this->client->id, 'order_status' => 'executed']);
         $sub = Subscription::factory()->create(['order_id' => $order->id, 'product_id' => $product->id, 'user_id' => $this->client->id, 'is_deleted' => 0]);
+        foreach ($features as $code) {
+            resolve(EntitlementService::class)->setDate($sub, $code, now()->addDays(20)->toDateString());
+        }
 
         return [$order, $sub];
     }
 
-    public function test_extend_pushes_permitted_dates_out(): void
+    public function test_extend_pushes_the_chosen_dates_out(): void
     {
-        [$order, $sub] = $this->licensedOrder(['Generate License Expiry Date', 'Generate Updates Expiry Date']);
+        [$order, $sub] = $this->orderWithDates(['updates']);
         $ends = \Illuminate\Support\Carbon::parse($sub->ends_at);
 
         $this->action("/v3/helpdesk/orders/{$order->id}/extend", ['days' => 14, 'fields' => ['ends_at', 'update_ends_at']])
             ->assertOk()->assertJsonPath('data.days', 14);
 
         $this->assertSame($ends->copy()->addDays(14)->toDateString(), \Illuminate\Support\Carbon::parse($sub->fresh()?->ends_at)->toDateString());
+        $this->assertSame(now()->addDays(34)->toDateString(), $sub->fresh()?->featureEnd('updates')?->toDateString());
     }
 
     public function test_empty_optional_action_fields_count_as_not_sent(): void
     {
-        [$order] = $this->licensedOrder(['Generate License Expiry Date', 'Generate Updates Expiry Date']);
+        [$order] = $this->orderWithDates(['updates']);
 
         // "fields": "" is the same as leaving fields out (every date), never a server error.
         $omitted = $this->action("/v3/helpdesk/orders/{$order->id}/extend", ['days' => 3]);
@@ -389,9 +383,9 @@ class HelpdeskActionsTest extends DBTestCase
         $this->assertSame($omitted->json('code'), $empty->json('code'));
     }
 
-    public function test_extend_refuses_dates_the_licence_type_does_not_allow_and_large_values(): void
+    public function test_extend_refuses_dates_the_order_does_not_have_and_large_values(): void
     {
-        [$order, $sub] = $this->licensedOrder(['Generate License Expiry Date']);
+        [$order, $sub] = $this->orderWithDates();
         $ends = (string) $sub->fresh()?->ends_at;
 
         $this->action("/v3/helpdesk/orders/{$order->id}/extend", ['days' => 14, 'fields' => ['ends_at', 'support_ends_at']])
@@ -405,7 +399,7 @@ class HelpdeskActionsTest extends DBTestCase
 
     public function test_reissue_frees_the_licence_binding(): void
     {
-        [$order] = $this->licensedOrder([]);
+        [$order] = $this->orderWithDates();
         $order->update(['domain' => 'helpdesk.acme-actions.test']);
 
         $this->action("/v3/helpdesk/orders/{$order->id}/reissue-licence", ['reason' => 'Server moved'])->assertOk();
@@ -417,7 +411,7 @@ class HelpdeskActionsTest extends DBTestCase
 
     public function test_actions_refuse_a_reference_url_that_is_not_http_and_keep_a_valid_one_on_the_note(): void
     {
-        [$order, $sub] = $this->licensedOrder(['Generate License Expiry Date', 'Generate Updates Expiry Date']);
+        [$order, $sub] = $this->orderWithDates(['updates']);
         $ends = (string) $sub->fresh()?->ends_at;
 
         foreach ([

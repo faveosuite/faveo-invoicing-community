@@ -4,12 +4,9 @@ namespace App\Plugins\Stripe\Controllers;
 
 use App\ApiKey;
 use App\Http\Controllers\Controller;
-use App\Jobs\CancelGatewaySubscriptionsJob;
 use App\Model\Common\StatusSetting;
-use App\Plugins\Payment\Dto\SubscriptionRequest;
-use App\Plugins\Payment\Dto\SubscriptionResult;
+use App\Plugins\Payment\Gateways\StripeGateway;
 use App\Services\Payment\ProcessingFee;
-use App\Services\Payment\SubscriptionService;
 use App\Traits\Payment\PostPaymentHandle;
 use App\User;
 use Arr;
@@ -29,17 +26,10 @@ use Stripe\StripeClient;
  *  - admin settings: read (getSettings) and update (updateApiKey) the API keys;
  *  - handlePayment(): a server-confirmed PaymentIntent used by the auto-renew
  *    (Front\ClientController) and open-payment (OpenPaymentController) flows;
- *  - handleStripeAutoPay(): subscription creation used by SubscriptionController.
  */
 class SettingsController extends Controller
 {
     use PostPaymentHandle;
-
-    public function __construct()
-    {
-        $this->middleware('auth');
-        $this->middleware('admin', ['except' => []]);
-    }
 
     public function getSettings(): JsonResponse
     {
@@ -56,7 +46,7 @@ class SettingsController extends Controller
                 'webhook_url' => url('pay/webhook/stripe'),
             ]);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -83,7 +73,7 @@ class SettingsController extends Controller
         try {
             // Format is checked above; this proves the key actually authenticates
             // with Stripe. Read-only call — no throwaway data created on every save.
-            $stripe = new StripeClient($request->input('stripe_secret'));
+            $stripe = new StripeClient(['api_key' => $request->input('stripe_secret'), 'stripe_version' => StripeGateway::API_VERSION]);
             $stripe->balance->retrieve();
 
             ApiKey::where('id', 1)->update([
@@ -95,17 +85,13 @@ class SettingsController extends Controller
             ProcessingFee::store('stripe', (float) $request->input('processing_fee', 0));
 
             if ($request->has('auto_renewal')) {
-                $enabling = $request->boolean('auto_renewal');
-                StatusSetting::where('id', 1)->update(['stripe_auto_renewal' => $enabling ? 1 : 0]);
-
-                if (! $enabling) {
-                    dispatch(new CancelGatewaySubscriptionsJob('stripe'));
-                }
+                // Off pauses charging (renewals go out as pay links); customers' own choices stay and resume when it is back on.
+                StatusSetting::where('id', 1)->update(['stripe_auto_renewal' => $request->boolean('auto_renewal') ? 1 : 0]);
             }
 
             return successResponse(__('message.stripe_settings_updated_successfully'));
         } catch (AuthenticationException|Exception $e) {
-            \Logger::exception($e);
+            Logger::exception($e);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -129,7 +115,7 @@ class SettingsController extends Controller
         $user ??= auth()->user();
 
         $stripeSecretKey = ApiKey::value('stripe_secret');
-        $stripe = new StripeClient($stripeSecretKey);
+        $stripe = new StripeClient(['api_key' => $stripeSecretKey, 'stripe_version' => StripeGateway::API_VERSION]);
 
         $cost = calculateUnitCost($currency, $amount);
 
@@ -197,35 +183,5 @@ class SettingsController extends Controller
                 'country' => Arr::get($data, 'country'),
             ],
         ];
-    }
-
-    /**
-     * Create a recurring Stripe subscription for autopay.
-     *
-     * Thin adapter over the centralized {@see SubscriptionService}
-     * (which drives the payment package's StripeGateway). Returns a
-     * {@see SubscriptionResult} — callers read ->status,
-     * ->id and ->raw['latest_invoice']. $unit_cost is already in minor units.
-     *
-     * On failure, logs the exception for diagnostics then rethrows — the
-     * caller's own failure handling (which emails the customer/admin the
-     * reason and disables auto-renewal) needs the REAL exception message,
-     * not a generic null standing in for "something went wrong".
-     */
-    public function handleStripeAutoPay(mixed $stripe_payment_details, mixed $product_details, mixed $unit_cost, mixed $currency, mixed $plan): SubscriptionResult
-    {
-        try {
-            return resolve(SubscriptionService::class)->createSubscription('Stripe', new SubscriptionRequest(
-                amountMinor: (int) $unit_cost,
-                currency: $currency,
-                intervalDays: (int) $plan->days,
-                planName: $product_details->name,
-                paymentMethodReference: $stripe_payment_details->payment_intent_id,
-            ));
-        } catch (Exception $exception) {
-            Logger::exception($exception);
-
-            throw $exception;
-        }
     }
 }

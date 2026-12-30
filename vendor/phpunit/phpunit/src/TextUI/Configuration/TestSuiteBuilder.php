@@ -9,26 +9,22 @@
  */
 namespace PHPUnit\TextUI\Configuration;
 
-use const DIRECTORY_SEPARATOR;
-use const PHP_EOL;
 use function assert;
 use function count;
-use function dirname;
-use function file;
 use function is_dir;
 use function is_file;
-use function realpath;
 use function str_ends_with;
-use function trim;
-use PHPUnit\Event\Facade as EventFacade;
+use PHPUnit\Event\Emitter;
 use PHPUnit\Exception;
 use PHPUnit\Framework\TestSuite;
+use PHPUnit\Runner\TestIndex\NullTestFileSkipper;
+use PHPUnit\Runner\TestIndex\TestFileSkipper;
 use PHPUnit\Runner\TestSuiteLoader;
 use PHPUnit\TextUI\RuntimeException;
 use PHPUnit\TextUI\TestDirectoryNotFoundException;
+use PHPUnit\TextUI\TestFileCannotBeLoadedException;
 use PHPUnit\TextUI\TestFileNotFoundException;
 use PHPUnit\TextUI\XmlConfiguration\TestSuiteMapper;
-use SebastianBergmann\FileIterator\Facade as FileIteratorFacade;
 
 /**
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
@@ -37,6 +33,21 @@ use SebastianBergmann\FileIterator\Facade as FileIteratorFacade;
  */
 final readonly class TestSuiteBuilder
 {
+    private Emitter $emitter;
+    private TestFileSkipper $skipper;
+    private TestFileResolver $resolver;
+
+    public function __construct(Emitter $emitter, ?TestFileSkipper $skipper = null)
+    {
+        if ($skipper === null) {
+            $skipper = new NullTestFileSkipper;
+        }
+
+        $this->emitter  = $emitter;
+        $this->skipper  = $skipper;
+        $this->resolver = new TestFileResolver($emitter);
+    }
+
     /**
      * @throws \PHPUnit\Framework\Exception
      * @throws RuntimeException
@@ -45,79 +56,54 @@ final readonly class TestSuiteBuilder
      */
     public function build(Configuration $configuration): TestSuite
     {
-        if ($configuration->hasCliArguments() || $configuration->hasTestFilesFile()) {
-            $arguments = [];
+        $numberOfRuns = $configuration->repeat();
+        $maxAttempts  = $configuration->retry();
 
-            if ($configuration->hasCliArguments()) {
-                foreach ($configuration->cliArguments() as $cliArgument) {
-                    $argument = realpath($cliArgument);
+        if ($numberOfRuns > 1) {
+            // the --repeat CLI option takes precedence over the --retry CLI option
+            $maxAttempts = 1;
+        }
 
-                    if ($argument === false) {
-                        throw new TestFileNotFoundException($cliArgument);
-                    }
+        if ($this->resolver->selectsTestFilesFromCommandLine($configuration)) {
+            $paths = $this->resolver->pathsFromCommandLine($configuration);
 
-                    $arguments[] = $argument;
-                }
-            }
-
-            if ($configuration->hasTestFilesFile()) {
-                if (!is_file($configuration->testFilesFile())) {
-                    throw new RuntimeException('Cannot read from ' . $configuration->testFilesFile());
-                }
-
-                $directory = dirname($configuration->testFilesFile()) . DIRECTORY_SEPARATOR;
-
-                $fileLines = file($configuration->testFilesFile());
-
-                // @codeCoverageIgnoreStart
-                if ($fileLines === false) {
-                    throw new RuntimeException('Cannot read from ' . $configuration->testFilesFile());
-                }
-                // @codeCoverageIgnoreEnd
-
-                foreach ($fileLines as $file) {
-                    $file     = trim($file);
-                    $argument = realpath($file);
-
-                    if ($argument === false) {
-                        $argument = realpath($directory . $file);
-                    }
-
-                    if ($argument === false) {
-                        throw new TestFileNotFoundException($file);
-                    }
-
-                    $arguments[] = $argument;
-                }
-            }
-
-            if (count($arguments) === 1) {
+            if (count($paths) === 1) {
                 $testSuite = $this->testSuiteFromPath(
-                    $arguments[0],
+                    $paths[0],
                     $configuration->testSuffixes(),
+                    $numberOfRuns,
+                    $maxAttempts,
                 );
             } else {
                 $testSuite = $this->testSuiteFromPathList(
-                    $arguments,
+                    $paths,
                     $configuration->testSuffixes(),
+                    $numberOfRuns,
+                    $maxAttempts,
                 );
             }
-        }
-
-        if (!isset($testSuite)) {
+        } else {
             $xmlConfigurationFile = $configuration->hasConfigurationFile() ? $configuration->configurationFile() : 'Root Test Suite';
 
             assert($xmlConfigurationFile !== '');
 
-            $testSuite = (new TestSuiteMapper)->map(
+            $testSuite = new TestSuiteMapper($this->emitter, $this->skipper)->map(
                 $xmlConfigurationFile,
                 $configuration->testSuite(),
-                $configuration->ignoreTestSelectionInXmlConfiguration() ? [] : $configuration->includeTestSuites(),
-                $configuration->ignoreTestSelectionInXmlConfiguration() ? [] : $configuration->excludeTestSuites(),
+                $this->resolver->includeTestSuites($configuration),
+                $this->resolver->excludeTestSuites($configuration),
+                $numberOfRuns,
+                $maxAttempts,
             );
         }
 
-        EventFacade::emitter()->testSuiteLoaded(\PHPUnit\Event\TestSuite\TestSuiteBuilder::from($testSuite));
+        /*
+         * The index is written once, after the test suite has been built, and
+         * not while it is being built.
+         */
+        $this->skipper->persist();
+
+        $this->emitter->testSuiteLoaded(\PHPUnit\Event\TestSuite\TestSuiteBuilder::from($testSuite));
 
         return $testSuite;
     }
@@ -125,62 +111,94 @@ final readonly class TestSuiteBuilder
     /**
      * @param non-empty-string       $path
      * @param list<non-empty-string> $suffixes
+     * @param positive-int           $numberOfRuns
+     * @param positive-int           $maxAttempts
      *
      * @throws \PHPUnit\Framework\Exception
      */
-    private function testSuiteFromPath(string $path, array $suffixes, ?TestSuite $suite = null): TestSuite
+    private function testSuiteFromPath(string $path, array $suffixes, int $numberOfRuns, int $maxAttempts, ?TestSuite $suite = null): TestSuite
     {
         if (str_ends_with($path, '.phpt') && is_file($path)) {
             if ($suite === null) {
-                $suite = TestSuite::empty($path);
+                $suite = TestSuite::empty($path, $this->emitter);
             }
 
-            $suite->addTestFile($path);
+            $suite->addTestFile($path, [], $numberOfRuns, $maxAttempts);
 
             return $suite;
         }
 
         if (is_dir($path)) {
-            $files = (new FileIteratorFacade)->getFilesAsArray($path, $suffixes);
+            $files = $this->resolver->filesInDirectory($path, $suffixes);
 
             if ($suite === null) {
-                $suite = TestSuite::empty('CLI Arguments');
+                $suite = TestSuite::empty('CLI Arguments', $this->emitter);
             }
 
-            $suite->addTestFiles($files);
+            foreach ($files as $file) {
+                if ($this->skipper->canSkipLoading($file, [])) {
+                    continue;
+                }
+
+                $this->skipper->record(
+                    $file,
+                    static function () use ($suite, $file, $numberOfRuns, $maxAttempts): void
+                    {
+                        $suite->addTestFile($file, [], $numberOfRuns, $maxAttempts);
+                    },
+                );
+            }
 
             return $suite;
         }
 
-        try {
-            $testClass = (new TestSuiteLoader)->load($path);
-        } catch (Exception $e) {
-            print $e->getMessage() . PHP_EOL;
-
-            exit(1);
+        /*
+         * A file that was named on its own is loaded even when it cannot
+         * contribute a test to the run: not loading it would save nothing, and
+         * the test suite that is built for it is named after the test class in
+         * it, which is not known while the file is not loaded.
+         */
+        if ($suite !== null && $this->skipper->canSkipLoading($path, [])) {
+            return $suite;
         }
 
-        if ($suite === null) {
-            return TestSuite::fromClassReflector($testClass);
-        }
+        $emitter = $this->emitter;
 
-        $suite->addTestSuite($testClass);
+        return $this->skipper->record(
+            $path,
+            static function () use ($path, $suite, $numberOfRuns, $maxAttempts, $emitter): TestSuite
+            {
+                try {
+                    $testClass = (new TestSuiteLoader)->load($path);
+                } catch (Exception $e) {
+                    throw new TestFileCannotBeLoadedException($e->getMessage());
+                }
 
-        return $suite;
+                if ($suite === null) {
+                    return TestSuite::fromClassReflector($testClass, $emitter, [], $numberOfRuns, $maxAttempts);
+                }
+
+                $suite->addTestSuite($testClass, [], $numberOfRuns, $maxAttempts);
+
+                return $suite;
+            },
+        );
     }
 
     /**
      * @param list<non-empty-string> $paths
      * @param list<non-empty-string> $suffixes
+     * @param positive-int           $numberOfRuns
+     * @param positive-int           $maxAttempts
      *
      * @throws \PHPUnit\Framework\Exception
      */
-    private function testSuiteFromPathList(array $paths, array $suffixes): TestSuite
+    private function testSuiteFromPathList(array $paths, array $suffixes, int $numberOfRuns, int $maxAttempts): TestSuite
     {
-        $suite = TestSuite::empty('CLI Arguments');
+        $suite = TestSuite::empty('CLI Arguments', $this->emitter);
 
         foreach ($paths as $path) {
-            $this->testSuiteFromPath($path, $suffixes, $suite);
+            $this->testSuiteFromPath($path, $suffixes, $numberOfRuns, $maxAttempts, $suite);
         }
 
         return $suite;

@@ -1,7 +1,8 @@
 jest.mock('@/helpers/extraLogics', () => ({ lang: (key) => key, getIdFromUrl: jest.fn(() => 0) }))
 jest.mock('@/helpers/responseHandler', () => ({ successHandler: jest.fn(), errorHandler: jest.fn() }))
 jest.mock('@/helpers/formUtils.js', () => ({ validateForm: jest.fn(() => Promise.resolve(true)), scrollToFirstError: jest.fn() }))
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }), useRoute: () => ({ params: {}, query: {} }), RouterLink: { template: '<a><slot/></a>' } }))
+const mockRoute = require('vue').reactive({ params: {}, query: {} })
+jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn() }), useRoute: () => mockRoute, RouterLink: { template: '<a><slot/></a>' } }))
 jest.mock('@/validations/client/openPaymentSchema', () => ({ openPaymentSchema: {} }))
 jest.mock('@recaptcha', () => ({
     RecaptchaField: {
@@ -22,6 +23,13 @@ import MockAdapter from 'axios-mock-adapter'
 import http from '@/plugins/axios.js'
 import { validateForm } from '@/helpers/formUtils.js'
 import OpenPaymentPage from '@/pages/client/open-payment/OpenPaymentPage.vue'
+import ReviewStep from '@/pages/client/open-payment/components/ReviewStep.vue'
+import StepProgress from '@/themes/client/components/ui/StepProgress.vue'
+import PaymentResult from '@/pages/client/open-payment/components/PaymentResult.vue'
+import { store } from '@/themes/client/store.js'
+
+// Client theme components are registered globally by the app, so stub them here
+const STUBS = ['alert', 'modal', 'ClientField', 'phone-with-country-code', 'dynamic-select', 'custom-loader', 'mat-icon', 'RecaptchaField', 'router-link']
 
 describe('OpenPaymentPage.vue', () => {
     let wrapper
@@ -36,22 +44,12 @@ describe('OpenPaymentPage.vue', () => {
                 gateways: [{ name: 'Razorpay', processing_fee: 0 }],
             },
         })
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: null } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: null } })
 
         wrapper = mount(OpenPaymentPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: [
-                    'app-alert',
-                    'app-modal',
-                    'client-field',
-                    'phone-field',
-                    'dynamic-select',
-                    'select-field',
-                    'recaptcha-field',
-                    'global-loader',
-                    'router-link',
-                ],
+                stubs: STUBS,
             },
         })
     })
@@ -65,9 +63,9 @@ describe('OpenPaymentPage.vue', () => {
         expect(wrapper.exists()).toBeTruthy()
     })
 
-    it('renders the stepper with 3 steps', () => {
-        const steps = wrapper.findAll('.step-item')
-        expect(steps.length).toBe(3)
+    it('renders the stepper with 3 steps', async () => {
+        await flushPromises()
+        expect(wrapper.findComponent(StepProgress).findAll('li.flex-col').length).toBe(3)
     })
 
     it('starts on the form step', () => {
@@ -81,16 +79,12 @@ describe('OpenPaymentPage.vue', () => {
 
     it('falls back to defaults when /pay/config returns 500', async () => {
         axiosMock.onGet('/pay/config').reply(500)
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: null } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: null } })
 
         const w = mount(OpenPaymentPage, {
             global: {
                 plugins: [createTestingPinia()],
-                stubs: [
-                    'app-alert', 'app-modal', 'client-field', 'phone-field',
-                    'dynamic-select', 'select-field', 'recaptcha-field',
-                    'global-loader', 'router-link',
-                ],
+                stubs: STUBS,
             },
         })
         await flushPromises()
@@ -136,12 +130,6 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
     let wrapper
     let axiosMock
 
-    const STUBS = [
-        'app-alert', 'app-modal', 'client-field', 'phone-field',
-        'dynamic-select', 'select-field', 'recaptcha-field',
-        'global-loader', 'router-link',
-    ]
-
     beforeEach(async () => {
         axiosMock = new MockAdapter(http)
         axiosMock.onGet('/pay/config').reply(200, {
@@ -151,7 +139,7 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
                 gateways: [{ name: 'Razorpay', processing_fee: 0 }, { name: 'Stripe', processing_fee: 0 }],
             },
         })
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: null } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: null } })
 
         wrapper = mount(OpenPaymentPage, {
             global: { plugins: [createTestingPinia()], stubs: STUBS },
@@ -178,14 +166,43 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
         expect(wrapper.vm.selectedCurrencySymbol).toBe('$')
     })
 
-    it('avatarInitials returns two letters for a full name', () => {
-        wrapper.vm.form.name = 'John Doe'
-        expect(wrapper.vm.avatarInitials).toBe('JD')
+    it('review step shows two initials for a full name', () => {
+        const review = mount(ReviewStep, { props: { form: { name: 'John Doe' }, calculation: {} }, global: { stubs: ['mat-icon'] } })
+        expect(review.vm.initials).toBe('JD')
     })
 
-    it('avatarInitials returns one letter for a single-word name', () => {
-        wrapper.vm.form.name = 'Alice'
-        expect(wrapper.vm.avatarInitials).toBe('A')
+    it('review step shows one initial for a single-word name', () => {
+        const review = mount(ReviewStep, { props: { form: { name: 'Alice' }, calculation: {} }, global: { stubs: ['mat-icon'] } })
+        expect(review.vm.initials).toBe('A')
+    })
+
+    it('review step labels the payer details and leaves an empty state out', () => {
+        const review = mount(ReviewStep, {
+            props: { form: { name: 'A B', mobile: '98765', mobile_code: '91', state: '' }, countryName: 'India', calculation: { total: '1,275.00' }, symbol: '₹' },
+            global: { stubs: ['mat-icon'] },
+        })
+        expect(review.text()).toContain('+91 98765')
+        expect(review.text()).toContain('₹1,275.00')
+        expect(review.text()).not.toContain('message.state')
+    })
+
+    it('hands the mobile error to the theme store, where the phone field reads it', async () => {
+        wrapper.vm.setErrors({ mobile: 'Required' })
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({ mobile: 'Required' })
+        wrapper.vm.setFieldError('mobile', undefined)
+        await flushPromises()
+        expect(store.getters.getValidationErrors).toEqual({})
+    })
+
+    it('result screen shows the paid amount as sent and emits reset', async () => {
+        const res = mount(PaymentResult, {
+            props: { result: { success: true, transactionId: 'T1', amount: '1,275.00', gateway: 'Razorpay', description: '' }, symbol: '₹' },
+            global: { stubs: ['mat-icon'] },
+        })
+        expect(res.text()).toContain('₹1,275.00')
+        await res.find('button').trigger('click')
+        expect(res.emitted('reset')).toBeTruthy()
     })
 
     // ── State change helpers ─────────────────────────────────────────
@@ -268,7 +285,7 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
         wrapper.vm.form.gateway = null
         await wrapper.vm.$nextTick()
 
-        await wrapper.find('#gw_Razorpay').setValue()
+        await wrapper.find('input[name="payment_gateway"][value="Razorpay"]').setValue()
 
         expect(wrapper.vm.form.gateway).toBe('Razorpay')
     })
@@ -331,9 +348,9 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
 
     // ── payStripe — card validation ───────────────────────────────────
     it('payStripe sets errors on incomplete card fields and returns', async () => {
-        wrapper.vm.cardComplete.number = false
-        wrapper.vm.cardComplete.expiry = false
-        wrapper.vm.cardComplete.cvc = false
+        wrapper.vm.card.complete.number = false
+        wrapper.vm.card.complete.expiry = false
+        wrapper.vm.card.complete.cvc = false
         await wrapper.vm.payStripe()
         expect(wrapper.vm.cardErrors.number).toBeTruthy()
     })
@@ -397,11 +414,12 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
     // ── payNow ───────────────────────────────────────────────────────
     it('payNow with existing order and non-Stripe gateway calls POST /pay/prepare', async () => {
         axiosMock.onPost('/pay/prepare').reply(500)
-        wrapper.vm.order = { id: 1 }
+        wrapper.vm.order = { id: 1, transaction_id: 'txn_a' }
         wrapper.vm.form.gateway = 'Razorpay'
         await wrapper.vm.payNow()
         await flushPromises()
-        expect(axiosMock.history.post.some(r => r.url.includes('/pay/prepare'))).toBe(true)
+        const sent = axiosMock.history.post.find(r => r.url.includes('/pay/prepare'))
+        expect(JSON.parse(sent.data)).toEqual({ order_id: 1, transaction_id: 'txn_a' })
         expect(wrapper.vm.paying).toBe(false)
     })
 
@@ -435,14 +453,14 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
 
     // ── autoDetectCountry ────────────────────────────────────────────
     it('autoDetectCountry sets country when backend returns one', async () => {
-        axiosMock.onGet('/pay/detect-country').reply(200, { data: { country: { code: 'IN', name: 'India' } } })
+        axiosMock.onGet('/detect-country').reply(200, { data: { country: { code: 'IN', name: 'India' } } })
         await wrapper.vm.autoDetectCountry()
         await flushPromises()
         expect(wrapper.vm.form.country).toBe('IN')
     })
 
     it('autoDetectCountry silently ignores errors', async () => {
-        axiosMock.onGet('/pay/detect-country').reply(500)
+        axiosMock.onGet('/detect-country').reply(500)
         await expect(wrapper.vm.autoDetectCountry()).resolves.not.toThrow()
     })
 
@@ -565,5 +583,67 @@ describe('OpenPaymentPage.vue — extended coverage', () => {
         expect(wrapper.vm.showStripeModal).toBe(false)
         expect(wrapper.vm.stripeLoading).toBe(false)
         expect(wrapper.vm.stripeSubmitting).toBe(false)
+    })
+
+    it('browser Back drops the order made for the old details, so a changed amount is not paid at the old one', async () => {
+        mockRoute.query = { step: 'summary' }
+        wrapper.vm.step = 'summary'
+        wrapper.vm.order = { id: 1, amount: '100.00' }
+        await flushPromises()
+
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('form')
+        expect(wrapper.vm.order).toBe(null)
+    })
+
+    it('browser Back while the card is being charged keeps the order, and the charge is verified', async () => {
+        axiosMock.onPost('/pay/verify/stripe').reply(200, { success: true, data: { order: { id: 1 } } })
+        mockRoute.query = { step: 'summary' }
+        wrapper.vm.step = 'summary'
+        wrapper.vm.order = { id: 1, transaction_id: 'txn_a' }
+        Object.assign(wrapper.vm.card.complete, { number: true, expiry: true, cvc: true })
+        let charged
+        wrapper.vm.card.confirm = () => new Promise(resolve => { charged = resolve })
+        await flushPromises()
+
+        const paying = wrapper.vm.payStripe()
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('summary')
+        expect(wrapper.vm.order).not.toBeNull()
+
+        wrapper.vm.order = null // even then, the order being paid is remembered
+        charged({ paymentIntent: { id: 'pi_1', status: 'succeeded' } })
+        await paying
+        const sent = axiosMock.history.post.find(r => r.url.includes('/verify/stripe'))
+        expect(JSON.parse(sent.data)).toEqual({ order_id: 1, transaction_id: 'txn_a', payment_intent_id: 'pi_1' })
+        expect(wrapper.vm.result.success).toBe(true)
+    })
+
+    it('browser Back with the Razorpay window open waits until it is closed', async () => {
+        let options
+        globalThis.Razorpay = function (cfg) { options = cfg; this.on = jest.fn(); this.open = jest.fn() }
+        const script = document.createElement('script')
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+        document.head.appendChild(script)
+        axiosMock.onPost('/pay/prepare').reply(200, { data: { key: 'k' } })
+        mockRoute.query = { step: 'summary' }
+        wrapper.vm.step = 'summary'
+        wrapper.vm.order = { id: 1, transaction_id: 'txn_a' }
+        wrapper.vm.form.gateway = 'Razorpay'
+        await wrapper.vm.payNow()
+
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('summary')
+
+        options.modal.ondismiss()
+        mockRoute.query = { step: 'summary' }
+        await flushPromises()
+        mockRoute.query = {}
+        await flushPromises()
+        expect(wrapper.vm.step).toBe('form')
+        delete globalThis.Razorpay
     })
 })

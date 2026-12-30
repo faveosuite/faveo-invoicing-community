@@ -20,11 +20,17 @@ final readonly class Result
 {
     private string $stdout;
     private string $stderr;
+    private ?int $exitCode;
+    private ?int $signal;
+    private bool $terminatedAtDeadline;
 
-    public function __construct(string $stdout, string $stderr)
+    public function __construct(string $stdout, string $stderr, ?int $exitCode, ?int $signal, bool $terminatedAtDeadline = false)
     {
-        $this->stdout = $stdout;
-        $this->stderr = $stderr;
+        $this->stdout               = $stdout;
+        $this->stderr               = $stderr;
+        $this->exitCode             = $exitCode;
+        $this->signal               = $signal;
+        $this->terminatedAtDeadline = $terminatedAtDeadline;
     }
 
     public function stdout(): string
@@ -35,5 +41,32 @@ final readonly class Result
     public function stderr(): string
     {
         return $this->stderr;
+    }
+
+    /**
+     * The exit code of the process, or null when the process was terminated
+     * by a signal or when it is not known how the process ended.
+     */
+    public function exitCode(): ?int
+    {
+        return $this->exitCode;
+    }
+
+    /**
+     * The signal that terminated the process, or null when the process was
+     * not terminated by a signal.
+     */
+    public function signal(): ?int
+    {
+        return $this->signal;
+    }
+
+    /**
+     * Whether the process was terminated because it was still running at the
+     * deadline it was given.
+     */
+    public function wasTerminatedAtDeadline(): bool
+    {
+        return $this->terminatedAtDeadline;
     }
 }

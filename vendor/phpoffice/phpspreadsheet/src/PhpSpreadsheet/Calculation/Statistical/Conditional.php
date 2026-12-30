@@ -9,6 +9,9 @@ use PhpOffice\PhpSpreadsheet\Calculation\Database\DMin;
 use PhpOffice\PhpSpreadsheet\Calculation\Database\DSum;
 use PhpOffice\PhpSpreadsheet\Calculation\Exception as CalcException;
 use PhpOffice\PhpSpreadsheet\Calculation\Functions;
+use PhpOffice\PhpSpreadsheet\Calculation\Information\ExcelError;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Shared\StringHelper;
 
 class Conditional
 {
@@ -24,18 +27,25 @@ class Conditional
      * Excel Function:
      *        AVERAGEIF(range,condition[, average_range])
      *
-     * @param mixed $range Data values
-     * @param string $condition the criteria that defines which cells will be checked
+     * @param mixed $range Data values, expect array
+     * @param mixed $condition the criteria that defines which cells will be checked, expect null|mixed[]|string
      * @param mixed $averageRange Data values
-     *
-     * @return null|float|string
      */
-    public static function AVERAGEIF($range, $condition, $averageRange = [])
+    public static function AVERAGEIF(mixed $range, mixed $condition, mixed $averageRange = []): null|int|float|string
     {
+        if ($condition !== null && !is_array($condition)) {
+            $condition = StringHelper::convertToString($condition);
+        }
         if (!is_array($range) || !is_array($averageRange) || array_key_exists(0, $range) || array_key_exists(0, $averageRange)) {
+            $refError = ExcelError::REF();
+            if (in_array($refError, [$range, $averageRange], true)) {
+                return $refError;
+            }
+
             throw new CalcException('Must specify range of cells, not any kind of literal');
         }
         $database = self::databaseFromRangeAndValue($range, $averageRange);
+        $condition = Functions::flattenSingleValue($condition);
         $condition = [[self::CONDITION_COLUMN_NAME, self::VALUE_COLUMN_NAME], [$condition, null]];
 
         return DAverage::evaluate($database, self::VALUE_COLUMN_NAME, $condition);
@@ -50,14 +60,13 @@ class Conditional
      *        AVERAGEIFS(average_range, criteria_range1, criteria1, [criteria_range2, criteria2]…)
      *
      * @param mixed $args Pairs of Ranges and Criteria
-     *
-     * @return null|float|string
      */
-    public static function AVERAGEIFS(...$args)
+    public static function AVERAGEIFS(mixed ...$args): null|int|float|string
     {
         if (empty($args)) {
             return 0.0;
-        } elseif (count($args) === 3) {
+        }
+        if (count($args) === 3) {
             return self::AVERAGEIF($args[1], $args[2], $args[0]);
         }
         foreach ($args as $arg) {
@@ -80,20 +89,30 @@ class Conditional
      * Excel Function:
      *        COUNTIF(range,condition)
      *
-     * @param mixed[] $range Data values
-     * @param string $condition the criteria that defines which cells will be counted
-     *
-     * @return int|string
+     * @param mixed $range Data values, expect array
+     * @param null|bool|float|int|mixed[]|string $condition the criteria that defines which cells will be counted
      */
-    public static function COUNTIF($range, $condition)
+    public static function COUNTIF(mixed $range, null|array|bool|float|int|string $condition): string|int
     {
-        // Filter out any empty values that shouldn't be included in a COUNT
-        $range = array_filter(
-            Functions::flattenArray($range),
-            function ($value) {
-                return $value !== null && $value !== '';
+        if (
+            !is_array($range)
+            || array_key_exists(0, $range)
+        ) {
+            if ($range === ExcelError::REF()) {
+                return $range;
             }
-        );
+
+            throw new CalcException('Must specify range of cells, not any kind of literal');
+        }
+        $condition = Functions::flattenSingleValue($condition);
+        $range = Functions::flattenArray($range);
+        // Empty cells only match "", "=" and "<>..." criteria; keep them out of the others
+        if (!is_string($condition) || ($condition !== '' && $condition !== '=' && !str_starts_with($condition, '<>'))) {
+            $range = array_filter(
+                $range,
+                fn ($value): bool => $value !== null && $value !== ''
+            );
+        }
 
         $range = array_merge([[self::CONDITION_COLUMN_NAME]], array_chunk($range, 1));
         $condition = array_merge([[self::CONDITION_COLUMN_NAME]], [[$condition]]);
@@ -110,10 +129,8 @@ class Conditional
      *        COUNTIFS(criteria_range1, criteria1, [criteria_range2, criteria2]…)
      *
      * @param mixed $args Pairs of Ranges and Criteria
-     *
-     * @return int|string
      */
-    public static function COUNTIFS(...$args)
+    public static function COUNTIFS(mixed ...$args): int|string
     {
         if (empty($args)) {
             return 0;
@@ -136,10 +153,8 @@ class Conditional
      *        MAXIFS(max_range, criteria_range1, criteria1, [criteria_range2, criteria2]…)
      *
      * @param mixed $args Pairs of Ranges and Criteria
-     *
-     * @return null|float|string
      */
-    public static function MAXIFS(...$args)
+    public static function MAXIFS(mixed ...$args): null|float|string
     {
         if (empty($args)) {
             return 0.0;
@@ -160,10 +175,8 @@ class Conditional
      *        MINIFS(min_range, criteria_range1, criteria1, [criteria_range2, criteria2]…)
      *
      * @param mixed $args Pairs of Ranges and Criteria
-     *
-     * @return null|float|string
      */
-    public static function MINIFS(...$args)
+    public static function MINIFS(mixed ...$args): null|float|string
     {
         if (empty($args)) {
             return 0.0;
@@ -183,15 +196,26 @@ class Conditional
      * Excel Function:
      *        SUMIF(range, criteria, [sum_range])
      *
-     * @param mixed $range Data values
-     * @param mixed $sumRange
-     * @param mixed $condition
-     *
-     * @return null|float|string
+     * @param mixed $range Data values, expecting array
+     * @param mixed $sumRange Data values, expecting array
      */
-    public static function SUMIF($range, $condition, $sumRange = [])
+    public static function SUMIF(mixed $range, mixed $condition, mixed $sumRange = []): null|float|string
     {
+        if (
+            !is_array($range)
+            || array_key_exists(0, $range)
+            || !is_array($sumRange)
+            || array_key_exists(0, $sumRange)
+        ) {
+            $refError = ExcelError::REF();
+            if (in_array($refError, [$range, $sumRange], true)) {
+                return $refError;
+            }
+
+            throw new CalcException('Must specify range of cells, not any kind of literal');
+        }
         $database = self::databaseFromRangeAndValue($range, $sumRange);
+        $condition = Functions::flattenSingleValue($condition);
         $condition = [[self::CONDITION_COLUMN_NAME, self::VALUE_COLUMN_NAME], [$condition, null]];
 
         return DSum::evaluate($database, self::VALUE_COLUMN_NAME, $condition);
@@ -206,10 +230,8 @@ class Conditional
      *        SUMIFS(average_range, criteria_range1, criteria1, [criteria_range2, criteria2]…)
      *
      * @param mixed $args Pairs of Ranges and Criteria
-     *
-     * @return null|float|string
      */
-    public static function SUMIFS(...$args)
+    public static function SUMIFS(mixed ...$args): null|float|string
     {
         if (empty($args)) {
             return 0.0;
@@ -223,33 +245,42 @@ class Conditional
         return DSum::evaluate($database, self::VALUE_COLUMN_NAME, $conditions);
     }
 
-    /** @param array $args */
+    /**
+     * @param mixed[] $args
+     *
+     * @return mixed[][]
+     */
     private static function buildConditionSet(...$args): array
     {
         $conditions = self::buildConditions(1, ...$args);
 
-        // Scrutinizer thinks first parameter of array_map can't be null. It is wrong.
-        return array_map(/** @scrutinizer ignore-type */ null, ...$conditions);
+        return array_map(null, ...$conditions);
     }
 
-    /** @param array $args */
+    /**
+     * @param mixed[] $args
+     *
+     * @return mixed[][]
+     */
     private static function buildConditionSetForValueRange(...$args): array
     {
         $conditions = self::buildConditions(2, ...$args);
 
         if (count($conditions) === 1) {
             return array_map(
-                function ($value) {
-                    return [$value];
-                },
+                fn ($value): array => [$value],
                 $conditions[0]
             );
         }
 
-        return array_map(/** @scrutinizer ignore-type */ null, ...$conditions);
+        return array_map(null, ...$conditions);
     }
 
-    /** @param array $args */
+    /**
+     * @param mixed[] $args
+     *
+     * @return mixed[][]
+     */
     private static function buildConditions(int $startOffset, ...$args): array
     {
         $conditions = [];
@@ -264,7 +295,11 @@ class Conditional
         return $conditions;
     }
 
-    /** @param array $args */
+    /**
+     * @param mixed[] $args
+     *
+     * @return mixed[]
+     */
     private static function buildDatabase(...$args): array
     {
         $database = [];
@@ -272,7 +307,11 @@ class Conditional
         return self::buildDataSet(0, $database, ...$args);
     }
 
-    /** @param array $args */
+    /**
+     * @param mixed[] $args
+     *
+     * @return mixed[]
+     */
     private static function buildDatabaseWithValueRange(...$args): array
     {
         $database = [];
@@ -284,7 +323,12 @@ class Conditional
         return self::buildDataSet(1, $database, ...$args);
     }
 
-    /** @param array $args */
+    /**
+     * @param mixed[][] $database
+     * @param mixed[] $args
+     *
+     * @return mixed[]
+     */
     private static function buildDataSet(int $startOffset, array $database, ...$args): array
     {
         $pairCount = 1;
@@ -297,20 +341,67 @@ class Conditional
             ++$pairCount;
         }
 
-        return array_map(/** @scrutinizer ignore-type */ null, ...$database);
+        return array_map(null, ...$database);
     }
 
+    /**
+     * @param mixed[] $range
+     * @param mixed[] $valueRange
+     *
+     * @return mixed[]
+     */
     private static function databaseFromRangeAndValue(array $range, array $valueRange = []): array
     {
+        $valueRange = Functions::flattenArray(self::alignValueRange($range, $valueRange));
         $range = Functions::flattenArray($range);
-
-        $valueRange = Functions::flattenArray($valueRange);
         if (empty($valueRange)) {
             $valueRange = $range;
         }
 
-        $database = array_map(/** @scrutinizer ignore-type */ null, array_merge([self::CONDITION_COLUMN_NAME], $range), array_merge([self::VALUE_COLUMN_NAME], $valueRange));
+        $database = array_map(null, array_merge([self::CONDITION_COLUMN_NAME], $range), array_merge([self::VALUE_COLUMN_NAME], $valueRange));
 
         return $database;
+    }
+
+    /**
+     * Excel uses the cells which start at the top left cell of the value range
+     * and have the same size and shape as the range.
+     *
+     * @param mixed[] $range
+     * @param mixed[] $valueRange
+     *
+     * @return mixed[]
+     */
+    private static function alignValueRange(array $range, array $valueRange): array
+    {
+        $firstRow = array_key_first($range);
+        $firstValueRow = array_key_first($valueRange);
+        if (!is_int($firstRow) || !is_int($firstValueRow) || !is_array($range[$firstRow]) || !is_array($valueRange[$firstValueRow])) {
+            return $valueRange;
+        }
+        $firstColumn = array_key_first($range[$firstRow]);
+        $firstValueColumn = array_key_first($valueRange[$firstValueRow]);
+        if (!is_string($firstColumn) || !is_string($firstValueColumn)) {
+            return $valueRange;
+        }
+        $rowOffset = $firstValueRow - $firstRow;
+        $columnOffset = Coordinate::columnIndexFromString($firstValueColumn) - Coordinate::columnIndexFromString($firstColumn);
+        $valueColumns = [];
+        foreach (array_keys($range[$firstRow]) as $column) {
+            $valueColumns[$column] = Coordinate::stringFromColumnIndex(Coordinate::columnIndexFromString((string) $column) + $columnOffset);
+        }
+
+        $aligned = [];
+        foreach ($range as $row => $columns) {
+            if (!is_int($row) || !is_array($columns)) {
+                return $valueRange;
+            }
+            $valueRow = $valueRange[$row + $rowOffset] ?? [];
+            foreach (array_keys($columns) as $column) {
+                $aligned[] = is_array($valueRow) ? ($valueRow[$valueColumns[$column] ?? ''] ?? null) : null;
+            }
+        }
+
+        return $aligned;
     }
 }

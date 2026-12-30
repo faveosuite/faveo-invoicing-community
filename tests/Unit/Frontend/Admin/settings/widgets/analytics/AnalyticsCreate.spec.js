@@ -38,6 +38,13 @@ describe('AnalyticsCreate.vue', () => {
         expect(globalThis.mockHttp.history.post[0].url).toMatch(/\/chat\/create/)
     })
 
+    it('sends the extra allowed domains', async () => {
+        wrapper.vm.form.allowed_domains = '*.hotjar.com'
+        await wrapper.vm.submit()
+        await flushPromises()
+        expect(JSON.parse(globalThis.mockHttp.history.post[0].data).allowed_domains).toBe('*.hotjar.com')
+    })
+
     it('calls successHandler after successful submit', async () => {
         await wrapper.vm.submit()
         await flushPromises()

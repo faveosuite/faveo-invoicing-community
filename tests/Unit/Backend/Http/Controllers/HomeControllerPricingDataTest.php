@@ -8,6 +8,7 @@ use App\Http\Controllers\Front\StoreController;
 use App\Http\Middleware\Install;
 use App\Model\Common\Setting;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -36,7 +37,7 @@ class HomeControllerPricingDataTest extends TestCase
     private function product(string $name, int $contactSales = 0): int
     {
         return DB::table('products')->insertGetId([
-            'name' => $name, 'group' => $this->group, 'status' => 0, 'hidden' => 0, 'type' => 1,
+            'name' => $name, 'group' => $this->group, 'status' => 0, 'hidden' => 0,
             'add_to_contact' => $contactSales, 'created_at' => now(),
         ]);
     }
@@ -72,12 +73,14 @@ class HomeControllerPricingDataTest extends TestCase
         // Product text once + the per-currency part gives back exactly what /store/{group} shows.
         $details = collect($group['products'])->keyBy('id');
         $cards = collect($group['prices'][$this->currency])->map(fn (array $card): array => $details[$card['id']] + $card);
-        $store = resolve(StoreController::class)->storeProducts($this->group, $this->currency);
+        $store = resolve(StoreController::class)->storeCatalog($this->group, $this->currency)['products']
+            ->map(fn (array $p): array => json_decode(json_encode(Arr::except($p, ['trial_used'])), true)); // trial_used is per signed-in user: not in a public feed
         $this->assertEquals($store->map(fn (array $p): array => collect($p)->sortKeys()->all())->all(), $cards->map(fn (array $p): array => collect($p)->sortKeys()->all())->all());
 
         $this->assertSame(['basic', 'premium', 'enterprise'], $cards->pluck('name')->all());
         $this->assertSame('contact', $cards->last()['button']['type']);
-        $this->assertSame(['id', 'name', 'heading', 'tagline', 'switcher', 'products', 'prices'], array_keys($group));
+        $this->assertSame(['id', 'name', 'heading', 'tagline', 'switcher', 'products', 'prices', 'terms'], array_keys($group));
+        $this->assertSame(['terms', 'default_term', 'term_savings'], array_keys($group['terms'][$this->currency]));
         $this->assertSame('Test Pricing', $group['heading']);
         $this->assertTrue($group['switcher']);
     }
@@ -100,9 +103,31 @@ class HomeControllerPricingDataTest extends TestCase
         }
     }
 
+    public function test_our_own_images_and_links_get_the_full_address(): void
+    {
+        $product = $this->product('with-image');
+        $this->price($product, '100');
+        DB::table('products')->where('id', $product)->update([
+            'description' => '<img alt="" src="/billing/public/storage/a.png"><img src="https://cdn.test/b.png"><img src="//cdn.test/c.png"><a href="/terms">T</a>',
+        ]);
+        $origin = request()->getSchemeAndHttpHost();
+
+        $description = collect($this->feedGroup($this->feed())['products'])->firstWhere('id', $product)['description'];
+
+        $this->assertSame('<img alt="" src="'.$origin.'/billing/public/storage/a.png"><img src="https://cdn.test/b.png"><img src="//cdn.test/c.png"><a href="'.$origin.'/terms">T</a>', $description);
+    }
+
     public function test_groups_with_nothing_to_sell_are_left_out(): void
     {
         $this->product('no-price-yet');
+
+        $this->assertNull($this->feedGroup($this->feed()));
+    }
+
+    public function test_hidden_groups_are_left_out(): void
+    {
+        $this->price($this->product('basic'), '100');
+        DB::table('product_groups')->where('id', $this->group)->update(['hidden' => 1]);
 
         $this->assertNull($this->feedGroup($this->feed()));
     }

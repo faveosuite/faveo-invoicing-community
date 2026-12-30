@@ -2,6 +2,7 @@
 
 namespace PhpOffice\PhpSpreadsheet\Writer;
 
+use Composer\Pcre\Preg;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Exception as WriterException;
 use PhpOffice\PhpSpreadsheet\Writer\Ods\Content;
@@ -18,45 +19,22 @@ class Ods extends BaseWriter
 {
     /**
      * Private PhpSpreadsheet.
-     *
-     * @var Spreadsheet
      */
-    private $spreadSheet;
+    private Spreadsheet $spreadSheet;
 
-    /**
-     * @var Content
-     */
-    private $writerPartContent;
+    private Content $writerPartContent;
 
-    /**
-     * @var Meta
-     */
-    private $writerPartMeta;
+    private Meta $writerPartMeta;
 
-    /**
-     * @var MetaInf
-     */
-    private $writerPartMetaInf;
+    private MetaInf $writerPartMetaInf;
 
-    /**
-     * @var Mimetype
-     */
-    private $writerPartMimetype;
+    private Mimetype $writerPartMimetype;
 
-    /**
-     * @var Settings
-     */
-    private $writerPartSettings;
+    private Settings $writerPartSettings;
 
-    /**
-     * @var Styles
-     */
-    private $writerPartStyles;
+    private Styles $writerPartStyles;
 
-    /**
-     * @var Thumbnails
-     */
-    private $writerPartThumbnails;
+    private Thumbnails $writerPartThumbnails;
 
     /**
      * Create a new Ods.
@@ -109,6 +87,31 @@ class Ods extends BaseWriter
         return $this->writerPartThumbnails;
     }
 
+    /** @param array<string, callable> $additionalNumberFormats */
+    public function useAdditionalNumberFormats(array $additionalNumberFormats): void
+    {
+        $this->writerPartContent->additionalNumberFormats = $additionalNumberFormats;
+    }
+
+    /**
+     * Control characters are left out elsewhere, but a worksheet title is
+     * also referenced by formulas and by settings.xml, so silently changing
+     * it would break those references. Reject the spreadsheet instead.
+     */
+    private function checkSheetTitles(): void
+    {
+        $sheetCount = $this->spreadSheet->getSheetCount();
+        for ($sheetIndex = 0; $sheetIndex < $sheetCount; ++$sheetIndex) {
+            $title = $this->spreadSheet->getSheet($sheetIndex)->getTitle();
+            if (Preg::isMatch(Content::INVALID_XML_CHARACTERS, $title)) {
+                throw new WriterException(
+                    'Worksheet ' . ($sheetIndex + 1) . ' title contains control characters,'
+                    . ' which are not permitted in an Ods file'
+                );
+            }
+        }
+    }
+
     /**
      * Save PhpSpreadsheet to file.
      *
@@ -121,7 +124,21 @@ class Ods extends BaseWriter
         // garbage collect
         $this->spreadSheet->garbageCollect();
 
+        $this->checkSheetTitles();
+
         $this->openFileHandle($filename);
+
+        // Collect all drawings from all worksheets
+        $drawingWriter = $this->getWriterPartContent()->getDrawingWriter();
+        $drawingWriter->reset(); // Reset state
+        $sheetCount = $this->spreadSheet->getSheetCount();
+        for ($i = 0; $i < $sheetCount; ++$i) {
+            $sheet = $this->spreadSheet->getSheet($i);
+            $drawingWriter->collectDrawings($sheet);
+        }
+        $drawings = $drawingWriter->getAllImageFiles();
+        // Pass image files to MetaInf writer
+        $this->getWriterPartMetaInf()->setImageFiles($drawings);
 
         $zip = $this->createZip();
 
@@ -133,11 +150,14 @@ class Ods extends BaseWriter
         $zip->addFile('meta.xml', $this->getWriterPartmeta()->write());
         $zip->addFile('mimetype', $this->getWriterPartmimetype()->write());
         $zip->addFile('styles.xml', $this->getWriterPartstyles()->write());
+        foreach ($drawings as $imagePath => $imageContent) {
+            $zip->addFile($imagePath, $imageContent);
+        }
 
         // Close file
         try {
             $zip->finish();
-        } catch (OverflowException $e) {
+        } catch (OverflowException) {
             throw new WriterException('Could not close resource.');
         }
 
@@ -146,10 +166,8 @@ class Ods extends BaseWriter
 
     /**
      * Create zip object.
-     *
-     * @return ZipStream
      */
-    private function createZip()
+    private function createZip(): ZipStream
     {
         // Try opening the ZIP file
         if (!is_resource($this->fileHandle)) {
@@ -162,10 +180,8 @@ class Ods extends BaseWriter
 
     /**
      * Get Spreadsheet object.
-     *
-     * @return Spreadsheet
      */
-    public function getSpreadsheet()
+    public function getSpreadsheet(): Spreadsheet
     {
         return $this->spreadSheet;
     }
@@ -177,7 +193,7 @@ class Ods extends BaseWriter
      *
      * @return $this
      */
-    public function setSpreadsheet(Spreadsheet $spreadsheet)
+    public function setSpreadsheet(Spreadsheet $spreadsheet): static
     {
         $this->spreadSheet = $spreadsheet;
 

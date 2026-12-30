@@ -3,12 +3,19 @@ use PHPUnit\Event\Facade;
 use PHPUnit\Framework\TestRunner\ChildProcessOutputCollector;
 use PHPUnit\Framework\TestRunner\ErrorHandlerBootstrapper;
 use PHPUnit\Runner\CodeCoverage;
+use PHPUnit\Runner\Extension\ChildProcessExtensionBootstrapper;
+use PHPUnit\Runner\Extension\ChildProcessExtensionFacade;
+use PHPUnit\Runner\Extension\PharLoader;
 use PHPUnit\TextUI\Configuration\Registry as ConfigurationRegistry;
 use PHPUnit\TextUI\Configuration\CodeCoverageFilterRegistry;
 use PHPUnit\TextUI\Configuration\PhpHandler;
 use PHPUnit\TextUI\Configuration\SourceMapper;
 use PHPUnit\TestRunner\TestResult\PassedTests;
 use PHPUnit\Util\DifferBuilder;
+
+// Code that is run by a child process of the test runner, the bootstrap script or
+// a code coverage driver, for instance, can use this constant to find that out.
+define('PHPUNIT_CHILD_PROCESS', true);
 
 // php://stdout does not obey output buffering. Any output would break
 // unserialization of child process results in the parent process.
@@ -55,24 +62,57 @@ function __phpunit_run_isolated_test()
 
     ErrorHandlerBootstrapper::bootstrap($configuration);
 
-    $test = new {className}('{methodName}');
+    // The extensions are bootstrapped after the event facade has been
+    // initialized for isolation, so that the subscribers they register
+    // receive the events of the test, and so that a failure to bootstrap one
+    // is reported to the main process along with these events.
+    $extensionBootstrapper = new ChildProcessExtensionBootstrapper(
+        $configuration,
+        new ChildProcessExtensionFacade($dispatcher),
+        Facade::emitter(),
+    );
 
-    $test->setData('{dataName}', unserialize('{data}'));
+    if (!$configuration->noExtensions()) {
+        foreach ($configuration->extensionBootstrappers() as $bootstrapper) {
+            $extensionBootstrapper->bootstrap(
+                $bootstrapper['className'],
+                $bootstrapper['parameters'],
+            );
+        }
+    }
+
+    $test = new \{className}('{methodName}');
+
+    $test->setData({dataName}, unserialize('{data}'));
     $test->setDependencyInput(unserialize('{dependencyInput}'));
+    $test->setRepetition({repetition}, {totalRepetitions});
+    $test->setAttempt({attempt}, {maxAttempts});
     $test->setInIsolation(true);
 
     ob_end_clean();
 
     $test->run();
 
+    // What an extension prints while it is shut down is not shown.
+    ob_start();
+    $extensionBootstrapper->shutdown();
+    ob_end_clean();
+
     $output = ChildProcessOutputCollector::collect($test);
+
+    $codeCoverage = null;
+
+    if ({collectCodeCoverageInformation} && CodeCoverage::instance()->isActive()) {
+        $codeCoverage = CodeCoverage::instance()->codeCoverage();
+    }
 
     file_put_contents(
         '{processResultFile}',
         '{processResultNonce}' . serialize(
             (object)[
                 'testResult'    => $test->result(),
-                'codeCoverage'  => {collectCodeCoverageInformation} ? CodeCoverage::instance()->codeCoverage() : null,
+                'status'        => $test->status(),
+                'codeCoverage'  => $codeCoverage,
                 'numAssertions' => $test->numberOfAssertionsPerformed(),
                 'output'        => $output,
                 'events'        => $dispatcher->flush(),
@@ -80,6 +120,15 @@ function __phpunit_run_isolated_test()
             ]
         )
     );
+}
+
+// The configuration is loaded before global state is restored: the bootstrap
+// script is one of the files that are included then, and what it runs, for
+// instance to prepare the collection of code coverage, may need it.
+ConfigurationRegistry::loadFrom('{serializedConfiguration}');
+
+if ('{sourceMapFile}' !== '') {
+    SourceMapper::loadFrom('{sourceMapFile}', ConfigurationRegistry::get()->source());
 }
 
 function __phpunit_error_handler($errno, $errstr, $errfile, $errline)
@@ -95,15 +144,9 @@ set_error_handler('__phpunit_error_handler');
 
 restore_error_handler();
 
-ConfigurationRegistry::loadFrom('{serializedConfiguration}');
-
 DifferBuilder::configureComparatorFactory();
 
-if ('{sourceMapFile}' !== '') {
-    SourceMapper::loadFrom('{sourceMapFile}', ConfigurationRegistry::get()->source());
-}
-
-(new PhpHandler)->handle(ConfigurationRegistry::get()->php());
+(new PhpHandler(Facade::emitter()))->handle(ConfigurationRegistry::get()->php());
 
 if ('{bootstrap}' !== '') {
     require_once '{bootstrap}';
@@ -122,6 +165,15 @@ foreach (ConfigurationRegistry::get()->bootstrapForTestSuite() as $__phpunit_tes
     }
 
     require_once $__phpunit_bootstrapForTestSuite;
+}
+
+// The extensions in PHARs are loaded before the event facade is initialized
+// for isolation, so that the events that are emitted while they are loaded,
+// which the main process has emitted already, are not reported again.
+if (!ConfigurationRegistry::get()->noExtensions() && ConfigurationRegistry::get()->hasPharExtensionDirectory()) {
+    (new PharLoader(Facade::emitter()))->loadPharExtensionsInDirectory(
+        ConfigurationRegistry::get()->pharExtensionDirectory(),
+    );
 }
 
 __phpunit_run_isolated_test();

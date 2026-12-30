@@ -4,21 +4,22 @@ namespace Illuminate\Hashing;
 
 use RuntimeException;
 
+use function is_null;
+
 class Argon2IdHasher extends ArgonHasher
 {
     /**
      * Check the given plain value against a hash.
      *
      * @param  string  $value
-     * @param  string  $hashedValue
-     * @param  array  $options
+     * @param  string|null  $hashedValue
      * @return bool
      *
      * @throws \RuntimeException
      */
     public function check(#[\SensitiveParameter] $value, $hashedValue, array $options = [])
     {
-        if (is_null($hashedValue) || strlen($hashedValue) === 0) {
+        if (is_null($hashedValue) || (string) $hashedValue === '') {
             return false;
         }
 
@@ -43,7 +44,7 @@ class Argon2IdHasher extends ArgonHasher
     /**
      * Get the algorithm that should be used for hashing.
      *
-     * @return int
+     * @return string
      */
     protected function algorithm()
     {

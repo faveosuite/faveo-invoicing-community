@@ -181,4 +181,16 @@ describe('Alert.vue', () => {
 
         expect(store.unsetAlert).not.toHaveBeenCalled()
     })
+
+    it('strips scripts from a message but keeps links and bold text', async () => {
+        const store = useAlertStore()
+        store.type = 'danger'
+        store.message = '<b>Bad</b> <a href="/x">link</a><img src="x" onerror="alert(1)">'
+        store.component_name = 'test'
+        await wrapper.vm.$nextTick()
+        const html = wrapper.find('.app-alert-message').html()
+        expect(html).toContain('<b>Bad</b>')
+        expect(html).toContain('href="/x"')
+        expect(html).not.toContain('onerror')
+    })
 })

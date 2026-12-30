@@ -6,6 +6,8 @@ use App\User;
 use App\UserBackupCodes;
 use Hash;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\DBTestCase;
 
 class Google2FAControllerTest extends DBTestCase
@@ -196,7 +198,7 @@ class Google2FAControllerTest extends DBTestCase
         // No 2fa:user:id in session → findOrFail(null) throws → errorResponse 400
         // OR ValidateSecretRequest validation fails → 412 (RequestJsonValidation)
         $response = $this->postJson('/2fa/loginValidate', [
-            'totp' => '000000',
+            'code' => '000000',
             'validate_2fa' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
         ]);
 
@@ -207,17 +209,17 @@ class Google2FAControllerTest extends DBTestCase
     {
         $user = User::factory()->create([
             'is_2fa_enabled' => 1,
-            'google2fa_secret' => \Illuminate\Support\Facades\Crypt::encrypt('JBSWY3DPEHPK3PXP'),
+            'google2fa_secret' => Crypt::encrypt('JBSWY3DPEHPK3PXP'),
         ]);
 
         session(['2fa:user:id' => $user->id]);
 
         $response = $this->postJson('/2fa/loginValidate', [
-            'totp' => '000000',
+            'code' => '000000',
             'validate_2fa' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
         ]);
 
-        // ValidateSecretRequest requires 'totp' — 412 if validation fails (RequestJsonValidation), 400 from errorResponse if it runs
+        // ValidateSecretRequest requires 'code' — 412 if validation fails (RequestJsonValidation), 400 from errorResponse if it runs
         $this->assertContains($response->getStatusCode(), [200, 400, 412]);
         $this->assertFalse($response->json('success') ?? false);
     }
@@ -230,8 +232,8 @@ class Google2FAControllerTest extends DBTestCase
     {
         // No session → errorResponse (400) or findOrFail throws
         $response = $this->postJson('/verify-recovery-code', [
-            'rec_code' => 'invalid_code',
-            'recovery_code' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
+            'recovery_code' => 'invalid_code',
+            'honeypot' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
         ]);
 
         $this->assertContains($response->getStatusCode(), [200, 400, 422]);
@@ -243,25 +245,64 @@ class Google2FAControllerTest extends DBTestCase
         session(['2fa:user:id' => $user->id]);
 
         $response = $this->postJson('/verify-recovery-code', [
-            'rec_code' => 'nonexistent_code_xyzzy',
-            'recovery_code' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
+            'recovery_code' => 'nonexistent_code_xyzzy',
+            'honeypot' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
         ]);
 
         $this->assertContains($response->getStatusCode(), [200, 400, 422]);
     }
 
+    /** Past the password, before the code: with the real middleware, as the login needs its session. */
+    private function halfLoggedIn(): User
+    {
+        $this->withMiddleware();
+        $this->withoutMiddleware([\App\Http\Middleware\Install::class, \App\Http\Middleware\VerifyCsrfToken::class]);
+        auth()->logout();
+        $user = User::factory()->create(['is_2fa_enabled' => 1, 'role' => 'user']);
+        $this->withSession(['2fa:user:id' => $user->id, 'verification_user_id' => $user->id]);
+
+        return $user;
+    }
+
     public function test_verify_recovery_code_succeeds_with_valid_code(): void
     {
-        $user = User::factory()->create(['is_2fa_enabled' => 1]);
+        $user = $this->halfLoggedIn();
         UserBackupCodes::create(['user_id' => $user->id, 'backup_codes' => 'valid_test_code_abc123']);
-        session(['2fa:user:id' => $user->id]);
 
         $response = $this->postJson('/verify-recovery-code', [
-            'rec_code' => 'valid_test_code_abc123',
-            'recovery_code' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
+            'recovery_code' => 'valid_test_code_abc123',
+            'honeypot' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)],
         ]);
 
-        // 200 success OR errorResponse if redirect path fails
-        $this->assertContains($response->getStatusCode(), [200, 400]);
+        $response->assertOk();
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_wrong_recovery_code_is_refused_and_counts_for_six_hours(): void
+    {
+        $user = $this->halfLoggedIn();
+        UserBackupCodes::create(['user_id' => $user->id, 'backup_codes' => 'the_right_code']);
+        $try = fn (string $code) => $this->postJson('/verify-recovery-code', ['recovery_code' => $code, 'honeypot' => ['pot_field' => '', 'time_field' => encrypt(time() - 10)]]);
+
+        $try('wrong')->assertStatus(400);
+        $this->assertSame(1, RateLimiter::attempts("recovery-code:{$user->id}"));
+        $this->assertGreaterThan(5 * 3600, RateLimiter::availableIn("recovery-code:{$user->id}"));
+
+        $try('the_right_code')->assertOk();
+        $this->assertSame(0, RateLimiter::attempts("recovery-code:{$user->id}"));
+    }
+
+    public function test_setup_refuses_a_wrong_code(): void
+    {
+        $this->user->forceFill(['is_2fa_enabled' => 0, 'google2fa_secret' => Crypt::encrypt('JBSWY3DPEHPK3PXP')])->save();
+        $right = new \PragmaRX\Google2FA\Google2FA()->getCurrentOtp('JBSWY3DPEHPK3PXP');
+        $honeypot = ['pot_field' => '', 'time_field' => encrypt(time() - 10)];
+        $wrong = $right === '000000' ? '000001' : '000000';
+
+        $this->postJson('/2fa/setupValidate', ['code' => $wrong, 'honeypot' => $honeypot])->assertStatus(400);
+        $this->assertEquals(0, $this->user->fresh()->is_2fa_enabled);
+
+        $this->postJson('/2fa/setupValidate', ['code' => $right, 'honeypot' => $honeypot])->assertOk();
+        $this->assertEquals(1, $this->user->fresh()->is_2fa_enabled);
     }
 }

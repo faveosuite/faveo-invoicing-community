@@ -9,12 +9,14 @@
  */
 namespace SebastianBergmann\CodeCoverage\Node;
 
+use function array_diff_key;
 use function array_filter;
+use function array_key_exists;
+use function array_keys;
 use function count;
-use function range;
-use SebastianBergmann\CodeCoverage\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\ProcessedBranchCoverageData;
 use SebastianBergmann\CodeCoverage\Data\ProcessedClassType;
+use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Data\ProcessedFunctionCoverageData;
 use SebastianBergmann\CodeCoverage\Data\ProcessedFunctionType;
 use SebastianBergmann\CodeCoverage\Data\ProcessedMethodType;
@@ -25,15 +27,20 @@ use SebastianBergmann\CodeCoverage\StaticAnalysis\Class_;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\Function_;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\LinesOfCode;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\Method;
+use SebastianBergmann\CodeCoverage\StaticAnalysis\SourceLines;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\Trait_;
+use SebastianBergmann\CodeCoverage\Test\TestSizes;
 
 /**
  * @internal This class is not covered by the backward compatibility promise for phpunit/php-code-coverage
  *
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for phpunit/php-code-coverage
  *
- * @phpstan-import-type TestType from CodeCoverage
+ * @phpstan-import-type TestDataType from Builder
+ * @phpstan-import-type TestIndexType from ProcessedCodeCoverageData
  * @phpstan-import-type LinesType from AnalysisResult
+ * @phpstan-import-type TestSizeSet from TestSizes
+ * @phpstan-import-type TestSizeCounts from TestSizes
  */
 final class File extends AbstractNode
 {
@@ -43,7 +50,7 @@ final class File extends AbstractNode
     private string $sha1;
 
     /**
-     * @var array<positive-int, ?list<non-empty-string>>
+     * @var array<positive-int, ?array<TestIndexType, positive-int>>
      */
     private array $lineCoverageData;
 
@@ -53,15 +60,20 @@ final class File extends AbstractNode
     private array $functionCoverageData;
 
     /**
-     * @var array<non-empty-string, TestType>
+     * @var array<TestIndexType, TestDataType>
      */
     private readonly array $testData;
-    private int $numExecutableLines    = 0;
-    private int $numExecutedLines      = 0;
-    private int $numExecutableBranches = 0;
-    private int $numExecutedBranches   = 0;
-    private int $numExecutablePaths    = 0;
-    private int $numExecutedPaths      = 0;
+    private int $numExecutableLines = 0;
+    private int $numExecutedLines   = 0;
+
+    /**
+     * @var TestSizeCounts
+     */
+    private array $numExecutedLinesByTestSize = TestSizes::ZERO_COUNTS;
+    private int $numExecutableBranches        = 0;
+    private int $numExecutedBranches          = 0;
+    private int $numExecutablePaths           = 0;
+    private int $numExecutedPaths             = 0;
 
     /**
      * @var array<string, ProcessedClassType>
@@ -79,13 +91,34 @@ final class File extends AbstractNode
     private array $functions = [];
     private readonly LinesOfCode $linesOfCode;
     private readonly bool $hasBranchCoverageData;
-    private ?int $numClasses        = null;
-    private int $numTestedClasses   = 0;
-    private ?int $numTraits         = null;
-    private int $numTestedTraits    = 0;
-    private ?int $numMethods        = null;
-    private ?int $numTestedMethods  = null;
-    private int $numTestedFunctions = 0;
+    private readonly bool $collectsHitCounts;
+    private ?int $numClasses      = null;
+    private int $numTestedClasses = 0;
+
+    /**
+     * @var TestSizeCounts
+     */
+    private array $numTestedClassesByTestSize = TestSizes::ZERO_COUNTS;
+    private ?int $numTraits                   = null;
+    private int $numTestedTraits              = 0;
+
+    /**
+     * @var TestSizeCounts
+     */
+    private array $numTestedTraitsByTestSize = TestSizes::ZERO_COUNTS;
+    private ?int $numMethods                 = null;
+    private ?int $numTestedMethods           = null;
+
+    /**
+     * @var ?TestSizeCounts
+     */
+    private ?array $numTestedMethodsByTestSize = null;
+    private int $numTestedFunctions            = 0;
+
+    /**
+     * @var TestSizeCounts
+     */
+    private array $numTestedFunctionsByTestSize = TestSizes::ZERO_COUNTS;
 
     /**
      * @var array<int, array<int, ProcessedClassType|ProcessedFunctionType|ProcessedMethodType|ProcessedTraitType>>
@@ -93,15 +126,64 @@ final class File extends AbstractNode
     private array $codeUnitsByLine = [];
 
     /**
-     * @param non-empty-string                                       $sha1
-     * @param array<positive-int, ?list<non-empty-string>>           $lineCoverageData
-     * @param array<non-empty-string, ProcessedFunctionCoverageData> $functionCoverageData
-     * @param array<non-empty-string, TestType>                      $testData
-     * @param array<string, Class_>                                  $classes
-     * @param array<string, Trait_>                                  $traits
-     * @param array<string, Function_>                               $functions
+     * @var array<string, Class_>
      */
-    public function __construct(string $name, AbstractNode $parent, string $sha1, array $lineCoverageData, array $functionCoverageData, array $testData, array $classes, array $traits, array $functions, LinesOfCode $linesOfCode, bool $hasBranchCoverageData = false)
+    private readonly array $rawClasses;
+
+    /**
+     * @var array<string, Trait_>
+     */
+    private readonly array $rawTraits;
+    private readonly ?SourceLines $sourceLines;
+
+    /**
+     * @var array<int, true>
+     */
+    private readonly array $ignoredLines;
+
+    /**
+     * @var ?array<positive-int, ?list<TestIndexType>>
+     */
+    private ?array $lineCoverageDataInheritedFromStatements = null;
+
+    /**
+     * Resolves the size of each test to the bit that represents it, so that the
+     * string comparisons are not repeated for every covering test of every
+     * executed line. The result is the same for every file of a report, which
+     * is why Builder resolves it once and passes it to every file.
+     *
+     * @param array<TestIndexType, TestDataType> $testData
+     *
+     * @return array<TestIndexType, TestSizeSet>
+     */
+    public static function sizeBitByTestIndex(array $testData): array
+    {
+        $sizeBitByTestIndex = [];
+
+        foreach ($testData as $testIndex => $data) {
+            $sizeBit = TestSizes::bitFor($data['size']);
+
+            if ($sizeBit !== 0) {
+                $sizeBitByTestIndex[$testIndex] = $sizeBit;
+            }
+        }
+
+        return $sizeBitByTestIndex;
+    }
+
+    /**
+     * @param non-empty-string                                         $sha1
+     * @param array<positive-int, ?array<TestIndexType, positive-int>> $lineCoverageData
+     * @param array<non-empty-string, ProcessedFunctionCoverageData>   $functionCoverageData
+     * @param array<TestIndexType, TestDataType>                       $testData
+     * @param array<string, Class_>                                    $classes
+     * @param array<string, Trait_>                                    $traits
+     * @param array<string, Function_>                                 $functions
+     * @param ?array<TestIndexType, TestSizeSet>                       $sizeBitByTestIndex   derived from $testData when not given
+     * @param ?SourceLines                                             $sourceLines          no line inherits code coverage data from its statement when not given (see lineCoverageDataInheritedFromStatements())
+     * @param array<int, true>                                         $ignoredLines         the lines that do not inherit code coverage data from their statement because they are ignored
+     */
+    public function __construct(string $name, AbstractNode $parent, string $sha1, array $lineCoverageData, array $functionCoverageData, array $testData, array $classes, array $traits, array $functions, LinesOfCode $linesOfCode, bool $hasBranchCoverageData = false, bool $collectsHitCounts = false, ?array $sizeBitByTestIndex = null, ?SourceLines $sourceLines = null, array $ignoredLines = [])
     {
         parent::__construct($name, $parent);
 
@@ -111,8 +193,13 @@ final class File extends AbstractNode
         $this->testData              = $testData;
         $this->linesOfCode           = $linesOfCode;
         $this->hasBranchCoverageData = $hasBranchCoverageData;
+        $this->collectsHitCounts     = $collectsHitCounts;
+        $this->rawClasses            = $classes;
+        $this->rawTraits             = $traits;
+        $this->sourceLines           = $sourceLines;
+        $this->ignoredLines          = $ignoredLines;
 
-        $this->calculateStatistics($classes, $traits, $functions);
+        $this->calculateStatistics($classes, $traits, $functions, $sizeBitByTestIndex ?? self::sizeBitByTestIndex($testData));
     }
 
     public function count(): int
@@ -129,11 +216,101 @@ final class File extends AbstractNode
     }
 
     /**
-     * @return array<positive-int, ?list<non-empty-string>>
+     * @return array<positive-int, ?array<TestIndexType, positive-int>>
      */
     public function lineCoverageData(): array
     {
         return $this->lineCoverageData;
+    }
+
+    /**
+     * Returns the code coverage data that the lines that are not executable
+     * inherit from the statement they belong to.
+     *
+     * Which lines of a statement that spans multiple lines are executable
+     * depends on how the executable lines were determined when the code
+     * coverage data was collected: the line of an argument of a function
+     * call, for instance, is not executable when they were determined from
+     * the bytecode. Such a line is not part of lineCoverageData() and is not
+     * counted. A report that shows or refers to a statement as a whole has
+     * to know what to show for it nevertheless.
+     *
+     * The syntax only tells which lines belong to the same statement. It does
+     * not decide whether a line was executed: a line that is not executable
+     * only inherits code coverage data when the code coverage data of all
+     * executable lines of its statement is the same. It is then mapped to the
+     * tests that executed these lines, to an empty list when none of them was
+     * executed, and to null when none of them can be executed.
+     *
+     * When the executable lines of a statement were not executed by the same
+     * tests, not all of the statement is executed whenever it is executed:
+     * the operand of a ?? operator that spans multiple lines is an example.
+     * Nothing is known then about the lines of that statement that are not
+     * executable, and they do not inherit code coverage data.
+     *
+     * A line that is ignored does not inherit code coverage data.
+     *
+     * @return array<positive-int, ?list<TestIndexType>>
+     */
+    public function lineCoverageDataInheritedFromStatements(): array
+    {
+        if ($this->lineCoverageDataInheritedFromStatements !== null) {
+            return $this->lineCoverageDataInheritedFromStatements;
+        }
+
+        $this->lineCoverageDataInheritedFromStatements = [];
+
+        if ($this->sourceLines === null) {
+            return [];
+        }
+
+        $processed = [];
+
+        foreach ($this->lineCoverageData as $line => $_) {
+            if (isset($processed[$line])) {
+                continue;
+            }
+
+            $linesOfStatement = $this->sourceLines->linesOfStatementAt($line);
+
+            if (count($linesOfStatement) < 2) {
+                continue;
+            }
+
+            $linesThatInherit = [];
+            $tests            = $this->lineCoverageData[$line];
+            $isTheSame        = true;
+
+            foreach ($linesOfStatement as $lineOfStatement) {
+                $processed[$lineOfStatement] = true;
+
+                if (!array_key_exists($lineOfStatement, $this->lineCoverageData)) {
+                    if (!isset($this->ignoredLines[$lineOfStatement])) {
+                        $linesThatInherit[] = $lineOfStatement;
+                    }
+
+                    continue;
+                }
+
+                if (!$this->wasExecutedByTheSameTests($tests, $this->lineCoverageData[$lineOfStatement])) {
+                    $isTheSame = false;
+                }
+            }
+
+            if (!$isTheSame) {
+                continue;
+            }
+
+            if ($tests !== null) {
+                $tests = array_keys($tests);
+            }
+
+            foreach ($linesThatInherit as $lineThatInherits) {
+                $this->lineCoverageDataInheritedFromStatements[$lineThatInherits] = $tests;
+            }
+        }
+
+        return $this->lineCoverageDataInheritedFromStatements;
     }
 
     /**
@@ -145,11 +322,27 @@ final class File extends AbstractNode
     }
 
     /**
-     * @return array<non-empty-string, TestType>
+     * @return array<TestIndexType, TestDataType>
      */
     public function testData(): array
     {
         return $this->testData;
+    }
+
+    /**
+     * @return array<string, Class_>
+     */
+    public function rawClasses(): array
+    {
+        return $this->rawClasses;
+    }
+
+    /**
+     * @return array<string, Trait_>
+     */
+    public function rawTraits(): array
+    {
+        return $this->rawTraits;
     }
 
     /**
@@ -191,6 +384,14 @@ final class File extends AbstractNode
         return $this->numExecutedLines;
     }
 
+    /**
+     * @param TestSizeSet $testSizes
+     */
+    public function numberOfExecutedLinesByTestSize(int $testSizes): int
+    {
+        return $this->numExecutedLinesByTestSize[$testSizes];
+    }
+
     public function numberOfExecutableBranches(): int
     {
         return $this->numExecutableBranches;
@@ -214,6 +415,16 @@ final class File extends AbstractNode
     public function hasBranchCoverageData(): bool
     {
         return $this->hasBranchCoverageData;
+    }
+
+    /**
+     * Whether the values in lineCoverageData() are exact execution counts (the driver that
+     * collected the data counts how often a line was executed) or only mean "executed at
+     * least once".
+     */
+    public function collectsHitCounts(): bool
+    {
+        return $this->collectsHitCounts;
     }
 
     public function numberOfFilesWithoutBranchCoverageData(): int
@@ -245,6 +456,14 @@ final class File extends AbstractNode
         return $this->numTestedClasses;
     }
 
+    /**
+     * @param TestSizeSet $testSizes
+     */
+    public function numberOfTestedClassesByTestSize(int $testSizes): int
+    {
+        return $this->numTestedClassesByTestSize[$testSizes];
+    }
+
     public function numberOfTraits(): int
     {
         if ($this->numTraits === null) {
@@ -267,6 +486,14 @@ final class File extends AbstractNode
     public function numberOfTestedTraits(): int
     {
         return $this->numTestedTraits;
+    }
+
+    /**
+     * @param TestSizeSet $testSizes
+     */
+    public function numberOfTestedTraitsByTestSize(int $testSizes): int
+    {
+        return $this->numTestedTraitsByTestSize[$testSizes];
     }
 
     public function numberOfMethods(): int
@@ -321,6 +548,34 @@ final class File extends AbstractNode
         return $this->numTestedMethods;
     }
 
+    /**
+     * @param TestSizeSet $testSizes
+     */
+    public function numberOfTestedMethodsByTestSize(int $testSizes): int
+    {
+        if ($this->numTestedMethodsByTestSize === null) {
+            $this->numTestedMethodsByTestSize = TestSizes::ZERO_COUNTS;
+
+            foreach ([$this->classes, $this->traits] as $classesOrTraits) {
+                foreach ($classesOrTraits as $classOrTrait) {
+                    foreach ($classOrTrait->methods as $method) {
+                        if ($method->executableLines === 0) {
+                            continue;
+                        }
+
+                        foreach (TestSizes::COMBINATIONS as $combination) {
+                            if ($method->executedLinesByTestSize[$combination] === $method->executableLines) {
+                                $this->numTestedMethodsByTestSize[$combination]++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return $this->numTestedMethodsByTestSize[$testSizes];
+    }
+
     public function numberOfFunctions(): int
     {
         return count($this->functions);
@@ -332,40 +587,98 @@ final class File extends AbstractNode
     }
 
     /**
-     * @param array<string, Class_>    $classes
-     * @param array<string, Trait_>    $traits
-     * @param array<string, Function_> $functions
+     * @param TestSizeSet $testSizes
      */
-    private function calculateStatistics(array $classes, array $traits, array $functions): void
+    public function numberOfTestedFunctionsByTestSize(int $testSizes): int
     {
-        foreach (range(1, $this->linesOfCode->linesOfCode()) as $lineNumber) {
-            $this->codeUnitsByLine[$lineNumber] = [];
+        return $this->numTestedFunctionsByTestSize[$testSizes];
+    }
+
+    /**
+     * @param ?array<TestIndexType, positive-int> $a
+     * @param ?array<TestIndexType, positive-int> $b
+     */
+    private function wasExecutedByTheSameTests(?array $a, ?array $b): bool
+    {
+        if ($a === null || $b === null) {
+            return $a === $b;
         }
 
+        return count($a) === count($b) && array_diff_key($a, $b) === [];
+    }
+
+    /**
+     * @param array<string, Class_>             $classes
+     * @param array<string, Trait_>             $traits
+     * @param array<string, Function_>          $functions
+     * @param array<TestIndexType, TestSizeSet> $sizeBitByTestIndex
+     */
+    private function calculateStatistics(array $classes, array $traits, array $functions, array $sizeBitByTestIndex): void
+    {
         $this->processClasses($classes);
         $this->processTraits($traits);
         $this->processFunctions($functions);
 
-        foreach (range(1, $this->linesOfCode->linesOfCode()) as $lineNumber) {
-            if (isset($this->lineCoverageData[$lineNumber])) {
-                foreach ($this->codeUnitsByLine[$lineNumber] ?? [] as $codeUnit) {
-                    $codeUnit->executableLines++;
+        $linesOfCode = $this->linesOfCode->linesOfCode();
+
+        for ($lineNumber = 1; $lineNumber <= $linesOfCode; $lineNumber++) {
+            $lineData = $this->lineCoverageData[$lineNumber] ?? null;
+
+            if ($lineData === null) {
+                continue;
+            }
+
+            $codeUnits = $this->codeUnitsByLine[$lineNumber] ?? [];
+
+            foreach ($codeUnits as $codeUnit) {
+                $codeUnit->executableLines++;
+            }
+
+            $this->numExecutableLines++;
+
+            if ($lineData === []) {
+                continue;
+            }
+
+            foreach ($codeUnits as $codeUnit) {
+                $codeUnit->executedLines++;
+            }
+
+            $this->numExecutedLines++;
+
+            if ($sizeBitByTestIndex === []) {
+                continue;
+            }
+
+            $coveringTestSizes = 0;
+
+            foreach ($lineData as $testIndex => $hits) {
+                $coveringTestSizes |= $sizeBitByTestIndex[$testIndex] ?? 0;
+
+                if ($coveringTestSizes === TestSizes::ALL) {
+                    break;
+                }
+            }
+
+            if ($coveringTestSizes === 0) {
+                continue;
+            }
+
+            foreach (TestSizes::COMBINATIONS as $combination) {
+                if (($combination & $coveringTestSizes) === 0) {
+                    continue;
                 }
 
-                $this->numExecutableLines++;
+                $this->numExecutedLinesByTestSize[$combination]++;
 
-                if (count($this->lineCoverageData[$lineNumber]) > 0) {
-                    foreach ($this->codeUnitsByLine[$lineNumber] ?? [] as $codeUnit) {
-                        $codeUnit->executedLines++;
-                    }
-
-                    $this->numExecutedLines++;
+                foreach ($codeUnits as $codeUnit) {
+                    $codeUnit->executedLinesByTestSize[$combination]++;
                 }
             }
         }
 
-        foreach ($this->traits as &$trait) {
-            foreach ($trait->methods as &$method) {
+        foreach ($this->traits as $trait) {
+            foreach ($trait->methods as $method) {
                 $methodLineCoverage   = $method->executableLines > 0 ? ($method->executedLines / $method->executableLines) * 100 : 100;
                 $methodBranchCoverage = $method->executableBranches > 0 ? ($method->executedBranches / $method->executableBranches) * 100 : 0;
                 $methodPathCoverage   = $method->executablePaths > 0 ? ($method->executedPaths / $method->executablePaths) * 100 : 0;
@@ -375,8 +688,6 @@ final class File extends AbstractNode
 
                 $trait->ccn += $method->ccn;
             }
-
-            unset($method);
 
             $traitBranchCoverage = $trait->executableBranches > 0 ? ($trait->executedBranches / $trait->executableBranches) * 100 : 0;
             $traitLineCoverage   = $trait->executableLines > 0 ? ($trait->executedLines / $trait->executableLines) * 100 : 100;
@@ -388,12 +699,18 @@ final class File extends AbstractNode
             if ($trait->executableLines > 0 && $trait->coverage === 100) {
                 $this->numTestedTraits++;
             }
+
+            if ($trait->executableLines > 0) {
+                foreach (TestSizes::COMBINATIONS as $combination) {
+                    if ($trait->executedLinesByTestSize[$combination] === $trait->executableLines) {
+                        $this->numTestedTraitsByTestSize[$combination]++;
+                    }
+                }
+            }
         }
 
-        unset($trait);
-
-        foreach ($this->classes as &$class) {
-            foreach ($class->methods as &$method) {
+        foreach ($this->classes as $class) {
+            foreach ($class->methods as $method) {
                 $methodLineCoverage   = $method->executableLines > 0 ? ($method->executedLines / $method->executableLines) * 100 : 100;
                 $methodBranchCoverage = $method->executableBranches > 0 ? ($method->executedBranches / $method->executableBranches) * 100 : 0;
                 $methodPathCoverage   = $method->executablePaths > 0 ? ($method->executedPaths / $method->executablePaths) * 100 : 0;
@@ -403,8 +720,6 @@ final class File extends AbstractNode
 
                 $class->ccn += $method->ccn;
             }
-
-            unset($method);
 
             $classLineCoverage   = $class->executableLines > 0 ? ($class->executedLines / $class->executableLines) * 100 : 100;
             $classBranchCoverage = $class->executableBranches > 0 ? ($class->executedBranches / $class->executableBranches) * 100 : 0;
@@ -416,11 +731,17 @@ final class File extends AbstractNode
             if ($class->executableLines > 0 && $class->coverage === 100) {
                 $this->numTestedClasses++;
             }
+
+            if ($class->executableLines > 0) {
+                foreach (TestSizes::COMBINATIONS as $combination) {
+                    if ($class->executedLinesByTestSize[$combination] === $class->executableLines) {
+                        $this->numTestedClassesByTestSize[$combination]++;
+                    }
+                }
+            }
         }
 
-        unset($class);
-
-        foreach ($this->functions as &$function) {
+        foreach ($this->functions as $function) {
             $functionLineCoverage   = $function->executableLines > 0 ? ($function->executedLines / $function->executableLines) * 100 : 100;
             $functionBranchCoverage = $function->executableBranches > 0 ? ($function->executedBranches / $function->executableBranches) * 100 : 0;
             $functionPathCoverage   = $function->executablePaths > 0 ? ($function->executedPaths / $function->executablePaths) * 100 : 0;
@@ -430,6 +751,14 @@ final class File extends AbstractNode
 
             if ($function->coverage === 100) {
                 $this->numTestedFunctions++;
+            }
+
+            if ($function->executableLines > 0) {
+                foreach (TestSizes::COMBINATIONS as $combination) {
+                    if ($function->executedLinesByTestSize[$combination] === $function->executableLines) {
+                        $this->numTestedFunctionsByTestSize[$combination]++;
+                    }
+                }
             }
         }
     }
@@ -442,7 +771,7 @@ final class File extends AbstractNode
         $link = $this->id() . '.html#';
 
         foreach ($classes as $className => $class) {
-            $this->classes[$className] = new ProcessedClassType(
+            $classData = new ProcessedClassType(
                 $className,
                 $class->namespace(),
                 [],
@@ -459,24 +788,28 @@ final class File extends AbstractNode
                 $link . $class->startLine(),
             );
 
-            foreach ($class->methods() as $methodName => $method) {
-                $methodData                                      = $this->newMethod($className, $method, $link);
-                $this->classes[$className]->methods[$methodName] = $methodData;
+            $this->classes[$className] = $classData;
 
-                $this->classes[$className]->executableBranches += $methodData->executableBranches;
-                $this->classes[$className]->executedBranches   += $methodData->executedBranches;
-                $this->classes[$className]->executablePaths    += $methodData->executablePaths;
-                $this->classes[$className]->executedPaths      += $methodData->executedPaths;
+            foreach ($class->methods() as $methodName => $method) {
+                $methodData                      = $this->newMethod($className, $method, $link);
+                $classData->methods[$methodName] = $methodData;
+
+                $classData->executableBranches += $methodData->executableBranches;
+                $classData->executedBranches   += $methodData->executedBranches;
+                $classData->executablePaths    += $methodData->executablePaths;
+                $classData->executedPaths      += $methodData->executedPaths;
 
                 $this->numExecutableBranches += $methodData->executableBranches;
                 $this->numExecutedBranches   += $methodData->executedBranches;
                 $this->numExecutablePaths    += $methodData->executablePaths;
                 $this->numExecutedPaths      += $methodData->executedPaths;
 
-                foreach (range($method->startLine(), $method->endLine()) as $lineNumber) {
+                $methodEndLine = $method->endLine();
+
+                for ($lineNumber = $method->startLine(); $lineNumber <= $methodEndLine; $lineNumber++) {
                     $this->codeUnitsByLine[$lineNumber] = [
-                        &$this->classes[$className],
-                        &$this->classes[$className]->methods[$methodName],
+                        $classData,
+                        $methodData,
                     ];
                 }
             }
@@ -491,7 +824,7 @@ final class File extends AbstractNode
         $link = $this->id() . '.html#';
 
         foreach ($traits as $traitName => $trait) {
-            $this->traits[$traitName] = new ProcessedTraitType(
+            $traitData = new ProcessedTraitType(
                 $traitName,
                 $trait->namespace(),
                 [],
@@ -508,24 +841,28 @@ final class File extends AbstractNode
                 $link . $trait->startLine(),
             );
 
-            foreach ($trait->methods() as $methodName => $method) {
-                $methodData                                     = $this->newMethod($traitName, $method, $link);
-                $this->traits[$traitName]->methods[$methodName] = $methodData;
+            $this->traits[$traitName] = $traitData;
 
-                $this->traits[$traitName]->executableBranches += $methodData->executableBranches;
-                $this->traits[$traitName]->executedBranches   += $methodData->executedBranches;
-                $this->traits[$traitName]->executablePaths    += $methodData->executablePaths;
-                $this->traits[$traitName]->executedPaths      += $methodData->executedPaths;
+            foreach ($trait->methods() as $methodName => $method) {
+                $methodData                      = $this->newMethod($traitName, $method, $link);
+                $traitData->methods[$methodName] = $methodData;
+
+                $traitData->executableBranches += $methodData->executableBranches;
+                $traitData->executedBranches   += $methodData->executedBranches;
+                $traitData->executablePaths    += $methodData->executablePaths;
+                $traitData->executedPaths      += $methodData->executedPaths;
 
                 $this->numExecutableBranches += $methodData->executableBranches;
                 $this->numExecutedBranches   += $methodData->executedBranches;
                 $this->numExecutablePaths    += $methodData->executablePaths;
                 $this->numExecutedPaths      += $methodData->executedPaths;
 
-                foreach (range($method->startLine(), $method->endLine()) as $lineNumber) {
+                $methodEndLine = $method->endLine();
+
+                for ($lineNumber = $method->startLine(); $lineNumber <= $methodEndLine; $lineNumber++) {
                     $this->codeUnitsByLine[$lineNumber] = [
-                        &$this->traits[$traitName],
-                        &$this->traits[$traitName]->methods[$methodName],
+                        $traitData,
+                        $methodData,
                     ];
                 }
             }
@@ -540,7 +877,7 @@ final class File extends AbstractNode
         $link = $this->id() . '.html#';
 
         foreach ($functions as $functionName => $function) {
-            $this->functions[$functionName] = new ProcessedFunctionType(
+            $functionData = new ProcessedFunctionType(
                 $functionName,
                 $function->namespace(),
                 $function->signature(),
@@ -558,16 +895,20 @@ final class File extends AbstractNode
                 $link . $function->startLine(),
             );
 
-            foreach (range($function->startLine(), $function->endLine()) as $lineNumber) {
-                $this->codeUnitsByLine[$lineNumber] = [&$this->functions[$functionName]];
+            $this->functions[$functionName] = $functionData;
+
+            $functionEndLine = $function->endLine();
+
+            for ($lineNumber = $function->startLine(); $lineNumber <= $functionEndLine; $lineNumber++) {
+                $this->codeUnitsByLine[$lineNumber] = [$functionData];
             }
 
             if (isset($this->functionCoverageData[$functionName])) {
-                $this->functions[$functionName]->executableBranches = count(
+                $functionData->executableBranches = count(
                     $this->functionCoverageData[$functionName]->branches,
                 );
 
-                $this->functions[$functionName]->executedBranches = count(
+                $functionData->executedBranches = count(
                     array_filter(
                         $this->functionCoverageData[$functionName]->branches,
                         static function (ProcessedBranchCoverageData $branch)
@@ -576,14 +917,12 @@ final class File extends AbstractNode
                         },
                     ),
                 );
-            }
 
-            if (isset($this->functionCoverageData[$functionName])) {
-                $this->functions[$functionName]->executablePaths = count(
+                $functionData->executablePaths = count(
                     $this->functionCoverageData[$functionName]->paths,
                 );
 
-                $this->functions[$functionName]->executedPaths = count(
+                $functionData->executedPaths = count(
                     array_filter(
                         $this->functionCoverageData[$functionName]->paths,
                         static function (ProcessedPathCoverageData $path)
@@ -594,10 +933,10 @@ final class File extends AbstractNode
                 );
             }
 
-            $this->numExecutableBranches += $this->functions[$functionName]->executableBranches;
-            $this->numExecutedBranches   += $this->functions[$functionName]->executedBranches;
-            $this->numExecutablePaths    += $this->functions[$functionName]->executablePaths;
-            $this->numExecutedPaths      += $this->functions[$functionName]->executedPaths;
+            $this->numExecutableBranches += $functionData->executableBranches;
+            $this->numExecutedBranches   += $functionData->executedBranches;
+            $this->numExecutablePaths    += $functionData->executablePaths;
+            $this->numExecutedPaths      += $functionData->executedPaths;
         }
     }
 

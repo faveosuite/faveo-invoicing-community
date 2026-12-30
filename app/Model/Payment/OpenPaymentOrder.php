@@ -143,26 +143,10 @@ class OpenPaymentOrder extends Model
     }
 
     /**
-     * Check if payment is pending.
-     */
-    public function isPending(): bool
-    {
-        return $this->payment_status === 'pending';
-    }
-
-    /**
-     * Check if payment failed.
-     */
-    public function isFailed(): bool
-    {
-        return $this->payment_status === 'failed';
-    }
-
-    /**
      * Scope for completed payments.
      */
     /**
-     * @param  Builder<Model>  $query
+     * @param  Builder<static>  $query
      */
     #[Scope]
     protected function completed(Builder $query): mixed
@@ -174,7 +158,7 @@ class OpenPaymentOrder extends Model
      * Scope for pending payments.
      */
     /**
-     * @param  Builder<Model>  $query
+     * @param  Builder<static>  $query
      */
     #[Scope]
     protected function pending(Builder $query): mixed
@@ -186,20 +170,12 @@ class OpenPaymentOrder extends Model
      * Scope for failed payments.
      */
     /**
-     * @param  Builder<Model>  $query
+     * @param  Builder<static>  $query
      */
     #[Scope]
     protected function failed(Builder $query): mixed
     {
         return $query->where('payment_status', 'failed');
-    }
-
-    /**
-     * Get the gateway-specific transaction ID (Stripe payment_intent_id, Razorpay payment_id).
-     */
-    public function getGatewayId(): ?string
-    {
-        return $this->gateway_transaction_id;
     }
 
     #[Override]

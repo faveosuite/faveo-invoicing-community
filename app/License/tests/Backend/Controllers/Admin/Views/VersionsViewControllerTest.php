@@ -2,6 +2,7 @@
 
 namespace App\License\tests\Backend\Controllers\Admin\Views;
 
+use App\License\Controllers\Admin\LicenseLogController;
 use App\License\Controllers\Admin\Views\VersionsViewController;
 use App\License\Models\VersionCallback;
 use App\License\tests\Backend\LicenseTestCase;
@@ -36,26 +37,22 @@ class VersionsViewControllerTest extends LicenseTestCase
 
     #[Test]
     #[Group('license-admin')]
-    public function get_version_callbacks_returns_callbacks_for_version(): void
+    public function a_version_lists_the_sites_using_it_and_its_own_log(): void
     {
         $product = $this->createProduct();
         $version = $this->createVersion($product, ['version' => '6.6.6']);
-        $callback = VersionCallback::create([
-            'product_id' => $product->id,
-            'version_id' => $version->id,
-            'callback_type' => 1,
-            'callback_ip' => '10.30.40.50',
-            'callback_path' => '/var/www/version',
-            'callback_date_time' => now(),
-            'callback_status' => 1,
-        ]);
+        $other = $this->createVersion($product, ['version' => '6.6.7']);
+        $license = $this->createLicense(['product_id' => $product->id]);
+        $site = $this->createInstallation(['license' => $license, 'installation_domain' => 'a.example.com', 'version' => '6.6.6']);
+        $this->createInstallation(['license' => $license, 'installation_domain' => 'b.example.com', 'version' => '6.6.7']);
+        foreach ([$version, $other] as $row) {
+            VersionCallback::create(['product_id' => $product->id, 'version_id' => $row->id, 'callback_type' => 1, 'callback_ip' => '10.30.40.50', 'callback_date_time' => now(), 'callback_status' => 1]);
+        }
 
-        $response = $this->controller->getVersionCallbacks($this->moduleRequest([
-            'search_query' => '10.30.40.50',
-        ]), $version->id);
-        $json = $this->assertSuccessfulJson($response);
+        $rows = $this->jsonContent($this->controller->getVersionInstallations($this->moduleRequest([]), $version->id))['data']['data'];
+        $this->assertSame([[$site->id, $license->id]], array_map(fn (array $row): array => [$row['id'], $row['license_id']], $rows));
 
-        $this->assertSame($callback->id, $json['data']['data'][0]['id']);
-        $this->assertSame($version->id, $json['data']['data'][0]['version_id']);
+        $log = $this->jsonContent(resolve(LicenseLogController::class)->downloads($this->moduleRequest(['version_id' => $version->id])))['data']['data'];
+        $this->assertSame([[$version->id, 'check']], array_map(fn (array $row): array => [$row['version_id'], $row['type']], $log));
     }
 }

@@ -7,6 +7,7 @@ use App\License\Services\Ed25519SigningService;
 use App\License\Services\LicenseFileService;
 use App\License\tests\Backend\LicenseTestCase;
 use App\Model\Order\Order;
+use App\Model\Product\Entitlement;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -48,21 +49,52 @@ class LicenseFileServiceTest extends LicenseTestCase
             'license_domain' => 'client.example.test',
             'license_machine_id' => 'MACHINE-1',
         ]);
+        resolve(\App\Services\EntitlementService::class)->writeDates($license, ['updates' => '2027-05-01', 'support' => null]);
 
         $file = $this->service->buildForOrder($order, $product);
 
         $this->assertNotNull($file);
-        $decoded = json_decode($file, true);
-        $payload = json_decode($decoded['license'], true);
+        $decoded = json_decode($file, associative: true);
+        $payload = json_decode($decoded['license'], associative: true);
 
         $this->assertSame($license->license_code, $payload['license_code']);
         $this->assertSame($product->id, $payload['product_id']);
         $this->assertSame('client.example.test', $payload['license_domain']);
         $this->assertSame('MACHINE-1', $payload['license_machine_id']);
+        // Updates and support travel only as signed entitlement dates, like every other date feature
+        $this->assertArrayNotHasKey('license_updates_date', $payload);
+        $this->assertSame('2027-05-01', $payload['entitlements']['expires']['updates']);
+        $this->assertNull($payload['entitlements']['expires']['support']);
         $this->assertArrayHasKey('product_schema', $payload['scheme_query']);
         $this->assertArrayNotHasKey('plugin_create_schema', $payload['scheme_query']);
+        $entitlements = json_decode($decoded['license'], associative: true)['entitlements'];
+        $this->assertSame([], $entitlements['features']); // nothing granted: the product denies everything
+        $this->assertArrayHasKey('license', $entitlements['expires']);
 
         $this->assertTrue($this->signingService->verify($decoded['license'], $decoded['signature']));
+    }
+
+    #[Test]
+    #[Group('license-file-service')]
+    public function signed_payload_carries_the_license_entitlements(): void
+    {
+        $this->seedLicenseSchemes();
+        $product = $this->createProduct();
+        $orderNumber = random_int(10000000, 99999999);
+        $order = Order::factory()->create(['product' => $product->id, 'number' => $orderNumber]);
+        Entitlement::create(['code' => 'storage', 'label' => 'Storage', 'type' => 'number', 'default_value' => '5']);
+        $this->planGrants($this->createLicense([
+            'product_id' => $product->id,
+            'license_order_number' => $orderNumber,
+            'license_code' => 'LIC'.uniqid().'X', // ends in a letter: no agent count in the code
+        ]), ['storage' => '25']);
+
+        $payload = json_decode(json_decode($this->service->buildForOrder($order, $product), associative: true)['license'], associative: true);
+
+        $this->assertSame(1, $payload['entitlements']['v']);
+        $this->assertSame(['storage' => 25], $payload['entitlements']['limits']);
+        $this->assertSame([], $payload['entitlements']['features']);
+        $this->assertNull($payload['entitlements']['renew_after']); // offline: no renewal
     }
 
     #[Test]
@@ -78,13 +110,13 @@ class LicenseFileServiceTest extends LicenseTestCase
             'product_id' => $mainProduct->id,
             'license_order_number' => $orderNumber,
         ]);
-        $license->addonProducts()->attach($plugin->id);
+        $this->grantPlugin($license, $plugin);
 
         $file = $this->service->buildForOrder($order, $plugin);
 
         $this->assertNotNull($file);
-        $decoded = json_decode($file, true);
-        $payload = json_decode($decoded['license'], true);
+        $decoded = json_decode($file, associative: true);
+        $payload = json_decode($decoded['license'], associative: true);
 
         $this->assertSame($plugin->id, $payload['product_id']);
         $this->assertArrayHasKey('plugin_create_schema', $payload['scheme_query']);
@@ -105,7 +137,7 @@ class LicenseFileServiceTest extends LicenseTestCase
             'product_id' => $mainProduct->id,
             'license_order_number' => $orderNumber,
         ]);
-        // $unattachedPlugin is intentionally never attached via addonProducts().
+        // $unattachedPlugin's feature is intentionally never granted.
 
         $this->assertNull($this->service->buildForOrder($order, $unattachedPlugin));
     }
@@ -144,7 +176,7 @@ class LicenseFileServiceTest extends LicenseTestCase
         $product = $this->createProduct();
         $plugin = $this->createProduct();
         $license = $this->createLicense(['product_id' => $product->id]);
-        $license->addonProducts()->attach($plugin->id);
+        $this->grantPlugin($license, $plugin);
 
         $this->assertNull($this->service->buildSignedLicenseFile($license, $plugin->id));
     }

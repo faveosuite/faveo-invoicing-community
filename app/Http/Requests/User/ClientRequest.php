@@ -43,6 +43,7 @@ class ClientRequest extends Request
                     // A Helpdesk connection (scoped token) creates clients only, never staff accounts.
                     'role' => ['required', HelpdeskScopes::isRestricted($this) ? 'in:user' : 'in:user,admin'],
                     'position' => ['prohibited_if:role,user'],
+                    'microsoft_teams_id' => ['nullable', 'string', 'max:255'],
                 ];
 
             case 'PATCH':
@@ -60,6 +61,7 @@ class ClientRequest extends Request
                     'zip' => ['regex:/^[a-zA-Z0-9]+$/'],
                     'role' => ['required', 'in:user,admin'],
                     'position' => ['prohibited_if:role,user'],
+                    'microsoft_teams_id' => ['nullable', 'string', 'max:255'],
                 ];
 
             default:

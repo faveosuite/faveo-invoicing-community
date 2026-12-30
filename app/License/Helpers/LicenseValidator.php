@@ -4,8 +4,9 @@ namespace App\License\Helpers;
 
 use App\License\Models\License;
 use App\License\Models\LicenseBannedHost;
-use App\License\Models\LicensePlugin;
+use App\License\Models\LicenseOption;
 use App\Model\Product\Product;
+use App\Services\EntitlementService;
 use App\User;
 use Carbon\Exceptions\InvalidFormatException;
 use DateTime;
@@ -42,6 +43,7 @@ class LicenseValidator
         return filter_var($ip, FILTER_VALIDATE_IP) !== false
             && $this->validateIntegerValue($product_id)
             && filter_var($root_url, FILTER_VALIDATE_URL) !== false
+            && strpbrk((string) $root_url, '<>"\'') === false // shown on admin pages, never part of a real address
             && (! in_array($license_code, [null, '', '0'], strict: true) || filter_var($client_email, FILTER_VALIDATE_EMAIL) !== false);
     }
 
@@ -62,7 +64,10 @@ class LicenseValidator
      */
     public function isBanned(string $ip): bool
     {
-        return LicenseBannedHost::where('banned_host_ip', $ip)->exists();
+        // `is_cloud` makes resolveIp() answer the cloud's address, so the real caller is checked too.
+        $real = (string) request()->ip();
+
+        return LicenseBannedHost::whereIn('banned_host_ip', array_unique(array_filter([$ip, $real])))->exists();
     }
 
     /**
@@ -128,6 +133,27 @@ class LicenseValidator
     }
 
     /**
+     * The install URL is on the licensed domain: the same host or a subdomain of it, and under its
+     * path when it has one ("acme.com/support"). A substring match let "evil.com/acme.com" pass.
+     */
+    public static function domainMatches(string $rootUrl, string $domain): bool
+    {
+        /** @return array{0: string, 1: string} host, path */
+        $parts = fn (string $url): array => [
+            strtolower((string) parse_url(str_contains($url, '://') ? $url : 'https://'.$url, PHP_URL_HOST)),
+            strtolower(trim((string) parse_url(str_contains($url, '://') ? $url : 'https://'.$url, PHP_URL_PATH), '/')),
+        ];
+        [$urlHost, $urlPath] = $parts(trim($rootUrl));
+        [$host, $path] = $parts(trim($domain));
+        if ($host === '' || $urlHost === '') {
+            return false;
+        }
+
+        return ($urlHost === $host || str_ends_with($urlHost, '.'.$host))
+            && ($path === '' || $urlPath === $path || str_starts_with($urlPath, $path.'/'));
+    }
+
+    /**
      * The license's IP / domain restrictions for this caller, or null when they all pass.
      *
      * @return array{valid: false, error: string, data: array<string, string>}|null
@@ -139,10 +165,10 @@ class LicenseValidator
             return ['valid' => false, 'error' => 'invalid_ip', 'data' => ['ip' => $ip]];
         }
 
-        // Check domain restriction (supports comma-separated domains, uses stripos)
+        // Check domain restriction (comma-separated domains, each maybe with a path)
         if (! empty($license->license_domain)) {
             $licensed_domains = array_map(trim(...), explode(',', (string) $license->license_domain));
-            if (! array_any($licensed_domains, fn ($domain): bool => stripos($root_url, (string) $domain) !== false)) {
+            if (! array_any($licensed_domains, fn ($domain): bool => self::domainMatches($root_url, (string) $domain))) {
                 return ['valid' => false, 'error' => 'invalid_domain', 'data' => ['domain' => $root_url]];
             }
         }
@@ -262,7 +288,7 @@ class LicenseValidator
      * Verify script signature received from user's script.
      * Original: hash('sha256', gmdate('Y-m-d') . $root_url . $client_email . $license_code . $product_id . implode('', $root_ips_array)).
      */
-    public function verifyScriptSignature(?string $license_signature, string $product_id, ?string $root_url, ?string $client_email, ?string $license_code): bool
+    public function verifyScriptSignature(?string $license_signature, string $product_id, ?string $root_url, ?string $client_email, ?string $license_code, ?string $day = null): bool
     {
         if (in_array($license_signature, [null, '', '0'], strict: true)) {
             return false;
@@ -276,36 +302,36 @@ class LicenseValidator
             return false;
         }
 
-        $expected = hash('sha256', gmdate('Y-m-d').$root_url.$client_email.$license_code.$product_id.implode('', $rootIps));
+        $expected = hash('sha256', ($day ?? gmdate('Y-m-d')).$root_url.$client_email.$license_code.$product_id.implode('', $rootIps));
 
         return hash_equals($expected, $license_signature);
     }
 
     /**
-     * Find license by code (with plugin support), falling back to email lookup.
+     * Find license by code (with plugin support). A request with a code is answered by that code
+     * alone: a wrong code never falls back to the email, which anyone can know. Only a request
+     * without any code (very old clients) may still look up by email, while that's switched on.
      */
     public function findLicense(?string $license_code, ?string $client_email, int $product_id): ?License
     {
         if (! in_array($license_code, [null, '', '0'], strict: true)) {
-            $license = $this->findLicenseWithPlugins($license_code, $product_id);
-            if ($license instanceof License) {
-                return $license;
-            }
+            return $this->findLicenseWithPlugins($license_code, $product_id);
         }
 
-        return $this->findLicenseByEmail($client_email, $product_id);
+        // ponytail: on by default so old installs keep working; set license option allow_email_lookup = 0 once none are left.
+        return LicenseOption::getValue('allow_email_lookup') !== '0' ? $this->findLicenseByEmail($client_email, $product_id) : null;
     }
 
     /**
-     * Find license by license_code, with LicensePlugin multi-product support.
-     * Original logic: first check license_code + product_id, then check if product_id
-     * is in the LicensePlugin table for that license.
+     * Find license by license_code. A plugin installs on its main license: the license is
+     * returned for the plugin's product when it has the feature that unlocks that plugin.
      */
     public function findLicenseWithPlugins(?string $license_code, int $product_id): ?License
     {
         if (in_array($license_code, [null, '', '0'], strict: true)) {
             return null;
         }
+        $license_code = License::currentCode($license_code);
 
         // Direct match: license_code + product_id
         $license = License::where('license_code', $license_code)
@@ -316,17 +342,13 @@ class LicenseValidator
             return $license;
         }
 
-        // Check LicensePlugin: license may cover this product via plugin
+        // A plugin on its main license: allowed when the license has the plugin's feature.
         $baseLicense = License::where('license_code', $license_code)->first();
         if (! $baseLicense) {
             return null;
         }
 
-        $pluginProductIds = LicensePlugin::where('license_id', $baseLicense->id)
-            ->pluck('product_id')
-            ->toArray();
-
-        if (in_array($product_id, $pluginProductIds)) {
+        if (in_array($product_id, resolve(EntitlementService::class)->pluginIds($baseLicense), strict: true)) {
             // Return the base license but associate it with the requested product_id
             $baseLicense->product_id = $product_id;
 
@@ -355,7 +377,7 @@ class LicenseValidator
      * Verify AFU (Auto Faveo Updater) script signature.
      * Original: hash('sha256', gmdate('Y-m-d') . $product_id . $product_key . implode('', $root_ips_array)).
      */
-    public function verifyAfuScriptSignature(?string $script_signature, string $product_id, ?string $product_key): bool
+    public function verifyAfuScriptSignature(?string $script_signature, string $product_id, ?string $product_key, ?string $day = null): bool
     {
         if (in_array($script_signature, [null, '', '0'], strict: true)) {
             return false;
@@ -369,7 +391,7 @@ class LicenseValidator
             return false;
         }
 
-        $expected = hash('sha256', gmdate('Y-m-d').$product_id.$product_key.implode('', $rootIps));
+        $expected = hash('sha256', ($day ?? gmdate('Y-m-d')).$product_id.$product_key.implode('', $rootIps));
 
         return hash_equals($expected, $script_signature);
     }

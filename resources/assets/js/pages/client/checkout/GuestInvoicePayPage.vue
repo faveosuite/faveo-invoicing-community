@@ -1,5 +1,5 @@
 <template>
-  <PlaceOrderPage :guest="guest" />
+  <CheckoutPage :guest="guest" />
 </template>
 
 <script setup>
@@ -7,7 +7,7 @@
 // that staff sent from the helpdesk. No login: the link itself authorises paying this one invoice.
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import PlaceOrderPage from '@/pages/client/checkout/PlaceOrderPage.vue'
+import CheckoutPage from '@/pages/client/checkout/CheckoutPage.vue'
 
 const route = useRoute()
 

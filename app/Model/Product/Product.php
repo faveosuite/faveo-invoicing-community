@@ -8,15 +8,13 @@ use App\License\Models\Installation;
 use App\License\Models\License;
 use App\License\Models\LicenseCallback;
 use App\License\Models\LicenseReport;
-use App\Model\Configure\ConfigOption;
 use App\Model\Configure\PluginCompatibleWithProducts;
-use App\Model\Configure\ProductPluginGroup;
-use App\Model\License\LicenseType;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Payment\PromoProductRelation;
 use App\Model\Payment\TaxClass;
 use App\Model\Payment\TaxProductRelation;
+use App\Services\ReleaseFiles;
 use App\Traits\SystemActivityLogsTrait;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
@@ -28,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Override;
 use Spatie\Activitylog\Models\Activity;
 
@@ -37,14 +36,10 @@ use Spatie\Activitylog\Models\Activity;
  * @property string $description
  * @property string $short_description
  * @property string $category
- * @property int $parent
- * @property int|null $type
  * @property int|null $group
  * @property string $welcome_email
  * @property int $require_domain
- * @property int|null $can_modify_agent
  * @property int|null $can_modify_quantity
- * @property int|null $show_agent
  * @property int|null $show_product_quantity
  * @property int $tax_apply
  * @property int $deny_after_subscription
@@ -87,12 +82,15 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read int|null $promo_relation_count
  * @property-read Collection<int, Activity> $activitiesAsSubject
  * @property-read int|null $activities_as_subject_count
- * @property-read Collection<int, Product> $bundledPlugins
- * @property-read int|null $bundled_plugins_count
+ * @property int|null $unlocks_entitlement_id
+ * @property string|null $downloads_limited_by
+ * @property bool $downloadable
+ * @property bool $keep_old_downloads
+ * @property bool $issues_license
+ * @property-read Entitlement|null $unlocksEntitlement
  * @property-read Collection<int, Product> $compatiblePlugins
  * @property-read int|null $compatible_plugins_count
- * @property-read Collection<int, ConfigOption> $configOptions
- * @property-read int|null $config_options_count
+ * @property-read int|null $entitlements_count
  * @property-read ProductGroup|null $groupRelation
  * @property-read Collection<int, Installation> $installations
  * @property-read int|null $installations_count
@@ -101,12 +99,10 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read int|null $license_callbacks_count
  * @property-read Collection<int, LicenseReport> $licenseReports
  * @property-read int|null $license_reports_count
- * @property-read LicenseType|null $licenseType
  * @property-read Collection<int, License> $licenses
  * @property-read int|null $licenses_count
  * @property-read Collection<int, Order> $order
  * @property-read int|null $order_count
- * @property-read Product|null $parentRelation
  * @property-read Collection<int, Plan> $planRelation
  * @property-read int|null $plan_relation_count
  * @property-read Collection<int, PluginCompatibleWithProducts> $pluginCompWith
@@ -115,10 +111,6 @@ use Spatie\Activitylog\Models\Activity;
  * @property-read int|null $price_count
  * @property-read Collection<int, PluginCompatibleWithProducts> $productCompWith
  * @property-read int|null $product_comp_with_count
- * @property-read Collection<int, ProductPluginGroup> $productPluginGroupsAsPlugin
- * @property-read int|null $product_plugin_groups_as_plugin_count
- * @property-read Collection<int, ProductPluginGroup> $productPluginGroupsAsProduct
- * @property-read int|null $product_plugin_groups_as_product_count
  * @property-read Collection<int, ProductUpload> $productUpload
  * @property-read int|null $product_upload_count
  * @property-read int|null $subscription_count
@@ -179,7 +171,6 @@ use Spatie\Activitylog\Models\Activity;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Product whereStatus($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Product whereSubscription($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Product whereTaxApply($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Product whereType($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Product whereUpdatedAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Product whereVersion($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Product whereWelcomeEmail($value)
@@ -211,14 +202,14 @@ class Product extends BaseModel
      *                       0 = Inactive — product is visible in the store but monthly/yearly toggle is hidden
      *                       --------------------------------------------------------------------------
      */
-    protected $fillable = ['id', 'name', 'description', 'short_description', 'type', 'group', 'file', 'image', 'require_domain', 'category',
-        'can_modify_agent',  'can_modify_quantity', 'show_agent', 'tax_apply', 'show_product_quantity', 'hidden',  'auto_terminate',
+    protected $fillable = ['id', 'name', 'description', 'short_description', 'group', 'file', 'image', 'require_domain', 'category',
+        'can_modify_quantity', 'tax_apply', 'show_product_quantity', 'hidden',  'auto_terminate',
         'setup_order_placed', 'setup_first_payment', 'setup_accept_manually',
         'no_auto_setup', 'shoping_cart_link', 'process_url', 'github_owner',
         'github_repository',
-        'deny_after_subscription', 'version', 'parent', 'subscription', 'product_sku', 'perpetual_license', 'product_description', 'invoice_hidden',
+        'deny_after_subscription', 'version', 'subscription', 'product_sku', 'perpetual_license', 'product_description', 'invoice_hidden',
         'status', 'whatsapp_integration', 'apl_salt', 'product_key', 'product_type', 'config_file_path', 'license_file_path', 'product_path',
-        'highlight', 'add_to_contact',
+        'highlight', 'add_to_contact', 'downloads_limited_by', 'downloadable', 'keep_old_downloads', 'issues_license',
     ];
 
     protected string $logName = 'product';
@@ -229,8 +220,8 @@ class Product extends BaseModel
      * @var array<mixed>
      */
     protected array $logAttributes = [
-        'name', 'type', 'group', 'file', 'image', 'require_domain', 'category',
-        'can_modify_agent',  'can_modify_quantity', 'show_agent', 'tax_apply', 'show_product_quantity', 'hidden',  'auto_terminate',
+        'name', 'group', 'file', 'image', 'require_domain', 'category',
+        'can_modify_quantity', 'tax_apply', 'show_product_quantity', 'hidden',  'auto_terminate',
         'setup_order_placed', 'setup_first_payment', 'setup_accept_manually',
         'no_auto_setup', 'shoping_cart_link', 'process_url', 'github_owner',
         'github_repository',
@@ -250,15 +241,12 @@ class Product extends BaseModel
     protected function getMappings(): array
     {
         return [
-            'type' => ['License Type', fn ($value) => $value ? LicenseType::find($value)?->name : 'No Type'], // @phpstan-ignore property.notFound
             'group' => ['Product Group', fn ($value) => $value ? ProductGroup::find($value)?->name : 'No Group'], // @phpstan-ignore property.notFound
             'file' => ['Product File', fn ($value) => $value],
             'image' => ['Product Image', fn ($value) => $value],
             'require_domain' => ['Require Domain', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'category' => ['Category', fn ($value) => $value],
-            'can_modify_agent' => ['Can Modify Agent', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'can_modify_quantity' => ['Can Modify Quantity', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
-            'show_agent' => ['Show Agent', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'tax_apply' => ['Tax Apply', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'show_product_quantity' => ['Show Product Quantity', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'hidden' => ['Hidden', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
@@ -277,7 +265,7 @@ class Product extends BaseModel
             'product_sku' => ['Product SKU', fn ($value) => $value],
             'perpetual_license' => ['Perpetual License', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
             'invoice_hidden' => ['Hide on Invoice', fn ($value): array|string => $value === 1 ? __('message.yes') : __('message.no')],
-            'product_type' => ['Product Category', fn ($value) => $value === 'addon' ? 'Addon' : 'Independent'],
+            'product_type' => ['Product Category', fn ($value): string => $value === 'addon' ? 'Addon' : 'Independent'],
             'config_file_path' => ['Config File Path', fn ($value) => $value],
             'license_file_path' => ['License File Path', fn ($value) => $value],
             'product_path' => ['Plugin Folder', fn ($value) => $value],
@@ -298,14 +286,6 @@ class Product extends BaseModel
     public function subscription(): HasMany
     {
         return $this->hasMany(Subscription::class);
-    }
-
-    /**
-     * @return BelongsTo<LicenseType, $this>
-     */
-    public function licenseType(): BelongsTo
-    {
-        return $this->belongsTo(LicenseType::class, 'type');
     }
 
     /**
@@ -359,10 +339,12 @@ class Product extends BaseModel
         $this->tax()->delete();
         $this->price()->delete();
         $this->PromoRelation()->delete();
-        \App\Model\Product\CloudProducts::where('cloud_product', $this->id)->delete(); // first: it points at a plan
+        CloudProducts::where('cloud_product', $this->id)->delete(); // first: it points at a plan
         // Plan::delete() takes prices and periods. Cart lines are left: the cart drops them itself and tells the client.
         $this->planRelation()->get()->each->delete();
-        $this->productUpload()->delete(); // records only; the release files stay in storage
+        $files = $this->productUpload()->pluck('file')->push($this->getRawOriginal('file'))->all();
+        $this->productUpload()->delete();
+        resolve(ReleaseFiles::class)->deleteUnused(...$files); // a shared build stays for the other products
 
         return parent::delete();
     }
@@ -372,24 +354,33 @@ class Product extends BaseModel
      */
     protected function image(): Attribute
     {
-        return Attribute::get(function (?string $value): string {
-            $path = 'common/images/'.$value;
-
-            return $value && Attach::exists($path)
-                ? Attach::getUrlPath($path)
-                : asset('images/image.png');
-        });
+        return Attribute::get(fn (?string $value): string => self::imageUrl($value) ?? asset('images/image.png'));
     }
 
-    /**
-     * The product this one sits under (0 = none).
-     *
-     * @return BelongsTo<Product, $this>
-     */
-    public function parentRelation(): BelongsTo
+    /** The uploaded image's URL, or null when none is set or its file is missing (no placeholder). */
+    public static function imageUrl(?string $file): ?string
     {
-        return $this->belongsTo(Product::class, 'parent');
+        if (! $file) {
+            return null;
+        }
+        $path = 'common/images/'.$file;
+
+        // The existence check can hit remote storage (about a second each); lists show many
+        // products, so remember the answer for an hour. A new upload gets a new file name.
+        // '' = missing, so a miss is remembered too (the cache skips null).
+        // A storage error (bad keys, outage) shows the placeholder instead of breaking the page;
+        // it is logged and not cached, so the image comes back once storage works again.
+        try {
+            $url = Cache::remember('product-image:'.$file, 3600, fn (): string => Attach::exists($path) ? (string) Attach::getUrlPath($path) : '');
+        } catch (\League\Flysystem\FilesystemException $e) {
+            report($e);
+
+            return null;
+        }
+
+        return $url !== '' ? $url : null;
     }
+
 
     /**
      * @return HasMany<Plan, $this>
@@ -409,36 +400,51 @@ class Product extends BaseModel
         return $this->belongsTo(ProductGroup::class, 'group', 'id');
     }
 
+    /** Every add-on gets the feature that unlocks it, so plans can include or sell it. */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::saved(function (Product $product): void {
+            if ($product->product_type === 'addon' && $product->unlocks_entitlement_id === null) {
+                \App\Services\EntitlementService::pluginFeature($product);
+            }
+        });
+    }
+
+    #[Override]
+    protected function casts(): array
+    {
+        return [
+            'downloadable' => 'boolean',
+            'keep_old_downloads' => 'boolean',
+            'issues_license' => 'boolean',
+        ];
+    }
+
+    /**
+     * On a plugin product: the feature that unlocks it. A license may run and download the
+     * plugin when it has this feature.
+     *
+     * @return BelongsTo<Entitlement, $this>
+     */
+    public function unlocksEntitlement(): BelongsTo
+    {
+        return $this->belongsTo(Entitlement::class, 'unlocks_entitlement_id');
+    }
+
+    /**
+     * Where a customer buys this product: its group's store page, where every plan (trial,
+     * monthly, one time) is listed with its price and they pick one. Built from this billing's
+     * own address, so it follows a domain change and works on every installation.
+     */
+    public function storeUrl(): string
+    {
+        return url('store'.($this->group ? '/'.$this->group : ''));
+    }
+
     public function plan(): mixed
     {
         return $this->planRelation()->first();
-    }
-
-    // Define the relationship with ProductPluginGroup (as product)
-    /**
-     * @return HasMany<ProductPluginGroup, $this>
-     */
-    public function productPluginGroupsAsProduct(): HasMany
-    {
-        return $this->hasMany(ProductPluginGroup::class, 'product_id');
-    }
-
-    // Define the relationship with ProductPluginGroup (as plugin)
-    /**
-     * @return HasMany<ProductPluginGroup, $this>
-     */
-    public function productPluginGroupsAsPlugin(): HasMany
-    {
-        return $this->hasMany(ProductPluginGroup::class, 'plugin_id');
-    }
-
-    // Plugins bundled with this product (config options / order flow)
-    /**
-     * @return BelongsToMany<Product, $this, Pivot>
-     */
-    public function bundledPlugins(): BelongsToMany
-    {
-        return $this->belongsToMany(static::class, 'product_plugin_group', 'product_id', 'plugin_id'); // @phpstan-ignore return.type
     }
 
     // Plugins compatible with this product (store display / license lookup)
@@ -448,14 +454,6 @@ class Product extends BaseModel
     public function compatiblePlugins(): BelongsToMany
     {
         return $this->belongsToMany(static::class, 'plugin_compatible_with_products', 'product_id', 'plugin_id'); // @phpstan-ignore return.type
-    }
-
-    /**
-     * @return HasMany<ConfigOption, $this>
-     */
-    public function configOptions(): HasMany
-    {
-        return $this->hasMany(ConfigOption::class, 'product_id');
     }
 
     /**

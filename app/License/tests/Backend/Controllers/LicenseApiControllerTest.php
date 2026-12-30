@@ -5,6 +5,7 @@ namespace App\License\tests\Backend\Controllers;
 use App\License\Controllers\LicenseApiController;
 use App\License\Services\LicenseService;
 use App\License\tests\Backend\LicenseTestCase;
+use App\Services\BillingInfoToken;
 use Mockery;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,7 +32,7 @@ class LicenseApiControllerTest extends LicenseTestCase
         ])));
 
         $this->assertSame('edition', $info['data'][0]['key']);
-        $this->assertSame('ORDER-1', $order['data']);
+        $this->assertSame('ORDER-1', BillingInfoToken::orderNumber($order['data'])); // a token, never the number itself
     }
 
     #[Test]

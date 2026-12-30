@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use UnitEnum;
 
 use function Illuminate\Support\enum_value;
+use function is_array;
 
 #[Attribute(Attribute::TARGET_CLASS | Attribute::IS_REPEATABLE)]
 class Bind
@@ -29,7 +30,7 @@ class Bind
      * Create a new attribute instance.
      *
      * @param  class-string  $concrete
-     * @param  non-empty-array<int, \BackedEnum|\UnitEnum|non-empty-string>|non-empty-string|\UnitEnum  $environments
+     * @param  non-empty-array<int, \UnitEnum|non-empty-string>|non-empty-string|\UnitEnum  $environments
      *
      * @throws \InvalidArgumentException
      */

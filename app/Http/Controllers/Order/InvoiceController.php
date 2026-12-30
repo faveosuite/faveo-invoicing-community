@@ -6,9 +6,9 @@ use App\Http\Controllers\Tenancy\CloudExtraActivities;
 use App\Http\Controllers\Tenancy\TenantController;
 use App\Http\Requests\InvoiceRequest;
 use App\Jobs\ReportExport;
+use App\Model\Cart\CartItem;
 use App\Model\Common\FaveoCloud;
 use App\Model\Common\Setting;
-use App\Model\Common\Template;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
@@ -25,6 +25,8 @@ use App\Model\Payment\TaxOption;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Price;
 use App\Model\Product\Product;
+use App\Services\EntitlementService;
+use App\Services\Notifier;
 use App\Services\Payment\ProcessingFee;
 use App\Traits\CoupCodeAndInvoiceSearch;
 use App\Traits\PaymentsAndInvoices;
@@ -34,10 +36,12 @@ use Auth;
 use Exception;
 use GuzzleHttp\Client;
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Http;
 use Logger;
 use Session;
 use Spatie\LaravelPdf\Enums\Format;
@@ -68,11 +72,6 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
      * @var User
      */
     public $user;
-
-    /**
-     * @var Template
-     */
-    public $template;
 
     /**
      * @var Setting
@@ -121,9 +120,6 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
 
     public function __construct()
     {
-        $this->middleware('auth');
-        $this->middleware('admin', ['except' => ['pdf', 'getInvoice']]);
-
         $invoice = new Invoice;
         $this->invoice = $invoice;
 
@@ -132,9 +128,6 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
 
         $user = new User;
         $this->user = $user;
-
-        $template = new Template;
-        $this->template = $template;
 
         $seting = new Setting;
         $this->setting = $seting;
@@ -254,7 +247,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
         } catch (\Illuminate\Validation\ValidationException $exception) {
             throw $exception; // 412 with the field error (e.g. a bad updated_since)
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -269,7 +262,6 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
     {
         try {
             $cloud_domain = '';
-            $agents = $request->input('agents');
             $status = 'pending';
             $qty = $request->input('quantity');
             if ($user_id == '') {
@@ -289,8 +281,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             $productid = $request->input('product');
 
             $plan = $request->input('plan');
-            $agents = $this->getAgents($agents, $productid, $plan);
-            $qty = $this->getQuantity($qty, $productid, $plan);
+            $qty = $this->getQuantity($qty);
 
             $code = $request->input('code');
             $total = (float) str_replace(',', '', $request->input('price'));
@@ -303,6 +294,17 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             $planObj = Plan::where('id', $plan)->first();
             $userCurrency = userCurrencyAndPrice($user_id, $planObj);
             $currency = $userCurrency['currency'];
+            // The extras the admin picked, as on a cart line: charged on the line and given to the
+            // order once paid. Agents = what the plan includes + the Agents extra (the license code's count).
+            $line = new CartItem(['plan_id' => $planObj?->id]);
+            $line->setRelation('plan', $planObj);
+            $line->extras = $line->cleanExtras((array) $request->input('extras', []), (string) $currency);
+            $extras = $line->chosenExtras((string) $currency) ?: null;
+            $agents = $line->totalAgents((string) $currency);
+            // A plan including no agents needs at least one sold on the line; 0 would be a 0000 (unlimited) license.
+            if ($agents === 0 && EntitlementService::includedAgents($planObj) === 0) {
+                return errorResponse([__('message.entitlement_agents_price_required')]);
+            }
             $number = random_int(11111111, 99999999);
             $date = Date::parse($request->input('date'));
             $product = Product::find($productid);
@@ -311,7 +313,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             }
 
             $baseCost = $userCurrency['plan']?->add_price;
-            $offer = $userCurrency['plan'] ? ($userCurrency['plan']['offer_price'] ?? 0) : 0;
+            $offer = $userCurrency['plan']['offer_price'] ?? 0;
             $cost = $offer > 0 ? $baseCost * (1 - $offer / 100) : $baseCost;
             Session::put('plan', $plan);
             $couponTotal = $this->getGrandTotal($code, $total, $cost, $productid, $currency, $user_id);
@@ -320,13 +322,14 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                 $status = 'success';
             }
 
-            $user = User::where('id', $user_id)->select('state', 'country')->first();
+            $user = User::where('id', $user_id)->select('state', 'country', 'zip', 'town', 'is_tax_exempt')->first();
             if (! $user instanceof User) {
                 throw new Exception('User not found.');
             }
+
             $user_state = (string) ($user->state ?? '');
             $user_country = (string) ($user->country ?? '');
-            $tax = $this->calculateTax($product->id, $user_state, $user_country, taxCaluculationFromAdminPanel: true);
+            $tax = $this->calculateTax($product->id, $user_state, $user_country, taxCaluculationFromAdminPanel: true, customer: $user);
             $grand_total = rounding($this->calculateTotal($tax['value'], $grandTotalAfterCoupon));
             $subtotal = $qty * $total;
             $coupon = $subtotal * (intval($couponTotal['value']) / 100);
@@ -339,6 +342,10 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
 
             if (! $items instanceof InvoiceItem) {
                 return errorResponse([__('message.can-not-generate-invoice')]);
+            }
+            $items->update(['extras' => $extras]);
+            if ($status === 'pending') {
+                $this->sendMail((int) $user_id, $invoice->id);
             }
 
             return successResponse(__('message.invoice-generated-successfully'));
@@ -356,7 +363,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             // 'Paid' (checkout/cart flow) and 'Success' (manual payment recording,
             // client renewals) both mean "fully paid" — see ExtendedBaseInvoiceController
             // and RenewController::successRenew().
-            if (! in_array($invoice->status, ['Paid', 'Success'], true)) {
+            if (! in_array($invoice->status, ['Paid', 'Success'], strict: true)) {
                 return errorResponse(__('message.invoice-not-paid'));
             }
 
@@ -389,10 +396,10 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             }
 
             return successResponse(__('message.order-executed-successfully'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse([__('message.sorry_something_wrong')]);
         }
@@ -436,10 +443,10 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             }
 
             return $items;
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -458,17 +465,31 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
         }
     }
 
-    public function sendMail(int $userid, int $invoiceid): void
+    /**
+     * Tells the customer about an invoice they didn't start themselves (an admin made it), so they can pay it.
+     * $to sends it to another address and $url replaces the link (e.g. a signed guest payment link).
+     *
+     * @return bool whether the email was handed to the mailer
+     */
+    public function sendMail(int $userid, int $invoiceid, ?string $to = null, ?string $url = null): bool
     {
-        try {
-            $invoice = $this->invoice->findOrFail($invoiceid);
-            $number = $invoice->number;
-            $total = $invoice->grand_total;
-
-            $this->sendInvoiceMail($userid, $number, $total, $invoiceid); // @phpstan-ignore argument.type
-        } catch (Exception $exception) {
-            throw new Exception($exception->getMessage(), $exception->getCode(), $exception);
+        $user = User::find($userid);
+        $invoice = Invoice::find($invoiceid);
+        if (! $user instanceof User || ! $invoice instanceof Invoice) {
+            return false;
         }
+        $other = $to !== null && strcasecmp($to, (string) $user->email) !== 0;
+
+        $currency = (string) $invoice->currency;
+
+        return Notifier::send('invoice_created', $other ? $to : $user, [
+            'number' => $invoice->number,
+            'total' => currencyFormat($invoice->grand_total, $currency),
+            'content' => $invoice->invoiceItem()->get()
+                ->map(fn (InvoiceItem $item): string => '<tr><td>'.e((string) $item->product_name).'</td><td>'.e((string) currencyFormat($item->subtotal, $currency)).'</td></tr>')
+                ->implode(''),
+            'invoiceurl' => $url ?? url('my-invoice/'.$invoice->id),
+        ], $other ? ['language' => $user->language] : []);
     }
 
     public function pdf(Request $request): JsonResponse|Response
@@ -488,6 +509,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             if (! $authUser instanceof User) {
                 return errorResponse(__('message.unauthorized_action'), 401);
             }
+
             if ($invoice->user_id != $authUser->id && $authUser->role != 'admin') {
                 return errorResponse(__('message.invalid_user'));
             }
@@ -510,7 +532,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
 
             // Same renewal fallback as the invoice page: renewal items own no order.
             $linkedOrder = $invoice->orders()->count() === 1 ? $invoice->orders()->first() : null;
-            $invoiceItems = $invoice->invoiceItem()->with('order:id,number,invoice_item_id')->get()
+            $invoiceItems = $invoice->invoiceItem()->with(['order:id,number,invoice_item_id', 'plan:id,name'])->get()
                 ->each(fn ($item) => $item->setRelation('order', $item->order ?? $linkedOrder));
 
             return Pdf::view('themes.default1.invoice.newpdf', [
@@ -518,6 +540,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                 'invoiceItems' => $invoiceItems,
                 'user' => $invoiceUser,
                 'set' => $set,
+                'logo' => $this->pdfLogo($set?->logo),
                 'date' => getDateHtml($invoice->date),
                 'symbol' => $invoice->currency,
                 'totals' => $totals,
@@ -529,13 +552,38 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                 // Render here, inside the try: the builder alone defers Chrome until Laravel sends the
                 // response, where a missing/wrong Chrome path escapes this catch as a bare 500.
                 ->toResponse($request);
-        } catch (Throwable $exception) {
-            \Logger::exception($exception);
+        } catch (Throwable $throwable) {
+            Logger::exception($throwable);
 
             // Only an admin can fix the Chrome path, so only they get pointed at it.
             return errorResponse(Auth::user()?->role === 'admin'
                 ? __('message.invoice_pdf_failed')
                 : __('message.sorry_something_wrong'));
+        }
+    }
+
+    /**
+     * The logo as a data URI for the invoice PDF. One of our own public files is read from
+     * disk: fetching it over HTTP from ourselves breaks on a bad/expired local SSL cert.
+     * Null when it can't be loaded, so a broken logo never stops the PDF.
+     */
+    private function pdfLogo(?string $url): ?string
+    {
+        if (! $url) {
+            return null;
+        }
+        try {
+            $base = rtrim(asset(''), '/').'/';
+            $local = str_starts_with($url, $base) ? public_path(rawurldecode(substr($url, strlen($base)))) : null;
+            $content = $local !== null && is_file($local)
+                ? (string) file_get_contents($local)
+                : Http::get($url)->throw()->body();
+
+            return 'data:'.((new \finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: 'image/png').';base64,'.base64_encode($content);
+        } catch (Throwable $throwable) {
+            Logger::exception($throwable);
+
+            return null;
         }
     }
 
@@ -549,6 +597,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             if (! $authUser instanceof User) {
                 return errorResponse(__('message.unauthorized_action'), 401);
             }
+
             $email = $authUser->email;
             $driver = QueueService::where('status', '1')->first();
             if (! $driver instanceof QueueService) {
@@ -576,6 +625,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             $query = Invoice::with([
                 'user:id,first_name,last_name,email,company,address,town,state,country,zip,mobile_code,mobile,gstin',
                 'invoiceItem.order:id,number,invoice_item_id',
+                'invoiceItem.plan:id,name',
                 'orders:id,number',
                 'allocations.payment',
             ])->findOrFail($id);
@@ -633,6 +683,12 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
                     'currency' => $query->currency,
                     'coupon_code' => $query->coupon_code,
                     'processing_fee_label' => $query->processing_fee,
+                    // Paid so far and still owed, formatted here: the page never does money maths.
+                    'paid_formatted' => currencyFormat($query->paidTotal(), $query->currency),
+                    'balance_formatted' => currencyFormat($query->outstanding(), $query->currency),
+                    'has_balance' => $query->outstanding() > 0,
+                    'refund_status' => $query->refundStatus(),
+                    'refunded_formatted' => currencyFormat($query->refundedTotal(), $query->currency),
                 ],
                 'from' => $setting,
                 'to' => $query->user,
@@ -709,6 +765,7 @@ class InvoiceController extends TaxRatesAndCodeExpiryController
             $pricesIncludeTax = $taxTotal > 0
                 && abs($netOfDiscount - $grandTotal) < abs($netOfDiscount + $taxTotal - $grandTotal);
         }
+
         $processingFee = $formatCurrency ? currencyFormat($feeAmount, $invoice->currency) : round($feeAmount, 2);
 
         // Subtotal shown ex-tax: for tax-inclusive pricing the item subtotal is

@@ -11,6 +11,7 @@ namespace Stripe;
  * @property string $object String representing the object's type. Objects of the same type share the same value.
  * @property string $description A detailed description of which types of products the tax code represents.
  * @property string $name A short name for the tax code.
+ * @property null|(object{performance_location: string}&StripeObject) $requirements An object that describes more information about the tax location required for this tax code. Some tax codes require a <a href="/tax/location-sales#required-versus-optional-performance-locations">performance location</a> to calculate tax correctly.
  */
 class TaxCode extends ApiResource
 {
@@ -27,8 +28,12 @@ class TaxCode extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function all($params = null, $opts = null)
-    {
+    public static function all(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $url = static::classUrl();
 
         return static::_requestPage($url, Collection::class, $params, $opts);
@@ -45,8 +50,12 @@ class TaxCode extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function retrieve($id, $opts = null)
-    {
+    public static function retrieve(
+        $id,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $opts = Util\RequestOptions::parse($opts);
         $instance = new static($id, $opts);
         $instance->refresh();

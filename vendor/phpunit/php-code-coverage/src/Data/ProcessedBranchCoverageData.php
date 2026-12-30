@@ -9,19 +9,16 @@
  */
 namespace SebastianBergmann\CodeCoverage\Data;
 
-use function array_merge;
-use function array_unique;
-use function array_values;
 use NoDiscard;
-use SebastianBergmann\CodeCoverage\Driver\XdebugDriver;
 
 /**
  * @internal This class is not covered by the backward compatibility promise for phpunit/php-code-coverage
  *
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for phpunit/php-code-coverage
  *
- * @phpstan-import-type TestIdType from ProcessedCodeCoverageData
- * @phpstan-import-type XdebugBranchCoverageType from XdebugDriver
+ * @phpstan-import-type TestIndexType from ProcessedCodeCoverageData
+ * @phpstan-import-type BranchCoverageType from RawCodeCoverageData
+ * @phpstan-import-type BranchSourceType from RawCodeCoverageData
  */
 final class ProcessedBranchCoverageData
 {
@@ -30,20 +27,44 @@ final class ProcessedBranchCoverageData
     public readonly int $line_start;
     public readonly int $line_end;
 
-    /** @var list<TestIdType> */
+    /** @var array<TestIndexType, positive-int> map of test index to the number of times the test traversed the branch */
     public array $hit;
 
     /** @var array<int, int> */
     public readonly array $out;
 
-    /** @var array<int, int> */
-    public readonly array $out_hit;
+    /**
+     * Keyed like $out: 0 = the edge was never taken, > 0 = the edge was taken by a test whose
+     * coverage was recorded. This is a flag, not a traversal count.
+     *
+     * @var array<int, non-negative-int>
+     */
+    public array $out_hit;
 
     /**
-     * @param XdebugBranchCoverageType $xdebugCoverageData
+     * What the branch is in terms of the source code, when the driver knows it.
+     *
+     * @var ?BranchSourceType
+     */
+    public readonly ?array $source;
+
+    /**
+     * The structure of the branch is taken from the raw data, what was executed is not:
+     * neither the hits of the branch nor the edges taken out of it are, because the raw data
+     * may be from a run whose coverage is not recorded. Both are recorded by recordHit().
+     *
+     * @param BranchCoverageType $xdebugCoverageData
      */
     public static function fromXdebugCoverage(array $xdebugCoverageData): self
     {
+        $outHit = $xdebugCoverageData['out_hit'];
+
+        foreach ($outHit as $edge => $taken) {
+            if ($taken !== 0) {
+                $outHit[$edge] = 0;
+            }
+        }
+
         return new self(
             $xdebugCoverageData['op_start'],
             $xdebugCoverageData['op_end'],
@@ -51,14 +72,16 @@ final class ProcessedBranchCoverageData
             $xdebugCoverageData['line_end'],
             [],
             $xdebugCoverageData['out'],
-            $xdebugCoverageData['out_hit'],
+            $outHit,
+            $xdebugCoverageData['source'] ?? null,
         );
     }
 
     /**
-     * @param list<TestIdType> $hit
-     * @param array<int, int>  $out
-     * @param array<int, int>  $out_hit
+     * @param array<TestIndexType, positive-int> $hit
+     * @param array<int, int>                    $out
+     * @param array<int, non-negative-int>       $out_hit
+     * @param ?BranchSourceType                  $source
      */
     public function __construct(
         int $op_start,
@@ -68,7 +91,9 @@ final class ProcessedBranchCoverageData
         array $hit,
         array $out,
         array $out_hit,
+        ?array $source = null,
     ) {
+        $this->source     = $source;
         $this->out_hit    = $out_hit;
         $this->out        = $out;
         $this->hit        = $hit;
@@ -78,10 +103,55 @@ final class ProcessedBranchCoverageData
         $this->op_start   = $op_start;
     }
 
+    /**
+     * Hit counts for a test case that occurs in both operands are combined with max(), not summed,
+     * because the same test case id on both sides means the same test execution was observed twice.
+     *
+     * An edge is taken when it is taken on either side. A branch without hits has no edges
+     * that were taken, which is why such an operand does not contribute anything.
+     *
+     * @see ProcessedCodeCoverageData::merge()
+     */
     #[NoDiscard]
     public function merge(self $data): self
     {
         if ($data->hit === []) {
+            return $this;
+        }
+
+        $outHit = $this->out_hit;
+
+        foreach ($data->out_hit as $edge => $taken) {
+            if (!isset($outHit[$edge]) || $taken <= $outHit[$edge]) {
+                continue;
+            }
+
+            if (($this->out[$edge] ?? null) !== ($data->out[$edge] ?? null)) {
+                continue;
+            }
+
+            $outHit[$edge] = $taken;
+        }
+
+        return new self(
+            $this->op_start,
+            $this->op_end,
+            $this->line_start,
+            $this->line_end,
+            HitMap::merge($this->hit, $data->hit),
+            $this->out,
+            $outHit,
+            $this->source ?? $data->source,
+        );
+    }
+
+    /**
+     * @param array<TestIndexType, TestIndexType> $remap
+     */
+    #[NoDiscard]
+    public function withRemappedTestIndexes(array $remap): self
+    {
+        if ($this->hit === []) {
             return $this;
         }
 
@@ -90,17 +160,26 @@ final class ProcessedBranchCoverageData
             $this->op_end,
             $this->line_start,
             $this->line_end,
-            array_values(array_unique(array_merge($this->hit, $data->hit))),
+            HitMap::withRemappedTestIndexes($this->hit, $remap),
             $this->out,
             $this->out_hit,
+            $this->source,
         );
     }
 
     /**
-     * @param TestIdType $testCaseId
+     * @param TestIndexType                $testIndex
+     * @param positive-int                 $count
+     * @param array<int, non-negative-int> $outHit    the edges out of the branch that the test took, keyed like $out
      */
-    public function recordHit(string $testCaseId): void
+    public function recordHit(int $testIndex, int $count, array $outHit): void
     {
-        $this->hit[] = $testCaseId;
+        $this->hit[$testIndex] = ($this->hit[$testIndex] ?? 0) + $count;
+
+        foreach ($outHit as $edge => $taken) {
+            if (isset($this->out_hit[$edge]) && $taken > $this->out_hit[$edge]) {
+                $this->out_hit[$edge] = $taken;
+            }
+        }
     }
 }

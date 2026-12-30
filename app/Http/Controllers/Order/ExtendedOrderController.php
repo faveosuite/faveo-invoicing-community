@@ -7,10 +7,13 @@ use App\Http\Controllers\Controller;
 use App\License\Services\InstallationService;
 use App\License\Services\LicenseService;
 use App\Model\Order\Order;
+use App\Services\OrderEmails;
 use DB;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Logger;
@@ -34,7 +37,9 @@ class ExtendedOrderController extends Controller
                 '2' => '00'.$agents,
                 '3' => '0'.$agents,
                 '4' => $agents,
-                default => '0000',
+                // The last 4 digits carry the agents and 0000 means unlimited: never let a bigger
+                // count wrap to 0000 — cap it at the most 4 digits can hold.
+                default => '9999',
             };
             $str = strtoupper(Str::random(12));
 
@@ -88,8 +93,6 @@ class ExtendedOrderController extends Controller
                         'license_domain' => '',
                         'license_ip' => '',
                         'license_expire_date' => $this->toLicenseDate($subscription?->ends_at) ?: $existingLicense->license_expire_date,
-                        'license_updates_date' => $this->toLicenseDate($subscription?->update_ends_at) ?: $existingLicense->license_updates_date,
-                        'license_support_date' => $this->toLicenseDate($subscription?->support_ends_at) ?: $existingLicense->license_support_date,
                     ]);
                 }
 
@@ -98,14 +101,19 @@ class ExtendedOrderController extends Controller
                 // counts rows regardless of installation_status, so deactivating
                 // (status => 0) would NOT free the slot — they must be removed.
                 resolve(InstallationService::class)
-                    ->deleteByLicenseCode($licenseCode);
+                    ->deleteByLicenseCode($licenseCode, keepBlocked: true);
             });
 
+            // A customer resetting their own license sees it happen; one reset by our team is news to them.
+            if (Auth::user()?->role === 'admin' && (int) $order->client !== Auth::id()) {
+                OrderEmails::send('license_reissued', $order);
+            }
+
             return successResponse(__('message.license_reissued'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }

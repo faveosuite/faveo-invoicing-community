@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'default' => 'Default',
     'cloud-instance-created' => 'Instance Cloud Dibuat',
@@ -97,7 +99,6 @@ return [
     'confirm_old_email' => 'Konfirmasi email lama',
     'confirm_mobile_number_change' => 'Konfirmasi perubahan nomor ponsel',
     'logs:delete' => 'Hapus Log Sistem',
-    'cloud:send-instance-emails' => 'Kirim Email Instans Cloud',
     'activity-logs:cleanup' => 'Pembersihan Log Aktivitas',
     'app:crack-callback-cleanup' => 'Pembersihan Callback Cracking',
     'app:crack-reports-cleanup' => 'Pembersihan Laporan Cracking',

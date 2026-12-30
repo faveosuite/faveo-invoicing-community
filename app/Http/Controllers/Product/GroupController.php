@@ -14,9 +14,9 @@ use App\Model\Product\ProductGroup;
 use App\Services\Seo\SeoFileGenerator;
 use DB;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Throwable;
 
 class GroupController extends Controller
@@ -38,9 +38,6 @@ class GroupController extends Controller
 
     public function __construct()
     {
-        $this->middleware('auth');
-        $this->middleware('admin');
-
         $group = new ProductGroup;
         $this->group = $group;
 
@@ -51,23 +48,20 @@ class GroupController extends Controller
         $this->config = $config;
     }
 
-    protected function getGroupUrl(mixed $url): void
-    {
-        $slug = url('/').'/group/'.Str::slug($url, '-');
-        echo $slug;
-    }
-
     //    This is for the client panel, change it to the client panel controllers, which does not have middleware admin.
     public function getProductGroups(Request $request): JsonResponse
     {
         $searchQuery = $request->input('search-query', '');
         $sortOrder = $request->input('sort-order', 'asc');
-        $sortField = $request->input('sort-field', 'created_at');
+        $sortField = in_array($request->input('sort-field'), ['name', 'products_count'], true) ? $request->input('sort-field') : 'created_at';
         $limit = $request->input('limit', 10);
 
-        $groups = ProductGroup::when($searchQuery, function ($query) use ($searchQuery): void {
+        $groups = ProductGroup::withCount('product as products_count')->when($searchQuery, function ($query) use ($searchQuery): void {
             $query->where('name', 'like', likePattern($searchQuery));
         })
+            ->when($request->filled('store'), fn ($q) => $q->where('hidden', (int) ($request->input('store') === 'hidden')))
+            ->when($request->input('products') === 'with', fn ($q) => $q->has('product'))
+            ->when($request->input('products') === 'without', fn ($q) => $q->doesntHave('product'))
             ->orderBy($sortField, $sortOrder)
             ->paginate($limit);
 
@@ -85,7 +79,7 @@ class GroupController extends Controller
             $data['og_image'] = $group->og_image ? Attach::getUrlPath('images/'.$group->og_image) : null;
 
             return successResponse('', $data);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -125,6 +119,7 @@ class GroupController extends Controller
             if ($request->hasFile('og_image')) {
                 $data['og_image'] = basename((string) Attach::put('images', $request->file('og_image'), null, true));
             }
+
             $group->update($data);
 
             // Update product statuses
@@ -134,7 +129,7 @@ class GroupController extends Controller
             $this->regenerateSeoFiles();
 
             return successResponse(__('message.updated-successfully'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -151,6 +146,7 @@ class GroupController extends Controller
             if ($request->hasFile('og_image')) {
                 $data['og_image'] = basename((string) Attach::put('images', $request->file('og_image'), null, true));
             }
+
             // No template picker in the UI anymore (see GroupRequest) but the column is
             // NOT NULL + FK. TODO: once real per-template rendering exists, replace this
             // with whatever selection UI/logic that feature needs.
@@ -202,7 +198,7 @@ class GroupController extends Controller
     private function regenerateSeoFiles(): void
     {
         try {
-            app(SeoFileGenerator::class)->generateAll();
+            resolve(SeoFileGenerator::class)->generateAll();
         } catch (Throwable $throwable) {
             report($throwable);
         }

@@ -796,7 +796,10 @@ final class DeepClone
                     $rm = $callable[0] && method_exists(...$callable) ? new \ReflectionMethod(...$callable) : null;
                     $unused = null;
                     $callable = self::prepare($callable, $objectsPool, $refsPool, $objectsCount, $valueIsStatic, $unused, $allowedSet, $allowNamedClosures);
-                    $value = !($rm?->isPublic() ?? true) ? [$callable, $rm->class, $rm->name] : $callable;
+                    // Non-public methods are exported with the class that declares them. So are the methods that the class of the
+                    // object, or the class they're called on, overrides, eg parent::m(...): their name alone would find the override
+                    $scope = $r->getClosureScopeClass()?->name ?? $rm?->class;
+                    $value = $rm && (!$rm->isPublic() || $rm->class !== $scope) ? [$callable, $scope, $rm->name] : $callable;
                     $mask[$k] = 0;
 
                     goto handle_value;
@@ -862,7 +865,7 @@ final class DeepClone
                 }
                 // Like serialize(), call it whatever its visibility
                 if (!\is_array($arrayValue = true === self::$classInfo[$class][2] ? $value->__serialize() : self::$classInfo[$class][2]->invoke($value))) {
-                    throw new \TypeError($class.'::__serialize() must return an array');
+                    throw new \TypeError(self::serializeErrorName($class).'::__serialize() must return an array');
                 }
 
                 // Before PHP 8.3, Random\Randomizer::__serialize() returns its raw
@@ -910,7 +913,7 @@ final class DeepClone
                             self::hideMarkers($refsPool);
                         }
                         if (!\is_array($sleep = true === (self::$classInfo[$class][4] ??= $reflector->getMethod('__sleep')->isPublic() ?: $reflector->getMethod('__sleep')) ? $value->__sleep() : self::$classInfo[$class][4]->invoke($value))) {
-                            trigger_error('serialize(): '.$class.'::__sleep() should return an array only containing the names of instance-variables to serialize', \E_USER_WARNING);
+                            trigger_error('serialize(): '.self::serializeErrorName($class).'::__sleep() should return an array only containing the names of instance-variables to serialize', \E_USER_WARNING);
                             $value = null;
                             goto handle_value;
                         }
@@ -1136,7 +1139,7 @@ final class DeepClone
             try {
                 foreach ($refMasks as $k => $m) {
                     if (isset($refs[$k]) || \array_key_exists($k, $refs)) {
-                        if (false === $m && -$k === $refs[$k]) {
+                        if (false === $m && \is_int($k) && -$k === $refs[$k]) {
                             throw new \ValueError('deepclone_from_array(): malformed payload, ref id '.$k.' cannot reference itself');
                         }
                         $refs[$k] = self::resolveWithMask($refs[$k], $m, $objects, $refs, $allowedClasses);
@@ -1412,7 +1415,7 @@ final class DeepClone
 
         foreach ($refMasks as $k => $m) {
             if (isset($refs[$k]) || \array_key_exists($k, $refs)) {
-                if (false === $m && -$k === $refs[$k]) {
+                if (false === $m && \is_int($k) && -$k === $refs[$k]) {
                     throw new \ValueError('deepclone_from_array(): malformed payload, ref id '.$k.' cannot reference itself');
                 }
                 $refs[$k] = self::resolveWithMask($refs[$k], $m, $objects, $refs, $allowedClasses);
@@ -1677,12 +1680,22 @@ final class DeepClone
             throw new \ValueError('deepclone_from_array(): malformed payload, named-closure function or method not found');
         }
         $method = new \ReflectionMethod($lookup, $name);
+        if ($method->isAbstract()) {
+            throw new \ValueError('deepclone_from_array(): malformed payload, named-closure method '.$method->class.'::'.$method->name.'() is abstract');
+        }
         $calledClass ??= $method->class;
         if (!is_a($calledClass, $method->class, true)) {
             throw new \ValueError('deepclone_from_array(): malformed payload, named-closure method '.$method->class.'::'.$method->name.'() cannot be called on '.$calledClass);
         }
         if (!$method->isStatic() && !\is_object($obj)) {
             throw new \ValueError('deepclone_from_array(): malformed payload, named-closure method '.$method->class.'::'.$method->name.'() is not static');
+        }
+
+        if (null !== $declaringClass && $calledClass !== $method->class && $method->class !== (new \ReflectionMethod($calledClass, $method->name))->class) {
+            // The class of the object, or the class that the method is called on, overrides the method of the named
+            // class: bind that one, like parent::m(...) does. PHP provides no way to create such a closure over a
+            // static method while keeping the class it's called on, so static:: resolves to the named class there.
+            return $method->getClosure($method->isStatic() ? null : $obj);
         }
 
         return (self::$closureFactories[$method->class] ??= \Closure::bind(static function ($target, $name) {
@@ -1705,7 +1718,7 @@ final class DeepClone
         $file = $r->getFileName();
         $line = $r->getStartLine();
 
-        if (!$candidates = $index[$r->name.':'.$file.':'.$line.':'.$r->getEndLine().':'.self::closureSignature($r)] ?? null) {
+        if (!$candidates = $index[$r->name.':'.$file.':'.$line.':'.$r->getEndLine().':'.self::closureSignature($r).($r->isAnonymous() ? '' : ':'.$r->getClosureCalledClass()?->name)] ?? null) {
             return null;
         }
 
@@ -1820,7 +1833,8 @@ final class DeepClone
                     if ($r->getClosureScopeClass()?->name !== $class) {
                         return;
                     }
-                    $index[$r->name.':'.$r->getFileName().':'.$r->getStartLine().':'.$r->getEndLine().':'.self::closureSignature($r)][] = [$site, $attrIndex, $n];
+                    // First-class callables over a static method also differ by the class they're called on, which static:: resolves to
+                    $index[$r->name.':'.$r->getFileName().':'.$r->getStartLine().':'.$r->getEndLine().':'.self::closureSignature($r).($r->isAnonymous() ? '' : ':'.$r->getClosureCalledClass()?->name)][] = [$site, $attrIndex, $n];
                     if ($r->isAnonymous()) {
                         // The runtime-aliasing refusal keys off source lines and
                         // only concerns anonymous closure literals.
@@ -2249,15 +2263,14 @@ final class DeepClone
 
         foreach ($names as $name) {
             if (!\is_string($name)) {
-                trigger_error('serialize(): '.$class.'::__sleep() should return an array only containing the names of instance-variables to serialize', \E_USER_WARNING);
+                trigger_error('serialize(): '.self::serializeErrorName($class).'::__sleep() should return an array only containing the names of instance-variables to serialize', \E_USER_WARNING);
                 $name = (string) $name;
             }
             // Numeric names are integer keys, which ReflectionReference::fromArrayElement() needs
             foreach ([$name === (string) (int) $name ? (int) $name : $name, "\0".$class."\0".$name, "\0*\0".$name] as $key) {
                 if (\array_key_exists($key, $properties)) {
                     if (\array_key_exists($key, $selected)) {
-                        // Names are cut at their first NUL byte, as by serialize()
-                        trigger_error(\sprintf('serialize(): "%s" is returned from __sleep() multiple times', explode("\0", $name, 2)[0]), \PHP_VERSION_ID >= 80300 ? \E_USER_WARNING : \E_USER_NOTICE);
+                        trigger_error(\sprintf('serialize(): "%s" is returned from __sleep() multiple times', self::serializeErrorName($name)), \PHP_VERSION_ID >= 80300 ? \E_USER_WARNING : \E_USER_NOTICE);
                     } elseif (\ReflectionReference::fromArrayElement($properties, $key)) {
                         $selected[$key] = &$properties[$key];
                     } else {
@@ -2271,11 +2284,19 @@ final class DeepClone
             // Uninitialized typed properties are skipped silently, unset untyped ones don't exist
             $typed = self::$typedPropertyKeys[$class] ??= self::getTypedPropertyKeys($reflector);
             if (!isset($typed[$name]) && !isset($typed["\0".$class."\0".$name]) && !isset($typed["\0*\0".$name])) {
-                trigger_error(\sprintf('serialize(): "%s" returned as member variable from __sleep() but does not exist', explode("\0", $name, 2)[0]), \E_USER_WARNING);
+                trigger_error(\sprintf('serialize(): "%s" returned as member variable from __sleep() but does not exist', self::serializeErrorName($name)), \E_USER_WARNING);
             }
         }
 
         return $selected;
+    }
+
+    /**
+     * serialize() cuts names at their first NUL byte in its messages before PHP 8.6, eg mangled property names.
+     */
+    private static function serializeErrorName(string $name): string
+    {
+        return \PHP_VERSION_ID >= 80600 ? $name : explode("\0", $name, 2)[0];
     }
 
     /**
@@ -2325,6 +2346,34 @@ final class DeepClone
             $keys['id'][0] = $keys["\0*\0id"][0] = 'Transliterator';
         }
 
+        if (null === $proto && (self::$instantiableWithoutConstructor[$reflector->name] ?? false)) {
+            // No prototype exists for the classes that have a destructor: read their default values from reflection
+            $defaults = [];
+            $public = [];
+            $parent = $reflector;
+            do {
+                foreach ($parent->getProperties() as $p) {
+                    if ($p->isStatic() || $p->class !== $parent->name || \PHP_VERSION_ID >= 80400 && $p->isVirtual()) {
+                        continue;
+                    }
+                    if ($p->isPrivate()) {
+                        $key = "\0".$p->class."\0".$p->name;
+                    } elseif (isset($public[$p->name])) {
+                        // Redeclared by a child class
+                        continue;
+                    } else {
+                        $public[$p->name] = true;
+                        $key = $p->isProtected() ? "\0*\0".$p->name : $p->name;
+                    }
+                    if ($p->hasDefaultValue()) {
+                        $defaults[$key] = $p->getDefaultValue();
+                    }
+                }
+            } while ($parent = $parent->getParentClass());
+
+            return [$keys, $defaults];
+        }
+
         // Traces, files and lines of throwables are always exported
         $defaults = (array) $proto;
         unset($defaults["\0Error\0trace"], $defaults["\0Exception\0trace"], $defaults["\0*\0file"], $defaults["\0*\0line"]);
@@ -2358,7 +2407,8 @@ final class DeepClone
             return $reflector;
         } else {
             try {
-                $proto = $reflector->newInstanceWithoutConstructor();
+                // No prototype for the classes that have a destructor: it would run on an object that was never constructed
+                $proto = self::hasUserlandDestructor($reflector) ? null : $reflector->newInstanceWithoutConstructor();
                 $instantiableWithoutConstructor = true;
             } catch (\ReflectionException) {
                 $proto = $reflector->implementsInterface('Serializable') && !method_exists($class, '__unserialize') ? 'C:' : 'O:';
@@ -2409,7 +2459,7 @@ final class DeepClone
             }
         }
 
-        self::$cloneable[$class] = $cloneable;
+        self::$cloneable[$class] = $cloneable && (null !== $proto || !$instantiableWithoutConstructor);
         self::$instantiableWithoutConstructor[$class] = $instantiableWithoutConstructor;
         self::$prototypes[$class] = $proto;
 
@@ -2429,6 +2479,23 @@ final class DeepClone
         }
 
         return $reflector;
+    }
+
+    /**
+     * Tells whether a class and its parents are all userland classes, one of them declaring a destructor.
+     */
+    private static function hasUserlandDestructor(\ReflectionClass $reflector): bool
+    {
+        if (!$reflector->hasMethod('__destruct')) {
+            return false;
+        }
+        do {
+            if ($reflector->isInternal()) {
+                return false;
+            }
+        } while ($reflector = $reflector->getParentClass());
+
+        return true;
     }
 
     /**
@@ -2797,20 +2864,36 @@ final class DeepClone
             if ($propertyReflector->isStatic()) {
                 continue;
             }
-            if ($noLazyInit && !$propertyReflector->isVirtual()) {
-                $notByRef[$propertyReflector->name] = $propertyReflector->setRawValueWithoutLazyInitialization(...);
-                continue;
-            }
             $t = null;
-            if (\PHP_VERSION_ID >= 80400 && !$propertyReflector->isAbstract() && $propertyReflector->getHooks()) {
+            if ($noLazyInit && !$propertyReflector->isVirtual()) {
+                if ($propertyReflector->isReadOnly()) {
+                    $notByRef[$propertyReflector->name] = static function ($object, $value) use ($propertyReflector) {
+                        if ($propertyReflector->isLazy($object) || !$propertyReflector->isInitialized($object) || $propertyReflector->getValue($object) !== $value) {
+                            $propertyReflector->setRawValueWithoutLazyInitialization($object, $value);
+                        }
+                    };
+                } else {
+                    $notByRef[$propertyReflector->name] = $propertyReflector->setRawValueWithoutLazyInitialization(...);
+                }
+            } elseif (\PHP_VERSION_ID >= 80400 && !$propertyReflector->isAbstract() && $propertyReflector->getHooks()) {
                 if ($propertyReflector->isVirtual()) {
                     $notByRef[$propertyReflector->name] = true;
                 } else {
                     $notByRef[$propertyReflector->name] = $callHooks ? $propertyReflector->setValue(...) : $propertyReflector->setRawValue(...);
                 }
             } elseif ($propertyReflector->isReadOnly()) {
-                $notByRef[$propertyReflector->name] = static function ($object, $value) use ($propertyReflector) {
-                    if (!$propertyReflector->isInitialized($object) || $propertyReflector->getValue($object) !== $value) {
+                $nullable = $propertyReflector->getType()->allowsNull();
+                $notByRef[$propertyReflector->name] = static function ($object, $value) use ($propertyReflector, $classReflector, $nullable) {
+                    if (\PHP_VERSION_ID >= 80400) {
+                        // PHP 8.5.0 to 8.5.12 don't look at the real instance of a lazy proxy in isInitialized(), see php/php-src#25238
+                        $object = $classReflector->initializeLazyObject($object);
+                    }
+                    if (!$propertyReflector->isInitialized($object)) {
+                        // Like for the other properties, null leaves a non-nullable property uninitialized
+                        if (null !== $value || $nullable) {
+                            $propertyReflector->setValue($object, $value);
+                        }
+                    } elseif ($propertyReflector->getValue($object) !== $value) {
                         $propertyReflector->setValue($object, $value);
                     }
                 };

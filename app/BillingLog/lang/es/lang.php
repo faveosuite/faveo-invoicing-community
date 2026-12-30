@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'default' => 'Predeterminado',
     'cloud-instance-created' => 'Instancia en la nube creada',
@@ -97,7 +99,6 @@ return [
     'confirm_old_email' => 'Confirmar correo electrónico antiguo',
     'confirm_mobile_number_change' => 'Confirmar cambio de número móvil',
     'logs:delete' => 'Eliminar registros del sistema',
-    'cloud:send-instance-emails' => 'Enviar correos de instancias en la nube',
     'activity-logs:cleanup' => 'Limpieza de registros de actividad',
     'app:crack-callback-cleanup' => 'Limpieza de callbacks de pirateo',
     'app:crack-reports-cleanup' => 'Limpieza de informes de pirateo',

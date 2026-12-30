@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Common;
 
-use Exception;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberFormat;
 use libphonenumber\PhoneNumberType;
@@ -85,50 +84,6 @@ class PhoneNumberController
     }
 
     /**
-     * Check if a phone number is a mobile number.
-     */
-    public function isMobile(string $phoneNumber, ?string $countryCode = null): bool
-    {
-        $result = $this->validate($phoneNumber, $countryCode);
-
-        if (! $result['valid']) {
-            return false;
-        }
-
-        return in_array($result['type'], ['MOBILE', 'FIXED_LINE_OR_MOBILE']);
-    }
-
-    /**
-     * Format phone number to E.164 format (+14155551234).
-     */
-    public function formatE164(string $phoneNumber, ?string $countryCode = null): ?string
-    {
-        $result = $this->validate($phoneNumber, $countryCode);
-
-        return $result['formatted']['e164'] ?? null;
-    }
-
-    /**
-     * Format phone number to international format (+1 415-555-1234).
-     */
-    public function formatInternational(string $phoneNumber, ?string $countryCode = null): ?string
-    {
-        $result = $this->validate($phoneNumber, $countryCode);
-
-        return $result['formatted']['international'] ?? null;
-    }
-
-    /**
-     * Format phone number to national format ((415) 555-1234).
-     */
-    public function formatNational(string $phoneNumber, ?string $countryCode = null): ?string
-    {
-        $result = $this->validate($phoneNumber, $countryCode);
-
-        return $result['formatted']['national'] ?? null;
-    }
-
-    /**
      * Get parsed phone number details (country code, national number, region).
      *
      * @return array<mixed>
@@ -145,49 +100,6 @@ class PhoneNumberController
             'country_code' => $result['country_code'],
             'national_number' => $result['national_number'],
             'region' => $result['region'],
-        ];
-    }
-
-    /**
-     * Validate phone number with mobile code (e.g., mobile_code=91, mobile=9876543210, country=IN)
-     * This is specifically designed for your app's data structure.
-     *
-     * @param  string  $mobileCode  Country calling code (e.g., '91', '1')
-     * @param  string  $mobile  The national number without country code
-     * @param  string|null  $countryIso  Two-letter country code (e.g., 'IN', 'US')
-     * @return array<mixed>
-     */
-    public function validateWithMobileCode(string $mobileCode, string $mobile, ?string $countryIso = null): array
-    {
-        // Remove any leading zeros from the mobile number
-        $mobile = ltrim($mobile, '0');
-
-        // Construct a full phone number with + prefix
-        $fullNumber = '+'.ltrim($mobileCode, '+').$mobile;
-
-        return $this->validate($fullNumber, $countryIso);
-    }
-
-    /**
-     * Format and normalize phone number for storage
-     * Returns an array with properly formatted mobile_code and mobile fields.
-     *
-     * @return array<mixed>|null Returns null if invalid
-     */
-    public function normalizeForStorage(string $mobileCode, string $mobile, ?string $countryIso = null): ?array
-    {
-        $result = $this->validateWithMobileCode($mobileCode, $mobile, $countryIso);
-
-        if (! $result['valid']) {
-            return null;
-        }
-
-        return [
-            'mobile_code' => (string) $result['country_code'],
-            'mobile' => (string) $result['national_number'],
-            'mobile_country_iso' => $result['region'],
-            'formatted_e164' => $result['formatted']['e164'],
-            'formatted_international' => $result['formatted']['international'],
         ];
     }
 
@@ -217,40 +129,5 @@ class PhoneNumberController
             NumberParseException::TOO_LONG => 'Phone number is too long',
             default => 'Invalid phone number format',
         };
-    }
-
-    /**
-     * Get example number for a country.
-     *
-     * @param  string  $countryCode  Two-letter country code
-     * @param  bool  $mobile  Get mobile example (true) or fixed line example (false)
-     */
-    public function getExampleNumber(string $countryCode, bool $mobile = true): ?string
-    {
-        try {
-            $type = $mobile ? PhoneNumberType::MOBILE : PhoneNumberType::FIXED_LINE;
-            $example = $this->phoneUtil->getExampleNumberForType($countryCode, $type);
-            if ($example === null) {
-                return null;
-            }
-
-            return $this->phoneUtil->format($example, PhoneNumberFormat::INTERNATIONAL);
-        } catch (Exception) {
-            return null;
-        }
-    }
-
-    /**
-     * Get country calling code for a country.
-     *
-     * @param  string  $countryCode  Two-letter country code
-     */
-    public function getCountryCallingCode(string $countryCode): ?int
-    {
-        try {
-            return $this->phoneUtil->getCountryCodeForRegion($countryCode);
-        } catch (Exception) {
-            return null;
-        }
     }
 }

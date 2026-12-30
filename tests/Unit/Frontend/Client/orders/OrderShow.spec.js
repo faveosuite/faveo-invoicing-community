@@ -23,7 +23,6 @@ const orderFixture = {
     number: 'ORD-001',
     order_date: '2025-01-01',
     status: 'Active',
-    update_ends_at: '2026-01-01',
     license_ends_at: '2026-01-01',
     serial_key: 'ABC-DEF-GHI',
     is_cloud: false,
@@ -89,6 +88,152 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.loading).toBe(false)
     })
 
+    it('features: limits up top, a checklist per category with a badge only when not from the plan', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, has_extras: true, entitlements: [
+            { code: 'adhocapp', label: 'Adhoc Approval', type: 'boolean', category: 'Plugins', value: true, bought: false, source: 'plan', description: 'Approve tickets outside the workflow.' },
+            { code: 'adhocapppro', label: 'Adhoc Approval', type: 'boolean', category: 'Plugins', value: true, bought: false, source: 'trial', until: '2027-01-12' },
+            { code: 'chat', label: 'Live Chat', type: 'boolean', category: null, value: true, bought: true, source: 'addon' },
+            { code: 'storage', label: 'Storage', type: 'number', category: null, value: null, bought: false, source: 'plan' },
+        ] }
+        await wrapper.vm.$nextTick()
+        wrapper.vm.openTab('features')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.featureGroups.map(g => [g.name, g.items.length])).toEqual([['Plugins', 2], ['message.features', 1]])
+        expect(wrapper.findAll('.order-limit').map(l => l.text())).toEqual(['Storagemessage.unlimited'])
+        const rows = wrapper.findAll('.order-checklist li')
+        expect(rows).toHaveLength(3) // same names, both shown
+        expect(rows[0].find('.rounded-full').exists()).toBe(false) // from the plan: no badge
+        expect(rows[1].text()).toContain('message.order_feature_trial_until')
+        expect(wrapper.vm.featureSummary).toBe('message.order_features_count, message.order_addons_count, message.order_trials_count')
+
+        await rows[2].find('button').trigger('click') // the add-on chip opens Add-ons
+        expect(wrapper.vm.activeTab).toBe('extras')
+
+        wrapper.vm.openTab('features')
+        wrapper.vm.featureSearch = 'workflow' // the filter reads descriptions too
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.order-checklist li')).toHaveLength(1)
+        expect(wrapper.findAll('.order-limit')).toHaveLength(0)
+    })
+
+    it('shows the product image in the header, and the kind icon when there is none or it fails', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', product_image: 'https://x.test/logo.png' }
+        await wrapper.vm.$nextTick()
+        const img = wrapper.find('.order-hero-icon img')
+        expect(img.attributes('src')).toBe('https://x.test/logo.png')
+        await img.trigger('error')
+        expect(wrapper.find('.order-hero-icon img').exists()).toBe(false)
+        expect(wrapper.find('.order-hero-icon i').exists()).toBe(true)
+
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', product_image: null }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.order-hero-icon i').exists()).toBe(true)
+    })
+
+    it('overview counts installations; the Installations section lists the active ones in a table', async () => {
+        await flushPromises()
+        const installs = [{ id: 1, domain: 'help.acme.test', ip: '10.0.0.1', version: 'v4.0.2', status: 'active', last_active: '2026-12-09' }]
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 3, installations: installs, installations_count: 1 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.order-slots span').map(x => x.classes('bg-portal-header'))).toEqual([true, false, false])
+        expect(wrapper.vm.installLeft).toBe('message.order_install_left')
+        expect(wrapper.text()).toContain('help.acme.test') // where it runs now, at a glance; the list is in its own section
+        expect(wrapper.text()).toContain('message.active')
+        expect(wrapper.find('#panel-installations').exists()).toBe(false)
+
+        wrapper.vm.openTab('installations')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('#panel-installations tbody tr').map(r => r.find('td').text())).toEqual(['help.acme.test'])
+
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 1, installations: installs, installations_count: 1 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.installLeft).toBe('message.order_install_none_left')
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', install_limit: 0, installations: [], installations_count: 0 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.installLeft).toBe('message.order_install_no_limit')
+    })
+
+    it('says which unused installation to remove when none are left; a blocked one has no Remove', async () => {
+        const installations = [{ id: 1, domain: 'new.test', status: 'active' }, { id: 2, domain: 'old.test', status: 'inactive' }, { id: 3, domain: 'bad.test', status: 'blocked' }]
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', can_reissue: true, install_limit: 4, installations, installations_count: 3 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.unusedInstall).toBeFalsy() // still room
+
+        wrapper.vm.order = { ...wrapper.vm.order, install_limit: 3 }
+        wrapper.vm.openTab('installations')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.unusedInstall.id).toBe(2)
+        expect(wrapper.findAll('#panel-installations tbody tr').map(r => r.find('button').exists())).toEqual([true, true, false])
+    })
+
+    it('header pill follows the order state from the server', async () => {
+        for (const [state, tone] of [['active', 'good'], ['expired', 'warn'], ['terminated', 'bad']]) {
+            wrapper.vm.order = { ...orderFixture, state }
+            await wrapper.vm.$nextTick()
+            expect(wrapper.vm.statusTone).toBe(tone)
+            expect(wrapper.vm.statusText).toBe(`message.order_state_${state}`)
+        }
+    })
+
+    it('removes one installation and keeps the others', async () => {
+        axiosMock.onDelete('/my-order/1/installations/1').reply(200, { success: true, message: 'removed' })
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', can_reissue: true, install_limit: 2, installations_count: 2,
+            installations: [{ id: 1, domain: 'a.test', status: 'active' }, { id: 2, domain: 'b.test', status: 'inactive' }] }
+        wrapper.vm.removingInstall = wrapper.vm.order.installations[0]
+        await wrapper.vm.removeInstall()
+        await flushPromises()
+        expect(wrapper.vm.order.installations.map(i => i.id)).toEqual([2])
+        expect(wrapper.vm.removingInstall).toBe(null)
+    })
+
+    it('sells add-ons where the customer looks: plan rows, the overview, and features not in the plan', async () => {
+        await flushPromises()
+        axiosMock.onGet('/my-order/1/extras').reply(200, { data: { extras: [
+            { id: 1, code: 'agents', label: 'Agents', type: 'number', quantity: 2, renew_quantity: 2, unit_price: 5, currency: 'INR', can_buy: true, reason: null },
+            { id: 2, code: 'sla', label: 'SLA', type: 'boolean', quantity: 0, renew_quantity: 0, unit_price: 9, currency: 'INR', can_buy: true, reason: null },
+            { id: 3, code: 'gone', label: 'Old thing', type: 'boolean', quantity: 0, renew_quantity: 0, unit_price: 9, currency: 'INR', can_buy: false, reason: 'Not for sale.' },
+        ] } })
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', has_extras: true, entitlements: [
+            { code: 'agents', label: 'Agents', type: 'number', category: null, value: 7, bought: true, source: 'addon' },
+        ] }
+        await wrapper.vm.loadExtras()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.order-plan-bought').text()).toBe('message.order_plus_bought')
+        expect(wrapper.find('.order-upsell').text()).toContain('SLA')
+        expect(wrapper.find('.order-upsell').text()).not.toContain('Old thing') // something buyable wins over locked ones
+        expect(wrapper.vm.tabs.find(t => t.id === 'extras').hint).toBe('message.order_addons_available')
+
+        await wrapper.find('.order-plan-add').trigger('click')
+        expect(wrapper.vm.buyingExtra.code).toBe('agents')
+
+        wrapper.vm.openTab('features')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.order-not-in-plan li').map(l => l.text())).toEqual([expect.stringContaining('SLA')])
+    })
+
+    it('names the features when there are only a few, instead of a bare "1 feature"', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, entitlements: [
+            { code: 'reports', label: 'Reports', type: 'boolean', category: null, value: true, source: 'plan' },
+        ] }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.featureSummary).toBe('message.order_feature_one')
+    })
+
+    it('shows an unlimited limit (null) instead of hiding it', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, entitlements: [
+            { code: 'storage', label: 'Storage', type: 'number', value: null },
+            { code: 'mailboxes', label: 'Mailboxes', type: 'number', value: 3 },
+            { code: 'region', label: 'Region', type: 'text', value: null },
+        ] }
+        wrapper.vm.openTab('overview')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll('.order-plan-rows li').map(c => c.text())).toEqual(['Storagemessage.unlimited', 'Mailboxes3'])
+    })
+
     it('sets loading to false when API returns 500', async () => {
         axiosMock.onGet('/get-my-order/1').reply(500, { message: 'Server error' })
 
@@ -127,9 +272,68 @@ describe('OrderShow.vue', () => {
         w.unmount()
     })
 
-    it('defaults to the license tab', async () => {
+    it('opens the Overview first, and old links land where their content is now', async () => {
         await flushPromises()
-        expect(wrapper.vm.activeTab).toBe('license')
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'installations', 'billing'])
+        expect(wrapper.vm.activeTab).toBe('overview')
+        expect(wrapper.vm.pickTab('invoice')).toBe('billing')
+        expect(wrapper.vm.pickTab('license')).toBe('overview')
+        expect(wrapper.vm.pickTab('cloud')).toBe('overview') // not a cloud order
+    })
+
+    it('the menu follows what was bought: servers for self-hosted, none for cloud or a service', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, kind: 'self_hosted', whatsapp_enabled: true, installations_count: 2, installations: [], invoices_count: 3 }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'installations', 'billing', 'whatsapp'])
+        expect(wrapper.vm.tabs.find(t => t.id === 'billing').count).toBe(3)
+
+        wrapper.vm.order = { ...orderFixture, kind: 'cloud', can_manage_cloud: true }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'billing'])
+
+        wrapper.vm.order = { ...orderFixture, kind: 'service', serial_key: null }
+        await wrapper.vm.$nextTick()
+        expect(wrapper.vm.tabs.map(t => t.id)).toEqual(['overview', 'features', 'billing'])
+        await wrapper.find('#tab-billing').trigger('click')
+        expect(wrapper.vm.activeTab).toBe('billing')
+    })
+
+    it('a service order shows what is included, never a license key', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, kind: 'service', serial_key: null, entitlements: [{ code: 'support', label: 'Priority support', type: 'boolean', value: true }] }
+        wrapper.vm.openTab('overview')
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('#license-title').exists()).toBe(false)
+        expect(wrapper.find('#included-title').exists()).toBe(true)
+        expect(wrapper.find('.order-included').text()).toContain('Priority support')
+    })
+
+    it('the overview shows every end date once ("Never" when none) and why renewing isn\'t offered', async () => {
+        await flushPromises()
+        wrapper.vm.order = { ...orderFixture, can_renew: false, license_ends_at: null,
+            dates: [{ code: 'updates', label: 'Updates', ends_at: '2027-11-20' }, { code: 'support', label: 'Support', ends_at: null }] }
+        await wrapper.vm.$nextTick()
+        const rows = wrapper.findAll('.order-dates > div').map(d => d.text())
+        expect(rows).toEqual(['message.order_subscription_endsmessage.order_date_never', 'message.order_date_until2027-11-20', 'message.order_date_untilmessage.order_date_never'])
+        expect(wrapper.text()).toContain('message.order_perpetual_no_renewal')
+    })
+
+    it('an offline license asks to activate first; once activated it lists the files to download', async () => {
+        await new Promise(r => setTimeout(r, 0))
+        wrapper.vm.order.license_domain = null
+        wrapper.vm.order.license_machine_id = null
+        wrapper.vm.openLicenseModal('files')
+        expect(wrapper.vm.licenseModal).toBe('activate')
+
+        // FLC1. + base64url({ domain, machine_id })
+        const code = 'FLC1.' + btoa(JSON.stringify({ domain: 'https://desk.acme.test/sub/public', machine_id: 'm1' })).replace(/\+/g, '-').replace(/\//g, '_')
+        axiosMock.onPost('/license-binding').reply(200, { message: 'ok' })
+        wrapper.vm.bindingForm.activationCode = code
+        await wrapper.vm.submitBinding()
+        expect(wrapper.vm.licenseModal).toBe('files')
+        expect(wrapper.vm.boundHost).toBe('desk.acme.test')
+        expect(wrapper.vm.isLicenseBound()).toBe(true)
     })
 
     it('showCloudTab is false when order.is_cloud is false', async () => {
@@ -137,25 +341,17 @@ describe('OrderShow.vue', () => {
         expect(wrapper.vm.showCloudTab).toBe(false)
     })
 
-    it('showAutoRenewTab is false when autorenewal_enabled is false', async () => {
+
+    it('billTone gives invoice and payment statuses the same pill tones as the invoice list', async () => {
         await flushPromises()
-        expect(wrapper.vm.showAutoRenewTab).toBe(false)
+        const tone = wrapper.vm.billTone
+        expect(['Paid', 'success'].map(tone)).toEqual(['good', 'good'])
+        expect(['Pending', 'unpaid', 'partially paid'].map(tone)).toEqual(['warn', 'warn', 'warn'])
+        expect(['cancelled', 'overdue', 'failed'].map(tone)).toEqual(['bad', 'bad', 'bad'])
+        expect(tone('unknown')).toBe('muted')
+        expect(tone(null)).toBe('muted')
     })
 
-    it('invoiceBadge returns bg-success for paid status', async () => {
-        await flushPromises()
-        expect(wrapper.vm.invoiceBadge('paid')).toBe('bg-success')
-    })
-
-    it('invoiceBadge returns bg-danger for cancelled status', async () => {
-        await flushPromises()
-        expect(wrapper.vm.invoiceBadge('cancelled')).toBe('bg-danger')
-    })
-
-    it('paymentBadge returns badge bg-success for success status', async () => {
-        await flushPromises()
-        expect(wrapper.vm.paymentBadge('success')).toBe('badge bg-success')
-    })
 
     it('showRenewModal defaults to false', () => {
         expect(wrapper.vm.showRenewModal).toBe(false)
@@ -203,15 +399,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
     afterEach(() => { axiosMock.restore(); jest.clearAllMocks() })
 
     // ── Computed properties ──────────────────────────────────────────
-    it('gatewayOptions shows all gateways when order has no available_gateways', () => {
-        wrapper.vm.order = { ...orderFixture, available_gateways: [] }
-        expect(wrapper.vm.gatewayOptions.map(g => g.id)).toEqual(['stripe', 'razorpay'])
-    })
 
-    it('gatewayOptions filters to available_gateways when set', () => {
-        wrapper.vm.order = { ...orderFixture, available_gateways: ['stripe'] }
-        expect(wrapper.vm.gatewayOptions.map(g => g.id)).toEqual(['stripe'])
-    })
 
     // The server decides (OrderPolicy::manageCloud) — the page only reads can_manage_cloud.
     it('showCloudTab follows can_manage_cloud from the server', () => {
@@ -224,15 +412,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(wrapper.vm.showCloudTab).toBe(false)
     })
 
-    it('showAutoRenewTab is true when autorenewal_enabled is true', () => {
-        wrapper.vm.order = { ...orderFixture, autorenewal_enabled: true }
-        expect(wrapper.vm.showAutoRenewTab).toBe(true)
-    })
 
-    it('showAutoRenewTab is false when nothing on the order expires', () => {
-        wrapper.vm.order = { ...orderFixture, autorenewal_enabled: true, can_renew: false }
-        expect(wrapper.vm.showAutoRenewTab).toBe(false)
-    })
 
     // ── Domain modal ─────────────────────────────────────────────────
     it('openDomainModal opens the domain modal and clears form', () => {
@@ -273,77 +453,6 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(errorHandler).toHaveBeenCalled()
     })
 
-    // ── Agents modal ─────────────────────────────────────────────────
-    it('openAgentsModal opens the modal and resets agent form', () => {
-        wrapper.vm.agentForm.number = '5'
-        wrapper.vm.openAgentsModal()
-        expect(wrapper.vm.showAgentsModal).toBe(true)
-        expect(wrapper.vm.agentForm.number).toBe('')
-    })
-
-    it('closeAgentsModal closes the agents modal', () => {
-        wrapper.vm.showAgentsModal = true
-        wrapper.vm.closeAgentsModal()
-        expect(wrapper.vm.showAgentsModal).toBe(false)
-    })
-
-    it('fetchAgentCost clears agentCost when cloud is null', async () => {
-        wrapper.vm.cloud = null
-        wrapper.vm.agentCost = '100'
-        await wrapper.vm.fetchAgentCost()
-        expect(wrapper.vm.agentCost).toBe('')
-    })
-
-    it('fetchAgentCost clears agentCost when number is empty', async () => {
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
-        wrapper.vm.agentForm.number = ''
-        await wrapper.vm.fetchAgentCost()
-        expect(wrapper.vm.agentCost).toBe('')
-    })
-
-    it('fetchAgentCost posts and updates agentCost on success', async () => {
-        axiosMock.onPost('/get-agent-inc-dec-cost').reply(200, { priceToPay: '$50' })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
-        wrapper.vm.agentForm.number = '10'
-        await wrapper.vm.fetchAgentCost()
-        await flushPromises()
-        expect(wrapper.vm.agentCost).toBe('$50')
-    })
-
-    it('fetchAgentCost clears agentCost and calls errorHandler on failure', async () => {
-        axiosMock.onPost('/get-agent-inc-dec-cost').reply(500)
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
-        wrapper.vm.agentForm.number = '10'
-        await wrapper.vm.fetchAgentCost()
-        await flushPromises()
-        expect(wrapper.vm.agentCost).toBe('')
-        expect(errorHandler).toHaveBeenCalled()
-    })
-
-    it('submitAgents returns early when cloud is null', async () => {
-        wrapper.vm.cloud = null
-        await wrapper.vm.submitAgents()
-        expect(axiosMock.history.post.length).toBe(0)
-    })
-
-    it('submitAgents posts to changeAgents and resets busy on completion', async () => {
-        axiosMock.onPost('/changeAgents').reply(200, { data: {} })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1, product_id: 1, sub_id: 1 }
-        wrapper.vm.agentForm.number = '10'
-        await wrapper.vm.submitAgents()
-        await flushPromises()
-        expect(wrapper.vm.agentBusy).toBe(false)
-    })
-
-    it('submitAgents calls errorHandler on failure', async () => {
-        axiosMock.onPost('/changeAgents').reply(500)
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1, product_id: 1, sub_id: 1 }
-        wrapper.vm.agentForm.number = '10'
-        await wrapper.vm.submitAgents()
-        await flushPromises()
-        expect(errorHandler).toHaveBeenCalled()
-    })
-
     // ── Plan modal ───────────────────────────────────────────────────
     it('openPlanModal opens the modal and resets plan form', () => {
         wrapper.vm.planForm.planId = '5'
@@ -371,7 +480,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
 
     it('fetchPlanCost fetches and sets planCost on success', async () => {
         axiosMock.onPost('/get-cloud-upgrade-cost').reply(200, { price_to_be_paid: '$20' })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
+        wrapper.vm.cloud = { order_id: 1 }
         wrapper.vm.planForm.planId = 2
         await wrapper.vm.fetchPlanCost()
         await flushPromises()
@@ -379,7 +488,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
     })
 
     it('submitPlan returns early when no planId', async () => {
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
+        wrapper.vm.cloud = { order_id: 1 }
         wrapper.vm.planForm.planId = ''
         await wrapper.vm.submitPlan()
         expect(axiosMock.history.post.length).toBe(0)
@@ -387,34 +496,11 @@ describe('OrderShow.vue — modal and state helpers', () => {
 
     it('submitPlan posts to upgradeDowngradeCloud and resets busy', async () => {
         axiosMock.onPost('/upgradeDowngradeCloud').reply(200, { data: {} })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
+        wrapper.vm.cloud = { order_id: 1 }
         wrapper.vm.planForm.planId = 2
         await wrapper.vm.submitPlan()
         await flushPromises()
         expect(wrapper.vm.planBusy).toBe(false)
-    })
-
-    // ── Cloud tab (lazy load) ────────────────────────────────────────
-    it('openCloudTab sets activeTab and fetches cloud settings', async () => {
-        axiosMock.onGet('/get-cloud-settings/1').reply(200, { data: { installation_path: 'cloud.com' } })
-        await wrapper.vm.openCloudTab()
-        await flushPromises()
-        expect(wrapper.vm.activeTab).toBe('cloud')
-        expect(wrapper.vm.cloud).toEqual({ installation_path: 'cloud.com' })
-        expect(wrapper.vm.cloudLoading).toBe(false)
-    })
-
-    it('openCloudTab skips fetch if already loaded', async () => {
-        wrapper.vm.cloudLoaded = true
-        await wrapper.vm.openCloudTab()
-        expect(axiosMock.history.get.filter(r => r.url.includes('/get-cloud-settings')).length).toBe(0)
-    })
-
-    it('openCloudTab calls errorHandler on fetch failure', async () => {
-        axiosMock.onGet('/get-cloud-settings/1').reply(500)
-        await wrapper.vm.openCloudTab()
-        await flushPromises()
-        expect(errorHandler).toHaveBeenCalled()
     })
 
     // ── Copy license ─────────────────────────────────────────────────
@@ -437,12 +523,12 @@ describe('OrderShow.vue — modal and state helpers', () => {
     })
 
     // ── Reissue license ──────────────────────────────────────────────
-    it('reissueLicense patches reissue-license and increments installKey', async () => {
+    it('reissueLicense patches reissue-license and clears the installations it freed', async () => {
         axiosMock.onPatch('/reissue-license').reply(200, { message: 'Reissued' })
-        const before = wrapper.vm.installKey
+        wrapper.vm.order = { ...orderFixture, installations: [{ id: 1, domain: 'a.test', status: 'active' }, { id: 2, domain: 'b.test', status: 'blocked' }], installations_count: 2 }
         await wrapper.vm.reissueLicense()
         await flushPromises()
-        expect(wrapper.vm.installKey).toBe(before + 1)
+        expect(wrapper.vm.order.installations.map(i => i.id)).toEqual([2]) // an admin's block stays
         expect(wrapper.vm.reissuing).toBe(false)
     })
 
@@ -460,163 +546,46 @@ describe('OrderShow.vue — modal and state helpers', () => {
     })
 
     // ── Auto-renewal modals ──────────────────────────────────────────
-    it('closeRenewalModal closes the renewal modal and clears gateway', () => {
-        wrapper.vm.showRenewalModal = true
-        wrapper.vm.selectedGateway = 'stripe'
-        wrapper.vm.closeRenewalModal()
-        expect(wrapper.vm.showRenewalModal).toBe(false)
-        expect(wrapper.vm.selectedGateway).toBe('')
-    })
 
-    it('closeStripeRenewalModal closes the Stripe renewal modal', () => {
-        wrapper.vm.showStripeRenewalModal = true
-        wrapper.vm.stripeRenewalBusy = true
-        wrapper.vm.closeStripeRenewalModal()
-        expect(wrapper.vm.showStripeRenewalModal).toBe(false)
-        expect(wrapper.vm.stripeRenewalBusy).toBe(false)
-    })
 
-    it('closeDisableRenewalModal closes the disable renewal modal', () => {
-        wrapper.vm.showDisableRenewalModal = true
-        wrapper.vm.closeDisableRenewalModal()
-        expect(wrapper.vm.showDisableRenewalModal).toBe(false)
-    })
 
-    it('confirmDisableRenewal posts to disable endpoint and updates order state', async () => {
-        axiosMock.onPost('/auto-renewal/1/disable').reply(200, { message: 'Disabled' })
-        wrapper.vm.order = { ...orderFixture, is_subscribed: true }
-        await wrapper.vm.confirmDisableRenewal()
-        await flushPromises()
-        expect(wrapper.vm.order.is_subscribed).toBe(false)
-        expect(wrapper.vm.renewalBusy).toBe(false)
-    })
 
-    it('confirmDisableRenewal calls errorHandler on failure', async () => {
-        axiosMock.onPost('/auto-renewal/1/disable').reply(500)
-        wrapper.vm.order = { ...orderFixture, is_subscribed: true }
-        await wrapper.vm.confirmDisableRenewal()
-        await flushPromises()
-        expect(errorHandler).toHaveBeenCalled()
-    })
 
-    it('enableAutoRenewal returns early when no gateway selected', async () => {
-        wrapper.vm.selectedGateway = ''
-        await wrapper.vm.enableAutoRenewal()
-        expect(axiosMock.history.post.length).toBe(0)
-    })
 
-    it('enableAutoRenewal with razorpay calls the razorpay order API', async () => {
-        axiosMock.onPost('/auto-renewal/1/razorpay/order').reply(500)
-        wrapper.vm.selectedGateway = 'razorpay'
-        await wrapper.vm.enableAutoRenewal()
-        await flushPromises()
-        expect(axiosMock.history.post.some(r => r.url.includes('/razorpay/order'))).toBe(true)
-        expect(wrapper.vm.renewalBusy).toBe(false)
-    })
 
-    it('enableAutoRenewal with stripe calls the stripe session API', async () => {
-        axiosMock.onPost('/auto-renewal/1/stripe/session').reply(500)
-        wrapper.vm.selectedGateway = 'stripe'
-        await wrapper.vm.enableAutoRenewal()
-        await flushPromises()
-        expect(axiosMock.history.post.some(r => r.url.includes('/stripe/session'))).toBe(true)
-        expect(wrapper.vm.renewalBusy).toBe(false)
-    })
 
     // ── payRenewalStripe — card validation ───────────────────────────
-    it('payRenewalStripe sets errors on empty card fields and returns', async () => {
-        wrapper.vm.renewalCardComplete.number = false
-        wrapper.vm.renewalCardComplete.expiry = false
-        wrapper.vm.renewalCardComplete.cvc    = false
-        await wrapper.vm.payRenewalStripe()
-        expect(wrapper.vm.renewalCardErrors.number).toBeTruthy()
-        expect(wrapper.vm.renewalCardErrors.expiry).toBeTruthy()
-        expect(wrapper.vm.renewalCardErrors.cvc).toBeTruthy()
-    })
 
-    it('payRenewalStripe does not confirm when card is incomplete', async () => {
-        wrapper.vm.renewalCardComplete.number = false
-        await wrapper.vm.payRenewalStripe()
-        expect(axiosMock.history.post.length).toBe(0)
-    })
 
-    // ── finalizeRenewalStripe ────────────────────────────────────────
-    it('finalizeRenewalStripe posts to stripe/confirm and updates is_subscribed on success', async () => {
-        axiosMock.onPost('/auto-renewal/1/stripe/confirm').reply(200, { message: 'Done' })
-        wrapper.vm.order = { ...orderFixture, is_subscribed: false }
-        await wrapper.vm.finalizeRenewalStripe()
-        await flushPromises()
-        expect(wrapper.vm.order.is_subscribed).toBe(true)
-        expect(wrapper.vm.showStripeRenewalModal).toBe(false)
-    })
+    // ── finalizeV2 ───────────────────────────────────────────────────
 
-    it('finalizeRenewalStripe closes modal and sets alert on failure', async () => {
-        axiosMock.onPost('/auto-renewal/1/stripe/confirm').reply(500)
-        wrapper.vm.showStripeRenewalModal = true
-        await wrapper.vm.finalizeRenewalStripe()
-        await flushPromises()
-        expect(wrapper.vm.showStripeRenewalModal).toBe(false)
-    })
 
     // ── loadScript ───────────────────────────────────────────────────
-    it('loadScript resolves immediately for already-loaded scripts', async () => {
-        const src = 'https://checkout.razorpay.com/v1/checkout.js'
-        const s = document.createElement('script')
-        s.src = src
-        document.head.appendChild(s)
-        await expect(wrapper.vm.loadScript(src)).resolves.toBeUndefined()
-    })
 
-    // ── invoiceBadge remaining branches ─────────────────────────────
-    it('invoiceBadge returns bg-warning for pending status', () => {
-        expect(wrapper.vm.invoiceBadge('pending')).toBe('bg-warning text-dark')
-    })
-
-    it('invoiceBadge returns bg-info for partially paid status', () => {
-        expect(wrapper.vm.invoiceBadge('partially paid')).toBe('bg-info text-dark')
-    })
-
-    it('invoiceBadge returns bg-secondary for unknown status', () => {
-        expect(wrapper.vm.invoiceBadge('unknown')).toBe('bg-secondary')
-    })
-
-    // ── paymentBadge remaining branches ─────────────────────────────
-    it('paymentBadge returns badge bg-warning for pending', () => {
-        expect(wrapper.vm.paymentBadge('pending')).toBe('badge bg-warning text-dark')
-    })
-
-    it('paymentBadge returns badge bg-danger for failed', () => {
-        expect(wrapper.vm.paymentBadge('failed')).toBe('badge bg-danger')
-    })
-
-    it('paymentBadge returns badge bg-secondary for unknown', () => {
-        expect(wrapper.vm.paymentBadge('unknown')).toBe('badge bg-secondary')
-    })
-
-    // ── openCloudTab ─────────────────────────────────────────────────────────
-    it('openCloudTab loads cloud data on success', async () => {
+    // ── loadCloud ─────────────────────────────────────────────────────────
+    it('loadCloud loads cloud data on success', async () => {
         const cloudData = { plan: 'starter', order_id: 1 }
         axiosMock.onGet('/get-cloud-settings/1').reply(200, { data: cloudData })
         await flushPromises()
-        await wrapper.vm.openCloudTab()
+        await wrapper.vm.loadCloud()
         await flushPromises()
         expect(wrapper.vm.cloud).toEqual(cloudData)
         expect(wrapper.vm.cloudLoading).toBe(false)
         expect(wrapper.vm.cloudLoaded).toBe(true)
     })
 
-    it('openCloudTab does not re-fetch when cloudLoaded is already true', async () => {
+    it('loadCloud does not re-fetch when cloudLoaded is already true', async () => {
         axiosMock.resetHistory()
         wrapper.vm.cloudLoaded = true
-        await wrapper.vm.openCloudTab()
+        await wrapper.vm.loadCloud()
         await flushPromises()
         expect(axiosMock.history.get.filter(r => r.url && r.url.includes('cloud-settings')).length).toBe(0)
     })
 
-    it('openCloudTab sets cloudLoading to false on error', async () => {
+    it('loadCloud sets cloudLoading to false on error', async () => {
         wrapper.vm.cloudLoaded = false
         axiosMock.onGet('/get-cloud-settings/1').reply(500)
-        await wrapper.vm.openCloudTab()
+        await wrapper.vm.loadCloud()
         await flushPromises()
         expect(wrapper.vm.cloudLoading).toBe(false)
     })
@@ -660,69 +629,6 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(wrapper.vm.domainBusy).toBe(false)
     })
 
-    // ── Agents modal ──────────────────────────────────────────────────────────
-    it('openAgentsModal sets showAgentsModal=true', () => {
-        wrapper.vm.openAgentsModal()
-        expect(wrapper.vm.showAgentsModal).toBe(true)
-    })
-
-    it('closeAgentsModal sets showAgentsModal=false', () => {
-        wrapper.vm.showAgentsModal = true
-        wrapper.vm.closeAgentsModal()
-        expect(wrapper.vm.showAgentsModal).toBe(false)
-    })
-
-    it('fetchAgentCost returns early when cloud is null', async () => {
-        wrapper.vm.cloud = null
-        wrapper.vm.agentForm.number = '2'
-        axiosMock.resetHistory()
-        await wrapper.vm.fetchAgentCost()
-        expect(axiosMock.history.post.filter(r => r.url && r.url.includes('agent')).length).toBe(0)
-    })
-
-    it('fetchAgentCost calls the cost API and sets agentCost', async () => {
-        axiosMock.onPost('/get-agent-inc-dec-cost').reply(200, { priceToPay: '$10' })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
-        wrapper.vm.agentForm.number = '2'
-        wrapper.vm.agentForm.action = 'increase'
-        await wrapper.vm.fetchAgentCost()
-        await flushPromises()
-        expect(wrapper.vm.agentCost).toBe('$10')
-    })
-
-    it('fetchAgentCost returns early when number is empty', async () => {
-        axiosMock.resetHistory()
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
-        wrapper.vm.agentForm.number = ''
-        await wrapper.vm.fetchAgentCost()
-        expect(axiosMock.history.post.filter(r => r.url && r.url.includes('agent')).length).toBe(0)
-    })
-
-    it('submitAgents returns early when cloud is null', async () => {
-        wrapper.vm.cloud = null
-        axiosMock.resetHistory()
-        await wrapper.vm.submitAgents()
-        expect(axiosMock.history.post.length).toBe(0)
-    })
-
-    it('submitAgents posts and sets agentBusy=false on success', async () => {
-        axiosMock.onPost('/changeAgents').reply(200, { data: {} })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1, product_id: 1, sub_id: 'S1' }
-        wrapper.vm.agentForm.number = '3'
-        await wrapper.vm.submitAgents()
-        await flushPromises()
-        expect(wrapper.vm.agentBusy).toBe(false)
-    })
-
-    it('submitAgents handles API error', async () => {
-        axiosMock.onPost('/changeAgents').reply(500)
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1, product_id: 1, sub_id: 'S1' }
-        wrapper.vm.agentForm.number = '3'
-        await wrapper.vm.submitAgents()
-        await flushPromises()
-        expect(wrapper.vm.agentBusy).toBe(false)
-    })
-
     // ── Plan modal ────────────────────────────────────────────────────────────
     it('openPlanModal sets showPlanModal=true', () => {
         wrapper.vm.openPlanModal()
@@ -745,7 +651,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
 
     it('fetchPlanCost calls cost API and sets planCost', async () => {
         axiosMock.onPost('/get-cloud-upgrade-cost').reply(200, { priceTotal: 100 })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
+        wrapper.vm.cloud = { order_id: 1 }
         wrapper.vm.planForm.planId = '5'
         await wrapper.vm.fetchPlanCost()
         await flushPromises()
@@ -754,7 +660,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
 
     it('fetchPlanCost returns early when planId is empty', async () => {
         axiosMock.resetHistory()
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
+        wrapper.vm.cloud = { order_id: 1 }
         wrapper.vm.planForm.planId = ''
         await wrapper.vm.fetchPlanCost()
         expect(axiosMock.history.post.filter(r => r.url && r.url.includes('plan')).length).toBe(0)
@@ -769,7 +675,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
 
     it('submitPlan posts and sets planBusy=false on success', async () => {
         axiosMock.onPost('/upgradeDowngradeCloud').reply(200, { data: {} })
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
+        wrapper.vm.cloud = { order_id: 1 }
         wrapper.vm.planForm.planId = '5'
         await wrapper.vm.submitPlan()
         await flushPromises()
@@ -778,7 +684,7 @@ describe('OrderShow.vue — modal and state helpers', () => {
 
     it('submitPlan handles API error', async () => {
         axiosMock.onPost('/upgradeDowngradeCloud').reply(500)
-        wrapper.vm.cloud = { current_agents: 5, order_id: 1 }
+        wrapper.vm.cloud = { order_id: 1 }
         wrapper.vm.planForm.planId = '5'
         await wrapper.vm.submitPlan()
         await flushPromises()
@@ -800,26 +706,8 @@ describe('OrderShow.vue — modal and state helpers', () => {
         expect(wrapper.vm.showCloudTab).toBe(false)
     })
 
-    it('showAutoRenewTab is true when autorenewal_enabled', async () => {
-        await flushPromises()
-        wrapper.vm.order = { ...orderFixture, autorenewal_enabled: true }
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.showAutoRenewTab).toBe(true)
-    })
 
-    it('gatewayOptions returns lowercase gateway list', async () => {
-        await flushPromises()
-        wrapper.vm.order = { ...orderFixture, available_gateways: ['Stripe', 'Razorpay'] }
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.gatewayOptions).toContainEqual(expect.objectContaining({ id: 'stripe' }))
-    })
 
-    it('gatewayOptions returns all gateways when available_gateways is empty', async () => {
-        await flushPromises()
-        wrapper.vm.order = { ...orderFixture, available_gateways: [] }
-        await wrapper.vm.$nextTick()
-        expect(wrapper.vm.gatewayOptions.length).toBeGreaterThan(0)
-    })
 
     it('onPlanChange sets planForm.planId from object with id', () => {
         wrapper.vm.onPlanChange({ id: '7' })

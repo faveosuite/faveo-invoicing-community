@@ -28,8 +28,8 @@ class UserRegisteredEvent
     {
         try {
             event(new self($user, $trigger));
-        } catch (Throwable $exception) {
-            Logger::exception($exception);
+        } catch (Throwable $throwable) {
+            Logger::exception($throwable);
         }
     }
 }

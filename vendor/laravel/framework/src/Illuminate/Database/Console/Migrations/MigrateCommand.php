@@ -15,6 +15,7 @@ use RuntimeException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Throwable;
 
+use function in_array;
 use function Laravel\Prompts\confirm;
 
 #[AsCommand(name: 'migrate')]
@@ -32,6 +33,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
                 {--path=* : The path(s) to the migrations files to be executed}
                 {--realpath : Indicate any provided migration file paths are pre-resolved absolute paths}
                 {--schema-path= : The path to a schema dump file}
+                {--schema-only : Only load the schema dump without running any migrations}
                 {--pretend : Dump the SQL queries that would be run}
                 {--seed : Indicates if the seed task should be re-run}
                 {--seeder= : The class name of the root seeder}
@@ -61,9 +63,6 @@ class MigrateCommand extends BaseCommand implements Isolatable
 
     /**
      * Create a new migration command instance.
-     *
-     * @param  \Illuminate\Database\Migrations\Migrator  $migrator
-     * @param  \Illuminate\Contracts\Events\Dispatcher  $dispatcher
      */
     public function __construct(Migrator $migrator, Dispatcher $dispatcher)
     {
@@ -77,11 +76,13 @@ class MigrateCommand extends BaseCommand implements Isolatable
      * Execute the console command.
      *
      * @return int
+     *
+     * @throws \Throwable
      */
     public function handle()
     {
         if (! $this->confirmToProceed()) {
-            return 1;
+            return self::FAILURE;
         }
 
         try {
@@ -90,13 +91,13 @@ class MigrateCommand extends BaseCommand implements Isolatable
             if ($this->option('graceful')) {
                 $this->components->warn($e->getMessage());
 
-                return 0;
+                return self::SUCCESS;
             }
 
             throw $e;
         }
 
-        return 0;
+        return self::SUCCESS;
     }
 
     /**
@@ -106,17 +107,19 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     protected function runMigrations()
     {
-        $this->migrator->usingConnection($this->option('database'), function () {
+        $this->migrator->usingConnection($this->option('database'), function (): void {
             $this->prepareDatabase();
 
             // Next, we will check to see if a path option has been defined. If it has
             // we will use the path relative to the root of this installation folder
             // so that migrations may be run for any path within the applications.
-            $this->migrator->setOutput($this->output)
-                ->run($this->getMigrationPaths(), [
-                    'pretend' => $this->option('pretend'),
-                    'step' => $this->option('step'),
-                ]);
+            if (! $this->option('schema-only')) {
+                $this->migrator->setOutput($this->output)
+                    ->run($this->getMigrationPaths(), [
+                        'pretend' => $this->option('pretend'),
+                        'step' => $this->option('step'),
+                    ]);
+            }
 
             // Finally, if the "seed" option has been given, we will re-run the database
             // seed task to re-populate the database, which is convenient when adding
@@ -140,10 +143,10 @@ class MigrateCommand extends BaseCommand implements Isolatable
         if (! $this->repositoryExists()) {
             $this->components->info('Preparing database.');
 
-            $this->components->task('Creating migration table', function () {
+            $this->components->task('Creating migration table', function (): bool {
                 return $this->callSilent('migrate:install', array_filter([
                     '--database' => $this->option('database'),
-                ])) == 0;
+                ])) === 0;
             });
 
             $this->newLine();
@@ -173,7 +176,6 @@ class MigrateCommand extends BaseCommand implements Isolatable
     /**
      * Attempt to create the database if it is missing.
      *
-     * @param  \Throwable  $e
      * @return bool
      */
     protected function handleMissingDatabase(Throwable $e)
@@ -190,7 +192,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
 
         if (($e->getCode() === 1049 && in_array($connection->getDriverName(), ['mysql', 'mariadb'])) ||
             (($e->errorInfo[0] ?? null) == '08006' &&
-              $connection->getDriverName() == 'pgsql' &&
+              $connection->getDriverName() === 'pgsql' &&
               Str::contains($e->getMessage(), '"'.$connection->getDatabaseName().'"'))) {
             return $this->createMissingMySqlOrPgsqlDatabase($connection);
         }
@@ -237,7 +239,10 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     protected function createMissingMySqlOrPgsqlDatabase($connection)
     {
-        if ($this->laravel['config']->get("database.connections.{$connection->getName()}.database") !== $connection->getDatabaseName()) {
+        $configKey = 'database.connections.'.Str::before($connection->getName(), '::');
+
+        if ($this->laravel['config']->get("{$configKey}.database") !==
+            $connection->getDatabaseName()) {
             return false;
         }
 
@@ -256,7 +261,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
         }
         try {
             $this->laravel['config']->set(
-                "database.connections.{$connection->getName()}.database",
+                "{$configKey}.database",
                 match ($connection->getDriverName()) {
                     'mysql', 'mariadb' => null,
                     'pgsql' => 'postgres',
@@ -272,11 +277,11 @@ class MigrateCommand extends BaseCommand implements Isolatable
                     'mysql', 'mariadb' => "CREATE DATABASE IF NOT EXISTS `{$connection->getDatabaseName()}`",
                     'pgsql' => 'CREATE DATABASE "'.$connection->getDatabaseName().'"',
                 }
-            ), function () {
+            ), function (): void {
                 $this->laravel['db']->purge();
             });
         } finally {
-            $this->laravel['config']->set("database.connections.{$connection->getName()}.database", $connection->getDatabaseName());
+            $this->laravel['config']->set("{$configKey}.database", $connection->getDatabaseName());
         }
     }
 
@@ -299,13 +304,13 @@ class MigrateCommand extends BaseCommand implements Isolatable
 
         $this->components->info('Loading stored database schemas.');
 
-        $this->components->task($path, function () use ($connection, $path) {
+        $this->components->task($path, function () use ($connection, $path): void {
             // Since the schema file will create the "migrations" table and reload it to its
             // proper state, we need to delete it here so we don't get an error that this
             // table already exists when the stored database schema file gets executed.
             $this->migrator->deleteRepository();
 
-            $connection->getSchemaState()->handleOutputUsing(function ($type, $buffer) {
+            $connection->getSchemaState()->handleOutputUsing(function ($type, $buffer): void {
                 $this->output->write($buffer);
             })->load($path);
         });

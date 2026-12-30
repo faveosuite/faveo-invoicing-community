@@ -2,7 +2,9 @@
 
 namespace Tests\Unit\Backend\Console;
 
+use App\Console\Commands\GenerateSeoFiles;
 use App\Console\Kernel;
+use App\Jobs\DeleteExpiredCloudInstances;
 use App\Model\Mailjob\Condition;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -14,6 +16,7 @@ class KernelTest extends DBTestCase
     use DatabaseTransactions;
 
     private Kernel $kernel;
+
     private mixed $schedule;
 
     protected function setUp(): void
@@ -22,7 +25,7 @@ class KernelTest extends DBTestCase
         $this->withoutMiddleware();
         $this->getLoggedInUser('admin');
 
-        $this->kernel = app(Kernel::class);
+        $this->kernel = resolve(Kernel::class);
 
         // Mock the Schedule so command() / event() calls don't actually register tasks
         $this->schedule = Mockery::mock(Schedule::class);
@@ -32,6 +35,7 @@ class KernelTest extends DBTestCase
         $this->schedule->shouldReceive('everyMinute')->andReturnSelf();
         $this->schedule->shouldReceive('everyFiveMinutes')->andReturnSelf();
         $this->schedule->shouldReceive('everyTenMinutes')->andReturnSelf();
+        $this->schedule->shouldReceive('everyFifteenMinutes')->andReturnSelf();
         $this->schedule->shouldReceive('everyThirtyMinutes')->andReturnSelf();
         $this->schedule->shouldReceive('hourly')->andReturnSelf();
         $this->schedule->shouldReceive('daily')->andReturnSelf();
@@ -43,6 +47,19 @@ class KernelTest extends DBTestCase
         $this->schedule->shouldReceive('withoutOverlapping')->andReturnSelf();
         $this->schedule->shouldReceive('onOneServer')->andReturnSelf();
         $this->schedule->shouldReceive('runInBackground')->andReturnSelf();
+    }
+
+    /** Without these nobody is invoiced or charged, and unfinished payments stay unfinished. */
+    public function test_the_billing_commands_stay_scheduled(): void
+    {
+        $schedule = new Schedule;
+        new \ReflectionMethod($this->kernel, 'schedule')->invoke($this->kernel, $schedule);
+        $when = collect($schedule->events())->mapWithKeys(fn ($e): array => [trim((string) preg_replace("/^.*artisan'? /", '', (string) $e->command)) => $e->expression]);
+
+        $this->assertSame([
+            'payments:reconcile' => '*/15 * * * *', 'billing:dispatch-events' => '* * * * *', 'billing:reconcile' => '*/5 * * * *',
+            'billing:run' => '0 * * * *', 'payments:replay --failed' => '*/15 * * * *', 'cloud:events' => '* * * * *',
+        ], $when->only(['payments:reconcile', 'billing:dispatch-events', 'billing:reconcile', 'billing:run', 'payments:replay --failed', 'cloud:events'])->all());
     }
 
     // -------------------------------------------------------------------------
@@ -134,11 +151,19 @@ class KernelTest extends DBTestCase
     // scheduleConfigurableTasks — active `conditions` rows (requires config db_install = 1)
     // -------------------------------------------------------------------------
 
-    public function test_active_task_is_scheduled_at_its_frequency(): void
+    public function test_active_clean_up_is_scheduled_at_its_frequency(): void
     {
-        $events = $this->configurableEvents(['expiryMail' => ['active' => true, 'value' => 'dailyAt,08:30']]);
+        $events = $this->configurableEvents(['deleteLogs' => ['active' => true, 'value' => 'dailyAt,08:30']]);
 
-        $this->assertSame(['expiry:notification' => '30 8 * * *'], $events);
+        $this->assertSame(['activity-logs:cleanup' => '30 8 * * *'], $events);
+    }
+
+    public function test_billing_tasks_always_run_daily_whatever_is_stored(): void
+    {
+        // They look for what ends on one exact day: a less frequent run would skip customers.
+        $events = $this->configurableEvents(['expiryMail' => ['active' => true, 'value' => 'monthly']]);
+
+        $this->assertSame(['expiry:notification' => '0 0 * * *'], $events);
     }
 
     public function test_inactive_tasks_are_not_scheduled(): void
@@ -146,13 +171,13 @@ class KernelTest extends DBTestCase
         $this->assertSame([], $this->configurableEvents([]));
     }
 
-    public function test_cloud_task_schedules_the_cleanup_job_at_its_frequency(): void
+    public function test_cloud_task_schedules_the_cleanup_job_daily(): void
     {
         $events = $this->scheduleWith(['cloud' => ['active' => true, 'value' => 'hourly']])->events();
 
         $this->assertCount(1, $events);
-        $this->assertSame(\App\Jobs\DeleteExpiredCloudInstances::class, $events[0]->description);
-        $this->assertSame('0 * * * *', $events[0]->expression);
+        $this->assertSame(DeleteExpiredCloudInstances::class, $events[0]->description);
+        $this->assertSame('0 0 * * *', $events[0]->expression);
     }
 
     public function test_cloud_task_is_not_scheduled_when_switched_off(): void
@@ -164,7 +189,7 @@ class KernelTest extends DBTestCase
 
     public function test_background_task_runs_in_background(): void
     {
-        $schedule = $this->scheduleWith(['invoice' => ['active' => true, 'value' => 'monthly', 'is_background' => true]]);
+        $schedule = $this->scheduleWith(['deleteLogs' => ['active' => true, 'value' => 'monthly', 'is_background' => true]]);
 
         $this->assertTrue($schedule->events()[0]->runInBackground);
     }
@@ -192,6 +217,7 @@ class KernelTest extends DBTestCase
         foreach ($tasks as $job => $values) {
             Condition::where('job', $job)->update($values);
         }
+
         $schedule = new Schedule;
         $this->kernel->scheduleConfigurableTasks($schedule);
 
@@ -205,7 +231,7 @@ class KernelTest extends DBTestCase
     private function configurableEvents(array $tasks): array
     {
         return collect($this->scheduleWith($tasks)->events())
-            ->mapWithKeys(fn ($e) => [preg_replace('/^.*artisan\'? /', '', (string) $e->command) => $e->expression])
+            ->mapWithKeys(fn ($e): array => [preg_replace("/^.*artisan'? /", '', (string) $e->command) => $e->expression])
             ->all();
     }
 
@@ -218,7 +244,7 @@ class KernelTest extends DBTestCase
         $ref = new \ReflectionProperty(Kernel::class, 'commands');
         $commands = $ref->getValue($this->kernel);
 
-        $this->assertContains(\App\Console\Commands\GenerateSeoFiles::class, $commands);
+        $this->assertContains(GenerateSeoFiles::class, $commands);
     }
 
     public function test_seo_generate_files_is_scheduled_hourly(): void
@@ -227,28 +253,5 @@ class KernelTest extends DBTestCase
 
         $this->schedule->shouldHaveReceived('command')->with('seo:generate-files')->once();
         $this->schedule->shouldHaveReceived('hourly')->atLeast()->once();
-    }
-
-    public function test_cloud_instance_emails_run_in_background_without_overlap(): void
-    {
-        // Each domain check can take 10s; running in the foreground would delay later tasks.
-        $event = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
-            ->first(fn ($e) => str_contains((string) $e->command, 'cloud:send-instance-emails'));
-
-        $this->assertNotNull($event);
-        $this->assertSame('*/5 * * * *', $event->expression);
-        $this->assertTrue($event->runInBackground);
-        $this->assertTrue($event->withoutOverlapping);
-    }
-
-    public function test_the_renewal_job_never_overlaps_itself(): void
-    {
-        // Two overlapping runs created two Stripe subscriptions for one renewal.
-        $event = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
-            ->first(fn ($e) => str_contains((string) $e->command, 'renewal:cron'));
-
-        $this->assertNotNull($event);
-        $this->assertTrue($event->withoutOverlapping);
-        $this->assertTrue($event->onOneServer);
     }
 }

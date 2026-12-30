@@ -1,9 +1,12 @@
 <template>
-    <div class="mb-3">
+    <div :class="[{ 'mb-3': !/\bmb-\d/.test(classname ?? '') }, classname]">
+        <!-- A margin class passed in (mb-0 or any mb-*) replaces the default bottom margin, as on the other fields -->
         <label v-if="label" :id="labelId" class="form-label fw-bold" :for="name">
-            {{ label }}<span v-if="required" class="text-danger ms-1">*</span>
+            {{ label }}<span v-if="required && !hideRequiredMark" class="text-danger ms-1">*</span>
             <ToolTip v-if="tooltip" :message="tooltip" size="small" />
         </label>
+        <!-- No visible label (e.g. in a table cell): still named for screen readers -->
+        <label v-else-if="ariaLabel" class="visually-hidden" :for="name">{{ ariaLabel }}</label>
         <v-select
             ref="vsRef"
             :inputId="name"
@@ -24,6 +27,7 @@
             :noDrop="noDrop"
             :loading="isLoading"
             :dropdownShouldOpen="dropdownShouldOpen"
+            :appendToBody="appendToBody"
             :class="['faveo-dynamic-select', { 'is-invalid': fieldError }]"
             @update:modelValue="onValueChange"
             @search="onSearch"
@@ -65,7 +69,10 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, inject } from 'vue'
+
+// Hidden where every field is required (auth pages, see AuthLayout).
+const hideRequiredMark = inject('hideRequiredMark', false)
 import vSelect from 'vue-select'
 import 'vue-select/dist/vue-select.css'
 import http from '@/plugins/axios'
@@ -75,7 +82,9 @@ import { getSubStringValue } from '@/helpers/extraLogics'
 
 const props = defineProps({
     name:          { type: String, required: true },
+    classname:     { type: String, default: '' },
     label:         { type: String, default: '' },
+    ariaLabel:     { type: String, default: '' },
     tooltip:       { type: String, default: '' },
     createOption:  { type: Function, default: null },
     apiEndpoint:   { type: String, default: null },
@@ -104,6 +113,8 @@ const props = defineProps({
     strlength:     { type: [Number, String], default: 60 },
     // vue-select's own: which options can be picked (the rest show greyed out).
     selectable:    { type: Function, default: () => true },
+    // Open the list on top of the page, so a parent that scrolls (e.g. a table) can't cut it off.
+    appendToBody:  { type: Boolean, default: false },
 })
 
 const fieldError = computed(() => props.error ?? '')

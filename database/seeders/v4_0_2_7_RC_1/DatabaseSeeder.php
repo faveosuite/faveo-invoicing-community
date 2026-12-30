@@ -635,7 +635,7 @@ Dear {{name}},<br/><br/>
     private function licenseModuleSeeder(): void
     {
         $this->call([LicenseModuleSeeder::class]);
-        $this->command->info('Seeded License Module!');
+        $this->command?->info('Seeded License Module!');
     }
 
     /**

@@ -20,8 +20,8 @@
         "asn1",
         "asn.1",
         "BigInteger"
-        ],
-    "homepage": "http://phpseclib.sourceforge.net",
+    ],
+    "homepage": "https://phpseclib.com/",
     "license": "MIT",
     "authors": [
         {
@@ -48,37 +48,57 @@
             "name": "Graham Campbell",
             "email": "graham@alt-three.com",
             "role": "Developer"
+        },
+        {
+            "name": "Jack Worman",
+            "email": "jack.worman@proton.me",
+            "role": "Developer"
         }
     ],
     "require": {
-        "php": ">=5.6.1",
-        "paragonie/constant_time_encoding": "^1|^2|^3",
-        "paragonie/random_compat": "^1.4|^2.0|^9.99.99"
+        "php": ">=8.1",
+        "paragonie/constant_time_encoding": "^2|^3",
+        "symfony/polyfill-php82": "^1.26"
     },
     "require-dev": {
-        "phpunit/phpunit": "*"
+        "ext-xml": "*",
+        "brianium/paratest": "7.31.0",
+        "php-parallel-lint/php-parallel-lint": "1.4.0",
+        "phpstan/phpstan": "2.4.0",
+        "phpstan/phpstan-phpunit": "2.1.11",
+        "phpunit/phpunit": "13.5.2",
+        "squizlabs/php_codesniffer": "4.0.4"
     },
     "suggest": {
-        "ext-libsodium": "SSH2/SFTP can make use of some algorithms provided by the libsodium-php extension.",
+        "ext-sodium": "SSH2/SFTP can make use of some algorithms provided by the libsodium-php extension.",
         "ext-openssl": "Install the OpenSSL extension in order to speed up a wide variety of cryptographic operations.",
-        "ext-mcrypt": "Install the Mcrypt extension in order to speed up a few other cryptographic operations.",
         "ext-gmp": "Install the GMP (GNU Multiple Precision) extension in order to speed up arbitrary precision integer arithmetic operations.",
         "ext-dom": "Install the DOM extension to load XML formatted public keys."
     },
     "autoload": {
-        "files": [
-            "phpseclib/bootstrap.php"
-        ],
         "psr-4": {
-            "phpseclib3\\": "phpseclib/"
+            "phpseclib4\\": "phpseclib/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "phpseclib3\\Tests\\": "tests/"
+            "phpseclib4\\Tests\\": "tests/"
         }
     },
     "config": {
         "sort-packages": true
+    },
+    "scripts": {
+        "lint": "vendor/bin/parallel-lint --show-deprecated phpseclib tests",
+        "php_codesniffer": "vendor/bin/phpcs",
+        "php_codesniffer-fix": "vendor/bin/phpcbf",
+        "phpstan": "vendor/bin/phpstan analyse --configuration=phpstan.neon --memory-limit=1G --no-progress",
+        "test": "vendor/bin/paratest --verbose --configuration=tests/phpunit.xml --runner=WrapperRunner",
+        "all-quality-tools": [
+            "@lint",
+            "@php_codesniffer",
+            "@phpstan",
+            "@test"
+        ]
     }
 }

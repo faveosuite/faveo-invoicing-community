@@ -6,8 +6,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Exception as ReaderException;
 
 class OLERead
 {
-    /** @var string */
-    private $data = '';
+    private string $data = '';
 
     // Size of a sector = 512 bytes
     const BIG_BLOCK_SIZE = 0x200;
@@ -22,12 +21,12 @@ class OLERead
     const SMALL_BLOCK_THRESHOLD = 0x1000;
 
     // header offsets
-    const NUM_BIG_BLOCK_DEPOT_BLOCKS_POS = 0x2c;
+    const NUM_BIG_BLOCK_DEPOT_BLOCKS_POS = 0x2C;
     const ROOT_START_BLOCK_POS = 0x30;
-    const SMALL_BLOCK_DEPOT_BLOCK_POS = 0x3c;
+    const SMALL_BLOCK_DEPOT_BLOCK_POS = 0x3C;
     const EXTENSION_BLOCK_POS = 0x44;
     const NUM_EXTENSION_BLOCK_POS = 0x48;
-    const BIG_BLOCK_DEPOT_BLOCKS_POS = 0x4c;
+    const BIG_BLOCK_DEPOT_BLOCKS_POS = 0x4C;
 
     // property storage offsets (directory offsets)
     const SIZE_OF_NAME_POS = 0x40;
@@ -35,66 +34,34 @@ class OLERead
     const START_BLOCK_POS = 0x74;
     const SIZE_POS = 0x78;
 
-    /** @var int */
-    public $wrkbook;
+    public ?int $wrkbook = null;
 
-    /** @var int */
-    public $summaryInformation;
+    public ?int $summaryInformation = null;
 
-    /** @var int */
-    public $documentSummaryInformation;
+    public ?int $documentSummaryInformation = null;
 
-    /**
-     * @var int
-     */
-    private $numBigBlockDepotBlocks;
+    private int $numBigBlockDepotBlocks;
 
-    /**
-     * @var int
-     */
-    private $rootStartBlock;
+    private int $rootStartBlock;
 
-    /**
-     * @var int
-     */
-    private $sbdStartBlock;
+    private int $sbdStartBlock;
 
-    /**
-     * @var int
-     */
-    private $extensionBlock;
+    private int $extensionBlock;
 
-    /**
-     * @var int
-     */
-    private $numExtensionBlocks;
+    private int $numExtensionBlocks;
 
-    /**
-     * @var string
-     */
-    private $bigBlockChain;
+    private string $bigBlockChain;
 
-    /**
-     * @var string
-     */
-    private $smallBlockChain;
+    private string $smallBlockChain;
 
-    /**
-     * @var string
-     */
-    private $entry;
+    private string $entry;
 
-    /**
-     * @var int
-     */
-    private $rootentry;
+    private ?int $rootentry = null;
 
-    /**
-     * @var array
-     */
-    private $props = [];
+    /** @var mixed[][] */
+    private array $props = [];
 
-    /** @var int[] */
+    /** @var array<int, true> */
     private array $possibleLoop = [];
 
     /**
@@ -109,13 +76,21 @@ class OLERead
         $this->data = (string) file_get_contents($filename, false, null, 0, 8);
 
         // Check OLE identifier
-        $identifierOle = pack('CCCCCCCC', 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
+        $identifierOle = pack('CCCCCCCC', 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1);
         if ($this->data != $identifierOle) {
             throw new ReaderException('The filename ' . $filename . ' is not recognised as an OLE file');
         }
 
         // Get the file data
         $this->data = (string) file_get_contents($filename);
+
+        if (strlen($this->data) < self::BIG_BLOCK_SIZE) {
+            throw new ReaderException('Truncated OLE header.');
+        }
+        if (substr($this->data, 28, 6) !== "\xfe\xff\x09\x00\x06\x00") {
+            throw new ReaderException('Unsupported OLE sector size or byte order.');
+        }
+        $sectorCount = intdiv(strlen($this->data) - 1, self::BIG_BLOCK_SIZE);
 
         // Total number of sectors used for the SAT
         $this->numBigBlockDepotBlocks = self::getInt4d($this->data, self::NUM_BIG_BLOCK_DEPOT_BLOCKS_POS);
@@ -132,43 +107,33 @@ class OLERead
         // Total number of sectors used by MSAT
         $this->numExtensionBlocks = self::getInt4d($this->data, self::NUM_EXTENSION_BLOCK_POS);
 
+        $miniFatCount = self::getInt4d($this->data, 64);
+        foreach ([$this->numBigBlockDepotBlocks, $this->numExtensionBlocks, $miniFatCount] as $count) {
+            if ($count < 0 || $count > $sectorCount) {
+                throw new ReaderException('Invalid OLE sector count.');
+            }
+        }
         $bigBlockDepotBlocks = [];
-        $pos = self::BIG_BLOCK_DEPOT_BLOCKS_POS;
-
-        $bbdBlocks = $this->numBigBlockDepotBlocks;
-
-        if ($this->numExtensionBlocks !== 0) {
-            $bbdBlocks = (self::BIG_BLOCK_SIZE - self::BIG_BLOCK_DEPOT_BLOCKS_POS) / 4;
+        $headerBlocks = min($this->numBigBlockDepotBlocks, 109);
+        for ($i = 0; $i < $headerBlocks; ++$i) {
+            $bigBlockDepotBlocks[] = self::getInt4d($this->data, self::BIG_BLOCK_DEPOT_BLOCKS_POS + $i * 4);
         }
-
-        for ($i = 0; $i < $bbdBlocks; ++$i) {
-            $bigBlockDepotBlocks[$i] = self::getInt4d($this->data, $pos);
-            $pos += 4;
-        }
-
+        $this->possibleLoop = [];
         for ($j = 0; $j < $this->numExtensionBlocks; ++$j) {
-            $pos = ($this->extensionBlock + 1) * self::BIG_BLOCK_SIZE;
-            $blocksToRead = min($this->numBigBlockDepotBlocks - $bbdBlocks, self::BIG_BLOCK_SIZE / 4 - 1);
-
-            for ($i = $bbdBlocks; $i < $bbdBlocks + $blocksToRead; ++$i) {
-                $bigBlockDepotBlocks[$i] = self::getInt4d($this->data, $pos);
-                $pos += 4;
+            $this->catchLoop($this->extensionBlock);
+            $sector = $this->readSector($this->extensionBlock);
+            $blocksToRead = min($this->numBigBlockDepotBlocks - count($bigBlockDepotBlocks), 127);
+            for ($i = 0; $i < $blocksToRead; ++$i) {
+                $bigBlockDepotBlocks[] = self::getInt4d($sector, $i * 4);
             }
-
-            $bbdBlocks += $blocksToRead;
-            if ($bbdBlocks < $this->numBigBlockDepotBlocks) {
-                $this->extensionBlock = self::getInt4d($this->data, $pos);
-            }
+            $this->extensionBlock = self::getInt4d($sector, 508);
         }
-
-        $pos = 0;
+        if (count($bigBlockDepotBlocks) !== $this->numBigBlockDepotBlocks) {
+            throw new ReaderException('Incomplete OLE FAT sector list.');
+        }
         $this->bigBlockChain = '';
-        $bbs = self::BIG_BLOCK_SIZE / 4;
-        for ($i = 0; $i < $this->numBigBlockDepotBlocks; ++$i) {
-            $pos = ($bigBlockDepotBlocks[$i] + 1) * self::BIG_BLOCK_SIZE;
-
-            $this->bigBlockChain .= substr($this->data, $pos, 4 * $bbs);
-            $pos += 4 * $bbs;
+        foreach ($bigBlockDepotBlocks as $block) {
+            $this->bigBlockChain .= $this->readSector($block);
         }
 
         $sbdBlock = $this->sbdStartBlock;
@@ -176,10 +141,7 @@ class OLERead
         $this->possibleLoop = [];
         while ($sbdBlock != -2) {
             $this->catchLoop($sbdBlock);
-            $pos = ($sbdBlock + 1) * self::BIG_BLOCK_SIZE;
-
-            $this->smallBlockChain .= substr($this->data, $pos, 4 * $bbs);
-            $pos += 4 * $bbs;
+            $this->smallBlockChain .= $this->readSector($sbdBlock);
 
             $sbdBlock = self::getInt4d($this->bigBlockChain, $sbdBlock * 4);
         }
@@ -193,20 +155,16 @@ class OLERead
 
     private function catchLoop(int $sbdBlock): void
     {
-        if (in_array($sbdBlock, $this->possibleLoop, true)) {
+        if (isset($this->possibleLoop[$sbdBlock])) {
             throw new ReaderException('Detected loop while iterating blocks');
         }
-        $this->possibleLoop[] = $sbdBlock;
+        $this->possibleLoop[$sbdBlock] = true;
     }
 
     /**
      * Extract binary stream data.
-     *
-     * @param ?int $stream
-     *
-     * @return null|string
      */
-    public function getStream($stream)
+    public function getStream(?int $stream): ?string
     {
         if ($stream === null) {
             return null;
@@ -215,8 +173,14 @@ class OLERead
         $streamData = '';
 
         if ($this->props[$stream]['size'] < self::SMALL_BLOCK_THRESHOLD) {
-            $rootdata = $this->readData($this->props[$this->rootentry]['startBlock']);
+            if ($this->rootentry === null) {
+                throw new ReaderException('Incomplete OLE directory tree.');
+            }
+            /** @var int */
+            $temp = $this->props[$this->rootentry]['startBlock'];
+            $rootdata = $this->readData($temp);
 
+            /** @var int */
             $block = $this->props[$stream]['startBlock'];
 
             $this->possibleLoop = [];
@@ -230,8 +194,10 @@ class OLERead
 
             return $streamData;
         }
-        $numBlocks = $this->props[$stream]['size'] / self::BIG_BLOCK_SIZE;
-        if ($this->props[$stream]['size'] % self::BIG_BLOCK_SIZE != 0) {
+        /** @var int */
+        $temp = $this->props[$stream]['size'];
+        $numBlocks = $temp / self::BIG_BLOCK_SIZE;
+        if ($temp % self::BIG_BLOCK_SIZE != 0) {
             ++$numBlocks;
         }
 
@@ -239,13 +205,13 @@ class OLERead
             return '';
         }
 
+        /** @var int */
         $block = $this->props[$stream]['startBlock'];
 
         $this->possibleLoop = [];
         while ($block != -2) {
             $this->catchLoop($block);
-            $pos = ($block + 1) * self::BIG_BLOCK_SIZE;
-            $streamData .= substr($this->data, $pos, self::BIG_BLOCK_SIZE);
+            $streamData .= $this->readSector($block);
             $block = self::getInt4d($this->bigBlockChain, $block * 4);
         }
 
@@ -259,19 +225,28 @@ class OLERead
      *
      * @return string Data for standard stream
      */
-    private function readData($block)
+    private function readData(int $block): string
     {
         $data = '';
 
         $this->possibleLoop = [];
         while ($block != -2) {
             $this->catchLoop($block);
-            $pos = ($block + 1) * self::BIG_BLOCK_SIZE;
-            $data .= substr($this->data, $pos, self::BIG_BLOCK_SIZE);
+            $data .= $this->readSector($block);
             $block = self::getInt4d($this->bigBlockChain, $block * 4);
         }
 
         return $data;
+    }
+
+    private function readSector(int $block): string
+    {
+        $sectorCount = intdiv(strlen($this->data) - 1, self::BIG_BLOCK_SIZE);
+        if ($block < 0 || $block >= $sectorCount) {
+            throw new ReaderException('Invalid OLE sector ID.');
+        }
+
+        return substr($this->data, ($block + 1) * self::BIG_BLOCK_SIZE, self::BIG_BLOCK_SIZE);
     }
 
     /**
@@ -280,9 +255,14 @@ class OLERead
     private function readPropertySets(): void
     {
         $offset = 0;
+        $this->props = [];
+        $this->rootentry = null;
 
-        // loop through entires, each entry is 128 bytes
+        // loop through entries, each entry is 128 bytes
         $entryLen = strlen($this->entry);
+        if ($entryLen === 0 || $entryLen % self::PROPERTY_STORAGE_BLOCK_SIZE !== 0) {
+            throw new ReaderException('Invalid OLE directory stream size.');
+        }
         while ($offset < $entryLen) {
             // entry data (128 bytes)
             $d = substr($this->entry, $offset, self::PROPERTY_STORAGE_BLOCK_SIZE);
@@ -299,7 +279,7 @@ class OLERead
 
             $size = self::getInt4d($d, self::SIZE_POS);
 
-            $name = str_replace("\x00", '', substr($d, 0, $nameSize));
+            $name = str_replace("\x00", '', substr($d, 0, min($nameSize, 64)));
 
             $this->props[] = [
                 'name' => $name,
@@ -311,10 +291,13 @@ class OLERead
             // tmp helper to simplify checks
             $upName = strtoupper($name);
 
+            if ($offset === 0 && $type === OLE::OLE_PPS_TYPE_ROOT) {
+                $this->rootentry = 0;
+            }
             // Workbook directory entry (BIFF5 uses Book, BIFF8 uses Workbook)
             if (($upName === 'WORKBOOK') || ($upName === 'BOOK')) {
                 $this->wrkbook = count($this->props) - 1;
-            } elseif ($upName === 'ROOT ENTRY' || $upName === 'R') {
+            } elseif ($this->rootentry === null && ($upName === 'ROOT ENTRY' || $upName === 'R')) {
                 // Root entry
                 $this->rootentry = count($this->props) - 1;
             }
@@ -335,13 +318,8 @@ class OLERead
 
     /**
      * Read 4 bytes of data at specified position.
-     *
-     * @param string $data
-     * @param int $pos
-     *
-     * @return int
      */
-    private static function getInt4d($data, $pos)
+    private static function getInt4d(string $data, int $pos): int
     {
         if ($pos < 0) {
             // Invalid position
@@ -350,7 +328,7 @@ class OLERead
 
         $len = strlen($data);
         if ($len < $pos + 4) {
-            $data .= str_repeat("\0", $pos + 4 - $len);
+            throw new ReaderException('Truncated OLE integer at offset ' . $pos . '.');
         }
 
         // FIX: represent numbers correctly on 64-bit system

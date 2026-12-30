@@ -6,7 +6,7 @@ namespace Stripe;
 
 /**
  * This object represents files hosted on Stripe's servers. You can upload
- * files with the <a href="https://api.stripe.com#create_file">create file</a> request
+ * files with the <a href="https://docs.stripe.com/api#create_file">create file</a> request
  * (for example, when uploading dispute evidence). Stripe also
  * creates files independently (for example, the results of a <a href="#scheduled_queries">Sigma scheduled
  * query</a>).
@@ -18,7 +18,7 @@ namespace Stripe;
  * @property int $created Time at which the object was created. Measured in seconds since the Unix epoch.
  * @property null|int $expires_at The file expires and isn't available at this time in epoch seconds.
  * @property null|string $filename The suitable name for saving the file to a filesystem.
- * @property null|Collection<FileLink> $links A list of <a href="https://api.stripe.com#file_links">file links</a> that point at this file.
+ * @property null|Collection<FileLink> $links A list of <a href="https://docs.stripe.com/api#file_links">file links</a> that point at this file.
  * @property string $purpose The <a href="https://docs.stripe.com/file-upload#uploading-a-file">purpose</a> of the uploaded file.
  * @property int $size The size of the file object in bytes.
  * @property null|string $title A suitable title for the document.
@@ -56,15 +56,19 @@ class File extends ApiResource
      * returns the files by their creation dates, placing the most recently created
      * files at the top.
      *
-     * @param null|array{created?: array|int, ending_before?: string, expand?: string[], limit?: int, purpose?: string, starting_after?: string} $params
+     * @param null|array{created?: array{gt?: int, gte?: int, lt?: int, lte?: int}|int, ending_before?: string, expand?: string[], limit?: int, purpose?: string, starting_after?: string} $params
      * @param null|array|string $opts
      *
      * @return Collection<File> of ApiResources
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function all($params = null, $opts = null)
-    {
+    public static function all(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $url = static::classUrl();
 
         return static::_requestPage($url, Collection::class, $params, $opts);
@@ -82,8 +86,12 @@ class File extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function retrieve($id, $opts = null)
-    {
+    public static function retrieve(
+        $id,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $opts = Util\RequestOptions::parse($opts);
         $instance = new static($id, $opts);
         $instance->refresh();
@@ -109,8 +117,12 @@ class File extends ApiResource
      *
      * @throws Exception\ApiErrorException if the request fails
      */
-    public static function create($params = null, $opts = null)
-    {
+    public static function create(
+        $params = null,
+        #[\SensitiveParameter]
+        $opts = null
+    ) {
+        $opts = Util\RequestOptions::protect($opts);
         $opts = Util\RequestOptions::parse($opts);
         if (null === $opts->apiBase) {
             $opts->apiBase = Stripe::$apiUploadBase;

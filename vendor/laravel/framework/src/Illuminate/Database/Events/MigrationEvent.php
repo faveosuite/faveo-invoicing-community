@@ -15,21 +15,16 @@ abstract class MigrationEvent implements MigrationEventContract
     public $migration;
 
     /**
-     * The migration method that was called.
-     *
-     * @var string
-     */
-    public $method;
-
-    /**
      * Create a new event instance.
      *
-     * @param  \Illuminate\Database\Migrations\Migration  $migration
-     * @param  string  $method
+     * @param  string  $method  The migration method that was called.
+     * @param  string|null  $name  The migration name.
      */
-    public function __construct(Migration $migration, $method)
-    {
-        $this->method = $method;
+    public function __construct(
+        Migration $migration,
+        public $method,
+        public $name = null,
+    ) {
         $this->migration = $migration;
     }
 }

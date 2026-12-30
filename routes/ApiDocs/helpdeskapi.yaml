@@ -421,7 +421,7 @@ paths:
       summary: Extend subscription dates
       description: |
         Pushes the chosen dates out by `days` (1 to `HELPDESK_MAX_EXTEND_DAYS`, default 90), only for dates the
-        product's licence type allows staff to set (each order's `subscription.extendable` lists them). The answer's
+        order has (each order's `subscription.extendable` lists them). The answer's
         `dates` has the new value of each date that moved. Scope `helpdesk.subscriptions`.
       parameters:
         - $ref: "#/components/parameters/Id"

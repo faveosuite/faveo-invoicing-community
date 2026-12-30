@@ -62,8 +62,7 @@ final class RenewalInvoiceService
         try {
             $planDetails = userCurrencyAndPrice($owner->id, $plan);
             $cost = $renew->renewalCost((int) $order->id, $planDetails['plan'] ?: null);
-            $agents = $renew->orderAgents((int) $order->id);
-            $item = $renew->invoiceBySubscriptionId((int) $subscription->id, $planId, $cost, (string) $planDetails['currency'], $agents ?: null);
+            $item = $renew->invoiceBySubscriptionId((int) $subscription->id, $planId, $cost, (string) $planDetails['currency']);
         } catch (Throwable $throwable) {
             throw new HelpdeskActionException('renewal_failed', $throwable->getMessage());
         }

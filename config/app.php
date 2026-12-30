@@ -14,7 +14,6 @@ use App\Providers\ConfigServiceProvider;
 use App\Providers\CustomValidationProvider;
 use App\Providers\EventServiceProvider;
 use App\Providers\HorizonServiceProvider;
-use App\Providers\ImageUploadHelperServiceProvider;
 use App\Providers\LogServiceProvider;
 use App\Providers\RouteServiceProvider;
 use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
@@ -52,11 +51,6 @@ use Maatwebsite\Excel\ExcelServiceProvider;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Activitylog\ActivitylogServiceProvider;
 use Spatie\Activitylog\Facades\Activity;
-use Spatie\Html\Facades\Html;
-use Spatie\Html\HtmlServiceProvider;
-use Spatie\Referer\RefererServiceProvider;
-use Torann\GeoIP\Facades\GeoIP;
-use Torann\GeoIP\GeoIPServiceProvider;
 
 return [
 
@@ -72,7 +66,7 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
-    'version' => 'v4.0.2.8',
+    'version' => 'v4.0.2.9.RC.1',
 
     /*
     |--------------------------------------------------------------------------
@@ -238,7 +232,6 @@ return [
         TranslationServiceProvider::class,
         ValidationServiceProvider::class,
         ViewServiceProvider::class,
-        GeoIPServiceProvider::class,
         /*
          * Package Service Providers...
          */
@@ -258,16 +251,13 @@ return [
         LicenseServiceProvider::class,
         // Illuminate\Support\Facades\Input::class,
         ActivitylogServiceProvider::class,
-        RefererServiceProvider::class,
         PragmaRX\Google2FALaravel\ServiceProvider::class,
         // Voerro\Laravel\VisitorTracker\VisitorTrackerServiceProvider::class,
         GravatarServiceProvider::class,
         // Symfony\Component\Mailer\MailerInterface::class,
-        ImageUploadHelperServiceProvider::class,
         SocialiteServiceProvider::class,
         ExcelServiceProvider::class,
         AttachmentHelperServiceProvider::class,
-        HtmlServiceProvider::class,
         LaravelLogViewerServiceProvider::class,
         LogServiceProvider::class,
         RecaptchaServiceProvider::class,
@@ -291,9 +281,7 @@ return [
 
         'Activity' => Activity::class,
 
-        'GeoIP' => GeoIP::class,
         'Google2FA' => PragmaRX\Google2FALaravel\Facade::class,
-        'Html' => Html::class,
         'Redis' => Redis::class,
         'Gravatar' => Gravatar::class,
         'Socialite' => Socialite::class,

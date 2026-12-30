@@ -1,0 +1,1 @@
+import{t as e}from"./vue-pagination-2.min-CYViy8vJ.js";export default e();

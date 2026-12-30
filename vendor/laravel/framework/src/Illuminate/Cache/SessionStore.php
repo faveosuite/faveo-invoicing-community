@@ -6,34 +6,22 @@ use Illuminate\Contracts\Cache\Store;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\InteractsWithTime;
 
+use function is_null;
+
 class SessionStore implements Store
 {
     use InteractsWithTime, RetrievesMultipleKeys;
 
     /**
-     * The key for cache items.
-     *
-     * @var string
-     */
-    public $key;
-
-    /**
-     * The session instance.
-     *
-     * @var \Illuminate\Contracts\Session\Session
-     */
-    public $session;
-
-    /**
      * Create a new session cache store.
      *
-     * @param  \Illuminate\Contracts\Session\Session  $session
-     * @param  string  $key
+     * @param  \Illuminate\Contracts\Session\Session  $session  The session instance.
+     * @param  string  $key  The key for cache items.
      */
-    public function __construct($session, $key = '_cache')
-    {
-        $this->key = $key;
-        $this->session = $session;
+    public function __construct(
+        public $session,
+        public $key = '_cache',
+    ) {
     }
 
     /**
@@ -121,7 +109,7 @@ class SessionStore implements Store
     public function increment($key, $value = 1)
     {
         if (! is_null($existing = $this->get($key))) {
-            return tap(((int) $existing) + $value, function ($incremented) use ($key) {
+            return tap(((int) $existing) + $value, function ($incremented) use ($key): void {
                 $this->session->put($this->itemKey("{$key}.value"), $incremented);
             });
         }
@@ -153,6 +141,26 @@ class SessionStore implements Store
     public function forever($key, $value)
     {
         return $this->put($key, $value, 0);
+    }
+
+    /**
+     * Adjust the expiration time of a cached item.
+     *
+     * @param  string  $key
+     * @param  int  $seconds
+     * @return bool
+     */
+    public function touch($key, $seconds)
+    {
+        $value = $this->get($key);
+
+        if (is_null($value)) {
+            return false;
+        }
+
+        $this->put($key, $value, $seconds);
+
+        return true;
     }
 
     /**

@@ -117,12 +117,10 @@
             </template>
         </Modal>
 
-        <!-- Confirm before a save that would disable auto-renewal for this
-             gateway — that save cancels every currently-enrolled customer's
-             auto-renewal immediately, not just new opt-ins going forward. -->
+        <!-- Confirm before pausing auto-renewal for this gateway: its customers get pay links until it is back on. -->
         <Modal :showModal="showDisableWarningModal" :onClose="() => showDisableWarningModal = false" :showCloseBtn="false">
             <template #title>
-                <h5 class="modal-title text-danger">{{ __('message.disable_gateway_auto_renewal_title') }}</h5>
+                <h5 class="modal-title">{{ __('message.disable_gateway_auto_renewal_title') }}</h5>
             </template>
             <template #fields>
                 <p class="mb-0">{{ __('message.disable_gateway_auto_renewal_warning') }}</p>
@@ -131,9 +129,9 @@
                 <button type="button" class="btn btn-light me-2" @click="showDisableWarningModal = false">
                     {{ __('message.cancel') }}
                 </button>
-                <button type="button" class="btn btn-danger" :disabled="saving" @click="confirmDisableAndSave">
+                <button type="button" class="btn btn-warning" :disabled="saving" @click="confirmDisableAndSave">
                     <i v-if="saving" class="fas fa-circle-notch fa-spin me-1"></i>
-                    {{ __('message.disable') }}
+                    {{ __('message.billing_pause') }}
                 </button>
             </template>
         </Modal>
@@ -152,7 +150,7 @@ import { buildGatewaySchema } from '@/validations/admin/gatewayValidations'
 import { useBaseUrl } from '@/core/composables/useBaseUrl'
 import Tooltip from '@/components/Reusable/Tooltip.vue'
 import Switch from '@/components/Reusable/FormField/Switch.vue'
-import Modal from '@/themes/porto/components/common/Modal.vue'
+import Modal from '@/themes/adminlte/components/common/Modal.vue'
 
 const COMPONENT = 'payment-gateway-edit'
 const baseUrl = useBaseUrl()
@@ -185,11 +183,18 @@ const GATEWAY_CONFIGS = {
         fetchUrl: `${baseUrl}/get-razorpay-settings`,
         saveUrl:  `${baseUrl}/update-api-key/payment-gateway/razorpay`,
         webhookEvents: [
-            { name: 'subscription.charged', purpose: __('message.webhook_purpose_subscription_charged') },
-            { name: 'subscription.pending', purpose: __('message.webhook_purpose_subscription_pending') },
-            { name: 'subscription.halted', purpose: __('message.webhook_purpose_subscription_halted') },
             { name: 'payment.captured', purpose: __('message.webhook_purpose_payment_captured') },
+            { name: 'order.paid', purpose: __('message.webhook_purpose_payment_captured') },
             { name: 'payment.failed', purpose: __('message.webhook_purpose_payment_failed') },
+            { name: 'token.confirmed', purpose: __('message.webhook_purpose_mandate') },
+            { name: 'token.cancelled', purpose: __('message.webhook_purpose_mandate') },
+            { name: 'token.paused', purpose: __('message.webhook_purpose_mandate') },
+            { name: 'token.rejected', purpose: __('message.webhook_purpose_mandate') },
+            { name: 'subscription.charged', purpose: __('message.webhook_purpose_legacy_renewal') },
+            { name: 'refund.processed', purpose: __('message.webhook_purpose_refund') },
+            { name: 'payment.dispute.created', purpose: __('message.webhook_purpose_dispute') },
+            { name: 'payment.dispute.won', purpose: __('message.webhook_purpose_dispute') },
+            { name: 'payment.dispute.lost', purpose: __('message.webhook_purpose_dispute') },
         ],
     },
     stripe: {
@@ -202,12 +207,20 @@ const GATEWAY_CONFIGS = {
         saveUrl:  `${baseUrl}/update-api-key/payment-gateway/stripe`,
         webhookUrlHint: __('message.stripe_webhook_url_hint'),
         webhookEvents: [
-            { name: 'invoice.payment_succeeded', purpose: __('message.webhook_purpose_invoice_payment_succeeded') },
-            { name: 'invoice.payment_failed', purpose: __('message.webhook_purpose_invoice_payment_failed') },
-            { name: 'customer.subscription.deleted', purpose: __('message.webhook_purpose_customer_subscription_deleted') },
             { name: 'checkout.session.completed', purpose: __('message.webhook_purpose_checkout_session_completed') },
+            { name: 'checkout.session.async_payment_succeeded', purpose: __('message.webhook_purpose_checkout_session_completed') },
+            { name: 'checkout.session.async_payment_failed', purpose: __('message.webhook_purpose_payment_intent_payment_failed') },
             { name: 'payment_intent.succeeded', purpose: __('message.webhook_purpose_payment_intent_succeeded') },
             { name: 'payment_intent.payment_failed', purpose: __('message.webhook_purpose_payment_intent_payment_failed') },
+            { name: 'payment_intent.processing', purpose: __('message.webhook_purpose_renewal_charge') },
+            { name: 'payment_intent.requires_action', purpose: __('message.webhook_purpose_renewal_charge') },
+            { name: 'payment_intent.canceled', purpose: __('message.webhook_purpose_renewal_charge') },
+            { name: 'mandate.updated', purpose: __('message.webhook_purpose_mandate') },
+            { name: 'invoice.paid', purpose: __('message.webhook_purpose_legacy_renewal') },
+            { name: 'refund.created', purpose: __('message.webhook_purpose_refund') },
+            { name: 'refund.updated', purpose: __('message.webhook_purpose_refund') },
+            { name: 'charge.dispute.created', purpose: __('message.webhook_purpose_dispute') },
+            { name: 'charge.dispute.closed', purpose: __('message.webhook_purpose_dispute') },
         ],
     },
 }

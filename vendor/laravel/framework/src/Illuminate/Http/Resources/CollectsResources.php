@@ -2,6 +2,7 @@
 
 namespace Illuminate\Http\Resources;
 
+use Illuminate\Http\Resources\Attributes\Collects;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Pagination\AbstractCursorPaginator;
 use Illuminate\Pagination\AbstractPaginator;
@@ -11,8 +12,18 @@ use LogicException;
 use ReflectionClass;
 use Traversable;
 
+use function array_key_exists;
+use function is_array;
+
 trait CollectsResources
 {
+    /**
+     * The cached Collects attribute values.
+     *
+     * @var array<class-string, class-string|false>
+     */
+    protected static $cachedCollectsAttributes = [];
+
     /**
      * Map the given collection resource into its individual resources.
      *
@@ -51,11 +62,21 @@ trait CollectsResources
     {
         $collects = null;
 
-        if ($this->collects) {
+        if (! array_key_exists(static::class, static::$cachedCollectsAttributes)) {
+            $attribute = (new ReflectionClass($this))->getAttributes(Collects::class);
+
+            static::$cachedCollectsAttributes[static::class] = $attribute !== []
+                ? $attribute[0]->newInstance()->class
+                : false;
+        }
+
+        if (static::$cachedCollectsAttributes[static::class]) {
+            $collects = static::$cachedCollectsAttributes[static::class];
+        } elseif ($this->collects) {
             $collects = $this->collects;
         } elseif (str_ends_with(class_basename($this), 'Collection') &&
-            (class_exists($class = Str::replaceLast('Collection', '', get_class($this))) ||
-             class_exists($class = Str::replaceLast('Collection', 'Resource', get_class($this))))) {
+            (class_exists($class = Str::replaceLast('Collection', '', $this::class)) ||
+             class_exists($class = Str::replaceLast('Collection', 'Resource', $this::class)))) {
             $collects = $class;
         }
 

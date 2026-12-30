@@ -52,14 +52,4 @@ class CommonSettings extends Model
 
         return $status;
     }
-
-    public function getOptionValue(mixed $option, mixed $field = ''): mixed
-    {
-        $schema = $this->where('option_name', $option);
-        if ($field != '') {
-            return $schema->where('optional_field', $field)->first();
-        }
-
-        return $schema->get();
-    }
 }

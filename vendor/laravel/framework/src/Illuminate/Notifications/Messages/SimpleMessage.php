@@ -5,6 +5,8 @@ namespace Illuminate\Notifications\Messages;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Notifications\Action;
 
+use function is_array;
+
 class SimpleMessage
 {
     /**
@@ -59,7 +61,7 @@ class SimpleMessage
     /**
      * The action URL.
      *
-     * @var string
+     * @var string|null
      */
     public $actionUrl;
 

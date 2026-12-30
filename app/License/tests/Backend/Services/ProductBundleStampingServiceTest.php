@@ -8,9 +8,10 @@ use App\License\Services\Ed25519SigningService;
 use App\License\Services\LicenseFileService;
 use App\License\Services\ProductBundleStampingService;
 use App\License\tests\Backend\LicenseTestCase;
-use App\Model\Configure\ProductPluginGroup;
 use App\Model\Order\Order;
 use App\Model\Product\Product;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Sleep;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -86,7 +87,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
 
             $this->service->stampToLocalFile('canonical/path.zip', $product, '1.0.0');
         } finally {
-            @unlink($sourceZip);
+            File::delete($sourceZip);
         }
     }
 
@@ -99,19 +100,19 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         file_put_contents($garbageSource, 'not a real zip');
         $this->stubAttachToServe($garbageSource);
 
-        $before = glob(sys_get_temp_dir().'/product_bundle_*');
+        $before = glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*');
 
         try {
             $this->service->stampToLocalFile('some/path.zip', $product, '1.0.0');
             $this->fail('Expected RuntimeException was not thrown.');
-        } catch (RuntimeException $e) {
-            $this->assertStringContainsString('Unable to open canonical build for stamping', $e->getMessage());
+        } catch (RuntimeException $runtimeException) {
+            $this->assertStringContainsString('Unable to open canonical build for stamping', $runtimeException->getMessage());
         }
 
-        $after = glob(sys_get_temp_dir().'/product_bundle_*');
+        $after = glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*');
         $this->assertSame($before, $after);
 
-        @unlink($garbageSource);
+        File::delete($garbageSource);
     }
 
     #[Test]
@@ -133,7 +134,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertStringContainsString('APP_VERSION=1.2.3', $config);
         $this->assertStringContainsString('PRODUCT_ID='.$product->id, $config);
         $this->assertStringContainsString('LICENSE_MODE=DATABASE', $config);
-        $this->assertStringNotContainsString('ED25519_PUBLIC_KEY', $config);
+        $this->assertStringContainsString('ED25519_PUBLIC_KEY=', $config); // database mode checks signatures too
         $this->assertMatchesRegularExpression('/^APL_SALT=[0-9a-f]{16}$/m', $config);
 
         // Nothing is ever removed from the zip — every plugin folder ships
@@ -144,8 +145,8 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $product->refresh();
         $this->assertNotEmpty($product->apl_salt);
 
-        @unlink($resultPath);
-        @unlink($sourceZip);
+        File::delete($resultPath);
+        File::delete($sourceZip);
     }
 
     #[Test]
@@ -167,36 +168,9 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertNotEmpty($firstSalt);
         $this->assertSame($firstSalt, $secondSalt);
 
-        @unlink($first);
-        @unlink($second);
-        @unlink($sourceZip);
-    }
-
-    #[Test]
-    #[Group('product-bundle-stamping')]
-    public function bundling_a_plugin_via_product_plugin_group_has_no_effect_on_the_zip(): void
-    {
-        $product = $this->createProduct(['product_key' => 'COREKEY789', 'config_file_path' => 'storage/faveoconfig.ini']);
-        $plugin = $this->createProduct(['product_key' => 'PLUGKEY1', 'name' => 'Adhoc Approval', 'config_file_path' => 'config.php']);
-        ProductPluginGroup::create(['product_id' => $product->id, 'plugin_id' => $plugin->id]);
-
-        $sourceZip = $this->makeZip([
-            'storage/faveoconfig.ini' => '',
-            'app/Plugins/adhoc-approval/config.php' => "<?php\nreturn ['product_id' => 999, 'product_key' => 'OLDKEY', 'version' => '0.0.1'];\n",
-        ]);
-        $this->stubAttachToServe($sourceZip);
-
-        $resultPath = $this->service->stampToLocalFile('canonical/path.zip', $product, '2.0.0');
-
-        // product_plugin_group is used elsewhere (storefront bundling), but
-        // the stamping service no longer reads it at all — the plugin's own
-        // file ships exactly as it was in the canonical zip.
-        $pluginConfig = $this->readZipEntry($resultPath, 'app/Plugins/adhoc-approval/config.php');
-        $this->assertStringContainsString("'product_key' => 'OLDKEY'", $pluginConfig);
-        $this->assertStringContainsString("'product_id' => 999", $pluginConfig);
-
-        @unlink($resultPath);
-        @unlink($sourceZip);
+        File::delete($first);
+        File::delete($second);
+        File::delete($sourceZip);
     }
 
     #[Test]
@@ -205,7 +179,6 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
     {
         $product = $this->createProduct(['product_key' => 'COREKEYB']);
         $plugin = $this->createProduct(['product_key' => 'PLUGKEYB', 'name' => 'Bundled One']);
-        ProductPluginGroup::create(['product_id' => $product->id, 'plugin_id' => $plugin->id]);
 
         $sourceZip = $this->makeZip([
             'storage/faveoconfig.ini' => '',
@@ -221,8 +194,8 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertTrue($this->zipHasEntry($resultPath, 'app/Plugins/not-bundled/config.php'));
         $this->assertTrue($this->zipHasEntry($resultPath, 'app/Plugins/not-bundled/public/index.php'));
 
-        @unlink($resultPath);
-        @unlink($sourceZip);
+        File::delete($resultPath);
+        File::delete($sourceZip);
     }
 
     #[Test]
@@ -244,8 +217,8 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertStringContainsString("'product_key' => 'OLD'", $config);
         $this->assertTrue($this->zipHasEntry($resultPath, 'public/index.php'));
 
-        @unlink($resultPath);
-        @unlink($sourceZip);
+        File::delete($resultPath);
+        File::delete($sourceZip);
     }
 
     #[Test]
@@ -269,8 +242,8 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $config = $this->readZipEntry($resultPath, 'config.php');
         $this->assertStringContainsString("'product_key' => 'OLD'", $config);
 
-        @unlink($resultPath);
-        @unlink($sourceZip);
+        File::delete($resultPath);
+        File::delete($sourceZip);
     }
 
     #[Test]
@@ -306,13 +279,13 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
 
         $licenseJson = $this->readZipEntry($resultPath, 'public/script/signature/license.json');
         $this->assertNotNull($licenseJson);
-        $decoded = json_decode($licenseJson, true);
-        $payload = json_decode($decoded['license'], true);
+        $decoded = json_decode($licenseJson, associative: true);
+        $payload = json_decode($decoded['license'], associative: true);
         $this->assertSame($license->license_code, $payload['license_code']);
         $this->assertNotEmpty($decoded['signature']);
 
-        @unlink($resultPath);
-        @unlink($sourceZip);
+        File::delete($resultPath);
+        File::delete($sourceZip);
     }
 
     #[Test]
@@ -329,13 +302,12 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
             'name' => 'My Plugin',
             'license_file_path' => 'public/script/signature/license.json',
         ]);
-        ProductPluginGroup::create(['product_id' => $product->id, 'plugin_id' => $plugin->id]);
         $this->seedLicenseSchemes();
 
         $orderNumber = random_int(10000000, 99999999);
         $order = Order::factory()->create(['product' => $product->id, 'number' => $orderNumber, 'license_mode' => 'File']);
         $license = $this->createLicense(['product_id' => $product->id, 'license_order_number' => $orderNumber]);
-        $license->addonProducts()->attach($plugin->id);
+        $this->grantPlugin($license, $plugin);
 
         $sourceZip = $this->makeZip([
             'storage/faveoconfig.ini' => '',
@@ -350,8 +322,58 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertTrue($this->zipHasEntry($resultPath, 'public/script/signature/license.json'));
         $this->assertFalse($this->zipHasEntry($resultPath, 'app/Plugins/my-plugin/public/script/signature/license.json'));
 
-        @unlink($resultPath);
-        @unlink($sourceZip);
+        File::delete($resultPath);
+        File::delete($sourceZip);
+    }
+
+    #[Test]
+    #[Group('product-bundle-stamping')]
+    public function a_storage_read_that_drops_is_picked_up_where_it_stopped(): void
+    {
+        $product = $this->createProduct(['config_file_path' => 'storage/faveoconfig.ini']);
+        $body = bin2hex(random_bytes(10000)); // doesn't compress, so the zip is well past 1,000 bytes
+        $sourceZip = $this->makeZip(['storage/faveoconfig.ini' => '', 'big.txt' => $body]);
+        $bytes = (string) file_get_contents($sourceZip);
+        $opens = [];
+
+        Attach::shouldReceive('exists')->andReturn(true);
+        Attach::shouldReceive('size')->andReturn(strlen($bytes));
+        Attach::shouldReceive('openStream')->andReturnUsing(function (string $path, int $from) use ($bytes, &$opens) {
+            $opens[] = $from;
+
+            // The first connection drops after 1,000 bytes.
+            return $this->memoryStream(count($opens) === 1 ? substr($bytes, 0, 1000) : substr($bytes, $from));
+        });
+
+        $stamped = $this->service->stampToLocalFile('products/build.zip', $product, '1.0.0');
+
+        $this->assertSame([0, 1000], $opens);
+        $this->assertSame($body, $this->readZipEntry($stamped, 'big.txt'));
+        $this->assertStringContainsString('PRODUCT_KEY=', (string) $this->readZipEntry($stamped, 'storage/faveoconfig.ini'));
+
+        File::delete([$stamped, $sourceZip]);
+    }
+
+    #[Test]
+    #[Group('product-bundle-stamping')]
+    public function a_storage_read_that_keeps_failing_gives_up_and_leaves_no_temp_file(): void
+    {
+        $product = $this->createProduct();
+        Attach::shouldReceive('exists')->andReturn(true);
+        Attach::shouldReceive('size')->andReturn(5000);
+        Attach::shouldReceive('openStream')->andThrow(new RuntimeException('connection timed out'));
+        Sleep::fake();
+        $before = glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*');
+
+        try {
+            $this->service->stampToLocalFile('products/build.zip', $product, '1.0.0');
+            $this->fail('Expected the fetch to give up.');
+        } catch (RuntimeException $runtimeException) {
+            $this->assertStringContainsString('kept failing at byte 0 of 5000', $runtimeException->getMessage());
+        }
+
+        $this->assertSame($before, glob(storage_path(ProductBundleStampingService::TEMP_DIR).'/product_bundle_*'));
+        Sleep::assertSequence([Sleep::for(1)->seconds(), Sleep::for(2)->seconds(), Sleep::for(4)->seconds(), Sleep::for(8)->seconds(), Sleep::for(8)->seconds()]);
     }
 
     #[Test]
@@ -371,8 +393,8 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
 
         // deleteFileAfterSend() only fires on a real HTTP send, which never
         // happens here — clean up the stamped output file ourselves.
-        @unlink($response->getFile()->getPathname());
-        @unlink($sourceZip);
+        File::delete($response->getFile()->getPathname());
+        File::delete($sourceZip);
     }
 
     #[Test]
@@ -391,7 +413,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertFalse($this->zipHasEntry($zipball, 'storage/faveoconfig.ini')); // not at the zip root
         $this->assertSame('<?php', $this->readZipEntry($zipball, 'acme-app-abc1234/index.php'));
 
-        @unlink($zipball);
+        File::delete($zipball);
     }
 
     #[Test]
@@ -407,7 +429,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         $this->assertSame($zipball, $response->getFile()->getPathname());
         $this->assertSame($before, md5_file($zipball));
 
-        @unlink($zipball);
+        File::delete($zipball);
     }
 
     #[Test]
@@ -437,6 +459,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
         foreach ($entries as $name => $content) {
             $zip->addFromString($name, $content);
         }
+
         $zip->close();
 
         return $path;
@@ -446,6 +469,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
     {
         $zip = new ZipArchive;
         $zip->open($zipPath);
+
         $content = $zip->getFromName($entryName);
         $zip->close();
 
@@ -456,6 +480,7 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
     {
         $zip = new ZipArchive;
         $zip->open($zipPath);
+
         $has = $zip->locateName($entryName) !== false;
         $zip->close();
 
@@ -465,7 +490,23 @@ class ProductBundleStampingServiceTest extends LicenseTestCase
     private function stubAttachToServe(string $localZipPath): void
     {
         Attach::shouldReceive('exists')->andReturn(true);
-        Attach::shouldReceive('readStream')->andReturnUsing(fn () => fopen($localZipPath, 'rb'));
+        Attach::shouldReceive('size')->andReturnUsing(fn (): int => (int) filesize($localZipPath));
+        Attach::shouldReceive('openStream')->andReturnUsing(function (string $path, int $from) use ($localZipPath) {
+            $stream = fopen($localZipPath, 'rb');
+            fseek($stream, $from);
+
+            return $stream;
+        });
+    }
+
+    /** A stream holding $bytes, as storage would hand it over. */
+    private function memoryStream(string $bytes)
+    {
+        $stream = fopen('php://memory', 'w+b');
+        fwrite($stream, $bytes);
+        rewind($stream);
+
+        return $stream;
     }
 
     private function seedLicenseSchemes(): void

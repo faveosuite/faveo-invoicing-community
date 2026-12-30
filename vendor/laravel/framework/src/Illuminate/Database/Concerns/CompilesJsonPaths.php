@@ -2,8 +2,10 @@
 
 namespace Illuminate\Database\Concerns;
 
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Support\Stringable;
+
+use function count;
 
 trait CompilesJsonPaths
 {
@@ -35,7 +37,7 @@ trait CompilesJsonPaths
     {
         $value = preg_replace("/([\\\\]+)?\\'/", "''", $value);
 
-        $jsonPath = (new Collection(explode($delimiter, $value)))
+        $jsonPath = (new Stringable($value))->explode($delimiter)
             ->map(fn ($segment) => $this->wrapJsonPathSegment($segment))
             ->join('.');
 

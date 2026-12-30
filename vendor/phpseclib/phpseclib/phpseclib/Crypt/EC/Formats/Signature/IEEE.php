@@ -3,21 +3,25 @@
 /**
  * IEEE P1363 Signature Handler
  *
- * PHP version 5
+ * PHP version 8.1+
  *
  * Handles signatures in the format described in
  * https://standards.ieee.org/ieee/1363/2049/ and
  * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/sign#ecdsa
  *
  * @author    Jim Wigginton <terrafrost@php.net>
- * @copyright 2016 Jim Wigginton
+ * @copyright 2016-2026 Jim Wigginton
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
- * @link      http://phpseclib.sourceforge.net
+ * @link      https://phpseclib.com/
  */
 
-namespace phpseclib3\Crypt\EC\Formats\Signature;
+declare(strict_types=1);
 
-use phpseclib3\Math\BigInteger;
+namespace phpseclib4\Crypt\EC\Formats\Signature;
+
+use phpseclib4\Crypt\EC\BaseCurves\Base as BaseCurve;
+use phpseclib4\Exception\UnexpectedValueException;
+use phpseclib4\Math\BigInteger;
 
 /**
  * ASN1 Signature Handler
@@ -29,36 +33,35 @@ abstract class IEEE
     /**
      * Loads a signature
      *
-     * @param string $sig
-     * @return array
+     * @return array{
+     *     r: BigInteger,
+     *     s: BigInteger,
+     * }
      */
-    public static function load($sig)
+    public static function load(string $sig, ?BaseCurve $curve = null): array
     {
-        if (!is_string($sig)) {
-            return false;
-        }
-
         $len = strlen($sig);
         if ($len & 1) {
-            return false;
+            throw new UnexpectedValueException('String length should be an even number');
+        }
+
+        // IEEE P1363 / RFC 4754 section 7: r and s are each padded to the length of the curve order, so the
+        // signature has exactly one valid length. without this check a signature with its leading zeros stripped
+        // (a second encoding of the same signature) would verify
+        if (isset($curve) && $len != 2 * $curve->getLengthInBytes()) {
+            throw new UnexpectedValueException('String length should be twice the curve length in bytes');
         }
 
         $r = new BigInteger(substr($sig, 0, $len >> 1), 256);
         $s = new BigInteger(substr($sig, $len >> 1), 256);
 
-        return compact('r', 's');
+        return ['r' => $r, 's' => $s];
     }
 
     /**
      * Returns a signature in the appropriate format
-     *
-     * @param BigInteger $r
-     * @param BigInteger $s
-     * @param string $curve
-     * @param int $length
-     * @return string
      */
-    public static function save(BigInteger $r, BigInteger $s, $curve, $length)
+    public static function save(BigInteger $r, BigInteger $s, string $curve, int $length): string
     {
         $r = $r->toBytes();
         $s = $s->toBytes();

@@ -13,7 +13,7 @@ use App\Model\Order\Payment;
 use App\Model\Payment\Plan;
 use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
-use App\Services\Payment\AutoRenewalActivationService;
+use App\Services\Payment\CreditBalanceService;
 use App\Services\Payment\PostPaymentService;
 use App\User;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +27,7 @@ class PostPaymentServiceTest extends DBTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new PostPaymentService(Mockery::mock(AutoRenewalActivationService::class));
+        $this->service = new PostPaymentService;
     }
 
     protected function tearDown(): void
@@ -59,6 +59,15 @@ class PostPaymentServiceTest extends DBTestCase
         $this->assertSame(100.0, $invoice->fresh()->paidTotal());
         $this->assertSame('success', $payment->payment_status);
         $this->assertSame('Stripe', $payment->payment_method);
+    }
+
+    public function test_record_payment_stores_gateway_reference(): void
+    {
+        $invoice = Invoice::factory()->create(['grand_total' => 100.00, 'status' => 'pending']);
+
+        $this->service->recordPayment($invoice, 'Stripe', 'pi_ref_1');
+
+        $this->assertSame('pi_ref_1', $invoice->payments()->latest('payments.id')->value('gateway_reference'));
     }
 
     public function test_record_payment_updates_invoice_status_to_success(): void
@@ -195,7 +204,7 @@ class PostPaymentServiceTest extends DBTestCase
         try {
             $result = $this->service->handle($invoice, 'Stripe');
             $this->assertIsArray($result);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             // Some sub-dependencies may fail — method body was entered
             $this->assertTrue(true);
         }
@@ -213,7 +222,7 @@ class PostPaymentServiceTest extends DBTestCase
         try {
             $result = $this->service->handle($invoice, 'Stripe');
             $this->assertIsArray($result);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             $this->assertTrue(true);
         }
     }
@@ -222,13 +231,18 @@ class PostPaymentServiceTest extends DBTestCase
     // handle() — agent_alteration metadata type
     // =========================================================================
 
-    public function test_handle_agent_alteration_path(): void
+    public function test_paying_an_old_agent_change_invoice_credits_the_customer(): void
     {
+        // Raised by the agent-change flow before agents became an extra: it no longer changes
+        // agents, so its payment goes to the customer's credit.
+        $user = User::factory()->create();
         /** @var Invoice $invoice */
         $invoice = Invoice::factory()->create([
+            'user_id' => $user->id,
             'grand_total' => 50.0,
+            'currency' => 'USD',
             'status' => 'pending',
-            'is_renewed' => 0,
+            'is_renewed' => 1,
             'metadata' => [
                 'type' => 'agent_alteration',
                 'sub_id' => 999999,
@@ -236,47 +250,17 @@ class PostPaymentServiceTest extends DBTestCase
                 'order_id' => 999999,
                 'installation_path' => 'test.example.com',
                 'product_id' => 1,
-                'old_license' => '123456789012',
-                'agent_increase_date' => false,
+                'old_license' => '1234567890120003',
+                'agent_increase_date' => true,
             ],
         ]);
+        $before = resolve(CreditBalanceService::class)->balance($user->id, 'USD');
 
-        // doTheAgentAltering will likely throw (no real cloud) — that's acceptable
-        try {
-            $result = $this->service->handle($invoice, 'Stripe');
-            $this->assertIsArray($result);
-            $this->assertSame('success', $result['status']);
-        } catch (\Throwable $e) {
-            // Method body was entered and executed
-            $this->assertTrue(true);
-        }
-    }
+        $result = $this->service->handle($invoice, 'Stripe');
 
-    public function test_handle_agent_alteration_with_increase_date_true(): void
-    {
-        /** @var Invoice $invoice */
-        $invoice = Invoice::factory()->create([
-            'grand_total' => 50.0,
-            'status' => 'pending',
-            'is_renewed' => 0,
-            'metadata' => [
-                'type' => 'agent_alteration',
-                'sub_id' => 999999,
-                'new_agents' => 3,
-                'order_id' => 999999,
-                'installation_path' => 'test.example.com',
-                'product_id' => 1,
-                'old_license' => '123456789012',
-                'agent_increase_date' => true, // triggers successRenew branch
-            ],
-        ]);
-
-        try {
-            $this->service->handle($invoice, 'Razorpay');
-            $this->assertTrue(true);
-        } catch (\Throwable $e) {
-            $this->assertTrue(true);
-        }
+        $this->assertSame('success', $result['status']);
+        $this->assertTrue($invoice->fresh()->metadata['credited']);
+        $this->assertEqualsWithDelta($before + 50, resolve(CreditBalanceService::class)->balance($user->id, 'USD'), 0.001);
     }
 
     // =========================================================================
@@ -302,7 +286,7 @@ class PostPaymentServiceTest extends DBTestCase
         try {
             $result = $this->service->handle($invoice, 'Stripe');
             $this->assertIsArray($result);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             // RuntimeException: new order not found — method was entered
             $this->assertTrue(true);
         }
@@ -325,7 +309,7 @@ class PostPaymentServiceTest extends DBTestCase
         try {
             $result = $this->service->handle($invoice, 'Stripe');
             $this->assertIsArray($result);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             $this->assertTrue(true);
         }
     }
@@ -341,7 +325,7 @@ class PostPaymentServiceTest extends DBTestCase
         $this->getLoggedInUser('user');
         $product = Product::factory()->create();
         $plan = Plan::factory()->create(['product' => $product->id]);
-        CloudProducts::create(['cloud_product' => $product->id, 'cloud_free_plan' => $plan->id]);
+        CloudProducts::create(['cloud_product' => $product->id]);
 
         /** @var Invoice $invoice */
         $invoice = Invoice::factory()->create([
@@ -351,7 +335,7 @@ class PostPaymentServiceTest extends DBTestCase
         $order = Order::factory()->create(['product' => $product->id, 'client' => $this->user->id, 'order_status' => 'executed']);
         OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
 
-        $pending = static fn (): int => count(app('db.transactions')->callbackApplicableTransactions()->last()?->getCallbacks() ?? []);
+        $pending = static fn (): int => count(resolve('db.transactions')->callbackApplicableTransactions()->last()?->getCallbacks() ?? []);
 
         $added = null;
         DB::transaction(function () use ($invoice, $pending, &$added): void {
@@ -375,14 +359,14 @@ class PostPaymentServiceTest extends DBTestCase
         $invoice = Invoice::factory()->create(['user_id' => $this->user->id, 'grand_total' => 100.0]);
 
         // Create an order already executed (exists = true) linked via OrderInvoiceRelation
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'PPSvc '.uniqid()]);
-        $order = \App\Model\Order\Order::create([
+        $product = Product::first() ?? Product::create(['name' => 'PPSvc '.uniqid()]);
+        $order = Order::create([
             'client' => $this->user->id,
             'product' => $product?->id ?? 1,
             'order_status' => 'executed',
             'number' => mt_rand(100000, 999999),
         ]);
-        \App\Model\Order\OrderInvoiceRelation::create([
+        OrderInvoiceRelation::create([
             'order_id' => $order->id,
             'invoice_id' => $invoice->id,
         ]);
@@ -404,53 +388,9 @@ class PostPaymentServiceTest extends DBTestCase
         try {
             $this->getPrivateMethod($this->service, 'executeOrders', [$invoice]);
             $this->assertTrue(true);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             $this->assertTrue(true); // executeOrder threw — code path was entered
         }
-    }
-
-    // =========================================================================
-    // updateSubscriptionPriceIfNeeded — no subscription → returns early
-    // =========================================================================
-
-    public function test_update_subscription_price_returns_early_when_no_subscription(): void
-    {
-        $this->getLoggedInUser('user');
-
-        /** @var Invoice $invoice */
-        $invoice = Invoice::factory()->create(['user_id' => $this->user->id, 'grand_total' => 50.0]);
-
-        // order_id 999999 has no subscription → early return
-        $this->getPrivateMethod($this->service, 'updateSubscriptionPriceIfNeeded', [999999, $invoice]);
-        $this->assertTrue(true);
-    }
-
-    public function test_update_subscription_price_returns_early_when_not_subscribed(): void
-    {
-        $this->getLoggedInUser('user');
-
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'PPSvc '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::where('product', $product->id)->first() ?? \App\Model\Payment\Plan::create(['name' => 'PPPlan '.uniqid(), 'product' => $product->id, 'days' => 30]);
-
-        /** @var Invoice $invoice */
-        $invoice = Invoice::factory()->create(['user_id' => $this->user->id, 'grand_total' => 50.0, 'currency' => 'USD']);
-        $order = \App\Model\Order\Order::create([
-            'client' => $this->user->id,
-            'product' => $product->id,
-            'order_status' => 'executed',
-            'number' => mt_rand(100000, 999999),
-        ]);
-        \App\Model\Product\Subscription::create([
-            'order_id' => $order->id,
-            'product_id' => $product->id,
-            'plan_id' => $plan->id,
-            'is_subscribed' => 0, // not subscribed → early return
-            'autoRenew_status' => 0,
-        ]);
-
-        // is_subscribed != '1' → returns early before price lookup
-        $this->getPrivateMethod($this->service, 'updateSubscriptionPriceIfNeeded', [$order->id, $invoice]);
-        $this->assertTrue(true);
     }
 
     // =========================================================================
@@ -474,68 +414,10 @@ class PostPaymentServiceTest extends DBTestCase
             $result = $this->service->handle($invoice, 'Stripe');
             $this->assertIsArray($result);
             $this->assertSame('success', $result['status']);
-        } catch (\Throwable $e) {
+        } catch (\Throwable $throwable) {
             // executeOrders / event dispatch may throw — code was entered
             $this->assertTrue(true);
         }
-    }
-
-    // =========================================================================
-    // activateRazorpayAutoRenewalOptIn — must activate EVERY order on the
-    // invoice, not just the first (multi-product cart regression)
-    // =========================================================================
-
-    public function test_activate_razorpay_auto_renewal_opt_in_activates_every_order_on_invoice(): void
-    {
-        $this->getLoggedInUser('user');
-
-        \App\Model\Common\Setting::where('id', 1)->update(['autorenewal_status' => 1]);
-        \App\Model\Common\StatusSetting::where('id', 1)->update(['razorpay_auto_renewal' => 1]);
-
-        /** @var Invoice $invoice */
-        $invoice = Invoice::factory()->create([
-            'user_id' => $this->user->id,
-            'grand_total' => 100.0,
-            'metadata' => ['auto_renew_opt_in' => true],
-        ]);
-
-        $product = \App\Model\Product\Product::first() ?? \App\Model\Product\Product::create(['name' => 'PPSvc '.uniqid()]);
-        $plan = \App\Model\Payment\Plan::where('product', $product->id)->first() ?? \App\Model\Payment\Plan::create(['name' => 'PPPlan '.uniqid(), 'product' => $product->id, 'days' => 30]);
-
-        $orders = [];
-        foreach (range(1, 2) as $i) {
-            $order = \App\Model\Order\Order::create([
-                'client' => $this->user->id,
-                'product' => $product->id,
-                'order_status' => 'executed',
-                'number' => mt_rand(100000, 999999),
-            ]);
-            \App\Model\Order\OrderInvoiceRelation::create(['order_id' => $order->id, 'invoice_id' => $invoice->id]);
-            \App\Model\Product\Subscription::create([
-                'order_id' => $order->id,
-                'product_id' => $product->id,
-                'plan_id' => $plan->id,
-                'is_subscribed' => 0,
-            ]);
-            $orders[] = $order->id;
-        }
-
-        $mockAutoRenewal = Mockery::mock(AutoRenewalActivationService::class);
-        $activatedOrderIds = [];
-        $mockAutoRenewal->shouldReceive('activate')
-            ->times(2)
-            ->withArgs(function ($order, $user, $gateway, $reference) use (&$activatedOrderIds, $invoice) {
-                $activatedOrderIds[] = $order->id;
-
-                return $gateway === 'razorpay' && $reference === 'invoice_'.$invoice->id;
-            });
-
-        $service = new PostPaymentService($mockAutoRenewal);
-        $this->getPrivateMethod($service, 'activateRazorpayAutoRenewalOptIn', [$invoice, 'razorpay']);
-
-        sort($orders);
-        sort($activatedOrderIds);
-        $this->assertSame($orders, $activatedOrderIds);
     }
 
     // =========================================================================
@@ -562,117 +444,13 @@ class PostPaymentServiceTest extends DBTestCase
         $this->assertSame('success', strtolower((string) $invoice->status));
     }
 
-    // ── H7: auto-renew repricing uses the cron's price, not plan price × agents ──
-
-    /** Repricing for a Stripe-active subscription; returns the amount (minor units) sent to the gateway. */
-    private function repricedTo(string $planAgents, string $serialLastFour, float $renewPrice): int
-    {
-        $this->getLoggedInUser('user');
-        $this->user->update(['country' => 'US']);
-        $product = \App\Model\Product\Product::factory()->create(['can_modify_agent' => 1]);
-        $plan = \App\Model\Payment\Plan::factory()->create(['product' => $product->id, 'days' => 30]);
-        \App\Model\Payment\PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'renew_price' => $renewPrice, 'no_of_agents' => $planAgents]);
-        $order = \App\Model\Order\Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed',
-            'number' => mt_rand(100000, 999999), 'serial_key' => 'ABCDEFGHIJKL'.$serialLastFour]);
-        $sub = \App\Model\Product\Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'plan_id' => $plan->id, 'user_id' => $this->user->id,
-            'is_subscribed' => 1, 'autoRenew_status' => '3']);
-        \Illuminate\Support\Facades\DB::table('subscriptions')->where('id', $sub->id)->update(['subscribe_id' => 'sub_test']); // not mass-assignable
-        $invoice = Invoice::factory()->create(['user_id' => $this->user->id, 'grand_total' => 50.0, 'currency' => 'USD']);
-
-        $sent = null;
-        $gateways = \Mockery::mock(\App\Services\Payment\SubscriptionService::class);
-        $gateways->shouldReceive('updateSubscriptionPrice')->once()->andReturnUsing(function ($gateway, $id, $request) use (&$sent) {
-            $sent = $request->amountMinor;
-
-            return new \App\Plugins\Payment\Dto\SubscriptionResult('Stripe', 'sub_test', 'active', []);
-        });
-        $this->app->instance(\App\Services\Payment\SubscriptionService::class, $gateways);
-
-        $this->getPrivateMethod($this->service, 'updateSubscriptionPriceIfNeeded', [$order->id, $invoice]);
-
-        return (int) $sent;
-    }
-
-    public function test_a_5_agent_plan_is_repriced_to_its_price_not_five_times_it(): void
-    {
-        // renew_price 50 covers 5 agents; the licence has 5. Old code sent 5 × 50 = 250.
-        $minor = $this->repricedTo(planAgents: '5', serialLastFour: '0005', renewPrice: 50);
-
-        $this->assertGreaterThanOrEqual(5000, $minor);
-        $this->assertLessThan(7000, $minor); // 50 plus processing fee / tax — nowhere near 250
-    }
-
-    public function test_an_unlimited_licence_is_not_repriced_to_zero(): void
-    {
-        // Serial …0000 (unlimited) read as 0 agents, so the old code repriced it to 0.
-        $minor = $this->repricedTo(planAgents: '0', serialLastFour: '0000', renewPrice: 50);
-
-        $this->assertGreaterThanOrEqual(5000, $minor);
-    }
-
-    // ── H8: after an upgrade, the gateway subscription belongs to the new order only ──
-
-    public function test_auto_renewal_moves_to_the_new_order_and_leaves_the_terminated_one(): void
-    {
-        $this->getLoggedInUser('user');
-        $product = \App\Model\Product\Product::factory()->create();
-        $plan = \App\Model\Payment\Plan::factory()->create(['product' => $product->id, 'days' => 30]);
-        $make = function (string $status) use ($product, $plan) {
-            $order = \App\Model\Order\Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => $status, 'number' => mt_rand(100000, 999999)]);
-            $sub = \App\Model\Product\Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'plan_id' => $plan->id, 'user_id' => $this->user->id]);
-
-            return [$order, $sub];
-        };
-        [$old, $oldSub] = $make('Terminated');
-        [$new] = $make('executed');
-        \Illuminate\Support\Facades\DB::table('subscriptions')->where('id', $oldSub->id)->update(['subscribe_id' => 'sub_live', 'is_subscribed' => 1, 'autoRenew_status' => '3']);
-        \Illuminate\Support\Facades\DB::table('terminated_order_upgrade')->insert(['terminated_order_id' => $old->id, 'upgraded_order_id' => $new->id]);
-
-        $gateways = \Mockery::mock(\App\Services\Payment\SubscriptionService::class);
-        $gateways->shouldReceive('updateSubscriptionPrice')->andReturn(new \App\Plugins\Payment\Dto\SubscriptionResult('Stripe', 'sub_live', 'active', []));
-        $this->app->instance(\App\Services\Payment\SubscriptionService::class, $gateways);
-
-        $this->getPrivateMethod($this->service, 'moveAutoRenewalToNewOrder', [$new->id, Invoice::factory()->create(['user_id' => $this->user->id, 'currency' => 'USD'])]);
-
-        // The renewal webhook looks subscriptions up by subscribe_id and takes the first match.
-        $holders = \App\Model\Product\Subscription::where('subscribe_id', 'sub_live')->pluck('order_id')->all();
-        $this->assertSame([$new->id], $holders);
-        $this->assertSame(0, (int) $oldSub->fresh()->is_subscribed);
-    }
-
-    // ── Batch 3 #10: Stripe cancelling on repricing resets auto-renew the standard way ──
-
-    public function test_a_stripe_cancellation_during_repricing_clears_the_auto_renewal_row(): void
-    {
-        $this->getLoggedInUser('user');
-        $this->user->update(['country' => 'US']);
-        $product = \App\Model\Product\Product::factory()->create(['can_modify_agent' => 1]);
-        $plan = \App\Model\Payment\Plan::factory()->create(['product' => $product->id, 'days' => 30]);
-        \App\Model\Payment\PlanPrice::factory()->create(['plan_id' => $plan->id, 'currency' => 'USD', 'renew_price' => 50, 'no_of_agents' => 1]);
-        $order = \App\Model\Order\Order::create(['client' => $this->user->id, 'product' => $product->id, 'order_status' => 'executed', 'number' => mt_rand(100000, 999999), 'serial_key' => 'ABCDEFGHIJKL0001']);
-        $sub = \App\Model\Product\Subscription::create(['order_id' => $order->id, 'product_id' => $product->id, 'plan_id' => $plan->id, 'user_id' => $this->user->id, 'is_subscribed' => 1, 'autoRenew_status' => '3']);
-        \Illuminate\Support\Facades\DB::table('subscriptions')->where('id', $sub->id)->update(['subscribe_id' => 'sub_test']);
-        \App\Auto_renewal::create(['user_id' => $this->user->id, 'order_id' => $order->id, 'payment_method' => 'stripe']);
-
-        $gateways = \Mockery::mock(\App\Services\Payment\SubscriptionService::class);
-        $gateways->shouldReceive('updateSubscriptionPrice')->andReturn(new \App\Plugins\Payment\Dto\SubscriptionResult('Stripe', 'sub_test', 'canceled', ['cancelled' => true]));
-        $gateways->shouldNotReceive('cancelSubscription'); // already cancelled at Stripe
-        $this->app->instance(\App\Services\Payment\SubscriptionService::class, $gateways);
-
-        $service = app(\App\Services\Payment\PostPaymentService::class); // fresh: resolves the mocked gateway service
-        $this->getPrivateMethod($service, 'updateSubscriptionPriceIfNeeded', [$order->id, Invoice::factory()->create(['user_id' => $this->user->id, 'currency' => 'USD'])]);
-
-        $this->assertSame(0, \App\Auto_renewal::where('order_id', $order->id)->count());
-        $this->assertSame(0, (int) $sub->fresh()->is_subscribed);
-    }
-
     // ── Batch 3 #13: only the cart that became this invoice is emptied ──
 
-    private function cartWithOneItem(?int $invoiceId): \App\Model\Cart\Cart
+    private function cartWithOneItem(?int $invoiceId): Cart
     {
-        $cart = \App\Model\Cart\Cart::firstOrCreate(['user_id' => $this->user->id], ['currency' => 'USD']);
+        $cart = Cart::firstOrCreate(['user_id' => $this->user->id], ['currency' => 'USD']);
         $cart->update(['invoice_id' => $invoiceId]);
-        $cart->items()->create(['product_id' => \App\Model\Product\Product::factory()->create()->id, 'plan_id' => null, 'quantity' => 1, 'agents' => 1]);
+        $cart->items()->create(['product_id' => Product::factory()->create()->id, 'plan_id' => null, 'quantity' => 1, 'agents' => 1]);
 
         return $cart;
     }

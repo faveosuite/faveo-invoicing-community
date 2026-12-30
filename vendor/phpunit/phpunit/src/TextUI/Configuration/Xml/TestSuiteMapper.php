@@ -9,21 +9,16 @@
  */
 namespace PHPUnit\TextUI\XmlConfiguration;
 
-use const PHP_VERSION;
-use function in_array;
-use function is_dir;
-use function is_file;
-use function sprintf;
-use function str_contains;
-use function version_compare;
-use PHPUnit\Event\Facade as EventFacade;
+use PHPUnit\Event\Emitter;
 use PHPUnit\Framework\Exception as FrameworkException;
 use PHPUnit\Framework\TestSuite as TestSuiteObject;
+use PHPUnit\Runner\TestIndex\NullTestFileSkipper;
+use PHPUnit\Runner\TestIndex\TestFileSkipper;
+use PHPUnit\TextUI\Configuration\TestFileResolver;
 use PHPUnit\TextUI\Configuration\TestSuiteCollection;
 use PHPUnit\TextUI\RuntimeException;
 use PHPUnit\TextUI\TestDirectoryNotFoundException;
 use PHPUnit\TextUI\TestFileNotFoundException;
-use SebastianBergmann\FileIterator\Facade;
 
 /**
  * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
@@ -32,113 +27,73 @@ use SebastianBergmann\FileIterator\Facade;
  */
 final readonly class TestSuiteMapper
 {
+    private Emitter $emitter;
+    private TestFileSkipper $skipper;
+
+    public function __construct(Emitter $emitter, ?TestFileSkipper $skipper = null)
+    {
+        if ($skipper === null) {
+            $skipper = new NullTestFileSkipper;
+        }
+
+        $this->emitter = $emitter;
+        $this->skipper = $skipper;
+    }
+
     /**
      * @param non-empty-string       $xmlConfigurationFile
      * @param list<non-empty-string> $includeTestSuites
      * @param list<non-empty-string> $excludeTestSuites
+     * @param positive-int           $numberOfRuns
+     * @param positive-int           $maxAttempts
      *
      * @throws RuntimeException
      * @throws TestDirectoryNotFoundException
      * @throws TestFileNotFoundException
      */
-    public function map(string $xmlConfigurationFile, TestSuiteCollection $configuredTestSuites, array $includeTestSuites, array $excludeTestSuites): TestSuiteObject
+    public function map(string $xmlConfigurationFile, TestSuiteCollection $configuredTestSuites, array $includeTestSuites, array $excludeTestSuites, int $numberOfRuns = 1, int $maxAttempts = 1): TestSuiteObject
     {
         try {
-            $result    = TestSuiteObject::empty($xmlConfigurationFile);
-            $processed = [];
+            $result = TestSuiteObject::empty($xmlConfigurationFile, $this->emitter);
 
-            foreach ($configuredTestSuites as $configuredTestSuite) {
-                if ($includeTestSuites !== [] && !in_array($configuredTestSuite->name(), $includeTestSuites, true)) {
+            $resolvedTestSuites = new TestFileResolver($this->emitter)->filesInTestSuites(
+                $configuredTestSuites,
+                $includeTestSuites,
+                $excludeTestSuites,
+            );
+
+            foreach ($resolvedTestSuites as $resolvedTestSuite) {
+                /*
+                 * Whether a test suite has test files at all, and whether a
+                 * test file was already added to another test suite, is
+                 * decided before, and therefore independently of, whether a
+                 * test file has to be loaded.
+                 */
+                if ($resolvedTestSuite['files'] === []) {
                     continue;
                 }
 
-                if ($excludeTestSuites !== [] && in_array($configuredTestSuite->name(), $excludeTestSuites, true)) {
-                    continue;
-                }
+                $testSuite = TestSuiteObject::empty($resolvedTestSuite['name'], $this->emitter);
 
-                $testSuiteName = $configuredTestSuite->name();
-                $exclude       = [];
-
-                foreach ($configuredTestSuite->exclude()->asArray() as $file) {
-                    $exclude[] = $file->path();
-                }
-
-                $testSuite = TestSuiteObject::empty($configuredTestSuite->name());
-                $empty     = true;
-
-                foreach ($configuredTestSuite->directories() as $directory) {
-                    if (!str_contains($directory->path(), '*') && !is_dir($directory->path())) {
-                        throw new TestDirectoryNotFoundException($directory->path());
-                    }
-
-                    if (!version_compare(PHP_VERSION, $directory->phpVersion(), $directory->phpVersionOperator()->asString())) {
+                foreach ($resolvedTestSuite['files'] as ['path' => $file, 'groups' => $groups]) {
+                    if ($this->skipper->canSkipLoading($file, $groups)) {
                         continue;
                     }
 
-                    $files = (new Facade)->getFilesAsArray(
-                        $directory->path(),
-                        $directory->suffix(),
-                        $directory->prefix(),
-                        $exclude,
+                    $this->skipper->record(
+                        $file,
+                        static function () use ($testSuite, $file, $groups, $numberOfRuns, $maxAttempts): void
+                        {
+                            $testSuite->addTestFile($file, $groups, $numberOfRuns, $maxAttempts);
+                        },
                     );
-
-                    $groups = $directory->groups();
-
-                    foreach ($files as $file) {
-                        if (isset($processed[$file])) {
-                            EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
-                                sprintf(
-                                    'Cannot add file %s to test suite "%s" as it was already added to test suite "%s"',
-                                    $file,
-                                    $testSuiteName,
-                                    $processed[$file],
-                                ),
-                            );
-
-                            continue;
-                        }
-
-                        $processed[$file] = $testSuiteName;
-                        $empty            = false;
-
-                        $testSuite->addTestFile($file, $groups);
-                    }
                 }
 
-                foreach ($configuredTestSuite->files() as $file) {
-                    if (!is_file($file->path())) {
-                        throw new TestFileNotFoundException($file->path());
-                    }
-
-                    if (!version_compare(PHP_VERSION, $file->phpVersion(), $file->phpVersionOperator()->asString())) {
-                        continue;
-                    }
-
-                    if (isset($processed[$file->path()])) {
-                        EventFacade::emitter()->testRunnerTriggeredPhpunitWarning(
-                            sprintf(
-                                'Cannot add file %s to test suite "%s" as it was already added to test suite "%s"',
-                                $file->path(),
-                                $testSuiteName,
-                                $processed[$file->path()],
-                            ),
-                        );
-
-                        continue;
-                    }
-
-                    $processed[$file->path()] = $testSuiteName;
-                    $empty                    = false;
-
-                    $testSuite->addTestFile($file->path(), $file->groups());
-                }
-
-                if (!$empty) {
-                    $result->addTest($testSuite);
-                }
+                $result->addTest($testSuite);
             }
 
             return $result;
+            // @codeCoverageIgnoreStart
         } catch (FrameworkException $e) {
             throw new RuntimeException(
                 $e->getMessage(),
@@ -146,5 +101,6 @@ final readonly class TestSuiteMapper
                 $e,
             );
         }
+        // @codeCoverageIgnoreEnd
     }
 }

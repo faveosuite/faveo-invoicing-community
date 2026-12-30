@@ -150,6 +150,12 @@ $mock->disable();
 assert (time() != 1417011228);
 ```
 
+The mock function is called with the arguments of the mocked call. E.g. a mock
+for `date()` could be `function ($format, $timestamp = null) { return $format; }`.
+Arguments which the caller omits are not passed, so give optional parameters a
+default value. An optional argument which is skipped by a later named argument
+is passed with the default value of the mocked function.
+
 Instead of setting the mock function with `MockBuilder::setFunction()` you could also
 use the existing [`FixedValueFunction`](http://php-mock.github.io/php-mock/api/class-phpmock.functions.FixedValueFunction.html):
 
@@ -208,6 +214,12 @@ you should always disable a mock after the test case. You will have to disable
 the created mock. You could do this for all mocks by calling the
 static method
 [`Mock::disableAll()`](http://php-mock.github.io/php-mock/api/class-phpmock.Mock.html#_disableAll).
+
+Disabling a mock does not remove the namespaced function. While no mock is
+enabled for it, that function calls the global function. To change the
+implementation, disable the mock and enable a new `Mock` for the same
+namespace and function name. Enabling it while the first mock is still enabled
+throws a [`MockEnabledException`](http://php-mock.github.io/php-mock/api/class-phpmock.MockEnabledException.html).
 
 ### Mock environments
 

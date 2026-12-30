@@ -7,6 +7,9 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Collection;
 use RuntimeException;
 
+use function is_null;
+use function is_string;
+
 class FileLoader implements Loader
 {
     /**
@@ -33,15 +36,12 @@ class FileLoader implements Loader
     /**
      * All of the namespace hints.
      *
-     * @var array
+     * @var array<string, string>
      */
     protected $hints = [];
 
     /**
      * Create a new file loader instance.
-     *
-     * @param  \Illuminate\Filesystem\Filesystem  $files
-     * @param  array|string  $path
      */
     public function __construct(Filesystem $files, array|string $path)
     {
@@ -98,7 +98,6 @@ class FileLoader implements Loader
     /**
      * Load a local namespaced translation group for overrides.
      *
-     * @param  array  $lines
      * @param  string  $locale
      * @param  string  $group
      * @param  string  $namespace
@@ -121,7 +120,6 @@ class FileLoader implements Loader
     /**
      * Load a locale from a given path.
      *
-     * @param  array  $paths
      * @param  string  $locale
      * @param  string  $group
      * @return array
@@ -157,7 +155,7 @@ class FileLoader implements Loader
                         throw new RuntimeException("Translation file [{$full}] contains an invalid JSON structure.");
                     }
 
-                    $output = array_merge($output, $decoded);
+                    $output = array_replace($output, $decoded);
                 }
 
                 return $output;
@@ -196,7 +194,7 @@ class FileLoader implements Loader
     /**
      * Get an array of all the registered namespaces.
      *
-     * @return array
+     * @return array<string, string>
      */
     public function namespaces()
     {

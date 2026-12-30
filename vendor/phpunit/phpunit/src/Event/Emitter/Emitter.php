@@ -14,8 +14,10 @@ use PHPUnit\Event\Code\ComparisonFailure;
 use PHPUnit\Event\Code\IssueTrigger\IssueTrigger;
 use PHPUnit\Event\Code\TestMethod;
 use PHPUnit\Event\Code\Throwable;
+use PHPUnit\Event\TestRunner\ChildProcessReason;
 use PHPUnit\Event\TestSuite\TestSuite;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Runner\Receipt\Outcome;
 use PHPUnit\TextUI\Configuration\Configuration;
 use SebastianBergmann\Comparator\Comparator;
 
@@ -58,7 +60,10 @@ interface Emitter
 
     public function testSuiteFiltered(TestSuite $testSuite): void;
 
-    public function testSuiteSorted(int $executionOrder, int $executionOrderDefects, bool $resolveDependencies): void;
+    /**
+     * @param list<non-empty-string> $pipeline
+     */
+    public function testSuiteSorted(int $executionOrder, int $executionOrderDefects, bool $resolveDependencies, array $pipeline): void;
 
     public function testRunnerEventFacadeSealed(): void;
 
@@ -155,12 +160,21 @@ interface Emitter
 
     public function testFailed(Code\Test $test, Throwable $throwable, ?ComparisonFailure $comparisonFailure): void;
 
+    public function testAttemptErrored(Code\Test $test, Throwable $throwable, Telemetry\Duration $duration): void;
+
+    public function testAttemptFailed(Code\Test $test, Throwable $throwable, ?ComparisonFailure $comparisonFailure, Telemetry\Duration $duration): void;
+
     public function testPassed(Code\Test $test): void;
 
     /**
      * @param non-empty-string $message
      */
     public function testConsideredRisky(Code\Test $test, string $message): void;
+
+    /**
+     * @param positive-int $timeLimit
+     */
+    public function testExceededTimeLimit(Code\Test $test, int $timeLimit): void;
 
     public function testMarkedAsIncomplete(Code\Test $test, Throwable $throwable): void;
 
@@ -184,7 +198,7 @@ interface Emitter
      * @param non-empty-string $file
      * @param positive-int     $line
      */
-    public function testTriggeredPhpDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, IssueTrigger $trigger): void;
+    public function testTriggeredPhpDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, bool $ignoredByFilter, IssueTrigger $trigger): void;
 
     /**
      * @param non-empty-string $message
@@ -192,7 +206,7 @@ interface Emitter
      * @param positive-int     $line
      * @param non-empty-string $stackTrace
      */
-    public function testTriggeredDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, IssueTrigger $trigger, string $stackTrace): void;
+    public function testTriggeredDeprecation(Code\Test $test, string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByTest, bool $ignoredByFilter, IssueTrigger $trigger, string $stackTrace): void;
 
     /**
      * @param non-empty-string $message
@@ -292,11 +306,14 @@ interface Emitter
 
     public function testSuiteFinished(TestSuite $testSuite): void;
 
-    public function childProcessStarted(): void;
+    public function childProcessStarted(ChildProcessReason $reason): void;
 
-    public function childProcessErrored(): void;
+    /**
+     * @param non-empty-string $message
+     */
+    public function childProcessErrored(ChildProcessReason $reason, string $message, ?int $exitCode, ?int $signal): void;
 
-    public function childProcessFinished(string $stdout, string $stderr): void;
+    public function childProcessFinished(ChildProcessReason $reason, string $stdout, string $stderr, ?int $exitCode, ?int $signal): void;
 
     public function testRunnerStartedStaticAnalysisForCodeCoverage(): void;
 
@@ -354,7 +371,7 @@ interface Emitter
      * @param non-empty-string $file
      * @param positive-int     $line
      */
-    public function testRunnerTriggeredPhpDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, IssueTrigger $trigger): void;
+    public function testRunnerTriggeredPhpDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByFilter, IssueTrigger $trigger): void;
 
     /**
      * @param non-empty-string $message
@@ -362,7 +379,7 @@ interface Emitter
      * @param positive-int     $line
      * @param non-empty-string $stackTrace
      */
-    public function testRunnerTriggeredDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, IssueTrigger $trigger, string $stackTrace): void;
+    public function testRunnerTriggeredDeprecation(string $message, string $file, int $line, bool $suppressed, bool $ignoredByBaseline, bool $ignoredByFilter, IssueTrigger $trigger, string $stackTrace): void;
 
     /**
      * @param non-empty-string $message
@@ -379,5 +396,10 @@ interface Emitter
 
     public function testRunnerFinished(): void;
 
-    public function applicationFinished(int $shellExitCode): void;
+    /**
+     * @param positive-int $timeLimit
+     */
+    public function testRunnerTimeLimitExceeded(int $timeLimit): void;
+
+    public function applicationFinished(Outcome $outcome): void;
 }

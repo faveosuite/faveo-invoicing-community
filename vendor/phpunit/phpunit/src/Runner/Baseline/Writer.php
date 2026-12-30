@@ -14,6 +14,7 @@ use function file_put_contents;
 use function is_dir;
 use function realpath;
 use function sprintf;
+use function str_replace;
 use XMLWriter;
 
 /**
@@ -53,7 +54,9 @@ final readonly class Writer
 
             foreach ($lines as $line => $issues) {
                 if (!isset($issues[0])) {
+                    // @codeCoverageIgnoreStart
                     continue;
+                    // @codeCoverageIgnoreEnd
                 }
 
                 $writer->startElement('line');
@@ -62,7 +65,11 @@ final readonly class Writer
 
                 foreach ($issues as $issue) {
                     $writer->startElement('issue');
-                    $writer->writeCdata($issue->description());
+
+                    // A CDATA section ends at the first "]]>" it contains, so
+                    // this sequence is split across two CDATA sections
+                    $writer->writeCdata(str_replace(']]>', ']]]]><![CDATA[>', $issue->description()));
+
                     $writer->endElement();
                 }
 

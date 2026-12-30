@@ -2,23 +2,24 @@
 
 namespace Illuminate\Foundation\Bus;
 
+use Illuminate\Bus\DebounceLock;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\Repository as Cache;
+use Illuminate\Contracts\Queue\PreparesForDispatch;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Foundation\Queue\InteractsWithUniqueJobs;
+use Illuminate\Queue\Attributes\DebounceFor;
+use Illuminate\Queue\Attributes\ReadsQueueAttributes;
+use Illuminate\Queue\Events\UniqueJobSkipped;
+use Illuminate\Support\Traits\Conditionable;
+use LogicException;
+use Throwable;
 
 class PendingDispatch
 {
-    use InteractsWithUniqueJobs;
-
-    /**
-     * The job.
-     *
-     * @var mixed
-     */
-    protected $job;
+    use Conditionable, InteractsWithUniqueJobs, ReadsQueueAttributes;
 
     /**
      * Indicates if the job should be dispatched immediately after sending the response.
@@ -30,11 +31,10 @@ class PendingDispatch
     /**
      * Create a new pending job dispatch.
      *
-     * @param  mixed  $job
+     * @param  mixed  $job  The job.
      */
-    public function __construct($job)
+    public function __construct(protected $job)
     {
-        $this->job = $job;
     }
 
     /**
@@ -201,12 +201,57 @@ class PendingDispatch
      */
     protected function shouldDispatch()
     {
+        if ($this->job instanceof PreparesForDispatch && $this->job->prepareForDispatch() === false) {
+            return false;
+        }
+
         if (! $this->job instanceof ShouldBeUnique) {
             return true;
         }
 
-        return (new UniqueLock(Container::getInstance()->make(Cache::class)))
-            ->acquire($this->job);
+        $container = Container::getInstance();
+
+        $lockAcquired = (new UniqueLock($container->make(Cache::class)))->acquire($this->job);
+
+        if ($lockAcquired) {
+            return true;
+        }
+
+        if ($container->bound('events')) {
+            $container->make('events')->dispatch(new UniqueJobSkipped($this->job));
+        }
+
+        return false;
+    }
+
+    /**
+     * Acquire a debounce lock for the job and set its delay.
+     *
+     * @return void
+     *
+     * @throws LogicException
+     */
+    protected function acquireDebounceLock()
+    {
+        $debounceFor = $this->getAttributeValue($this->job, DebounceFor::class, 'debounceFor');
+
+        if ($debounceFor === null) {
+            return;
+        }
+
+        $lock = new DebounceLock(Container::getInstance()->make(Cache::class));
+
+        if ($this->job instanceof ShouldBeUnique) {
+            throw new LogicException('A debounced job cannot also implement ShouldBeUnique.');
+        }
+
+        $result = $lock->acquire(
+            $this->job, $debounceFor
+        );
+
+        $this->job->debounceOwner = $result['owner'];
+
+        $this->job->delay ??= $result['maxWaitExceeded'] ? 0 : $debounceFor;
     }
 
     /**
@@ -235,23 +280,31 @@ class PendingDispatch
 
     /**
      * Handle the object's destruction.
-     *
-     * @return void
      */
     public function __destruct()
     {
-        $this->addUniqueJobInformationToContext($this->job);
-
         if (! $this->shouldDispatch()) {
-            $this->removeUniqueJobInformationFromContext($this->job);
-
             return;
-        } elseif ($this->afterResponse) {
-            app(Dispatcher::class)->dispatchAfterResponse($this->job);
-        } else {
-            app(Dispatcher::class)->dispatch($this->job);
         }
 
-        $this->removeUniqueJobInformationFromContext($this->job);
+        $this->addUniqueJobInformationToContext($this->job);
+
+        try {
+            $this->acquireDebounceLock();
+
+            if ($this->afterResponse) {
+                app(Dispatcher::class)->dispatchAfterResponse($this->job);
+            } else {
+                app(Dispatcher::class)->dispatch($this->job);
+            }
+        } catch (Throwable $e) {
+            if ($this->job instanceof ShouldBeUnique) {
+                (new UniqueLock(Container::getInstance()->make(Cache::class)))->release($this->job);
+            }
+
+            throw $e;
+        } finally {
+            $this->removeUniqueJobInformationFromContext($this->job);
+        }
     }
 }

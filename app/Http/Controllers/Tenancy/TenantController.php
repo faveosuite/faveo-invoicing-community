@@ -4,17 +4,12 @@ namespace App\Http\Controllers\Tenancy;
 
 use App\CloudPopUp;
 use App\Enums\OrderAbility;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Controller;
 use App\Jobs\ReportExport;
 use App\License\Services\InstallationService;
 use App\License\Services\LicenseService;
 use App\Model\Common\Country;
 use App\Model\Common\FaveoCloud;
-use App\Model\Common\Setting;
-use App\Model\Common\StatusSetting;
-use App\Model\Common\Template;
-use App\Model\Common\TemplateType;
 use App\Model\Mailjob\Condition;
 use App\Model\Mailjob\QueueService;
 use App\Model\Order\Order;
@@ -23,12 +18,15 @@ use App\Model\Product\CloudProducts;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
 use App\Services\Cloud\CloudApi;
-use App\Services\Payment\AutoRenewalActivationService;
+use App\Services\EmailLayout;
+use App\Services\Notifier;
+use App\Services\OrderEmails;
 use App\User;
 use Auth;
 use DB;
 use Exception;
 use GuzzleHttp\Client;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,8 +43,13 @@ use Throwable;
 class TenantController extends Controller
 {
     private const AUTO_DELETION = 'Auto deletion';
+
     private const USERS_PAGE = 'admin/users/';
+
     private const REASON_SEPARATOR = '. Reason: ';
+
+    private const TENANTS_API = '/tenants';
+
     public const TENANTS_CACHE_KEY = 'cloud_tenants';
 
     /** Tenants table column => where getTenants() keeps its value. */
@@ -65,14 +68,12 @@ class TenantController extends Controller
         'db_username' => 'database.username',
     ];
 
-    private mixed $cloud = null;
+    private mixed $cloud;
 
     public function __construct(Client $client, FaveoCloud $cloud)
     {
         $this->client = $client; // @phpstan-ignore property.notFound
         $this->cloud = $cloud->first();
-
-        $this->middleware('auth', ['except' => ['verifyThirdPartyToken']]);
     }
 
     private function cloudApi(): CloudApi
@@ -80,26 +81,12 @@ class TenantController extends Controller
         return new CloudApi($this->client, $this->cloud); // @phpstan-ignore property.notFound
     }
 
-    public function enableCloud(Request $request): JsonResponse
-    {
-        try {
-            $statusSetting = StatusSetting::findOrFail(1);
-            $statusSetting->update([
-                'cloud_button' => $request->debug == 'true' ? '1' : '0',
-            ]);
-
-            return successResponse(__('message.updated-successfully'));
-        } catch (Exception) {
-            return errorResponse(__('message.something_went_wrong_try_again'));
-        }
-    }
-
     public function getTenants(Request $request): JsonResponse
     {
         try {
             $this->cloudApi()->keys();
-        } catch (\RuntimeException $e) {
-            return errorResponse($e->getMessage()); // "Invalid App key provided. Please contact admin."
+        } catch (\RuntimeException $runtimeException) {
+            return errorResponse($runtimeException->getMessage()); // "Invalid App key provided. Please contact admin."
         }
 
         try {
@@ -110,7 +97,7 @@ class TenantController extends Controller
 
             // Short cache: paging/searching the table shouldn't re-hit the cloud each time.
             // Cleared whenever a tenant is created or deleted.
-            $data = Cache::remember(self::TENANTS_CACHE_KEY, 30, fn (): array => $this->cloudApi()->get('/tenants'));
+            $data = Cache::remember(self::TENANTS_CACHE_KEY, 30, fn (): array => $this->cloudApi()->get(self::TENANTS_API));
 
             $tenants = collect((array) ($data['message'] ?? []))->reject(fn ($t): bool => $t === null);
 
@@ -198,8 +185,8 @@ class TenantController extends Controller
             ]);
 
             return successResponse(__('message.tenants_fetched_successfully'), $paginator);
-        } catch (Throwable $e) {
-            Logger::exception($e);
+        } catch (Throwable $throwable) {
+            Logger::exception($throwable);
 
             return errorResponse(__('message.something_went_wrong'), 500);
         }
@@ -216,6 +203,7 @@ class TenantController extends Controller
         if (! $order) {
             return errorResponse(__('message.something_went_wrong'));
         }
+
         $product = CloudProducts::where('cloud_product', $order->productRelation()->value('id'))->value('cloud_product_key');
 
         $this->validate($request,
@@ -231,10 +219,6 @@ class TenantController extends Controller
                 'domain.regex' => 'Special characters are not allowed in domain name',
             ]);
 
-        $settings = Setting::find(1);
-        if (! $settings) {
-            return errorResponse(trans('message.something_bad'));
-        }
         $userInformation = $request->has('userInfo') ? User::find($request->input('userInfo')) : $this->authUser();
         if (! $userInformation instanceof User) {
             $userInformation = $this->authUser();
@@ -245,7 +229,6 @@ class TenantController extends Controller
         $userLastName = $userInformation->last_name;
         $userId = $userInformation->id;
 
-        $mail = new PhpMailController;
         $faveoCloud = '';
 
         try {
@@ -269,8 +252,9 @@ class TenantController extends Controller
             // The cloud calls verifyThirdPartyToken back with this token.
             $token = Str::random(32);
             DB::table('third_party_tokens')->insert(['user_id' => $userId, 'token' => $token]);
-            $result = $api->send('POST', '/tenants', ['domain' => $faveoCloud, 'token' => $token, 'lic_code' => $licCode, 'username' => $userEmail, 'userId' => $userId, 'product' => $product, 'product_id' => $order->product]);
-            if (($result['status'] ?? null) == 'fails') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
+            $result = $api->send('POST', self::TENANTS_API, ['domain' => $faveoCloud, 'token' => $token, 'lic_code' => $licCode, 'username' => $userEmail, 'userId' => $userId, 'product' => $product, 'product_id' => $order->product]);
+            if (($result['status'] ?? null) == 'fails') {
+                // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
                 if (($result['message'] ?? null) == 'Domain already taken. Please select a different domain') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
                     $toDisplay = preg_replace('/\s+/', '', (string) $product);
                     $newRandomDomain = substr($toDisplay.str_shuffle('abcdefghijklmnopqrstuvwxyz0123456789'), 0, 28);
@@ -279,79 +263,64 @@ class TenantController extends Controller
                 }
 
                 $this->prepareMessages($faveoCloud, $userEmail);
-
                 Logger::exception(new Exception(sprintf('Cloud tenant create failed for %s: %s', $faveoCloud, json_encode($result))));
                 $this->googleChat($result['message'] ?? '');
+                $this->cloudFailed($order, $faveoCloud, (string) ($result['message'] ?? ''));
 
                 return errorResponse(trans('message.something_bad'));
-            } elseif (($result['status'] ?? null) == 'validationFailure') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
-                $this->prepareMessages($faveoCloud, $userEmail);
+            }
 
+            if (($result['status'] ?? null) == 'validationFailure') {
+                // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
+                $this->prepareMessages($faveoCloud, $userEmail);
                 $this->googleChat($result['message'] ?? '');
 
                 return errorResponse($result['message'] ?? '');
-            } else {
-                $this->client->request('GET', config('custom.cloud_job_url_normal'), [ // @phpstan-ignore property.notFound
-                    'auth' => [config('custom.cloud_user'), config('custom.cloud_auth')],
-                    'query' => [
-                        'token' => config('custom.cloud_oauth_token'),
-                        'domain' => $faveoCloud,
-                    ],
-                ]);
+            }
 
-                // template
-                $template = TemplateType::getSelectedTemplate('cloud_created');
-                $contact = getContactData();
+            $this->client->request('GET', config('custom.cloud_job_url_normal'), [ // @phpstan-ignore property.notFound
+                'auth' => [config('custom.cloud_user'), config('custom.cloud_auth')],
+                'query' => [
+                    'token' => config('custom.cloud_oauth_token'),
+                    'domain' => $faveoCloud,
+                ],
+            ]);
+            // template
+            $productName = Product::find($order->product)->name ?? '';
+            logActivity(
+                sprintf("Cloud instance <b><a href='http://%s' target='_blank'>%s</a></b> created successfully for user <b><a href='", $faveoCloud, $faveoCloud).url(self::USERS_PAGE.$userId).sprintf("'><strong>%s %s</strong></a></b>", $userFirstName, $userLastName),
+                'created',
+                'Cloud'
+            );
+            $this->prepareMessages($faveoCloud, $userEmail, success: true);
+            $reason = (string) ($result['reason'] ?? '');
+            // No password by email: the customer sets it with "Forgot password" on the instance.
+            $address = (string) (($result['installationUrl'] ?? '') ?: 'https://'.$faveoCloud);
+            Notifier::send('cloud_created', $userInformation, [
+                'product' => e($productName),
+                'domain' => e($faveoCloud),
+                'url' => $address,
+                'details' => EmailLayout::details([
+                    __('message.email_cloud_address') => $address,
+                    __('message.order') => $order->number,
+                    __('message.email_cloud_sign_in') => $userEmail,
+                ]),
+            ]);
 
-                $productName = Product::find($order->product)->name ?? '';
-                $type = $template?->type()->value('name') ?? '';
-                $resultMessage = $result['message'] ?? '';
-                $resultInstallationUrl = $result['installationUrl'] ?? '';
-                $resultReason = $result['reason'] ?? '';
-                $message = ($resultReason != '') ? __('message.'.$resultMessage, ['installationUrl' => $resultInstallationUrl, 'reason' => $resultReason]) : // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
-                                        __('message.'.$resultMessage, ['installationUrl' => $resultInstallationUrl]);
-
-                $message = str_replace('website', strtolower((string) $product), (string) $message);
-                $message = str_replace('. You will receive password on your registered email', '', $message);
-                $userData = $message.'<br><br> Email:'.' '.$userEmail.'<br>'.'Password:'.' '.($result['password'] ?? '');
-
-                $replace = [
-                    'message' => $userData,
-                    'product' => $productName,
-                    'name' => $userFirstName.' '.$userLastName,
-                    'contact' => $contact['contact'],
-                    'logo' => $contact['logo'],
-                    'title' => $settings->title,
-                    'company_email' => $settings->company_email,
-                    'reply_email' => $settings->company_email,
-
-                ];
-
-                logActivity(
-                    sprintf("Cloud instance <b><a href='http://%s' target='_blank'>%s</a></b> created successfully for user <b><a href='", $faveoCloud, $faveoCloud).url(self::USERS_PAGE.$userId).sprintf("'><strong>%s %s</strong></a></b>", $userFirstName, $userLastName),
-                    'created',
-                    'Cloud'
-                );
-
-                $this->prepareMessages($faveoCloud, $userEmail, success: true);
-                if ($template instanceof Template) {
-                    $mail->SendEmail($settings->email, $userEmail, $template->data, $template->name, $template->type()->value('name'), $replace, $type);
-                }
-
-                if ($resultReason != '') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
-                    $data = ['status' => $result['status'] ?? '', 'message' => ($result['message'] ?? '').trans('message.cloud_created_successfully'), 'installationUrl' => $result['installationUrl'] ?? '', 'reason' => $result['reason'] ?? '', 'Free_trial_domain' => $faveoCloud];
-
-                    return successResponse('', $data);
-                }
-
-                $data = ['status' => $result['status'] ?? '', 'message' => ($result['message'] ?? '').trans('message.cloud_created_successfully'), 'installationUrl' => $result['installationUrl'] ?? '', 'Free_trial_domain' => $faveoCloud];
+            if ($reason !== '') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
+                $data = ['status' => $result['status'] ?? '', 'message' => ($result['message'] ?? '').trans('message.cloud_created_successfully'), 'installationUrl' => $result['installationUrl'] ?? '', 'reason' => $result['reason'] ?? '', 'Free_trial_domain' => $faveoCloud];
 
                 return successResponse('', $data);
             }
+
+            $data = ['status' => $result['status'] ?? '', 'message' => ($result['message'] ?? '').trans('message.cloud_created_successfully'), 'installationUrl' => $result['installationUrl'] ?? '', 'Free_trial_domain' => $faveoCloud];
+
+            return successResponse('', $data);
         } catch (Exception $exception) {
             Logger::exception($exception);
             $message = $exception->getMessage().' Domain: '.$faveoCloud.' Email: '.$userEmail;
             $this->googleChat($message);
+            $this->cloudFailed($order, $faveoCloud, $exception->getMessage());
 
             return errorResponse(trans('message.something_bad'));
         }
@@ -375,7 +344,7 @@ class TenantController extends Controller
 
             return ['status' => 'fails', 'message' => 'Invalid token'];
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return ['status' => 'fails', 'message' => __('message.sorry_something_wrong')];
         }
@@ -386,21 +355,13 @@ class TenantController extends Controller
         Cache::forget(self::TENANTS_CACHE_KEY);
 
         try {
-            $responseArray = $this->cloudApi()->send('DELETE', '/tenants', ['id' => $request->input('id'), 'deleteTenant' => true]);
+            $responseArray = $this->cloudApi()->send('DELETE', self::TENANTS_API, ['id' => $request->input('id'), 'deleteTenant' => true]);
             $user = Auth::user()->email ?? self::AUTO_DELETION; // also runs from the expiry cron, with no logged-in user
 
             if (($responseArray['status'] ?? null) == 'success') { // nosemgrep: php.lang.security.md5-loose-equality.md5-loose-equality
                 DB::table('free_trial_allowed')->where('domain', $request->input('id'))->delete();
                 if (! empty($request->orderId)) {
-                    $this->statusChange($request->orderId);
-                }
-
-                if (! empty($request->orderId)) {
-                    // The Order serial_key accessor already decrypts, so value() returns the plain key.
-                    $serialKey = Order::where('id', $request->input('orderId'))->value('serial_key');
-                    if ($serialKey) {
-                        resolve(LicenseService::class)->reissueLicenseCloud($serialKey);
-                    }
+                    $this->closeDeletedOrder($request);
                 }
 
                 $loggingUser = Auth::check()
@@ -442,6 +403,21 @@ class TenantController extends Controller
         }
     }
 
+    /** The order of a cloud instance just deleted: marked, its customer told (unless asked not to), its license freed. */
+    private function closeDeletedOrder(Request $request): void
+    {
+        $this->statusChange($request->orderId);
+        if ($request->boolean('notify', true)) {
+            $this->deletedEmail((int) $request->orderId, (string) $request->input('id'), (string) $request->input('reason', ''));
+        }
+
+        // The Order serial_key accessor already decrypts, so value() returns the plain key.
+        $serialKey = Order::where('id', $request->input('orderId'))->value('serial_key');
+        if ($serialKey) {
+            resolve(LicenseService::class)->reissueLicenseCloud($serialKey);
+        }
+    }
+
     /**
      * Marks the order's cloud instance as deleted. Every instance deletion
      * (client, admin, bulk/user delete, post-expiry cron) ends here, so this is
@@ -458,13 +434,11 @@ class TenantController extends Controller
 
         $order->subscription()->update(['is_deleted' => 1]);
 
-        foreach (Subscription::where('order_id', $order->id)->get() as $subscription) {
-            try {
-                resolve(AutoRenewalActivationService::class)->deactivate($subscription, cancelAtGateway: true);
-            } catch (Throwable $throwable) {
-                // The instance is already gone; don't fail the deletion over this — log it for follow-up.
-                Logger::exception($throwable);
-            }
+        try {
+            resolve(\App\Billing\Subscriptions\SubscriptionActions::class)->closeForOrder($order); // the deletion sends its own email
+        } catch (Throwable $throwable) {
+            // The instance is already gone; don't fail the deletion over this — log it for follow-up.
+            Logger::exception($throwable);
         }
     }
 
@@ -545,16 +519,18 @@ class TenantController extends Controller
             if ($access->denied()) {
                 return deniedResponse($access);
             }
+
             $order_id = $order->id;
             $installation_path = $order->installedDomains()->first();
             try {
                 $api = $this->cloudApi();
-                $tenant = collect((array) ($api->get('/tenants')['message'] ?? []))
+                $tenant = collect((array) ($api->get(self::TENANTS_API)['message'] ?? []))
                     ->first(fn ($t): bool => is_array($t) && ($t['domain'] ?? null) == $installation_path);
                 if (! $tenant) {
                     return errorResponse(__('message.something_wrong_cloud_instance'));
                 }
-                $response = $api->send('DELETE', '/tenants', ['id' => $tenant['id'], 'deleteTenant' => true]);
+
+                $response = $api->send('DELETE', self::TENANTS_API, ['id' => $tenant['id'], 'deleteTenant' => true]);
             } catch (Exception $exception) {
                 Logger::exception($exception);
 
@@ -567,6 +543,7 @@ class TenantController extends Controller
                 $this->reissueCloudLicense($order_id);
                 // Only the instance goes; the order stays, marked the same way the admin delete does.
                 $this->statusChange($order_id);
+                $this->deletedEmail($order_id, (string) $installation_path, __('message.email_cloud_deleted_by_you'));
                 DB::table('free_trial_allowed')->where('domain', $installation_path)->delete();
 
                 $loggingUser = Auth::check()
@@ -607,15 +584,9 @@ class TenantController extends Controller
         $licenseCode = $order->serial_key;
         $order->save();
         $licenseExpiry = $order->subscription ? $order->subscription->ends_at : null;
-        $updatesExpiry = $order->subscription ? $order->subscription->update_ends_at : null;
-        $supportExpiry = $order->subscription ? $order->subscription->support_ends_at : null;
         $ipAndDomain = LicenseService::parseIpAndDomain($order->domain);
         $l_expiry_time = strtotime((string) $licenseExpiry);
-        $u_expiry_time = strtotime((string) $updatesExpiry);
-        $s_expiry_time = strtotime((string) $supportExpiry);
         $l_expiry = ($l_expiry_time !== false && $l_expiry_time > 1) ? date('Y-m-d', $l_expiry_time) : '';
-        $u_expiry = ($u_expiry_time !== false && $u_expiry_time > 1) ? date('Y-m-d', $u_expiry_time) : '';
-        $s_expiry = ($s_expiry_time !== false && $s_expiry_time > 1) ? date('Y-m-d', $s_expiry_time) : '';
         $licenseService = resolve(LicenseService::class);
         $existingLicense = $licenseService->findByCode($licenseCode);
         if ($existingLicense) {
@@ -623,15 +594,13 @@ class TenantController extends Controller
                 'license_order_number' => $order->number,
                 'license_require_domain' => $ipAndDomain['requireDomain'],
                 'license_expire_date' => $l_expiry ?: $existingLicense->license_expire_date,
-                'license_updates_date' => $u_expiry ?: $existingLicense->license_updates_date,
-                'license_support_date' => $s_expiry ?: $existingLicense->license_support_date,
                 'license_domain' => $ipAndDomain['domain'],
                 'license_ip' => $ipAndDomain['ip'],
             ]);
         }
 
         // Remove installations so the install slots are freed
-        resolve(InstallationService::class)->deleteByLicenseCode($licenseCode);
+        resolve(InstallationService::class)->deleteByLicenseCode($licenseCode, keepBlocked: true);
 
         return ['message' => 'success', 'update' => __('message.license_installations_removed')];
     }
@@ -645,12 +614,40 @@ class TenantController extends Controller
         }
     }
 
+    private function deletedEmail(int $orderId, string $domain, string $reason): void
+    {
+        $order = Order::find($orderId);
+        if ($order) {
+            OrderEmails::send('cloud_deleted', $order, [
+                'reason' => e($reason),
+                'details' => EmailLayout::details([
+                    __('message.email_cloud_address') => $domain,
+                    __('message.date') => getDateHtml(now()),
+                    __('message.email_deletion_reason') => $reason,
+                ]),
+            ]);
+        }
+    }
+
+    /** Report what failed to the customer and give the administrator diagnostic context. */
+    private function cloudFailed(Order $order, string $domain, string $reason): void
+    {
+        OrderEmails::send('cloud_failed', $order, [
+            'status' => e(__('message.email_cloud_setup_incomplete', ['number' => $order->number])),
+        ]);
+        Notifier::send('system_alert', null, [
+            'heading' => 'Cloud instance setup failed',
+            'message' => EmailLayout::details(['Order' => $order->number, 'Domain' => $domain, 'Reason' => $reason]),
+        ]);
+    }
+
     private function googleChat(string $text): void
     {
         $url = config('custom.google_chat');
         if (empty($url)) { // ponytail: webhook is optional; skip instead of letting Guzzle blow up and mask the real error
             return;
         }
+
         $message = [
             'text' => $text,
         ];
@@ -702,22 +699,16 @@ class TenantController extends Controller
         $request->validate(
             [
                 'cloud_product' => ['required', Rule::unique('cloud_products', 'cloud_product')],
-                'cloud_free_plan' => [
-                    'required',
-                    Rule::exists('plans', 'id')->where('product', $request->input('cloud_product')),
-                ],
                 'cloud_product_key' => ['required'],
             ],
             [
                 'cloud_product.required' => __('validation.cloud_tenant.cloud_product_required'),
                 'cloud_product.unique' => __('validation.cloud_tenant.cloud_product_unique'),
-                'cloud_free_plan.required' => __('validation.cloud_tenant.cloud_free_plan_required'),
-                'cloud_free_plan.exists' => __('validation.cloud_tenant.cloud_free_plan_invalid'),
                 'cloud_product_key.required' => __('validation.cloud_tenant.cloud_product_key_required'),
             ]
         );
         try {
-            CloudProducts::create($request->all());
+            CloudProducts::create($request->only('cloud_product', 'cloud_product_key'));
 
             return successResponse(__('message.saved_products'));
         } catch (Exception) {
@@ -744,7 +735,7 @@ class TenantController extends Controller
             dispatch(new ReportExport('tenats', $selectedColumns, $searchParams, $email))->onQueue('reports');
 
             return successResponse(__('message.system_generating_report'));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
             Logger::exception($exception);

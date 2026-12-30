@@ -86,6 +86,14 @@ function session($key = null, $default = null) {}
 function url($path = null, $parameters = [], $secure = null) {}
 
 /**
+ * Get the path to the base of the install.
+ *
+ * @param  string  $path
+ * @return ($path is non-empty-string ? non-empty-string : string)
+ */
+function base_path($path = '') {}
+
+/**
  * @template TValue
  * @template TDefault
  *
@@ -128,7 +136,7 @@ function view($view = null, $data = [], $mergeData = []) {}
  * Translate the given message.
  *
  * @param  string|null  $key
- * @param  array<string, scalar|null>  $replace
+ * @param  array<string, (\Closure(string): string)|scalar|null>  $replace
  * @param  string|null  $locale
  * @return ($key is null ? \Illuminate\Contracts\Translation\Translator : mixed)
  */
@@ -138,7 +146,7 @@ function trans($key = null, $replace = [], $locale = null) {}
  * Translate the given message.
  *
  * @param  string|null  $key
- * @param  array<string, scalar|null>  $replace
+ * @param  array<string, (\Closure(string): string)|scalar|null>  $replace
  * @param  string|null  $locale
  * @return ($key is null ? null : mixed)
  */

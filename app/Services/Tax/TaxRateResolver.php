@@ -75,7 +75,7 @@ class TaxRateResolver
             (string) ($user->country ?? ''),
             (string) ($user->state ?? ''),
             (string) ($user->zip ?? $user->postcode ?? ''),
-            (string) ($user->city ?? ''),
+            (string) ($user->city ?? $user->town ?? ''), // users keep their city in `town`
         ];
     }
 

@@ -11,12 +11,16 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Larastan\Larastan\Properties\ModelPropertyExtension;
+use Larastan\Larastan\Support\CallArgumentsHelper;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
+use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\DependencyInjection\Conditional;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleError;
@@ -48,6 +52,7 @@ use function sprintf;
  *
  * @implements Rule<MethodCall>
  */
+#[Conditional(attribute: new AutowiredService(), if: '%noUnnecessaryCollectionCall%')]
 class NoUnnecessaryCollectionCallRule implements Rule
 {
     /**
@@ -96,8 +101,11 @@ class NoUnnecessaryCollectionCallRule implements Rule
     public function __construct(
         protected ReflectionProvider $reflectionProvider,
         protected ModelPropertyExtension $propertyExtension,
+        #[AutowiredParameter(ref: '%noUnnecessaryCollectionCallOnly%')]
         array $onlyMethods,
+        #[AutowiredParameter(ref: '%noUnnecessaryCollectionCallExcept%')]
         array $excludeMethods,
+        private CallArgumentsHelper $callArgumentsHelper,
     ) {
         $allMethods = array_merge(
             self::RISKY_METHODS,
@@ -188,6 +196,7 @@ class NoUnnecessaryCollectionCallRule implements Rule
             // 'contains' can also be called with Model instances or keys as its first argument
             /** @var Arg[] $args */
             $args = $node->args;
+
             if (count($args) === 1 && ! ($args[0]->value instanceof Node\FunctionLike)) {
                 return [$this->formatError($name->toString())];
             }
@@ -205,8 +214,8 @@ class NoUnnecessaryCollectionCallRule implements Rule
      */
     protected function firstArgIsDatabaseColumn(Node\Expr\StaticCall|MethodCall $node, Scope $scope): bool
     {
-        /** @var Arg[] $args */
-        $args = $node->args;
+        $args = $this->callArgumentsHelper->ofMethodCall($node, $scope) ?? [];
+
         if (count($args) === 0 || ! ($args[0]->value instanceof Node\Scalar\String_)) {
             return false;
         }
@@ -227,8 +236,10 @@ class NoUnnecessaryCollectionCallRule implements Rule
 
         if ((new ObjectType(stdClass::class))->isSuperTypeOf($iterableType)->yes()) {
             $previousCall = $node->var;
+
             if ($previousCall instanceof MethodCall) {
                 $queryBuilderType = $scope->getType($previousCall->var);
+
                 if ((new ObjectType(QueryBuilder::class))->isSuperTypeOf($queryBuilderType)->yes()) {
                     // We encountered a DB query such as DB::table(..)->get()->max('id')
                     // We assume max('id') could have been retrieved without calling get().
@@ -272,6 +283,7 @@ class NoUnnecessaryCollectionCallRule implements Rule
 
         if ($call instanceof Node\Expr\StaticCall) {
             $class = $call->class;
+
             if ($class instanceof Node\Name) {
                 $modelClassName = $class->toCodeString();
 

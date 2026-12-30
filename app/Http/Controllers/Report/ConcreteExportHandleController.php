@@ -7,27 +7,23 @@ use App\Exports\InvoiceExport;
 use App\Exports\OrderExport;
 use App\Exports\TenatExport;
 use App\Exports\UsersExport;
-use App\Http\Controllers\Common\PhpMailController;
 use App\Http\Controllers\Order\OrderSearchController;
 use App\Model\Common\Country;
 use App\Model\Common\FaveoCloud;
-use App\Model\Common\Setting;
 use App\Model\Mailjob\Condition;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
 use App\Model\Payment\PlanPrice;
-use App\Model\Product\ProductUpload;
 use App\Model\Product\Subscription;
 use App\ReportSetting;
 use App\Services\Cloud\CloudApi;
+use App\Services\OrderListPresenter;
+use App\Services\Notifier;
 use App\Traits\CoupCodeAndInvoiceSearch;
 use App\User;
-use Carbon\Carbon;
 use DB;
 use Exception;
 use GuzzleHttp\Client;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -72,6 +68,9 @@ abstract class ExportHandleController
 
 class ConcreteExportHandleController extends ExportHandleController
 {
+    /** Where the reports are kept, under storage/app. */
+    private const string EXPORTS = 'exports/';
+
     /**
      * @param  array<mixed>  $searchParams
      * @param  array<mixed>  $selectedColumns
@@ -125,16 +124,6 @@ class ConcreteExportHandleController extends ExportHandleController
 
             $users->latest();
 
-            // Ensure status columns are included
-            if ($selectedColumns == 'active') {
-                $statusColumns = ['mobile_verified', 'active', 'is_2fa_enabled'];
-                foreach ($statusColumns as $statusColumn) {
-                    if (! in_array($statusColumn, $selectedColumns)) {
-                        $selectedColumns[] = $statusColumn;
-                    }
-                }
-            }
-
             // Use LazyCollection for efficient memory usage
             $filteredUsers = $users->lazy()->map(function ($user) use ($selectedColumns): array {
                 $userData = [];
@@ -180,10 +169,11 @@ class ConcreteExportHandleController extends ExportHandleController
             if (! $user instanceof User) {
                 return response()->json(['message' => __('message.user_not_found')], 404);
             }
+
             $id = $user->id;
             $timestamp = now()->format('Ymd_His');
             $folderName = 'users_export_'.$id.'_'.$timestamp.'_XLSX';
-            $folderPath = storage_path('app/exports/'.$folderName);
+            $folderPath = storage_path('app/'.self::EXPORTS.$folderName);
 
             // Create directory if it doesn't exist
             if (! file_exists($folderPath)) {
@@ -195,7 +185,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 $export = new UsersExport($selectedColumns, $chunk, $index + 1);
                 $fileName = 'users_'.$id.'_part'.($index + 1).'.xlsx';
 
-                Excel::store($export, 'exports/'.$folderName.'/'.$fileName);
+                Excel::store($export, self::EXPORTS.$folderName.'/'.$fileName);
             }
 
             // Save export details
@@ -206,21 +196,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 'name' => 'users',
             ]);
 
-            // Send email notification
-            $settings = Setting::find(1);
-            if (! $settings instanceof Setting) {
-                return response()->json(['message' => __('message.setting_not_found')], 404);
-            }
-            $from = $settings->email;
-            $mail = new PhpMailController;
-            $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-            $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-                '<br><br>User report is successfully generated and ready for download.'.
-                '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-                '<br><br>Please note this link will be expired in 6 hours.'.
-                '<br><br>Kind regards,<br>Team '.$settings->title;
-
-            $mail->SendEmail($from, $email, $emailContent, 'User report available for download', 'user-report');
+            $this->mailReport($user, 'user', $exportDetail);
 
             return response()->json(['message' => __('message.report_email_generated')], 200);
         } catch (Exception $exception) {
@@ -306,10 +282,11 @@ class ConcreteExportHandleController extends ExportHandleController
             if (! $user instanceof User) {
                 return response()->json(['message' => __('message.user_not_found')], 404);
             }
+
             $id = $user->id;
             $timestamp = now()->format('Ymd_His');
             $folderName = 'invoices_export_'.$id.'_'.$timestamp.'_XLSX';
-            $folderPath = storage_path('app/exports/'.$folderName);
+            $folderPath = storage_path('app/'.self::EXPORTS.$folderName);
 
             // Create directory if it doesn't exist
             if (! file_exists($folderPath)) {
@@ -326,7 +303,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 $export = new InvoiceExport($selectedColumns, $chunk, $index + 1);
                 $fileName = 'invoices_'.$id.'_part'.($index + 1).'.xlsx';
 
-                Excel::store($export, 'exports/'.$folderName.'/'.$fileName);
+                Excel::store($export, self::EXPORTS.$folderName.'/'.$fileName);
             }
 
             // Save export details
@@ -337,21 +314,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 'name' => 'invoices',
             ]);
 
-            // Send email notification
-            $settings = Setting::find(1);
-            if (! $settings instanceof Setting) {
-                return response()->json(['message' => __('message.setting_not_found')], 404);
-            }
-            $from = $settings->email;
-            $mail = new PhpMailController;
-            $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-            $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-                '<br><br>Invoice report is successfully generated and ready for download.'.
-                '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-                '<br><br>Please note this link will be expired in 6 hours.'.
-                '<br><br>Kind regards,<br>Team '.$settings->title;
-
-            $mail->SendEmail($from, $email, $emailContent, 'Invoice report available for download', 'invoice-report');
+            $this->mailReport($user, 'invoice', $exportDetail);
 
             return response()->json(['message' => __('message.report_email_generated')], 200);
         } catch (Exception $exception) {
@@ -380,62 +343,43 @@ class ConcreteExportHandleController extends ExportHandleController
 
             $orders->latest('orders.created_at');
 
-            // Use LazyCollection for efficient memory usage
-            $filteredOrders = $orders->lazy()->map(function (Order $order) use ($selectedColumns): array {
-                $orderData = [];
-                $orderUser = $order->user;
-                foreach ($selectedColumns as $column) {
-                    switch ($column) {
-                        case 'client':
-                            $orderData['name'] = $orderUser
-                                ? $orderUser->first_name.' '.$orderUser->last_name
-                                : null;
-                            break;
-                        case 'email':
-                            $orderData['email'] = $orderUser?->email;
-                            break;
-                        case 'mobile':
-                            $orderData['mobile'] = $orderUser?->mobile;
-                            break;
-                        case 'country':
-                            $country = $orderUser?->country
-                                ? Country::where('country_code_char2', $orderUser->country)->value('country_name')
-                                : null;
-                            $orderData['country'] = $country ?: null;
+            // The same values as the list (OrderListPresenter); features only when that column is exported.
+            $selectedColumns = array_values($selectedColumns);
+            $presenter = new OrderListPresenter(withFeatures: false);
 
-                            break;
-                        case 'status':
-                            $orderData['status'] = __($order->installationLogs->isNotEmpty() ? 'message.order_installed' : 'message.order_not_installed');
-                            break;
-                        case 'product_name':
-                            $orderData['product_name'] = $order->productRelation?->name;
-                            break;
-                        case 'plan_name':
-                            $plan = $order->subscription?->plan;
-                            $orderData['plan_name'] = $plan ? $plan->name : 'Unknown Plan';
-                            break;
-                        case 'group_name':
-                            $orderData['group_name'] = $order->productRelation?->groupRelation?->name;
-                            break;
-                        case 'version':
-                            $orderData['version'] = $order->subscription?->version;
-                            break;
-                        case 'agents':
-                            $orderData['agents'] = $this->getAgents($order);
-                            break;
-                        case 'order_date':
-                            $orderData['order_date'] = $order->subscription
-                                ? userDate($order->subscription->created_at)
-                                : null;
-                            break;
-                        case 'update_ends_at':
-                            $orderData['update_ends_at'] = $order->subscription
-                                ? userDate($order->subscription->ends_at)
-                                : null;
-                            break;
-                        default:
-                            $orderData[$column] = $order->$column;
-                    }
+            // Use LazyCollection for efficient memory usage
+            // Install counts are read 500 orders at a time.
+            $filteredOrders = $orders->lazy()->chunk(500)->flatMap(function (\Illuminate\Support\LazyCollection $page) use ($presenter): array {
+                $presenter->prime($page);
+
+                return $page->all();
+            })->map(function (Order $order) use ($selectedColumns, $presenter): array {
+                $orderUser = $order->user;
+                $row = $presenter->row($order);
+                $orderData = [];
+                foreach ($selectedColumns as $column) {
+                    $orderData[$column] = match (true) {
+                        $column === 'client' => $orderUser ? trim($orderUser->first_name.' '.$orderUser->last_name) : null,
+                        $column === 'email' => $orderUser?->email,
+                        $column === 'mobile' => $orderUser?->mobile,
+                        $column === 'country' => $this->countryName($orderUser?->country),
+                        $column === 'number' => $order->number,
+                        $column === 'product_name' => $row['product_name'],
+                        $column === 'plan_name' => $row['plan'],
+                        $column === 'group_name' => $row['group'],
+                        $column === 'version' => implode(', ', array_column($row['versions'], 'version')) ?: null,
+                        $column === 'order_date' => $order->created_at ? userDate($order->created_at) : null,
+                        $column === 'update_ends_at' => $row['update_ends_at'] ? userDate($row['update_ends_at']) : null,
+                        $column === 'kind' => __('message.order_type_'.$row['kind']),
+                        $column === 'state' => OrderListPresenter::stateLabel($row),
+                        $column === 'renewal' => $row['renewal'] ? __('message.order_renewal_'.$row['renewal']) : null,
+                        $column === 'installs' => OrderListPresenter::installsLabel($row),
+                        $column === 'next_charge' => $row['next_charge'],
+                        $column === 'gateway' => $row['gateway'] ? ucfirst((string) $row['gateway']) : null,
+                        $column === 'license_mode' => $row['license_mode'] ? __('message.order_license_mode_'.$row['license_mode']) : null,
+                        $column === 'features' => $this->featuresText($presenter->featureList($order)),
+                        default => $order->$column,
+                    };
                 }
 
                 return $orderData;
@@ -450,10 +394,11 @@ class ConcreteExportHandleController extends ExportHandleController
             if (! $user instanceof User) {
                 return response()->json(['message' => __('message.user_not_found')], 404);
             }
+
             $id = $user->id;
             $timestamp = now()->format('Ymd_His');
             $folderName = 'orders_export_'.$id.'_'.$timestamp.'_XLSX';
-            $folderPath = storage_path('app/exports/'.$folderName);
+            $folderPath = storage_path('app/'.self::EXPORTS.$folderName);
 
             // Create directory if it doesn't exist
             if (! file_exists($folderPath)) {
@@ -470,7 +415,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 $export = new OrderExport($selectedColumns, $chunk, $index + 1);
                 $fileName = 'orders_'.$id.'_part'.($index + 1).'.xlsx';
 
-                Excel::store($export, 'exports/'.$folderName.'/'.$fileName);
+                Excel::store($export, self::EXPORTS.$folderName.'/'.$fileName);
             }
 
             // Create ExportDetail record
@@ -481,21 +426,7 @@ class ConcreteExportHandleController extends ExportHandleController
                 'name' => 'orders',
             ]);
 
-            // Send email notification
-            $settings = Setting::find(1);
-            if (! $settings instanceof Setting) {
-                return response()->json(['message' => __('message.setting_not_found')], 404);
-            }
-            $from = $settings->email;
-            $mail = new PhpMailController;
-            $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-            $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-                '<br><br>Order report is successfully generated and ready for download.'.
-                '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-                '<br><br>Please note this link will expire in 6 hours.'.
-                '<br><br>Kind regards,<br>Team '.$settings->title;
-
-            $mail->SendEmail($from, $email, $emailContent, 'Order report available for download', 'order-report');
+            $this->mailReport($user, 'order', $exportDetail);
 
             return response()->json(['message' => __('message.report_email_generated')], 200);
         } catch (Exception $exception) {
@@ -515,10 +446,11 @@ class ConcreteExportHandleController extends ExportHandleController
         if (! $this->cloud) {
             throw new Exception('FaveoCloud configuration not found.');
         }
+
         // Similar logic to export users but for orders
         $this->selectedColumns = array_filter($this->selectedColumns, fn ($column): bool => ! in_array($column, ['checkbox', 'action']));
 
-        $responseData = (new CloudApi(new Client, $this->cloud))->get('/tenants');
+        $responseData = new CloudApi(new Client, $this->cloud)->get('/tenants');
 
         $tenats = collect((array) ($responseData['message'] ?? []))->reject(fn ($item): bool => $item === null)->map(fn ($item): object => (object) $item);
         $filteredTenants = $tenats->map(function ($tenats): array {
@@ -663,10 +595,11 @@ class ConcreteExportHandleController extends ExportHandleController
         if (! $user instanceof User) {
             throw new Exception('User not found.');
         }
+
         $id = $user->id;
         $timestamp = now()->format('Ymd_His');
         $folderName = 'tenants_export_'.$id.'_'.$timestamp.'_XLSX';
-        $folderPath = storage_path('app/exports/'.$folderName);
+        $folderPath = storage_path('app/'.self::EXPORTS.$folderName);
 
         // Create directory
         if (! file_exists($folderPath)) {
@@ -682,7 +615,7 @@ class ConcreteExportHandleController extends ExportHandleController
             $export = new TenatExport($this->selectedColumns, $chunk, $index + 1);
             $fileName = 'tenants_'.$id.'_part'.($index + 1).'.xlsx';
 
-            Excel::store($export, 'exports/'.$folderName.'/'.$fileName);
+            Excel::store($export, self::EXPORTS.$folderName.'/'.$fileName);
         }
 
         $exportDetail = ExportDetail::create([
@@ -692,20 +625,33 @@ class ConcreteExportHandleController extends ExportHandleController
             'name' => 'tenants',
         ]);
 
-        $setting = Setting::find(1);
-        if (! $setting instanceof Setting) {
-            throw new Exception('Setting not found.');
-        }
-        $from = $setting->email;
-        $mail = new PhpMailController;
-        $downloadLink = route('download.exported.file', ['id' => $exportDetail->id]);
-        $emailContent = 'Hello '.$user->first_name.' '.$user->last_name.','.
-            '<br><br>Tenant report is successfully generated and ready for download.'.
-            '<br><br>Download link: <a href="'.$downloadLink.'">'.$downloadLink.'</a>'.
-            '<br><br>Please note this link will be expired in 6 hours.'.
-            '<br><br>Kind regards,<br>Team '.$setting->title;
+        $this->mailReport($user, 'tenant', $exportDetail);
+    }
 
-        $mail->SendEmail($from, $this->email, $emailContent, 'Tenant report available for download', 'tenant-report');
+    private function countryName(?string $code): ?string
+    {
+        if (! $code) {
+            return null;
+        }
+
+        return Country::where('country_code_char2', $code)->value('country_name') ?: null;
+    }
+
+    /** @param  list<array{label: string, value: string|null}>  $features */
+    private function featuresText(array $features): ?string
+    {
+        $texts = array_map(fn (array $f): string => $f['value'] === null ? $f['label'] : $f['label'].': '.$f['value'], $features);
+
+        return implode('; ', $texts) ?: null;
+    }
+
+    /** Tells the admin who asked for the report where to download it. */
+    private function mailReport(User $user, string $report, ExportDetail $exportDetail): void
+    {
+        Notifier::send('report_ready', $user, [
+            'report' => $report,
+            'url' => route('download.exported.file', ['id' => $exportDetail->id]),
+        ]);
     }
 
     public function getStatus(string $status): string
@@ -716,67 +662,5 @@ class ConcreteExportHandleController extends ExportHandleController
             'Renewed' => 'renewed',
             default => 'partially paid',
         };
-    }
-
-    /**
-     * @param  Builder<Model>  $orders
-     * @return Builder<Model>
-     */
-    public function allInstallations(?string $allInstallation, Builder $orders): ?Builder
-    {
-        if ($allInstallation) {
-            $dayUtc = new Carbon('-30 days');
-            $minus30Day = $dayUtc->toDateTimeString();
-
-            return match ($allInstallation) {
-                'installed' => $orders->whereColumn('subscriptions.created_at', '!=', 'subscriptions.updated_at'),
-                'not_installed' => $orders->whereColumn('subscriptions.created_at', '=', 'subscriptions.updated_at'),
-                'paid_inactive_ins' => $orders->where('subscriptions.updated_at', '<', $minus30Day),
-                'paid_ins' => $orders->whereColumn('subscriptions.created_at', '!=', 'subscriptions.updated_at')
-                    ->where('subscriptions.updated_at', '>', $minus30Day),
-                default => $orders,
-            };
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  Builder<Model>  $baseQuery
-     * @return Builder<Model>
-     */
-    public function getSelectedVersionOrders(Builder $baseQuery, ?string $version, string|int $productId): Builder
-    {
-        if ($version) {
-            if ($productId == 'paid' || $productId == 'unpaid') {
-                $latestVersion = ProductUpload::orderBy('version', 'desc')->value('version');
-                if ($version === 'Latest') {
-                    $baseQuery->where('subscriptions.version', '=', $latestVersion);
-                } elseif ($version === 'Outdated') {
-                    $baseQuery->where('subscriptions.version', '<', $latestVersion);
-                }
-            } elseif ($version === 'Outdated') {
-                $latestVersion = Subscription::where('product_id', $productId)
-                    ->orderBy('version', 'desc')
-                    ->value('version');
-                $baseQuery->where('subscriptions.version', '!=', value: null)
-                    ->where('subscriptions.version', '!=', '')
-                    ->where('subscriptions.version', '<', $latestVersion);
-            } else {
-                $baseQuery->where('subscriptions.version', '=', $version);
-            }
-        }
-
-        return $baseQuery;
-    }
-
-    public function getAgents(Order $order): string|int
-    {
-        $license = substr((string) $order->serial_key, 12, 16);
-        if ($license === '0000') {
-            return 'Unlimited';
-        }
-
-        return intval($license, 10);
     }
 }

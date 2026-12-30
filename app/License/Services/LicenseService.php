@@ -3,18 +3,29 @@
 namespace App\License\Services;
 
 use App\License\Models\Installation;
+use App\License\Models\InstallationLog;
 use App\License\Models\License;
+use App\License\Models\LicenseCallback;
 use App\License\Models\LicenseOption;
-use App\License\Models\LicensePlugin;
+use App\License\Models\LicenseReport;
 use App\Model\Configure\PluginCompatibleWithProducts;
-use App\Model\Configure\ProductPluginGroup;
 use App\Model\Order\Order;
+use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
+use App\Model\Product\Subscription;
+use App\Services\EntitlementService;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 class LicenseService
 {
+    /** @var array<int, array<int, string>> per licence id: one /api/updates answer asks twice */
+    private array $owned = [];
+
+    /** @var array<int, list<int>> per product id */
+    private array $candidates = [];
+
     /**
      * Create a new license
      * Mirrors: POST /api/admin/license/add.
@@ -33,10 +44,6 @@ class LicenseService
             'license_require_domain' => $data['license_require_domain'] ?? 0,
             'license_expire_date' => $data['license_expire_date'] ?? null,
             'license_expire_email_date' => null,
-            'license_updates_date' => $data['license_updates_date'] ?? null,
-            'license_updates_email_date' => null,
-            'license_support_date' => $data['license_support_date'] ?? null,
-            'license_support_email_date' => null,
             'license_limit' => $data['license_limit'] ?? 1,
             'license_status' => $data['license_status'] ?? 1,
             'license_date' => $data['license_date'] ?? now(),
@@ -58,14 +65,6 @@ class LicenseService
         // Reset email notification dates when expiry dates change
         if (isset($data['license_expire_date']) && $data['license_expire_date'] != $license->license_expire_date) {
             $data['license_expire_email_date'] = null;
-        }
-
-        if (isset($data['license_updates_date']) && $data['license_updates_date'] != $license->license_updates_date) {
-            $data['license_updates_email_date'] = null;
-        }
-
-        if (isset($data['license_support_date']) && $data['license_support_date'] != $license->license_support_date) {
-            $data['license_support_email_date'] = null;
         }
 
         // Set cancel date when status changes to inactive
@@ -94,16 +93,21 @@ class LicenseService
      */
     public function getPluginLicenses(array $licenseCodes): array
     {
-        $licenses = License::with(['plugins.product', 'product'])
+        $licenses = License::with('product')
             ->whereIn('license_code', $licenseCodes)
             ->get();
+        $entitlements = resolve(EntitlementService::class);
 
-        // A separately bought add-on has its own licence with no linked plugins: the add-on is
-        // the licence's own product. Gated on 'addon' so the main product never lists itself.
-        // @phpstan-ignore nullsafe.neverNull (BelongsTo may return null for orphaned product_id)
-        $productsFor = fn (License $license) => $license->plugins->isEmpty() && $license->product?->product_type === 'addon'
-            ? collect([$license->product])
-            : $license->plugins->pluck('product')->filter();
+        // The plugins a licence's features unlock. A separately bought add-on with none is the
+        // licence's own product. Gated on 'addon' so the main product never lists itself.
+        $productsFor = function (License $license) use ($entitlements) {
+            $ids = $entitlements->pluginIds($license);
+
+            // @phpstan-ignore nullsafe.neverNull (BelongsTo may return null for orphaned product_id)
+            return $ids === [] && $license->product?->product_type === 'addon'
+                ? collect([$license->product])
+                : Product::whereIn('id', $ids)->get();
+        };
 
         $productIds = $licenses->flatMap(fn ($l) => $productsFor($l)->pluck('id'))->unique()->values();
 
@@ -175,7 +179,7 @@ class LicenseService
                 'path' => $product->product_path,
                 'latest_version' => $latestVersion->version,
                 'type' => 'compatible',
-                'shoping_cart_link' => $product->shoping_cart_link,
+                'shoping_cart_link' => $product->storeUrl(),
             ];
         }
 
@@ -193,7 +197,7 @@ class LicenseService
      */
     public function verifyCompatiblePluginLicense(string $mainLicenseCode, int $productId, int $pluginId, string $pluginLicenseCode): array
     {
-        $isClientLicensed = License::where('license_code', $mainLicenseCode)
+        $isClientLicensed = License::where('license_code', License::currentCode($mainLicenseCode))
             ->where('product_id', $productId)
             ->where('license_status', 1)
             ->exists();
@@ -210,7 +214,7 @@ class LicenseService
             return ['error' => __('message.plugin_not_compatible_with_product')];
         }
 
-        $pluginLicense = License::where('license_code', $pluginLicenseCode)
+        $pluginLicense = License::where('license_code', License::currentCode($pluginLicenseCode))
             ->where('product_id', $plugin->id)
             ->where('license_status', 1)
             ->first();
@@ -239,114 +243,150 @@ class LicenseService
      */
     public function getLicensedPlugins(License $license): array
     {
-        $productId = (int) $license->product_id;
-        $clientId = $license->order?->client;
-
-        // Add-ons that work with this product: compatible ones plus the product's plugin group.
-        $candidates = array_unique(array_merge(
-            Product::where('product_type', 'addon')
-                ->whereIn('id', PluginCompatibleWithProducts::where('product_id', $productId)->pluck('plugin_id'))
-                ->pluck('id')->all(),
-            ProductPluginGroup::where('product_id', $productId)->pluck('plugin_id')->all(),
-        ));
-
-        $codes = $clientId === null ? [] : Order::where('client', $clientId)->whereIn('product', $candidates)->pluck('serial_key')->filter()->all();
-
-        $licenses = License::with('plugins')
-            ->whereIn('license_code', array_unique([$license->license_code, ...$codes]))
-            ->where(fn ($q) => $q->whereNull('license_expire_date')->orWhere('license_expire_date', '>', now()))
-            ->get();
+        $owned = $this->ownedPlugins($license);
+        if ($owned === []) {
+            return [];
+        }
+        $ids = array_keys($owned);
+        $products = Product::where('product_type', 'addon')->whereIn('id', $ids)->get()->keyBy('id');
+        $versions = ProductUpload::whereIn('product_id', $ids)->active()->orderByDesc('id')->get()->unique('product_id')->keyBy('product_id');
+        // Already installed under the code it would use: nothing left to install.
+        $installed = Installation::whereIn('product_id', $ids)->whereIn('license_code', array_unique($owned))->get(['product_id', 'license_code'])
+            ->map(fn (Installation $i): string => $i->product_id.'|'.$i->license_code)->flip();
 
         $rows = [];
-        foreach ($licenses as $owned) {
-            $ids = $owned->plugins->pluck('product_id')->all() ?: [$owned->product_id];
+        foreach ($owned as $id => $code) {
+            $product = $products->get($id);
+            $version = $versions->get($id);
+            if ($product === null || $version === null || $installed->has($id.'|'.$code)) {
+                continue;
+            }
+            $rows[] = [
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'product_key' => $product->product_key,
+                'product_description' => $product->product_description,
+                'version' => $version->version,
+                'license_code' => $code,
+                'path' => $product->product_path,
+                'dependency' => $version->dependencies,
+            ];
+        }
 
-            foreach (array_unique($ids) as $id) {
-                $row = $this->licensedPluginRow((int) $id, $owned->license_code);
-                if ($row !== null) {
-                    $rows[$row['product_id']] = $row; // one row per add-on
-                }
+        return $rows;
+    }
+
+    /**
+     * Add-ons that work with this licence's product but its customer doesn't have yet, for the
+     * client's plugin list: each says where to buy it. Never a licence code or product key — the
+     * add-on is installed only after it's bought and shows up in getLicensedPlugins().
+     *
+     * Where to buy is decided here, so every client just opens the link: an add-on sold as an
+     * extra on the customer's plan is bought on their order page (it joins this licence and
+     * renews with it, nothing to type in); anything else on its store page, where the customer
+     * picks a plan.
+     *
+     * @return list<array{product_id: int, product_name: string, product_description: string|null, version: string, buy_url: string}>
+     */
+    public function purchasablePlugins(License $license): array
+    {
+        $candidates = array_diff($this->candidatePluginIds((int) $license->product_id), array_keys($this->ownedPlugins($license)));
+        if ($candidates === []) {
+            return [];
+        }
+
+        $order = $license->order;
+        $planId = $order ? Subscription::where('order_id', $order->id)->value('plan_id') : null;
+        $plan = $planId ? Plan::find((int) $planId) : null;
+        $orderPage = $order ? url('my-order/'.$order->id).'?tab=extras' : null;
+        $versions = ProductUpload::whereIn('product_id', $candidates)->active()->orderByDesc('id')->get()->unique('product_id')->keyBy('product_id');
+
+        $rows = [];
+        foreach (Product::with('unlocksEntitlement.prices')->where('product_type', 'addon')->whereIn('id', $candidates)->orderBy('name')->get() as $product) {
+            $version = $versions->get($product->id);
+            if ($version === null) {
+                continue; // nothing to download yet
+            }
+            $soldAsExtra = $orderPage !== null && $product->unlocksEntitlement?->canBeSoldOn($plan) === true;
+
+            $rows[] = [
+                'product_id' => (int) $product->id,
+                'product_name' => (string) $product->name,
+                'product_description' => $product->product_description,
+                'version' => (string) $version->version,
+                'buy_url' => $soldAsExtra ? $orderPage : $product->storeUrl(),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Add-ons that work with a product: compatible ones plus those its plans include or sell.
+     *
+     * @return list<int>
+     */
+    private function candidatePluginIds(int $productId): array
+    {
+        return $this->candidates[$productId] ??= array_values(array_unique(array_merge(
+            Product::where('product_type', 'addon')
+                ->whereIn('id', PluginCompatibleWithProducts::where('product_id', $productId)->pluck('plugin_id'))
+                ->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+            EntitlementService::productPluginIds($productId),
+        )));
+    }
+
+    /**
+     * Every add-on this licence's customer has for it, with the licence code it's issued on: those
+     * the licence unlocks, and add-ons bought on the customer's own orders (unexpired). The
+     * customer comes from the licence's order, never from the request.
+     *
+     * @return array<int, string> add-on product id => licence code
+     */
+    private function ownedPlugins(License $license): array
+    {
+        if (isset($this->owned[$license->id])) {
+            return $this->owned[$license->id];
+        }
+        $clientId = $license->order?->client;
+        $candidates = $this->candidatePluginIds((int) $license->product_id);
+        $codes = $clientId === null ? [] : Order::where('client', $clientId)->whereIn('product', $candidates)->pluck('serial_key')->filter()->all();
+
+        $licenses = License::whereIn('license_code', array_unique([$license->license_code, ...$codes]))
+            ->where('license_status', 1)
+            ->where(fn (Builder $q) => $q->whereNull('license_expire_date')->orWhere('license_expire_date', '>=', today()->toDateString()))
+            ->get();
+
+        $owned = [];
+        foreach ($licenses as $held) {
+            foreach (resolve(EntitlementService::class)->pluginIds($held) ?: [(int) $held->product_id] as $id) {
+                $owned[(int) $id] ??= (string) $held->license_code; // one code per add-on
             }
         }
 
-        return array_values($rows);
+        return $this->owned[$license->id] = $owned;
     }
 
     /**
-     * @return array<string, mixed>|null null when not an add-on, has no active version, or is already installed
-     */
-    private function licensedPluginRow(int $productId, string $licenseCode): ?array
-    {
-        $product = Product::where('product_type', 'addon')->find($productId);
-        $version = ProductUpload::where('product_id', $productId)->active()->orderByDesc('id')->first();
-
-        if (! $product || ! $version || Installation::where('product_id', $productId)->where('license_code', $licenseCode)->exists()) {
-            return null;
-        }
-
-        return [
-            'product_id' => $product->id,
-            'product_name' => $product->name,
-            'product_key' => $product->product_key,
-            'product_description' => $product->product_description,
-            'version' => $version->version,
-            'license_code' => $licenseCode,
-            'path' => $product->product_path,
-            'dependency' => $version->dependencies,
-        ];
-    }
-
-    /**
-     * Update license code
+     * Update license code, on the license and on everything found by it: its installations (blocked
+     * ones stay blocked), their logs, the callbacks and the reports.
      * Mirrors: POST /api/admin/license/updateLicenseCode.
      */
     public function updateLicenseCode(string $oldCode, string $newCode): int
     {
-        return License::where('license_code', $oldCode)
-            ->update(['license_code' => $newCode]);
-    }
+        return DB::transaction(function () use ($oldCode, $newCode): int {
+            // Through the model, so its saved hook counts the record's version up (the agents are in the code).
+            $licenses = License::where('license_code', $oldCode)->get()
+                ->each(fn (License $license) => $license->update(['license_code' => $newCode]));
 
-    /**
-     * Sync addon licenses for a parent license
-     * Mirrors: POST /api/admin/license/syncAddonLicense.
-     *
-     * @param  array<mixed>  $options
-     * @param  array<mixed>  $productIds
-     */
-    public function syncAddons(string $licenseCode, array $productIds, array $options = []): void
-    {
-        $license = License::where('license_code', $licenseCode)->firstOrFail();
-        $licenseId = $license->id;
-
-        // Filter out empty values and deduplicate
-        $productIds = array_unique(array_filter($productIds, fn ($id): bool => ! empty($id)));
-
-        DB::transaction(function () use ($licenseId, $productIds, $options): void {
-            // Insert or update license plugins (upsert like original)
-            foreach ($productIds as $productId) {
-                LicensePlugin::updateOrCreate(
-                    ['license_id' => $licenseId, 'product_id' => $productId],
-                    ['license_id' => $licenseId, 'product_id' => $productId]
-                );
-            }
-
-            // Insert or update license options (upsert like original)
-            foreach ($options as $option) {
-                $key = $option['key'] ?? $option['option_key'] ?? '';
-                if ($key === '') {
-                    continue;
+            if ($licenses->isNotEmpty()) {
+                foreach ([Installation::class, InstallationLog::class, LicenseCallback::class, LicenseReport::class] as $model) {
+                    // Not a visit: "last seen" dates stay
+                    $model::query()->toBase()->where('license_code', $oldCode)->update(['license_code' => $newCode]);
                 }
-
-                LicenseOption::updateOrCreate(
-                    [
-                        'option_key' => $key,
-                        'option_group' => (string) $licenseId,
-                    ],
-                    [
-                        'option_value' => (string) ($option['value'] ?? $option['option_value'] ?? ''),
-                    ]
-                );
             }
+
+            return $licenses->count();
         });
     }
 
@@ -396,12 +436,17 @@ class LicenseService
     }
 
     /**
-     * Reissue license (delete installations for cloud re-issue)
+     * Reissue license (delete installations for cloud re-issue). The cloud calls it without
+     * credentials, so it only touches cloud products' licenses and keeps what an admin blocked.
      * Mirrors: POST /api/LicenseReissue.
      */
     public function reissueLicenseCloud(string $licenseCode): int
     {
-        return Installation::where('license_code', $licenseCode)->delete();
+        if (! License::where('license_code', $licenseCode)->whereIn('product_id', cloudPopupProducts())->exists()) {
+            return 0;
+        }
+
+        return Installation::where('license_code', $licenseCode)->where('installation_status', 1)->delete();
     }
 
     /**

@@ -136,12 +136,16 @@ class MailLog extends BaseModel
     }
 
     /**
+     * The queued job, encrypted at rest (it holds the mail's data). Crypt::encrypt, not the
+     * `encrypted` cast: stored rows use this format and the cast's encryptString can't read them.
+     *
      * @return Attribute<mixed, mixed>
      */
     protected function jobPayload(): Attribute
     {
-        return Attribute::make(get: function ($value) {
-            return $value ? Crypt::decrypt($value) : null;
-        });
+        return Attribute::make(
+            get: fn ($value) => $value ? Crypt::decrypt($value) : null,
+            set: fn ($value) => $value === null ? null : Crypt::encrypt($value),
+        );
     }
 }

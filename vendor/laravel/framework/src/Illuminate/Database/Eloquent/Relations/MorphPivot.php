@@ -2,6 +2,9 @@
 
 namespace Illuminate\Database\Eloquent\Relations;
 
+use function is_array;
+use function sprintf;
+
 class MorphPivot extends Pivot
 {
     /**
@@ -18,7 +21,7 @@ class MorphPivot extends Pivot
      *
      * Explicitly define this so it's not included in saved attributes.
      *
-     * @var class-string
+     * @var class-string|string
      */
     protected $morphClass;
 
@@ -63,11 +66,13 @@ class MorphPivot extends Pivot
             return 0;
         }
 
+        $this->touchOwners();
+
         $query = $this->getDeleteQuery();
 
         $query->where($this->morphType, $this->morphClass);
 
-        return tap($query->delete(), function () {
+        return tap($query->delete(), function (): void {
             $this->exists = false;
 
             $this->fireModelEvent('deleted', false);
@@ -100,7 +105,7 @@ class MorphPivot extends Pivot
     /**
      * Set the morph class for the pivot.
      *
-     * @param  class-string  $morphClass
+     * @param  class-string|string  $morphClass
      * @return \Illuminate\Database\Eloquent\Relations\MorphPivot
      */
     public function setMorphClass($morphClass)
@@ -156,7 +161,6 @@ class MorphPivot extends Pivot
     /**
      * Get a new query to restore multiple models by their queueable IDs.
      *
-     * @param  array  $ids
      * @return \Illuminate\Database\Eloquent\Builder<static>
      */
     protected function newQueryForCollectionRestoration(array $ids)

@@ -7,13 +7,15 @@ use App\Model\Order\Invoice;
 use App\Model\Order\InvoiceItem;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
+use App\Model\Payment\PlanPrice;
 use App\Model\Product\Product;
 use App\Model\Product\Subscription;
+use App\Services\AgentCountService;
+use App\Services\EntitlementSalesService;
 use App\Traits\TaxCalculation;
 use App\User;
 use Auth;
 use Exception;
-use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -56,11 +58,13 @@ class BaseRenewController extends Controller
             if (! $item) {
                 // Older orders carry no invoice_item_id. orders.invoice_id was dropped, so take
                 // the first item of the order's original (oldest linked) invoice instead.
-                $item = $order->invoices()->oldest('invoices.id')->first()?->invoiceItem()->first();
+                $item = $order->planInvoices()->oldest('invoices.id')->first()?->invoiceItem()->first();
             }
+
             if (! $item instanceof InvoiceItem) {
                 throw new Exception(__('message.record_not_found'));
             }
+
             $product = $this->getProductByProductId($item->product_id, $order);
             $user = $this->getUserById($order->client); // @phpstan-ignore method.notFound
             if (! $user) {
@@ -71,9 +75,7 @@ class BaseRenewController extends Controller
                 throw new Exception(__('message.product_removed_database'));
             }
 
-            if (is_null($agents)) {
-                $agents = $item->agents;
-            }
+            $agents ??= resolve(AgentCountService::class)->total($order); // the order's agents now, not the purchase line's
 
             return $this->generateInvoice($product, $user, $orderid, $planid, $cost, '', $agents, $currency);
         } catch (Exception $exception) {
@@ -111,6 +113,7 @@ class BaseRenewController extends Controller
             if ($order && ! authorizeOwnership((int) $order->client, allowAdmin: true)) {
                 return errorResponse(__('message.unauthorized_action'), 403);
             }
+
             $customer = $order ? (User::find($order->client) ?? $authUser) : $authUser;
 
             if (! $planId) {
@@ -132,6 +135,8 @@ class BaseRenewController extends Controller
             return successResponse('', [
                 'formatted_price' => $formattedCurrency,
                 'renewalPrice' => currencyFormat($renewalPrice, $currency, includeSymbol: false),
+                // What the total is made of: the plan, then each add-on that renews with it
+                'lines' => $this->renewalLines((int) $orderId, $planDetails['plan']),
             ]);
         } catch (Exception $exception) {
             \Logger::exception($exception);
@@ -149,7 +154,7 @@ class BaseRenewController extends Controller
             //            }
             $renewalPrice = $cost; // Get Renewal Price before calculating tax over it to save as regular price of product
             $controller = new InvoiceController;
-            $tax = $this->calculateTax($product->id, $user->state ?? '', $user->country ?? '');
+            $tax = $this->calculateTax($product->id, $user->state ?? '', $user->country ?? '', customer: $user);
             $tax_name = $tax['name'];
             $tax_rate = $tax['value'];
             $cost = rounding($controller->calculateTotal($tax_rate, $cost));
@@ -167,20 +172,8 @@ class BaseRenewController extends Controller
             $renewController = new RenewController;
             $renewController->createOrderInvoiceRelation($orderid, $invoice->id);
             $items = $controller->createInvoiceItemsByAdmin($invoice->id, (string) $product->id, $renewalPrice, $currency, 1, $agents, $planid, $user->id, $tax_name, (float) $tax_rate, $renewalPrice);
-            if (in_array($product->id, cloudPopupProducts())) {
-                $license_code = Order::where('id', $orderid)->value('serial_key');
-                $installation_path = Order::find($orderid)?->installedDomains()->first();
-                $invoice->update([
-                    'metadata' => [
-                        'renewal_agent' => [
-                            'new_agents' => $agents,
-                            'order_id' => $orderid,
-                            'installation_path' => $installation_path,
-                            'product_id' => $product->id,
-                            'old_license' => $license_code,
-                        ],
-                    ],
-                ]);
+            if ($items instanceof InvoiceItem) {
+                $items->update(['extras' => $this->renewalExtras($orderid, $currency, $planid)]);
             }
 
             return $items;
@@ -190,12 +183,27 @@ class BaseRenewController extends Controller
     }
 
     /**
+     * The extras the renewal line covers, listed under it on the invoice. Display only: an extra
+     * with no price in this currency must not stop an invoice for money already taken (webhooks).
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    private function renewalExtras(int $orderId, string $currency, int $planId): ?array
+    {
+        try {
+            return resolve(EntitlementSalesService::class)->renewalExtras($orderId, $currency, Plan::find($planId)) ?: null;
+        } catch (\RuntimeException) {
+            return null;
+        }
+    }
+
+    /**
      * The one renewal price. Manual renew, the admin renew page, the in-app renew link and
      * auto-renewal (cron, gateway amount) all use it, so the customer pays the same however
-     * they renew. Per-agent plans charge for the order's current agents; flat plans and
-     * unlimited licences (0 agents) charge the plan's renew price.
+     * they renew: the plan's renew price plus the extras that renew with the order (Agents among
+     * them). A "fewer" extra (less than the plan includes) takes off, but never below 0.
      *
-     * @param  object{renew_price: mixed, no_of_agents: mixed}|null  $planPrice  the plan_prices row in the customer's currency
+     * @param  PlanPrice|null  $planPrice  the plan_prices row in the customer's currency
      */
     public function renewalCost(int $orderId, ?object $planPrice): float
     {
@@ -203,23 +211,28 @@ class BaseRenewController extends Controller
             throw new Exception(__('message.record_not_found')); // no price for this plan in the customer's currency
         }
 
-        $price = (float) $planPrice->renew_price;
-        $agentsPerPlan = (int) $planPrice->no_of_agents;
-        $agents = (int) $this->orderAgents($orderId);
-
-        return ($agents > 0 && $agentsPerPlan > 0) ? $price / $agentsPerPlan * $agents : $price;
+        return \App\Billing\Invoicing\RenewalPricer::net($orderId, $planPrice); // one renewal price everywhere
     }
 
     /**
-     * The order's current agent count — from its latest invoice line, whatever plan that was on.
-     * Shared by the renew popup (getCost) and the renewal invoice (renewByClient): the popup used
-     * to look only at lines on the plan just picked, so after a plan switch it showed the full
-     * plan price while the invoice charged for the real agent count.
+     * The renewal total line by line, as {@see renewalCost} adds it up: the plan's renewal price,
+     * then each add-on that renews (an extra below what the plan includes takes its price off).
+     *
+     * @param  PlanPrice|null  $planPrice  the plan_prices row in the customer's currency
+     * @return list<array{label: string, quantity: int, amount: string}>
      */
-    public function orderAgents(int $orderId): mixed
+    private function renewalLines(int $orderId, ?object $planPrice): array
     {
-        return InvoiceItem::whereHas('invoice', fn (Builder $q) => $q->whereHas('orders', fn (Builder $q) => $q->where('orders.id', $orderId))) // @phpstan-ignore argument.templateType
-            ->orderByDesc('id')
-            ->value('agents');
+        if (! $planPrice) {
+            return [];
+        }
+        $sales = resolve(EntitlementSalesService::class);
+        $money = fn (float $v): string => currencyFormat($v, $planPrice->currency, includeSymbol: true);
+        $lines = [['label' => (string) $planPrice->plan?->name, 'quantity' => 1, 'amount' => $money($sales->planPrice($planPrice, 'renewal'))]];
+        foreach ($sales->renewalExtras($orderId, $planPrice->currency, $planPrice->plan) as $extra) {
+            $lines[] = ['label' => $extra['label'], 'quantity' => $extra['quantity'], 'amount' => $money($extra['unit_price'] * $extra['quantity'])];
+        }
+
+        return $lines;
     }
 }

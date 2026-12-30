@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'default' => 'Zadano',
     'cloud-instance-created' => 'Instanca oblaka kreirana',
@@ -97,7 +99,6 @@ return [
     'confirm_old_email' => 'Potvrdite stari email',
     'confirm_mobile_number_change' => 'Potvrdite promjenu broja mobitela',
     'logs:delete' => 'Hapus Log Sistem',
-    'cloud:send-instance-emails' => 'Pošalji e-poruke za cloud instance',
     'activity-logs:cleanup' => 'Čišćenje zapisnika aktivnosti',
     'app:crack-callback-cleanup' => 'Čišćenje cracking povratnih poziva',
     'app:crack-reports-cleanup' => 'Čišćenje cracking izvještaja',

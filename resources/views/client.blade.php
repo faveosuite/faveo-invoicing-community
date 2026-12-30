@@ -1,7 +1,7 @@
 <?php
 $set = \App\Model\Common\Setting::findOrFail(1);
 $rtl = isRtlForLang();
-$cloudBtn = \App\Model\Common\StatusSetting::where('id', 1)->value('cloud_button');
+$hasTrial = \App\Model\Payment\Plan::query()->activeTrial()->exists(); // any product offering a free trial (pricing page)
 $demoPage = App\Demo_page::first();
 
 $cartCount = resolve(\App\Http\Controllers\Front\Cart\CartService::class)->resolveCart(request())->itemCount();
@@ -36,7 +36,7 @@ $productGroups = \App\Model\Product\ProductGroup::select('id', 'name')
         'name' => $g->name,
     ]]);
 
-$seoService = app(\App\Services\Seo\SeoMetaService::class);
+$seoService = resolve(\App\Services\Seo\SeoMetaService::class);
 $seo = $seoService->resolve(request()->path());
 
 // Every other client-SPA route's title/description, pre-resolved through the
@@ -77,41 +77,24 @@ $routeSeo = $seoService->resolveClientRoutes();
 
     <meta name="theme-color" content="#ffffff">
 
-    {{-- Google Fonts --}} {{-- NOSONAR --}}
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link id="googleFonts"
-          href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700,800%7CShadows+Into+Light&display=swap"
-          rel="stylesheet">
-
-    {{-- Porto vendor CSS --}}
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-animate') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-simple-icons') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-owl') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-owl-theme') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-magnific') }}">
-
-    {{-- Reuse common vendors (same as admin panel) --}}
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'bootstrap-rtl' : 'bootstrap') }}">
     <link rel="stylesheet" href="{{ assetLink('css', 'fontawesome') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-theme-rtl' : 'porto-theme') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-elements-rtl' : 'porto-elements') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-blog-rtl' : 'porto-blog') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', $rtl ? 'porto-shop-rtl' : 'porto-shop') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-skin') }}">
-    <link rel="stylesheet" href="{{ assetLink('css', 'porto-custom') }}">
 
-    <script src="{{ url('js/lang') }}"></script>
+    {{-- defer: still runs before the module script below (both keep document order) --}}
+    <script src="{{ url('js/lang') }}" defer></script>
 
     {{-- Vue client SPA — Vite injects its CSS at build time --}}
     @vite(['resources/assets/js/client.js'])
+    {{-- Admin-set brand colour (Settings > Company) --}}
+    @if(preg_match('/^#[0-9a-fA-F]{6}$/', (string) $set->client_brand_color))
+    <style>html:root { --portal-header: {{ $set->client_brand_color }}; --portal-btn: {{ $set->client_brand_color }}; --portal-btn-border: {{ $set->client_brand_color }}; }</style>
+    @endif
 </head>
 
 <body data-plugin-scroll-offset="85">
 
 <div id="app-client"
-     data-theme="porto"
      data-authenticated="{{ auth()->check() ? 'true' : 'false' }}"
+     data-needs-setup="{{ auth()->user()?->needsAccountSetup() ? 'true' : 'false' }}"
      data-base-url="{{ url('/') }}"
      data-client-url="{{ url('/') }}"
      data-asset-url="{{ asset('') }}"
@@ -121,7 +104,10 @@ $routeSeo = $seoService->resolveClientRoutes();
      data-sentry-dsn="{{ config('sentry.dsn') }}"
      data-sentry-enabled="{{ config('app.sentry_reporting') ? 'true' : 'false' }}"
      data-app-logo="{{ $set->logo }}"
+     data-auth-brand="{{ json_encode(\App\Http\Controllers\Common\PortalBrandingController::settings('login')) }}"
+     data-home-page="{{ json_encode(\App\Http\Controllers\Common\PortalBrandingController::settings('home')) }}"
      data-company="{{ $set->company }}"
+     data-app-title="{{ $set->title }}"
      data-website="{{ $set->website }}"
      data-user-id="{{ auth()->user()?->id ?? '' }}"
      data-user-first-name="{{ auth()->user()?->first_name ?? '' }}"
@@ -138,7 +124,7 @@ $routeSeo = $seoService->resolveClientRoutes();
      data-phone="{{ $set->phone ?? '' }}"
      data-phone-code="{{ $set->phone_code ?? '' }}"
      data-company-email="{{ $set->company_email ?? '' }}"
-     data-cloud="{{ ($cloudBtn == 1) ? 'true' : 'false' }}"
+     data-trial="{{ $hasTrial ? 'true' : 'false' }}"
      data-demo="{{ ($demoPage && $demoPage->status) ? 'true' : 'false' }}"
      data-cart-count="{{ $cartCount }}"
      data-social="{{ $social->toJson() }}"
@@ -150,8 +136,6 @@ $routeSeo = $seoService->resolveClientRoutes();
      data-route-seo="{{ json_encode($routeSeo) }}">
 </div>
 
-{{-- Bootstrap 5 bundle JS (includes Popper) — used for dropdowns, collapse, tooltips. --}}
-<script src="{{ assetLink('js', 'bootstrap') }}" defer></script>
 
 </body>
 </html>

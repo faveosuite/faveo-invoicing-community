@@ -52,7 +52,7 @@ class LicensedPluginsController extends Controller
         }
 
         // Only an active licence of this very product unlocks its customer's add-ons.
-        $license = $license_code === '' ? null : License::where('license_code', $license_code)
+        $license = $license_code === '' ? null : License::where('license_code', License::currentCode($license_code))
             ->where('product_id', $product->id)
             ->where('license_status', 1)
             ->first();

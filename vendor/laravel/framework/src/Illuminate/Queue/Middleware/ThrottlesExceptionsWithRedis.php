@@ -3,11 +3,12 @@
 namespace Illuminate\Queue\Middleware;
 
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Redis\Connection;
 use Illuminate\Contracts\Redis\Factory as Redis;
 use Illuminate\Redis\Limiters\DurationLimiter;
 use Illuminate\Support\InteractsWithTime;
 use Throwable;
+
+use function call_user_func;
 
 class ThrottlesExceptionsWithRedis extends ThrottlesExceptions
 {
@@ -25,7 +26,7 @@ class ThrottlesExceptionsWithRedis extends ThrottlesExceptions
      *
      * @var string|null
      */
-    protected $connectionName = null;
+    protected $connectionName;
 
     /**
      * The rate limiter instance.
@@ -40,6 +41,8 @@ class ThrottlesExceptionsWithRedis extends ThrottlesExceptions
      * @param  mixed  $job
      * @param  callable  $next
      * @return mixed
+     *
+     * @throws \Throwable
      */
     public function handle($job, $next)
     {
@@ -78,14 +81,13 @@ class ThrottlesExceptionsWithRedis extends ThrottlesExceptions
 
             $this->limiter->acquire();
 
-            return $job->release($this->retryAfterMinutes * 60);
+            return $job->release($this->getTimeUntilNextRetryAfterException($throwable));
         }
     }
 
     /**
      * Specify the Redis connection that should be used.
      *
-     * @param  string  $name
      * @return $this
      */
     public function connection(string $name)

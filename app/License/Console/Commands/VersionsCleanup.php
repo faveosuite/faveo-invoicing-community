@@ -21,6 +21,6 @@ class VersionsCleanup extends Command
 
         ProductUpload::where('status', 0)
             ->where('updated_at', '<', now()->subDays($days))
-            ->delete();
+            ->get()->each->delete(); // one by one: each takes its zip along
     }
 }

@@ -9,10 +9,8 @@
  */
 namespace PHPUnit\Logging\JUnit;
 
-use const PHP_EOL;
 use function assert;
 use function basename;
-use function is_int;
 use function sprintf;
 use function str_replace;
 use function trim;
@@ -24,6 +22,8 @@ use PHPUnit\Event\Facade;
 use PHPUnit\Event\InvalidArgumentException;
 use PHPUnit\Event\Telemetry\HRTime;
 use PHPUnit\Event\Telemetry\Info;
+use PHPUnit\Event\Test\AttemptErrored;
+use PHPUnit\Event\Test\AttemptFailed;
 use PHPUnit\Event\Test\Errored;
 use PHPUnit\Event\Test\Failed;
 use PHPUnit\Event\Test\Finished;
@@ -88,6 +88,13 @@ final class JunitXmlLogger
     private bool $prepared               = false;
     private bool $preparationFailed      = false;
     private ?string $unexpectedOutput    = null;
+
+    /**
+     * Wall-clock time of the failed attempts that preceded the final attempt
+     * of a retried test. This is added to the time of the final attempt so
+     * that the reported duration covers all attempts.
+     */
+    private float $retriedAttemptsTime = 0.0;
 
     public function __construct(Printer $printer, Facade $facade)
     {
@@ -229,6 +236,16 @@ final class JunitXmlLogger
         $this->prepared = true;
     }
 
+    public function testAttemptFailed(AttemptFailed $event): void
+    {
+        $this->retriedAttemptsTime += $event->duration()->asFloat();
+    }
+
+    public function testAttemptErrored(AttemptErrored $event): void
+    {
+        $this->retriedAttemptsTime += $event->duration()->asFloat();
+    }
+
     public function testPrintedUnexpectedOutput(PrintedUnexpectedOutput $event): void
     {
         $this->unexpectedOutput = $event->output();
@@ -296,7 +313,7 @@ final class JunitXmlLogger
         assert(isset($this->testSuiteTests[$this->testSuiteLevel]));
         assert(isset($this->testSuiteTimes[$this->testSuiteLevel]));
 
-        $time = $telemetryInfo->time()->duration($this->time)->asFloat();
+        $time = $telemetryInfo->time()->duration($this->time)->asFloat() + $this->retriedAttemptsTime;
 
         $this->testSuiteAssertions[$this->testSuiteLevel] += $numberOfAssertionsPerformed;
 
@@ -326,11 +343,12 @@ final class JunitXmlLogger
         $this->testSuiteTests[$this->testSuiteLevel]++;
         $this->testSuiteTimes[$this->testSuiteLevel] += $time;
 
-        $this->currentTestCase   = null;
-        $this->time              = null;
-        $this->preparationFailed = false;
-        $this->prepared          = false;
-        $this->unexpectedOutput  = null;
+        $this->currentTestCase     = null;
+        $this->time                = null;
+        $this->preparationFailed   = false;
+        $this->prepared            = false;
+        $this->unexpectedOutput    = null;
+        $this->retriedAttemptsTime = 0.0;
     }
 
     private function registerSubscribers(Facade $facade): void
@@ -343,6 +361,8 @@ final class JunitXmlLogger
             new TestPreparationErroredSubscriber($this),
             new TestPreparationFailedSubscriber($this),
             new TestPreparedSubscriber($this),
+            new TestAttemptFailedSubscriber($this),
+            new TestAttemptErroredSubscriber($this),
             new TestPrintedUnexpectedOutputSubscriber($this),
             new TestFinishedSubscriber($this),
             new TestErroredSubscriber($this),
@@ -377,7 +397,7 @@ final class JunitXmlLogger
 
         $throwable = $event->throwable();
         $buffer .= trim(
-            $throwable->description() . PHP_EOL .
+            $throwable->description() . "\n" .
             $throwable->stackTrace(),
         );
 
@@ -430,10 +450,9 @@ final class JunitXmlLogger
         assert($test instanceof TestMethod);
 
         return sprintf(
-            '%s::%s%s',
+            "%s::%s\n",
             $test->className(),
             $this->name($test),
-            PHP_EOL,
         );
     }
 
@@ -448,25 +467,7 @@ final class JunitXmlLogger
 
         assert($test instanceof TestMethod);
 
-        if (!$test->testData()->hasDataFromDataProvider()) {
-            return $test->methodName();
-        }
-
-        $dataSetName = $test->testData()->dataFromDataProvider()->dataSetName();
-
-        if (is_int($dataSetName)) {
-            return sprintf(
-                '%s with data set #%d',
-                $test->methodName(),
-                $dataSetName,
-            );
-        }
-
-        return sprintf(
-            '%s with data set "%s"',
-            $test->methodName(),
-            $dataSetName,
-        );
+        return $test->name();
     }
 
     /**
@@ -480,7 +481,7 @@ final class JunitXmlLogger
 
         $test = $event->test();
 
-        $testCase->setAttribute('name', $this->name($test));
+        $testCase->setAttribute('name', Xml::sanitize($this->name($test)));
         $testCase->setAttribute('file', $test->file());
 
         if ($test->isTestMethod()) {

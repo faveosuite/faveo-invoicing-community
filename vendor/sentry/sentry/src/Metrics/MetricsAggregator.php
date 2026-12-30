@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sentry\Metrics;
 
 use Sentry\Client;
+use Sentry\ClientReport\ClientReportAggregator;
+use Sentry\ClientReport\Reason;
 use Sentry\Event;
 use Sentry\EventId;
 use Sentry\Metrics\Types\CounterMetric;
@@ -16,6 +18,7 @@ use Sentry\State\HubInterface;
 use Sentry\State\Scope;
 use Sentry\Tracing\SpanId;
 use Sentry\Tracing\TraceId;
+use Sentry\Transport\DataCategory;
 use Sentry\Unit;
 use Sentry\Util\TelemetryStorage;
 
@@ -41,8 +44,8 @@ final class MetricsAggregator
     private $metrics;
 
     /**
-     * @param int|float                            $value
-     * @param array<string, int|float|string|bool> $attributes
+     * @param int|float                                    $value
+     * @param array<array-key, int|float|string|bool|null> $attributes
      */
     public function add(
         string $type,
@@ -63,13 +66,31 @@ final class MetricsAggregator
             return;
         }
 
+        if (\is_float($value) && !is_finite($value)) {
+            if ($client !== null) {
+                $client->getOptions()->getLoggerOrNullLogger()->debug('Metrics value is not finite (NaN or infinity). Metric will be discarded');
+            }
+
+            return;
+        }
+
+        foreach ($attributes as $key => $attributeValue) {
+            if (\is_string($key)) {
+                continue;
+            }
+
+            if ($client !== null) {
+                $client->getOptions()->getLoggerOrNullLogger()->info(
+                    \sprintf("Dropping metric attribute with non-string key '%s' and value of type '%s'.", $key, \gettype($attributeValue))
+                );
+            }
+
+            unset($attributes[$key]);
+        }
+
         if ($client !== null) {
             $options = $client->getOptions();
             $metricFlushThreshold = $options->getMetricFlushThreshold();
-
-            if ($options->getEnableMetrics() === false) {
-                return;
-            }
 
             $defaultAttributes = [
                 'sentry.environment' => $options->getEnvironment() ?? Event::DEFAULT_ENVIRONMENT,
@@ -109,19 +130,37 @@ final class MetricsAggregator
         $spanId = new SpanId($traceContext['span_id']);
 
         $metricTypeClass = self::METRIC_TYPES[$type];
-        /** @var Metric $metric */
         $metric = new $metricTypeClass($name, $value, $traceId, $spanId, $attributes, microtime(true), $unit);
 
         if ($client !== null) {
-            $beforeSendMetric = $client->getOptions()->getBeforeSendMetricCallback();
-            $metric = $beforeSendMetric($metric);
-            if ($metric === null) {
+            try {
+                $beforeSendMetric = $client->getOptions()->getBeforeSendMetricCallback();
+                $metric = $beforeSendMetric($metric);
+                if ($metric === null) {
+                    ClientReportAggregator::getInstance()->add(DataCategory::metric(), Reason::beforeSend(), 1);
+
+                    return;
+                }
+            } catch (\Throwable $exception) {
+                if (SentrySdk::isCancellation($exception)) {
+                    throw $exception;
+                }
+
+                $client->getOptions()->getLoggerOrNullLogger()->error(\sprintf('The "before_send_metric" callback failed with exception: "%s".', $exception->getMessage()));
+                ClientReportAggregator::getInstance()->add(DataCategory::metric(), Reason::beforeSend(), 1);
+
                 return;
             }
         }
 
         $metrics = $this->getStorage($metricFlushThreshold);
+        $metricCount = \count($metrics);
         $metrics->push($metric);
+
+        // A full bounded buffer drops its oldest metric on push, so the count stays the same
+        if (\count($metrics) === $metricCount) {
+            ClientReportAggregator::getInstance()->add(DataCategory::metric(), Reason::bufferOverflow(), 1);
+        }
 
         if ($metricFlushThreshold !== null && \count($metrics) >= $metricFlushThreshold) {
             $this->flush($hub);

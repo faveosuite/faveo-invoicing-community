@@ -74,11 +74,6 @@ class InstallerController extends Controller
             if (count($tableNames) === 1) {
                 $this->rollBackMigration();
                 new SyncBillingToLatestVersion()->sync();
-
-                if (Cache::get('dummy_data_installation')) {
-                    $path = base_path().DIRECTORY_SEPARATOR.'DB'.DIRECTORY_SEPARATOR.'dummy-data.sql';
-                    DB::unprepared((string) file_get_contents($path));
-                }
             }
         } catch (Exception $exception) {
             $result = ['error' => $exception->getMessage()];
@@ -97,7 +92,7 @@ class InstallerController extends Controller
         try {
             Artisan::call('migrate', ['--force' => true]);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
             $result = ['error' => __('message.sorry_something_wrong')];
 
             return response()->json(compact('result'), 500);
@@ -122,7 +117,7 @@ class InstallerController extends Controller
 
             $this->env($default, $host, $port, $database, $dbusername, $dbpassword, sslKey: $sslKey, sslCert: $sslCert, sslCa: $sslCa, sslVerify: $sslVerify);
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return response()->json(['result' => __('message.sorry_something_wrong')], 500);
         }
@@ -193,7 +188,7 @@ class InstallerController extends Controller
 
         // Remove old .env file if it exists
         if (is_file($envPath)) {
-            unlink($envPath); // nosemgrep: php.lang.security.unlink-use.unlink-use
+            File::delete($envPath); // nosemgrep: php.lang.security.unlink-use.unlink-use
         }
 
         // Create a new example.env file if it doesn't exist
@@ -266,10 +261,7 @@ class InstallerController extends Controller
                 'unique:users,user_name',
             ],
             'email' => 'required|string|max:50|email|unique:users,email',
-            'password' => [
-                'required',
-                'regex:/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[~*!@$#%_+.?:,{ }])[A-Za-z\d~*!@$#%_+.?:,{ }]{8,16}$/',
-            ],
+            'password' => ['required', \Illuminate\Validation\Rules\Password::defaults()],
             'cache_driver' => 'required|string',
             'redis_host' => 'nullable|required_if:cache_driver,redis|string',
             'redis_password' => 'nullable|string',
@@ -277,7 +269,6 @@ class InstallerController extends Controller
             'environment' => 'required|string',
         ], [
             'user_name.regex' => \Lang::get('installer_messages.user_name_regex'),
-            'password.regex' => \Lang::get('installer_messages.password_regex'),
             'redis_host.required_if' => \Lang::get('installer_messages.redis_host_required'),
             'redis_port.required_if' => \Lang::get('installer_messages.redis_port_required'),
         ]);
@@ -357,32 +348,11 @@ class InstallerController extends Controller
             // Return success response
             return successResponse(__('installer_messages.setup_completed'), '201');
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             // Return error response in case of exception
             return errorResponse(__('message.sorry_something_wrong'), 400);
         }
-    }
-
-    /**
-     * @return array{id: mixed, name: non-falsy-string}[]
-     */
-    public function getTimeZoneDropDown(): array
-    {
-        $timezonesList = Timezone::get();
-        $display = [];
-        foreach ($timezonesList as $timezone) {
-            $location = $timezone->location;
-            if ($location) {
-                $start = strpos((string) $location, '(');
-                $end = strpos((string) $location, ')', $start + 1);
-                $length = $end - $start;
-                $result = substr((string) $location, $start + 1, $length - 1);
-                $display[] = ['id' => $timezone->id, 'name' => '('.$result.')'.' '.$timezone->name];
-            }
-        }
-
-        return $display;
     }
 
     public function getLang(): JsonResponse

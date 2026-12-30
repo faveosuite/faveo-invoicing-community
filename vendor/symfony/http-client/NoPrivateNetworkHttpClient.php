@@ -89,6 +89,13 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, ResetInte
         // Pass only the options given to this decorator and the ones it needs, so that the decorated client applies its default options to the others
         $options = array_intersect_key($options, $givenOptions + $this->configuredOptions + ['headers' => true, 'normalized_headers' => true, 'body' => true, 'resolve' => true, 'max_redirects' => true]);
 
+        // Credentials removed by the request must not be added back by the decorated client
+        foreach (['auth_basic', 'auth_bearer'] as $name) {
+            if (\array_key_exists($name, $givenOptions) && !$givenOptions[$name]) {
+                $options[$name] = null;
+            }
+        }
+
         if (!isset(self::normalizeHeaders($givenOptions['headers'] ?? [])['accept'])) {
             unset($options['normalized_headers']['accept']);
             $options['headers'] = array_merge([], ...array_values($options['normalized_headers']));
@@ -121,7 +128,7 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, ResetInte
             null !== $onProgress && $onProgress($dlNow, $dlSize, $info);
         };
 
-        return $this->followRedirects($method, $url, $host, $options, $checkHost);
+        return $this->followRedirects($method, $url, $host, $options, $checkHost, !isset($givenOptions['max_redirects']) && !isset($this->configuredOptions['max_redirects']));
     }
 
     public function withOptions(array $options): static
@@ -129,6 +136,7 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, ResetInte
         $clone = clone $this;
         $clone->client = $this->client->withOptions($options);
         $clone->defaultOptions = self::mergeDefaultOptions($options, $this->defaultOptions);
+        $clone->defaultOptions['query'] = self::mergeDefaultQuery($clone->defaultOptions['query'], $this->defaultOptions['query'] ?? []);
         $clone->configuredOptions = $options + $this->configuredOptions;
 
         return $clone;
@@ -145,7 +153,10 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, ResetInte
 
     private static function dnsResolve(\ArrayObject $dnsCache, string $host, int $ipFlags, array &$options): string
     {
-        if ($ip = filter_var(trim($host, '[]'), \FILTER_VALIDATE_IP) ?: $options['resolve'][$host] ?? false) {
+        // The zone identifier of an IPv6 literal isn't part of the address that transports connect to
+        $ip = '[' === ($host[0] ?? '') ? strstr(substr($host, 1, -1).'%', '%', true) : $host;
+
+        if ($ip = filter_var($ip, \FILTER_VALIDATE_IP) ?: $options['resolve'][$host] ?? false) {
             return $ip;
         }
 

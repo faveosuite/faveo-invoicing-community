@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Helpdesk;
 
+use App\Billing\Subscriptions\SubscriptionActions as BillingActions;
 use App\Enums\OrderAbility;
-use App\Http\Controllers\License\LicensePermissionsController;
 use App\Http\Controllers\Order\ExtendedOrderController;
 use App\Model\Order\Order;
 use App\Model\Product\Subscription;
-use App\Services\Payment\AutoRenewalActivationService;
 use App\Services\SubscriptionRenewalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -25,22 +24,19 @@ final class SubscriptionActions
 {
     public const DATE_FIELDS = ['ends_at', 'update_ends_at', 'support_ends_at'];
 
-    private const PERMISSION_MAP = [
-        'ends_at' => 'generateLicenseExpiryDate',
-        'update_ends_at' => 'generateUpdatesxpiryDate',
-        'support_ends_at' => 'generateSupportExpiryDate',
-    ];
+    /** The helpdesk's name for each date => the code SubscriptionRenewalService::setDate() knows it by. */
+    private const DATE_CODES = ['ends_at' => 'license', 'update_ends_at' => 'updates', 'support_ends_at' => 'support'];
 
     public function __construct(
-        private readonly AutoRenewalActivationService $autoRenewal,
+        private readonly BillingActions $billing,
         private readonly SubscriptionRenewalService $renewal,
     ) {
     }
 
     /**
-     * Stops renewal: auto-renewal off and the gateway subscription cancelled. "end_of_term" keeps
-     * access until the current end date; "now" also ends the licence today, which needs
-     * helpdesk.allow_immediate_cancel.
+     * Stops renewal. "end_of_term" turns auto-renewal off (the switch customers and admins have) and
+     * keeps access until the current end date; "now" also ends the licence today and closes billing,
+     * which needs helpdesk.allow_immediate_cancel.
      *
      * @return array{was_auto_renewing: bool, access_until: ?string}
      */
@@ -52,7 +48,7 @@ final class SubscriptionActions
             throw new HelpdeskActionException('immediate_cancel_disabled', __('helpdesk.immediate_cancel_disabled'));
         }
 
-        $autoRenewing = $subscription->autoRenewState() !== 'inactive';
+        $autoRenewing = $subscription->collection === 'auto';
         $endsAt = $subscription->ends_at ? Date::parse($subscription->ends_at) : null;
         $alreadyEnded = $endsAt === null || $endsAt->isPast();
 
@@ -60,15 +56,16 @@ final class SubscriptionActions
             throw new HelpdeskActionException('already_cancelled', __('helpdesk.already_cancelled'));
         }
 
-        DB::transaction(function () use ($subscription, $autoRenewing, $when, $alreadyEnded): void {
+        DB::transaction(function () use ($order, $subscription, $autoRenewing, $when, $alreadyEnded): void {
             if ($autoRenewing) {
-                $this->autoRenewal->deactivate($subscription, cancelAtGateway: true);
+                $this->billing->disableAuto($subscription, 'helpdesk');
             }
             if ($when === 'now' && ! $alreadyEnded) {
                 $fresh = $subscription->fresh() ?? $subscription;
                 $fresh->ends_at = now();
                 $fresh->save();
                 $this->renewal->syncLicense($fresh);
+                $this->billing->closeForOrder($order); // no renewal invoice or charge for an ended subscription
             }
         });
 
@@ -78,8 +75,8 @@ final class SubscriptionActions
     }
 
     /**
-     * Pushes the chosen end dates out by $days, only for dates the product's licence type lets
-     * staff set (the same check as "update-license-details").
+     * Pushes the chosen end dates out by $days, only for dates the order has
+     * (one that never ends has nothing to push out).
      *
      * @param  list<string>  $fields
      * @return array<string, ?string> field => new date
@@ -101,15 +98,15 @@ final class SubscriptionActions
 
         DB::transaction(function () use ($subscription, $fields, $days): void {
             foreach ($fields as $field) {
-                $date = Date::parse($subscription->$field)->addDays($days)->toDateTimeString();
-                $this->renewal->setDate($subscription, $field, $date);
+                $date = Date::parse(self::date($subscription, $field))->addDays($days)->toDateTimeString();
+                $this->renewal->setDate($subscription, self::DATE_CODES[$field], $date);
             }
         });
 
         $fresh = $subscription->fresh() ?? $subscription;
         $result = [];
         foreach ($fields as $field) {
-            $result[$field] = $this->iso($fresh->$field);
+            $result[$field] = $this->iso(self::date($fresh, $field));
         }
 
         return $result;
@@ -132,18 +129,30 @@ final class SubscriptionActions
     }
 
     /**
-     * The end dates staff may push out on this subscription: those its product's licence type lets
-     * them set (as "update-license-details" checks) and that are set at all. The helpdesk offers
-     * only these. Each product's permissions are read once per request.
+     * The end dates staff may push out on this subscription: those that are set. The helpdesk offers only these.
      *
      * @return list<string>
      */
     public static function extendable(Subscription $subscription): array
     {
-        $productId = (int) $subscription->product_id;
-        $permissions = once(fn (): array => LicensePermissionsController::getPermissionsForProduct($productId));
+        return array_values(array_filter(self::DATE_FIELDS, fn (string $field): bool => self::date($subscription, $field) !== null));
+    }
 
-        return array_values(array_filter(self::DATE_FIELDS, fn (string $field): bool => ($permissions[self::PERMISSION_MAP[$field]] ?? false) && ! blank($subscription->$field)));
+    /** One of DATE_FIELDS: the subscription's own end, or when its updates / support feature ends. */
+    public static function date(Subscription $subscription, string $field): ?Carbon
+    {
+        return $field === 'ends_at' ? $subscription->ends_at : $subscription->featureEnd(self::DATE_CODES[$field]);
+    }
+
+    /** active = charged by itself; pending = the bank has not confirmed the mandate; enabled = on, but paused by an admin switch. */
+    public static function autoRenewState(Subscription $subscription): string
+    {
+        return match (true) {
+            $subscription->collection !== 'auto' => 'inactive',
+            $subscription->autoCollectionPaused() => 'enabled',
+            $subscription->paymentMethod()?->mandate_status === 'pending' => 'pending',
+            default => 'active',
+        };
     }
 
     /**

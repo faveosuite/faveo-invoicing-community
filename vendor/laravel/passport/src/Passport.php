@@ -80,6 +80,11 @@ class Passport
     public static ?DateInterval $clientCredentialsTokensExpireIn = null;
 
     /**
+     * The interval when unapproved stateless clients expire.
+     */
+    public static ?DateInterval $statelessClientsExpireIn = null;
+
+    /**
      * The name for API token cookies.
      */
     public static string $cookie = 'laravel_token';
@@ -157,6 +162,13 @@ class Passport
      * @var (\Closure(\Illuminate\Contracts\Encryption\Encrypter): string)|null
      */
     public static ?Closure $tokenEncryptionKeyCallback = null;
+
+    /**
+     * The callback that should be used to resolve clients by their identifier.
+     *
+     * @var (\Closure(string, \Laravel\Passport\Client|null): (\Laravel\Passport\Client|null))|null
+     */
+    public static ?Closure $clientResolver = null;
 
     /**
      * Indicates the scope should inherit its parent scope.
@@ -332,13 +344,27 @@ class Passport
     /**
      * Get or set when client credentials grant tokens expire.
      */
-    public static function clientCredentialsTokensExpireIn(DateTimeInterface|DateInterval|null $date = null): ?DateInterval
+    public static function clientCredentialsTokensExpireIn(DateTimeInterface|DateInterval|null $date = null): DateInterval
     {
         if (is_null($date)) {
-            return static::$clientCredentialsTokensExpireIn;
+            return static::$clientCredentialsTokensExpireIn ?? static::tokensExpireIn();
         }
 
         return static::$clientCredentialsTokensExpireIn = $date instanceof DateTimeInterface
+            ? Date::now()->diff($date)
+            : $date;
+    }
+
+    /**
+     * Get or set when unapproved stateless clients expire.
+     */
+    public static function statelessClientsExpireIn(DateTimeInterface|DateInterval|null $date = null): DateInterval
+    {
+        if (is_null($date)) {
+            return static::$statelessClientsExpireIn ??= new DateInterval('P30D');
+        }
+
+        return static::$statelessClientsExpireIn = $date instanceof DateTimeInterface
             ? Date::now()->diff($date)
             : $date;
     }
@@ -605,6 +631,16 @@ class Passport
     public static function encryptTokensUsing(?Closure $callback): void
     {
         static::$tokenEncryptionKeyCallback = $callback;
+    }
+
+    /**
+     * Specify the callback that should be used to resolve clients by their identifier.
+     *
+     * @param  (\Closure(string, \Laravel\Passport\Client|null): (\Laravel\Passport\Client|null))|null  $callback
+     */
+    public static function resolveClientsUsing(?Closure $callback): void
+    {
+        static::$clientResolver = $callback;
     }
 
     /**

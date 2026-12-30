@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'default' => 'الافتراضي',
     'cloud-instance-created' => 'تم إنشاء مثيل سحابي',
@@ -97,7 +99,6 @@ return [
     'confirm_old_email' => 'تأكيد البريد الإلكتروني القديم',
     'confirm_mobile_number_change' => 'تأكيد تغيير رقم الجوال',
     'logs:delete' => 'حذف سجلات النظام',
-    'cloud:send-instance-emails' => 'إرسال رسائل البريد لمثيلات السحابة',
     'activity-logs:cleanup' => 'تنظيف سجلات النشاط',
     'app:crack-callback-cleanup' => 'تنظيف استدعاءات الاختراق',
     'app:crack-reports-cleanup' => 'تنظيف تقارير الاختراق',

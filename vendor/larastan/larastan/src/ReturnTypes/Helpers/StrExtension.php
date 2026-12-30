@@ -7,6 +7,7 @@ namespace Larastan\Larastan\ReturnTypes\Helpers;
 use Illuminate\Support\Stringable;
 use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\MixedType;
@@ -15,8 +16,13 @@ use PHPStan\Type\Type;
 
 use function count;
 
+#[AutowiredService]
 class StrExtension implements DynamicFunctionReturnTypeExtension
 {
+    private ObjectType|null $stringableType = null;
+
+    private MixedType|null $mixedType = null;
+
     public function isFunctionSupported(FunctionReflection $functionReflection): bool
     {
         return $functionReflection->getName() === 'str';
@@ -25,9 +31,9 @@ class StrExtension implements DynamicFunctionReturnTypeExtension
     public function getTypeFromFunctionCall(FunctionReflection $functionReflection, FuncCall $functionCall, Scope $scope): Type|null
     {
         if (count($functionCall->getArgs()) === 1) {
-            return new ObjectType(Stringable::class);
+            return $this->stringableType ??= new ObjectType(Stringable::class);
         }
 
-        return new MixedType();
+        return $this->mixedType ??= new MixedType();
     }
 }

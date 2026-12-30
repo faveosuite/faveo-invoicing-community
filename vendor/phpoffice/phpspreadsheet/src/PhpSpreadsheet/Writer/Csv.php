@@ -2,74 +2,69 @@
 
 namespace PhpOffice\PhpSpreadsheet\Writer;
 
+use Composer\Pcre\Preg;
 use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class Csv extends BaseWriter
 {
     /**
      * PhpSpreadsheet object.
-     *
-     * @var Spreadsheet
      */
-    private $spreadsheet;
+    private Spreadsheet $spreadsheet;
 
     /**
      * Delimiter.
-     *
-     * @var string
      */
-    private $delimiter = ',';
+    private string $delimiter = ',';
 
     /**
      * Enclosure.
-     *
-     * @var string
      */
-    private $enclosure = '"';
+    private string $enclosure = '"';
 
     /**
      * Line ending.
-     *
-     * @var string
      */
-    private $lineEnding = PHP_EOL;
+    private string $lineEnding = PHP_EOL;
 
     /**
      * Sheet index to write.
-     *
-     * @var int
      */
-    private $sheetIndex = 0;
+    private int $sheetIndex = 0;
 
     /**
      * Whether to write a UTF8 BOM.
-     *
-     * @var bool
      */
-    private $useBOM = false;
+    private bool $useBOM = false;
 
     /**
      * Whether to write a Separator line as the first line of the file
      *     sep=x.
-     *
-     * @var bool
      */
-    private $includeSeparatorLine = false;
+    private bool $includeSeparatorLine = false;
 
     /**
      * Whether to write a fully Excel compatible CSV file.
-     *
-     * @var bool
      */
-    private $excelCompatibility = false;
+    private bool $excelCompatibility = false;
 
     /**
      * Output encoding.
-     *
-     * @var string
      */
-    private $outputEncoding = '';
+    private string $outputEncoding = '';
+
+    /**
+     * Whether number of columns should be allowed to vary
+     * between rows, or use a fixed range based on the max
+     * column overall.
+     */
+    private bool $variableColumns = false;
+
+    private bool $preferHyperlinkToLabel = false;
 
     /**
      * Create a new CSV.
@@ -83,6 +78,8 @@ class Csv extends BaseWriter
      * Save PhpSpreadsheet to file.
      *
      * @param resource|string $filename
+     *
+     * @psalm-taint-sink file $filename
      */
     public function save($filename, int $flags = 0): void
     {
@@ -93,8 +90,7 @@ class Csv extends BaseWriter
 
         $saveDebugLog = Calculation::getInstance($this->spreadsheet)->getDebugLog()->getWriteDebugLog();
         Calculation::getInstance($this->spreadsheet)->getDebugLog()->setWriteDebugLog(false);
-        $saveArrayReturnType = Calculation::getArrayReturnType();
-        Calculation::setArrayReturnType(Calculation::RETURN_ARRAY_AS_VALUE);
+        $sheet->calculateArrays($this->preCalculateFormulas);
 
         // Open file
         $this->openFileHandle($filename);
@@ -103,7 +99,7 @@ class Csv extends BaseWriter
             $this->setUseBOM(true); //  Enforce UTF-8 BOM Header
             $this->setIncludeSeparatorLine(true); //  Set separator line
             $this->setEnclosure('"'); //  Set enclosure to "
-            $this->setDelimiter(';'); //  Set delimiter to a semi-colon
+            $this->setDelimiter(';'); //  Set delimiter to a semicolon
             $this->setLineEnding("\r\n");
         }
 
@@ -122,15 +118,34 @@ class Csv extends BaseWriter
         $maxRow = $sheet->getHighestDataRow();
 
         // Write rows to file
-        for ($row = 1; $row <= $maxRow; ++$row) {
-            // Convert the row to an array...
-            $cellsArray = $sheet->rangeToArray('A' . $row . ':' . $maxCol . $row, '', $this->preCalculateFormulas);
-            // ... and write to the file
-            $this->writeLine($this->fileHandle, $cellsArray[0]);
+        $row = 0;
+        foreach ($sheet->rangeToArrayYieldRows("A1:$maxCol$maxRow", '', $this->preCalculateFormulas) as $cellsArray) {
+            ++$row;
+            if ($this->variableColumns) {
+                $column = $sheet->getHighestDataColumn($row);
+                if ($column === 'A' && !$sheet->cellExists("A$row")) {
+                    $cellsArray = [];
+                } else {
+                    array_splice($cellsArray, Coordinate::columnIndexFromString($column));
+                }
+            }
+            if ($this->preferHyperlinkToLabel) {
+                foreach ($cellsArray as $key => $value) {
+                    // getCell() and getHyperlink() would add an empty cell and an empty hyperlink
+                    $coordinate = Coordinate::stringFromColumnIndex($key + 1) . $row;
+                    if ($sheet->hyperlinkExists($coordinate)) {
+                        $url = $sheet->getHyperlink($coordinate)->getUrl();
+                        if ($url !== '') {
+                            $cellsArray[$key] = $url;
+                        }
+                    }
+                }
+            }
+            /** @var string[] $cellsArray */
+            $this->writeLine($this->fileHandle, $cellsArray, $sheet, $row);
         }
 
         $this->maybeCloseFileHandle();
-        Calculation::setArrayReturnType($saveArrayReturnType);
         Calculation::getInstance($this->spreadsheet)->getDebugLog()->setWriteDebugLog($saveDebugLog);
     }
 
@@ -244,15 +259,14 @@ class Csv extends BaseWriter
         return $this->outputEncoding;
     }
 
-    public function setOutputEncoding(string $outputEnconding): self
+    public function setOutputEncoding(string $outputEncoding): self
     {
-        $this->outputEncoding = $outputEnconding;
+        $this->outputEncoding = $outputEncoding;
 
         return $this;
     }
 
-    /** @var bool */
-    private $enclosureRequired = true;
+    private bool $enclosureRequired = true;
 
     public function setEnclosureRequired(bool $value): self
     {
@@ -267,26 +281,12 @@ class Csv extends BaseWriter
     }
 
     /**
-     * Convert boolean to TRUE/FALSE; otherwise return element cast to string.
-     *
-     * @param mixed $element
-     */
-    private static function elementToString($element): string
-    {
-        if (is_bool($element)) {
-            return $element ? 'TRUE' : 'FALSE';
-        }
-
-        return (string) $element;
-    }
-
-    /**
      * Write line to CSV file.
      *
      * @param resource $fileHandle PHP filehandle
-     * @param array $values Array containing values in a row
+     * @param string[] $values Array containing values in a row
      */
-    private function writeLine($fileHandle, array $values): void
+    private function writeLine($fileHandle, array $values, Worksheet $sheet, int $row): void
     {
         // No leading delimiter
         $delimiter = '';
@@ -294,8 +294,23 @@ class Csv extends BaseWriter
         // Build the line
         $line = '';
 
-        foreach ($values as $element) {
-            $element = self::elementToString($element);
+        foreach ($values as $key => $element) {
+            if (Preg::isMatch('/^([+-])?(\d+)[.](\d+)$/D', $element, $matches) && !self::isTextCell($sheet, $key, $row)) {
+                // Excel will "convert" file with pop-up
+                // if there are more than 15 digits precision.
+                $whole = $matches[2];
+                if ($whole !== '0') {
+                    $wholeLen = strlen($whole);
+                    $frac = $matches[3];
+                    $maxFracLen = 15 - $wholeLen;
+                    if ($maxFracLen >= 0 && strlen($frac) > $maxFracLen) {
+                        $result = sprintf("%.{$maxFracLen}F", $element);
+                        if (str_contains($result, '.')) {
+                            $element = Preg::replace('/[.]?0+$/', '', $result); // strip trailing zeros
+                        }
+                    }
+                }
+            }
             // Add delimiter
             $line .= $delimiter;
             $delimiter = $this->delimiter;
@@ -319,8 +334,55 @@ class Csv extends BaseWriter
 
         // Write to file
         if ($this->outputEncoding != '') {
-            $line = mb_convert_encoding($line, $this->outputEncoding);
+            $line = (string) mb_convert_encoding($line, $this->outputEncoding);
         }
-        fwrite($fileHandle, /** @scrutinizer ignore-type */ $line);
+        fwrite($fileHandle, $line);
+    }
+
+    private static function isTextCell(Worksheet $sheet, int $key, int $row): bool
+    {
+        $coordinate = Coordinate::stringFromColumnIndex($key + 1) . $row;
+
+        return in_array($sheet->getCellCollection()->get($coordinate)?->getDataType(), [DataType::TYPE_STRING, DataType::TYPE_STRING2, DataType::TYPE_INLINE], true);
+    }
+
+    /**
+     * Get whether number of columns should be allowed to vary
+     * between rows, or use a fixed range based on the max
+     * column overall.
+     */
+    public function getVariableColumns(): bool
+    {
+        return $this->variableColumns;
+    }
+
+    /**
+     * Set whether number of columns should be allowed to vary
+     * between rows, or use a fixed range based on the max
+     * column overall.
+     */
+    public function setVariableColumns(bool $pValue): self
+    {
+        $this->variableColumns = $pValue;
+
+        return $this;
+    }
+
+    /**
+     * Get whether hyperlink or label should be output.
+     */
+    public function getPreferHyperlinkToLabel(): bool
+    {
+        return $this->preferHyperlinkToLabel;
+    }
+
+    /**
+     * Set whether hyperlink or label should be output.
+     */
+    public function setPreferHyperlinkToLabel(bool $preferHyperlinkToLabel): self
+    {
+        $this->preferHyperlinkToLabel = $preferHyperlinkToLabel;
+
+        return $this;
     }
 }

@@ -11,10 +11,8 @@ class File
 {
     /**
      * Use Temp or File Upload Temp for temporary files.
-     *
-     * @var bool
      */
-    protected static $useUploadTempDirectory = false;
+    protected static bool $useUploadTempDirectory = false;
 
     /**
      * Set the flag indicating whether the File Upload Temp directory should be used for temporary files.
@@ -64,7 +62,7 @@ class File
                 $zip = new ZipArchive();
                 $res = $zip->open($zipFile);
                 if ($res === true) {
-                    $returnValue = ($zip->getFromName($archiveFile) !== false);
+                    $returnValue = $zip->statName($archiveFile) !== false;
                     $zip->close();
 
                     return $returnValue;
@@ -80,34 +78,24 @@ class File
     /**
      * Returns canonicalized absolute pathname, also for ZIP archives.
      */
-    public static function realpath(string $filename): string
+    public static function realpath(string $filename, bool $trimLeadingSlash = false): string
     {
-        // Returnvalue
-        $returnValue = '';
-
-        // Try using realpath()
-        if (file_exists($filename)) {
-            $returnValue = realpath($filename) ?: '';
+        if ($trimLeadingSlash && substr($filename, 0, 1) === '/') { // Apache POI
+            $filename = substr($filename, 1);
         }
+        $pathArray = Preg::split('~[/\\\]~', $filename);
+        while (in_array('..', $pathArray, true) && $pathArray[0] !== '..') {
+            $iMax = count($pathArray);
+            for ($i = 1; $i < $iMax; ++$i) {
+                if ($pathArray[$i] === '..') {
+                    array_splice($pathArray, $i - 1, 2);
 
-        // Found something?
-        if ($returnValue === '') {
-            $pathArray = explode('/', $filename);
-            while (in_array('..', $pathArray) && $pathArray[0] != '..') {
-                $iMax = count($pathArray);
-                for ($i = 0; $i < $iMax; ++$i) {
-                    if ($pathArray[$i] == '..' && $i > 0) {
-                        unset($pathArray[$i], $pathArray[$i - 1]);
-
-                        break;
-                    }
+                    break;
                 }
             }
-            $returnValue = implode('/', $pathArray);
         }
 
-        // Return
-        return $returnValue;
+        return implode('/', $pathArray);
     }
 
     /**
@@ -133,12 +121,7 @@ class File
 
     public static function temporaryFilename(): string
     {
-        $filename = tempnam(self::sysGetTempDir(), 'phpspreadsheet');
-        if ($filename === false) {
-            throw new Exception('Could not create temporary file');
-        }
-
-        return $filename;
+        return tempnam(self::sysGetTempDir(), 'phpspreadsheet') ?: throw new Exception('Could not create temporary file');
     }
 
     /**
@@ -146,7 +129,7 @@ class File
      * Note that many protocols, including http and zip, will already
      * return false for is_file.
      * A whitelist of protocols may be added if needed in future.
-     * data: is intentionally allowed; callers needing strict
+     * data: is intentionally allowed (see #4823); callers needing strict
      * on-disk-only semantics must validate $filename themselves.
      */
     public static function prohibitWrappers(string $filename): void
@@ -157,7 +140,7 @@ class File
             || Preg::isMatch('~^[\w.]+://.*phar:~is', $filename)
         ) {
             throw new Exception(
-                "Disallowed stream wrapper: {$filename}"
+                "Disallowed stream wrapper used for {$filename}"
             );
         }
     }
@@ -168,12 +151,11 @@ class File
     public static function assertFile(string $filename, string $zipMember = ''): void
     {
         self::prohibitWrappers($filename);
-        if (!is_file($filename)) {
-            throw new ReaderException('File "' . $filename . '" does not exist.');
-        }
-
-        if (!is_readable($filename)) {
-            throw new ReaderException('Could not open "' . $filename . '" for reading.');
+        // http fails is_file automatically - so ftp should fail immediately too.
+        // Note that we will already have failed if there
+        // are whitespace or control characters in the protocol.
+        if (self::startsWithProtocol($filename) || !is_file($filename) || !is_readable($filename)) {
+            throw new ReaderException('File "' . $filename . '" does not exist or is not readable.');
         }
 
         if ($zipMember !== '') {
@@ -195,10 +177,10 @@ class File
     public static function testFileNoThrow(string $filename, ?string $zipMember = null): bool
     {
         self::prohibitWrappers($filename);
-        if (!is_file($filename)) {
-            return false;
-        }
-        if (!is_readable($filename)) {
+        // http fails is_file automatically - so ftp should fail immediately too.
+        // Note that we will already have failed if there
+        // are whitespace or control characters in the protocol.
+        if (self::startsWithProtocol($filename) || !is_file($filename) || !is_readable($filename)) {
             return false;
         }
         if ($zipMember === null) {
@@ -218,5 +200,42 @@ class File
         $zipfile = "zip://$filename#" . str_replace('/', '\\', $zipMember);
 
         return self::fileExists($zipfile);
+    }
+
+    private static function startsWithProtocol(string $filename): bool
+    {
+        // Whitespace and control characters have already been rejected by prohibitWrappers.
+        // {2,} assures that Windows drives don't match.
+        return Preg::isMatch('/^([\w.]){2,}:/', $filename);
+    }
+
+    /**
+     * Get context array for file_get_contents.
+     *
+     * @return null|resource
+     */
+    public static function getContext(string $path)
+    {
+        $ctx = null;
+        // https://github.com/php/php-src/issues/16023
+        // https://github.com/php/php-src/issues/17121
+        if (str_starts_with($path, 'https:') || str_starts_with($path, 'http:')) {
+            $ctxArray = [
+                'http' => [
+                    'follow_location' => 0,
+                    'user_agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'header' => [
+                        //'Connection: keep-alive', // unacceptable performance
+                        'Accept: image/*;q=0.9,*/*;q=0.8',
+                    ],
+                ],
+            ];
+            if (str_starts_with($path, 'https:')) {
+                $ctxArray['ssl'] = ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT];
+            }
+            $ctx = stream_context_create($ctxArray);
+        }
+
+        return $ctx;
     }
 }

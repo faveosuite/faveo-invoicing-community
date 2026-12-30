@@ -5,14 +5,14 @@ namespace App\Http\Controllers\Auth;
 use App\EmailValidationResults;
 use App\Events\UserRegisteredEvent;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\User\ProfileRequest;
+use App\Http\Middleware\CaptureSignupSource;
+use App\Http\Requests\User\RegisterRequest;
 use App\Model\Common\EmailMobileValidationProviders;
 use App\Model\Common\ManagerSetting;
 use App\Model\Common\StatusSetting;
 use App\Rules\Honeypot;
 use App\User;
 use Exception;
-use Facades\Spatie\Referer\Referer;
 use Hash;
 use Illuminate\Foundation\Auth\RegistersUsers;
 use Illuminate\Http\JsonResponse;
@@ -26,12 +26,6 @@ class RegisterController extends Controller
     use RegistersUsers;
 
     protected string $redirectTo = '/';
-
-    public function __construct()
-    {
-        $this->middleware('guest');
-        $this->middleware('recaptcha:register')->only('postRegister');
-    }
 
     /**
      * @return array<mixed>
@@ -55,7 +49,7 @@ class RegisterController extends Controller
             $reoonProvider = EmailMobileValidationProviders::where('provider', 'reoon')
                 ->select('api_key', 'mode', 'accepted_output')
                 ->firstOrFail();
-            ['api_key' => $apikey, 'mode' => $mode, 'accepted_output' => $accepted_output] = $reoonProvider->toArray();
+            [$apikey, $mode, $accepted_output] = [$reoonProvider->api_key, $reoonProvider->mode, $reoonProvider->accepted_output];
 
             $response = Http::get('https://emailverifier.reoon.com/api/v1/verify', [
                 'email' => $email,
@@ -66,7 +60,7 @@ class RegisterController extends Controller
             $status = $content['status'];
             $statusBit = $map[$status] ?? 0;
             $emailResult = EmailValidationResults::create(['email' => $email, 'status' => $status, 'method' => $content['verification_mode'], 'result' => json_encode($content), 'registration' => 'Completed']);
-            if (($statusBit & $accepted_output) || $content['status'] == 'valid' || isset($content['reason']) && $content['reason'] == 'Not enough credits available. Please recharge.' || $content['status'] == 'error') {
+            if (($statusBit & (int) $accepted_output) || $content['status'] == 'valid' || isset($content['reason']) && $content['reason'] == 'Not enough credits available. Please recharge.' || $content['status'] == 'error') {
                 return ['status' => true, 'id' => $emailResult->id];
             }
 
@@ -81,10 +75,10 @@ class RegisterController extends Controller
 
     private function vonagePhoneVerification(mixed $provider, string $phone): bool
     {
-        ['api_key' => $apikey, 'mode' => $mode,'api_secret' => $apisecret] = EmailMobileValidationProviders::where('provider', $provider)
+        $vonage = EmailMobileValidationProviders::where('provider', $provider)
             ->select('api_key', 'mode', 'api_secret')
-            ->firstOrFail()
-            ->toArray();
+            ->firstOrFail();
+        [$apikey, $mode, $apisecret] = [$vonage->api_key, $vonage->mode, $vonage->api_secret];
 
         $response = Http::get('https://api.nexmo.com/ni/'.$mode.'/json', [
             'api_key' => $apikey,
@@ -123,10 +117,10 @@ class RegisterController extends Controller
         return $this->abstractPhoneVerification($provider, $phone);
     }
 
-    public function postRegister(ProfileRequest $request, User $user): JsonResponse
+    public function postRegister(RegisterRequest $request, User $user): JsonResponse
     {
         $this->validate($request, [
-            'registerForm' => [new Honeypot],
+            'honeypot' => [new Honeypot],
         ]);
         try {
             /** @var StatusSetting $status */
@@ -171,7 +165,8 @@ class RegisterController extends Controller
             $user->mobile = ltrim((string) $request->input('mobile'), '0');
             $user->mobile_code = $request->input('mobile_code');
             $user->mobile_country_iso = $request->input('mobile_country_iso');
-            $user->country = $request->input('country');
+            // Not asked at sign-up: default to the visitor's geo country (state/town above come from it too).
+            $user->country = $request->input('country') ?: $location['iso_code'];
             $user->company = strip_tags((string) $request->input('company'));
             $user->address = strip_tags((string) $request->input('address'));
             $user->email = strip_tags((string) $request->input('email'));
@@ -180,7 +175,7 @@ class RegisterController extends Controller
             $user->last_name = strip_tags((string) $request->input('last_name'));
             $user->ip = $location['ip'];
             $user->timezone_id = (int) getTimezoneByName($location['timezone']);
-            $user->referrer = Referer::get();
+            $user->fill(CaptureSignupSource::forNewUser());
             $user->active = 1;
             $user->role = 'user';
             $user->account_manager = $managerSettings->get('account') ? (string) $user->assignManagerByPosition('account_manager') : null;

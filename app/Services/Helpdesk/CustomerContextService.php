@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Helpdesk;
 
 use App\Enums\OrderAbility;
-use App\License\Models\InstallationLog;
+use App\License\Models\Installation;
 use App\Model\Order\Invoice;
 use App\Model\Order\Order;
 use App\Model\Order\Payment;
@@ -216,7 +216,7 @@ class CustomerContextService
      */
     private function orders(array $userIds, int $limit, bool $includeInactive, bool $withClient = false, int $page = 1): array
     {
-        $rows = Order::with([...RecordPresenter::ORDER_WITH, 'installationLogs'])
+        $rows = Order::with([...RecordPresenter::ORDER_WITH, 'licensedInstallations'])
             ->whereIn('client', $userIds)
             ->when(! $includeInactive, fn (Builder $q) => $q
                 ->where('order_status', '!=', 'Terminated')
@@ -229,16 +229,15 @@ class CustomerContextService
             ->limit($limit + 1)
             ->get();
 
-        $threshold = now()->subDays(7);
-        $list = $rows->take($limit)->map(function (Order $order) use ($withClient, $threshold): array {
-            $logs = $order->installationLogs;
-            $latest = $logs->sortByDesc('installation_last_active_date')->first();
+        $list = $rows->take($limit)->map(function (Order $order) use ($withClient): array {
+            // As Order::currentInstalls(), from the relation loaded for every row at once; most recently seen first.
+            $installs = Installation::onePerPlace($order->licensedInstallations->where('product_id', $order->getRawOriginal('product')));
 
             return RecordPresenter::order($order, $withClient) + [
                 'installations' => [
-                    'count' => $logs->count(),
-                    'active' => $logs->filter(fn (InstallationLog $l): bool => $l->installation_last_active_date !== null && $l->installation_last_active_date >= $threshold)->count(),
-                    'latest_version' => $latest?->version_number ?: null,
+                    'count' => $installs->count(),
+                    'active' => $installs->filter(fn (Installation $install): bool => $install->activity() === 'active')->count(),
+                    'latest_version' => $installs->first()?->version ?: null,
                 ],
                 'can_renew' => Gate::allows(OrderAbility::AdminRenew, $order),
                 'can_reissue' => Gate::allows(OrderAbility::Reissue, $order),

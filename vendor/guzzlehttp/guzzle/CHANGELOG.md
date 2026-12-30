@@ -3,6 +3,79 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 7.19.1 - 2026-12-17
+
+### Security
+
+- Stop reading `HTTP_PROXY` from `$_SERVER`, where CLI servers put the `Proxy` header (GHSA-jxpx-53gf-mvvw)
+
+
+## 7.19.0 - 2026-12-15
+
+### Changed
+
+- Remove deprecation for the raw cURL `CURLOPT_PATH_AS_IS` option on libcurl 7.84.0 or newer
+- Adjusted `guzzlehttp/psr7` version constraint to `^2.13.8`
+
+
+## 7.18.0 - 2026-12-10
+
+### Changed
+
+- Reject stream handler response headers cut off by a closed connection
+- Stop the stream handler attaching its stream context to connection exceptions
+- Redact the URL password in the cURL handlers' exception handler context
+- Stop reporting interim and proxy CONNECT responses for failed cURL transfers
+- Redact the URL password in the cURL handlers' `on_stats` handler statistics
+- Redact the URL password in the stream handler's `debug` output
+
+### Fixed
+
+- Stop libcurl resending streamed request bodies without rewinding them
+- Stop the cURL handlers returning an earlier response when the next is cut off
+- Stop the cURL handlers replaying unanswered tunneled requests
+- Fix the cURL handlers returning a proxy's CONNECT response as the result
+- Stop reusing cURL connections after a 417 response to `Expect: 100-continue`
+- Fix crashes and hangs when a cURL multi handler is destroyed mid-transfer
+- Stop reusing cURL connections when a 2xx response precedes the request body
+
+
+## 7.17.5 - 2026-12-09
+
+### Fixed
+
+- Fix every later request failing with cURL error 65 on libcurl 8.14 and 8.15
+- Reject a TLS 1.3 `crypto_method` on the stream handler when PHP lacks TLS 1.3
+- Free cancelled cURL multi transfers without waiting for garbage collection
+- Free `CurlHandler` transfers when a callback throws during the transfer
+- Fail only the cURL transfer whose sink, request body or `progress` throws
+- Stop the cURL handlers reusing a connection after an upload is cut short
+
+
+## 7.17.4 - 2026-12-07
+
+### Security
+
+- Prevent folded or malformed response header lines from being parsed as headers (GHSA-q8xj-qg45-4pvq)
+
+
+## 7.17.3 - 2026-12-07
+
+### Fixed
+
+- Stop the cURL handlers replaying requests when a response header block is cut off
+- Fix the stream handler ignoring the `crypto_method` minimum TLS version
+- Reject stream handler `crypto_method` above raw `stream_context` TLS versions
+- Reject stream handler `crypto_method` above TLS 1.0 through a proxy on PHP 7.2
+- Decode stream handler gzip and deflate bodies regardless of case
+- Stop the cURL handlers adding a stale `Content-Length` to decoded responses
+- Fix stream handler truncating decoded bodies on mixed-case `Content-Length`
+
+### Changed
+
+- Adjusted `guzzlehttp/psr7` version constraint to `^2.13.7`
+
+
 ## 7.17.2 - 2026-12-01
 
 ### Fixed

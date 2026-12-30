@@ -9,11 +9,10 @@
  */
 namespace PHPUnit\TextUI\Configuration;
 
-use const PHP_EOL;
 use function in_array;
 use function is_readable;
 use function sprintf;
-use PHPUnit\Event\Facade as EventFacade;
+use PHPUnit\Event\Emitter;
 use Throwable;
 
 /**
@@ -23,17 +22,38 @@ use Throwable;
  */
 final class BootstrapLoader
 {
+    private readonly Emitter $emitter;
+
+    public function __construct(Emitter $emitter)
+    {
+        $this->emitter = $emitter;
+    }
+
     /**
      * @throws BootstrapScriptDoesNotExistException
      * @throws BootstrapScriptException
      */
     public function handle(Configuration $configuration): void
     {
+        foreach ($this->scripts($configuration) as $script) {
+            $this->load($script);
+        }
+    }
+
+    /**
+     * The bootstrap scripts that handle() loads, in the order in which it
+     * loads them: the bootstrap script, followed by the bootstrap scripts of
+     * the test suites that are not left out of the test run.
+     *
+     * @return list<non-empty-string>
+     */
+    public function scripts(Configuration $configuration): array
+    {
         if (!$configuration->hasBootstrap()) {
-            return;
+            return [];
         }
 
-        $this->load($configuration->bootstrap());
+        $scripts = [$configuration->bootstrap()];
 
         foreach ($configuration->bootstrapForTestSuite() as $testSuiteName => $bootstrapForTestSuite) {
             if ($configuration->includeTestSuites() !== [] && !in_array($testSuiteName, $configuration->includeTestSuites(), true)) {
@@ -44,8 +64,10 @@ final class BootstrapLoader
                 continue;
             }
 
-            $this->load($bootstrapForTestSuite);
+            $scripts[] = $bootstrapForTestSuite;
         }
+
+        return $scripts;
     }
 
     /**
@@ -61,23 +83,17 @@ final class BootstrapLoader
             include_once $filename;
         } catch (Throwable $t) {
             $message = sprintf(
-                'Error in bootstrap script: %s:%s%s%s%s',
+                "Error in bootstrap script: %s:\n%s\n%s",
                 $t::class,
-                PHP_EOL,
                 $t->getMessage(),
-                PHP_EOL,
                 $t->getTraceAsString(),
             );
 
             while (($t = $t->getPrevious()) !== null) {
                 $message .= sprintf(
-                    '%s%sPrevious error: %s:%s%s%s%s',
-                    PHP_EOL,
-                    PHP_EOL,
+                    "\n\nPrevious error: %s:\n%s\n%s",
                     $t::class,
-                    PHP_EOL,
                     $t->getMessage(),
-                    PHP_EOL,
                     $t->getTraceAsString(),
                 );
             }
@@ -85,6 +101,6 @@ final class BootstrapLoader
             throw new BootstrapScriptException($message);
         }
 
-        EventFacade::emitter()->testRunnerBootstrapFinished($filename);
+        $this->emitter->testRunnerBootstrapFinished($filename);
     }
 }

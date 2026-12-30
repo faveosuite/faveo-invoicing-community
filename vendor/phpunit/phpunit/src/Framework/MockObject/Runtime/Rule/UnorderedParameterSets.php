@@ -10,7 +10,6 @@
 namespace PHPUnit\Framework\MockObject\Rule;
 
 use function array_shift;
-use function array_values;
 use function count;
 use function implode;
 use function is_array;
@@ -19,6 +18,9 @@ use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\MockObject\Invocation as BaseInvocation;
 use PHPUnit\Framework\MockObject\NoMoreParameterSetsConfiguredException;
 
+/**
+ * @no-named-arguments Parameter names are not covered by the backward compatibility promise for PHPUnit
+ */
 final class UnorderedParameterSets implements ParametersRule
 {
     /**
@@ -45,7 +47,7 @@ final class UnorderedParameterSets implements ParametersRule
         foreach ($stack as $index => $parameters) {
             if (!$parameters instanceof IndexedParameters) {
                 if (is_array($parameters)) {
-                    $parameters = new IndexedParameters(array_values($parameters), $index, false);
+                    $parameters = new IndexedParameters($parameters, $index, false);
                 } else {
                     $parameters = new IndexedParameters([$parameters], $index, false);
                 }

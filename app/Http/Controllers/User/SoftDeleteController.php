@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\User;
 
 use App\Events\UserOrderDelete;
+use App\Model\Order\CreditTransaction;
 use App\Model\Order\Order;
+use App\Model\Order\Payment;
+use App\Model\Order\UserCreditBalance;
 use App\Model\Product\Subscription;
 use App\User;
 use DB;
@@ -13,12 +16,6 @@ use Illuminate\Http\Request;
 
 class SoftDeleteController extends ClientController
 {
-    public function __construct()
-    {
-        $this->middleware('auth');
-        $this->middleware('admin');
-    }
-
     public function softDeletedUsers(Request $request): JsonResponse
     {
         $searchQuery = $request->input('search-query', '');
@@ -26,7 +23,7 @@ class SoftDeleteController extends ClientController
         $sortField = $request->input('sort-field', 'created_at');
         $limit = $request->input('limit', 10);
 
-        $users = User::select('id', 'first_name', 'last_name', 'email', 'mobile', 'mobile_code', 'country', 'created_at')
+        $users = User::select('id', 'first_name', 'last_name', 'email', 'mobile', 'mobile_code', 'country', 'created_at', 'deleted_at')
             ->where(function ($query) use ($searchQuery): void {
                 $query->where('email', 'like', '%'.$searchQuery.'%')
                     ->orWhere(DB::raw('CONCAT(first_name, " ", last_name)'), 'like', '%'.$searchQuery.'%')
@@ -34,6 +31,9 @@ class SoftDeleteController extends ClientController
                     ->orWhere('country', 'like', '%'.$searchQuery.'%')
                     ->orWhere('created_at', 'like', '%'.$searchQuery.'%');
             })
+            ->when($request->filled('country'), fn ($q) => $q->where('country', $request->input('country')))
+            ->when($request->filled('from'), fn ($q) => $q->where('deleted_at', '>=', userDayStart((string) $request->input('from'))))
+            ->when($request->filled('till'), fn ($q) => $q->where('deleted_at', '<=', userDayEnd((string) $request->input('till'))))
             ->when($sortField === 'name', function ($query) use ($sortOrder): void {
                 $query->orderBy('first_name', $sortOrder)->orderBy('last_name', $sortOrder);
             }, function ($query) use ($sortField, $sortOrder): void {
@@ -81,26 +81,26 @@ class SoftDeleteController extends ClientController
                 // cloud tenants to destroy once the DB delete has committed
                 $tenants = $user->order()->whereIn('product', cloudPopupProducts())->get()
                     ->reject(fn (Order $order) => Subscription::where('order_id', $order->id)->where('is_deleted', 1)->exists())
-                    ->flatMap(fn (Order $order) => $order->installedDomains()->map(fn ($domain) => [$domain, $order->id]));
+                    ->flatMap(fn (Order $order) => $order->installedDomains()->map(fn ($domain): array => [$domain, $order->id]));
 
                 DB::transaction(function () use ($user): void {
                     // Model deletes, not query deletes: Invoice::delete()/Order::delete() clean up items,
                     // tax lines, links, licenses and gateway auto-renewal.
                     $user->order()->get()->each->delete();
                     $user->invoice()->get()->each->delete();
-                    \App\Model\Order\Payment::where('user_id', $user->id)->get()->each(function ($payment): void {
+                    Payment::where('user_id', $user->id)->get()->each(function ($payment): void {
                         $payment->invoices()->detach();
                         $payment->delete();
                     });
-                    \App\Model\Order\CreditTransaction::where('user_id', $user->id)->delete();
-                    \App\Model\Order\UserCreditBalance::where('user_id', $user->id)->delete();
+                    CreditTransaction::where('user_id', $user->id)->delete();
+                    UserCreditBalance::where('user_id', $user->id)->delete();
                     DB::table('free_trial_allowed')->where('user_id', $user->id)->delete();
                     DB::table('third_party_tokens')->where('user_id', $user->id)->delete();
                     DB::table('verification_attempts')->where('user_id', $user->id)->delete();
                     $user->tokens()->delete();
                     $user->subscription()->delete();
                     $user->comments()->delete();
-                    $user->auto_renewal()->delete();
+                    \App\Billing\Payments\PaymentMethod::where('user_id', $user->id)->delete();
                     $user->export_details()->delete();
                     $user->userLinkReports()->delete();
                     $user->whatsappUsers()->delete();

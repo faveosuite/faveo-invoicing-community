@@ -4,6 +4,10 @@ namespace Illuminate\JsonSchema;
 
 use RuntimeException;
 
+use function count;
+use function in_array;
+use function is_array;
+
 class Serializer
 {
     /**
@@ -25,7 +29,28 @@ class Serializer
         /** @var array<string, mixed> $attributes */
         $attributes = (fn () => get_object_vars($type))->call($type);
 
-        $attributes['type'] = match (get_class($type)) {
+        if ($type instanceof Types\AnyOfType) {
+            $attributes['anyOf'] = array_map(
+                static fn (Types\Type $schema) => static::serialize($schema),
+                $attributes['schemas'],
+            );
+
+            unset($attributes['schemas']);
+
+            if (static::isNullable($type)) {
+                $attributes['anyOf'][] = ['type' => 'null'];
+            }
+
+            return array_filter($attributes, static function (mixed $value, string $key): bool {
+                if (in_array($key, static::$ignore, true)) {
+                    return false;
+                }
+
+                return $value !== null;
+            }, ARRAY_FILTER_USE_BOTH);
+        }
+
+        $attributes['type'] = match ($type::class) {
             Types\ArrayType::class => 'array',
             Types\BooleanType::class => 'boolean',
             Types\IntegerType::class => 'integer',
@@ -33,7 +58,7 @@ class Serializer
             Types\ObjectType::class => 'object',
             Types\StringType::class => 'string',
             Types\UnionType::class => $attributes['types'],
-            default => throw new RuntimeException('Unsupported ['.get_class($type).'] type.'),
+            default => throw new RuntimeException('Unsupported ['.$type::class.'] type.'),
         };
 
         unset($attributes['types']);
@@ -46,7 +71,7 @@ class Serializer
                 : [$attributes['type'], 'null'];
         }
 
-        $attributes = array_filter($attributes, static function (mixed $value, string $key) {
+        $attributes = array_filter($attributes, static function (mixed $value, string $key): bool {
             if (in_array($key, static::$ignore, true)) {
                 return false;
             }
@@ -59,14 +84,14 @@ class Serializer
                 unset($attributes['properties']);
             } else {
                 $required = array_map(
-                    'strval',
+                    strval(...),
                     array_keys(array_filter(
                         $attributes['properties'],
                         static fn (Types\Type $property) => static::isRequired($property),
                     ))
                 );
 
-                if (count($required) > 0) {
+                if ($required !== []) {
                     $attributes['required'] = $required;
                 }
 

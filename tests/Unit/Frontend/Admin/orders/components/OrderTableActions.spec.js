@@ -18,7 +18,7 @@ describe('OrderTableActions.vue', () => {
             props: { orderId: 7, baseUrl: '', showDelete: false },
             global: {
                 plugins: [createTestingPinia()],
-                stubs: ['DeleteModal', 'RouterLink'],
+                stubs: { DeleteModal: true, RouterLink: { props: ['to'], template: '<a :to="to"><slot /></a>' } },
             },
         })
     })

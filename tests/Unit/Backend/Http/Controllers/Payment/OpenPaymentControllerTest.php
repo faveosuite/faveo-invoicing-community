@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Backend\Http\Controllers\Payment;
 
+use App\Http\Middleware\Install;
+use App\Model\Payment\OpenPaymentOrder;
+use App\Plugins\Payment\Dto\PaymentSession;
+use App\Services\Payment\PaymentService;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\DBTestCase;
 
 class OpenPaymentControllerTest extends DBTestCase
@@ -11,7 +16,7 @@ class OpenPaymentControllerTest extends DBTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\App\Http\Middleware\Install::class);
+        $this->withoutMiddleware(Install::class);
     }
 
     private function validPayload(): array
@@ -48,6 +53,7 @@ class OpenPaymentControllerTest extends DBTestCase
         $response = $this->postJson('/pay/create', []);
 
         $response->assertStatus(412);
+
         $errors = $response->json('message');
 
         // Verify specific messages per the OpenPaymentRequest::messages()
@@ -123,35 +129,60 @@ class OpenPaymentControllerTest extends DBTestCase
         $this->assertSame('Name cannot exceed 100 characters.', $response->json('message.name'));
     }
 
-    // --- GET /pay/order/{id} ---
+    // --- An order id alone (sequential) opens nothing ---
 
-    public function test_nonexistent_order_returns_404(): void
+    private function order(string $status, string $gateway = 'Stripe'): OpenPaymentOrder
     {
-        $this->getJson('/pay/order/999999999')->assertStatus(404);
+        return OpenPaymentOrder::create([
+            'payment_status' => $status, 'gateway' => $gateway, 'amount' => 100, 'currency' => 'USD',
+            'name' => 'Jane Payer', 'email' => 'jane@example.test', 'mobile' => '5550001', 'address' => '1 Secret St',
+        ]);
     }
 
-    public function test_sql_injection_in_id_does_not_expose_data(): void
+    private const GATEWAY_FIELDS = ['payment_intent_id' => 'x', 'razorpay_payment_id' => 'x', 'razorpay_order_id' => 'x', 'razorpay_signature' => 'x'];
+
+    public function test_order_id_without_its_transaction_id_gives_nothing(): void
     {
-        $response = $this->getJson("/pay/order/' OR 1=1 --");
-        $this->assertStringNotContainsString('OR 1=1', (string) $response->getContent());
+        $this->mock(PaymentService::class)->shouldNotReceive('start', 'startCardPayment', 'capture');
+        $this->withoutMiddleware(ThrottleRequests::class);
+
+        foreach (['pending', 'completed'] as $status) {
+            $order = $this->order($status);
+            $other = $this->order($status);
+            foreach (['prepare', 'stripe/card-session', 'verify/stripe', 'verify/razorpay'] as $url) {
+                $body = ['order_id' => $order->id, ...self::GATEWAY_FIELDS];
+
+                $this->postJson('/pay/'.$url, $body)->assertStatus(412);
+                $this->postJson('/pay/'.$url, [...$body, 'transaction_id' => 0])->assertStatus(412);
+                $wrong = $this->postJson('/pay/'.$url, [...$body, 'transaction_id' => $other->transaction_id])->assertStatus(404);
+                $this->assertStringNotContainsString('jane@example.test', (string) $wrong->getContent());
+            }
+        }
+
+        // Removed endpoint: the address now only loads the app's page
+        $this->assertStringNotContainsString((string) $order->transaction_id, (string) $this->getJson('/pay/order/'.$order->id)->getContent());
     }
 
-    // =========================================================================
-    // detectCountry — returns 200 with country key
-    // =========================================================================
-
-    public function test_detect_country_returns_200_with_country_key(): void
+    public function test_payer_gets_only_the_receipt_after_paying(): void
     {
-        $response = $this->getJson('/pay/detect-country');
+        $order = $this->order('completed');
 
-        $response->assertStatus(200)
-            ->assertJson(['success' => true])
-            ->assertJsonStructure(['data' => ['country']]);
+        foreach (['stripe', 'razorpay'] as $gateway) {
+            $response = $this->postJson('/pay/verify/'.$gateway, ['order_id' => $order->id, 'transaction_id' => $order->transaction_id, ...self::GATEWAY_FIELDS])->assertOk();
+            $this->assertSame(['id', 'transaction_id', 'currency', 'amount', 'gateway', 'description'], array_keys($response->json('data.order')));
+        }
+    }
 
-        // Country may be null if IP geolocation fails
-        $this->assertTrue(
-            $response->json('data.country') === null || is_array($response->json('data.country'))
-        );
+    public function test_payer_can_open_the_payment_with_the_transaction_id(): void
+    {
+        $session = new PaymentSession('Stripe', 'pi_'.uniqid(), ['client_secret' => 'secret']);
+        $this->mock(PaymentService::class)->shouldReceive('start', 'startCardPayment')->andReturn($session);
+
+        foreach (['prepare', 'stripe/card-session'] as $url) {
+            $order = $this->order('pending');
+            $this->postJson('/pay/'.$url, ['order_id' => $order->id, 'transaction_id' => $order->transaction_id])
+                ->assertOk()->assertJsonPath('data.client_secret', 'secret');
+        }
     }
 
     // =========================================================================

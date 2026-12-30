@@ -6,6 +6,7 @@ namespace Larastan\Larastan\ReturnTypes\Helpers;
 
 use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
@@ -19,6 +20,7 @@ use stdClass;
 use function count;
 use function in_array;
 
+#[AutowiredService]
 class LiteralExtension implements DynamicFunctionReturnTypeExtension
 {
     public function isFunctionSupported(FunctionReflection $functionReflection): bool
@@ -43,8 +45,10 @@ class LiteralExtension implements DynamicFunctionReturnTypeExtension
                 if ($args[0]->unpack === true) {
                     if ($argType instanceof UnionType) {
                         $subTypes = [];
+
                         foreach ($argType->getTypes() as $innerType) {
                             $constantArrays = $innerType->getConstantArrays();
+
                             if ($constantArrays) {
                                 $subTypes[] = $this->getTypeFromConstantArray($constantArrays[0]);
                             } else {
@@ -71,6 +75,7 @@ class LiteralExtension implements DynamicFunctionReturnTypeExtension
         }
 
         $properties = [];
+
         foreach ($args as $index => $argExpression) {
             $nameOfParam = $argExpression->getAttributes()['originalArg']->name->name ?? null;
 

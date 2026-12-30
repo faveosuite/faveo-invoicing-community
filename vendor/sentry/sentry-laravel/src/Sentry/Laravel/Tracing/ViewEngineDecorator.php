@@ -6,6 +6,8 @@ use Illuminate\Contracts\View\Engine;
 use Illuminate\View\Factory;
 use Sentry\SentrySdk;
 use Sentry\Tracing\SpanContext;
+use Sentry\Tracing\SpanStatus;
+use Throwable;
 
 final class ViewEngineDecorator implements Engine
 {
@@ -25,6 +27,8 @@ final class ViewEngineDecorator implements Engine
 
     /**
      * {@inheritdoc}
+     *
+     * @param array<string, mixed> $data
      */
     public function get($path, array $data = []): string
     {
@@ -44,15 +48,27 @@ final class ViewEngineDecorator implements Engine
 
         SentrySdk::getCurrentHub()->setSpan($span);
 
-        $result = $this->engine->get($path, $data);
+        try {
+            return $this->engine->get($path, $data);
+        } catch (Throwable $exception) {
+            // Keep a status that was set explicitly while the view was rendering
+            if ($span->getStatus() === null) {
+                $span->setStatus(SpanStatus::internalError());
+            }
 
-        $span->finish();
+            throw $exception;
+        } finally {
+            $span->finish();
 
-        SentrySdk::getCurrentHub()->setSpan($parentSpan);
-
-        return $result;
+            SentrySdk::getCurrentHub()->setSpan($parentSpan);
+        }
     }
 
+    /**
+     * @param string $name
+     *
+     * @return mixed
+     */
     public function __call($name, $arguments)
     {
         return $this->engine->{$name}(...$arguments);

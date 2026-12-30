@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Product;
 
 use App\Enums\OrderAbility;
 use App\Http\Controllers\Github\GithubApiController;
+use App\License\Models\License;
 use App\License\Services\LicenseService;
+use App\Model\Cart\CartItem;
 use App\Model\Order\Order;
 use App\Model\Payment\Plan;
 use App\Model\Product\Product;
 use App\Model\Product\ProductUpload;
+use App\Services\EntitlementService;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,44 +22,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 class BaseProductController extends ExtendedBaseProductController
 {
-    public function getMyUrl(): string
-    {
-        $url = \Illuminate\Support\Facades\Request::server('REQUEST_URI');
-        $server = parse_url(is_string($url) ? $url : '');
-        $server = is_array($server) ? $server : [];
-        $server['path'] = dirname($server['path'] ?? '');
-        $server = parse_url($server['path']);
-        $server = is_array($server) ? $server : [];
-        $server['path'] = dirname($server['path'] ?? '');
-
-        $host = \Illuminate\Support\Facades\Request::server('HTTP_HOST');
-
-        return 'http://'.(is_string($host) ? $host : '').$server['path'];
-    }
-
-    /*
-    * Get Product Qty if Product can be modified
-     */
     /**
-     * @return array<mixed>
+     * Whether the customer can change the product quantity; it always starts at 1.
+     *
+     * @return array{can_modify: bool, quantity: int|null}
      */
-    public function getProductQtyCheck(int $productId, Plan $plan, string $currency): array
+    public function getProductQtyCheck(int $productId): array
     {
-        if (! self::checkMultiProduct($productId)) {
-            return [
-                'can_modify' => false,
-                'quantity' => null,
-            ];
-        }
+        $canModify = (bool) self::checkMultiProduct($productId);
 
-        $value = $plan->planPrice
-            ->where('currency', $currency)
-            ->value('product_quantity');
-
-        return [
-            'can_modify' => true,
-            'quantity' => empty($value) ? 1 : (int) $value, // @phpstan-ignore cast.int
-        ];
+        return ['can_modify' => $canModify, 'quantity' => $canModify ? 1 : null];
     }
 
     /*
@@ -72,46 +48,24 @@ class BaseProductController extends ExtendedBaseProductController
             return false;
         }
 
-        return $product->can_modify_quantity == 1;
+        // More than 1 only for a service: a licensed order makes one license
+        return $product->can_modify_quantity == 1 && ! $product->issues_license;
     }
 
     /**
-     * @return array<mixed>
+     * What the plan sells on top in the currency, as on a cart line (the admin's invoice picks from these).
+     *
+     * @return list<array<string, mixed>>
      */
-    public function getAgentQtyCheck(int $productId, Plan $plan, string $currency): array
+    private function planExtras(Plan $plan, string $currency): array
     {
-        if (! self::checkMultiAgent($productId)) {
-            return [
-                'can_modify' => false,
-                'quantity' => null,
-            ];
-        }
+        $line = new CartItem(['plan_id' => $plan->id]);
+        $line->setRelation('plan', $plan);
 
-        $value = $plan->planPrice
-            ->where('currency', $currency)
-            ->value('no_of_agents');
-
-        return [
-            'can_modify' => true,
-            'quantity' => empty($value) ? 0 : (int) $value, // @phpstan-ignore cast.int
-        ];
-    }
-
-    /*
-    * Check whether No of the GAents can be modified or not fromAdmin Panel
-    * @param int $productid
-    *
-    * @return boolean
-     */
-    public function checkMultiAgent(int $productid): bool
-    {
-        $product = new Product;
-        $product = $product->find($productid);
-        if (! $product) {
-            return false;
-        }
-
-        return $product->can_modify_agent == 1;
+        return array_map(
+            fn (array $extra): array => $extra + ['price_formatted' => currencyFormat($extra['unit_price'], $currency)],
+            $line->availableExtras($currency),
+        );
     }
 
     public function userDownload(mixed $order_id, mixed $version_id = ''): Response|JsonResponse
@@ -131,11 +85,11 @@ class BaseProductController extends ExtendedBaseProductController
                 return $this->download($product, tag: $this->allowedGithubTag($order, $product, (string) $version_id), order: $order);
             }
 
-            // Only releases from before the updates period ended (OrderPolicy::downloadVersion).
-            $updateEndsAt = $order->subscription?->update_ends_at;
+            // Only releases from before downloads stopped (OrderPolicy::downloadVersion).
+            $downloadsEnd = resolve(EntitlementService::class)->downloadsEndAt($order);
             $version = ProductUpload::where('product_id', $order->product)
                 ->when($version_id, fn ($q) => $q->where('id', $version_id))
-                ->when($updateEndsAt && $updateEndsAt !== '0000-00-00 00:00:00', fn ($q) => $q->where('created_at', '<', $updateEndsAt))
+                ->when($downloadsEnd, fn ($q) => $q->where('created_at', '<', $downloadsEnd))
                 ->where('is_private', 0)
                 ->latest()
                 ->first();
@@ -214,15 +168,15 @@ class BaseProductController extends ExtendedBaseProductController
                         ? ['domain' => cloudSubDomain()]
                         : false,
                 ],
-                'product_quantity' => $this->getProductQtyCheck($productId, $plan, $currency),
-                'agents' => $this->getAgentQtyCheck($productId, $plan, $currency),
+                'product_quantity' => $this->getProductQtyCheck($productId),
+                'extras' => $this->planExtras($plan, (string) $currency),
             ];
 
             return successResponse('', $result);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+        } catch (ModelNotFoundException $exception) {
             return errorResponse(__('message.record_not_found'));
         } catch (Exception $exception) {
-            \Logger::exception($exception);
+            Logger::exception($exception);
 
             return errorResponse(__('message.sorry_something_wrong'));
         }
@@ -236,45 +190,12 @@ class BaseProductController extends ExtendedBaseProductController
         $product->save();
     }
 
-    /**
-     * Check Whether No. of Agents Allowed or Product Qunatity on cart.
-     *
-     * @author Ashutosh Pathak <ashutosh.pathak@ladybirdweb.com>
-     *
-     * @date   2019-01-11T00:18:49+0530
-     */
-    public function allowQuantityOrAgent(int $productid): bool
-    {
-        /** @var Product $product */
-        $product = Product::find($productid);
-
-        return (bool) $product->show_agent;
-    }
-
-    /**
-     * Checks Permission for Incresing the no. of Agents/Quantity in Cart.
-     *
-     *
-     * @param  int  $productid  The id of the Product added to the cart
-     * @return array<mixed> The permissons for Agents and Quantity
-     */
-    public function isAllowedtoEdit(int $productid): array
-    {
-        /** @var Product $product */
-        $product = Product::where('id', $productid)->first();
-
-        $agentModifyPermission = $product->can_modify_agent;
-        $quantityModifyPermission = $product->can_modify_quantity;
-
-        return ['agent' => $agentModifyPermission, 'quantity' => $quantityModifyPermission];
-    }
-
     public function getProductUsingLicenseCode(Request $request, LicenseService $licenseService): JsonResponse
     {
         $license_code = $request->input('license_code');
 
         $licenseRecord = $licenseService->findByCode($license_code);
-        $product = $licenseRecord ? [collect($licenseRecord)->toArray()] : [];
+        $product = $licenseRecord instanceof License ? [collect($licenseRecord)->toArray()] : [];
 
         if ($product === []) {
             return errorResponse(__('message.product_not_found'));
