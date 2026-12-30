@@ -152,19 +152,19 @@
     "file": "assets/DataTable-De8JAbrD.css",
     "src": "_DataTable-De8JAbrD.css"
   },
-  "_DatePicker-BctgYHXu.css": {
-    "file": "assets/DatePicker-BctgYHXu.css",
-    "src": "_DatePicker-BctgYHXu.css"
+  "_DatePicker-BbtR2GtV.css": {
+    "file": "assets/DatePicker-BbtR2GtV.css",
+    "src": "_DatePicker-BbtR2GtV.css"
   },
-  "_DatePicker-DbfyzpgB.js": {
-    "file": "assets/DatePicker-DbfyzpgB.js",
+  "_DatePicker-DhQu8K67.js": {
+    "file": "assets/DatePicker-DhQu8K67.js",
     "name": "DatePicker",
     "imports": [
       "_vue.esm-bundler-6bLuFpa-.js",
       "_index.es-xnDBKXpa.js"
     ],
     "css": [
-      "assets/DatePicker-BctgYHXu.css",
+      "assets/DatePicker-BbtR2GtV.css",
       "assets/vue-datepicker-next-e4vOc67j.css"
     ]
   },
@@ -1953,7 +1953,7 @@
     ]
   },
   "app/License/Resources/js/Pages/Installations/InstallationsIndex.vue": {
-    "file": "assets/InstallationsIndex-WEuMdn6p.js",
+    "file": "assets/InstallationsIndex-DeZEmPO8.js",
     "name": "InstallationsIndex",
     "src": "app/License/Resources/js/Pages/Installations/InstallationsIndex.vue",
     "isDynamicEntry": true,
@@ -1965,7 +1965,7 @@
       "_useBaseUrl-DlWVe4QL.js",
       "_tableUtils-DkOcTixl.js",
       "_ColumnSelector-CGxQHNXU.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_DynamicSelect-CF8gVlOl.js",
       "_TreeSelect-DBmzii7J.js",
       "_installationDisplay-63Us7dXc.js"
@@ -2014,7 +2014,7 @@
     ]
   },
   "app/License/Resources/js/Pages/License/LicensesIndex.vue": {
-    "file": "assets/LicensesIndex-HDSOuUKH.js",
+    "file": "assets/LicensesIndex-3aXtuLzB.js",
     "name": "LicensesIndex",
     "src": "app/License/Resources/js/Pages/License/LicensesIndex.vue",
     "isDynamicEntry": true,
@@ -2026,7 +2026,7 @@
       "_ColumnSelector-CGxQHNXU.js",
       "_useBaseUrl-DlWVe4QL.js",
       "_tableUtils-DkOcTixl.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_DynamicSelect-CF8gVlOl.js",
       "_TreeSelect-DBmzii7J.js",
       "_licenseDisplay-B9AUgsL9.js",
@@ -2058,7 +2058,7 @@
     ]
   },
   "app/License/Resources/js/Pages/Logs/LicenseLogs.vue": {
-    "file": "assets/LicenseLogs-DuUPHTPE.js",
+    "file": "assets/LicenseLogs-BkKPsQXx.js",
     "name": "LicenseLogs",
     "src": "app/License/Resources/js/Pages/Logs/LicenseLogs.vue",
     "isDynamicEntry": true,
@@ -2069,7 +2069,7 @@
       "_useDateTime-RtsqvbNk.js",
       "_tableUtils-DkOcTixl.js",
       "_Tooltip-wtnRNoa5.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_DynamicSelect-CF8gVlOl.js",
       "_TreeSelect-DBmzii7J.js",
       "_RefusalDetails-Dr-e8L32.js"
@@ -2108,7 +2108,7 @@
     ]
   },
   "app/License/Resources/js/Pages/Version/VersionsIndex.vue": {
-    "file": "assets/VersionsIndex-lXNjn1_t.js",
+    "file": "assets/VersionsIndex-CRDaSwhu.js",
     "name": "VersionsIndex",
     "src": "app/License/Resources/js/Pages/Version/VersionsIndex.vue",
     "isDynamicEntry": true,
@@ -2121,7 +2121,7 @@
       "_useTableSelection-81bPoCxA.js",
       "_BulkActionIcons-C5GsF8Zi.js",
       "_VersionDeleteModal-CL_XlFgg.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_DynamicSelect-CF8gVlOl.js",
       "_TreeSelect-DBmzii7J.js",
       "_versionDisplay-BL-ZB2Et.js"
@@ -4389,7 +4389,7 @@
     ]
   },
   "resources/assets/js/admin.js": {
-    "file": "assets/admin-DfYLkkYj.js",
+    "file": "assets/admin-D8isbrY2.js",
     "name": "admin",
     "src": "resources/assets/js/admin.js",
     "isEntry": true,
@@ -4625,12 +4625,12 @@
     ]
   },
   "resources/assets/js/components/Reusable/FormField/DatePicker.vue": {
-    "file": "assets/DatePicker-aFQE2Fjm.js",
+    "file": "assets/DatePicker-DqMAKJZd.js",
     "name": "DatePicker",
     "src": "resources/assets/js/components/Reusable/FormField/DatePicker.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_DatePicker-DbfyzpgB.js"
+      "_DatePicker-DhQu8K67.js"
     ]
   },
   "resources/assets/js/components/Reusable/FormField/DynamicSelect.vue": {
@@ -4821,7 +4821,7 @@
     ]
   },
   "resources/assets/js/pages/admin/orders/OrderIndex.vue": {
-    "file": "assets/OrderIndex-DHuct_SD.js",
+    "file": "assets/OrderIndex-bh6q6Lw4.js",
     "name": "OrderIndex",
     "src": "resources/assets/js/pages/admin/orders/OrderIndex.vue",
     "isDynamicEntry": true,
@@ -4835,7 +4835,7 @@
       "_OrderTableActions-oAZpzNKD.js",
       "_TextField-CKdKmGZ8.js",
       "_TreeSelect-DBmzii7J.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_dateHint-B_I42WOC.js",
       "_DeleteModal-CLmnDko1.js",
       "_ColumnSelector-CGxQHNXU.js",
@@ -4863,7 +4863,7 @@
     ]
   },
   "resources/assets/js/pages/admin/orders/OrderShow.vue": {
-    "file": "assets/OrderShow-DXkiNEu0.js",
+    "file": "assets/OrderShow-mZb0Vask.js",
     "name": "OrderShow",
     "src": "resources/assets/js/pages/admin/orders/OrderShow.vue",
     "isDynamicEntry": true,
@@ -4881,7 +4881,7 @@
       "_Switch-BUUaqBHv.js",
       "_TextField-CKdKmGZ8.js",
       "_Checkbox-Blsblg8F.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_DynamicSelect-CF8gVlOl.js",
       "_RadioButton-CCj8o5au.js",
       "_useDateTime-RtsqvbNk.js",
@@ -5302,7 +5302,7 @@
     ]
   },
   "resources/assets/js/pages/admin/products/pricing/ProductPricing.vue": {
-    "file": "assets/ProductPricing-Csc9iTX2.js",
+    "file": "assets/ProductPricing-BSBu2wnM.js",
     "name": "ProductPricing",
     "src": "resources/assets/js/pages/admin/products/pricing/ProductPricing.vue",
     "isDynamicEntry": true,
@@ -5319,7 +5319,7 @@
       "_DynamicSelect-CF8gVlOl.js",
       "_RadioButton-CCj8o5au.js",
       "_Checkbox-Blsblg8F.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_Switch-BUUaqBHv.js"
     ],
     "css": [
@@ -6440,7 +6440,7 @@
     ]
   },
   "resources/assets/js/pages/admin/users/Suspended.vue": {
-    "file": "assets/Suspended-LD8PKQIE.js",
+    "file": "assets/Suspended-DerduBl1.js",
     "name": "Suspended",
     "src": "resources/assets/js/pages/admin/users/Suspended.vue",
     "isDynamicEntry": true,
@@ -6457,7 +6457,7 @@
       "_ColumnSelector-CGxQHNXU.js",
       "_useTableFilters-Dzt3d5m5.js",
       "_DynamicSelect-CF8gVlOl.js",
-      "_DatePicker-DbfyzpgB.js",
+      "_DatePicker-DhQu8K67.js",
       "_tableUtils-DkOcTixl.js"
     ]
   },
@@ -7142,7 +7142,7 @@
     ]
   },
   "resources/assets/js/themes/adminlte/index.js": {
-    "file": "assets/adminlte-B72ExC7c.js",
+    "file": "assets/adminlte-Gn0Ejh8t.js",
     "name": "adminlte",
     "src": "resources/assets/js/themes/adminlte/index.js",
     "isDynamicEntry": true,
