@@ -64,8 +64,8 @@ watch(() => props.value, (val) => { selectedValue.value = val ?? null })
 </script>
 
 <style>
-.mx-datepicker       { width: 100%; }
-.mx-datepicker-range { width: 100%; }
+/* Two classes, to beat the library's own width (210px) whichever stylesheet the build loads last */
+.position-relative > .mx-datepicker { width: 100%; }
 
 /* Fix Bootstrap 5 reboot overriding table styles inside the calendar */
 .mx-table { border-collapse: separate !important; }
