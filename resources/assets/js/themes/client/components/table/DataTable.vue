@@ -505,26 +505,6 @@ const optionsObject = computed(() => {
         return { data: payload.data, count: payload.count };
     };
 
-    const finishLoading = () => {
-        isLoading.value = false;
-
-        /* 🔴 `loading` and the table's own display were cleared ONLY in
-           onLoaded, which is the library's `loaded` event — and the comment
-           above lists three ways the library bails BEFORE emitting it
-           (draw-counter mismatch, a throwing adapter, a non-numeric count).
-           When that happened the table stayed `display:none` with the
-           spinner up and NOTHING in the console: the projects list, whose
-           endpoint renames the paginator's `data` key, sat like that
-           forever. They are cleared here for the same reason isLoading is —
-           this runs for every response that actually arrives, before any of
-           those exits. onLoaded still does its own work when it fires. */
-        loading.value = false;
-
-        styleObj.value.display = 'block';
-
-        emit('loaderState', false);
-    };
-
     result.responseAdapter = function (response) {
         let adapted;
 
@@ -729,7 +709,8 @@ function onTableLoading() {
     isLoading.value = true;
 }
 
-/* 🔴 These two handle the LIBRARY'S OWN EventBus events, which fire even when the
+/* 🔴 Runs for every response that arrives (from responseAdapter) and for the
+   LIBRARY'S OWN EventBus loaded/error events, which fire even when the
    component-level `@loaded` does not — and `@loaded` (onLoaded) was the only place
    clearing `loading` and un-hiding the table. When the library finished a cycle
    without emitting the component event (its documented bail-outs: draw-counter
@@ -740,14 +721,7 @@ function onTableLoading() {
    before or after the list response, which is why a refresh usually "fixed" it
    (user, 2026-09-28: "response received still stuck with loader - not always").
    Both are cleared here now; onLoaded still does its own pager-meta work. */
-function onTableLoaded() {
-    isLoading.value = false;
-    loading.value = false;
-    styleObj.value.display = 'block';
-    emit('loaderState', false);
-}
-
-function onTableError() {
+function finishLoading() {
     isLoading.value = false;
     loading.value = false;
     styleObj.value.display = 'block';
@@ -1182,9 +1156,9 @@ globalThis.emitter.on('datatable-paginate', onExternalPaginate);
 
 EventBus.on('vue-tables.'+props.scroll_to+'.loading', onTableLoading);
 
-EventBus.on('vue-tables.'+props.scroll_to+'.loaded', onTableLoaded);
+EventBus.on('vue-tables.'+props.scroll_to+'.loaded', finishLoading);
 
-EventBus.on('vue-tables.'+props.scroll_to+'.error', onTableError);
+EventBus.on('vue-tables.'+props.scroll_to+'.error', finishLoading);
 
 onMounted(() => {
     baseRequestAdapter = optionsObj.value.requestAdapter;
@@ -1217,8 +1191,8 @@ onBeforeUnmount(() => {
     EventBus.off('vue-tables.limit', onTableLimitBroadcast);
     globalThis.emitter.off('datatable-paginate', onExternalPaginate);
     EventBus.off('vue-tables.'+props.scroll_to+'.loading', onTableLoading);
-    EventBus.off('vue-tables.'+props.scroll_to+'.loaded', onTableLoaded);
-    EventBus.off('vue-tables.'+props.scroll_to+'.error', onTableError);
+    EventBus.off('vue-tables.'+props.scroll_to+'.loaded', finishLoading);
+    EventBus.off('vue-tables.'+props.scroll_to+'.error', finishLoading);
 
     globalThis.emitter.off('tableDensity', onTableDensity);
     globalThis.emitter.off(props.componentTitle+'refreshData', onUpdate);
